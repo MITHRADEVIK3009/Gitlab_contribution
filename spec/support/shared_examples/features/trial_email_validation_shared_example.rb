@@ -10,19 +10,19 @@ RSpec.shared_examples 'user email validation' do
     expect(page).not_to have_content(email_error_message)
 
     fill_in 'new_user_email', with: 'foo@'
-    fill_in 'new_user_first_name', with: ''
+    click_button _('Continue')
 
     expect(page).not_to have_content(email_hint_message)
     expect(page).to have_content(email_error_message)
 
     fill_in 'new_user_email', with: 'foo@bar'
-    fill_in 'new_user_first_name', with: ''
+    click_button _('Continue')
 
     expect(page).not_to have_content(email_hint_message)
     expect(page).to have_content(email_error_message)
 
     fill_in 'new_user_email', with: 'foo@gitlab.com'
-    fill_in 'new_user_first_name', with: ''
+    click_button _('Continue')
 
     expect(page).not_to have_content(email_hint_message)
     expect(page).not_to have_content(email_error_message)

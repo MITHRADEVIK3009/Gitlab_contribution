@@ -1,8 +1,5 @@
 import InputValidator from '~/validators/input_validator';
 
-// It checks if email contains at least one character, number or whatever except
-// another "@" or whitespace before "@", at least two characters except
-// another "@" or whitespace after "@" and one dot in between
 const hintMessageSelector = '.validation-hint';
 
 export default class EmailFormatValidator extends InputValidator {

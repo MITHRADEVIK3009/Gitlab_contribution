@@ -948,6 +948,7 @@ In wikis, you can also add and edit diagrams created with the [diagrams.net edit
 ### Mermaid
 
 > - Support for Entity Relationship diagrams and mind maps [introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/384386) in GitLab 16.0.
+> - Support for Architecture, Block, Kanban and Packet diagrams [introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/491514) in GitLab 17.9.
 
 [View this topic rendered in GitLab](https://gitlab.com/gitlab-org/gitlab/-/blob/master/doc/user/markdown.md#mermaid).
 

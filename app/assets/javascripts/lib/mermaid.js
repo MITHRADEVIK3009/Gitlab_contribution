@@ -1,4 +1,5 @@
-import mermaid from 'mermaid';
+// eslint-disable-next-line import/extensions
+import mermaid from 'mermaid/dist/mermaid.esm.mjs';
 import { getParameterByName } from '~/lib/utils/url_utility';
 import { resetServiceWorkersPublicPath } from '~/lib/utils/webpack';
 

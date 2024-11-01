@@ -371,9 +371,17 @@ module.exports = {
         ],
       },
       {
-        test: /mermaid\/.*\.js?$/,
+        test: /(mermaid|vscode-uri)\/.*\.m?js$/,
         include: /node_modules/,
         loader: 'babel-loader',
+        options: {
+          plugins: [
+            '@babel/plugin-transform-optional-chaining',
+            '@babel/plugin-transform-class-properties',
+            '@babel/plugin-transform-logical-assignment-operators',
+          ],
+          ...defaultJsOptions,
+        },
       },
       {
         test: /marked\/.*\.js?$/,

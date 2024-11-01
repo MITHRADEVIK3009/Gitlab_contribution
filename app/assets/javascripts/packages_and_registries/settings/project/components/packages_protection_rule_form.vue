@@ -75,19 +75,17 @@ export default {
       };
     },
     packageTypeOptions() {
-      const packageTypeOptions = [];
-
-      if (this.glFeatures.packagesProtectedPackagesConan) {
-        packageTypeOptions.push({ value: 'CONAN', text: s__('PackageRegistry|Conan') });
-      }
-
-      packageTypeOptions.push({ value: 'NPM', text: s__('PackageRegistry|Npm') });
+      const packageTypeOptions = [{ value: 'NPM', text: s__('PackageRegistry|Npm') }];
 
       if (this.glFeatures.packagesProtectedPackagesPypi) {
         packageTypeOptions.push({ value: 'PYPI', text: s__('PackageRegistry|PyPI') });
       }
 
-      return packageTypeOptions;
+      if (this.glFeatures.packagesProtectedPackagesConan) {
+        packageTypeOptions.push({ value: 'CONAN', text: s__('PackageRegistry|Conan') });
+      }
+
+      return packageTypeOptions.sort((a, b) => a.text.localeCompare(b.text));
     },
     minimumAccessLevelForPushOptions() {
       return [

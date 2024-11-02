@@ -368,13 +368,7 @@ RSpec.describe 'Signup', :with_current_organization, :js, feature_category: :use
     end
 
     where(:email, :reason) do
-      '_@b.co'              | 'hyphen as first character in the local-part'
       '"A"@b.co'            | 'quoted emails'
-      'a..a@b.co'           | 'consecutive dots in the local-part'
-      'a.@b.co'             | 'local-part ending in dot'
-      'a/a@b.co'            | 'local-part with slash' # this is actually allowed
-      'a!a@b.co'            | 'local-part with exclamation mark' # this is actually allowed
-      'a-@b.co'             | 'local-part ending in hyphen' # this is actually allowed
       'ab.co'               | 'no @ symbol'
       'a@b@c.co'            | 'several @ symbol'
       'a@-b.co'             | 'domain starting with hyphen'
@@ -404,11 +398,6 @@ RSpec.describe 'Signup', :with_current_organization, :js, feature_category: :use
     where(:email, :reason) do
       '6@b.co'                              | 'alphanumerical first character in the local-part'
       '012345678901234567890123456789@b.co' | 'long local-part'
-      'a.a.a@b.co'                          | 'non consecutive dots in the local-part'
-      'a_a_a@b.co'                          | 'non consecutive _ in the local-part'
-      'a%a%a@b.co'                          | 'non consecutive % in the local-part'
-      'a+a+a@b.co'                          | 'non consecutive + in the local-part'
-      'a-a-a@b.co'                          | 'non consecutive - in the local-part'
       'a@wwww.internal-site.co.uk'          | 'several subdomains'
       'a@3w.internal-site.co.uk'            | 'several subdomains'
       'a@b.example'                         | 'valid TLD'

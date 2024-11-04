@@ -46,8 +46,8 @@ Available for [supported platforms](#supported-platforms).
 | Operating system | Versions                       |
 |:-----------------|:-------------------------------|
 | macOS            | 14, 13, 12 (1)                 |
-| Ubuntu           | 22.04, 21.10               |
-| Fedora           | 36 (2), 35                     |
+| Ubuntu           | 24.04, 22.04                   |
+| Fedora           | 40                             |
 | Debian           | 13, 12                         |
 | Arch             | latest                         |
 | Manjaro          | latest                         |

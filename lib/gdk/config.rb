@@ -604,8 +604,8 @@ module GDK
         integer(:__sequences_per_cell) { 2**41 }
         array(:sequence_range) do
           [
-            1 + (__index * __sequences_per_cell),
-            (__index + 1) * __sequences_per_cell
+            1 + (i * __sequences_per_cell),
+            (i + 1) * __sequences_per_cell
           ]
         end
         string(:gitlab_repo) { "git@gitlab.com:gitlab-org/gitlab.git" }

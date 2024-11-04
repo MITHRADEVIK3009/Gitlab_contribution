@@ -52,7 +52,10 @@ Available for [supported platforms](#supported-platforms).
 | Arch             | latest                         |
 | Manjaro          | latest                         |
 
-- (1) We follow [Apple's supported versions](https://endoflife.date/macos).
+- (1) We follow [Apple's supported versions](https://endoflife.date/macos).<br/>
+  MacOS on Intel is supported by GDK but does not enjoy all features like
+  skipping compilation of certain services in favor of precompiled
+  binaries.
 
 The list of platforms includes operating systems that run in a Windows Subsystem for Linux (WSL) environment.
 

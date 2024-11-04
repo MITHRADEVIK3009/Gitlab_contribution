@@ -32,6 +32,16 @@ module GDK
 
         e
       end
+
+      def ready_message
+        debug_info = GDK::Command::DebugInfo.new
+
+        <<~MESSAGE
+          GitLab available at #{config.__uri}.
+            - Ruby: #{debug_info.ruby_version}.
+            - Node.js: #{debug_info.node_version}.
+        MESSAGE
+      end
     end
   end
 end

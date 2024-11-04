@@ -4,6 +4,12 @@ module GDK
   module Command
     # Base interface for GDK commands
     class BaseCommand
+      # Services order in which ready messages are printed.
+      # Messages for missing services are printed alphabetically.
+      READY_MESSAGE_ORDER = [
+        GDK::Services::RailsWeb # Rails goes on top
+      ].freeze
+
       # Ensure that gdk.yml is valid by default.
       def self.validate_config?
         true
@@ -57,16 +63,13 @@ module GDK
         notices.each { |msg| GDK::Output.notice(msg) }
       end
 
-      # rubocop:disable Metrics/AbcSize -- Just simple if statements
       def ready_messages
-        notices = []
-
-        if config.rails_web?
-          debug_info = GDK::Command::DebugInfo.new
-          notices << "GitLab available at #{config.__uri}."
-          notices << "  - Ruby: #{debug_info.ruby_version}."
-          notices << "  - Node.js: #{debug_info.node_version}."
-        end
+        services = GDK::Services
+          .enabled
+          .sort_by { |service| READY_MESSAGE_ORDER.index(service.class) || READY_MESSAGE_ORDER.size }
+        notices = services
+          .filter_map(&:ready_message)
+          .flat_map { |message| message.split("\n") }
 
         notices << "GitLab Docs available at #{config.gitlab_docs.__uri}." if config.gitlab_docs?
 
@@ -75,18 +78,12 @@ module GDK
           notices << "Kubernetes proxy (via KAS) available at #{config.gitlab_k8s_agent.__k8s_api_url}."
         end
 
-        notices << "GitLab AI Gateway is available at #{config.gitlab_ai_gateway.__listen}/docs." if config.gitlab_ai_gateway?
-
         notices << "Prometheus available at #{config.prometheus.__uri}." if config.prometheus?
         notices << "Grafana available at #{config.grafana.__uri}." if config.grafana?
         notices << "A container registry is available at #{config.registry.__listen}." if config.registry?
 
-        notices << GDK::Services::GitlabHttpRouter.new.ready_message if config.gitlab_http_router?
-        notices << GDK::Services::GitlabTopologyService.new.ready_message if config.gitlab_topology_service?
-
         notices
       end
-      # rubocop:enable Metrics/AbcSize
     end
   end
 end

@@ -14,6 +14,10 @@ module GDK
       def enabled?
         config.gitlab_ai_gateway.enabled?
       end
+
+      def ready_message
+        "GitLab AI Gateway is available at #{config.gitlab_ai_gateway.__listen}/docs."
+      end
     end
   end
 end

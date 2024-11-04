@@ -9,7 +9,6 @@ RSpec.describe API::Conan::V2::ProjectPackages, feature_category: :package_regis
     ":package_channel/revisions/:recipe_revision/files/:file_name" do
     include_context 'conan file download endpoints'
     let(:project_id) { project.id }
-    let(:package_recipe_path) { package.recipe_path }
     let(:recipe_revision) { metadata.recipe_revision_value }
     let(:file_name) { recipe_file.file_name }
 

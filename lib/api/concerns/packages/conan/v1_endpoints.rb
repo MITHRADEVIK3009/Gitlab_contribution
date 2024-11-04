@@ -24,14 +24,16 @@ module API
           CONAN_REVISION_REGEX = SharedEndpoints::CONAN_REVISION_REGEX
 
           included do
-            before do
-              authenticate_non_get!
+            helpers do
               def x_conan_server_capabilities_header
                 return [] unless Feature.enabled?(:conan_package_revisions_support,
                   package_scope == :project ? Project.actor_from_id(params[:id]) : :instance)
 
                 ['revisions']
               end
+            end
+            before do
+              authenticate_non_get!
             end
 
             desc 'Ping the Conan API' do

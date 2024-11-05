@@ -31,6 +31,7 @@ configure_gdk() {
   source "${ASDF_DIR}/asdf.sh"
 
   configure_rails
+  configure_go_projects
   cat gdk.yml
 }
 
@@ -41,6 +42,13 @@ configure_rails() {
   gdk config set gitlab.rails.bootsnap false
   gdk config set gitlab.rails.port 443
   gdk config set gitlab.rails.https.enabled true
+}
+
+configure_go_projects() {
+  echo "# --- Configure Go projects ---"
+  gdk config set gitaly.skip_compile true
+  gdk config set gitlab_shell.skip_compile true
+  gdk config set workhorse.skip_compile true
 }
 
 install_gdk() {

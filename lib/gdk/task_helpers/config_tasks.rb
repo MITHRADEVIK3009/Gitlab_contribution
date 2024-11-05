@@ -31,7 +31,6 @@ module GDK
 
       # rubocop:disable Metrics/AbcSize -- A set of definitions which could be split up per component later
       def self.define_template_tasks(tasks)
-        tasks.add_template(name: 'gdk.example.yml', rake_dependencies: ['clobber:gdk.example.yml'], generate_makefile_target: false)
         tasks.add_template(name: 'Procfile')
         tasks.add_template(name: 'gitlab/config/cable.yml')
         tasks.add_template(name: 'gitlab/config/database.yml')

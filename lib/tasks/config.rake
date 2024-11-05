@@ -12,9 +12,10 @@ end
 desc 'Regenerate all config files from scratch'
 task reconfigure: [:all]
 
-desc nil
-task 'clobber:gdk.example.yml' do |_t|
-  Rake::Cleaner.cleanup_files(['gdk.example.yml'])
+desc 'Generate gdk.example.yml'
+task 'gdk.example.yml' do |t|
+  path = GDK.config.gdk_root.join('support/templates/gdk.example.yml.erb')
+  GDK::Templates::ErbRenderer.new(path).render(t.name)
 end
 
 file GDK::Config::FILE do |t|

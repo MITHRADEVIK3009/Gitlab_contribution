@@ -35,10 +35,11 @@ RSpec.describe GDK::Announcement do
   end
 
   describe '#render' do
-    let(:expected_output_regex) { /#{header}\n--------------------------------------------------------------------------------\n#{body}\n/ }
+    let(:expected_output_regex) { /#{header}\n◈──────────────────────────────────────────────────────────────────────────────◈\n#{body}\n/ }
 
     before do
       allow(subject).to receive(:update_cached_file).and_return(true)
+      allow(GDK::Output).to receive(:colorize?).and_return(false)
     end
 
     context 'when not already rendered' do

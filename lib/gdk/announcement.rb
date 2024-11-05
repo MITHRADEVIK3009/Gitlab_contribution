@@ -1,6 +1,10 @@
 # frozen_string_literal: true
 
 require 'yaml'
+begin
+  require 'tty-markdown'
+rescue LoadError
+end
 
 module GDK
   class Announcement
@@ -57,6 +61,14 @@ module GDK
     end
 
     def display
+      if defined?(TTY::Markdown)
+        options = { width: 80, color: GDK::Output.colorize? ? :always : :never }
+        GDK::Output.puts TTY::Markdown.parse("**#{header}**", **options)
+        GDK::Output.puts TTY::Markdown.parse("***", **options)
+        GDK::Output.puts TTY::Markdown.parse(body, **options)
+        return
+      end
+
       GDK::Output.info(header)
       GDK::Output.divider
       GDK::Output.puts(body)
@@ -79,4 +91,20 @@ module GDK
       @cache_file_contents = cache_file.exist? ? YAML.safe_load(cache_file.read) : {}
     end
   end
+end
+
+if defined?(TTY::Markdown)
+  module GDKMarkdown
+    # Overwrite convert_codespan to use blue color instead of white,
+    # so inline code snippets look more prominent.
+    def convert_codespan(el, opts)
+      if @current_indent.zero? && !el.options[:lang] && el.value.lines.count == 1
+        @pastel.blue(el.value)
+      else
+        super
+      end
+    end
+  end
+
+  TTY::Markdown::Converter.prepend(GDKMarkdown)
 end

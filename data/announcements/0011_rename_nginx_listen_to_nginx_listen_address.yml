@@ -7,4 +7,4 @@ body: |
   If you have configured a `nginx.listen` in your `gdk.yml`, please rename
   `listen:` to `listen_address:`.
 
-  See https://gitlab.com/gitlab-org/gitlab-development-kit/-/merge_requests/4082 for more details.
+  See <https://gitlab.com/gitlab-org/gitlab-development-kit/-/merge_requests/4082> for more details.

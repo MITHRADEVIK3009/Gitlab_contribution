@@ -14,7 +14,7 @@ variables:
     paths:
       - '**/checksums.txt'
     expire_in: 14d
-    
+  
 .compile-on-linux:
   extends:
     - .compile-job-base
@@ -27,7 +27,7 @@ variables:
   before_script:
     - apt-get update && apt-get install -y ruby3.1
     - !reference ['.compile-job-base', before_script]
-          
+  
 .compile-on-macos:
   extends:
     - .compile-job-base
@@ -49,6 +49,10 @@ variables:
   - mkdir -p build
   - if [[ "$BUILD_OS" == "darwin" ]]; then asdf plugin add markdownlint-cli2 https://github.com/paulo-ferraz-oliveira/asdf-markdownlint-cli2.git && asdf install; fi
   - GOOS=$BUILD_OS GOARCH=$BUILD_ARCH make WITH_BUNDLED_GIT=YesPlease BUNDLE_FLAGS=--no-deployment
+  # Delete all files that are embedded into the `gitaly` binary.
+  # This reduces the download size of the precompiled Gitaly package!
+  - rm _build/bin/gitaly-git*
+  - rm _build/bin/gitaly-{ssh,hooks,lfs-smudge,gpg}
   - mv _build/bin/* build
   - find build -type f | xargs sha256sum > checksums.txt
   - cd $CI_PROJECT_DIR

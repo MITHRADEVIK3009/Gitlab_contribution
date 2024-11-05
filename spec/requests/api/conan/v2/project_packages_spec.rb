@@ -37,5 +37,24 @@ RSpec.describe API::Conan::V2::ProjectPackages, feature_category: :package_regis
       expect(response).to have_gitlab_http_status(:not_found)
       expect(json_response['message']).to eq("Not supported")
     end
+
+    describe 'error handling' do
+      context 'when ActiveRecord::RecordInvalid error occurs' do
+        let(:invalid_project) { build(:project, name: nil).tap(&:validate) }
+
+        # rubocop:disable RSpec/AnyInstanceOf -- Disabled temporary revisit in next refactor
+        before do
+          allow_any_instance_of(API::Helpers::PackagesManagerClientsHelpers).to receive(:require_packages_enabled!)
+          .and_raise(ActiveRecord::RecordInvalid.new(invalid_project))
+        end
+        # rubocop:enable RSpec/AnyInstanceOf -- Disabled temporary revisit in next refactor
+
+        it 'rescues the error and renders a 400 Bad Request response with message' do
+          get_request
+          expect(response).to have_gitlab_http_status(:bad_request)
+          expect(json_response['message']).to be_present
+        end
+      end
+    end
   end
 end

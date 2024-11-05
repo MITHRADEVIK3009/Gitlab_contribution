@@ -66,7 +66,7 @@ gitlab-docs/.git/pull: gitlab-docs/.git
 	@echo "${DIVIDER}"
 	@echo "Updating gitlab-org/gitlab-docs"
 	@echo "${DIVIDER}"
-	$(Q)support/component-git-update gitlab_docs "${gitlab_docs_clone_dir}" main main
+	$(Q)support/component-git-update gitlab_docs "${gitlab_docs_dir}" main main
 
 omnibus-gitlab/.git:
 	$(Q)support/component-git-clone ${git_params} ${omnibus_gitlab_repo} omnibus-gitlab

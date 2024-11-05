@@ -16,7 +16,7 @@ module GDK
       def migrate
         tasks = migrate_tasks
 
-        return if migrate_tasks.empty?
+        return true if migrate_tasks.empty?
 
         display_migrate_message(tasks.keys)
         rake(tasks.values.flatten)

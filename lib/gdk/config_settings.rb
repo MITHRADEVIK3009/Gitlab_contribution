@@ -10,7 +10,6 @@ module GDK
 
     SettingUndefined = Class.new(StandardError)
     UnsupportedConfiguration = Class.new(StandardError)
-    LooseFile = Class.new(StandardError)
     YamlModified = Class.new(StandardError)
 
     attr_reader :parent, :yaml, :key
@@ -114,12 +113,6 @@ module GDK
 
     def find_executable!(bin)
       Utils.find_executable(bin)
-    end
-
-    def read!(filename)
-      return unless File.exist?(filename)
-
-      raise LooseFile, "Loose file '#{filename}' is no longer supported."
     end
 
     def user_defined?(*slugs)

@@ -12,6 +12,7 @@ RSpec.describe Gitlab::Auth::Ldap::User do
     {
       name: 'John',
       email: 'john@example.com',
+      image: %w[jpegPhoto thumbnailPhoto],
       nickname: 'john'
     }
   end
@@ -192,6 +193,40 @@ RSpec.describe Gitlab::Auth::Ldap::User do
 
       it "does not have email set as read-only" do
         expect(ldap_user.gl_user.read_only_attribute?(:email)).to be_falsey
+      end
+    end
+  end
+
+  describe 'updating user avatar' do
+    context "when LDAP sets a user avatar" do
+      it "has a real user avatar" do
+        expect(ldap_user.gl_user.image).to eq(info[:image])
+      end
+
+      it "has user avatar set as synced" do
+        expect(ldap_user.gl_user.user_synced_attributes_metadata.image_synced).to be_truthy
+      end
+
+      it "has user avatar set as read-only" do
+        expect(ldap_user.gl_user.read_only_attribute?(:image)).to be_truthy
+      end
+
+      it "has synced attributes provider set to ldapmain" do
+        expect(ldap_user.gl_user.user_synced_attributes_metadata.provider).to eql 'ldapmain'
+      end
+    end
+
+    context "when LDAP doesn't set a user avatar" do
+      before do
+        info.delete(:image)
+      end
+
+      it "has user avatar set as not synced" do
+        expect(ldap_user.gl_user.user_synced_attributes_metadata.image_synced).to be_falsey
+      end
+
+      it "does not have user avatar set as read-only" do
+        expect(ldap_user.gl_user.read_only_attribute?(:image)).to be_falsey
       end
     end
   end

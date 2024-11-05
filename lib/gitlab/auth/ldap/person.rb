@@ -39,7 +39,7 @@ module Gitlab
             *config.attributes['name'],
             *config.attributes['email'],
             *config.attributes['username'],
-            *config.attributes['photo']
+            *config.attributes['image']
           ].compact.uniq.reject(&:blank?)
         end
 

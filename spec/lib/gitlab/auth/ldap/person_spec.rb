@@ -60,7 +60,7 @@ RSpec.describe Gitlab::Auth::Ldap::Person do
             'name' => 'cn',
             'email' => 'mail',
             'username' => %w[uid mail],
-            'photo' => %w[jpegPhoto thumbnailPhoto],
+            'image' => %w[jpegPhoto thumbnailPhoto],
             'first_name' => ''
           }
         }

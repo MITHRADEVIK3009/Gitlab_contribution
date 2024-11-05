@@ -6,4 +6,4 @@ body: |
 
   If you are using Vault in GDK, please switch to OpenBao. See doc/howto/openbao.md.
 
-  For more details, see: https://gitlab.com/gitlab-org/gitlab-development-kit/-/issues/2231
+  For more details, see: <https://gitlab.com/gitlab-org/gitlab-development-kit/-/issues/2231>

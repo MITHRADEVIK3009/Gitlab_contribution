@@ -170,16 +170,14 @@ module GDK
     path(:repository_storages) { config.gdk_root.join('repository_storages') }
 
     string(:listen_address) { '127.0.0.1' }
-    string(:hostname) { read!('hostname') || read!('host') || config.listen_address }
-    port(:port, 'gdk') { read!('port') }
+    string(:hostname) { config.listen_address }
+    port(:port, 'gdk')
 
     settings :https do
-      bool(:enabled) { read!('https_enabled') || false }
+      bool(:enabled) { false }
     end
 
-    string :relative_url_root do
-      read!('relative_url_root') || ''
-    end
+    string(:relative_url_root) { '' }
 
     anything :__uri do
       # Only include the port if it's 'non standard'
@@ -213,7 +211,7 @@ module GDK
 
     settings :webpack do
       bool(:enabled) { true }
-      string(:host) { read!('webpack_host') || config.gitlab.rails.hostname }
+      string(:host) { config.gitlab.rails.hostname }
       port(:port, 'webpack')
       string(:public_address) { "" }
       bool(:static) { false }
@@ -388,12 +386,12 @@ module GDK
 
     settings :registry do
       bool(:auto_update) { true }
-      bool(:enabled) { read!('registry_enabled') || false }
+      bool(:enabled) { false }
       string(:host) { config.hostname }
       string(:listen_address) { config.listen_address }
       string(:api_host) { config.hostname }
 
-      port(:port, 'registry') { read!('registry_port') }
+      port(:port, 'registry')
 
       string(:__listen) { "#{host}:#{port}" }
 
@@ -408,9 +406,9 @@ module GDK
 
     settings :object_store do
       bool(:consolidated_form) { false }
-      bool(:enabled) { read!('object_store_enabled') || false }
+      bool(:enabled) { false }
       string(:host) { config.listen_address }
-      port(:port, 'object_store') { read!('object_store') }
+      port(:port, 'object_store')
       port(:console_port, 'object_store_console')
       string(:backup_remote_directory) { '' }
       hash_setting(:connection) do
@@ -443,7 +441,7 @@ module GDK
     settings :gitlab_pages do
       bool(:enabled) { false }
       string(:host) { "#{config.listen_address}.nip.io" }
-      port(:port, 'gitlab_pages') { read!('gitlab_pages_port') }
+      port(:port, 'gitlab_pages')
       string(:__uri) { "#{config.gitlab_pages.host}:#{config.gitlab_pages.port}" }
       bool(:auto_update) { true }
       string(:secret_file) { config.gdk_root.join('gitlab-pages-secret') }
@@ -555,8 +553,8 @@ module GDK
       end
       settings :google_oauth2 do
         bool(:enabled) { false }
-        string(:client_id) { read!('google_oauth_client_id') || '' }
-        string(:client_secret) { read!('google_oauth_client_secret') || '' }
+        string(:client_id) { '' }
+        string(:client_secret) { '' }
       end
       settings :github do
         bool(:enabled) { false }
@@ -723,7 +721,7 @@ module GDK
     end
 
     settings :postgresql do
-      port(:port, 'postgresql') { read!('postgresql_port') }
+      port(:port, 'postgresql')
       path(:bin_dir) { GDK::PostgresqlUpgrader.new.bin_path_or_fallback || '/usr/local/bin' }
       path(:bin) { config.postgresql.bin_dir.join('postgres') }
       string(:replication_user) { 'gitlab_replication' }

@@ -466,7 +466,9 @@ More information on the available `gdk` commands is found in [GDK commands](gdk_
 
 ### Implementation detail
 
-Here are some details on how the configuration management is built.
+Here are some details on how the configuration management is built. You can
+continue reading, or watch the [deep-dive](https://youtu.be/SFttPeywHf8)
+recorded by [Toon](http://gitlab.com/toon).
 
 #### GDK::ConfigSettings
 

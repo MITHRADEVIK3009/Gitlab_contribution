@@ -7,6 +7,7 @@ const DEFAULT_TITLE = s__(
 );
 
 export default {
+  name: 'PipelineAccountVerificationAlert',
   components: { GlAlert },
   i18n: {
     title: DEFAULT_TITLE,

@@ -10,6 +10,7 @@ import {
 import { s__, sprintf } from '~/locale';
 
 export default {
+  name: 'ServiceLevelAgreement',
   i18n: {
     achievedSLAText: s__('IncidentManagement|Achieved SLA'),
     missedSLAText: s__('IncidentManagement|Missed SLA'),

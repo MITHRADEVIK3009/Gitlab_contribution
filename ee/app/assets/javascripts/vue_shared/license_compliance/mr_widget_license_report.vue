@@ -15,7 +15,7 @@ import SmartVirtualList from '~/vue_shared/components/smart_virtual_list.vue';
 import { setupStore } from './store';
 
 export default {
-  name: 'MrWidgetLicenses',
+  name: 'MrWidgetLicenseReport',
   componentNames,
   iconComponentNames,
   components: {

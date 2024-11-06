@@ -4,6 +4,7 @@ import { __, sprintf } from '~/locale';
 import CiIcon from '~/vue_shared/components/ci_icon/ci_icon.vue';
 
 export default {
+  name: 'ProjectPipeline',
   components: {
     CiIcon,
     GlIcon,

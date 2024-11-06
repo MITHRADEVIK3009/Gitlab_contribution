@@ -5,6 +5,7 @@ import Tracking from '~/tracking';
 import TierBadgePopover from './tier_badge_popover.vue';
 
 export default {
+  name: 'TierBadge',
   components: {
     GlBadge,
     TierBadgePopover,

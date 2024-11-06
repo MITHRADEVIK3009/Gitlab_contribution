@@ -3,6 +3,7 @@ import { GlTooltip, GlIcon } from '@gitlab/ui';
 import timeagoMixin from '~/vue_shared/mixins/timeago';
 
 export default {
+  name: 'TimeAgo',
   components: {
     GlTooltip,
     GlIcon,

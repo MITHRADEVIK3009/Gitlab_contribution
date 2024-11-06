@@ -13,6 +13,7 @@ import searchIterationCadencesQuery from 'ee/issues/list/queries/search_iteratio
 import { DEFAULT_CADENCES, DEFAULT_ITERATIONS } from '../constants';
 
 export default {
+  name: 'IterationToken',
   components: {
     BaseToken,
     GlDropdownDivider,

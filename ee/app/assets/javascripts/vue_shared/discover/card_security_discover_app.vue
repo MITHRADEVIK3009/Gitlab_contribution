@@ -8,6 +8,7 @@ import MovePersonalProjectToGroupModal from 'ee/projects/components/move_persona
 import { MOVE_PERSONAL_PROJECT_TO_GROUP_MODAL } from 'ee/projects/constants';
 
 export default {
+  name: 'CardSecurityDiscoverApp',
   DISCOVER_PLANS_MORE_INFO_LINK,
   directives: {
     GlTooltip: GlTooltipDirective,

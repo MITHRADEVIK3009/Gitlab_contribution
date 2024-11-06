@@ -3,6 +3,7 @@ import { GlAlert, GlPopover, GlSprintf, GlIcon } from '@gitlab/ui';
 import { epicCountPermissionText } from './constants';
 
 export default {
+  name: 'EpicCountables',
   components: {
     GlAlert,
     GlPopover,

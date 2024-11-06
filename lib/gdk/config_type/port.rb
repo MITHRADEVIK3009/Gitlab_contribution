@@ -19,6 +19,9 @@ module GDK
 
       def default_value
         super || config.port_manager.default_port_for_service(service_name)
+      rescue StandardError
+        puts slug
+        raise
       end
 
       private

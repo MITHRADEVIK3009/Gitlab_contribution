@@ -61,7 +61,6 @@ namespace :update do
     make:gitlab-elasticsearch-indexer-update
     make:gitlab-k8s-agent-update
     make:gitlab-pages-update
-    make:gitlab-spamcheck-update
     make:gitlab-ui-update
     make:gitlab-workhorse-update
     make:gitlab-zoekt-indexer-update

@@ -27,7 +27,6 @@ RSpec.describe Support::Rake::Update do
         gitlab-elasticsearch-indexer-update
         gitlab-k8s-agent-update
         gitlab-pages-update
-        gitlab-spamcheck-update
         gitlab-translations-unlock
         gitlab-ui-update
         gitlab-workhorse-update
@@ -52,7 +51,6 @@ RSpec.describe Support::Rake::Update do
         gitlab-elasticsearch-indexer-update
         gitlab-k8s-agent-update
         gitlab-pages-update
-        gitlab-spamcheck-update
         gitlab-ui-update
         gitlab-zoekt-indexer-update
         gitlab-ai-gateway-update

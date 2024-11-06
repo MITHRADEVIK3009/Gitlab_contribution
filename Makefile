@@ -106,7 +106,6 @@ gitlab-docs-hugo-setup \
 gitlab-elasticsearch-indexer-setup \
 gitlab-k8s-agent-setup \
 gitlab-pages-setup \
-gitlab-spamcheck-setup \
 gitlab-ui-setup \
 gitlab-workhorse-setup \
 gitlab-zoekt-indexer-setup \
@@ -165,7 +164,6 @@ gitlab-observability-backend-setup \
 gitlab-elasticsearch-indexer-setup \
 gitlab-k8s-agent-setup \
 gitlab-pages-setup \
-gitlab-spamcheck-setup \
 gitlab-ui-setup \
 gitlab-zoekt-indexer-setup \
 grafana-setup \

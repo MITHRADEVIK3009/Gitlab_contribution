@@ -96,7 +96,6 @@ module GDK
       string(:gitlab_operator) { 'https://gitlab.com/gitlab-org/cloud-native/gitlab-operator.git' }
       string(:gitlab_pages) { 'https://gitlab.com/gitlab-org/gitlab-pages.git' }
       string(:gitlab_shell) { 'https://gitlab.com/gitlab-org/gitlab-shell.git' }
-      string(:gitlab_spamcheck) { 'https://gitlab.com/gitlab-org/spamcheck.git' }
       string(:gitlab_topology_service) { 'https://gitlab.com/gitlab-org/cells/topology-service.git' }
       string(:gitlab_runner) { 'https://gitlab.com/gitlab-org/gitlab-runner.git' }
       string(:gitlab_ui) { 'https://gitlab.com/gitlab-org/gitlab-ui.git' }
@@ -347,16 +346,6 @@ module GDK
       bool(:enabled) { false }
       port(:port, 'snowplow_micro')
       string(:image) { 'snowplow/snowplow-micro:latest' }
-    end
-
-    settings :gitlab_spamcheck do
-      bool(:enabled) { false }
-      bool(:auto_update) { true }
-      port(:port, 'gitlab_spamcheck')
-      port(:external_port, 'gitlab_spamcheck_external')
-      string(:output) { 'stdout' }
-      bool(:monitor_mode) { false }
-      string(:inspector_url) { "http://#{config.hostname}:8888/api/v1/isspam/issue" }
     end
 
     settings :gitlab_runner do

@@ -6,6 +6,7 @@ import { OPTIONS_NONE_ANY, WEIGHT_TOKEN_SUGGESTIONS_SIZE } from '../constants';
 const weights = Array.from(Array(WEIGHT_TOKEN_SUGGESTIONS_SIZE), (_, index) => index.toString());
 
 export default {
+  name: 'WeightToken',
   components: {
     BaseToken,
     GlFilteredSearchSuggestion,

@@ -6,6 +6,7 @@ import WorkspacesDropdownGroup from 'ee_component/workspaces/dropdown_group/comp
 import GetProjectDetailsQuery from 'ee_component/workspaces/common/components/get_project_details_query.vue';
 
 export default {
+  name: 'EEWebIdeLink',
   components: {
     GlLoadingIcon,
     WorkspacesDropdownGroup,

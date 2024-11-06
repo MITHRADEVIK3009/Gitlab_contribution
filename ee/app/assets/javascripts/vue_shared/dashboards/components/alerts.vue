@@ -4,6 +4,7 @@ import { GlIcon } from '@gitlab/ui';
 import { n__ } from '~/locale';
 
 export default {
+  name: 'DashboardsAlerts',
   components: {
     GlIcon,
   },

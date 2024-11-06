@@ -8,6 +8,7 @@ import { OPTIONS_NONE_ANY } from '../constants';
 import searchEpicsQuery from '../queries/search_epics.query.graphql';
 
 export default {
+  name: 'EpicToken',
   prefix: '&',
   separator: '::',
   components: {

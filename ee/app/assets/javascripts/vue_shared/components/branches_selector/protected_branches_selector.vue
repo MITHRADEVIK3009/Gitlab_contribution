@@ -17,6 +17,7 @@ const createBranchObject = (value) => ({
 });
 
 export default {
+  name: 'ProtectedBranchesSelector',
   components: {
     GlCollapsibleListbox,
     GlDropdownDivider,

@@ -13,6 +13,7 @@ import { s__, sprintf } from '~/locale';
 import { SEVERITY_CLASS_NAME_MAP } from './constants';
 
 export default {
+  name: 'SummaryHighlights',
   components: {
     GlSprintf,
   },

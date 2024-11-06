@@ -5,6 +5,7 @@ import BaseToken from '~/vue_shared/components/filtered_search_bar/tokens/base_t
 import { HEALTH_SUGGESTIONS, DEFAULT_HEALTH_STATUSES } from '../constants';
 
 export default {
+  name: 'HealthToken',
   components: {
     BaseToken,
     GlFilteredSearchSuggestion,

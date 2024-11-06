@@ -26,6 +26,7 @@ export const i18n = {
 export const codeOwnersHelpPath = helpPagePath('user/project/codeowners/index.md');
 
 export default {
+  name: 'CodeOwners',
   i18n,
   codeOwnersHelpPath,
   helpPopoverId: uniqueId('help-popover-'),

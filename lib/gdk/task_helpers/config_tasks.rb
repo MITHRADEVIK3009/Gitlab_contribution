@@ -87,7 +87,6 @@ module GDK
         tasks.add_template(name: 'gitlab-pages-secret', hide_diff: true)
         tasks.add_template(name: 'gitlab-runner-config.toml', no_op_condition: 'runner_enabled')
         tasks.add_template(name: 'gitlab-shell/config.yml', make_dependencies: ['gitlab-shell/.git'])
-        tasks.add_template(name: 'gitlab-spamcheck/config/config.toml')
         tasks.add_template(name: 'grafana/grafana.ini')
         tasks.add_template(name: 'nginx/conf/nginx.conf')
         tasks.add_template(name: 'openbao/config.hcl')

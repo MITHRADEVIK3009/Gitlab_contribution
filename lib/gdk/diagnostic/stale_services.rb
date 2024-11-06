@@ -62,7 +62,6 @@ module GDK
           registry
           runner
           snowplow-micro
-          spamcheck
           sshd
           tunnel_
           webpack

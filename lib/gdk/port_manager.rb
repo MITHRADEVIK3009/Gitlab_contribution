@@ -44,10 +44,8 @@ module GDK
       6433 => 'pgbouncer_replica-2',
       6434 => 'pgbouncer_replica-2-1',
       6435 => 'pgbouncer_replica-2-2',
-      8001 => 'gitlab_spamcheck',
       8065 => 'mattermost',
       8080 => 'nginx',
-      8081 => 'gitlab_spamcheck_external', # was 8080
       8082 => 'gitlab_ai_gateway_exporter',
       8123 => 'clickhouse_http',
       8200 => 'vault',

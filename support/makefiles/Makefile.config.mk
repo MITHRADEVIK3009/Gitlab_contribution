@@ -108,10 +108,6 @@ endif
 gitlab-shell/config.yml: gitlab-shell/.git
 	$(Q)rake gitlab-shell/config.yml
 
-.PHONY: gitlab-spamcheck/config/config.toml
-gitlab-spamcheck/config/config.toml: 
-	$(Q)rake gitlab-spamcheck/config/config.toml
-
 .PHONY: grafana/grafana.ini
 grafana/grafana.ini: 
 	$(Q)rake grafana/grafana.ini

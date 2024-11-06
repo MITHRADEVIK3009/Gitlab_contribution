@@ -56,11 +56,29 @@ module API
                     documentation: { example: 'conanfile.py' }
                 end
               end
+              namespace 'revisions/:recipe_revision' do
+                namespace 'files' do
+                  namespace ':file_name', requirements: FILE_NAME_REQUIREMENTS do
+                    before do
+                      authenticate_non_get!
+                    end
 
-              route_setting :authentication, job_token_allowed: true, basic_auth_personal_access_token: true
+                    desc 'Download package files' do
+                      detail 'This feature was introduced in GitLab 17.4'
+                      success code: 200
+                      failure [
+                        { code: 401, message: 'Unauthorized' },
+                        { code: 404, message: 'Not Found' }
+                      ]
+                      tags %w[conan_packages]
+                    end
+                    route_setting :authentication, job_token_allowed: true, basic_auth_personal_access_token: true
 
-              get 'revisions/:recipe_revision/files/:file_name', requirements: FILE_NAME_REQUIREMENTS do
-                render_api_error!("Not supported", :not_found)
+                    get urgency: :low do
+                      download_package_file(:package_file)
+                    end
+                  end
+                end
               end
             end
           end

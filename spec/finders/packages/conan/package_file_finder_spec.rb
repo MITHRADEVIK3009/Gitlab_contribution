@@ -31,6 +31,18 @@ RSpec.describe ::Packages::Conan::PackageFileFinder do
       it { expect(subject).to eq(package_file) }
     end
 
+    context 'with recipe_revision' do
+      let_it_be(:other_package) { create(:conan_package) }
+      let_it_be(:package_file_name) { 'conan_package.tgz' }
+      let_it_be(:package_file) { package.package_files.find_by(file_name: package_file_name) }
+
+      let(:params) do
+        { recipe_revision: package_file.conan_file_metadatum.recipe_revision }
+      end
+
+      it { expect(subject).to eq(package_file) }
+    end
+
     context 'with file_name_like' do
       let(:package_file_name) { package_file.file_name.upcase }
       let(:params) { { with_file_name_like: true } }

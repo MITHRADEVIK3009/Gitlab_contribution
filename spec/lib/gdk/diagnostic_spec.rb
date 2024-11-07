@@ -23,6 +23,7 @@ RSpec.describe GDK::Diagnostic do
         GDK::Diagnostic::Gitaly,
         GDK::Diagnostic::Gitlab,
         GDK::Diagnostic::Status,
+        GDK::Diagnostic::Ruby,
         GDK::Diagnostic::Golang,
         GDK::Diagnostic::StaleData,
         GDK::Diagnostic::StaleServices,

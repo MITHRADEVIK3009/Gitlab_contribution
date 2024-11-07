@@ -19,6 +19,7 @@ module GDK
         Gitaly
         Gitlab
         Status
+        Ruby
         Golang
         StaleData
         StaleServices

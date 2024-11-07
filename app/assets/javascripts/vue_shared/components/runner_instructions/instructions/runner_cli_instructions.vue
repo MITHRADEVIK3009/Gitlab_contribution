@@ -1,4 +1,6 @@
 <script>
+import recordMockProps from '../../../record_mock_props';
+
 import { GlButton, GlCollapsibleListbox, GlLoadingIcon } from '@gitlab/ui';
 import { s__ } from '~/locale';
 import ModalCopyButton from '~/vue_shared/components/modal_copy_button.vue';
@@ -7,6 +9,9 @@ import getRunnerSetupInstructionsQuery from '../graphql/get_runner_setup.query.g
 
 export default {
   name: 'RunnerCliInstructions',
+  mounted() {
+    recordMockProps(this);
+  },
   components: {
     GlButton,
     GlCollapsibleListbox,

@@ -1,4 +1,6 @@
 <script>
+import recordMockProps from '../record_mock_props';
+
 import { getIconForFile } from '@gitlab/svgs/src/file_icon_map';
 import { GlLoadingIcon, GlIcon } from '@gitlab/ui';
 import { FILE_SYMLINK_MODE } from '../constants';
@@ -17,6 +19,9 @@ import { FILE_SYMLINK_MODE } from '../constants';
   */
 export default {
   name: 'FileIcon',
+  mounted() {
+    recordMockProps(this);
+  },
   components: {
     GlLoadingIcon,
     GlIcon,

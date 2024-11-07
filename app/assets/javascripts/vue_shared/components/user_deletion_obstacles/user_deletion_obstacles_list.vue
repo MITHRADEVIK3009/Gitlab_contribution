@@ -1,4 +1,6 @@
 <script>
+import recordMockProps from '../../record_mock_props';
+
 import { GlSprintf, GlLink } from '@gitlab/ui';
 import { sprintf, s__ } from '~/locale';
 import { OBSTACLE_TYPES } from './constants';
@@ -14,6 +16,9 @@ const OBSTACLE_TEXT = {
 
 export default {
   name: 'UserDeletionObstaclesList',
+  mounted() {
+    recordMockProps(this);
+  },
   components: {
     GlSprintf,
     GlLink,

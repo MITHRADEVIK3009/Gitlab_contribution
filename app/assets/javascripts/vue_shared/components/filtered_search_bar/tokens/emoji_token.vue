@@ -1,4 +1,6 @@
 <script>
+import recordMockProps from '../../../record_mock_props';
+
 import { GlFilteredSearchSuggestion } from '@gitlab/ui';
 import { createAlert } from '~/alert';
 import { __ } from '~/locale';
@@ -8,6 +10,9 @@ import { OPTIONS_NONE_ANY } from '../constants';
 
 export default {
   name: 'EmojiToken',
+  mounted() {
+    recordMockProps(this);
+  },
   components: {
     BaseToken,
     GlFilteredSearchSuggestion,

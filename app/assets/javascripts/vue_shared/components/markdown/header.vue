@@ -1,5 +1,7 @@
 <!-- eslint-disable vue/multi-word-component-names -->
 <script>
+import recordMockProps from '../../record_mock_props';
+
 import { GlPopover, GlButton, GlTooltipDirective } from '@gitlab/ui';
 import $ from 'jquery';
 import {
@@ -25,6 +27,7 @@ import HeaderDivider from './header_divider.vue';
 
 export default {
   name: 'MarkdownHeader',
+
   components: {
     ToolbarButton,
     GlPopover,
@@ -152,6 +155,8 @@ export default {
     },
   },
   mounted() {
+    recordMockProps(this);
+
     $(document).on('markdown-preview:show.vue', this.showMarkdownPreview);
     $(document).on('markdown-preview:hide.vue', this.hideMarkdownPreview);
 

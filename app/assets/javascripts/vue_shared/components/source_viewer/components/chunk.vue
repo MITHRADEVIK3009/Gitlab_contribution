@@ -1,5 +1,7 @@
 <!-- eslint-disable vue/multi-word-component-names -->
 <script>
+import recordMockProps from '../../../record_mock_props';
+
 import { GlIntersectionObserver } from '@gitlab/ui';
 import SafeHtml from '~/vue_shared/directives/safe_html';
 import { getPageParamValue, getPageSearchString } from '~/blob/utils';
@@ -16,6 +18,9 @@ import { getPageParamValue, getPageSearchString } from '~/blob/utils';
  */
 export default {
   name: 'SourceViewerChunk',
+  mounted() {
+    recordMockProps(this);
+  },
   components: {
     GlIntersectionObserver,
   },

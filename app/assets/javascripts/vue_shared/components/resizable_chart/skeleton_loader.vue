@@ -1,4 +1,6 @@
 <script>
+import recordMockProps from '../../record_mock_props';
+
 import { GlSkeletonLoader } from '@gitlab/ui';
 
 import {
@@ -12,6 +14,9 @@ import {
 
 export default {
   name: 'SkeletonLoader',
+  mounted() {
+    recordMockProps(this);
+  },
   components: {
     GlSkeletonLoader,
   },

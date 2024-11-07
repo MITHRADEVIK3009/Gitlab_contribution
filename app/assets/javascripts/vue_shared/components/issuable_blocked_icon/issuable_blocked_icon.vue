@@ -1,4 +1,6 @@
 <script>
+import recordMockProps from '../../record_mock_props';
+
 import { GlIcon, GlLink, GlPopover, GlLoadingIcon } from '@gitlab/ui';
 import { TYPENAME_ISSUE, TYPENAME_EPIC } from '~/graphql_shared/constants';
 import { convertToGraphQLId } from '~/graphql_shared/utils';
@@ -9,6 +11,9 @@ import { blockingIssuablesQueries } from './constants';
 
 export default {
   name: 'IssuableBlockedIcon',
+  mounted() {
+    recordMockProps(this);
+  },
   i18n: {
     issuableType: {
       [TYPE_ISSUE]: __('issue'),

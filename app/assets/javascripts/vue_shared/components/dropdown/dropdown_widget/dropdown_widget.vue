@@ -1,4 +1,6 @@
 <script>
+import recordMockProps from '../../../record_mock_props';
+
 import {
   GlLoadingIcon,
   GlDropdown,
@@ -11,6 +13,9 @@ import { __ } from '~/locale';
 
 export default {
   name: 'DropdownWidget',
+  mounted() {
+    recordMockProps(this);
+  },
   components: {
     GlLoadingIcon,
     GlDropdown,

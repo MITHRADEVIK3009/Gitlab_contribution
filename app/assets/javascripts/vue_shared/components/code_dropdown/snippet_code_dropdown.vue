@@ -1,4 +1,6 @@
 <script>
+import recordMockProps from '../../record_mock_props';
+
 import { GlDisclosureDropdown, GlTooltipDirective } from '@gitlab/ui';
 import { getHTTPProtocol } from '~/lib/utils/url_utility';
 import { __, sprintf } from '~/locale';
@@ -6,6 +8,9 @@ import CodeDropdownItem from './code_dropdown_item.vue';
 
 export default {
   name: 'SnippetCodeDropdown',
+  mounted() {
+    recordMockProps(this);
+  },
   components: {
     GlDisclosureDropdown,
     CodeDropdownItem,

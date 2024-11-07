@@ -1,4 +1,6 @@
 <script>
+import recordMockProps from '../../record_mock_props';
+
 /**
  * Common component to render a system note, icon and user information.
  *
@@ -121,6 +123,7 @@ export default {
     },
   },
   mounted() {
+    recordMockProps(this);
     renderGFM(this.$refs['gfm-content']);
   },
   methods: {

@@ -1,4 +1,6 @@
 <script>
+import recordMockProps from '../../record_mock_props';
+
 import { GlAlert, GlSkeletonLoader } from '@gitlab/ui';
 import * as Sentry from '~/sentry/sentry_browser_wrapper';
 import SafeHtml from '~/vue_shared/directives/safe_html';
@@ -6,6 +8,7 @@ import { getMarkdown } from '~/rest_api';
 
 export default {
   name: 'MarkdownContent',
+
   components: { GlAlert, GlSkeletonLoader },
   directives: {
     SafeHtml,
@@ -25,6 +28,8 @@ export default {
     };
   },
   mounted() {
+    recordMockProps(this);
+
     this.renderMarkdown();
   },
   methods: {

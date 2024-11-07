@@ -1,4 +1,6 @@
 <script>
+import recordMockProps from '../../record_mock_props';
+
 import {
   GlDropdown,
   GlDropdownItem,
@@ -17,6 +19,9 @@ import { RESOURCE_TYPE_ISSUE, RESOURCE_TYPES, RESOURCE_OPTIONS } from './constan
 
 export default {
   name: 'NewResourceDropdown',
+  mounted() {
+    recordMockProps(this);
+  },
   i18n: {
     noMatchesFound: __('No matches found'),
     toggleButtonLabel: __('Toggle project select'),

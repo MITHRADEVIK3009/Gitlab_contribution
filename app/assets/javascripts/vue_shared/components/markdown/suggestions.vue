@@ -1,5 +1,7 @@
 <!-- eslint-disable vue/multi-word-component-names -->
 <script>
+import recordMockProps from '../../record_mock_props';
+
 import Vue from 'vue';
 import SafeHtml from '~/vue_shared/directives/safe_html';
 import { createAlert } from '~/alert';
@@ -8,6 +10,7 @@ import SuggestionDiff from './suggestion_diff.vue';
 
 export default {
   name: 'MarkdownSuggestions',
+
   directives: {
     SafeHtml,
   },
@@ -73,6 +76,8 @@ export default {
     },
   },
   mounted() {
+    recordMockProps(this);
+
     this.renderSuggestions();
   },
   beforeDestroy() {

@@ -1,4 +1,6 @@
 <script>
+import recordMockProps from '../../../record_mock_props';
+
 import {
   GlButton,
   GlSprintf,
@@ -22,6 +24,9 @@ import {
 
 export default {
   name: 'RunnerAwsInstructions',
+  mounted() {
+    recordMockProps(this);
+  },
   components: {
     GlButton,
     GlSprintf,

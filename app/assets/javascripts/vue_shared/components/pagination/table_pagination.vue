@@ -1,8 +1,13 @@
 <script>
+import recordMockProps from '../../record_mock_props';
+
 import { GlPagination } from '@gitlab/ui';
 
 export default {
   name: 'TablePagination',
+  mounted() {
+    recordMockProps(this);
+  },
   components: {
     GlPagination,
   },

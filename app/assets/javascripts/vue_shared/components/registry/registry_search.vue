@@ -1,4 +1,6 @@
 <script>
+import recordMockProps from '../../record_mock_props';
+
 import { GlSorting, GlFilteredSearch } from '@gitlab/ui';
 import { SORT_DIRECTION_UI } from '~/search/sort/constants';
 import { FILTERED_SEARCH_TERM } from '~/vue_shared/components/filtered_search_bar/constants';
@@ -8,6 +10,9 @@ const DESCENDING_ORDER = 'desc';
 
 export default {
   name: 'RegistrySearch',
+  mounted() {
+    recordMockProps(this);
+  },
   components: {
     GlSorting,
     GlFilteredSearch,

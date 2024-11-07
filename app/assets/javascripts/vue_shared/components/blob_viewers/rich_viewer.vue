@@ -1,4 +1,6 @@
 <script>
+import recordMockProps from '../../record_mock_props';
+
 import SafeHtml from '~/vue_shared/directives/safe_html';
 import { handleBlobRichViewer } from '~/blob/viewer';
 import MarkdownFieldView from '~/vue_shared/components/markdown/field_view.vue';
@@ -14,6 +16,7 @@ import {
 
 export default {
   name: 'RichViewer',
+
   components: {
     MarkdownFieldView,
   },
@@ -40,6 +43,8 @@ export default {
     this.optimizeMarkupRendering();
   },
   mounted() {
+    recordMockProps(this);
+
     this.renderRemainingMarkup();
     handleBlobRichViewer(this.$refs.content, this.type);
   },

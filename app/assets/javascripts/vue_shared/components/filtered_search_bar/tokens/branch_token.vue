@@ -1,4 +1,6 @@
 <script>
+import recordMockProps from '../../../record_mock_props';
+
 import { GlFilteredSearchSuggestion } from '@gitlab/ui';
 import { createAlert } from '~/alert';
 import { __ } from '~/locale';
@@ -6,6 +8,9 @@ import BaseToken from '~/vue_shared/components/filtered_search_bar/tokens/base_t
 
 export default {
   name: 'BranchToken',
+  mounted() {
+    recordMockProps(this);
+  },
   components: {
     BaseToken,
     GlFilteredSearchSuggestion,

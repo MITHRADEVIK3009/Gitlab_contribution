@@ -1,4 +1,6 @@
 <script>
+import recordMockProps from '../../record_mock_props';
+
 import { GlAlert } from '@gitlab/ui';
 import * as Sentry from '~/sentry/sentry_browser_wrapper';
 import Api from '~/api';
@@ -14,6 +16,9 @@ import { initialSelectionPropValidator } from './utils';
 
 export default {
   name: 'ProjectSelect',
+  mounted() {
+    recordMockProps(this);
+  },
   components: {
     GlAlert,
     EntitySelector,

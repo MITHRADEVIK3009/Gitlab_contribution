@@ -1,4 +1,6 @@
 <script>
+import recordMockProps from '../../../record_mock_props';
+
 import {
   GlFilteredSearchToken,
   GlFilteredSearchSuggestion,
@@ -22,6 +24,9 @@ import { getRecentlyUsedSuggestions, setTokenValueToRecentlyUsed } from '../filt
 
 export default {
   name: 'BaseToken',
+  mounted() {
+    recordMockProps(this);
+  },
   components: {
     GlFilteredSearchToken,
     GlFilteredSearchSuggestion,

@@ -1,8 +1,11 @@
 <script>
+import recordMockProps from '../../record_mock_props';
+
 import { renderGFM } from '~/behaviors/markdown/render_gfm';
 
 export default {
   name: 'FieldView',
+
   props: {
     isLoading: {
       type: Boolean,
@@ -16,6 +19,8 @@ export default {
     },
   },
   mounted() {
+    recordMockProps(this);
+
     this.handleGFM();
   },
   methods: {

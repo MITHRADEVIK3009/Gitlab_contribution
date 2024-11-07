@@ -1,4 +1,6 @@
 <script>
+import recordMockProps from '../../record_mock_props';
+
 import { GlLoadingIcon } from '@gitlab/ui';
 // eslint-disable-next-line no-restricted-imports
 import { mapState, mapActions } from 'vuex';
@@ -9,6 +11,7 @@ import MetricImageDetailsModal from './metric_image_details_modal.vue';
 
 export default {
   name: 'MetricImagesTab',
+
   components: {
     GlLoadingIcon,
     MetricImagesTable,
@@ -26,6 +29,8 @@ export default {
     ...mapState(['metricImages', 'isLoadingMetricImages']),
   },
   mounted() {
+    recordMockProps(this);
+
     this.setInitialData({ modelIid: this.iid, projectId: this.projectId });
     this.fetchImages();
   },

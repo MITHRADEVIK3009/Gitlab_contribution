@@ -1,4 +1,6 @@
 <script>
+import recordMockProps from '../../record_mock_props';
+
 /* This is a re-usable vue component for rendering a user avatar wrapped in
   a clickable link (likely to the user's profile). The link, image, and
   tooltip can be configured by props passed to this component.
@@ -23,6 +25,9 @@ import UserAvatarImage from './user_avatar_image.vue';
 
 export default {
   name: 'UserAvatarLink',
+  mounted() {
+    recordMockProps(this);
+  },
   components: {
     UserAvatarImage,
     GlAvatarLink,

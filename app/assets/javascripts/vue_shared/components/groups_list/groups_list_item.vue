@@ -1,4 +1,6 @@
 <script>
+import recordMockProps from '../../record_mock_props';
+
 import { GlAvatarLabeled, GlIcon, GlTooltipDirective, GlTruncateText, GlBadge } from '@gitlab/ui';
 import uniqueId from 'lodash/uniqueId';
 
@@ -19,6 +21,9 @@ import GroupListItemPreventDeleteModal from './group_list_item_prevent_delete_mo
 
 export default {
   name: 'GroupsListItem',
+  mounted() {
+    recordMockProps(this);
+  },
   i18n: {
     subgroups: __('Subgroups'),
     projects: __('Projects'),

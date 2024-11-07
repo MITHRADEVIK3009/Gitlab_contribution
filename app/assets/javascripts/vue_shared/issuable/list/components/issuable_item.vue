@@ -1,4 +1,6 @@
 <script>
+import recordMockProps from '../../../record_mock_props';
+
 import {
   GlBadge,
   GlLink,
@@ -25,6 +27,9 @@ import { isAssigneesWidget, isLabelsWidget, findLinkedItemsWidget } from '~/work
 
 export default {
   name: 'IssuableItem',
+  mounted() {
+    recordMockProps(this);
+  },
   components: {
     GlBadge,
     GlLink,

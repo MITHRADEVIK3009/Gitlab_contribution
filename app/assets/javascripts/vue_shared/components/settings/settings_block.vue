@@ -1,4 +1,6 @@
 <script>
+import recordMockProps from '../../record_mock_props';
+
 import { GlButton, GlCollapse } from '@gitlab/ui';
 import { uniqueId } from 'lodash';
 
@@ -6,6 +8,9 @@ import { __ } from '~/locale';
 
 export default {
   name: 'SettingsBlock',
+  mounted() {
+    recordMockProps(this);
+  },
   components: { GlButton, GlCollapse },
   props: {
     title: {

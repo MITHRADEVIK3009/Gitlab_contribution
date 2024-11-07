@@ -1,4 +1,6 @@
 <script>
+import recordMockProps from '../../record_mock_props';
+
 import { GlLink, GlSprintf, GlAnimatedUploadIcon } from '@gitlab/ui';
 import { __ } from '~/locale';
 import { VALID_DATA_TRANSFER_TYPE, VALID_IMAGE_FILE_MIMETYPE } from './constants';
@@ -6,6 +8,9 @@ import { isValidImage } from './utils';
 
 export default {
   name: 'UploadDropzone',
+  mounted() {
+    recordMockProps(this);
+  },
   components: {
     GlLink,
     GlSprintf,

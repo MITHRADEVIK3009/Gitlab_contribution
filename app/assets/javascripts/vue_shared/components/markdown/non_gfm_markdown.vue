@@ -1,4 +1,6 @@
 <script>
+import recordMockProps from '../../record_mock_props';
+
 /*
 This component is designed to render the markdown, which is **not** the GitLab Flavored Markdown.
 
@@ -17,6 +19,9 @@ import ModalCopyButton from '~/vue_shared/components/modal_copy_button.vue';
 
 export default {
   name: 'NonGfmMarkdown',
+  mounted() {
+    recordMockProps(this);
+  },
   components: {
     CodeBlockHighlighted,
     ModalCopyButton,

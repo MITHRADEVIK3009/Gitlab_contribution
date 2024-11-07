@@ -1,4 +1,6 @@
 <script>
+import recordMockProps from '../../record_mock_props';
+
 import {
   GlAlert,
   GlBadge,
@@ -34,6 +36,7 @@ const containerEl = document.querySelector('.layout-page');
 
 export default {
   name: 'AlertDetails',
+
   i18n: {
     errorMsg: s__(
       'AlertManagement|There was an error displaying the alert. Please refresh the page to try again.',
@@ -164,6 +167,7 @@ export default {
     },
   },
   mounted() {
+    recordMockProps(this);
     if (this.trackAlertsDetailsViewsOptions) {
       this.trackPageViews();
     }

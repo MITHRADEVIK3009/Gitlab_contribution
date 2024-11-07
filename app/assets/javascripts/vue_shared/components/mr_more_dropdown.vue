@@ -1,4 +1,6 @@
 <script>
+import recordMockProps from '../record_mock_props';
+
 import {
   GlLoadingIcon,
   GlButton,
@@ -25,6 +27,9 @@ Vue.use(VueApollo);
 
 export default {
   name: 'MrMoreDropdown',
+  mounted() {
+    recordMockProps(this);
+  },
   apolloProvider,
   i18n: {
     edit: __('Edit'),

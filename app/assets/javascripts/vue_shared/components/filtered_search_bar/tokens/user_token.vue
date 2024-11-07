@@ -1,4 +1,6 @@
 <script>
+import recordMockProps from '../../../record_mock_props';
+
 import { GlAvatar, GlIcon, GlIntersperse, GlFilteredSearchSuggestion } from '@gitlab/ui';
 import { compact } from 'lodash';
 import { createAlert } from '~/alert';
@@ -12,6 +14,9 @@ import BaseToken from './base_token.vue';
 
 export default {
   name: 'UserToken',
+  mounted() {
+    recordMockProps(this);
+  },
   components: {
     BaseToken,
     GlAvatar,

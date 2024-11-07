@@ -1,4 +1,6 @@
 <script>
+import recordMockProps from '../record_mock_props';
+
 import { GlLink, GlLoadingIcon, GlTable } from '@gitlab/ui';
 import { reduce } from 'lodash';
 import {
@@ -28,6 +30,9 @@ const allowedFields = [
 
 export default {
   name: 'AlertDetailsTable',
+  mounted() {
+    recordMockProps(this);
+  },
   components: {
     GlLink,
     GlLoadingIcon,

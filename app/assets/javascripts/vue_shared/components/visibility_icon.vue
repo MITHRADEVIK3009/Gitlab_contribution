@@ -1,4 +1,6 @@
 <script>
+import recordMockProps from '../record_mock_props';
+
 import { GlIcon, GlTooltipDirective } from '@gitlab/ui';
 import { __ } from '~/locale';
 import {
@@ -9,6 +11,9 @@ import {
 
 export default {
   name: 'VisibilityIcon',
+  mounted() {
+    recordMockProps(this);
+  },
   components: {
     GlIcon,
   },

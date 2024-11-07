@@ -1,4 +1,6 @@
 <script>
+import recordMockProps from '../../record_mock_props';
+
 import {
   GlButton,
   GlDisclosureDropdown,
@@ -14,6 +16,9 @@ const DEFAULT_PAGE_SIZES = [20, 50, 100];
 
 export default {
   name: 'PaginationBar',
+  mounted() {
+    recordMockProps(this);
+  },
   components: {
     PaginationLinks,
     GlButton,

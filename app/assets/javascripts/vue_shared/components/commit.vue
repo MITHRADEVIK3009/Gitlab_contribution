@@ -1,5 +1,7 @@
 <!-- eslint-disable vue/multi-word-component-names -->
 <script>
+import recordMockProps from '../record_mock_props';
+
 import { GlTooltipDirective, GlLink, GlIcon } from '@gitlab/ui';
 import { isString, isEmpty } from 'lodash';
 import { __, sprintf } from '~/locale';
@@ -8,6 +10,9 @@ import UserAvatarLink from './user_avatar/user_avatar_link.vue';
 
 export default {
   name: 'VueSharedCommit',
+  mounted() {
+    recordMockProps(this);
+  },
   directives: {
     GlTooltip: GlTooltipDirective,
   },

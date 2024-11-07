@@ -1,4 +1,6 @@
 <script>
+import recordMockProps from '../../record_mock_props';
+
 import { debounce, isObject } from 'lodash';
 import { GlFormGroup, GlCollapsibleListbox, GlLoadingIcon } from '@gitlab/ui';
 import { __ } from '~/locale';
@@ -10,6 +12,9 @@ const MINIMUM_QUERY_LENGTH = 3;
 
 export default {
   name: 'EntitySelect',
+  mounted() {
+    recordMockProps(this);
+  },
   components: {
     GlFormGroup,
     GlCollapsibleListbox,

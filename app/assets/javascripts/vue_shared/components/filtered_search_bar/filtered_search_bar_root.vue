@@ -1,4 +1,6 @@
 <script>
+import recordMockProps from '../../record_mock_props';
+
 import { GlFilteredSearch, GlSorting, GlFormCheckbox, GlTooltipDirective } from '@gitlab/ui';
 
 import RecentSearchesStorageKeys from 'ee_else_ce/filtered_search/recent_searches_storage_keys';
@@ -13,6 +15,9 @@ import { filterEmptySearchTerm, uniqueTokens } from './filtered_search_utils';
 
 export default {
   name: 'FilteredSearchBarRoot',
+  mounted() {
+    recordMockProps(this);
+  },
   components: {
     GlFilteredSearch,
     GlSorting,

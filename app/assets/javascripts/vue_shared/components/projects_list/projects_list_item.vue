@@ -1,4 +1,6 @@
 <script>
+import recordMockProps from '../../record_mock_props';
+
 import {
   GlAvatarLabeled,
   GlIcon,
@@ -39,6 +41,9 @@ const MAX_TOPIC_TITLE_LENGTH = 15;
 
 export default {
   name: 'ProjectsListItem',
+  mounted() {
+    recordMockProps(this);
+  },
   i18n: {
     stars: __('Stars'),
     forks: __('Forks'),

@@ -1,4 +1,6 @@
 <script>
+import recordMockProps from '../../record_mock_props';
+
 import {
   GlTooltipDirective,
   GlButton,
@@ -24,6 +26,9 @@ import {
 
 export default {
   name: 'CommentTemplatesModal',
+  mounted() {
+    recordMockProps(this);
+  },
   apollo: {
     savedReplies: {
       query: savedRepliesQuery,

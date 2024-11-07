@@ -1,4 +1,6 @@
 <script>
+import recordMockProps from '../../record_mock_props';
+
 import {
   GlButton,
   GlDisclosureDropdownItem,
@@ -10,6 +12,9 @@ import { __ } from '~/locale';
 
 export default {
   name: 'CodeDropdownItem',
+  mounted() {
+    recordMockProps(this);
+  },
   components: {
     GlDisclosureDropdownItem,
     GlFormGroup,

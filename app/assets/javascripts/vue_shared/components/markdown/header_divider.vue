@@ -1,6 +1,11 @@
 <script>
+import recordMockProps from '../../record_mock_props';
+
 export default {
   name: 'HeaderDivider',
+  mounted() {
+    recordMockProps(this);
+  },
 };
 </script>
 <template>

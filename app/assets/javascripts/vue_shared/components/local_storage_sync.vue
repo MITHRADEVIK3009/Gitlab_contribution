@@ -1,4 +1,6 @@
 <script>
+import recordMockProps from '../record_mock_props';
+
 import { isEqual, isString } from 'lodash';
 
 /**
@@ -15,6 +17,7 @@ import { isEqual, isString } from 'lodash';
  */
 export default {
   name: 'LocalStorageSync',
+
   props: {
     storageKey: {
       type: String,
@@ -54,6 +57,8 @@ export default {
     },
   },
   mounted() {
+    recordMockProps(this);
+
     // On mount, trigger update if we actually have a localStorageValue
     const { exists, value } = this.getStorageValue();
 

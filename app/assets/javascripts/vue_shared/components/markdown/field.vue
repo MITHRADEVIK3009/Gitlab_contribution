@@ -1,5 +1,7 @@
 <!-- eslint-disable vue/multi-word-component-names -->
 <script>
+import recordMockProps from '../../record_mock_props';
+
 import { GlIcon, GlTooltipDirective } from '@gitlab/ui';
 import $ from 'jquery';
 import { debounce, isEqual, unescape } from 'lodash';
@@ -23,6 +25,7 @@ function cleanUpLine(content) {
 
 export default {
   name: 'MarkdownField',
+
   components: {
     MarkdownHeader,
     MarkdownToolbar,
@@ -270,6 +273,8 @@ export default {
     },
   },
   mounted() {
+    recordMockProps(this);
+
     this.glForm = new GLForm(
       $(this.$refs['gl-form']),
       {

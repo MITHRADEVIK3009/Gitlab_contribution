@@ -1,4 +1,6 @@
 <script>
+import recordMockProps from '../../record_mock_props';
+
 import {
   GlBadge,
   GlPopover,
@@ -30,6 +32,9 @@ const MAX_SKELETON_LINES = 4;
 
 export default {
   name: 'UserPopover',
+  mounted() {
+    recordMockProps(this);
+  },
   maxSkeletonLines: MAX_SKELETON_LINES,
   I18N_USER_BLOCKED,
   I18N_USER_BUSY,

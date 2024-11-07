@@ -1,5 +1,7 @@
 <!-- eslint-disable vue/multi-word-component-names -->
 <script>
+import recordMockProps from '../../record_mock_props';
+
 import { GlIcon } from '@gitlab/ui';
 import fuzzaldrinPlus from 'fuzzaldrin-plus';
 import ChangedFileIcon from '../changed_file_icon.vue';
@@ -9,6 +11,9 @@ const MAX_PATH_LENGTH = 60;
 
 export default {
   name: 'FileFinderItem',
+  mounted() {
+    recordMockProps(this);
+  },
   components: {
     GlIcon,
     ChangedFileIcon,

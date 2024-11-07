@@ -1,4 +1,6 @@
 <script>
+import recordMockProps from '../record_mock_props';
+
 import { historyPushState, historyReplaceState } from '~/lib/utils/common_utils';
 import { mergeUrlParams, setUrlParams } from '~/lib/utils/url_utility';
 
@@ -15,6 +17,7 @@ export const URL_MERGE_PARAMS_STRATEGY = 'merge';
  */
 export default {
   name: 'UrlSync',
+
   props: {
     query: {
       type: Object,
@@ -47,6 +50,8 @@ export default {
     },
   },
   mounted() {
+    recordMockProps(this);
+
     window.addEventListener('popstate', this.handlePopState);
   },
   beforeDestroy() {

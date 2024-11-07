@@ -1,4 +1,6 @@
 <script>
+import recordMockProps from '../../record_mock_props';
+
 import { GlBadge, GlButton, GlLoadingIcon, GlTooltipDirective, GlIcon } from '@gitlab/ui';
 import { isLoggedIn } from '~/lib/utils/common_utils';
 import { __ } from '~/locale';
@@ -10,6 +12,9 @@ const APPLY_SUGGESTION_ERROR_MESSAGE = __(
 
 export default {
   name: 'SuggestionDiffHeader',
+  mounted() {
+    recordMockProps(this);
+  },
   components: { GlBadge, GlIcon, GlButton, GlLoadingIcon, ApplySuggestion },
   directives: { GlTooltip: GlTooltipDirective },
   props: {

@@ -1,4 +1,6 @@
 <script>
+import recordMockProps from '../record_mock_props';
+
 import emptyStateSvgPath from '@gitlab/svgs/dist/illustrations/empty-state/empty-search-md.svg';
 import { GlEmptyState } from '@gitlab/ui';
 import { __ } from '~/locale';
@@ -10,6 +12,9 @@ export const TYPES = {
 
 export default {
   name: 'EmptyResult',
+  mounted() {
+    recordMockProps(this);
+  },
   i18n: {
     titleSearch: __('No results found'),
     descriptionSearch: __('Edit your search and try again.'),

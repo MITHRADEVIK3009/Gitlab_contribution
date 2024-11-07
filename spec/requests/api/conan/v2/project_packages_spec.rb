@@ -18,6 +18,35 @@ RSpec.describe API::Conan::V2::ProjectPackages, feature_category: :package_regis
 
     subject(:get_request) { get api(url), headers: headers }
 
+    context 'with a valid job token' do
+      let(:headers) { { 'Authorization' => "Bearer Token" } }
+      let(:job_token) { 'valid_job_token' }
+
+      before do
+        allow(Gitlab::Auth::OAuth::Provider).to receive(:authentication).with(anything, 'job').and_return(true)
+      end
+
+      it 'authorizes the request' do
+        get_request
+        expect(response).not_to have_gitlab_http_status(:unauthorized)
+      end
+    end
+
+    context 'with a valid personal access token' do
+      let(:headers) { { 'Authorization' => "Bearer Personal Access-Token" } }
+      let(:personal_access_token) { 'valid_personal_access_token' }
+
+      before do
+        allow(Gitlab::Auth::OAuth::Provider).to receive(:authentication)
+        .with(anything, 'personal_access_token').and_return(true)
+      end
+
+      it 'authorizes the request' do
+        get_request
+        expect(response).not_to have_gitlab_http_status(:unauthorized)
+      end
+    end
+
     context 'when feature flag is disabled' do
       before do
         stub_feature_flags(conan_package_revisions_support: false)

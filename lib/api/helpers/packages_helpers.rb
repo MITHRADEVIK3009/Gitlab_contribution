@@ -96,6 +96,18 @@ module API
       end
       strong_memoize_attr :user_project_with_read_package
 
+      def forbidden_if_package_protected!(project:, user:, package_name:, package_type:)
+        service_response =
+          ::Packages::Protection::CheckRuleExistenceService.new(
+            project: project,
+            current_user: user,
+            params: { package_name: package_name, package_type: package_type }
+          ).execute
+
+        bad_request!(service_response.message) if service_response.error?
+        forbidden!(service_response.message) if service_response[:protection_rule_exists?]
+      end
+
       def track_package_event(action, scope, **args)
         service = ::Packages::CreateEventService.new(
           args[:project],

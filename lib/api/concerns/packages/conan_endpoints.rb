@@ -433,6 +433,10 @@ module API
 
               put 'authorize', urgency: :low do
                 authorize_workhorse!(subject: project, maximum_size: project.actual_limits.conan_max_file_size)
+
+                if Feature.enabled?(:packages_protected_packages_conan, project)
+                  forbidden_if_package_protected!(project: project, user: current_user, package_name: params[:package_name], package_type: :conan)
+                end
               end
             end
 

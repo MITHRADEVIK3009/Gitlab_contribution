@@ -5,12 +5,14 @@ import getComplianceFrameworkQuery from 'ee/compliance_dashboard/components/fram
 import * as Utils from 'ee/groups/settings/compliance_frameworks/utils';
 import EditFramework from 'ee/compliance_dashboard/components/frameworks_report/edit_framework/edit_framework.vue';
 import BasicInformationSection from 'ee/compliance_dashboard/components/frameworks_report/edit_framework/components/basic_information_section.vue';
+import RequirementsSection from 'ee/compliance_dashboard/components/frameworks_report/edit_framework/components/requirements_section.vue';
 import PoliciesSection from 'ee/compliance_dashboard/components/frameworks_report/edit_framework/components/policies_section.vue';
 import ProjectsSection from 'ee/compliance_dashboard/components/frameworks_report/edit_framework/components/projects_section.vue';
 import DeleteModal from 'ee/compliance_dashboard/components/frameworks_report/edit_framework/components/delete_modal.vue';
 import createComplianceFrameworkMutation from 'ee/compliance_dashboard/graphql/mutations/create_compliance_framework.mutation.graphql';
 import updateComplianceFrameworkMutation from 'ee/compliance_dashboard/graphql/mutations/update_compliance_framework.mutation.graphql';
 import deleteComplianceFrameworkMutation from 'ee/compliance_dashboard/graphql/mutations/delete_compliance_framework.mutation.graphql';
+import createComplianceRequirement from 'ee/compliance_dashboard/graphql/mutations/create_compliance_requirement.mutation.graphql';
 import { mountExtended, shallowMountExtended } from 'helpers/vue_test_utils_helper';
 import createMockApollo from 'helpers/mock_apollo_helper';
 import { stubComponent } from 'helpers/stub_component';
@@ -27,6 +29,7 @@ jest.mock('~/lib/utils/url_utility');
 
 describe('Edit Framework Form', () => {
   let wrapper;
+  const adherenceV2Enabled = true;
   const propsData = {
     id: '1',
   };
@@ -39,6 +42,7 @@ describe('Edit Framework Form', () => {
     featurePipelineMaintenanceModeEnabled: true,
     migratePipelineToPolicyPath: '/migratepipelinetopolicypath',
     pipelineExecutionPolicyPath: '/policypath',
+    adherenceV2Enabled,
   };
 
   const showDeleteModal = jest.fn();
@@ -50,6 +54,7 @@ describe('Edit Framework Form', () => {
   const findDeleteButton = () => wrapper.findByTestId('delete-btn');
   const findDeleteModal = () => wrapper.findComponent(DeleteModal);
   const findDeleteButtonTooltip = () => wrapper.findComponent(GlTooltip);
+  const findRequirementsSection = () => wrapper.findComponent(RequirementsSection);
 
   const invalidFeedback = (input) =>
     input.closest('[role=group]').querySelector('.invalid-feedback')?.textContent ?? '';
@@ -233,6 +238,78 @@ describe('Edit Framework Form', () => {
     expect(successHandler).toHaveBeenCalled();
   });
 
+  describe('Creating requirements', () => {
+    it('calls create requirement mutation after creating the framework if new requirements are added', async () => {
+      const mockFrameworkId = 'gid://gitlab/ComplianceManagement::Framework/1';
+
+      const createFrameworkMutationMock = jest
+        .fn()
+        .mockResolvedValue(
+          createComplianceFrameworkMutationResponse('createComplianceFramework', 'framework'),
+        );
+
+      const createRequirementMutationMock = jest.fn().mockResolvedValue({
+        data: {
+          createComplianceRequirement: {
+            requirement: {
+              id: 'gid://gitlab/ComplianceManagement::Requirement/1',
+            },
+            errors: [],
+          },
+        },
+      });
+
+      const stubHandlers = [
+        [createComplianceFrameworkMutation, createFrameworkMutationMock],
+        [createComplianceRequirement, createRequirementMutationMock],
+      ];
+
+      wrapper = createComponent(mountExtended, {
+        requestHandlers: [
+          [getComplianceFrameworkQuery, createComplianceFrameworksReportResponse],
+          ...stubHandlers,
+        ],
+        routeParams: {},
+        provide: {
+          adherenceV2Enabled: true,
+        },
+      });
+      await waitForPromises();
+
+      const requirements = [
+        { name: 'Requirement 1', description: 'Description 1' },
+        { name: 'Requirement 2', description: 'Description 2' },
+      ];
+
+      const requirementsSection = wrapper.findComponent(RequirementsSection);
+
+      requirements.forEach((requirement) => {
+        requirementsSection.vm.$emit('save', requirement);
+      });
+
+      const form = wrapper.find('form');
+      await form.trigger('submit');
+      await waitForPromises();
+
+      expect(createFrameworkMutationMock).toHaveBeenCalledTimes(1);
+      expect(createRequirementMutationMock).toHaveBeenCalledTimes(requirements.length);
+
+      requirements.forEach((requirement) => {
+        expect(createRequirementMutationMock).toHaveBeenCalledWith(
+          expect.objectContaining({
+            input: {
+              complianceFrameworkId: mockFrameworkId,
+              params: {
+                name: requirement.name,
+                description: requirement.description,
+              },
+            },
+          }),
+        );
+      });
+    });
+  });
+
   describe('Delete button', () => {
     it('does not render delete button if creating new framework', async () => {
       wrapper = createComponent(shallowMountExtended, { routeParams: {} });
@@ -370,6 +447,30 @@ describe('Edit Framework Form', () => {
       wrapper = createComponent(shallowMountExtended);
       await waitForPromises();
       expect(wrapper.findComponent(BasicInformationSection).props('isExpanded')).toBe(false);
+    });
+  });
+
+  describe('Requirements section', () => {
+    it('renders requirements section if creating new framework', async () => {
+      wrapper = createComponent(shallowMountExtended, { routeParams: {} });
+      await waitForPromises();
+      expect(findRequirementsSection().exists()).toBe(true);
+    });
+
+    it('render requiremnts section if editing framework', async () => {
+      wrapper = createComponent(shallowMountExtended);
+      await waitForPromises();
+      expect(wrapper.findComponent(RequirementsSection).exists()).toBe(true);
+    });
+
+    it('does not render policies section if feature is disabled', async () => {
+      wrapper = createComponent(shallowMountExtended, {
+        provide: {
+          adherenceV2Enabled: false,
+        },
+      });
+      await waitForPromises();
+      expect(wrapper.findComponent(RequirementsSection).exists()).toBe(false);
     });
   });
 

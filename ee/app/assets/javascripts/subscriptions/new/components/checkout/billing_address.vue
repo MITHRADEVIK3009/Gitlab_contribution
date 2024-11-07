@@ -9,16 +9,16 @@ import {
   COUNTRY_SELECT_PROMPT,
   STATE_SELECT_PROMPT,
 } from 'ee/subscriptions/constants';
-import Step from 'ee/vue_shared/purchase_flow/components/step.vue';
-import BillingAccountDetails from 'ee/vue_shared/purchase_flow/components/checkout/billing_account_details.vue';
+import Step from 'ee/subscriptions/shared/components/purchase_flow/components/step.vue';
+import BillingAccountDetails from 'ee/subscriptions/shared/components/purchase_flow/components/checkout/billing_account_details.vue';
 import { s__ } from '~/locale';
 import autofocusonshow from '~/vue_shared/directives/autofocusonshow';
 import glFeatureFlagsMixin from '~/vue_shared/mixins/gl_feature_flags_mixin';
 import Tracking from '~/tracking';
-import getBillingAccountQuery from 'ee/vue_shared/purchase_flow/graphql/queries/get_billing_account.customer.query.graphql';
+import getBillingAccountQuery from 'ee/subscriptions/shared/components/purchase_flow/graphql/queries/get_billing_account.customer.query.graphql';
 import { CUSTOMERSDOT_CLIENT } from 'ee/subscriptions/buy_addons_shared/constants';
 import { logError } from '~/lib/logger';
-import SprintfWithLinks from 'ee/vue_shared/purchase_flow/components/checkout/sprintf_with_links.vue';
+import SprintfWithLinks from 'ee/subscriptions/shared/components/purchase_flow/components/checkout/sprintf_with_links.vue';
 import * as Sentry from '~/sentry/sentry_browser_wrapper';
 import { helpPagePath } from '~/helpers/help_page_helper';
 

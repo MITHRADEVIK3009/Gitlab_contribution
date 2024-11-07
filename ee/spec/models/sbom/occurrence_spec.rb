@@ -366,6 +366,21 @@ RSpec.describe Sbom::Occurrence, type: :model, feature_category: :dependency_man
     end
   end
 
+  describe '.filter_by_source_id' do
+    let_it_be(:sbom_source_1) { create(:sbom_source) }
+    let_it_be(:sbom_source_2) { create(:sbom_source) }
+    let_it_be(:occurrence_1) { create(:sbom_occurrence, source: sbom_source_1) }
+    let_it_be(:occurrence_2) { create(:sbom_occurrence, source: sbom_source_2) }
+
+    it 'returns records filtered by source_id' do
+      expect(described_class.filter_by_source_id(sbom_source_1.id)).to eq([occurrence_1])
+    end
+
+    it 'returns an empty array if no records match the source_id' do
+      expect(described_class.filter_by_source_id(non_existing_record_id)).to eq([])
+    end
+  end
+
   describe '.by_licenses' do
     using RSpec::Parameterized::TableSyntax
 
@@ -567,80 +582,6 @@ RSpec.describe Sbom::Occurrence, type: :model, feature_category: :dependency_man
           "MIT", "MPL-2.0",
           "Apache-2.0", "MIT"
         ])
-      end
-    end
-  end
-
-  describe ".visible_to" do
-    subject(:visible_to) { described_class.visible_to(user) }
-
-    let_it_be(:group_a) { create(:group) }
-    let_it_be(:group_b) { create(:group) }
-    let_it_be(:group_c) { create(:group) }
-    let_it_be(:project_a) { create(:project, group: group_a) }
-    let_it_be(:project_b) { create(:project, group: group_b) }
-    let_it_be(:project_c) { create(:project, group: group_c) }
-
-    let_it_be(:occurrence_a) { create(:sbom_occurrence, project: project_a) }
-    let_it_be(:occurrence_b) { create(:sbom_occurrence, project: project_b) }
-    let_it_be(:occurrence_c) { create(:sbom_occurrence, project: project_c) }
-
-    context "when admin", :enable_admin_mode do
-      let_it_be(:user) { create(:user, :admin) }
-
-      it "returns all occurrences" do
-        expect(subject).to match_array([
-          occurrence_a,
-          occurrence_b,
-          occurrence_c
-        ])
-      end
-    end
-
-    context "when a direct member" do
-      using RSpec::Parameterized::TableSyntax
-
-      where(:role, :resources, :expected_occurrences) do
-        :guest | [ref(:project_a)] | [ref(:occurrence_a)]
-        :reporter | [ref(:group_a)] | [ref(:occurrence_a)]
-        :developer | [ref(:project_a), ref(:project_c)] | [ref(:occurrence_a), ref(:occurrence_c)]
-        :developer | [ref(:group_a)] | [ref(:occurrence_a)]
-        :developer | [ref(:group_a), ref(:project_b)] | [ref(:occurrence_a), ref(:occurrence_b)]
-        :maintainer | [ref(:project_b)] | [ref(:occurrence_b)]
-        :owner | [ref(:group_a)] | [ref(:occurrence_a)]
-      end
-
-      with_them do
-        let(:user) { create(:user) }
-
-        before do
-          resources.each do |resource|
-            resource.add_member(user, role)
-          end
-        end
-
-        it { is_expected.to match_array(expected_occurrences) }
-      end
-    end
-
-    context "when a member of a custom role with :read_dependency enabled" do
-      let_it_be(:user) { create(:user) }
-      let_it_be(:role) { create(:member_role, :read_dependency, namespace: group_a) }
-
-      context "on a project level" do
-        let_it_be(:membership) { create(:project_member, :guest, source: project_b, member_role: role, user: user) }
-
-        it { is_expected.to match_array([occurrence_b]) }
-      end
-
-      context "on a group level" do
-        let_it_be(:membership) { create(:group_member, :guest, source: group_a, member_role: role, user: user) }
-
-        it { is_expected.to match_array([occurrence_a]) }
-      end
-
-      context "when the role is not assigned" do
-        it { is_expected.to be_empty }
       end
     end
   end

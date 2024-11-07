@@ -116,6 +116,10 @@ module Sbom
       left_outer_joins(:source).where(sbom_sources: { source_type: source_types })
     end
 
+    scope :filter_by_source_id, ->(source_id) do
+      where(source_id: source_id)
+    end
+
     scope :filter_by_component_names, ->(component_names) do
       where(component_name: component_names)
     end
@@ -126,7 +130,6 @@ module Sbom
 
     scope :filter_by_search_with_component_and_group, ->(search, component_id, group) do
       relation = for_namespace_and_descendants(group)
-        .preload(project: :namespace)
         .where(component_version_id: component_id)
 
       if search.present?
@@ -160,14 +163,6 @@ module Sbom
 
     scope :order_by_severity, ->(direction) do
       order(highest_severity_arel_nodes(direction))
-    end
-
-    scope :visible_to, ->(user) do
-      return self if user.can_read_all_resources?
-
-      joins(project: [:project_authorizations])
-        .where(project_authorizations: { user_id: user.id })
-        .allow_cross_joins_across_databases(url: 'https://gitlab.com/gitlab-org/gitlab/-/issues/472113')
     end
 
     scope :in_parent_group_after_and_including, ->(sbom_occurrence) do

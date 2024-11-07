@@ -5,16 +5,17 @@ module GitlabSubscriptions
     class ApplyDuoProService < ::GitlabSubscriptions::Trials::BaseApplyTrialService
       extend ::Gitlab::Utils::Override
 
-      # TODO: remove with duo_enterprise_trials cleanup
       override :initialize
-      def initialize(user:, uid:, trial_user_information:)
-        super(uid: uid, trial_user_information: trial_user_information)
+      def initialize(uid:, trial_user_information:)
+        if Feature.enabled?(:pass_add_on_name_for_trial_requests, Feature.current_request)
+          trial_user_information[:add_on_name] = 'code_suggestions'
+        end
 
-        @user = user
+        super
       end
 
       def valid_to_generate_trial?
-        namespace.present? && GitlabSubscriptions::DuoPro.namespace_eligible?(namespace, @user) &&
+        namespace.present? && GitlabSubscriptions::DuoPro.namespace_eligible?(namespace) &&
           GitlabSubscriptions::DuoPro.no_add_on_purchase_for_namespace?(namespace)
       end
 

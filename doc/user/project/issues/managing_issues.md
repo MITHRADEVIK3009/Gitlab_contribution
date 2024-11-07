@@ -36,7 +36,7 @@ DETAILS:
 **Status:** Experiment
 
 > - [Introduced](https://gitlab.com/groups/gitlab-org/-/epics/10762) in GitLab 16.3 as an [experiment](../../../policy/experiment-beta-support.md#experiment).
-> - GitLab Duo add-on required in GitLab 17.6 and later.
+> - Changed to require GitLab Duo add-on in GitLab 17.6 and later.
 
 Generate a detailed description for an issue based on a short summary you provide.
 
@@ -324,6 +324,9 @@ When you merge a merge request, GitLab checks that you have permission to close 
 In public repositories, this check is important, because external users can create both merge requests
 and commits that contain closing patterns. When you are the user who merges, it's important
 that you are aware of the effects the merge has on both the code and issues in your project.
+
+When [auto-merge](../merge_requests/auto_merge.md) is enabled for a merge request, no further changes can be made to
+the list of issues that will be automatically closed.
 
 #### Default closing pattern
 

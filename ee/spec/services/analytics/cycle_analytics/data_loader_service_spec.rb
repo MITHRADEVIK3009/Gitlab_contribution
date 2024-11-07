@@ -9,14 +9,15 @@ RSpec.describe Analytics::CycleAnalytics::DataLoaderService, feature_category: :
     let(:namespace) { top_level_group }
     let(:model) { Issue }
 
-    subject(:service_response) { described_class.new(group: namespace, model: model).execute }
+    subject(:service_response) { described_class.new(namespace: namespace, model: model).execute }
 
     context 'when wrong model is passed' do
       let(:model) { Project }
 
-      it 'returns service error response' do
-        expect(service_response).to be_error
-        expect(service_response.payload[:reason]).to eq(:invalid_model)
+      it 'raises an exception' do
+        expect do
+          service_response
+        end.to raise_error("Model #{model} is not supported")
       end
     end
 
@@ -61,7 +62,7 @@ RSpec.describe Analytics::CycleAnalytics::DataLoaderService, feature_category: :
       end
 
       it 'returns a successful response' do
-        service_response = described_class.new(group: namespace, model: MergeRequest).execute
+        service_response = described_class.new(namespace: namespace, model: MergeRequest).execute
 
         expect(service_response).not_to be_error
         expect(service_response.payload[:reason]).to eq(:model_processed)
@@ -70,19 +71,33 @@ RSpec.describe Analytics::CycleAnalytics::DataLoaderService, feature_category: :
 
       it 'creates some aggregated data in the personal namespace project' do
         expect do
-          described_class.new(group: namespace, model: MergeRequest).execute
+          described_class.new(namespace: namespace, model: MergeRequest).execute
         end.to change { Analytics::CycleAnalytics::MergeRequestStageEvent.count }.by(1)
       end
     end
 
-    context 'when sub-group is given' do
-      let(:namespace) { create(:group, parent: top_level_group, organization_id: top_level_group.organization_id) }
+    context 'when specified stage does not match group or model' do
+      it 'raises exception for specified stage belongs to different namespace' do
+        stage = create(:cycle_analytics_stage, {
+          start_event_identifier: :merge_request_created,
+          end_event_identifier: :merge_request_merged
+        })
 
-      it 'returns service error response' do
-        stub_licensed_features(cycle_analytics_for_groups: true)
+        expect do
+          described_class.new(namespace: namespace, stages: [stage], model: MergeRequest)
+        end.to raise_error('Incorrect stage detected. Stages must match namespace and model')
+      end
 
-        expect(service_response).to be_error
-        expect(service_response.payload[:reason]).to eq(:requires_top_level_group)
+      it 'raises exception for specified stage belongs to different model' do
+        stage = create(:cycle_analytics_stage, {
+          namespace: namespace,
+          start_event_identifier: :issue_created,
+          end_event_identifier: :issue_closed
+        })
+
+        expect do
+          described_class.new(namespace: namespace, stages: [stage], model: MergeRequest)
+        end.to raise_error('Incorrect stage detected. Stages must match namespace and model')
       end
     end
   end
@@ -110,6 +125,14 @@ RSpec.describe Analytics::CycleAnalytics::DataLoaderService, feature_category: :
       })
     end
 
+    let_it_be(:stage3) do
+      create(:cycle_analytics_stage, {
+        namespace: top_level_group,
+        start_event_identifier: :issue_created,
+        end_event_identifier: :issue_first_assigned_at
+      })
+    end
+
     let_it_be(:stage_in_other_group) do
       create(:cycle_analytics_stage, {
         namespace: other_group,
@@ -123,7 +146,7 @@ RSpec.describe Analytics::CycleAnalytics::DataLoaderService, feature_category: :
     end
 
     it 'loads nothing for Issue model' do
-      service_response = described_class.new(group: top_level_group, model: Issue).execute
+      service_response = described_class.new(namespace: top_level_group, model: Issue).execute
 
       expect(service_response).to be_success
       expect(service_response.payload[:reason]).to eq(:model_processed)
@@ -132,7 +155,7 @@ RSpec.describe Analytics::CycleAnalytics::DataLoaderService, feature_category: :
     end
 
     it 'loads nothing for MergeRequest model' do
-      service_response = described_class.new(group: top_level_group, model: MergeRequest).execute
+      service_response = described_class.new(namespace: top_level_group, model: MergeRequest).execute
 
       expect(service_response).to be_success
       expect(service_response.payload[:reason]).to eq(:model_processed)
@@ -167,7 +190,7 @@ RSpec.describe Analytics::CycleAnalytics::DataLoaderService, feature_category: :
           ]
         end
 
-        described_class.new(group: top_level_group, model: MergeRequest).execute
+        described_class.new(namespace: top_level_group, model: MergeRequest).execute
 
         events = Analytics::CycleAnalytics::MergeRequestStageEvent.all
         event_data = events.map do |event|
@@ -187,7 +210,7 @@ RSpec.describe Analytics::CycleAnalytics::DataLoaderService, feature_category: :
       it 'inserts nothing for group outside of the hierarchy' do
         mr = create(:merge_request, :unique_branches, :with_merged_metrics, source_project: project_outside)
 
-        described_class.new(group: top_level_group, model: MergeRequest).execute
+        described_class.new(namespace: top_level_group, model: MergeRequest).execute
 
         record_count = Analytics::CycleAnalytics::MergeRequestStageEvent.where(merge_request_id: mr.id).count
         expect(record_count).to eq(0)
@@ -195,7 +218,7 @@ RSpec.describe Analytics::CycleAnalytics::DataLoaderService, feature_category: :
 
       context 'when all records are processed' do
         it 'finishes with model_processed reason' do
-          service_response = described_class.new(group: top_level_group, model: MergeRequest).execute
+          service_response = described_class.new(namespace: top_level_group, model: MergeRequest).execute
 
           expect(service_response).to be_success
           expect(service_response.payload[:reason]).to eq(:model_processed)
@@ -207,7 +230,7 @@ RSpec.describe Analytics::CycleAnalytics::DataLoaderService, feature_category: :
           stub_const('Analytics::CycleAnalytics::DataLoaderService::MAX_UPSERT_COUNT', 1)
           stub_const('Analytics::CycleAnalytics::DataLoaderService::BATCH_LIMIT', 1)
 
-          service_response = described_class.new(group: top_level_group, model: MergeRequest).execute
+          service_response = described_class.new(namespace: top_level_group, model: MergeRequest).execute
 
           expect(service_response).to be_success
           expect(service_response.payload[:reason]).to eq(:limit_reached)
@@ -225,7 +248,7 @@ RSpec.describe Analytics::CycleAnalytics::DataLoaderService, feature_category: :
           # 4. when calculating the aggregation duration
           expect(Gitlab::Metrics::System).to receive(:monotonic_time).and_return(first_monotonic_time, first_monotonic_time, second_monotonic_time, second_monotonic_time)
 
-          service_response = described_class.new(group: top_level_group, model: MergeRequest).execute
+          service_response = described_class.new(namespace: top_level_group, model: MergeRequest).execute
 
           expect(service_response).to be_success
           expect(service_response.payload[:reason]).to eq(:limit_reached)
@@ -237,12 +260,12 @@ RSpec.describe Analytics::CycleAnalytics::DataLoaderService, feature_category: :
           stub_const('Analytics::CycleAnalytics::DataLoaderService::MAX_UPSERT_COUNT', 1)
           stub_const('Analytics::CycleAnalytics::DataLoaderService::BATCH_LIMIT', 1)
 
-          service_response = described_class.new(group: top_level_group, model: MergeRequest).execute
+          service_response = described_class.new(namespace: top_level_group, model: MergeRequest).execute
           ctx = service_response.payload[:context]
 
           expect(Analytics::CycleAnalytics::MergeRequestStageEvent.count).to eq(1)
 
-          described_class.new(group: top_level_group, model: MergeRequest, context: ctx).execute
+          described_class.new(namespace: top_level_group, model: MergeRequest, context: ctx).execute
 
           expect(Analytics::CycleAnalytics::MergeRequestStageEvent.count).to eq(2)
           expect(ctx.processed_records).to eq(2)
@@ -257,7 +280,7 @@ RSpec.describe Analytics::CycleAnalytics::DataLoaderService, feature_category: :
       let_it_be(:issue1) { create(:issue, project: project1, created_at: creation_time, closed_at: creation_time + 5.minutes, weight: 5) }
       let_it_be(:issue2) { create(:issue, project: project1, created_at: creation_time, closed_at: creation_time + 10.minutes) }
       let_it_be(:issue3) { create(:issue, project: project2, created_at: creation_time, closed_at: creation_time + 15.minutes, weight: 2, iteration: iteration) }
-      # invalid the creation time would be later than closed_at, this should not be aggregated
+      # invalid the creation time would be later than closed_at, this should not be aggregated by stage2
       let_it_be(:issue4) { create(:issue, project: project2, created_at: creation_time, closed_at: creation_time - 5.minutes) }
 
       let(:durations) do
@@ -268,8 +291,8 @@ RSpec.describe Analytics::CycleAnalytics::DataLoaderService, feature_category: :
         }
       end
 
-      it 'inserts stage records' do
-        expected_data = [issue1, issue2, issue3].map do |issue|
+      let(:expected_stage2_data) do
+        [issue1, issue2, issue3].map do |issue|
           issue.reload
           [
             issue.id,
@@ -283,11 +306,27 @@ RSpec.describe Analytics::CycleAnalytics::DataLoaderService, feature_category: :
             durations.fetch(issue)
           ]
         end
+      end
 
-        described_class.new(group: top_level_group, model: Issue).execute
+      let(:expected_stage3_data) do
+        [issue1, issue2, issue3, issue4].map do |issue|
+          issue.reload
+          [
+            issue.id,
+            issue.project.parent_id,
+            issue.project_id,
+            issue.created_at,
+            nil,
+            issue.state_id,
+            issue.weight,
+            issue.sprint_id,
+            nil
+          ]
+        end
+      end
 
-        events = Analytics::CycleAnalytics::IssueStageEvent.all
-        event_data = events.map do |event|
+      def actual_data
+        Analytics::CycleAnalytics::IssueStageEvent.all.map do |event|
           [
             event.issue_id,
             event.group_id,
@@ -300,8 +339,21 @@ RSpec.describe Analytics::CycleAnalytics::DataLoaderService, feature_category: :
             event.duration_in_milliseconds
           ]
         end
+      end
 
-        expect(event_data.sort).to match_array(expected_data.sort)
+      it 'inserts stage records' do
+        described_class.new(namespace: top_level_group, model: Issue).execute
+
+        expect(actual_data.sort_by(&:first))
+          .to match_array((expected_stage2_data + expected_stage3_data).sort_by(&:first))
+      end
+
+      context 'with stage specified' do
+        it 'inserts specified stage records only' do
+          described_class.new(namespace: top_level_group, model: Issue, stages: [stage2]).execute
+
+          expect(actual_data.sort_by(&:first)).to match_array(expected_stage2_data.sort_by(&:first))
+        end
       end
     end
   end
@@ -365,7 +417,7 @@ RSpec.describe Analytics::CycleAnalytics::DataLoaderService, feature_category: :
     end
 
     it 'calculates the sum of durations between the start - end events' do
-      described_class.new(group: group, model: Issue).execute
+      described_class.new(namespace: group, model: Issue).execute
 
       expect(collected_events.size).to eq(1)
 
@@ -382,7 +434,7 @@ RSpec.describe Analytics::CycleAnalytics::DataLoaderService, feature_category: :
       end
 
       it 'does not take unfinished event pairs into the calculation' do
-        described_class.new(group: group, model: Issue).execute
+        described_class.new(namespace: group, model: Issue).execute
 
         expect(collected_events.size).to eq(1)
 
@@ -411,7 +463,7 @@ RSpec.describe Analytics::CycleAnalytics::DataLoaderService, feature_category: :
       end
 
       it 'uses the last timestamp from end event timestamps' do
-        described_class.new(group: group, model: Issue).execute
+        described_class.new(namespace: group, model: Issue).execute
 
         event_for_issue = Analytics::CycleAnalytics::IssueStageEvent
           .where(stage_event_hash_id: stage2.stage_event_hash_id, issue_id: issue1.id)
@@ -427,7 +479,7 @@ RSpec.describe Analytics::CycleAnalytics::DataLoaderService, feature_category: :
       end
 
       it 'uses the last timestamp from end event timestamps' do
-        described_class.new(group: group, model: Issue).execute
+        described_class.new(namespace: group, model: Issue).execute
 
         event_for_issue = Analytics::CycleAnalytics::IssueStageEvent
           .where(stage_event_hash_id: stage3.stage_event_hash_id, issue_id: issue1.id)

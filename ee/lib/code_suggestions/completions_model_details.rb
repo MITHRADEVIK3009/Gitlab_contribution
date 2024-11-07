@@ -12,6 +12,8 @@ module CodeSuggestions
       # if self-hosted, the model details are provided by the client
       return {} if self_hosted?
 
+      return fireworks_qwen_2_5_model_details if use_fireworks_qwen_for_code_completions?
+
       return codestral_model_details if use_codestral_for_code_completions?
 
       # the default behavior is returning an empty hash
@@ -34,12 +36,23 @@ module CodeSuggestions
       }
     end
 
+    def fireworks_qwen_2_5_model_details
+      {
+        model_provider: CodeSuggestions::Prompts::CodeCompletion::FireworksQwen::MODEL_PROVIDER,
+        model_name: CodeSuggestions::Prompts::CodeCompletion::FireworksQwen::MODEL_NAME
+      }
+    end
+
     def self_hosted?
       feature_setting&.self_hosted?
     end
 
     def use_codestral_for_code_completions?
       Feature.enabled?(:use_codestral_for_code_completions, current_user, type: :beta)
+    end
+
+    def use_fireworks_qwen_for_code_completions?
+      Feature.enabled?(:fireworks_qwen_code_completion, current_user, type: :beta)
     end
 
     def feature_setting

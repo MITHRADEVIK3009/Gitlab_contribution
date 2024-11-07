@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+# TODO: this class is not used anymore, we can remove it
+# https://gitlab.com/gitlab-org/gitlab/-/work_items/490583
 module CodeSuggestions
   module Prompts
     module CodeGeneration
@@ -213,7 +215,7 @@ module CodeSuggestions
         def libraries
           return [] unless xray_report
 
-          xray_report.libs.pluck('name') # rubocop:disable CodeReuse/ActiveRecord -- libs is an array
+          xray_report.libs.pluck('name').first(MAX_LIBRARIES) # rubocop:disable CodeReuse/ActiveRecord -- libs is an array
         end
         strong_memoize_attr :libraries
       end

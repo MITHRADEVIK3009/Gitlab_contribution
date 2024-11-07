@@ -5,17 +5,11 @@ module GitlabSubscriptions
     TRIAL_ONBOARDING_SOURCE_URLS = %w[about.gitlab.com docs.gitlab.com learn.gitlab.com].freeze
 
     def create_lead_form_data
-      submit_button_text = if Feature.enabled?(:duo_enterprise_trials, current_user)
-                             _('Continue')
-                           else
-                             s_('Trial|Start free GitLab Ultimate trial')
-                           end
-
       _lead_form_data.merge(
         submit_path: trials_path(
           step: GitlabSubscriptions::Trials::CreateService::LEAD, **params.permit(:namespace_id).merge(glm_params)
         ),
-        submit_button_text: submit_button_text
+        submit_button_text: s_('Trial|Continue')
       )
     end
 
@@ -40,7 +34,7 @@ module GitlabSubscriptions
     end
 
     def create_company_form_data(onboarding_status)
-      submit_params = glm_params.merge(passed_through_params.to_unsafe_h)
+      submit_params = glm_params.merge(::Onboarding::Status.passed_through_params(params))
       {
         submit_path: users_sign_up_company_path(submit_params),
         first_name: current_user.first_name,
@@ -60,10 +54,10 @@ module GitlabSubscriptions
       end
     end
 
-    def trial_namespace_selector_data(namespace_create_errors)
+    def trial_namespace_selector_data(namespaces, namespace_create_errors)
       namespace_selector_data(namespace_create_errors).merge(
-        any_trial_eligible_namespaces: any_trial_eligible_namespaces?.to_s,
-        items: namespace_options_for_listbox(trial_eligible_namespaces).to_json
+        any_trial_eligible_namespaces: namespaces.any?.to_s,
+        items: namespace_options_for_listbox(namespaces).to_json
       )
     end
 
@@ -78,17 +72,11 @@ module GitlabSubscriptions
       ::Gitlab.config.gitlab.host
     end
 
-    def trial_selection_intro_text
-      if any_trial_eligible_namespaces?
-        if Feature.enabled?(:duo_enterprise_trials, current_user)
-          s_('Trials|You can apply your trial of Ultimate with GitLab Duo Enterprise to a group.')
-        else
-          s_('Trials|You can apply your trial to a new group or an existing group.')
-        end
-      elsif Feature.enabled?(:duo_enterprise_trials, current_user)
-        s_('Trials|Create a new group and start your trial of Ultimate with GitLab Duo Enterprise.')
+    def trial_selection_intro_text(namespaces)
+      if namespaces.any?
+        s_('Trials|You can apply your trial of Ultimate with GitLab Duo Enterprise to a group.')
       else
-        s_('Trials|Create a new group to start your GitLab Ultimate trial.')
+        s_('Trials|Create a new group and start your trial of Ultimate with GitLab Duo Enterprise.')
       end
     end
 
@@ -145,24 +133,6 @@ module GitlabSubscriptions
 
     def current_namespaces_for_selector(namespaces)
       namespaces.map { |n| { text: n.name, value: n.id.to_s } }
-    end
-
-    def passed_through_params
-      params.slice(
-        :trial,
-        :role,
-        :registration_objective,
-        :jobs_to_be_done_other,
-        :opt_in
-      )
-    end
-
-    def trial_eligible_namespaces
-      current_user.manageable_namespaces_eligible_for_trial
-    end
-
-    def any_trial_eligible_namespaces?
-      trial_eligible_namespaces.any?
     end
 
     def _lead_form_data

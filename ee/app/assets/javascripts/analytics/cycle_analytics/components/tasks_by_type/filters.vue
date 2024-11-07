@@ -182,10 +182,11 @@ export default {
           class="gl-flex gl-flex-col gl-border-t-1 gl-border-t-dropdown !gl-p-4 !gl-pt-3 gl-border-t-solid"
         >
           <p class="font-weight-bold text-left mb-2">{{ s__('CycleAnalytics|Show') }}</p>
+
           <gl-segmented-control
-            data-testid="type-of-work-filters-subject"
-            :checked="subjectFilter"
+            :value="subjectFilter"
             :options="subjectFilterOptions"
+            data-testid="type-of-work-filters-subject"
             @input="
               (value) =>
                 $emit('update-filter', { filter: $options.TASKS_BY_TYPE_FILTERS.SUBJECT, value })

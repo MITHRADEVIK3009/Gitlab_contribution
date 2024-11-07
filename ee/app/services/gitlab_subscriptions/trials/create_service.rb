@@ -52,7 +52,7 @@ module GitlabSubscriptions
       end
 
       def namespaces_eligible_for_trial
-        user.manageable_namespaces_eligible_for_trial
+        Namespaces::TrialEligibleFinder.new(user: user).execute
       end
     end
   end

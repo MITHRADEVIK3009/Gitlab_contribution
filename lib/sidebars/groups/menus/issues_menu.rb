@@ -34,6 +34,8 @@ module Sidebars
 
         override :pill_count
         def pill_count
+          return if Feature.enabled?(:async_sidebar_counts, context.group.root_ancestor)
+
           strong_memoize(:pill_count) do
             count_service = ::Groups::OpenIssuesCountService
 
@@ -44,6 +46,8 @@ module Sidebars
           end
         rescue ActiveRecord::QueryCanceled => e # rubocop:disable Database/RescueQueryCanceled -- used with fast_read_statement_timeout to prevent counts from slowing down the request
           Gitlab::ErrorTracking.log_exception(e, group_id: context.group.id, query: 'group_sidebar_issues_count')
+
+          nil
         end
 
         override :pill_html_options

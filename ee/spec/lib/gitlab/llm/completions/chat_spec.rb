@@ -218,6 +218,10 @@ client_subscription_id: 'someid' }
       stub_saas_features(duo_chat_categorize_question: true)
       stub_feature_flags(ai_commit_reader_for_chat: false)
       stub_feature_flags(ai_build_reader_for_chat: false)
+      # This flag is used only on AI Gateway and we need to stub it to
+      # prevent Rubocop from marking this flag as unused
+      # and raising an error
+      stub_feature_flags(ci_editor_tool_removed: false)
     end
 
     context 'when resource is an issue' do
@@ -304,11 +308,28 @@ client_subscription_id: 'someid' }
       end
     end
 
+    context 'when on self-managed cloud-connected instance' do
+      before do
+        allow(::Gitlab::CloudConnector).to receive(:self_managed_cloud_connected?).and_return(true)
+      end
+
+      it 'does not push expanded ai logging feature flag to AI Gateway' do
+        allow_next_instance_of(::Gitlab::Duo::Chat::ReactExecutor) do |instance|
+          allow(instance).to receive(:execute).and_return(answer)
+        end
+
+        expect(::Gitlab::AiGateway).not_to receive(:push_feature_flag).with(:expanded_ai_logging, user)
+
+        subject
+      end
+    end
+
     context 'with commit reader allowed' do
       before do
         stub_feature_flags(ai_commit_reader_for_chat: true)
         allow(ai_request).to receive(:request)
         allow(::Gitlab::AiGateway).to receive(:push_feature_flag)
+        allow(::Gitlab::CloudConnector).to receive(:self_managed_cloud_connected?).and_return(false)
       end
 
       let(:tools) do
@@ -333,6 +354,25 @@ client_subscription_id: 'someid' }
           .with(:ai_commit_reader_for_chat, user).and_return(:ai_commit_reader_for_chat)
         expect(::Gitlab::AiGateway).to receive(:push_feature_flag)
          .with(:expanded_ai_logging, user).and_return(:expanded_ai_logging)
+
+        subject
+      end
+    end
+
+    context 'with ci editor toll disabled' do
+      before do
+        stub_feature_flags(ci_editor_tool_removed: true)
+        allow(ai_request).to receive(:request)
+        allow(::Gitlab::AiGateway).to receive(:push_feature_flag)
+      end
+
+      it 'pushes feature flag to AI Gateway' do
+        allow_next_instance_of(::Gitlab::Duo::Chat::ReactExecutor) do |instance|
+          allow(instance).to receive(:execute).and_return(answer)
+        end
+
+        expect(::Gitlab::AiGateway).to receive(:push_feature_flag)
+          .with(:ci_editor_tool_removed, user).and_return(:ci_editor_tool_removed)
 
         subject
       end

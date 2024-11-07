@@ -2,7 +2,7 @@
 import { GlCollapsibleListbox, GlLoadingIcon } from '@gitlab/ui';
 import { escapeRegExp, debounce } from 'lodash';
 import SafeHtml from '~/vue_shared/directives/safe_html';
-import { DASHBOARD_TYPES } from 'ee/security_dashboard/store/constants';
+import { DASHBOARD_TYPES } from 'ee/security_dashboard/constants';
 import { createAlert } from '~/alert';
 import { getSelectedOptionsText } from '~/lib/utils/listbox_helpers';
 import { DEFAULT_DEBOUNCE_AND_THROTTLE_MS } from '~/lib/utils/constants';
@@ -266,7 +266,7 @@ export default {
         <div v-safe-html="highlightSearchTerm(item.text)"></div>
       </template>
       <template v-if="isMaxProjectsSelected" #footer>
-        <div class="gl-py-3 gl-pl-7 gl-pr-5 gl-text-gray-600" data-testid="max-projects-message">
+        <div class="gl-py-3 gl-pl-7 gl-pr-5 gl-text-subtle" data-testid="max-projects-message">
           {{ $options.i18n.maxProjectsSelected }}
         </div>
       </template>

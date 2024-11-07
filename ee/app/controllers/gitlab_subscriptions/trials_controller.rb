@@ -13,6 +13,9 @@ module GitlabSubscriptions
     skip_before_action :set_confirm_warning
     before_action :check_feature_available!
     before_action :authenticate_user!
+    # https://gitlab.com/gitlab-org/gitlab/-/issues/500686 will likely move this to being performed
+    # during an eligibility check similar to Trials::DuoEnterpriseController.
+    before_action :eligible_namespaces
 
     feature_category :plan_provisioning
     urgency :low
@@ -70,10 +73,8 @@ module GitlabSubscriptions
     def trial_success_path(namespace)
       if discover_group_security_flow?
         group_security_dashboard_path(namespace)
-      elsif Feature.enabled?(:duo_enterprise_trials, current_user)
-        group_settings_gitlab_duo_seat_utilization_index_path(namespace)
       else
-        group_path(namespace)
+        group_settings_gitlab_duo_seat_utilization_index_path(namespace)
       end
     end
 
@@ -99,6 +100,10 @@ module GitlabSubscriptions
       .with_defaults(organization_id: Current.organization_id).to_h
     end
 
+    def eligible_namespaces
+      @eligible_namespaces = Namespaces::TrialEligibleFinder.new(user: current_user).execute
+    end
+
     def discover_group_security_flow?
       %w[discover-group-security discover-project-security].include?(params[:glm_content])
     end
@@ -108,7 +113,7 @@ module GitlabSubscriptions
     end
 
     def success_flash_message(add_on_purchase)
-      if discover_group_security_flow? || Feature.disabled?(:duo_enterprise_trials, current_user)
+      if discover_group_security_flow?
         s_("BillingPlans|Congratulations, your free trial is activated.")
       else
         # Added due to this issue we do not know why it happens for premium subscription cases
@@ -130,7 +135,7 @@ module GitlabSubscriptions
           ),
           tag_pair(
             helpers.link_to(
-              '', help_page_path('subscriptions/subscription-add-ons', anchor: 'assign-gitlab-duo-seats'),
+              '', help_page_path('subscriptions/subscription-add-ons.md', anchor: 'assign-gitlab-duo-seats'),
               target: '_blank', rel: 'noopener noreferrer'
             ),
             :assign_link_start, :assign_link_end

@@ -16,9 +16,9 @@ export const protectedBranchesConfiguration = {
 };
 
 // This defines behavior for existing policies. They shouldn't automatically opt-in to use this setting.
-export const groupProtectedBranchesConfiguration = {
-  [BLOCK_GROUP_BRANCH_MODIFICATION]: false,
-};
+export const groupProtectedBranchesConfiguration = (blockBranchModificationValue = false) => ({
+  [BLOCK_GROUP_BRANCH_MODIFICATION]: blockBranchModificationValue,
+});
 
 // This defines behavior for existing policies. They shouldn't automatically opt-in to use this setting.
 export const pushingBranchesConfiguration = {
@@ -46,15 +46,16 @@ export const mergeRequestConfiguration = {
   [REQUIRE_PASSWORD_TO_APPROVE]: false,
 };
 
-export const BLOCK_GROUP_BRANCH_MODIFICATION_WITH_BRANCH_HUMANIZED_STRING = s__(
-  'ScanResultPolicy|Prevent %{linkStart}group branch%{linkEnd} modification %{exceptSelection} matching the wildcard pattern: %{projectSelection}',
+export const BLOCK_GROUP_BRANCH_MODIFICATION_WITH_EXCEPTIONS_HUMANIZED_STRING = s__(
+  'ScanResultPolicy|Prevent %{linkStart}group branch%{linkEnd} modification %{exceptSelection} %{groupSelection}',
 );
 export const BLOCK_GROUP_BRANCH_MODIFICATION_HUMANIZED_STRING = s__(
   'ScanResultPolicy|Prevent %{linkStart}group branch%{linkEnd} modification %{exceptSelection}',
 );
 
 export const SETTINGS_HUMANIZED_STRINGS = {
-  [BLOCK_BRANCH_MODIFICATION]: s__('ScanResultPolicy|Prevent project branch modification'),
+  [BLOCK_BRANCH_MODIFICATION]: s__('ScanResultPolicy|Prevent branch modification'),
+  [BLOCK_GROUP_BRANCH_MODIFICATION]: s__('ScanResultPolicy|Prevent group branch modification'),
   [PREVENT_PUSHING_AND_FORCE_PUSHING]: s__('ScanResultPolicy|Prevent pushing and force pushing'),
   [PREVENT_APPROVAL_BY_AUTHOR]: s__("ScanResultPolicy|Prevent approval by merge request's author"),
   [PREVENT_APPROVAL_BY_COMMIT_AUTHOR]: s__('ScanResultPolicy|Prevent approval by commit author'),
@@ -119,21 +120,31 @@ export const PERMITTED_INVALID_SETTINGS = {
  * Build settings based on provided flags, scalable for more flags in future
  * @returns {Object} final settings
  */
-const buildConfig = ({
-  namespaceType = NAMESPACE_TYPES.PROJECT,
-  scanResultPolicyBlockGroupBranchModification = false,
-}) => {
-  if (namespaceType === NAMESPACE_TYPES.GROUP && scanResultPolicyBlockGroupBranchModification) {
-    return {
-      ...protectedBranchesConfiguration,
-      ...groupProtectedBranchesConfiguration,
-      ...pushingBranchesConfiguration,
-      ...mergeRequestConfiguration,
-    };
+const buildConfig = (
+  settings,
+  {
+    hasLinkedGroups = false,
+    namespaceType = NAMESPACE_TYPES.PROJECT,
+    scanResultPolicyBlockGroupBranchModification = false,
+  },
+) => {
+  const baseConfigurations = {
+    ...protectedBranchesConfiguration,
+  };
+
+  const isGroupOrHasLinkedGroups = namespaceType === NAMESPACE_TYPES.GROUP || hasLinkedGroups;
+  const shouldIncludeGroupConfiguration =
+    isGroupOrHasLinkedGroups && scanResultPolicyBlockGroupBranchModification;
+
+  if (shouldIncludeGroupConfiguration) {
+    Object.assign(
+      baseConfigurations,
+      groupProtectedBranchesConfiguration(settings[BLOCK_BRANCH_MODIFICATION]),
+    );
   }
 
   return {
-    ...protectedBranchesConfiguration,
+    ...baseConfigurations,
     ...pushingBranchesConfiguration,
     ...mergeRequestConfiguration,
   };
@@ -145,7 +156,7 @@ const buildConfig = ({
  * @returns {Object}
  */
 export const buildSettingsList = ({ settings, options = {} } = { settings: {}, options: {} }) => {
-  const configuration = buildConfig(options);
+  const configuration = buildConfig(settings, options);
 
   return Object.keys(configuration).reduce((acc, setting) => {
     const hasEnabledProperty = settings ? setting in settings : false;
@@ -161,11 +172,11 @@ const mapToListBoxItems = (textMap) =>
   }));
 
 export const WITHOUT_EXCEPTIONS = 'without_exceptions';
-export const EXCEPT_BRANCHES = 'except_branches';
+export const EXCEPT_GROUPS = 'except_groups';
 
-export const EXCEPTION_BRANCH_TYPE_TEXTS = {
+export const EXCEPTION_GROUPS_TEXTS = {
   [WITHOUT_EXCEPTIONS]: s__('SecurityOrchestration|without exceptions'),
-  [EXCEPT_BRANCHES]: s__('SecurityOrchestration|except branches'),
+  [EXCEPT_GROUPS]: s__('SecurityOrchestration|except groups'),
 };
 
-export const EXCEPTION_BRANCH_TYPE_LISTBOX_ITEMS = mapToListBoxItems(EXCEPTION_BRANCH_TYPE_TEXTS);
+export const EXCEPTION_GROUPS_LISTBOX_ITEMS = mapToListBoxItems(EXCEPTION_GROUPS_TEXTS);

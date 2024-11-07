@@ -7,6 +7,7 @@ module EE
 
     prepended do
       include ReadonlyAbilities
+      include ::Gitlab::Utils::StrongMemoize
 
       desc "User is a security policy bot on the project"
       condition(:security_policy_bot) { user&.security_policy_bot? && team_member? }
@@ -237,7 +238,7 @@ module EE
       MemberRole.all_customizable_project_permissions.each do |ability|
         desc "Custom role on project that enables #{ability.to_s.tr('_', ' ')}"
         condition("custom_role_enables_#{ability}".to_sym) do
-          ::Authz::CustomAbility.allowed?(@user, ability, @subject)
+          custom_role_ability(@user, @subject).allowed?(ability)
         end
       end
 
@@ -444,6 +445,10 @@ module EE
         enable :create_on_demand_dast_scan
       end
 
+      rule { security_dashboard_enabled & security_policy_bot }.policy do
+        enable :create_vulnerability_state_transition
+      end
+
       # If licensed but not reporter+, prevent access
       rule { can?(:read_merge_request) & can?(:read_issue) & licensed_cycle_analytics_available }.policy do
         enable :read_cycle_analytics
@@ -477,6 +482,7 @@ module EE
         enable :create_vulnerability_feedback
         enable :destroy_vulnerability_feedback
         enable :update_vulnerability_feedback
+        enable :create_vulnerability_state_transition
       end
 
       rule { can?(:read_vulnerability) }.policy do
@@ -1059,6 +1065,12 @@ module EE
 
     def in_group?
       project&.namespace&.group_namespace?
+    end
+
+    def custom_role_ability(user, subject)
+      strong_memoize_with(:custom_role_ability, user, subject) do
+        ::Authz::CustomAbility.new(user, subject)
+      end
     end
   end
 end

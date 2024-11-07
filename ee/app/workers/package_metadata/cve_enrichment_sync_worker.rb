@@ -8,7 +8,7 @@ module PackageMetadata
 
     LEASE_TIMEOUT = 5.minutes
 
-    data_consistency :always # rubocop:disable SidekiqLoadBalancing/WorkerDataConsistency -- exclusively writes
+    data_consistency :always
     feature_category :software_composition_analysis
     urgency :low
 
@@ -27,7 +27,7 @@ module PackageMetadata
     private
 
     def should_run?
-      return false unless Feature.enabled?(:epss_ingestion, :instance)
+      return false unless Feature.enabled?(:cve_enrichment_ingestion, :instance)
       return false unless ::License.feature_available?(:dependency_scanning)
       return false if Rails.env.development? && ENV.fetch('PM_SYNC_IN_DEV', 'false') != 'true'
 

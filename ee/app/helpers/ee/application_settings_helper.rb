@@ -8,7 +8,9 @@ module EE
     override :visible_attributes
     def visible_attributes
       super + [
+        :allow_all_integrations,
         :allow_group_owners_to_manage_ldap,
+        :allowed_integrations,
         :automatic_purchased_storage_allocation,
         :check_namespace_plan,
         :elasticsearch_aws_access_key,
@@ -203,7 +205,7 @@ module EE
         })
       end
 
-      promotion_management_available = promotion_management_available?
+      promotion_management_available = member_promotion_management_feature_available?
       form_data[:promotion_management_available] = promotion_management_available.to_s
       if promotion_management_available
         form_data[:enable_member_promotion_management] = @application_setting[:enable_member_promotion_management].to_s

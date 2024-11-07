@@ -1,28 +1,32 @@
 <script>
 import {
+  GlAvatarLabeled,
   GlCollapsibleListbox,
-  GlFormInput,
   GlLink,
   GlSprintf,
   GlTooltipDirective,
 } from '@gitlab/ui';
+import { createAlert } from '~/alert';
+import Api from '~/api';
+import { __, s__ } from '~/locale';
+import { getSelectedOptionsText } from '~/lib/utils/listbox_helpers';
 import { helpPagePath } from '~/helpers/help_page_helper';
 import {
-  BLOCK_GROUP_BRANCH_MODIFICATION_WITH_BRANCH_HUMANIZED_STRING,
+  BLOCK_GROUP_BRANCH_MODIFICATION_WITH_EXCEPTIONS_HUMANIZED_STRING,
   BLOCK_GROUP_BRANCH_MODIFICATION_HUMANIZED_STRING,
 } from '../lib';
 import {
-  EXCEPT_BRANCHES,
-  EXCEPTION_BRANCH_TYPE_TEXTS,
-  EXCEPTION_BRANCH_TYPE_LISTBOX_ITEMS,
+  EXCEPT_GROUPS,
+  EXCEPTION_GROUPS_TEXTS,
+  EXCEPTION_GROUPS_LISTBOX_ITEMS,
   WITHOUT_EXCEPTIONS,
 } from '../lib/settings';
 
 export default {
   name: 'BlockGroupBranchModification',
   components: {
+    GlAvatarLabeled,
     GlCollapsibleListbox,
-    GlFormInput,
     GlLink,
     GlSprintf,
   },
@@ -42,15 +46,27 @@ export default {
   },
   data() {
     return {
-      selectedExceptionType: this.exceptions.length ? EXCEPT_BRANCHES : WITHOUT_EXCEPTIONS,
-      branchWildcardPattern: this.exceptions.join(','),
+      groups: [],
+      loading: false,
+      selectedExceptionType: this.exceptions.length ? EXCEPT_GROUPS : WITHOUT_EXCEPTIONS,
     };
   },
   computed: {
+    exceptionItems() {
+      return this.exceptions.map(({ id }) => id);
+    },
     text() {
       return this.selectedExceptionType === WITHOUT_EXCEPTIONS
         ? BLOCK_GROUP_BRANCH_MODIFICATION_HUMANIZED_STRING
-        : BLOCK_GROUP_BRANCH_MODIFICATION_WITH_BRANCH_HUMANIZED_STRING;
+        : BLOCK_GROUP_BRANCH_MODIFICATION_WITH_EXCEPTIONS_HUMANIZED_STRING;
+    },
+    toggleText() {
+      return getSelectedOptionsText({
+        options: this.groups,
+        selected: this.exceptionItems,
+        placeholder: __('Select groups'),
+        maxOptionsShown: 2,
+      });
     },
   },
   watch: {
@@ -62,28 +78,42 @@ export default {
       }
     },
   },
+  async mounted() {
+    await this.fetchGroups();
+  },
   methods: {
+    createGroupObject(group) {
+      return { ...group, text: group.full_name, value: group.id };
+    },
+    async fetchGroups() {
+      this.loading = true;
+
+      try {
+        const topLevelGroups = await Api.groups('', { top_level_only: true });
+        this.groups = topLevelGroups.map((group) => this.createGroupObject(group));
+      } catch {
+        this.groups = [];
+        createAlert({
+          message: s__('SecurityOrchestration|Something went wrong, unable to fetch groups'),
+        });
+      } finally {
+        this.loading = false;
+      }
+    },
     selectExceptionType(type) {
       this.selectedExceptionType = type;
-      if (type === WITHOUT_EXCEPTIONS) {
-        this.resetBranchWildcardPattern();
-      }
 
       if (this.enabled) {
         const value =
-          type === EXCEPT_BRANCHES
+          type === EXCEPT_GROUPS
             ? { enabled: this.enabled, exceptions: this.exceptions }
             : this.enabled;
         this.emitChangeEvent(value);
       }
     },
-    resetBranchWildcardPattern() {
-      this.branchWildcardPattern = '';
-    },
-    updateBranchWildcardPattern(value) {
-      this.branchWildcardPattern = value;
+    updateGroupExceptionValue(value) {
       if (this.enabled) {
-        this.emitChangeEvent({ enabled: this.enabled, exceptions: value.split(',') });
+        this.emitChangeEvent({ enabled: this.enabled, exceptions: value.map((id) => ({ id })) });
       }
     },
     emitChangeEvent(value) {
@@ -93,8 +123,8 @@ export default {
   GROUP_PROTECTED_BRANCHES_DOCS: helpPagePath('user/project/repository/branches/protected', {
     anchor: 'for-all-projects-in-a-group',
   }),
-  EXCEPTION_BRANCH_TYPE_TEXTS,
-  EXCEPTION_BRANCH_TYPE_LISTBOX_ITEMS,
+  EXCEPTION_GROUPS_TEXTS,
+  EXCEPTION_GROUPS_LISTBOX_ITEMS,
 };
 </script>
 
@@ -108,19 +138,36 @@ export default {
       </template>
       <template #exceptSelection>
         <gl-collapsible-listbox
+          data-testid="has-exceptions-selector"
           class="gl-my-3 gl-mr-2 md:gl-my-0"
-          :items="$options.EXCEPTION_BRANCH_TYPE_LISTBOX_ITEMS"
+          :disabled="!enabled"
+          :items="$options.EXCEPTION_GROUPS_LISTBOX_ITEMS"
           :selected="selectedExceptionType"
           @select="selectExceptionType"
         />
       </template>
-      <template #projectSelection>
-        <gl-form-input
-          class="gl-inline-block md:gl-max-w-20"
-          :value="branchWildcardPattern"
-          :placeholder="s__('SecurityOrchestration|Ex: development/*')"
-          @input="updateBranchWildcardPattern"
-        />
+      <template #groupSelection>
+        <gl-collapsible-listbox
+          data-testid="exceptions-selector"
+          is-check-centered
+          multiple
+          :items="groups"
+          :loading="loading"
+          :selected="exceptionItems"
+          :toggle-text="toggleText"
+          @select="updateGroupExceptionValue"
+        >
+          <template #list-item="{ item }">
+            <gl-avatar-labeled
+              shape="circle"
+              :size="32"
+              :src="item.avatar_url"
+              :entity-name="item.text"
+              :label="item.text"
+              :sub-label="item.full_path"
+            />
+          </template>
+        </gl-collapsible-listbox>
       </template>
     </gl-sprintf>
   </div>

@@ -1263,6 +1263,24 @@
   :weight: 1
   :idempotent: true
   :tags: []
+- :name: compliance_management_standards_gitlab_dast
+  :worker_name: ComplianceManagement::Standards::Gitlab::DastWorker
+  :feature_category: :compliance_management
+  :has_external_dependencies: false
+  :urgency: :low
+  :resource_boundary: :unknown
+  :weight: 1
+  :idempotent: true
+  :tags: []
+- :name: compliance_management_standards_gitlab_dast_group
+  :worker_name: ComplianceManagement::Standards::Gitlab::DastGroupWorker
+  :feature_category: :compliance_management
+  :has_external_dependencies: false
+  :urgency: :low
+  :resource_boundary: :unknown
+  :weight: 1
+  :idempotent: true
+  :tags: []
 - :name: compliance_management_standards_gitlab_prevent_approval_by_author
   :worker_name: ComplianceManagement::Standards::Gitlab::PreventApprovalByAuthorWorker
   :feature_category: :compliance_management
@@ -1292,6 +1310,24 @@
   :tags: []
 - :name: compliance_management_standards_gitlab_prevent_approval_by_committer_group
   :worker_name: ComplianceManagement::Standards::Gitlab::PreventApprovalByCommitterGroupWorker
+  :feature_category: :compliance_management
+  :has_external_dependencies: false
+  :urgency: :low
+  :resource_boundary: :unknown
+  :weight: 1
+  :idempotent: true
+  :tags: []
+- :name: compliance_management_standards_gitlab_sast
+  :worker_name: ComplianceManagement::Standards::Gitlab::SastWorker
+  :feature_category: :compliance_management
+  :has_external_dependencies: false
+  :urgency: :low
+  :resource_boundary: :unknown
+  :weight: 1
+  :idempotent: true
+  :tags: []
+- :name: compliance_management_standards_gitlab_sast_group
+  :worker_name: ComplianceManagement::Standards::Gitlab::SastGroupWorker
   :feature_category: :compliance_management
   :has_external_dependencies: false
   :urgency: :low
@@ -1515,6 +1551,15 @@
   :weight: 1
   :idempotent: true
   :tags: []
+- :name: gitlab_subscriptions_add_on_purchases_email_on_duo_bulk_user_assignments
+  :worker_name: GitlabSubscriptions::AddOnPurchases::EmailOnDuoBulkUserAssignmentsWorker
+  :feature_category: :seat_cost_management
+  :has_external_dependencies: false
+  :urgency: :low
+  :resource_boundary: :unknown
+  :weight: 1
+  :idempotent: false
+  :tags: []
 - :name: gitlab_subscriptions_add_on_purchases_refresh_user_assignments
   :worker_name: GitlabSubscriptions::AddOnPurchases::RefreshUserAssignmentsWorker
   :feature_category: :seat_cost_management
@@ -1526,6 +1571,15 @@
   :tags: []
 - :name: gitlab_subscriptions_member_management_apply_pending_member_approvals
   :worker_name: GitlabSubscriptions::MemberManagement::ApplyPendingMemberApprovalsWorker
+  :feature_category: :seat_cost_management
+  :has_external_dependencies: false
+  :urgency: :low
+  :resource_boundary: :unknown
+  :weight: 1
+  :idempotent: true
+  :tags: []
+- :name: gitlab_subscriptions_members_added
+  :worker_name: GitlabSubscriptions::Members::AddedWorker
   :feature_category: :seat_cost_management
   :has_external_dependencies: false
   :urgency: :low
@@ -1911,15 +1965,6 @@
   :weight: 1
   :idempotent: true
   :tags: []
-- :name: onboarding_create_iterable_triggers
-  :worker_name: Onboarding::CreateIterableTriggersWorker
-  :feature_category: :onboarding
-  :has_external_dependencies: true
-  :urgency: :low
-  :resource_boundary: :unknown
-  :weight: 1
-  :idempotent: false
-  :tags: []
 - :name: onboarding_progress_tracking
   :worker_name: Onboarding::ProgressTrackingWorker
   :feature_category: :onboarding
@@ -2208,6 +2253,15 @@
   :weight: 1
   :idempotent: true
   :tags: []
+- :name: search_zoekt_index_watermark_changed_event
+  :worker_name: Search::Zoekt::IndexWatermarkChangedEventWorker
+  :feature_category: :global_search
+  :has_external_dependencies: false
+  :urgency: :low
+  :resource_boundary: :unknown
+  :weight: 1
+  :idempotent: true
+  :tags: []
 - :name: search_zoekt_indexing_task
   :worker_name: Search::Zoekt::IndexingTaskWorker
   :feature_category: :global_search
@@ -2282,6 +2336,15 @@
   :tags: []
 - :name: search_zoekt_repo_marked_as_to_delete_event
   :worker_name: Search::Zoekt::RepoMarkedAsToDeleteEventWorker
+  :feature_category: :global_search
+  :has_external_dependencies: false
+  :urgency: :low
+  :resource_boundary: :unknown
+  :weight: 1
+  :idempotent: true
+  :tags: []
+- :name: search_zoekt_repo_to_index_event
+  :worker_name: Search::Zoekt::RepoToIndexEventWorker
   :feature_category: :global_search
   :has_external_dependencies: false
   :urgency: :low

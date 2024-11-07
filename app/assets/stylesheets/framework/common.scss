@@ -316,11 +316,6 @@ li.note {
   }
 }
 
-.bordered-box {
-  border: 1px solid $border-color;
-  border-radius: $gl-border-radius-base;
-}
-
 .tooltip {
   .tooltip-inner {
     word-wrap: break-word;
@@ -460,9 +455,7 @@ li.note {
 
 copy-code {
   position: absolute;
-  @apply gl-transition-all;
   opacity: 0;
-
   top: $gl-spacing-scale-3;
   right: $gl-spacing-scale-3;
 

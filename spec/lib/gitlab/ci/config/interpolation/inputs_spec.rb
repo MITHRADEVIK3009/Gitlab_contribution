@@ -108,7 +108,7 @@ RSpec.describe Gitlab::Ci::Config::Interpolation::Inputs, feature_category: :pip
     it 'is invalid' do
       expect(inputs).not_to be_valid
       expect(inputs.errors).to contain_exactly(
-        'unknown input specification for `foo` (valid types: array, boolean, number, string)'
+        'unknown input specification for `foo` (valid types: array, boolean, number, string, hash)'
       )
     end
   end
@@ -316,8 +316,50 @@ RSpec.describe Gitlab::Ci::Config::Interpolation::Inputs, feature_category: :pip
       it 'is invalid' do
         expect(inputs).not_to be_valid
         expect(inputs.errors).to contain_exactly(
-          'unknown input specification for `unknown` (valid types: array, boolean, number, string)'
+          'unknown input specification for `unknown` (valid types: array, boolean, number, string, hash)'
         )
+      end
+    end
+  end
+
+  describe 'hash validation' do
+    context 'when the value is hash' do
+      let(:specs) { { hash_input: { type: 'hash' } } }
+      let(:args) { { hash_input: { 'VAR1' => 'value1', 'VAR2' => 'value2' } } }
+
+      it 'is valid' do
+        expect(inputs).to be_valid
+        expect(inputs.to_hash).to eq(hash_input: { 'VAR1' => 'value1', 'VAR2' => 'value2' })
+      end
+    end
+
+    context 'when the default is a hash' do
+      let(:specs) { { hash_input: { default: {}, type: 'hash' } } }
+      let(:args) { {} }
+
+      it 'is valid' do
+        expect(inputs).to be_valid
+        expect(inputs.to_hash).to eq(hash_input: {})
+      end
+    end
+
+    context 'when the value is not a hash' do
+      let(:specs) { { hash_input: { type: 'hash' } } }
+      let(:args) { { hash_input: 'string' } }
+
+      it 'is invalid' do
+        expect(inputs).not_to be_valid
+        expect(inputs.errors).to contain_exactly('`hash_input` input: provided value is not a hash')
+      end
+    end
+
+    context 'when the default is string' do
+      let(:specs) { { hash_input: { default: 'string', type: 'hash' } } }
+      let(:args) { {} }
+
+      it 'is invalid' do
+        expect(inputs).not_to be_valid
+        expect(inputs.errors).to contain_exactly('`hash_input` input: default value is not a hash')
       end
     end
   end

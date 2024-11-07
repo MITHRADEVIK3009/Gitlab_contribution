@@ -226,7 +226,7 @@ gitlab_shell:
   pat:
     allowed_scopes: []
     enabled: true
-  skip_compile: false
+  skip_compile: true
   skip_setup: false
 gitlab_topology_service:
   auto_update: true

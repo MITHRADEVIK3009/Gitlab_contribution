@@ -6,7 +6,6 @@ require_relative 'utils'
 module Runit
   SERVICE_SHORTCUTS = {
     'rails' => 'rails-*',
-    'tunnel' => 'tunnel_*',
     'praefect' => 'praefect*',
     'gitaly' => '{gitaly,praefect*}',
     'db' => '{redis,redis-cluster,postgresql,postgresql-geo,clickhouse}',

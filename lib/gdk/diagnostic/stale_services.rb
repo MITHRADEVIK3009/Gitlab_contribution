@@ -63,7 +63,6 @@ module GDK
           runner
           snowplow-micro
           sshd
-          tunnel_
           webpack
           sleep
         ]

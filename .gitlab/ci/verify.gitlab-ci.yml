@@ -39,10 +39,10 @@ start:
   script:
     - run_timed_command "support/ci/verify-start"
 
-start-experimental:
+start-legacy:
   extends: .verify-job
   script:
-    - run_timed_command "support/ci/verify-start-experimental"
+    - run_timed_command "support/ci/verify-start-legacy"
 
 doctor:
   extends: .verify-job

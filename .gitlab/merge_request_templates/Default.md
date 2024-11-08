@@ -36,7 +36,6 @@ The following categories relate to this merge request:
 - [ ] Documentation added/updated, if needed.
 - [ ] [Announcement added](doc/howto/announcements.md), if change is notable.
 - [ ] `gdk doctor` test added, if needed.
-- [ ] Add the `~highlight` label if this MR should be included in the [`CHANGELOG.md`](https://gitlab.com/gitlab-org/gitlab-development-kit/-/blob/main/CHANGELOG.md).
 
 /label ~"Category:GDK" ~"Engineering Productivity" ~"type::feature" ~"feature::enhancement"
 /assign me

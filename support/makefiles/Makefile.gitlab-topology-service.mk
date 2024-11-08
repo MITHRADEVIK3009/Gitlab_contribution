@@ -18,12 +18,30 @@ gitlab-topology-service/.git:
 gitlab-topology-service-common-setup: touch-examples gitlab-topology-service/config.toml gitlab-topology-service-make-deps-install
 
 .PHONY: gitlab-topology-service-make-deps-install
-gitlab-topology-service-make-deps-install:
+gitlab-topology-service-make-deps-install: gitlab-topology-service-asdf-install
 	@echo
 	@echo "${DIVIDER}"
 	@echo "Performing make deps steps for ${gitlab_topology_service_dir}"
 	@echo "${DIVIDER}"
 	$(Q)cd ${gitlab_topology_service_dir} && make deps
+
+.PHONY: gitlab-topology-service-asdf-install
+gitlab-topology-service-asdf-install:
+ifeq ($(asdf_opt_out),false)
+	@echo
+	@echo "${DIVIDER}"
+	@echo "Installing asdf tools from ${gitlab_topology_service_dir}/.tool-versions"
+	@echo "${DIVIDER}"
+	$(Q)cd ${gitlab_topology_service_dir} && ASDF_DEFAULT_TOOL_VERSIONS_FILENAME="${gitlab_topology_service_dir}/.tool-versions" asdf install
+else ifeq ($(mise_enabled),true)
+	@echo
+	@echo "${DIVIDER}"
+	@echo "Installing mise tools from ${gitlab_topology_service_dir}/.tool-versions"
+	@echo "${DIVIDER}"
+	$(Q)cd ${gitlab_topology_service_dir} && mise install -y
+else
+	@true
+endif
 
 .PHONY: gitlab-topology-service-update
 ifeq ($(gitlab_topology_service_enabled),true)

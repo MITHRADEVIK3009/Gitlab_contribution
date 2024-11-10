@@ -5,18 +5,6 @@
   consider adding it to Gitlab UI before adding it here.
 **/
 
-$type-scale: (
-  1: 12px,
-  2: 14px,
-  4: 20px,
-);
-
-@each $index, $size in $type-scale {
-  #{'.text-#{$index}'} {
-    font-size: $size;
-  }
-}
-
 /*
  * Why another sizing scale???
  * Great question, friend!

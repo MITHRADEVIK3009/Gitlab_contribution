@@ -247,10 +247,6 @@ update_rubygems_gem() {
     return 0
   fi
 
-  if mise_enabled; then
-    return 0
-  fi
-
   if [[ ! -w "$(which gem)" ]]; then
     echo "ERROR: It seems like RubyGems was not installed by your current user, we can't update it." >&2
     echo "INFO: You can set \`gdk.rubygems_update_opt_out\` to true in gdk.yml to prevent GDK to try updating RubyGems." >&2

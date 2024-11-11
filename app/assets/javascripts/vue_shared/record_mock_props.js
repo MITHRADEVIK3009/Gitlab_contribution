@@ -1,13 +1,19 @@
-export default function recordMockProps(component, url) {
+export default function recordMockProps(component) {
   const componentName = component.$options.name;
   const propsCopy = JSON.parse(JSON.stringify(component.$props));
 
-  // Define the mock prop details
+  // Dynamically calculate the URL
+  const currentUrl = window.location.href;
+
+  // Define the mock prop details including the dynamically calculated URL
   const mockPropDetails = {
     componentName,
     props: propsCopy,
-    url,
+    url: currentUrl, // Use the dynamically calculated URL here
   };
+
+  // Log for verification
+  console.log('Recording mock props with URL:', mockPropDetails);
 
   // Send data to the server
   fetch('http://localhost:3000/record-mock-props', {

@@ -414,7 +414,7 @@ FLAG:
 The availability of the checksum is controlled by a feature flag.
 For more information, see the history.
 
-In GitLab 17.7 and later, the last eight characters of a personal access token contain an `Adler32` checksum in Base16, left-padded with zeroes.  You can use this checksum to validate the correctness of a token:
+In GitLab 17.7 and later, the last eight characters of a personal access token contain an `Adler32` checksum in Base16, left-padded with zeroes. You can use this checksum to validate the correctness of a token:
 
 1. Split the token into the original token and the eight character checksum:
 

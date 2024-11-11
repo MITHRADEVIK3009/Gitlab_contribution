@@ -22,5 +22,5 @@ end
 
 group :development, :test, :danger do
   gem 'gitlab-dangerfiles', '~> 4.8.0', require: false
-  gem 'resolv', '~> 0.4.0', require: false
+  gem 'resolv', '~> 0.5.0', require: false
 end

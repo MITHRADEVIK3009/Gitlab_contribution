@@ -19,12 +19,7 @@ RSpec.describe API::Conan::V2::ProjectPackages, feature_category: :package_regis
     subject(:get_request) { get api(url), headers: headers }
 
     context 'with a valid job token' do
-      let(:headers) { { 'Authorization' => "Bearer Token" } }
-      let(:job_token) { 'valid_job_token' }
-
-      before do
-        allow(Gitlab::Auth::OAuth::Provider).to receive(:authentication).with(anything, 'job').and_return(true)
-      end
+      let(:headers) { { 'Authorization' => "Bearer #{job_token}" } }
 
       it 'authorizes the request' do
         get_request
@@ -33,17 +28,88 @@ RSpec.describe API::Conan::V2::ProjectPackages, feature_category: :package_regis
     end
 
     context 'with a valid personal access token' do
-      let(:headers) { { 'Authorization' => "Bearer Personal Access-Token" } }
-      let(:personal_access_token) { 'valid_personal_access_token' }
-
-      before do
-        allow(Gitlab::Auth::OAuth::Provider).to receive(:authentication)
-        .with(anything, 'personal_access_token').and_return(true)
-      end
+      let(:headers) { { 'Authorization' => "Bearer #{personal_access_token}" } }
 
       it 'authorizes the request' do
         get_request
         expect(response).not_to have_gitlab_http_status(:unauthorized)
+      end
+    end
+
+    describe 'parameter validation' do
+      context 'with invalid package_name' do
+        let(:recipe_path) { 'pac$kage-1/1.0.0/namespace1+project-1/stable' }
+
+        it 'returns 400 Bad Request' do
+          get_request
+          expect(response).to have_gitlab_http_status(:bad_request)
+          expect(json_response['error']).to include('package_name')
+        end
+      end
+
+      context 'with invalid package_version' do
+        let(:invalid_recipe_path) { 'package-1/1.0.$/namespace1+project-1/stable' }
+        let(:url) do
+          "/projects/#{project_id}/packages/conan/v2/conans/#{invalid_recipe_path}/revisions/#{recipe_revision}/files" \
+            "/#{file_name}"
+        end
+
+        it 'returns 400 Bad Request' do
+          get_request
+          expect(response).to have_gitlab_http_status(:bad_request)
+          expect(json_response['error']).to include('package_version')
+        end
+      end
+
+      context 'with invalid package_channel' do
+        let(:invalid_recipe_path) { 'package-1/1.0.0/namespace1+project-1/$table' }
+        let(:url) do
+          "/projects/#{project_id}/packages/conan/v2/conans/#{invalid_recipe_path}/revisions/#{recipe_revision}/files" \
+            "/#{file_name}"
+        end
+
+        it 'returns 400 Bad Request' do
+          get_request
+          expect(response).to have_gitlab_http_status(:bad_request)
+          expect(json_response['error']).to include('package_channel')
+        end
+      end
+
+      context 'with invalid recipe_revision' do
+        let(:invalid_revision) { 'revision@123' }
+        let(:url) do
+          "/projects/#{project_id}/packages/conan/v2/conans/#{recipe_path}/revisions/#{invalid_revision}/files" \
+            "/#{file_name}"
+        end
+
+        it 'returns 400 Bad Request' do
+          get_request
+          expect(response).to have_gitlab_http_status(:bad_request)
+          expect(json_response['error']).to include('recipe_revision')
+        end
+      end
+
+      context 'with invalid file_name' do
+        let(:invalid_file) { 'invalid_file.txt' }
+        let(:url) do
+          "/projects/#{project_id}/packages/conan/v2/conans/#{recipe_path}/revisions/#{recipe_revision}/files" \
+            "/#{invalid_file}"
+        end
+
+        it 'returns 400 Bad Request' do
+          get_request
+          expect(response).to have_gitlab_http_status(:bad_request)
+          expect(json_response['error']).to include('file_name')
+        end
+      end
+
+      context 'when all parameters are missing' do
+        let(:url) { "/projects/#{project_id}/packages/conan/v2/conans" }
+
+        it 'returns 404 Not Found' do
+          get_request
+          expect(response).to have_gitlab_http_status(:not_found)
+        end
       end
     end
 

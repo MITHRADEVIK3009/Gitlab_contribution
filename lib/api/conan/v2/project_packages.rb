@@ -39,10 +39,10 @@ module API
                 detail 'This feature was introduced in GitLab 17.6'
                 success code: 200
                 failure [
-                  { code: 401, message: 'Unauthorized' },
-                  { code: 404, message: 'Not Found' },
                   { code: 400, message: 'Bad Request' },
-                  { code: 403, message: 'Forbidden' }
+                  { code: 401, message: 'Unauthorized' },
+                  { code: 403, message: 'Forbidden' },
+                  { code: 404, message: 'Not Found' }
                 ]
                 tags %w[conan_packages]
                 hidden true

@@ -439,7 +439,7 @@ RSpec.describe Search::GroupService, feature_category: :global_search do
       end
     end
 
-    context 'for issues' do
+    context 'for issues', :sidekiq_inline do # sidekiq needed for ElasticAssociationIndexerWorker
       let(:scope) { 'issues' }
 
       [:work_item, :issue].each do |document_type|

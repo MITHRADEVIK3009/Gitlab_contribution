@@ -102,9 +102,11 @@ module Search
           data['hashed_root_namespace_id'] = target.namespace.hashed_root_namespace_id
           data['work_item_type_id'] = target.work_item_type_id
           data['upvotes'] = target.upvotes_count
-          data['namespace_visibility_level'] = target.namespace.visibility_level
 
-          data['namespace_id'] = target.namespace_id if target.namespace.group_namespace?
+          if target.namespace.group_namespace?
+            data['namespace_visibility_level'] = target.namespace.visibility_level
+            data['namespace_id'] = target.namespace_id
+          end
 
           if target.project.present?
             data['archived'] = target.project.archived?

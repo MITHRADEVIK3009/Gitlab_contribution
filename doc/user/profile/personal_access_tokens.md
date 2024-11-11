@@ -42,7 +42,7 @@ Use impersonation tokens to automate authentication as a specific user.
 > - [Introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/348660) in GitLab 15.3, default expiration of 30 days is populated in the UI.
 > - Ability to create non-expiring personal access tokens [removed](https://gitlab.com/gitlab-org/gitlab/-/issues/392855) in GitLab 16.0.
 > - Maximum allowable lifetime limit [extended to 400 days](https://gitlab.com/gitlab-org/gitlab/-/issues/461901) in GitLab 17.6 [with a flag](../feature_flags.md) named `buffered_token_expiration_limit`. Disabled by default.
-> - Personal access tokens contain a [checksum](https://gitlab.com/gitlab-org/gitlab/-/issues/502845) in GitLab 17.6 [with a flag](../feature_flags.md) named `token_with_checksum`. Disabled by default.
+> - Personal access tokens containing a checksum [introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/502845) in GitLab 17.7 [with a flag](../feature_flags.md) named `token_with_checksum`. Disabled by default.
 
 FLAG:
 The availability of the extended maximum allowable lifetime limit is controlled by a feature flag.
@@ -406,6 +406,25 @@ The `username` in the `clone` command:
 - Must not be an empty string.
 
 Remember this if you set up an automation pipeline that depends on authentication.
+
+## Validating a personal access token
+
+> - Personal access tokens containing a checksum [introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/502845) in GitLab 17.7 [with a flag](../feature_flags.md) named `token_with_checksum`. Disabled by default.
+
+FLAG:
+The availability of the checksum is controlled by a feature flag.
+For more information, see the history.
+
+Personal access tokens contain a checksum that can be used to validate the correctness of a token. The last 8 characters of a token contain an `Adler32` checksum in Base16, left-padded with zeroes. To compare the checksum, remove the last 8 characters of the token. Then build the checksum for the remaining string:
+
+```ruby
+# Split token into original token and checksum:
+token_without_checksum = token[0..-9]
+checksum_from_token = token[-8..]
+
+# Generate and compare checksum:
+Zlib.adler32(token_without_checksum).to_s(16).rjust(8, '0') == checksum_from_token
+```
 
 ## Troubleshooting
 

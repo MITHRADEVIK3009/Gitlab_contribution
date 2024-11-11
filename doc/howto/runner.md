@@ -409,3 +409,13 @@ runner:
   ```
 
   You'll need to make sure you've followed the directions to `Link the Colima socket` in the `executor` step of the [Create and register a local runner](#create-and-register-a-local-runner) section.
+
+  If you still experience this issue:
+
+  1. Run `docker context ls` to view the output, which shows the path to `docker.sock`.
+  1. Open the file `/Users/<username>/.gitlab-runner/config.toml`.
+  1. Under `[runners.docker]` add the following line:
+
+     ```toml
+     host = <path_to_docker.sock_file>
+     ```

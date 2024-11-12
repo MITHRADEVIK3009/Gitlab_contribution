@@ -12,6 +12,7 @@ module GDK
     PortInUseError = Class.new(StandardError)
 
     DEFAULT_PORTS_FOR_SERVICES = {
+      1313 => 'gitlab_docs_hugo',
       2222 => 'sshd',
       3000 => 'gdk',
       3005 => 'gitlab_docs',

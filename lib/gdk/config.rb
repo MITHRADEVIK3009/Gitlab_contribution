@@ -340,6 +340,8 @@ module GDK
     settings :gitlab_docs_hugo do
       bool(:enabled) { false }
       bool(:auto_update) { true }
+      bool(:run_migration_scripts) { false }
+      port(:port, 'gitlab_docs_hugo')
     end
 
     settings :snowplow_micro do

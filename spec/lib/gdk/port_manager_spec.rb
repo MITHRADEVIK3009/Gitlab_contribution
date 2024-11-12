@@ -71,9 +71,9 @@ RSpec.describe GDK::PortManager do
         end
 
         it 'returns the allocated port relative to the offset' do
-          expect(subject.default_port_for_service('sshd')).to eq(offset)
-          expect(subject.default_port_for_service('gdk')).to eq(offset + 1)
-          expect(subject.default_port_for_service('vite')).to eq(offset + 5)
+          expect(subject.default_port_for_service('sshd')).to eq(offset + 1)
+          expect(subject.default_port_for_service('gdk')).to eq(offset + 2)
+          expect(subject.default_port_for_service('vite')).to eq(offset + 6)
         end
       end
     end

@@ -215,25 +215,85 @@ INFO: Installing markdownlint..
 $ asdf reshim nodejs
 ```
 
-## Maintain a checkout of `gitlab-docs-hugo` project
+## Preview documentation by using the `gitlab-docs-hugo` project
 
-GDK can clone [`gitlab-docs-hugo` project](https://gitlab.com/gitlab-org/technical-writing-group/gitlab-docs-hugo) and
-keep it up-to-date.
+GDK supports locally previewing the GitLab documentation by using the
+[`gitlab-docs-hugo` project](https://gitlab.com/gitlab-org/technical-writing-group/gitlab-docs-hugo) instead of the
+`gitlab-docs` project.
 
-To enable clones and updates of `gitlab-docs-hugo` by using GDK, run:
+### Enable and disable the `gitlab-docs-hugo` project in GDK
 
-```shell
-gdk config set gitlab_docs_hugo.enabled true
-```
+To enable previewing GitLab documentation by using the `gitlab-docs-hugo` project:
 
-To undo this setting, run:
+1. Enable the `gitlab-docs-hugo` integration:
 
-```shell
-gdk config set gitlab_docs_hugo.enabled false
-```
+   ```shell
+   gdk config set gitlab_docs_hugo.enabled true
+   ```
+
+1. Reconfigure GDK:
+
+   ```shell
+   gdk reconfigure
+   ```
+
+To disable previewing GitLab documentation by using the `gitlab-docs-hugo` project:
+
+1. Disable the `gitlab-docs-hugo` integration:
+
+   ```shell
+   gdk config set gitlab_docs_hugo.enabled false
+   ```
+
+1. Reconfigure GDK:
+
+   ```shell
+   gdk reconfigure
+   ```
+
+### Disable automatic updates
 
 To avoid automatically updating the `gitlab-docs-hugo` checkout, run:
 
 ```shell
 gdk config set gitlab_docs_hugo.auto_update false
+```
+
+### Configure a custom port
+
+The default port is `1313` but this can be customized:
+
+```shell
+gdk config set gitlab_docs_hugo.port 1314
+```
+
+### Run migration scripts
+
+While the `gitlab-docs-hugo` project is under initial development, you can't preview the GitLab documentation
+without running migration scripts. These migration scripts make many changes to the documentation source files that
+leave checkouts of the documentation with a lot of changes.
+
+Therefore, by default, the `gitlab-docs-hugo` project in GDK doesn't include all the documentation. Instead, the GitLab
+documentation site landing page is shown but links to other documentation don't work. However, GDK can run these
+migration scripts so that you can fully preview the GitLab documentation by using the `gitlab-docs-hugo` project.
+
+You should only run these migration scripts if you understand what changes they make. For more information, see
+[Documentation post-processing](https://gitlab.com/gitlab-org/technical-writing-group/gitlab-docs-hugo/-/blob/main/doc/post-processing.md).
+
+To allow GDK to run these migration scripts, run:
+
+```shell
+gdk config set gitlab_docs_hugo.run_migration_scripts true
+```
+
+To stop GDK from running these migrations scripts, run:
+
+```shell
+gdk config set gitlab_docs_hugo.run_migration_scripts false
+```
+
+To observe the progress of the migrations scripts as they progress, run:
+
+```shell
+gdk tail gitlab-docs-hugo
 ```

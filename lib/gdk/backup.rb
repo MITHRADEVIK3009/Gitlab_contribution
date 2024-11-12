@@ -22,7 +22,16 @@ module GDK
     def backup!(advise: true)
       ensure_backup_directory_exists
       make_backup_of_source_file
-      advise_user if advise
+      advise_user_backup if advise
+
+      true
+    end
+
+    def restore!(advise: true)
+      return false unless destination_file.exist?
+
+      restore_backup
+      advise_user_restore if advise
 
       true
     end
@@ -63,12 +72,20 @@ module GDK
       backup_root.mkpath
     end
 
-    def advise_user
+    def advise_user_backup
       GDK::Output.info("A backup of '#{relative_source_file}' has been made at '#{relative_destination_file}'.")
+    end
+
+    def advise_user_restore
+      GDK::Output.info("Backup '#{relative_destination_file}' has been restored to '#{relative_source_file}'.")
     end
 
     def make_backup_of_source_file
       FileUtils.mv(source_file.to_s, destination_file.to_s)
+    end
+
+    def restore_backup
+      FileUtils.cp(destination_file.to_s, source_file.to_s)
     end
   end
 end

@@ -268,11 +268,18 @@ module GDK
           raise YamlModified, "Config YAML has been modified since it was loaded."
         end
 
-        Backup.new(self.class::FILE).backup! if file_exist?
+        if file_exist?
+          backup = Backup.new(self.class::FILE)
+          backup.backup!
+        end
+
         File.write(self.class::FILE, dump!(user_only: true).to_yaml)
         assign_mtime! if file_exist?
 
         nil
+      rescue StandardError
+        backup&.restore!
+        raise
       end
 
       private

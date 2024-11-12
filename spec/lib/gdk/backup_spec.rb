@@ -138,6 +138,48 @@ RSpec.describe GDK::Backup do
     end
   end
 
+  describe '#restore!' do
+    let(:backup) { described_class.new(source_file) }
+    let(:source_file) { gdk_root_path.join('gdk.yml') }
+
+    before do
+      stub_source_file(source_file)
+      stub_backup_root
+    end
+
+    context 'with existing backup' do
+      let(:backup_file) { backup.destination_file }
+
+      it 'restores a backup' do
+        travel_to(now) do
+          allow(backup_file).to receive(:exist?).and_return(true)
+          expect(FileUtils).to receive(:cp).with(backup_file.to_s, source_file.to_s)
+          expect(GDK::Output).to receive(:info)
+            .with("Backup '.backups/gdk.yml.20210506185031' has been restored to 'gdk.yml'.")
+
+          expect(backup.restore!).to be(true)
+        end
+      end
+
+      it 'restores a backup silently' do
+        travel_to(now) do
+          allow(backup_file).to receive(:exist?).and_return(true)
+          expect(FileUtils).to receive(:cp).with(backup_file.to_s, source_file.to_s)
+          expect(GDK::Output).not_to receive(:info)
+
+          expect(backup.restore!(advise: false)).to be(true)
+        end
+      end
+    end
+
+    context 'without existing backup' do
+      it 'does not restore anything' do
+        expect(GDK::Output).not_to receive(:info)
+        expect(backup.restore!).to be(false)
+      end
+    end
+  end
+
   def stub_backup_root
     fake_root_pathname = Pathname.new(gdk_root_dir).join(backups_path_only)
 
@@ -156,11 +198,5 @@ RSpec.describe GDK::Backup do
     allow(fake_source_file_pathname).to receive_messages(expand_path: fake_source_file_pathname, exist?: true)
 
     fake_source_file_pathname
-  end
-
-  def fake_destination_file_from(source_file, now)
-    treated_source_file = source_file.to_s.gsub('/', '__')
-    fake_file_only = "#{treated_source_file}.#{now.strftime('%Y%m%d%H%M%S')}"
-    backups_path.join(fake_file_only).to_s
   end
 end

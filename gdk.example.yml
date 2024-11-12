@@ -102,7 +102,7 @@ gitaly:
   log_dir: "/home/git/gdk/log/gitaly"
   repository_storages: "/home/git/gdk/repository_storages"
   runtime_dir: "/home/git/gdk/tmp"
-  skip_compile: false
+  skip_compile: true
   skip_setup: false
   storage_count: 1
   storage_dir: "/home/git/gdk/repositories"

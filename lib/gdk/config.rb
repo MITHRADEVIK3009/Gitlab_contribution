@@ -776,7 +776,7 @@ module GDK
     end
 
     settings :gitaly do
-      bool(:skip_compile) { false }
+      bool(:skip_compile) { true }
       bool(:skip_setup) { false }
       path(:dir) { config.gdk_root.join('gitaly') }
       bool(:enabled) { !config.praefect? || storage_count > 1 }

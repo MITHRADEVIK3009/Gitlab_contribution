@@ -8,13 +8,13 @@
 #
 # Valid args are:
 #
-# 1 = directory in which to clone into, default is gitlab-development-kit (GDK_INSTALL_DIR)
+# 1 = directory in which to clone into, default is gdk (GDK_INSTALL_DIR)
 # 2 = git SHA/branch to checkout once cloned, default is main (GDK_CLONE_BRANCH)
 _() {
 
 set -eo pipefail
 
-DEFAULT_GDK_INSTALL_DIR="gitlab-development-kit"
+DEFAULT_GDK_INSTALL_DIR="gdk"
 DEFAULT_GITLAB_REPO_URL="https://gitlab.com/gitlab-org/gitlab.git"
 DEFAULT_GDK_REPO_URL="https://gitlab.com/gitlab-org/gitlab-development-kit.git"
 CURRENT_ASDF_DIR="${ASDF_DIR:-${HOME}/.asdf}"
@@ -95,7 +95,7 @@ if [ $# -eq 1 ]; then
   echo "- To avoid sending data to GitLab, enter a period ('.')."
   read -r GITLAB_USERNAME </dev/tty
 else
-  GDK_INSTALL_DIR="${2-gitlab-development-kit}"
+  GDK_INSTALL_DIR="${2-gdk}"
   GDK_CLONE_BRANCH="${3-main}"
 fi
 

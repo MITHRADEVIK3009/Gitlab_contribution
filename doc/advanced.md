@@ -11,7 +11,7 @@ These instructions may contain advanced configuration options that
 GDK supports macOS 10.14 (Mojave) and later. To install dependencies for macOS:
 
 1. [Install](https://brew.sh) Homebrew to get access to the `brew` command for package management.
-1. Clone the [`gitlab-development-kit` project](https://gitlab.com/gitlab-org/gitlab-development-kit)
+1. Clone the [`gitlab-development-kit` project](https://gitlab.com/gitlab-org/gitlab-development-kit) to `gdk`
    so you have access to the project's
    [`Brewfile`](https://gitlab.com/gitlab-org/gitlab-development-kit/-/blob/main/Brewfile).
    You can:
@@ -26,7 +26,7 @@ GDK supports macOS 10.14 (Mojave) and later. To install dependencies for macOS:
    nvm install 18.16.0
    ```
 
-1. In the `gitlab-development-kit` checkout, run the following `brew` commands:
+1. In the `gdk` checkout, run the following `brew` commands:
 
    ```shell
    brew bundle
@@ -59,13 +59,13 @@ LTS release (16.04, 18.04, 20.04, 22.04) or higher, and Debian:
 1. Clone the `gitlab-development-kit` repository into your preferred location, if you haven't previously:
 
    ```shell
-   git clone https://gitlab.com/gitlab-org/gitlab-development-kit.git
+   git clone https://gitlab.com/gitlab-org/gitlab-development-kit.git gdk
    ```
 
 1. Change to the GDK project directory:
 
    ```shell
-   cd gitlab-development-kit
+   cd gdk
    ```
 
 1. Install NodeJS and Yarn.
@@ -156,7 +156,7 @@ To install dependencies for Arch Linux:
 
 1. [Install `git` and `make`](index.md#arch-and-manjaro-linux)
 
-1. In the root of the `gitlab-development-kit` directory, run:
+1. In the root of the `gdk` directory, run:
 
    ```shell
    sudo pacman -S $(sed -e 's/#.*//' packages_arch.txt)
@@ -554,7 +554,7 @@ You might need to increase your memory allocation. See [Performance](#performanc
 
 Using a directory path with a space in it causes the install to fail (for example, using the default home directory of the Windows user, where you've possibly used your full name). This is [an open issue](https://gitlab.com/gitlab-org/gitlab-development-kit/-/issues/1380).
 
-Additionally, using a directory path in Windows file system mount points (such as `/mnt/c` or `/mnt/d`) [results in permissions issues](https://gitlab.com/gitlab-org/gitlab/-/issues/347422#note_757891300). Instead, you must use a path inside the WSL OS, such as inside `/home/<user>/`. If you must access the files from Windows, you can go to `\\wsl$` in Explorer to browse the file system. For example, `/home/sid/dev/gitlab-development-kit` would be visible at `\\wsl$\Ubuntu-20.04\home\sid\dev\gitlab-development-kit`.
+Additionally, using a directory path in Windows file system mount points (such as `/mnt/c` or `/mnt/d`) [results in permissions issues](https://gitlab.com/gitlab-org/gitlab/-/issues/347422#note_757891300). Instead, you must use a path inside the WSL OS, such as inside `/home/<user>/`. If you must access the files from Windows, you can go to `\\wsl$` in Explorer to browse the file system. For example, `/home/sid/dev/gdk` would be visible at `\\wsl$\Ubuntu-20.04\home\sid\dev\gdk`.
 
 #### Performance
 

@@ -80,7 +80,7 @@ Install using your system's package manager.
 
 The one-line installation:
 
-1. Prompts the user for a GDK directory name. The default is `gitlab-development-kit`.
+1. Prompts the user for a GDK directory name. The default is `gdk`.
 1. From the current working directory, clones the GDK project into the specified directory.
 1. Installs `asdf` and necessary `asdf` plugins.
 1. Runs `gdk install`.
@@ -120,13 +120,13 @@ sure to [install `asdf`](https://asdf-vm.com/guide/getting-started.html#_3-insta
 1. Clone the `gitlab-development-kit` repository into your preferred location, if you haven't previously:
 
    ```shell
-   git clone https://gitlab.com/gitlab-org/gitlab-development-kit.git
+   git clone https://gitlab.com/gitlab-org/gitlab-development-kit.git gdk
    ```
 
 1. Change into the GDK project directory:
 
    ```shell
-   cd gitlab-development-kit
+   cd gdk
    ```
 
 1. Install all dependencies using `asdf`:
@@ -153,15 +153,15 @@ After installing GDK dependencies:
 1. Clone the `gitlab-development-kit` repository into your preferred location:
 
    ```shell
-   git clone https://gitlab.com/gitlab-org/gitlab-development-kit.git
+   git clone https://gitlab.com/gitlab-org/gitlab-development-kit.git gdk
    ```
 
-   The default directory created is `gitlab-development-kit`. This can be customized by appending a different directory name to the `git clone` command.
+   The default directory created is `gdk`. This can be customized by appending a different directory name to the `git clone` command.
 
 1. Change into the GDK project directory:
 
    ```shell
-   cd gitlab-development-kit
+   cd gdk
    ```
 
 1. Install the `gitlab-development-kit` gem:
@@ -297,8 +297,8 @@ If your problem is not resolved, create a new GDK installation:
 1. Open a terminal and go to the parent folder that
    contains your `gitlab-development-kit` installation.
 1. Clone the GDK repository into a new directory:
-   `git clone https://gitlab.com/gitlab-org/gitlab-development-kit.git gitlab-development-kit-2`.
-1. Change to the new directory: `cd gitlab-development-kit-2`.
+   `git clone https://gitlab.com/gitlab-org/gitlab-development-kit.git gdk-2`.
+1. Change to the new directory: `cd gdk-2`.
 1. Use GDK to install GitLab: `gdk install`
 1. Follow the [Removing GDK](#removing-gdk) steps to remove your old installation.
 
@@ -311,7 +311,7 @@ From the root of your GDK install:
 ```shell
 gdk stop
 cd ..
-rm -rf gitlab-development-kit
+rm -rf gdk
 ```
 
 You might want to use a tool like [`git-recon`](https://gitlab.com/leipert-projects/git-recon)

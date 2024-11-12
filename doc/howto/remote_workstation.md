@@ -207,8 +207,8 @@ These steps are based on the instructions in <https://gitlab.com/gitlab-org/gitl
    1. `sudo apt install postgresql postgresql-contrib`
    1. `sudo apt install golang`
 1. Clone the GDK repository from the home directory on your remote machine:
-   1. `git clone git@gitlab.com:gitlab-org/gitlab-development-kit.git`
-   1. `cd gitlab-development-kit`
+   1. `git clone git@gitlab.com:gitlab-org/gitlab-development-kit.git gdk`
+   1. `cd gdk`
 1. Install the pre-requisite packages:
    1. `make bootstrap-packages`
 1. Install `minio`:
@@ -236,7 +236,7 @@ These steps are based on the instructions in <https://code.visualstudio.com/docs
 1. Install the [Remote - SSH](https://marketplace.visualstudio.com/items?itemName=ms-vscode-remote.remote-ssh) extension.
 1. Run `Remote-SSH: Connect to Host...` from the command palette.
 1. Connect to `username@remote-ip`.
-1. Open the `gitlab-development-kit/gitlab` directory.
+1. Open the `gdk/gitlab` directory.
 1. Trust the directory.
 1. Run `Forward a Port` from the command palette.
 1. Enter `3000` in the port number prompt.

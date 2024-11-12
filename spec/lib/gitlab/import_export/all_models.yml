@@ -424,6 +424,7 @@ builds:
 - erased_by
 - deployment
 - pending_state
+- prerequisite_state
 - queuing_entry
 - runtime_metadata
 - trace_chunks

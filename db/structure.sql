@@ -3993,12 +3993,11 @@ CREATE TABLE p_ci_build_prerequisite_states (
     project_id bigint NOT NULL,
     partition_id bigint NOT NULL,
     build_id bigint NOT NULL,
-    state integer,
-    prereq_id text NOT NULL,
+    state smallint,
+    prereq_type smallint NOT NULL,
     message text,
     created_at timestamp with time zone NOT NULL,
     updated_at timestamp with time zone NOT NULL,
-    CONSTRAINT check_2d2950b5af CHECK ((char_length(prereq_id) <= 255)),
     CONSTRAINT check_b7b1e5c580 CHECK ((char_length(message) <= 255))
 )
 PARTITION BY LIST (partition_id);
@@ -4350,7 +4349,7 @@ PARTITION BY LIST (partition_id);
 
 CREATE TABLE p_ci_finished_build_ch_sync_events (
     build_id bigint NOT NULL,
-    partition bigint DEFAULT 3 NOT NULL,
+    partition bigint DEFAULT 1 NOT NULL,
     build_finished_at timestamp without time zone NOT NULL,
     processed boolean DEFAULT false NOT NULL,
     project_id bigint NOT NULL
@@ -8285,8 +8284,8 @@ CREATE TABLE application_settings (
     code_creation jsonb DEFAULT '{}'::jsonb NOT NULL,
     code_suggestions_api_rate_limit integer DEFAULT 60 NOT NULL,
     ai_action_api_rate_limit integer DEFAULT 160 NOT NULL,
-    session_expire_from_init boolean DEFAULT false NOT NULL,
     require_personal_access_token_expiry boolean DEFAULT true NOT NULL,
+    duo_workflow jsonb DEFAULT '{}'::jsonb,
     max_artifacts_content_include_size integer DEFAULT 5242880 NOT NULL,
     max_number_of_vulnerabilities_per_project integer,
     cluster_agents jsonb DEFAULT '{}'::jsonb NOT NULL,
@@ -22839,12 +22838,15 @@ CREATE TABLE user_preferences (
     early_access_program_participant boolean DEFAULT false NOT NULL,
     early_access_program_tracking boolean DEFAULT false NOT NULL,
     extensions_marketplace_opt_in_status smallint DEFAULT 0 NOT NULL,
+    organization_groups_projects_sort text,
     organization_groups_projects_display smallint DEFAULT 0 NOT NULL,
     dpop_enabled boolean DEFAULT false NOT NULL,
     use_work_items_view boolean DEFAULT false NOT NULL,
     text_editor_type smallint DEFAULT 0 NOT NULL,
-    organization_groups_projects_sort text,
     CONSTRAINT check_1d670edc68 CHECK ((time_display_relative IS NOT NULL)),
+    CONSTRAINT check_89bf269f41 CHECK ((char_length(diffs_deletion_color) <= 7)),
+    CONSTRAINT check_b1306f8875 CHECK ((char_length(organization_groups_projects_sort) <= 64)),
+    CONSTRAINT check_b22446f91a CHECK ((render_whitespace_in_code IS NOT NULL)),
     CONSTRAINT check_d07ccd35f7 CHECK ((char_length(diffs_addition_color) <= 7)),
     CONSTRAINT check_d3248b1b9c CHECK ((tab_width IS NOT NULL))
 );
@@ -34053,9 +34055,9 @@ CREATE INDEX index_p_ci_build_names_on_project_id_and_build_id ON ONLY p_ci_buil
 
 CREATE INDEX index_p_ci_build_names_on_search_vector ON ONLY p_ci_build_names USING gin (search_vector);
 
-CREATE INDEX index_p_ci_build_sources_on_pipeline_source ON ONLY p_ci_build_sources USING btree (pipeline_source);
-
 CREATE INDEX index_p_ci_build_prerequisite_states_on_project_id_and_build_id ON ONLY p_ci_build_prerequisite_states USING btree (project_id, build_id);
+
+CREATE INDEX index_p_ci_build_sources_on_pipeline_source ON ONLY p_ci_build_sources USING btree (pipeline_source);
 
 CREATE INDEX index_p_ci_build_sources_on_project_id_and_build_id ON ONLY p_ci_build_sources USING btree (project_id, build_id);
 

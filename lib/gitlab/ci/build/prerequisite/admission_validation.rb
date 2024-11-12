@@ -11,6 +11,13 @@ module Gitlab
             @build = build
           end
 
+          def admission_controller_enabled_present?
+            # TODO (john.parent): bool below should be check for
+            # configured admission controller webhook when that
+            # change is introduced
+            Feature.enabled?(:admission_controller, project)
+          end
+
           def unmet?
             # Should return True if admission controller
             # has not returned, or if admission controller
@@ -19,7 +26,7 @@ module Gitlab
             # or there is no admission controller
             # this is "met"
             runner_admission_active? &&
-              admission_invalid?
+              admission_valid?
           end
 
           def satisfy_prerequisite
@@ -34,10 +41,10 @@ module Gitlab
           end
 
           def runner_admission_active?
-            build.admission_controller_enabled_present?
+            admission_controller_enabled_present?
           end
 
-          def admission_invalid?
+          def admission_valid?
             build.admission.valid?
           end
         end

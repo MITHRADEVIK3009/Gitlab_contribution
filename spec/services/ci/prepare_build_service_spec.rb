@@ -31,14 +31,13 @@ RSpec.describe Ci::PrepareBuildService, feature_category: :continuous_integratio
           .to receive(:perform_async).once
         # Ensure worker drives prereq state
         expect(::Ci::BuildPrerequisiteState)
-          .to recieve(:complete!).once
+          .to receive(:complete!).once
         # ensure each prereq is executed by the worker
         expect(prerequisites).to all(receive(:complete!))
 
-        # verify the prereq states are persisted and state is assigned
-        expect(Ci::BuildPrerequisiteState.where(prereq: 12345).state).not_to be(nil)
-
         subject
+        # verify the prereq states are persisted
+        expect(Ci::BuildPrerequisiteState.find_by(prereq_id: 12345).build_id).to eq(build.id)
       end
 
       include_examples 'build enqueueing'
@@ -71,13 +70,13 @@ RSpec.describe Ci::PrepareBuildService, feature_category: :continuous_integratio
     end
 
     context 'build has no prerequisites' do
+      let(:prerequisites) { [] }
+
       it 'spawns no workers' do
-        let(:prerequisites) { [] }
-
-        expect(Ci::BuildPrepareWorker).not_to recieve(:perform_async)
-
-        include_examples 'build enqueueing'
+        expect(Ci::BuildPrepareWorker).not_to receive(:perform_async)
       end
+
+      include_examples 'build enqueueing'
     end
   end
 end

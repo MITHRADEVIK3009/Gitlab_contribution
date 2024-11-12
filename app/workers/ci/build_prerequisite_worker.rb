@@ -3,6 +3,7 @@
 module Ci
   class BuildPrerequisiteWorker # rubocop:disable Scalability/IdempotentWorker -- Worker is expected non idempotent
     include ApplicationWorker
+    include Gitlab::OptimisticLocking
 
     data_consistency :always # rubocop:disable SidekiqLoadBalancing/WorkerDataConsistency -- Should not sync stale
 

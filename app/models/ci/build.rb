@@ -55,9 +55,9 @@ module Ci
     has_one :pending_state, class_name: 'Ci::BuildPendingState', foreign_key: :build_id, inverse_of: :build
     has_one :queuing_entry, class_name: 'Ci::PendingBuild', foreign_key: :build_id, inverse_of: :build
     has_one :runtime_metadata, class_name: 'Ci::RunningBuild', foreign_key: :build_id, inverse_of: :build
-    has_one :validating_state,
+    has_one :prerequisite_state,
       ->(build) { in_partition(build) },
-      class_name: 'Ci::BuildPreqrequisiteState',
+      class_name: 'Ci::BuildPrerequisiteState',
       foreign_key: :build_id,
       inverse_of: :build,
       partition_foreign_key: :partition_id
@@ -556,19 +556,12 @@ module Ci
       prerequisites.present?
     end
 
-    def fetch_prereq(prereq_iq)
-      prerequisites.find(prereq_id)
+    def fetch_prereq(prereq_id)
+      prerequisites.find { |prereq| prereq == prereq_id }
     end
 
     def prerequisites
       Gitlab::Ci::Build::Prerequisite::Factory.new(self).unmet
-    end
-
-    def admission_controller_enabled_present?
-      # TODO (john.parent): bool below should be check for
-      # configured admission controller webhook when that
-      # change is introduced
-      Feature.enabled?(:admission_controller, project) && false
     end
 
     def triggered_by?(current_user)

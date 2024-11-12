@@ -17,7 +17,7 @@ class CreateBuildPrerequisiteStates < Gitlab::Database::Migration[2.2]
   #
 
   disable_ddl_transaction!
-  milestone '16.7'
+  milestone '17.9'
 
   # Add dependent 'batched_background_migrations.queued_migration_version' values.
   # DEPENDENT_BATCHED_BACKGROUND_MIGRATIONS = []
@@ -34,28 +34,12 @@ class CreateBuildPrerequisiteStates < Gitlab::Database::Migration[2.2]
         t.bigint :partition_id, null: false
         t.bigint :build_id, null: false
         t.integer :state, null: true, limit: 2
-        t.text :prereq, null: false, limit: 255
+        t.integer :prereq_type, null: false, limit: 2
         t.text :message, null: true, limit: 255
         t.timestamps_with_timezone null: false
         t.index [:project_id, :build_id]
       end
     end
-    add_concurrent_partitioned_foreign_key(
-      :p_ci_build_prerequisite_states, :projects,
-      column: [:project_id],
-      target_column: [:id],
-      on_update: :cascade,
-      on_delete: :cascade,
-      reverse_lock_order: true
-    )
-    add_concurrent_partitioned_foreign_key(
-      :p_ci_build_prerequisite_states, :p_ci_builds,
-      column: [:partition_id, :build_id],
-      target_column: [:partition_id, :id],
-      on_update: :cascade,
-      on_delete: :cascade,
-      reverse_lock_order: true
-    )
     with_lock_retries do
       connection.execute(<<~SQL)
         LOCK TABLE p_ci_builds IN SHARE ROW EXCLUSIVE MODE;

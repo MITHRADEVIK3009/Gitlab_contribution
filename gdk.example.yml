@@ -173,6 +173,8 @@ gitlab_docs:
 gitlab_docs_hugo:
   auto_update: true
   enabled: false
+  port: 1313
+  run_migration_scripts: false
 gitlab_elasticsearch_indexer:
   auto_update: true
 gitlab_http_router:

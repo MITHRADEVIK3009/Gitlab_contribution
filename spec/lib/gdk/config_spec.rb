@@ -3301,6 +3301,33 @@ RSpec.describe GDK::Config do
         expect(config.gitlab_docs_hugo.auto_update?).to be(true)
       end
     end
+
+    describe 'run_migration_scripts' do
+      it 'is disabled by default' do
+        expect(config.gitlab_docs_hugo.run_migration_scripts).to be(false)
+        expect(config.gitlab_docs_hugo.run_migration_scripts?).to be(false)
+      end
+    end
+
+    describe '#port' do
+      context 'when port is not specified' do
+        it 'returns the default port' do
+          expect(config.gitlab_docs_hugo.port).to eq(1313)
+        end
+      end
+
+      context 'when port is specified' do
+        let(:yaml) do
+          {
+            'gitlab_docs_hugo' => { 'port' => 5555 }
+          }
+        end
+
+        it 'returns the configured port' do
+          expect(config.gitlab_docs_hugo.port).to eq(5555)
+        end
+      end
+    end
   end
 
   describe 'packages' do

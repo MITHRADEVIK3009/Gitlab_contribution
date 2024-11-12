@@ -16,8 +16,7 @@ RSpec.describe 'Creating the container registry protection rule', :aggregate_fai
     {
       project_path: project.full_path,
       repository_path_pattern: container_registry_protection_rule_attributes.repository_path_pattern,
-      minimum_access_level_for_push: 'MAINTAINER',
-      minimum_access_level_for_delete: 'MAINTAINER'
+      minimum_access_level_for_push: 'MAINTAINER'
     }
   end
 
@@ -69,12 +68,9 @@ RSpec.describe 'Creating the container registry protection rule', :aggregate_fai
 
   it_behaves_like 'a successful response'
 
-  context 'with invalid input fields `minimumAccessLevelForPush` and `minimumAccessLevelForDelete`' do
+  context 'with invalid input fields `minimumAccessLevelForPush`' do
     let(:input) do
-      super().merge(
-        minimum_access_level_for_push: 'INVALID_ACCESS_LEVEL',
-        minimum_access_level_for_delete: 'INVALID_ACCESS_LEVEL'
-      )
+      super().merge(minimum_access_level_for_push: 'INVALID_ACCESS_LEVEL')
     end
 
     it_behaves_like 'an erroneous response'
@@ -82,12 +78,12 @@ RSpec.describe 'Creating the container registry protection rule', :aggregate_fai
     it {
       subject
 
-      expect_graphql_errors_to_include([/minimumAccessLevelForPush/, /minimumAccessLevelForDelete/])
+      expect_graphql_errors_to_include([/minimumAccessLevelForPush/])
     }
   end
 
-  context 'with blank input fields `minimumAccessLevelForPush` and `minimumAccessLevelForDelete`' do
-    let(:input) { super().merge(minimum_access_level_for_push: nil, minimum_access_level_for_delete: nil) }
+  context 'with blank input fields `minimumAccessLevelForPush`' do
+    let(:input) { super().merge(minimum_access_level_for_push: nil) }
 
     it_behaves_like 'an erroneous response'
 

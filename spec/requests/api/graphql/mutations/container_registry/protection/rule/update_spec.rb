@@ -21,7 +21,6 @@ RSpec.describe 'Updating the container registry protection rule', :aggregate_fai
       <<~QUERY
       containerRegistryProtectionRule {
         repositoryPathPattern
-        minimumAccessLevelForDelete
         minimumAccessLevelForPush
       }
       clientMutationId
@@ -34,7 +33,6 @@ RSpec.describe 'Updating the container registry protection rule', :aggregate_fai
     {
       id: container_registry_protection_rule.to_global_id,
       repository_path_pattern: "#{container_registry_protection_rule.repository_path_pattern}-updated",
-      minimum_access_level_for_delete: 'OWNER',
       minimum_access_level_for_push: 'MAINTAINER'
     }
   end
@@ -54,7 +52,6 @@ RSpec.describe 'Updating the container registry protection rule', :aggregate_fai
       expect(mutation_response).to include(
         'containerRegistryProtectionRule' => {
           'repositoryPathPattern' => input[:repository_path_pattern],
-          'minimumAccessLevelForDelete' => input[:minimum_access_level_for_delete],
           'minimumAccessLevelForPush' => input[:minimum_access_level_for_push]
         }
       )
@@ -119,8 +116,8 @@ RSpec.describe 'Updating the container registry protection rule', :aggregate_fai
     end
   end
 
-  context 'with blank input fields `minimumAccessLevelForPush` and `minimumAccessLevelForDelete`' do
-    let(:input) { super().merge(minimum_access_level_for_push: nil, minimum_access_level_for_delete: nil) }
+  context 'with blank input fields `minimumAccessLevelForPush`' do
+    let(:input) { super().merge(minimum_access_level_for_push: nil) }
 
     it 'returns error with correct error message' do
       post_graphql_mutation_update_container_registry_protection_rule

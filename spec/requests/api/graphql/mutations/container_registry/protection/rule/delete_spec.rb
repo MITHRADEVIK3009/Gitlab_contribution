@@ -42,7 +42,6 @@ RSpec.describe 'Deleting a container registry protection rule', :aggregate_failu
       'containerRegistryProtectionRule' => {
         'id' => container_protection_rule.to_global_id.to_s,
         'repositoryPathPattern' => container_protection_rule.repository_path_pattern,
-        'minimumAccessLevelForDelete' => container_protection_rule.minimum_access_level_for_delete.upcase,
         'minimumAccessLevelForPush' => container_protection_rule.minimum_access_level_for_push.upcase
       }
     )

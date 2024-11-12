@@ -4,7 +4,6 @@ module EE
   module BoardsHelper
     extend ::Gitlab::Utils::Override
 
-    # rubocop:disable Metrics/AbcSize
     override :board_data
     def board_data
       show_feature_promotion = @project && show_promotions? &&
@@ -47,10 +46,10 @@ module EE
         epic_feature_available: current_board_namespace.feature_available?(:epics).to_s,
         iteration_feature_available: current_board_namespace.feature_available?(:iterations).to_s,
         health_status_feature_available: current_board_namespace.feature_available?(:issuable_health_status).to_s,
-        sub_epics_feature_available: current_board_namespace.feature_available?(:subepics).to_s
+        sub_epics_feature_available: current_board_namespace.feature_available?(:subepics).to_s,
+        has_linked_items_epics_feature: current_board_namespace.licensed_feature_available?(:linked_items_epics).to_s
       }
     end
-    # rubocop:enable Metrics/AbcSize
 
     def can_create_epic?
       return can?(current_user, :create_epic, current_board_namespace).to_s if board.is_a?(::Boards::EpicBoard)

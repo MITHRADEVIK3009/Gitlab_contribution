@@ -265,21 +265,6 @@ RSpec.describe ::Search::RakeTaskExecutorService, :elastic_helpers, :silence_std
       )
     end
 
-    context 'when work_items are not in a standalone index' do
-      let(:counts) { [400, 1500, 10_000_000, 50_000_000, 100_000_000, 4_000] }
-      let(:counted_items) { described_class::CLASSES_TO_COUNT - [WorkItem] }
-
-      before do
-        set_elasticsearch_migration_to :create_work_items_index, including: false
-      end
-
-      it 'does not include work_items index in shard size estimates' do
-        expect(logger).not_to receive(:info).with(/gitlab-test-work_items/)
-
-        service.execute(:estimate_shard_sizes)
-      end
-    end
-
     it 'outputs shard size estimates' do
       expected_work_items = <<~ESTIMATE
         - gitlab-test-work_items:
@@ -345,14 +330,14 @@ RSpec.describe ::Search::RakeTaskExecutorService, :elastic_helpers, :silence_std
   describe '#mark_reindex_failed' do
     context 'when there is a running reindex job' do
       before do
-        Elastic::ReindexingTask.create!
+        Search::Elastic::ReindexingTask.create!
       end
 
       it 'marks the current reindex job as failed' do
         expect(logger).to receive(:info).with(/Marked the current reindexing job as failed/)
 
         expect { service.execute(:mark_reindex_failed) }
-          .to change { Elastic::ReindexingTask.running? }.from(true).to(false)
+          .to change { Search::Elastic::ReindexingTask.running? }.from(true).to(false)
       end
 
       it 'prints a message after marking it as failed' do
@@ -633,16 +618,6 @@ RSpec.describe ::Search::RakeTaskExecutorService, :elastic_helpers, :silence_std
 
   describe '#index_work_items', :elastic do
     let_it_be(:work_item) { create(:work_item) }
-
-    context 'when work_item index is not available' do
-      before do
-        set_elasticsearch_migration_to(:create_work_items_index, including: false)
-      end
-
-      it 'does not call track for work_items' do
-        expect(Elastic::ProcessInitialBookkeepingService).not_to receive(:track!)
-      end
-    end
 
     it 'calls track! for work_items' do
       expect(logger).to receive(:info).with(/Indexing work_items/).twice
@@ -1096,7 +1071,7 @@ RSpec.describe ::Search::RakeTaskExecutorService, :elastic_helpers, :silence_std
     subject(:reindex_cluster) { service.execute(:reindex_cluster) }
 
     it 'creates a reindexing task and queues the cron worker' do
-      expect(::Elastic::ReindexingTask).to receive(:create!)
+      expect(::Search::Elastic::ReindexingTask).to receive(:create!)
       expect(::ElasticClusterReindexingCronWorker).to receive(:perform_async)
 
       expect(logger).to receive(:info).with(/Reindexing job was successfully scheduled/)
@@ -1106,7 +1081,7 @@ RSpec.describe ::Search::RakeTaskExecutorService, :elastic_helpers, :silence_std
 
     context 'when a reindexing task is in progress' do
       it 'logs an error' do
-        ::Elastic::ReindexingTask.create!
+        ::Search::Elastic::ReindexingTask.create!
 
         expect(::ElasticClusterReindexingCronWorker).not_to receive(:perform_async)
 
@@ -1134,7 +1109,7 @@ RSpec.describe ::Search::RakeTaskExecutorService, :elastic_helpers, :silence_std
     it 'calls deletes all reindex records' do
       create(:elastic_reindexing_task)
 
-      expect { clear_reindex_status }.to change { ::Elastic::ReindexingTask.count }.from(1).to(0)
+      expect { clear_reindex_status }.to change { ::Search::Elastic::ReindexingTask.count }.from(1).to(0)
     end
   end
 

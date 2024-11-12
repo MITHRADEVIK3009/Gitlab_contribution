@@ -7,18 +7,25 @@ RSpec.describe AppSec::ContainerScanning::ScanImageWorker, feature_category: :so
 
   let(:worker) { described_class.new }
   let(:project_id) { project.id }
-  let(:user_id) { project.owner.id }
   let(:image) { "registry.gitlab.com/gitlab-org/security-products/dast/webgoat-8.0@test:latest" }
-  let(:data) { { project_id: project_id, user_id: user_id, image: image } }
+  let(:data) { { project_id: project_id, image: image } }
   let(:image_pushed_event) { ContainerRegistry::ImagePushedEvent.new(data: data) }
 
   before do
     image_pushed_event.project = project
-
     stub_licensed_features(container_scanning_for_registry: true)
   end
 
   describe '#handle_event' do
+    before do
+      allow_next_instance_of(
+        AppSec::ContainerScanning::ScanImageService,
+        image: image, project_id: project_id
+      ) do |service|
+        allow(service).to receive(:execute)
+      end
+    end
+
     it_behaves_like 'subscribes to event' do
       let(:event) { image_pushed_event }
     end
@@ -26,7 +33,7 @@ RSpec.describe AppSec::ContainerScanning::ScanImageWorker, feature_category: :so
     it 'calls ScanImageService' do
       expect_next_instance_of(
         AppSec::ContainerScanning::ScanImageService,
-        image: image, project_id: project_id, user_id: user_id
+        image: image, project_id: project_id
       ) do |service|
         expect(service).to receive(:execute)
       end
@@ -59,6 +66,17 @@ RSpec.describe AppSec::ContainerScanning::ScanImageWorker, feature_category: :so
       end
     end
 
+    context 'when security_setting exists but container_scanning_for_registry_enabled? is false' do
+      before do
+        allow(image_pushed_event.project.security_setting).to receive(
+          :container_scanning_for_registry_enabled?).and_return(false)
+      end
+
+      it 'returns false' do
+        expect(described_class.dispatch?(image_pushed_event)).to eq(false)
+      end
+    end
+
     context 'when security_setting is nil' do
       before do
         allow(image_pushed_event.project).to receive(:security_setting).and_return(nil)
@@ -72,6 +90,26 @@ RSpec.describe AppSec::ContainerScanning::ScanImageWorker, feature_category: :so
     context 'when project repository is empty' do
       before do
         allow(image_pushed_event.project.repository).to receive(:empty?).and_return(true)
+      end
+
+      it 'returns false' do
+        expect(described_class.dispatch?(image_pushed_event)).to eq(false)
+      end
+    end
+
+    context 'when event does not have a project' do
+      before do
+        image_pushed_event.project = nil
+      end
+
+      it 'returns false' do
+        expect(described_class.dispatch?(image_pushed_event)).to eq(false)
+      end
+    end
+
+    context 'when project does not have a repository' do
+      before do
+        allow(image_pushed_event.project).to receive(:repository).and_return(nil)
       end
 
       it 'returns false' do

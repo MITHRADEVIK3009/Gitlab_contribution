@@ -418,11 +418,11 @@ RSpec.describe Search::GroupService, feature_category: :global_search do
       end
     end
 
-    context 'for issues' do
-      let(:scope) { 'issues' }
-
+    context 'for issues', :sidekiq_inline do # sidekiq needed for ElasticAssociationIndexerWorker
       let_it_be(:work_item) { create(:work_item, project: project) }
       let_it_be(:work_item2) { create(:work_item, project: project2, title: work_item.title) }
+
+      let(:scope) { 'issues' }
       let(:search) { work_item.title }
 
       where(:project_level, :feature_access_level, :membership, :admin_mode, :expected_count) do
@@ -472,7 +472,11 @@ RSpec.describe Search::GroupService, feature_category: :global_search do
     context 'for projects' do
       let_it_be_with_reload(:project) { create(:project, namespace: group) }
 
-      shared_examples 'a search that respects visibility' do
+      where(:project_level, :membership, :expected_count) do
+        permission_table_for_project_access
+      end
+
+      with_them do
         it 'respects visibility' do
           project.update!(visibility_level: Gitlab::VisibilityLevel.level_value(project_level.to_s))
 
@@ -490,22 +494,6 @@ RSpec.describe Search::GroupService, feature_category: :global_search do
             described_class.new(user, group, search: project.name).execute
           end
         end
-      end
-
-      where(:project_level, :membership, :expected_count) do
-        permission_table_for_project_access
-      end
-
-      with_them do
-        context 'when search_project_query_builder is false' do
-          before do
-            stub_feature_flags(search_project_query_builder: false)
-          end
-
-          it_behaves_like 'a search that respects visibility'
-        end
-
-        it_behaves_like 'a search that respects visibility'
       end
     end
   end

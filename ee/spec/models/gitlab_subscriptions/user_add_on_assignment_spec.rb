@@ -74,6 +74,16 @@ RSpec.describe GitlabSubscriptions::UserAddOnAssignment, feature_category: :seat
       end
     end
 
+    describe '.for_add_on_purchases' do
+      it 'returns assignments associated with add-on purchases' do
+        purchase = create(:gitlab_subscription_add_on_purchase, :gitlab_duo_pro)
+        assignment = create(:gitlab_subscription_user_add_on_assignment, add_on_purchase: purchase)
+        purchases = ::GitlabSubscriptions::AddOnPurchase.where(id: purchase.id)
+
+        expect(described_class.for_add_on_purchases(purchases)).to eq [assignment]
+      end
+    end
+
     describe '.for_active_add_on_purchases' do
       context 'when the assignment is for an active addon purchase' do
         it 'is included in the scope' do
@@ -204,6 +214,20 @@ RSpec.describe GitlabSubscriptions::UserAddOnAssignment, feature_category: :seat
       assignment = create(:gitlab_subscription_user_add_on_assignment, user: user)
 
       expect(described_class.where(id: assignment).pluck_user_ids).to match_array([user.id])
+    end
+  end
+
+  it_behaves_like 'a model with paper trail configured' do
+    let(:factory) { :gitlab_subscription_user_add_on_assignment }
+    let(:attributes_to_update) { { created_at: Time.current } }
+    let(:additional_properties) do
+      {
+        organization_id: Organizations::Organization::DEFAULT_ORGANIZATION_ID,
+        add_on_name: object.add_on_name,
+        user_id: object.user_id,
+        namespace_path: object.add_on_purchase.namespace.traversal_path,
+        purchase_id: object.add_on_purchase_id
+      }
     end
   end
 end

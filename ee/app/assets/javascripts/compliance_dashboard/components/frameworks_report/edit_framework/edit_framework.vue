@@ -19,10 +19,12 @@ import { convertFrameworkIdToGraphQl } from '../../../utils';
 import createComplianceFrameworkMutation from '../../../graphql/mutations/create_compliance_framework.mutation.graphql';
 import updateComplianceFrameworkMutation from '../../../graphql/mutations/update_compliance_framework.mutation.graphql';
 import deleteComplianceFrameworkMutation from '../../../graphql/mutations/delete_compliance_framework.mutation.graphql';
+import createComplianceRequirement from '../../../graphql/mutations/create_compliance_requirement.mutation.graphql';
 import getComplianceFrameworkQuery from './graphql/get_compliance_framework.query.graphql';
 
 import DeleteModal from './components/delete_modal.vue';
 import BasicInformationSection from './components/basic_information_section.vue';
+import RequirementsSection from './components/requirements_section.vue';
 import PoliciesSection from './components/policies_section.vue';
 import ProjectsSection from './components/projects_section.vue';
 
@@ -33,6 +35,7 @@ export default {
     BasicInformationSection,
     PoliciesSection,
     ProjectsSection,
+    RequirementsSection,
     DeleteModal,
     GlAlert,
     GlButton,
@@ -40,11 +43,17 @@ export default {
     GlLoadingIcon,
     GlTooltip,
   },
-  inject: ['pipelineConfigurationFullPathEnabled', 'groupPath', 'featureSecurityPoliciesEnabled'],
+  inject: [
+    'pipelineConfigurationFullPathEnabled',
+    'groupPath',
+    'featureSecurityPoliciesEnabled',
+    'adherenceV2Enabled',
+  ],
   data() {
     return {
       errorMessage: '',
       formData: initialiseFormData(),
+      requirements: [],
       originalName: '',
       isBasicInformationValid: true,
       isSaving: false,
@@ -65,7 +74,9 @@ export default {
       result({ data }) {
         const [complianceFramework] = data?.namespace?.complianceFrameworks?.nodes || [];
         if (complianceFramework) {
-          this.formData = { ...complianceFramework };
+          const { mockRequirements, ...rest } = complianceFramework;
+          this.formData = { ...rest };
+          this.requirements = mockRequirements?.nodes ? [...mockRequirements.nodes] : [];
           this.originalName = complianceFramework.name;
           const policyBlob =
             data.namespace.securityPolicyProject?.repository?.blobs?.nodes?.[0]?.rawBlob;
@@ -175,6 +186,48 @@ export default {
       this.$router.back();
     },
 
+    async createFramework(params) {
+      const { data } = await this.$apollo.mutate({
+        mutation: createComplianceFrameworkMutation,
+        variables: {
+          input: {
+            namespacePath: this.groupPath,
+            params,
+          },
+        },
+      });
+
+      const framework = data?.createComplianceFramework?.framework;
+      const errors = data?.createComplianceFramework?.errors;
+
+      if (errors && errors.length) {
+        throw new Error(errors[0]);
+      }
+
+      return framework.id;
+    },
+
+    async updateFramework(params) {
+      const { data } = await this.$apollo.mutate({
+        mutation: updateComplianceFrameworkMutation,
+        variables: {
+          input: {
+            id: this.graphqlId,
+            params,
+          },
+        },
+      });
+
+      const framework = data?.updateComplianceFramework?.complianceFramework;
+      const errors = data?.updateComplianceFramework?.errors;
+
+      if (errors && errors.length) {
+        throw new Error(errors[0]);
+      }
+
+      return framework.id;
+    },
+
     async onSubmit() {
       this.isSaving = true;
       this.errorMessage = '';
@@ -184,31 +237,23 @@ export default {
           this.pipelineConfigurationFullPathEnabled,
         );
 
-        const mutation = this.isNewFramework
-          ? createComplianceFrameworkMutation
-          : updateComplianceFrameworkMutation;
-        const extraInput = this.isNewFramework
-          ? { namespacePath: this.groupPath }
-          : { id: this.graphqlId };
-        const { data } = await this.$apollo.mutate({
-          mutation,
-          variables: {
-            input: {
-              ...extraInput,
-              params,
-            },
-          },
-        });
+        let frameworkId;
 
-        const [error] = data?.createComplianceFramework?.errors || [];
-        const id = getIdFromGraphQLId(data?.createComplianceFramework?.framework?.id);
-        if (error) {
-          this.setError(new Error(error), error);
+        if (this.isNewFramework) {
+          frameworkId = await this.createFramework(params);
         } else {
-          this.handleMutationSuccess(id);
+          frameworkId = await this.updateFramework(params);
         }
-      } catch (e) {
-        this.setError(e, SAVE_ERROR);
+
+        if (this.adherenceV2Enabled) {
+          await this.createRequirements(frameworkId);
+        }
+
+        this.handleMutationSuccess(this.$route.params.id || frameworkId);
+      } catch (error) {
+        this.setError(error, SAVE_ERROR);
+      } finally {
+        this.isSaving = false;
       }
     },
 
@@ -222,7 +267,33 @@ export default {
         this.navigateBack();
       }
     },
+    async createRequirements(frameworkId) {
+      const newRequirements = this.requirements.filter((requirement) => !requirement.id);
 
+      if (newRequirements.length === 0) {
+        return;
+      }
+
+      const createRequirementPromises = newRequirements.map((requirement) =>
+        this.$apollo.mutate({
+          mutation: createComplianceRequirement,
+          variables: {
+            input: {
+              complianceFrameworkId: frameworkId,
+              params: {
+                name: requirement.name,
+                description: requirement.description,
+              },
+            },
+          },
+        }),
+      );
+
+      await Promise.all(createRequirementPromises);
+    },
+    updateRequirements(data) {
+      this.requirements.push(data);
+    },
     async deleteFramework() {
       this.isDeleting = true;
 
@@ -274,6 +345,14 @@ export default {
           :is-expanded="isNewFramework"
           :has-migrated-pipeline="hasMigratedPipeline"
           @valid="isBasicInformationValid = $event"
+        />
+
+        <requirements-section
+          v-if="adherenceV2Enabled"
+          :requirements="requirements"
+          :full-path="groupPath"
+          :graphql-id="graphqlId"
+          @save="updateRequirements"
         />
 
         <policies-section

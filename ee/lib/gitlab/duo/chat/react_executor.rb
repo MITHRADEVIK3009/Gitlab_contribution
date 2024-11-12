@@ -166,10 +166,18 @@ module Gitlab
 
           tool_class = get_tool_class(event.tool)
 
+          log_conditional_info(
+            context.current_user,
+            message: "ReAct calling tool",
+            event_name: 'calling_tool',
+            ai_component: 'duo_chat',
+            ai_event: event
+          )
+
           tool = tool_class.new(
             context: context,
             options: {
-              input: user_input,
+              input: event.tool_input,
               suggestions: event.thought
             },
             stream_response_handler: stream_response_handler

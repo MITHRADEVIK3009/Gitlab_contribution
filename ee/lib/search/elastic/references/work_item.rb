@@ -6,7 +6,7 @@ module Search
       class WorkItem < Reference
         include Search::Elastic::Concerns::DatabaseReference
 
-        SCHEMA_VERSION = 24_08
+        SCHEMA_VERSION = 24_11_1
 
         override :serialize
         def self.serialize(record)
@@ -17,14 +17,8 @@ module Search
         def self.instantiate(string)
           _, id, routing = delimit(string)
 
-          return unless work_item_index_available?
-
           # this puts the record in the work items index
           new(id, routing)
-        end
-
-        def self.work_item_index_available?
-          ::Elastic::DataMigrationService.migration_has_finished?(:create_work_items_index)
         end
 
         override :preload_indexing_data
@@ -73,6 +67,7 @@ module Search
 
         private
 
+        # rubocop: disable Metrics/AbcSize -- it's above the limit because we have feature flags that we will remove
         def build_indexed_json(target)
           data = {}
 
@@ -101,10 +96,16 @@ module Search
           data['traversal_ids'] = target.namespace.elastic_namespace_ancestry
           data['hashed_root_namespace_id'] = target.namespace.hashed_root_namespace_id
           data['work_item_type_id'] = target.work_item_type_id
-          data['upvotes'] = target.upvotes_count
-          data['namespace_visibility_level'] = target.namespace.visibility_level
+          if ::Elastic::DataMigrationService.migration_has_finished?(:add_work_item_type_correct_id)
+            data['correct_work_item_type_id'] = target.correct_work_item_type_id
+          end
 
-          data['namespace_id'] = target.namespace_id if target.namespace.group_namespace?
+          data['upvotes'] = target.upvotes_count
+
+          if target.namespace.group_namespace?
+            data['namespace_visibility_level'] = target.namespace.visibility_level
+            data['namespace_id'] = target.namespace_id
+          end
 
           if target.project.present?
             data['archived'] = target.project.archived?
@@ -123,6 +124,7 @@ module Search
 
           data
         end
+        # rubocop: enable Metrics/AbcSize
       end
     end
   end

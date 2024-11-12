@@ -12,7 +12,7 @@ RSpec.describe GitlabSubscriptions::Trials::CreateDuoProService, feature_categor
     let(:trial_params) { {} }
     let(:extra_lead_params) { {} }
     let(:trial_user_params) do
-      { trial_user: lead_params(user, extra_lead_params) }
+      { trial_user: lead_params(user, extra_lead_params).merge({ add_on_name: 'code_suggestions' }) }
     end
 
     let(:lead_service_class) { GitlabSubscriptions::Trials::CreateAddOnLeadService }
@@ -37,18 +37,42 @@ RSpec.describe GitlabSubscriptions::Trials::CreateDuoProService, feature_categor
     it_behaves_like 'for tracking the trial step', :premium_plan, :duo_pro
 
     it_behaves_like 'creating add-on when namespace_id is provided', :premium_plan, :ultimate_plan
+  end
 
-    context 'when feature flag duo_enterprise_trials is disabled and namespace_id is provided' do
-      let(:namespace) { create(:group_with_plan, plan: :ultimate_plan, owners: user) }
-      let(:trial_params) { { namespace_id: namespace.id.to_s } }
+  context 'when pass_add_on_name_for_trial_requests is disabled' do
+    before do
+      stub_feature_flags(pass_add_on_name_for_trial_requests: false)
+    end
 
-      before do
-        expect_create_lead_success(trial_user_params)
-        expect_apply_trial_success(user, namespace, extra_params: existing_group_attrs(namespace))
-        stub_feature_flags(duo_enterprise_trials: false)
+    describe '#execute', :saas do
+      let(:trial_params) { {} }
+      let(:extra_lead_params) { {} }
+      let(:trial_user_params) do
+        { trial_user: lead_params(user, extra_lead_params) }
       end
 
-      it { is_expected.to be_success }
+      let(:lead_service_class) { GitlabSubscriptions::Trials::CreateAddOnLeadService }
+      let(:apply_trial_service_class) { GitlabSubscriptions::Trials::ApplyDuoProService }
+
+      before_all do
+        create(:gitlab_subscription_add_on, :gitlab_duo_pro)
+      end
+
+      subject(:execute) do
+        described_class.new(
+          step: step, lead_params: lead_params(user, extra_lead_params), trial_params: trial_params, user: user
+        ).execute
+      end
+
+      it_behaves_like 'when on the lead step', :premium_plan
+      it_behaves_like 'when on trial step', :premium_plan
+      it_behaves_like 'with an unknown step'
+      it_behaves_like 'with no step'
+
+      it_behaves_like 'for tracking the lead step', :premium_plan, :duo_pro
+      it_behaves_like 'for tracking the trial step', :premium_plan, :duo_pro
+
+      it_behaves_like 'creating add-on when namespace_id is provided', :premium_plan, :ultimate_plan
     end
   end
 

@@ -114,6 +114,9 @@ RSpec.describe User, feature_category: :user_profile do
     it { is_expected.to delegate_method(:use_work_items_view).to(:user_preference) }
     it { is_expected.to delegate_method(:use_work_items_view=).to(:user_preference).with_arguments(:args) }
 
+    it { is_expected.to delegate_method(:text_editor).to(:user_preference) }
+    it { is_expected.to delegate_method(:text_editor=).to(:user_preference).with_arguments(:args) }
+
     it { is_expected.to delegate_method(:job_title).to(:user_detail).allow_nil }
     it { is_expected.to delegate_method(:job_title=).to(:user_detail).with_arguments(:args).allow_nil }
 
@@ -161,6 +164,9 @@ RSpec.describe User, feature_category: :user_profile do
 
     it { is_expected.to delegate_method(:project_authorizations_recalculated_at).to(:user_detail).allow_nil }
     it { is_expected.to delegate_method(:project_authorizations_recalculated_at=).to(:user_detail).with_arguments(:args).allow_nil }
+
+    it { is_expected.to delegate_method(:bot_namespace).to(:user_detail).allow_nil }
+    it { is_expected.to delegate_method(:bot_namespace=).to(:user_detail).with_arguments(:args).allow_nil }
   end
 
   describe 'associations' do
@@ -726,11 +732,11 @@ RSpec.describe User, feature_category: :user_profile do
       include_examples 'username validations'
 
       context 'when created without an organization' do
-        let!(:default_organization) { create(:organization, :default) }
-        let(:user) { create(:user) }
+        let_it_be(:default_organization) { create(:organization, :default) }
+        let_it_be(:user) { create(:user) }
 
         it 'is assigned to the default organization' do
-          expect(user.organizations).to contain_exactly(Organizations::Organization.default_organization)
+          expect(user.reload.organizations).to contain_exactly(Organizations::Organization.default_organization)
         end
       end
     end
@@ -1187,6 +1193,16 @@ RSpec.describe User, feature_category: :user_profile do
   end
 
   describe 'scopes' do
+    describe '.ordered_by_name_asc_id_desc' do
+      it 'returns users ordered by name ASC, id DESC' do
+        user1 = create(:user, name: 'BBB')
+        user2 = create(:user, name: 'AAA')
+        user3 = create(:user, name: 'BBB')
+
+        expect(described_class.ordered_by_name_asc_id_desc).to match([user2, user3, user1])
+      end
+    end
+
     context 'blocked users' do
       let_it_be(:active_user) { create(:user) }
       let_it_be(:blocked_user) { create(:user, :blocked) }
@@ -2353,6 +2369,10 @@ RSpec.describe User, feature_category: :user_profile do
           .and change { user.projects_limit }.to(0)
       end
     end
+  end
+
+  it_behaves_like 'TokenAuthenticatable' do
+    let(:token_field) { :feed_token }
   end
 
   describe 'feed token' do
@@ -4822,17 +4842,49 @@ RSpec.describe User, feature_category: :user_profile do
   describe '#can_be_removed?' do
     subject { create(:user) }
 
-    context 'no owned groups' do
-      it { expect(subject.can_be_removed?).to be_truthy }
-    end
+    let_it_be(:group) { create(:group) }
+    let_it_be(:organization) { create(:organization) }
 
-    context 'has owned groups' do
-      before do
-        group = create(:group)
-        group.add_owner(subject)
+    context 'when feature flag :ui_for_organizations is enabled' do
+      where(:solo_owned_groups, :solo_owned_organizations, :result) do
+        [
+          [[], [], true],
+          [[ref(:group)], [], false],
+          [[], [ref(:organization)], false],
+          [[ref(:group)], [ref(:organization)], false]
+        ]
       end
 
-      it { expect(subject.can_be_removed?).to be_falsey }
+      with_them do
+        before do
+          stub_feature_flags(ui_for_organizations: true)
+          allow(subject).to receive(:solo_owned_groups).and_return(solo_owned_groups)
+          allow(subject).to receive(:solo_owned_organizations).and_return(solo_owned_organizations)
+        end
+
+        it { expect(subject.can_be_removed?).to be(result) }
+      end
+    end
+
+    context 'when feature flag :ui_for_organizations is disabled' do
+      where(:solo_owned_groups, :solo_owned_organizations, :result) do
+        [
+          [[], [], true],
+          [[ref(:group)], [], false],
+          [[], [ref(:organization)], true],
+          [[ref(:group)], [ref(:organization)], false]
+        ]
+      end
+
+      with_them do
+        before do
+          stub_feature_flags(ui_for_organizations: false)
+          allow(subject).to receive(:solo_owned_groups).and_return(solo_owned_groups)
+          allow(subject).to receive(:solo_owned_organizations).and_return(solo_owned_organizations)
+        end
+
+        it { expect(subject.can_be_removed?).to be(result) }
+      end
     end
   end
 
@@ -4892,42 +4944,11 @@ RSpec.describe User, feature_category: :user_profile do
   end
 
   describe '#solo_owned_organizations' do
-    let_it_be(:user) { create(:user) }
+    let_it_be(:organization_owner) { create(:user) }
 
-    subject { user.solo_owned_organizations }
+    subject { organization_owner.solo_owned_organizations }
 
-    context 'no owned organizations' do
-      it { is_expected.to be_empty }
-    end
-
-    context 'has owned organizations' do
-      let_it_be(:solo_owned_organizations) { create_list(:organization_owner, 2, user: user).map(&:organization) }
-      let_it_be(:multi_owned_organization) do
-        create(:organization, organization_users: [
-          create(:organization_owner, user: user),
-          create(:organization_owner, user: create(:user))
-        ])
-      end
-
-      it 'returns solo-owned organizations' do
-        is_expected.to match_array(solo_owned_organizations)
-      end
-
-      it 'does not return multi owned organizations' do
-        is_expected.not_to include(multi_owned_organization)
-      end
-    end
-
-    context 'solo owner with other members' do
-      let_it_be(:organization) do
-        create(:organization, organization_users: [
-          create(:organization_owner, user: user),
-          create(:organization_user, user: create(:user))
-        ])
-      end
-
-      it { is_expected.to include(organization) }
-    end
+    it_behaves_like 'resolves user solo-owned organizations'
   end
 
   describe '#can_remove_self?' do
@@ -5003,6 +5024,59 @@ RSpec.describe User, feature_category: :user_profile do
       #   ActiveRecord::StatementInvalid: PG::SyntaxError: ERROR:  each UNION query must have the same number of columns
       it 'will not raise errors' do
         expect { subject.count }.not_to raise_error
+      end
+    end
+  end
+
+  describe '#search_on_authorized_groups' do
+    let_it_be(:user) { create(:user) }
+    let_it_be(:group_1) { create(:group, name: 'test', path: 'blah') }
+    let_it_be(:group_2) { create(:group, name: 'blah', path: 'test') }
+    let(:search_term) { 'test' }
+
+    subject { user.search_on_authorized_groups(search_term) }
+
+    context 'when the user does not have any authorized groups' do
+      before do
+        allow(user).to receive(:authorized_groups).and_return(Group.none)
+      end
+
+      it 'does not return anything' do
+        expect(subject).to be_empty
+      end
+    end
+
+    context 'when the user has two authorized groups with name or path matching the search term' do
+      before do
+        allow(user).to receive(:authorized_groups).and_return(Group.id_in([group_1.id, group_2.id]))
+      end
+
+      it 'returns the groups' do
+        expect(subject).to match_array([group_1, group_2])
+      end
+
+      context 'if the search term does not match on name or path' do
+        let(:search_term) { 'unknown' }
+
+        it 'does not return anything' do
+          expect(subject).to be_empty
+        end
+      end
+
+      context 'if the search term is less than MIN_CHARS_FOR_PARTIAL_MATCHING' do
+        let(:search_term) { 'te' }
+
+        it 'does not return anything' do
+          expect(subject).to be_empty
+        end
+
+        context 'if use_minimum_char_limit is false' do
+          subject { user.search_on_authorized_groups(search_term, use_minimum_char_limit: false) }
+
+          it 'returns the groups' do
+            expect(subject).to match_array([group_1, group_2])
+          end
+        end
       end
     end
   end

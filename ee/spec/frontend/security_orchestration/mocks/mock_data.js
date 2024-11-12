@@ -95,3 +95,9 @@ export const generateMockGroups = (ids) =>
     name: `${id}`,
     fullPath: `group-${id}-full-path`,
   }));
+
+export const createMockGroup = (id) => {
+  return { id, full_name: `Group-${id}`, full_path: `group-${id}` };
+};
+
+export const TOP_LEVEL_GROUPS = [1, 2, 3].map(createMockGroup);

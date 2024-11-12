@@ -8,12 +8,12 @@ module GitlabSubscriptions
 
     override :trial_type
     def trial_type
-      'duo_enterprise'
+      'ultimate'
     end
 
     override :trial_active?
     def trial_active?
-      GitlabSubscriptions::Trials::DuoEnterprise.active_add_on_purchase_for_namespace?(namespace)
+      namespace.ultimate_trial_plan?
     end
 
     override :discover_card_collection
@@ -50,6 +50,7 @@ module GitlabSubscriptions
               link_to(
                 '', 'https://about.gitlab.com/ai-transparency-center/',
                 data: {
+                  testid: 'ai-transparency-link',
                   track_action: documentation_link_track_action,
                   track_label: 'ai_transparency_center_feature'
                 },
@@ -212,7 +213,6 @@ module GitlabSubscriptions
 
     override :hero_logo
     def hero_logo
-      # TODO
       'duo_pro/logo.svg'
     end
 
@@ -225,7 +225,7 @@ module GitlabSubscriptions
 
     override :buy_now_link
     def buy_now_link
-      group_settings_gitlab_duo_seat_utilization_index_path(namespace)
+      group_billings_path(namespace)
     end
 
     override :hero_video

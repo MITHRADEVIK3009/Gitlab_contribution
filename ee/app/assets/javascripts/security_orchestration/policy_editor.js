@@ -28,9 +28,9 @@ export default (el, namespaceType) => {
     roleApproverTypes,
     rootNamespacePath,
     scanPolicyDocumentationPath,
-    scanResultApprovers,
     softwareLicenses,
     timezones,
+    actionApprovers,
     maxScanExecutionPolicyActions,
   } = el.dataset;
 
@@ -53,16 +53,12 @@ export default (el, namespaceType) => {
     parsedSoftwareLicenses = [];
   }
 
-  let scanResultPolicyApprovers;
+  let parsedActionApprovers;
 
   try {
-    scanResultPolicyApprovers = decomposeApprovers(
-      JSON.parse(scanResultApprovers).map((approver) => {
-        return typeof approver === 'object' ? convertObjectPropsToCamelCase(approver) : approver;
-      }),
-    );
+    parsedActionApprovers = decomposeApprovers(JSON.parse(actionApprovers));
   } catch {
-    scanResultPolicyApprovers = {};
+    parsedActionApprovers = [];
   }
 
   try {
@@ -80,6 +76,7 @@ export default (el, namespaceType) => {
     el,
     apolloProvider,
     provide: {
+      actionApprovers: parsedActionApprovers,
       createAgentHelpPath,
       disableScanPolicyUpdate: parseBoolean(disableScanPolicyUpdate),
       globalGroupApproversEnabled: parseBoolean(globalGroupApproversEnabled),
@@ -100,7 +97,6 @@ export default (el, namespaceType) => {
       roleApproverTypes: JSON.parse(roleApproverTypes),
       rootNamespacePath,
       scanPolicyDocumentationPath,
-      scanResultPolicyApprovers,
       parsedSoftwareLicenses,
       timezones: parsedTimezones,
       existingPolicy: policy ? { type: policyType, ...JSON.parse(policy) } : undefined,

@@ -31,8 +31,9 @@ RSpec.describe Security::ScanResultPolicies::UpdateLicenseApprovalsService, feat
 
   let_it_be(:preexisting_states) { false }
 
+  let(:license_states) { ['newly_detected'] }
   let(:scan_result_policy_read) do
-    create(:scan_result_policy_read, project: project, license_states: ['newly_detected'])
+    create(:scan_result_policy_read, project: project, license_states: license_states)
   end
 
   let!(:license_finding_rule) do
@@ -54,6 +55,14 @@ RSpec.describe Security::ScanResultPolicies::UpdateLicenseApprovalsService, feat
   shared_examples 'requires approval' do
     it 'does not update approval rules' do
       expect { execute }.not_to change { license_finding_rule.reload.approvals_required }
+    end
+  end
+
+  shared_examples 'persists a violation as warning' do
+    it 'persists a violation as warning' do
+      execute
+
+      expect(merge_request.scan_result_policy_violations.last).to be_warn
     end
   end
 
@@ -103,10 +112,9 @@ RSpec.describe Security::ScanResultPolicies::UpdateLicenseApprovalsService, feat
   context 'for preexisting states' do
     let_it_be(:preexisting_states) { true }
     let_it_be(:pipeline) { nil }
+    let(:license_states) { ['detected'] }
 
     before do
-      license_finding_rule.scan_result_policy_read.update!(license_states: ['detected'])
-
       allow_next_instance_of(Security::ScanResultPolicies::LicenseViolationChecker) do |checker|
         allow(checker).to receive(:execute).and_return({ 'GNU' => ['A'] })
       end
@@ -166,7 +174,8 @@ RSpec.describe Security::ScanResultPolicies::UpdateLicenseApprovalsService, feat
         end
 
         it_behaves_like 'does not require approvals'
-        it_behaves_like 'triggers policy bot comment', :license_scanning, false
+        it_behaves_like 'triggers policy bot comment', :license_scanning, true
+        it_behaves_like 'persists a violation as warning'
       end
     end
   end
@@ -230,7 +239,8 @@ RSpec.describe Security::ScanResultPolicies::UpdateLicenseApprovalsService, feat
         end
 
         it_behaves_like 'does not require approvals'
-        it_behaves_like 'triggers policy bot comment', :license_scanning, false
+        it_behaves_like 'triggers policy bot comment', :license_scanning, true
+        it_behaves_like 'persists a violation as warning'
       end
     end
   end

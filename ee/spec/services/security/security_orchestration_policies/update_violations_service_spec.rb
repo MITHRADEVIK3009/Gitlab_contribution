@@ -19,7 +19,7 @@ RSpec.describe Security::SecurityOrchestrationPolicies::UpdateViolationsService,
     create(:security_policy, security_orchestration_policy_configuration: policy_configuration, policy_index: 1)
   end
 
-  let_it_be(:policy_a) do
+  let_it_be(:policy_a, reload: true) do
     create(:scan_result_policy_read, project: project,
       security_orchestration_policy_configuration: policy_configuration, orchestration_policy_idx: 0, rule_idx: 0)
   end
@@ -96,7 +96,7 @@ RSpec.describe Security::SecurityOrchestrationPolicies::UpdateViolationsService,
         service.add_violation(policy_b, { uuid: { newly_detected: [123] } })
         service.execute
 
-        expect(last_violation.status).to eq("completed")
+        expect(last_violation.status).to eq('failed')
         expect(last_violation).to be_valid
       end
 
@@ -107,6 +107,22 @@ RSpec.describe Security::SecurityOrchestrationPolicies::UpdateViolationsService,
         expect(last_violation.violation_data)
           .to eq({ "violations" => { "scan_finding" => { "uuid" => { "newly_detected" => [123] } } } })
         expect(last_violation).to be_valid
+      end
+
+      it 'publishes MergeRequests::ViolationsUpdatedEvent' do
+        expect { service.execute }
+          .to publish_event(::MergeRequests::ViolationsUpdatedEvent)
+          .with(merge_request_id: merge_request.id)
+      end
+
+      context 'when policy_mergability_check is off' do
+        before do
+          stub_feature_flags(policy_mergability_check: false)
+        end
+
+        it 'does not publish MergeRequests::ViolationsUpdatedEvent' do
+          expect { service.execute }.not_to publish_event(MergeRequests::ViolationsUpdatedEvent)
+        end
       end
     end
 
@@ -139,7 +155,7 @@ RSpec.describe Security::SecurityOrchestrationPolicies::UpdateViolationsService,
         service.add_error(policy_a, :scan_removed, missing_scans: ['sast'])
         service.execute
 
-        expect(last_violation.status).to eq("completed")
+        expect(last_violation.status).to eq('failed')
         expect(last_violation).to be_valid
       end
 
@@ -168,6 +184,22 @@ RSpec.describe Security::SecurityOrchestrationPolicies::UpdateViolationsService,
 
         expect(violations).to contain_exactly(unrelated_violation)
       end
+
+      it 'publishes MergeRequests::ViolationsUpdatedEvent' do
+        expect { service.execute }
+          .to publish_event(::MergeRequests::ViolationsUpdatedEvent)
+          .with(merge_request_id: merge_request.id)
+      end
+
+      context 'when policy_mergability_check is off' do
+        before do
+          stub_feature_flags(policy_mergability_check: false)
+        end
+
+        it 'does not publish MergeRequests::ViolationsUpdatedEvent' do
+          expect { service.execute }.not_to publish_event(MergeRequests::ViolationsUpdatedEvent)
+        end
+      end
     end
 
     context 'without violations' do
@@ -175,6 +207,10 @@ RSpec.describe Security::SecurityOrchestrationPolicies::UpdateViolationsService,
         service.execute
 
         expect(violations).to be_empty
+      end
+
+      it 'does not publish MergeRequests::ViolationsUpdatedEvent' do
+        expect { service.execute }.not_to publish_event(MergeRequests::ViolationsUpdatedEvent)
       end
     end
   end
@@ -194,11 +230,24 @@ RSpec.describe Security::SecurityOrchestrationPolicies::UpdateViolationsService,
     end
 
     it 'stores the correct status' do
-      service.add_error(policy_a, :scan_removed, missing_scans: ['sast'])
+      service.add_violation(policy_a, data, context: context)
       service.execute
 
-      expect(last_violation.status).to eq("completed")
+      expect(last_violation.status).to eq('failed')
       expect(last_violation).to be_valid
+    end
+
+    context 'when policy is fail-open' do
+      before do
+        policy_a.update!(fallback_behavior: { fail: 'open' })
+      end
+
+      it 'persists the violation as failed', :aggregate_failures do
+        service.add_violation(policy_a, data, context: context)
+        service.execute
+
+        expect(last_violation.status).to eq('failed')
+      end
     end
 
     context 'when other data is present' do
@@ -225,6 +274,22 @@ RSpec.describe Security::SecurityOrchestrationPolicies::UpdateViolationsService,
     end
   end
 
+  describe '#remove_violation' do
+    subject(:remove_violation) do
+      service.remove_violation(policy_a)
+      service.execute
+    end
+
+    let!(:existing_violation) do
+      create(:scan_result_policy_violation, merge_request: merge_request, project: project,
+        scan_result_policy_read: policy_a)
+    end
+
+    it 'removes violation for the policy' do
+      expect { remove_violation }.to change { merge_request.scan_result_policy_violations.count }.from(1).to(0)
+    end
+  end
+
   describe '#add_error' do
     subject(:violation_data) do
       service.add_error(policy_a, error, context: context, **extra_data)
@@ -235,9 +300,24 @@ RSpec.describe Security::SecurityOrchestrationPolicies::UpdateViolationsService,
     let(:extra_data) { {} }
     let(:context) { nil }
 
-    it 'adds error into violation data' do
+    it 'adds error into violation data and persists the violation as failed', :aggregate_failures do
       expect(violation_data)
         .to eq({ errors: [{ error: 'SCAN_REMOVED' }] })
+      service.execute
+      expect(last_violation.status).to eq('failed')
+    end
+
+    context 'when policy is fail-open' do
+      before do
+        policy_a.update!(fallback_behavior: { fail: 'open' })
+      end
+
+      it 'persists the violation as warning', :aggregate_failures do
+        expect(violation_data)
+          .to eq({ errors: [{ error: 'SCAN_REMOVED' }] })
+        service.execute
+        expect(last_violation.status).to eq('warn')
+      end
     end
 
     context 'when other error is present' do

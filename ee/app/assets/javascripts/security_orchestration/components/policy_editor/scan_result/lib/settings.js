@@ -1,3 +1,4 @@
+import Api from '~/api';
 import { s__ } from '~/locale';
 import { helpPagePath } from '~/helpers/help_page_helper';
 import { NAMESPACE_TYPES } from 'ee/security_orchestration/constants';
@@ -16,9 +17,9 @@ export const protectedBranchesConfiguration = {
 };
 
 // This defines behavior for existing policies. They shouldn't automatically opt-in to use this setting.
-export const groupProtectedBranchesConfiguration = {
-  [BLOCK_GROUP_BRANCH_MODIFICATION]: false,
-};
+export const groupProtectedBranchesConfiguration = (blockBranchModificationValue = false) => ({
+  [BLOCK_GROUP_BRANCH_MODIFICATION]: blockBranchModificationValue,
+});
 
 // This defines behavior for existing policies. They shouldn't automatically opt-in to use this setting.
 export const pushingBranchesConfiguration = {
@@ -46,15 +47,16 @@ export const mergeRequestConfiguration = {
   [REQUIRE_PASSWORD_TO_APPROVE]: false,
 };
 
-export const BLOCK_GROUP_BRANCH_MODIFICATION_WITH_BRANCH_HUMANIZED_STRING = s__(
-  'ScanResultPolicy|Prevent %{linkStart}group branch%{linkEnd} modification %{exceptSelection} matching the wildcard pattern: %{projectSelection}',
+export const BLOCK_GROUP_BRANCH_MODIFICATION_WITH_EXCEPTIONS_HUMANIZED_STRING = s__(
+  'ScanResultPolicy|Prevent %{linkStart}group branch%{linkEnd} modification %{exceptSelection} %{groupSelection}',
 );
 export const BLOCK_GROUP_BRANCH_MODIFICATION_HUMANIZED_STRING = s__(
   'ScanResultPolicy|Prevent %{linkStart}group branch%{linkEnd} modification %{exceptSelection}',
 );
 
 export const SETTINGS_HUMANIZED_STRINGS = {
-  [BLOCK_BRANCH_MODIFICATION]: s__('ScanResultPolicy|Prevent project branch modification'),
+  [BLOCK_BRANCH_MODIFICATION]: s__('ScanResultPolicy|Prevent branch modification'),
+  [BLOCK_GROUP_BRANCH_MODIFICATION]: s__('ScanResultPolicy|Prevent group branch modification'),
   [PREVENT_PUSHING_AND_FORCE_PUSHING]: s__('ScanResultPolicy|Prevent pushing and force pushing'),
   [PREVENT_APPROVAL_BY_AUTHOR]: s__("ScanResultPolicy|Prevent approval by merge request's author"),
   [PREVENT_APPROVAL_BY_COMMIT_AUTHOR]: s__('ScanResultPolicy|Prevent approval by commit author'),
@@ -119,21 +121,31 @@ export const PERMITTED_INVALID_SETTINGS = {
  * Build settings based on provided flags, scalable for more flags in future
  * @returns {Object} final settings
  */
-const buildConfig = ({
-  namespaceType = NAMESPACE_TYPES.PROJECT,
-  scanResultPolicyBlockGroupBranchModification = false,
-}) => {
-  if (namespaceType === NAMESPACE_TYPES.GROUP && scanResultPolicyBlockGroupBranchModification) {
-    return {
-      ...protectedBranchesConfiguration,
-      ...groupProtectedBranchesConfiguration,
-      ...pushingBranchesConfiguration,
-      ...mergeRequestConfiguration,
-    };
+const buildConfig = (
+  settings,
+  {
+    hasLinkedGroups = false,
+    namespaceType = NAMESPACE_TYPES.PROJECT,
+    scanResultPolicyBlockGroupBranchModification = false,
+  },
+) => {
+  const baseConfigurations = {
+    ...protectedBranchesConfiguration,
+  };
+
+  const isGroupOrHasLinkedGroups = namespaceType === NAMESPACE_TYPES.GROUP || hasLinkedGroups;
+  const shouldIncludeGroupConfiguration =
+    isGroupOrHasLinkedGroups && scanResultPolicyBlockGroupBranchModification;
+
+  if (shouldIncludeGroupConfiguration) {
+    Object.assign(
+      baseConfigurations,
+      groupProtectedBranchesConfiguration(settings[BLOCK_BRANCH_MODIFICATION]),
+    );
   }
 
   return {
-    ...protectedBranchesConfiguration,
+    ...baseConfigurations,
     ...pushingBranchesConfiguration,
     ...mergeRequestConfiguration,
   };
@@ -144,8 +156,10 @@ const buildConfig = ({
  * @param settings
  * @returns {Object}
  */
-export const buildSettingsList = ({ settings, options = {} } = { settings: {}, options: {} }) => {
-  const configuration = buildConfig(options);
+export const buildSettingsList = (
+  { settings = {}, options = {} } = { settings: {}, options: {} },
+) => {
+  const configuration = buildConfig(settings, options);
 
   return Object.keys(configuration).reduce((acc, setting) => {
     const hasEnabledProperty = settings ? setting in settings : false;
@@ -161,11 +175,87 @@ const mapToListBoxItems = (textMap) =>
   }));
 
 export const WITHOUT_EXCEPTIONS = 'without_exceptions';
-export const EXCEPT_BRANCHES = 'except_branches';
+export const EXCEPT_GROUPS = 'except_groups';
 
-export const EXCEPTION_BRANCH_TYPE_TEXTS = {
+export const EXCEPTION_GROUPS_TEXTS = {
   [WITHOUT_EXCEPTIONS]: s__('SecurityOrchestration|without exceptions'),
-  [EXCEPT_BRANCHES]: s__('SecurityOrchestration|except branches'),
+  [EXCEPT_GROUPS]: s__('SecurityOrchestration|except groups'),
 };
 
-export const EXCEPTION_BRANCH_TYPE_LISTBOX_ITEMS = mapToListBoxItems(EXCEPTION_BRANCH_TYPE_TEXTS);
+export const EXCEPTION_GROUPS_LISTBOX_ITEMS = mapToListBoxItems(EXCEPTION_GROUPS_TEXTS);
+
+const FULFILLED_STATUS = 'fulfilled';
+
+/**
+ * Fetches groups by their IDs
+ * @param {string[]} groupIds - Array of group IDs
+ * @returns {Object[]}
+ */
+export const getGroupsById = async (groupIds = []) => {
+  if (!groupIds.length) return [];
+
+  const groupPromises = groupIds.map((id) => Api.group(id));
+  const groups = await Promise.allSettled(groupPromises);
+  return groups.filter(({ status }) => status === FULFILLED_STATUS).map(({ value }) => value);
+};
+
+/**
+ * Transforms a group into a standardized group object
+ * @param {Object} group - Group to transform
+ * @returns {Object}
+ */
+export const createGroupObject = (group) => ({
+  ...group,
+  text: group.full_name,
+  value: group.id,
+});
+
+/**
+ * Fetches and transforms existing groups
+ * @param {string[]} ids - Array of group IDs
+ * @returns {Object[]}
+ */
+export const fetchExistingGroups = async (ids = []) => {
+  const existingGroups = await getGroupsById(ids);
+  return existingGroups.map(createGroupObject);
+};
+
+/**
+ * Organizes groups into existing and to-be-retrieved groups
+ * @param {string[]} groupIds - Array of group IDs
+ * @param {Object[]} selectedGroups - Currently selected groups
+ * @param {Object[]} availableGroups - Available groups to choose from
+ * @returns {Object} Object containing existing groups and IDs to retrieve
+ */
+export const organizeGroups = ({ ids = [], availableGroups = [] }) =>
+  ids.reduce(
+    (acc, selectedId) => {
+      const existingGroup = availableGroups.find(({ id }) => id === selectedId);
+
+      if (existingGroup) {
+        acc.existingGroups.push(existingGroup);
+      } else {
+        acc.groupsToRetrieve.push(selectedId);
+      }
+
+      return acc;
+    },
+    { existingGroups: [], groupsToRetrieve: [] },
+  );
+
+/**
+ * Updates the selected groups by fetching missing groups
+ * @param {string[]} groupIds - Array of group IDs
+ * @param {Object[]} selectedGroups - Currently selected groups
+ * @param {Object[]} availableGroups - Available groups to choose from
+ * @returns {Object[]}
+ */
+export const updateSelectedGroups = async ({ ids = [], availableGroups = [] }) => {
+  const organized = organizeGroups({ ids, availableGroups });
+
+  const retrievedGroups = organized.groupsToRetrieve.length
+    ? await fetchExistingGroups(organized.groupsToRetrieve)
+    : [];
+
+  return [...organized.existingGroups, ...retrievedGroups];
+};

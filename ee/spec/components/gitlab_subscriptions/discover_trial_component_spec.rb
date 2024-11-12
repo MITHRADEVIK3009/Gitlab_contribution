@@ -5,7 +5,7 @@ require 'spec_helper'
 RSpec.describe GitlabSubscriptions::DiscoverTrialComponent, :aggregate_failures, type: :component, feature_category: :onboarding do
   let(:namespace) { build_stubbed(:namespace) }
   let(:page_scope) { page }
-  let(:buy_now_url) { group_settings_gitlab_duo_seat_utilization_index_path(namespace) }
+  let(:buy_now_url) { group_billings_path(namespace) }
 
   subject(:component) { render_inline(described_class.new(namespace: namespace)) && page_scope }
 
@@ -63,7 +63,7 @@ RSpec.describe GitlabSubscriptions::DiscoverTrialComponent, :aggregate_failures,
   end
 
   context 'with trial active and expired concerns' do
-    let(:cta_tracking_label) { 'duo_enterprise_active_trial' }
+    let(:cta_tracking_label) { 'ultimate_active_trial' }
     let(:trial_active?) { true }
     let(:expected_data_attributes) do
       {
@@ -82,8 +82,7 @@ RSpec.describe GitlabSubscriptions::DiscoverTrialComponent, :aggregate_failures,
     end
 
     before do
-      allow(GitlabSubscriptions::Trials::DuoEnterprise)
-        .to receive(:active_add_on_purchase_for_namespace?).with(namespace).and_return(trial_active?)
+      allow(namespace).to receive(:ultimate_trial_plan?).and_return(trial_active?)
     end
 
     context 'when trial is active' do
@@ -92,19 +91,25 @@ RSpec.describe GitlabSubscriptions::DiscoverTrialComponent, :aggregate_failures,
       end
 
       it 'has the correct track action for AI transparency link for the trial status' do
-        selector = 'a[href="https://about.gitlab.com/ai-transparency-center/"]' \
-          '[data-track-action="click_documentation_link_duo_enterprise_trial_active"]'
-
-        is_expected.to have_selector(selector)
+        is_expected.to have_selector('a[href="https://about.gitlab.com/ai-transparency-center/"]')
+        attributes = {
+          testid: 'ai-transparency-link',
+          action: 'click_documentation_link_ultimate_trial_active',
+          label: 'ai_transparency_center_feature'
+        }
+        is_expected.to have_tracking(attributes)
       end
 
       it 'has correct track label for the buy now links for the trial status' do
-        is_expected.to have_selector("a[href='#{buy_now_url}'][data-track-label='#{cta_tracking_label}']", count: 2)
+        is_expected.to have_selector("a[href='#{buy_now_url}']", count: 2)
+        attributes = { action: 'click_buy_now', label: cta_tracking_label }
+        is_expected.to have_tracking(attributes.merge(testid: 'buy-now-top'))
+        is_expected.to have_tracking(attributes.merge(testid: 'buy-now-bottom'))
       end
     end
 
     context 'when trial is expired' do
-      let(:cta_tracking_label) { 'duo_enterprise_expired_trial' }
+      let(:cta_tracking_label) { 'ultimate_expired_trial' }
       let(:trial_active?) { false }
 
       it 'has expected hand raise lead data attributes' do
@@ -112,14 +117,20 @@ RSpec.describe GitlabSubscriptions::DiscoverTrialComponent, :aggregate_failures,
       end
 
       it 'has the correct track action for AI transparency link for the trial status' do
-        selector = 'a[href="https://about.gitlab.com/ai-transparency-center/"]' \
-          '[data-track-action="click_documentation_link_duo_enterprise_trial_expired"]'
-
-        is_expected.to have_selector(selector)
+        is_expected.to have_selector('a[href="https://about.gitlab.com/ai-transparency-center/"]')
+        attributes = {
+          testid: 'ai-transparency-link',
+          action: 'click_documentation_link_ultimate_trial_expired',
+          label: 'ai_transparency_center_feature'
+        }
+        is_expected.to have_tracking(attributes)
       end
 
       it 'has correct track label for the buy now links for the trial status' do
-        is_expected.to have_selector("a[href='#{buy_now_url}'][data-track-label='#{cta_tracking_label}']", count: 2)
+        is_expected.to have_selector("a[href='#{buy_now_url}']", count: 2)
+        attributes = { action: 'click_buy_now', label: cta_tracking_label }
+        is_expected.to have_tracking(attributes.merge(testid: 'buy-now-top'))
+        is_expected.to have_tracking(attributes.merge(testid: 'buy-now-bottom'))
       end
     end
 

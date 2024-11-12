@@ -9,6 +9,7 @@ module VulnerabilitiesHelper
       can_view_false_positive: project.licensed_feature_available?(:sast_fp_reduction).to_s,
       commit_path_template: commit_path_template(project),
       project_full_path: project.full_path,
+      default_branch: project.default_branch,
       customize_jira_issue_enabled: project.jira_integration&.customize_jira_issue_enabled.to_s
     }
   end
@@ -29,11 +30,11 @@ module VulnerabilitiesHelper
       create_mr_url: create_vulnerability_feedback_merge_request_path(vulnerability.finding.project),
       discussions_url: discussions_project_security_vulnerability_path(vulnerability.project, vulnerability),
       notes_url: project_security_vulnerability_notes_path(vulnerability.project, vulnerability),
-      related_issues_help_path: help_page_path('user/application_security/vulnerabilities.md', anchor: 'linking-a-vulnerability-to-issues'),
+      related_issues_help_path: help_page_path('user/application_security/vulnerabilities/index.md', anchor: 'linking-a-vulnerability-to-gitlab-and-jira-issues'),
       pipeline: vulnerability_pipeline_data(pipeline),
       can_modify_related_issues: current_user.can?(:admin_vulnerability_issue_link, vulnerability),
       can_admin: current_user.can?(:admin_vulnerability, vulnerability.project),
-      issue_tracking_help_path: help_page_path('user/project/settings.md', anchor: 'sharing-and-permissions'),
+      issue_tracking_help_path: help_page_path('user/project/issues/index.md'),
       permissions_help_path: help_page_path('user/permissions.md', anchor: 'project-members-permissions'),
       dismissal_descriptions: dismissal_descriptions
     }

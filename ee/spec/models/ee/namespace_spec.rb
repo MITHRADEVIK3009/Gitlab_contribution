@@ -450,13 +450,49 @@ RSpec.describe Namespace, feature_category: :groups_and_projects do
       end
     end
 
+    describe '.no_active_duo_pro_trial' do
+      let_it_be(:add_on) { create(:gitlab_subscription_add_on, :gitlab_duo_pro) }
+      let_it_be(:regular_namespace) { create(:group) }
+      let_it_be(:namespace_with_active_duo) do
+        create(:gitlab_subscription_add_on_purchase, :active, add_on: add_on).namespace
+      end
+
+      let_it_be(:namespace_with_expired_duo) do
+        create(:gitlab_subscription_add_on_purchase, :expired, add_on: add_on).namespace
+      end
+
+      let_it_be(:namespace_with_expired_duo_trial) do
+        create(:gitlab_subscription_add_on_purchase, :expired_trial, add_on: add_on).namespace
+      end
+
+      let_it_be(:namespace_with_other_addon) do
+        create(:gitlab_subscription_add_on_purchase, :product_analytics).namespace
+      end
+
+      before_all do
+        create(:gitlab_subscription_add_on_purchase, :active_trial, add_on: add_on)
+      end
+
+      it 'includes correct namespaces' do
+        expected_namespaces = [
+          namespace_with_active_duo,
+          namespace_with_expired_duo,
+          namespace_with_expired_duo_trial,
+          namespace_with_other_addon,
+          regular_namespace
+        ]
+
+        expect(described_class.no_active_duo_pro_trial).to match_array(expected_namespaces)
+      end
+    end
+
     describe '.eligible_for_trial', :saas do
       let_it_be(:namespace) { create :namespace }
 
-      subject { described_class.eligible_for_trial.first }
+      subject { described_class.eligible_for_trial }
 
       context 'when there is no subscription' do
-        it { is_expected.to eq(namespace) }
+        it { is_expected.to contain_exactly(namespace) }
       end
 
       context 'when there is a subscription' do
@@ -464,29 +500,11 @@ RSpec.describe Namespace, feature_category: :groups_and_projects do
           where(plan: ::Plan::PLANS_ELIGIBLE_FOR_TRIAL)
 
           with_them do
-            context 'and has not yet been trialed' do
-              before do
-                create :gitlab_subscription, plan, namespace: namespace
-              end
-
-              it { is_expected.to eq(namespace) }
+            before do
+              create :gitlab_subscription, plan, namespace: namespace
             end
 
-            context 'but has already had a trial' do
-              before do
-                create :gitlab_subscription, plan, :expired_trial, namespace: namespace
-              end
-
-              it { is_expected.to be_nil }
-            end
-
-            context 'but is currently being trialed' do
-              before do
-                create :gitlab_subscription, plan, :active_trial, namespace: namespace
-              end
-
-              it { is_expected.to be_nil }
-            end
+            it { is_expected.to contain_exactly(namespace) }
           end
         end
 
@@ -498,25 +516,7 @@ RSpec.describe Namespace, feature_category: :groups_and_projects do
               create :gitlab_subscription, plan, namespace: namespace
             end
 
-            it { is_expected.to be_nil }
-          end
-        end
-
-        context 'with duo_enterprise_trials disabled' do
-          before do
-            stub_feature_flags(duo_enterprise_trials_registration: false)
-          end
-
-          context 'with a plan that is ineligible for a trial' do
-            where(plan: ::Plan::PAID_HOSTED_PLANS)
-
-            with_them do
-              before do
-                create :gitlab_subscription, plan, namespace: namespace
-              end
-
-              it { is_expected.to be_nil }
-            end
+            it { is_expected.to be_empty }
           end
         end
       end
@@ -984,7 +984,7 @@ RSpec.describe Namespace, feature_category: :groups_and_projects do
       end
 
       it 'has all limits defined' do
-        limits = subject.attributes.except('id', 'plan_id', 'dashboard_limit_enabled_at', 'updated_at')
+        limits = subject.attributes.except('id', 'plan_id', 'repository_size', 'dashboard_limit_enabled_at', 'updated_at')
         limits.each do |_attribute, limit|
           expect(limit).not_to be_nil
         end
@@ -1271,33 +1271,6 @@ RSpec.describe Namespace, feature_category: :groups_and_projects do
     with_them do
       it "#{params[:plan]} is #{params[:eligible] && 'not'} eligible for trial" do
         expect(subject).to eq(eligible)
-      end
-    end
-  end
-
-  context 'When duo_enterprise_trials are disabled' do
-    before do
-      stub_feature_flags(duo_enterprise_trials_registration: false)
-    end
-
-    describe '#plan_eligible_for_trial?', :saas do
-      let(:namespace) { create(:namespace_with_plan, plan: plan) }
-
-      subject { namespace.eligible_for_trial? }
-
-      where(:plan, :eligible) do
-        [
-          [:ultimate_plan, false],
-          [:premium_plan, false],
-          [:free_plan, true],
-          [:default_plan, true]
-        ]
-      end
-
-      with_them do
-        it "#{params[:plan]} is #{params[:eligible] && 'not'} eligible for trial" do
-          expect(subject).to eq(eligible)
-        end
       end
     end
   end

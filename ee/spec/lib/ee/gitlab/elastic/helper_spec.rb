@@ -220,7 +220,7 @@ RSpec.describe Gitlab::Elastic::Helper, :request_store, feature_category: :globa
       helper.create_migrations_index
     end
 
-    it 'deletes the migrations index' do
+    it 'deletes the migrations index', quarantine: 'https://gitlab.com/gitlab-org/gitlab/-/issues/500960' do
       expect { helper.delete_migrations_index }
         .to change { helper.migrations_index_exists? }
               .from(true).to(false)
@@ -522,17 +522,19 @@ RSpec.describe Gitlab::Elastic::Helper, :request_store, feature_category: :globa
           work_item_type_id: :all,
           noteable_id: :all,
           owner_id: :all
-        }
+        }.with_indifferent_access
       end
 
+      # document mapping type must match database column type
+      # see https://docs.gitlab.com/ee/development/advanced_search.html#create-the-index
       it 'has correct foreign key types' do
         standalone_indices_proxies.each do |proxy|
-          mappings = proxy.mappings.to_hash
+          mappings = proxy.mappings.to_hash.with_indifferent_access
 
-          mappings[:properties].select { |k, _| k =~ /(^id$)|(_id$)/ }.each do |key, value|
+          mappings['properties'].select { |k, _| k =~ /(^id$)|(_id$)/ }.each do |key, value|
             next if ignore_columns[key] == :all || ignore_columns[key]&.include?(proxy.target)
 
-            expect(value[:type]).to eq(:long), "#{proxy.target}.#{key} is not a long"
+            expect([:long, 'long']).to include(value[:type]), "#{proxy.target}.#{key} is not a long"
           end
         end
       end

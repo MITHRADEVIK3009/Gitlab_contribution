@@ -50,20 +50,58 @@ RSpec.describe Gitlab::CloudConnector, feature_category: :cloud_connector do
 
   describe '.ai_headers' do
     let(:expected_headers) do
-      super().merge('X-Gitlab-Duo-Seat-Count' => '0')
+      super().merge(
+        'X-Gitlab-Duo-Seat-Count' => '0',
+        'X-Gitlab-Feature-Enabled-By-Namespace-Ids' => namespace_ids.join(',')
+      )
     end
+
+    let(:namespace_ids) { [1, 42] }
 
     it_behaves_like 'building HTTP headers'
 
-    subject(:headers) { described_class.ai_headers(user) }
+    subject(:headers) { described_class.ai_headers(user, namespace_ids: namespace_ids) }
 
     context 'when Duo seats have been purchased' do
       let(:user) { nil }
 
-      it 'set the header to the correct number of seats' do
-        expect(GitlabSubscriptions::AddOnPurchase).to receive(:maximum_duo_seat_count).and_return(5)
+      it 'sets the seat count header to the correct number of seats' do
+        expect(GitlabSubscriptions::AddOnPurchase).to(
+          receive(:maximum_duo_seat_count).with(namespace_ids: namespace_ids).and_return(5)
+        )
 
         expect(headers).to include('X-Gitlab-Duo-Seat-Count' => '5')
+      end
+    end
+  end
+
+  describe '.self_managed_cloud_connected?' do
+    subject(:self_managed_cloud_connected?) { described_class.self_managed_cloud_connected? }
+
+    context 'when on saas' do
+      it 'returns false' do
+        allow(::Gitlab::CloudConnector).to receive(:gitlab_realm_saas?).and_return(true)
+        allow(::Gitlab::AiGateway).to receive(:self_hosted_url).and_return('http::test.com')
+
+        expect(self_managed_cloud_connected?).to be(false)
+      end
+    end
+
+    context 'when self-hosted and cloud connected' do
+      it 'returns true' do
+        allow(::Gitlab::CloudConnector).to receive(:gitlab_realm_saas?).and_return(false)
+        allow(::Gitlab::AiGateway).to receive(:self_hosted_url).and_return(nil)
+
+        expect(self_managed_cloud_connected?).to be(true)
+      end
+    end
+
+    context 'when self-hosted and not cloud connected' do
+      it 'returns false' do
+        allow(::Gitlab::CloudConnector).to receive(:gitlab_realm_saas?).and_return(false)
+        allow(::Gitlab::AiGateway).to receive(:self_hosted_url).and_return('http::test.com')
+
+        expect(self_managed_cloud_connected?).to be(false)
       end
     end
   end

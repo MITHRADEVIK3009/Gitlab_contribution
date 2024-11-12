@@ -43,7 +43,6 @@ RSpec.describe ::Search::Elastic::References::WorkItem, :elastic_helpers, featur
           due_date: project_work_item.due_date,
           traversal_ids: project_work_item.namespace.elastic_namespace_ancestry,
           hashed_root_namespace_id: project_work_item.namespace.hashed_root_namespace_id,
-          namespace_visibility_level: project_work_item.namespace.visibility_level,
           schema_version: described_class::SCHEMA_VERSION,
           archived: project.archived?,
           project_visibility_level: project.visibility_level,
@@ -80,7 +79,6 @@ RSpec.describe ::Search::Elastic::References::WorkItem, :elastic_helpers, featur
           due_date: project_work_item.due_date,
           traversal_ids: project_work_item.namespace.elastic_namespace_ancestry,
           hashed_root_namespace_id: project_work_item.namespace.hashed_root_namespace_id,
-          namespace_visibility_level: project_work_item.namespace.visibility_level,
           schema_version: described_class::SCHEMA_VERSION,
           archived: project.archived?,
           project_visibility_level: project.visibility_level,
@@ -118,7 +116,6 @@ RSpec.describe ::Search::Elastic::References::WorkItem, :elastic_helpers, featur
           due_date: project_work_item.due_date,
           traversal_ids: project_work_item.namespace.elastic_namespace_ancestry,
           hashed_root_namespace_id: project_work_item.namespace.hashed_root_namespace_id,
-          namespace_visibility_level: project_work_item.namespace.visibility_level,
           schema_version: described_class::SCHEMA_VERSION,
           archived: project.archived?,
           project_visibility_level: project.visibility_level,
@@ -148,7 +145,6 @@ RSpec.describe ::Search::Elastic::References::WorkItem, :elastic_helpers, featur
           due_date: user_work_item.due_date,
           traversal_ids: "#{user_work_item.namespace.id}-",
           hashed_root_namespace_id: user_work_item.namespace.hashed_root_namespace_id,
-          namespace_visibility_level: user_work_item.namespace.visibility_level,
           schema_version: described_class::SCHEMA_VERSION,
           type: 'work_item'
         )
@@ -210,7 +206,6 @@ RSpec.describe ::Search::Elastic::References::WorkItem, :elastic_helpers, featur
           due_date: project_work_item.due_date,
           traversal_ids: project_work_item.namespace.elastic_namespace_ancestry,
           hashed_root_namespace_id: project_work_item.namespace.hashed_root_namespace_id,
-          namespace_visibility_level: project_work_item.namespace.visibility_level,
           schema_version: described_class::SCHEMA_VERSION,
           archived: project.archived?,
           project_visibility_level: project.visibility_level,
@@ -269,7 +264,75 @@ RSpec.describe ::Search::Elastic::References::WorkItem, :elastic_helpers, featur
           due_date: user_work_item.due_date,
           traversal_ids: "#{user_work_item.namespace.id}-",
           hashed_root_namespace_id: user_work_item.namespace.hashed_root_namespace_id,
-          namespace_visibility_level: user_work_item.namespace.visibility_level,
+          schema_version: described_class::SCHEMA_VERSION,
+          type: 'work_item'
+        )
+      end
+    end
+
+    context 'when add_work_item_type_correct_id migration is not complete' do
+      before do
+        set_elasticsearch_migration_to :add_work_item_type_correct_id, including: false
+      end
+
+      it 'serializes the object as a hash' do
+        expect(result).to match(
+          project_id: work_item.reload.project_id,
+          id: work_item.id,
+          iid: work_item.iid,
+          namespace_id: group.id,
+          root_namespace_id: parent_group.id,
+          created_at: work_item.created_at,
+          updated_at: work_item.updated_at,
+          title: work_item.title,
+          description: work_item.description,
+          state: work_item.state,
+          upvotes: work_item.upvotes_count,
+          hidden: work_item.hidden?,
+          work_item_type_id: work_item.work_item_type_id,
+          confidential: work_item.confidential,
+          author_id: work_item.author_id,
+          label_ids: [label.id.to_s],
+          assignee_id: work_item.issue_assignee_user_ids,
+          due_date: work_item.due_date,
+          traversal_ids: "#{parent_group.id}-#{group.id}-",
+          hashed_root_namespace_id: ::Search.hash_namespace_id(parent_group.id),
+          namespace_visibility_level: group.visibility_level,
+          schema_version: described_class::SCHEMA_VERSION,
+          type: 'work_item'
+        )
+      end
+    end
+
+    context 'when add_work_item_type_correct_id migration is complete' do
+      before do
+        set_elasticsearch_migration_to :add_work_item_type_correct_id, including: true
+      end
+
+      it 'serializes the object as a hash' do
+        expect(result).to match(
+          project_id: work_item.reload.project_id,
+          id: work_item.id,
+          iid: work_item.iid,
+          namespace_id: group.id,
+          root_namespace_id: parent_group.id,
+          created_at: work_item.created_at,
+          updated_at: work_item.updated_at,
+          title: work_item.title,
+          description: work_item.description,
+          state: work_item.state,
+          upvotes: work_item.upvotes_count,
+          hidden: work_item.hidden?,
+          work_item_type_id: work_item.work_item_type_id,
+          correct_work_item_type_id: work_item.correct_work_item_type_id,
+          confidential: work_item.confidential,
+          author_id: work_item.author_id,
+          label_ids: [label.id.to_s],
+          assignee_id: work_item.issue_assignee_user_ids,
+          due_date: work_item.due_date,
+          traversal_ids: "#{parent_group.id}-#{group.id}-",
+          hashed_root_namespace_id: ::Search.hash_namespace_id(parent_group.id),
+          namespace_visibility_level: group.visibility_level,
           schema_version: described_class::SCHEMA_VERSION,
           type: 'work_item'
         )
@@ -280,26 +343,10 @@ RSpec.describe ::Search::Elastic::References::WorkItem, :elastic_helpers, featur
   describe '#instantiate' do
     let(:work_item_ref) { described_class.new(work_item.id, work_item.es_parent) }
 
-    context 'when work_item index is available' do
-      before do
-        set_elasticsearch_migration_to :create_work_items_index, including: true
-      end
-
-      it 'instantiates work item' do
-        new_work_item = described_class.instantiate(work_item_ref.serialize)
-        expect(new_work_item.routing).to eq(work_item.es_parent)
-        expect(new_work_item.identifier).to eq(work_item.id)
-      end
-    end
-
-    context 'when migration is not completed' do
-      before do
-        set_elasticsearch_migration_to :create_work_items_index, including: false
-      end
-
-      it 'does not instantiate work item' do
-        expect(described_class.instantiate(work_item_ref.serialize)).to be_nil
-      end
+    it 'instantiates work item' do
+      new_work_item = described_class.instantiate(work_item_ref.serialize)
+      expect(new_work_item.routing).to eq(work_item.es_parent)
+      expect(new_work_item.identifier).to eq(work_item.id)
     end
   end
 

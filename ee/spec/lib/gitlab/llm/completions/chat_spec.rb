@@ -84,10 +84,6 @@ RSpec.describe Gitlab::Llm::Completions::Chat, feature_category: :duo_chat do
 
   subject { described_class.new(prompt_message, nil, **options).execute }
 
-  before do
-    stub_feature_flags(v2_chat_agent_integration_override: false)
-  end
-
   shared_examples 'success' do
     it 'calls the SingleAction Agent with the right parameters', :snowplow do
       expected_params = [
@@ -218,6 +214,10 @@ client_subscription_id: 'someid' }
       stub_saas_features(duo_chat_categorize_question: true)
       stub_feature_flags(ai_commit_reader_for_chat: false)
       stub_feature_flags(ai_build_reader_for_chat: false)
+      # This flag is used only on AI Gateway and we need to stub it to
+      # prevent Rubocop from marking this flag as unused
+      # and raising an error
+      stub_feature_flags(ci_editor_tool_removed: false)
     end
 
     context 'when resource is an issue' do
@@ -304,11 +304,28 @@ client_subscription_id: 'someid' }
       end
     end
 
+    context 'when on self-managed cloud-connected instance' do
+      before do
+        allow(::Gitlab::CloudConnector).to receive(:self_managed_cloud_connected?).and_return(true)
+      end
+
+      it 'does not push expanded ai logging feature flag to AI Gateway' do
+        allow_next_instance_of(::Gitlab::Duo::Chat::ReactExecutor) do |instance|
+          allow(instance).to receive(:execute).and_return(answer)
+        end
+
+        expect(::Gitlab::AiGateway).not_to receive(:push_feature_flag).with(:expanded_ai_logging, user)
+
+        subject
+      end
+    end
+
     context 'with commit reader allowed' do
       before do
         stub_feature_flags(ai_commit_reader_for_chat: true)
         allow(ai_request).to receive(:request)
         allow(::Gitlab::AiGateway).to receive(:push_feature_flag)
+        allow(::Gitlab::CloudConnector).to receive(:self_managed_cloud_connected?).and_return(false)
       end
 
       let(:tools) do
@@ -333,6 +350,25 @@ client_subscription_id: 'someid' }
           .with(:ai_commit_reader_for_chat, user).and_return(:ai_commit_reader_for_chat)
         expect(::Gitlab::AiGateway).to receive(:push_feature_flag)
          .with(:expanded_ai_logging, user).and_return(:expanded_ai_logging)
+
+        subject
+      end
+    end
+
+    context 'with ci editor toll disabled' do
+      before do
+        stub_feature_flags(ci_editor_tool_removed: true)
+        allow(ai_request).to receive(:request)
+        allow(::Gitlab::AiGateway).to receive(:push_feature_flag)
+      end
+
+      it 'pushes feature flag to AI Gateway' do
+        allow_next_instance_of(::Gitlab::Duo::Chat::ReactExecutor) do |instance|
+          allow(instance).to receive(:execute).and_return(answer)
+        end
+
+        expect(::Gitlab::AiGateway).to receive(:push_feature_flag)
+          .with(:ci_editor_tool_removed, user).and_return(:ci_editor_tool_removed)
 
         subject
       end
@@ -464,96 +500,6 @@ client_subscription_id: 'someid' }
         expect(categorize_service).not_to receive(:execute)
 
         subject
-      end
-    end
-
-    context 'with disabled v2_chat_agent_integration flag' do
-      before do
-        stub_feature_flags(v2_chat_agent_integration: false)
-      end
-
-      it 'calls the ZeroShot Agent with the right parameters', :snowplow do
-        expected_params = [
-          user_input: content,
-          tools: match_array(tools),
-          context: context,
-          response_handler: response_handler,
-          stream_response_handler: stream_response_handler
-        ]
-
-        expect_next_instance_of(::Gitlab::Llm::Chain::Agents::ZeroShot::Executor, *expected_params) do |instance|
-          expect(instance).to receive(:execute).and_return(answer)
-        end
-
-        expect(response_handler).to receive(:execute)
-        expect(::Gitlab::Llm::ResponseService).to receive(:new).with(context, { request_id: 'uuid', ai_action: :chat })
-          .and_return(response_handler)
-        expect(::Gitlab::Llm::Chain::GitlabContext).to receive(:new)
-          .with(current_user: user, container: expected_container, resource: resource, ai_request: ai_request,
-            extra_resource: extra_resource, request_id: 'uuid', current_file: current_file,
-            agent_version: agent_version, additional_context: additional_context)
-          .and_return(context)
-        expect(categorize_service).to receive(:execute)
-        expect(::Llm::ExecuteMethodService).to receive(:new)
-          .with(user, user, :categorize_question, categorize_service_params)
-          .and_return(categorize_service)
-
-        subject
-
-        expect_snowplow_event(
-          category: described_class.to_s,
-          label: "IssueReader",
-          action: 'process_gitlab_duo_question',
-          property: 'uuid',
-          namespace: container,
-          user: user,
-          value: 1
-        )
-      end
-    end
-
-    context 'with enabled v2_chat_agent_integration_override flag' do
-      before do
-        stub_feature_flags(v2_chat_agent_integration_override: true)
-      end
-
-      it 'calls the ZeroShot Agent with the right parameters', :snowplow do
-        expected_params = [
-          user_input: content,
-          tools: match_array(tools),
-          context: context,
-          response_handler: response_handler,
-          stream_response_handler: stream_response_handler
-        ]
-
-        expect_next_instance_of(::Gitlab::Llm::Chain::Agents::ZeroShot::Executor, *expected_params) do |instance|
-          expect(instance).to receive(:execute).and_return(answer)
-        end
-
-        expect(response_handler).to receive(:execute)
-        expect(::Gitlab::Llm::ResponseService).to receive(:new).with(context, { request_id: 'uuid', ai_action: :chat })
-                                                               .and_return(response_handler)
-        expect(::Gitlab::Llm::Chain::GitlabContext).to receive(:new)
-          .with(current_user: user, container: expected_container, resource: resource, ai_request: ai_request,
-            extra_resource: extra_resource, request_id: 'uuid', current_file: current_file,
-            agent_version: agent_version, additional_context: additional_context)
-          .and_return(context)
-        expect(categorize_service).to receive(:execute)
-        expect(::Llm::ExecuteMethodService).to receive(:new)
-          .with(user, user, :categorize_question, categorize_service_params)
-          .and_return(categorize_service)
-
-        subject
-
-        expect_snowplow_event(
-          category: described_class.to_s,
-          label: "IssueReader",
-          action: 'process_gitlab_duo_question',
-          property: 'uuid',
-          namespace: container,
-          user: user,
-          value: 1
-        )
       end
     end
   end

@@ -2,7 +2,8 @@
 
 require 'spec_helper'
 
-RSpec.describe 'Duo Chat', :js, :requires_custom_models_setup, :sidekiq_inline, feature_category: :"self-hosted_models" do
+RSpec.describe 'Duo Chat', :js, :requires_custom_models_setup, :sidekiq_inline,
+  feature_category: :"self-hosted_models", quarantine: 'https://gitlab.com/gitlab-org/gitlab/-/issues/502971' do
   include_context 'with duo features enabled and ai chat available for self-managed'
   using RSpec::Parameterized::TableSyntax
 
@@ -18,7 +19,7 @@ RSpec.describe 'Duo Chat', :js, :requires_custom_models_setup, :sidekiq_inline, 
   end
 
   before do
-    stub_feature_flags(duo_chat_requires_licensed_seat: false, v2_chat_agent_integration: false)
+    stub_feature_flags(duo_chat_requires_licensed_seat: false)
     allow(::CloudConnector::AvailableServices).to receive(:find_by_name).and_return(service)
     allow(service).to receive_messages(access_token: 'token', allowed_for?: true, name: :duo_chat)
     allow(user).to receive(:allowed_to_use?).and_yield([1, 2])

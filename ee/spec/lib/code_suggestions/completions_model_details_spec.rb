@@ -9,18 +9,42 @@ RSpec.describe CodeSuggestions::CompletionsModelDetails, feature_category: :code
   describe '#current_model' do
     subject(:model_details) { completions_model_details.current_model }
 
-    it 'returns the current code completions model metadata' do
-      expected_medata = {
-        model_provider: 'vertex-ai',
-        model_name: 'codestral@2405'
-      }
+    context 'when codestral FF is enabled' do
+      before do
+        stub_feature_flags(use_codestral_for_code_completions: true)
+        stub_feature_flags(fireworks_qwen_code_completion: false)
+      end
 
-      expect(model_details).to eq(expected_medata)
+      it 'returns the correct code completions model metadata' do
+        expected_medata = {
+          model_provider: 'vertex-ai',
+          model_name: 'codestral@2405'
+        }
+
+        expect(model_details).to eq(expected_medata)
+      end
     end
 
-    context 'when use_codestral_for_code_completions FF is disabled' do
+    context 'when fireworks qwen FF is enabled' do
       before do
         stub_feature_flags(use_codestral_for_code_completions: false)
+        stub_feature_flags(fireworks_qwen_code_completion: true)
+      end
+
+      it 'returns the correct code completions model metadata' do
+        expected_medata = {
+          model_provider: 'fireworks_ai',
+          model_name: 'qwen2p5-coder-7b'
+        }
+
+        expect(model_details).to eq(expected_medata)
+      end
+    end
+
+    context 'when code completions FFs are disabled' do
+      before do
+        stub_feature_flags(use_codestral_for_code_completions: false)
+        stub_feature_flags(fireworks_qwen_code_completion: false)
       end
 
       it 'returns an empty hash' do
@@ -37,24 +61,6 @@ RSpec.describe CodeSuggestions::CompletionsModelDetails, feature_category: :code
 
       it 'returns an empty hash' do
         expect(model_details).to eq({})
-      end
-    end
-  end
-
-  describe '#feature_disabled?' do
-    subject(:feature_disabled?) { completions_model_details.feature_disabled? }
-
-    it 'returns false' do
-      expect(feature_disabled?).to eq(false)
-    end
-
-    context 'when code_completions is self-hosted, but set to disabled' do
-      let_it_be(:feature_setting) do
-        create(:ai_feature_setting, provider: :disabled, feature: :code_completions)
-      end
-
-      it 'returns true' do
-        expect(feature_disabled?).to eq(true)
       end
     end
   end

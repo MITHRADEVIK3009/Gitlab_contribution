@@ -6,6 +6,12 @@ module API
 
     feature_category :code_review_workflow
 
+    helpers do
+      def find_block(merge_request)
+        merge_request.blocks_as_blockee.find(params[:block_id])
+      end
+    end
+
     params do
       requires :id, types: [String, Integer], desc: 'The ID or URL-encoded path of the project'
     end
@@ -23,9 +29,8 @@ module API
       get ":id/merge_requests/:merge_request_iid/blocks" do
         merge_request = find_merge_request_with_access(params[:merge_request_iid])
 
-        blocks = merge_request.blocks_as_blockee
-
-        present paginate(blocks), with: EE::API::Entities::MergeRequestDependency
+        present paginate(merge_request.blocks_as_blockee), with: EE::API::Entities::MergeRequestDependency,
+          current_user: current_user
       end
 
       params do
@@ -35,8 +40,8 @@ module API
       get ":id/merge_requests/:merge_request_iid/blocks/:block_id", urgency: :low do
         merge_request = find_merge_request_with_access(params[:merge_request_iid])
 
-        present merge_request.blocks_as_blockee.find(params[:block_id]),
-          with: EE::API::Entities::MergeRequestDependency
+        present find_block(merge_request),
+          with: EE::API::Entities::MergeRequestDependency, current_user: current_user
       end
     end
   end

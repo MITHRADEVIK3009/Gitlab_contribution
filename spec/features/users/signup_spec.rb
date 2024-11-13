@@ -372,7 +372,7 @@ RSpec.describe 'Signup', :with_current_organization, :js, feature_category: :use
       'ab.co'               | 'no @ symbol'
       'a@b@c.co'            | 'several @ symbol'
       'a@-b.co'             | 'domain starting with hyphen'
-      'a@b-.co'             | 'domain finishing with hypen'
+      'a@b-.co'             | 'domain finishing with hyphen'
       'a@example_me.co'     | 'domain with underscore'
       'a@[123.123.123.123]' | 'IP addresses'
       'a@b'                 | 'no TLD'

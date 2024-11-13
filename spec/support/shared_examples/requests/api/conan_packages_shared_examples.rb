@@ -1081,3 +1081,25 @@ RSpec.shared_examples 'conan FIPS mode' do
     it_behaves_like 'returning response status', :not_found
   end
 end
+
+RSpec.shared_examples 'validate parameters' do |param_to_validate, param_value|
+  let(:base_url) { "/projects/#{project_id}/packages/conan/v2/conans" }
+  let(:url) do
+    case param_to_validate
+    when 'recipe_revision'
+      "#{base_url}/package-1/1.0.0/namespace1+project-1/stable/revisions/#{param_value}/files/conanfile.py"
+    when 'file_name'
+      "#{base_url}/package-1/1.0.0/namespace1+project-1/stable/revisions/0/files/#{param_value}"
+    else
+      "#{base_url}/#{param_value}/revisions/0/files/conanfile.py"
+    end
+  end
+
+  context "with invalid #{param_to_validate}" do
+    it 'returns 400 Bad Request' do
+      get api(url), headers: headers
+      expect(response).to have_gitlab_http_status(:bad_request)
+      expect(json_response['error']).to include(param_to_validate)
+    end
+  end
+end

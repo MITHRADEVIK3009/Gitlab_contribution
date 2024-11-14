@@ -38,7 +38,7 @@ gitlab/.git/pull: gitlab/git-checkout-auto-generated-files
 gitlab/.git:
 	@echo
 	@echo "${DIVIDER}"
-	@echo "Cloning gitlab-org/gitlab"
+	@echo "Cloning ${gitlab_repo}"
 	@echo "${DIVIDER}"
 	$(Q)support/component-git-clone ${git_params} $(if $(realpath ${gitlab_repo}),--shared) ${gitlab_repo} ${gitlab_dir}
 

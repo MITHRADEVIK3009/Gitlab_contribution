@@ -423,7 +423,7 @@ RSpec.describe Search::ProjectService, feature_category: :global_search do
       end
     end
 
-    context 'for issue' do
+    context 'for issues', :sidekiq_inline do # sidekiq needed for ElasticAssociationIndexerWorker
       let(:scope) { 'issues' }
 
       [:work_item, :issue].each do |document_type|
@@ -432,15 +432,18 @@ RSpec.describe Search::ProjectService, feature_category: :global_search do
           let!(:issue2) { create document_type, project: project2, title: issue.title }
           let(:search) { issue.title }
 
-          before do
-            stub_feature_flags(search_issues_uses_work_items_index: (document_type == :work_item))
-          end
-
           where(:project_level, :feature_access_level, :membership, :admin_mode, :expected_count) do
             permission_table_for_guest_feature_access
           end
 
           with_them do
+            before do
+              stub_feature_flags(search_issues_uses_work_items_index: (document_type == :work_item))
+
+              Elastic::ProcessInitialBookkeepingService.track!(issue, issue2)
+              ensure_elasticsearch_index!
+            end
+
             it_behaves_like 'search respects visibility'
           end
         end

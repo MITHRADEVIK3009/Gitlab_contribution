@@ -21445,7 +21445,7 @@ msgstr ""
 msgid "Enter one or more user ID separated by commas"
 msgstr ""
 
-msgid "Enter step-up auth mode"
+msgid "Enter step-up authentication mode"
 msgstr ""
 
 msgid "Enter the %{name} description"

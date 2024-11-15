@@ -770,12 +770,6 @@ module EE
         ]).to_sql
     end
 
-    def paid_in_current_license?
-      return true unless License.current.exclude_guests_from_active_count?
-
-      highest_role > ::Gitlab::Access::GUEST || elevated_members.any?
-    end
-
     def available_minimal_access_groups
       return ::Group.none unless License.feature_available?(:minimal_access_role)
       return minimal_access_groups unless ::Gitlab::CurrentSettings.should_check_namespace_plan?

@@ -1,10 +1,18 @@
 # frozen_string_literal: true
 
 RSpec.describe GDK::Command::Cleanup do
+  let(:software_to_uninstall) do
+    {
+      'ruby' => { '1.2' => :unused },
+      'nodejs' => { '1.2.3' => :unused, '0.1.2' => :unused }
+    }
+  end
+
   subject { described_class.new }
 
   before do
-    asdf_tool_versions_double = instance_double(Asdf::ToolVersions, unnecessary_software_to_uninstall?: true)
+    asdf_tool_versions_double =
+      instance_double(Asdf::ToolVersions, unnecessary_installed_versions_of_software: software_to_uninstall)
     allow(Asdf::ToolVersions).to receive(:new).and_return(asdf_tool_versions_double)
   end
 
@@ -114,7 +122,11 @@ RSpec.describe GDK::Command::Cleanup do
       expect(GDK::Output).to receive(:warn).with("About to perform the following actions:").ordered
       expect(GDK::Output).to receive(:puts).with(stderr: true).ordered
       expect(GDK::Output).to receive(:puts).with('- Truncate gitlab/log/* files', stderr: true).ordered
-      expect(GDK::Output).to receive(:puts).with('- Uninstall any asdf software that is not defined in .tool-versions', stderr: true).ordered
+      expect(GDK::Output).to receive(:puts).with(stderr: true).ordered
+      expect(GDK::Output).to receive(:puts).with('- Uninstall any asdf software that is not defined in .tool-versions:', stderr: true).ordered
+      software_to_uninstall.sort_by { |n, _| n }.each do |name, versions|
+        expect(GDK::Output).to receive(:puts).with("#{name} #{versions.keys.join(' ')}").ordered
+      end
       expect(GDK::Output).to receive(:puts).with(stderr: true).at_least(:once).ordered
     end
 

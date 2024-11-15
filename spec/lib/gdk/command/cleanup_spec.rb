@@ -28,6 +28,19 @@ RSpec.describe GDK::Command::Cleanup do
       end
     end
 
+    context 'without software to uninstall' do
+      let(:software_to_uninstall) { {} }
+
+      it 'does not show uninstall software messages' do
+        stub_prompt('n')
+
+        expect_warn_and_puts(show_uninstall_software: false)
+        expect(subject).not_to receive(:execute)
+
+        expect(subject.run).to be_truthy
+      end
+    end
+
     context 'when confirmed' do
       context 'but an unhandled error occurs' do
         it 'calls execute but returns false' do
@@ -118,15 +131,22 @@ RSpec.describe GDK::Command::Cleanup do
       end
     end
 
-    def expect_warn_and_puts
+    def expect_warn_and_puts(show_uninstall_software: true)
       expect(GDK::Output).to receive(:warn).with("About to perform the following actions:").ordered
       expect(GDK::Output).to receive(:puts).with(stderr: true).ordered
       expect(GDK::Output).to receive(:puts).with('- Truncate gitlab/log/* files', stderr: true).ordered
       expect(GDK::Output).to receive(:puts).with(stderr: true).ordered
-      expect(GDK::Output).to receive(:puts).with('- Uninstall any asdf software that is not defined in .tool-versions:', stderr: true).ordered
-      software_to_uninstall.sort_by { |n, _| n }.each do |name, versions|
-        expect(GDK::Output).to receive(:puts).with("#{name} #{versions.keys.join(' ')}").ordered
+
+      if show_uninstall_software
+        expect(GDK::Output).to receive(:puts).with('- Uninstall any asdf software that is not defined in .tool-versions:', stderr: true).ordered
+        software_to_uninstall.sort_by { |n, _| n }.each do |name, versions|
+          expect(GDK::Output).to receive(:puts).with("#{name} #{versions.keys.join(' ')}").ordered
+        end
+        expect(GDK::Output).to receive(:puts).with(stderr: true).ordered
+        expect(GDK::Output).to receive(:puts)
+          .with('Run `GDK_CLEANUP_SOFTWARE=false gdk cleanup` to skip uninstalling software.').ordered
       end
+
       expect(GDK::Output).to receive(:puts).with(stderr: true).at_least(:once).ordered
     end
 

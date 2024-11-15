@@ -1083,16 +1083,13 @@ RSpec.shared_examples 'conan FIPS mode' do
 end
 
 RSpec.shared_examples 'validate parameters' do |param_to_validate, param_value|
-  let(:base_url) { "/projects/#{project_id}/packages/conan/v2/conans" }
-  let(:url) do
-    case param_to_validate
-    when 'recipe_revision'
-      "#{base_url}/package-1/1.0.0/namespace1+project-1/stable/revisions/#{param_value}/files/conanfile.py"
-    when 'file_name'
-      "#{base_url}/package-1/1.0.0/namespace1+project-1/stable/revisions/0/files/#{param_value}"
-    else
-      "#{base_url}/#{param_value}/revisions/0/files/conanfile.py"
-    end
+  case param_to_validate
+  when 'recipe_revision'
+    let(:recipe_revision) { param_value }
+  when 'file_name'
+    let(:file_name) { param_value }
+  else
+    let(:recipe_path) { param_value }
   end
 
   context "with invalid #{param_to_validate}" do

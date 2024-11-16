@@ -12,8 +12,13 @@ RSpec.describe Group, feature_category: :groups_and_projects do
 
   let(:developer_access) { Gitlab::Access::DEVELOPER_MAINTAINER_PROJECT_ACCESS }
   let(:maintainer_access) { Gitlab::Access::MAINTAINER_PROJECT_ACCESS }
+  let(:owner_access) { Gitlab::Access::OWNER_PROJECT_ACCESS }
   let(:admin_access) { Gitlab::Access::ADMINISTRATOR_PROJECT_ACCESS }
   let(:no_one_access) { Gitlab::Access::NO_ONE_PROJECT_ACCESS }
+
+  let(:owner_access_level) { Gitlab::Access::OWNER }
+  let(:maintainer_access_level) { Gitlab::Access::MAINTAINER }
+  let(:developer_access_level) { Gitlab::Access::DEVELOPER }
 
   describe 'associations' do
     it { is_expected.to have_many :projects }
@@ -1190,7 +1195,8 @@ RSpec.describe Group, feature_category: :groups_and_projects do
       let_it_be(:group_1) { create(:group, project_creation_level: Gitlab::Access::NO_ONE_PROJECT_ACCESS) }
       let_it_be(:group_2) { create(:group, project_creation_level: Gitlab::Access::DEVELOPER_MAINTAINER_PROJECT_ACCESS) }
       let_it_be(:group_3) { create(:group, project_creation_level: Gitlab::Access::MAINTAINER_PROJECT_ACCESS) }
-      let_it_be(:group_4) { create(:group, project_creation_level: nil) }
+      let_it_be(:group_4) { create(:group, project_creation_level: Gitlab::Access::OWNER_PROJECT_ACCESS) }
+      let_it_be(:group_5) { create(:group, project_creation_level: nil) }
 
       it 'returns groups with the specified project creation levels' do
         result = described_class.with_project_creation_levels([
@@ -1199,7 +1205,7 @@ RSpec.describe Group, feature_category: :groups_and_projects do
         ])
 
         expect(result).to include(group_1, group_3)
-        expect(result).not_to include(group_2, group_4)
+        expect(result).not_to include(group_2, group_4, group_5)
       end
     end
 
@@ -1245,23 +1251,37 @@ RSpec.describe Group, feature_category: :groups_and_projects do
       let_it_be(:group_1) { create(:group, project_creation_level: Gitlab::Access::NO_ONE_PROJECT_ACCESS) }
       let_it_be(:group_2) { create(:group, project_creation_level: Gitlab::Access::DEVELOPER_MAINTAINER_PROJECT_ACCESS) }
       let_it_be(:group_3) { create(:group, project_creation_level: Gitlab::Access::MAINTAINER_PROJECT_ACCESS) }
-      let_it_be(:group_4) { create(:group, project_creation_level: Gitlab::Access::ADMINISTRATOR_PROJECT_ACCESS) }
-      let_it_be(:group_5) { create(:group, project_creation_level: nil) } # `nil` inherits `default_project_creation`
-      let_it_be(:all_groups) { described_class.id_in([group_1, group_2, group_3, group_4, group_5]) }
+      let_it_be(:group_4) { create(:group, project_creation_level: Gitlab::Access::OWNER_PROJECT_ACCESS) }
+      let_it_be(:group_5) { create(:group, project_creation_level: Gitlab::Access::ADMINISTRATOR_PROJECT_ACCESS) }
+      let_it_be(:group_6) { create(:group, project_creation_level: nil) } # `nil` inherits `default_project_creation`
+      let_it_be(:all_groups) { described_class.id_in([group_1, group_2, group_3, group_4, group_5, group_6]) }
 
-      where(:admin_user?, :admin_mode, :default_project_creation, :expected_groups) do
-        false | false | Gitlab::Access::NO_ONE_PROJECT_ACCESS               | lazy { [group_2, group_3] }
-        false | false | Gitlab::Access::MAINTAINER_PROJECT_ACCESS           | lazy { [group_2, group_3, group_5] }
-        false | false | Gitlab::Access::DEVELOPER_MAINTAINER_PROJECT_ACCESS | lazy { [group_2, group_3, group_5] }
-        false | false | Gitlab::Access::ADMINISTRATOR_PROJECT_ACCESS        | lazy { [group_2, group_3] }
-        true  | false | Gitlab::Access::NO_ONE_PROJECT_ACCESS               | lazy { [group_2, group_3] }
-        true  | false | Gitlab::Access::MAINTAINER_PROJECT_ACCESS           | lazy { [group_2, group_3, group_5] }
-        true  | false | Gitlab::Access::DEVELOPER_MAINTAINER_PROJECT_ACCESS | lazy { [group_2, group_3, group_5] }
-        true  | false | Gitlab::Access::ADMINISTRATOR_PROJECT_ACCESS        | lazy { [group_2, group_3] }
-        true  | true  | Gitlab::Access::NO_ONE_PROJECT_ACCESS               | lazy { [group_2, group_3, group_4] }
-        true  | true  | Gitlab::Access::MAINTAINER_PROJECT_ACCESS           | lazy { [group_2, group_3, group_4, group_5] }
-        true  | true  | Gitlab::Access::DEVELOPER_MAINTAINER_PROJECT_ACCESS | lazy { [group_2, group_3, group_4, group_5] }
-        true  | true  | Gitlab::Access::ADMINISTRATOR_PROJECT_ACCESS        | lazy { [group_2, group_3, group_4, group_5] }
+      where(:admin_user?, :admin_mode, :access_level, :default_project_creation, :expected_groups) do
+        false | false | ref(:owner_access_level) | ref(:no_one_access)     | lazy { [group_2, group_3, group_4] }
+        false | false | ref(:owner_access_level) | ref(:owner_access)      | lazy { [group_2, group_3, group_4, group_6] }
+        false | false | ref(:owner_access_level) | ref(:maintainer_access) | lazy { [group_2, group_3, group_4, group_6] }
+        false | false | ref(:owner_access_level) | ref(:developer_access)  | lazy { [group_2, group_3, group_4, group_6] }
+        false | false | ref(:owner_access_level) | ref(:admin_access)      | lazy { [group_2, group_3, group_4] }
+        true  | false | ref(:owner_access_level) | ref(:no_one_access)     | lazy { [group_2, group_3, group_4] }
+        true  | false | ref(:owner_access_level) | ref(:owner_access)      | lazy { [group_2, group_3, group_4, group_6] }
+        true  | false | ref(:owner_access_level) | ref(:maintainer_access) | lazy { [group_2, group_3, group_4, group_6] }
+        true  | false | ref(:owner_access_level) | ref(:developer_access)  | lazy { [group_2, group_3, group_4, group_6] }
+        true  | false | ref(:owner_access_level) | ref(:admin_access)      | lazy { [group_2, group_3, group_4] }
+        true  | true  | ref(:owner_access_level) | ref(:no_one_access)     | lazy { [group_2, group_3, group_4, group_5] }
+        true  | true  | ref(:owner_access_level) | ref(:owner_access)      | lazy { [group_2, group_3, group_4, group_5, group_6] }
+        true  | true  | ref(:owner_access_level) | ref(:maintainer_access) | lazy { [group_2, group_3, group_4, group_5, group_6] }
+        true  | true  | ref(:owner_access_level) | ref(:developer_access)  | lazy { [group_2, group_3, group_4, group_5, group_6] }
+        true  | true  | ref(:owner_access_level) | ref(:admin_access)      | lazy { [group_2, group_3, group_4, group_5, group_6] }
+        false | false | ref(:maintainer_access_level) | ref(:no_one_access)     | lazy { [group_2, group_3] }
+        false | false | ref(:maintainer_access_level) | ref(:owner_access)      | lazy { [group_2, group_3] }
+        false | false | ref(:maintainer_access_level) | ref(:maintainer_access) | lazy { [group_2, group_3, group_6] }
+        false | false | ref(:maintainer_access_level) | ref(:developer_access)  | lazy { [group_2, group_3, group_6] }
+        false | false | ref(:maintainer_access_level) | ref(:admin_access)      | lazy { [group_2, group_3] }
+        false | false | ref(:developer_access_level)  | ref(:no_one_access)     | lazy { [group_2] }
+        false | false | ref(:developer_access_level)  | ref(:owner_access)      | lazy { [group_2] }
+        false | false | ref(:developer_access_level)  | ref(:maintainer_access) | lazy { [group_2] }
+        false | false | ref(:developer_access_level)  | ref(:developer_access)  | lazy { [group_2, group_6] }
+        false | false | ref(:developer_access_level)  | ref(:admin_access)      | lazy { [group_2] }
       end
 
       with_them do
@@ -1275,7 +1295,7 @@ RSpec.describe Group, feature_category: :groups_and_projects do
         it 'returns expected groups' do
           expect(described_class).to receive(:excluding_restricted_visibility_levels_for_user).and_call_original
 
-          result = all_groups.project_creation_allowed(user)
+          result = all_groups.project_creation_allowed(user, access_level)
 
           expect(result).to match_array(expected_groups)
         end
@@ -1401,9 +1421,6 @@ RSpec.describe Group, feature_category: :groups_and_projects do
       let_it_be(:group1) { create(:group) }
       let_it_be(:group2) { create(:group) }
 
-      let(:owner_access_level) { Gitlab::Access::OWNER }
-      let(:developer_access_level) { Gitlab::Access::DEVELOPER }
-
       before do
         create(:group_member, user: user, group: group1, access_level: owner_access_level)
         create(:group_member, user: user, group: group2, access_level: developer_access_level)
@@ -1455,19 +1472,32 @@ RSpec.describe Group, feature_category: :groups_and_projects do
   end
 
   describe '.project_creation_levels_for_user' do
-    where(:admin_user?, :admin_mode, :default_project_creation, :expected_levels) do
-      false | false | no_one_access     | lazy { [developer_access, maintainer_access] }
-      false | false | admin_access      | lazy { [developer_access, maintainer_access] }
-      false | false | maintainer_access | lazy { [developer_access, maintainer_access, nil] }
-      false | false | developer_access  | lazy { [developer_access, maintainer_access, nil] }
-      true  | false | no_one_access     | lazy { [developer_access, maintainer_access] }
-      true  | false | admin_access      | lazy { [developer_access, maintainer_access] }
-      true  | false | maintainer_access | lazy { [developer_access, maintainer_access, nil] }
-      true  | false | developer_access  | lazy { [developer_access, maintainer_access, nil] }
-      true  | true  | no_one_access     | lazy { [developer_access, maintainer_access, admin_access] }
-      true  | true  | admin_access      | lazy { [developer_access, maintainer_access, admin_access, nil] }
-      true  | true  | maintainer_access | lazy { [developer_access, maintainer_access, admin_access, nil] }
-      true  | true  | developer_access  | lazy { [developer_access, maintainer_access, admin_access, nil] }
+    where(:admin_user?, :admin_mode, :access_level, :default_project_creation, :expected_levels) do
+      false | false | owner_access_level      | no_one_access     | lazy { [developer_access, maintainer_access, owner_access] }
+      false | false | owner_access_level      | admin_access      | lazy { [developer_access, maintainer_access, owner_access] }
+      false | false | owner_access_level      | owner_access      | lazy { [developer_access, maintainer_access, owner_access, nil] }
+      false | false | owner_access_level      | maintainer_access | lazy { [developer_access, maintainer_access, owner_access, nil] }
+      false | false | owner_access_level      | developer_access  | lazy { [developer_access, maintainer_access, owner_access, nil] }
+      true  | false | owner_access_level      | no_one_access     | lazy { [developer_access, maintainer_access, owner_access] }
+      true  | false | owner_access_level      | admin_access      | lazy { [developer_access, maintainer_access, owner_access] }
+      true  | false | owner_access_level      | owner_access      | lazy { [developer_access, maintainer_access, owner_access, nil] }
+      true  | false | owner_access_level      | maintainer_access | lazy { [developer_access, maintainer_access, owner_access, nil] }
+      true  | false | owner_access_level      | developer_access  | lazy { [developer_access, maintainer_access, owner_access, nil] }
+      true  | true  | owner_access_level      | no_one_access     | lazy { [developer_access, maintainer_access, owner_access, admin_access] }
+      true  | true  | owner_access_level      | admin_access      | lazy { [developer_access, maintainer_access, owner_access, admin_access, nil] }
+      true  | true  | owner_access_level      | owner_access      | lazy { [developer_access, maintainer_access, owner_access, admin_access, nil] }
+      true  | true  | owner_access_level      | maintainer_access | lazy { [developer_access, maintainer_access, owner_access, admin_access, nil] }
+      true  | true  | owner_access_level      | developer_access  | lazy { [developer_access, maintainer_access, owner_access, admin_access, nil] }
+      false | false | maintainer_access_level | no_one_access     | lazy { [developer_access, maintainer_access] }
+      false | false | maintainer_access_level | admin_access      | lazy { [developer_access, maintainer_access] }
+      false | false | maintainer_access_level | owner_access      | lazy { [developer_access, maintainer_access] }
+      false | false | maintainer_access_level | maintainer_access | lazy { [developer_access, maintainer_access, nil] }
+      false | false | maintainer_access_level | developer_access  | lazy { [developer_access, maintainer_access, nil] }
+      false | false | developer_access_level  | no_one_access     | lazy { [developer_access] }
+      false | false | developer_access_level  | admin_access      | lazy { [developer_access] }
+      false | false | developer_access_level  | owner_access      | lazy { [developer_access] }
+      false | false | developer_access_level  | maintainer_access | lazy { [developer_access] }
+      false | false | developer_access_level  | developer_access  | lazy { [developer_access, nil] }
     end
 
     with_them do
@@ -1479,7 +1509,7 @@ RSpec.describe Group, feature_category: :groups_and_projects do
       end
 
       it 'returns correct project creation levels' do
-        expect(described_class.project_creation_levels_for_user(user)).to match_array(expected_levels)
+        expect(described_class.project_creation_levels_for_user(user, access_level)).to match_array(expected_levels)
       end
     end
   end
@@ -1488,14 +1518,17 @@ RSpec.describe Group, feature_category: :groups_and_projects do
     where(:admin_user?, :admin_mode, :project_creation_setting, :expected_result) do
       false | false | lazy { no_one_access }     | true
       false | false | lazy { admin_access }      | true
+      false | false | lazy { owner_access }      | false
       false | false | lazy { maintainer_access } | false
       false | false | lazy { developer_access }  | false
       true  | false | lazy { no_one_access }     | true
       true  | false | lazy { admin_access }      | true
+      true  | false | lazy { owner_access }      | false
       true  | false | lazy { maintainer_access } | false
       true  | false | lazy { developer_access }  | false
       true  | true  | lazy { no_one_access }     | true
       true  | true  | lazy { admin_access }      | false
+      true  | true  | lazy { owner_access }      | false
       true  | true  | lazy { maintainer_access } | false
       true  | true  | lazy { developer_access }  | false
     end

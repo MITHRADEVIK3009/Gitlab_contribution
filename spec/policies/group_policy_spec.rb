@@ -494,83 +494,47 @@ RSpec.describe GroupPolicy, feature_category: :system_access do
   end
 
   context 'transfer_projects' do
-    shared_examples_for 'allowed to transfer projects' do
+    where(:project_creation_level, :current_user, :transfer_projects_allowed?) do
+      nil                                                    | lazy { reporter }   | false
+      nil                                                    | lazy { developer }  | false
+      nil                                                    | lazy { maintainer } | true
+      nil                                                    | lazy { owner }      | true
+      nil                                                    | lazy { admin }      | true
+      ::Gitlab::Access::NO_ONE_PROJECT_ACCESS                | lazy { reporter }   | false
+      ::Gitlab::Access::NO_ONE_PROJECT_ACCESS                | lazy { developer }  | false
+      ::Gitlab::Access::NO_ONE_PROJECT_ACCESS                | lazy { maintainer } | false
+      ::Gitlab::Access::NO_ONE_PROJECT_ACCESS                | lazy { owner }      | false
+      ::Gitlab::Access::NO_ONE_PROJECT_ACCESS                | lazy { admin }      | false
+      ::Gitlab::Access::OWNER_PROJECT_ACCESS                 | lazy { reporter }   | false
+      ::Gitlab::Access::OWNER_PROJECT_ACCESS                 | lazy { developer }  | false
+      ::Gitlab::Access::OWNER_PROJECT_ACCESS                 | lazy { maintainer } | false
+      ::Gitlab::Access::OWNER_PROJECT_ACCESS                 | lazy { owner }      | true
+      ::Gitlab::Access::OWNER_PROJECT_ACCESS                 | lazy { admin }      | true
+      ::Gitlab::Access::MAINTAINER_PROJECT_ACCESS            | lazy { reporter }   | false
+      ::Gitlab::Access::MAINTAINER_PROJECT_ACCESS            | lazy { developer }  | false
+      ::Gitlab::Access::MAINTAINER_PROJECT_ACCESS            | lazy { maintainer } | true
+      ::Gitlab::Access::MAINTAINER_PROJECT_ACCESS            | lazy { owner }      | true
+      ::Gitlab::Access::MAINTAINER_PROJECT_ACCESS            | lazy { admin }      | true
+      ::Gitlab::Access::DEVELOPER_MAINTAINER_PROJECT_ACCESS  | lazy { reporter }   | false
+      ::Gitlab::Access::DEVELOPER_MAINTAINER_PROJECT_ACCESS  | lazy { developer }  | false
+      ::Gitlab::Access::DEVELOPER_MAINTAINER_PROJECT_ACCESS  | lazy { maintainer } | true
+      ::Gitlab::Access::DEVELOPER_MAINTAINER_PROJECT_ACCESS  | lazy { owner }      | true
+      ::Gitlab::Access::DEVELOPER_MAINTAINER_PROJECT_ACCESS  | lazy { admin }      | true
+      ::Gitlab::Access::ADMINISTRATOR_PROJECT_ACCESS         | lazy { reporter }   | false
+      ::Gitlab::Access::ADMINISTRATOR_PROJECT_ACCESS         | lazy { developer }  | false
+      ::Gitlab::Access::ADMINISTRATOR_PROJECT_ACCESS         | lazy { maintainer } | false
+      ::Gitlab::Access::ADMINISTRATOR_PROJECT_ACCESS         | lazy { owner }      | false
+      ::Gitlab::Access::ADMINISTRATOR_PROJECT_ACCESS         | lazy { admin }      | true
+    end
+
+    with_them do
       before do
         group.update!(project_creation_level: project_creation_level)
+        enable_admin_mode!(current_user) if current_user.admin?
       end
 
-      it { is_expected.to be_allowed(:transfer_projects) }
-    end
-
-    shared_examples_for 'not allowed to transfer projects' do
-      before do
-        group.update!(project_creation_level: project_creation_level)
-      end
-
-      it { is_expected.to be_disallowed(:transfer_projects) }
-    end
-
-    context 'reporter' do
-      let(:current_user) { reporter }
-
-      it_behaves_like 'not allowed to transfer projects' do
-        let(:project_creation_level) { ::Gitlab::Access::NO_ONE_PROJECT_ACCESS }
-      end
-
-      it_behaves_like 'not allowed to transfer projects' do
-        let(:project_creation_level) { ::Gitlab::Access::MAINTAINER_PROJECT_ACCESS }
-      end
-
-      it_behaves_like 'not allowed to transfer projects' do
-        let(:project_creation_level) { ::Gitlab::Access::DEVELOPER_MAINTAINER_PROJECT_ACCESS }
-      end
-    end
-
-    context 'developer' do
-      let(:current_user) { developer }
-
-      it_behaves_like 'not allowed to transfer projects' do
-        let(:project_creation_level) { ::Gitlab::Access::NO_ONE_PROJECT_ACCESS }
-      end
-
-      it_behaves_like 'not allowed to transfer projects' do
-        let(:project_creation_level) { ::Gitlab::Access::MAINTAINER_PROJECT_ACCESS }
-      end
-
-      it_behaves_like 'not allowed to transfer projects' do
-        let(:project_creation_level) { ::Gitlab::Access::DEVELOPER_MAINTAINER_PROJECT_ACCESS }
-      end
-    end
-
-    context 'maintainer' do
-      let(:current_user) { maintainer }
-
-      it_behaves_like 'not allowed to transfer projects' do
-        let(:project_creation_level) { ::Gitlab::Access::NO_ONE_PROJECT_ACCESS }
-      end
-
-      it_behaves_like 'allowed to transfer projects' do
-        let(:project_creation_level) { ::Gitlab::Access::MAINTAINER_PROJECT_ACCESS }
-      end
-
-      it_behaves_like 'allowed to transfer projects' do
-        let(:project_creation_level) { ::Gitlab::Access::DEVELOPER_MAINTAINER_PROJECT_ACCESS }
-      end
-    end
-
-    context 'owner' do
-      let(:current_user) { owner }
-
-      it_behaves_like 'not allowed to transfer projects' do
-        let(:project_creation_level) { ::Gitlab::Access::NO_ONE_PROJECT_ACCESS }
-      end
-
-      it_behaves_like 'allowed to transfer projects' do
-        let(:project_creation_level) { ::Gitlab::Access::MAINTAINER_PROJECT_ACCESS }
-      end
-
-      it_behaves_like 'allowed to transfer projects' do
-        let(:project_creation_level) { ::Gitlab::Access::DEVELOPER_MAINTAINER_PROJECT_ACCESS }
+      it do # rubocop: disable RSpec/ExampleWithoutDescription
+        is_expected.to(transfer_projects_allowed? ? be_allowed(:transfer_projects) : be_disallowed(:transfer_projects))
       end
     end
   end
@@ -588,6 +552,11 @@ RSpec.describe GroupPolicy, feature_category: :system_access do
         ::Gitlab::Access::NO_ONE_PROJECT_ACCESS                | lazy { maintainer } | false
         ::Gitlab::Access::NO_ONE_PROJECT_ACCESS                | lazy { owner }      | false
         ::Gitlab::Access::NO_ONE_PROJECT_ACCESS                | lazy { admin }      | false
+        ::Gitlab::Access::OWNER_PROJECT_ACCESS                 | lazy { reporter }   | false
+        ::Gitlab::Access::OWNER_PROJECT_ACCESS                 | lazy { developer }  | false
+        ::Gitlab::Access::OWNER_PROJECT_ACCESS                 | lazy { maintainer } | false
+        ::Gitlab::Access::OWNER_PROJECT_ACCESS                 | lazy { owner }      | true
+        ::Gitlab::Access::OWNER_PROJECT_ACCESS                 | lazy { admin }      | true
         ::Gitlab::Access::MAINTAINER_PROJECT_ACCESS            | lazy { reporter }   | false
         ::Gitlab::Access::MAINTAINER_PROJECT_ACCESS            | lazy { developer }  | false
         ::Gitlab::Access::MAINTAINER_PROJECT_ACCESS            | lazy { maintainer } | true
@@ -671,120 +640,46 @@ RSpec.describe GroupPolicy, feature_category: :system_access do
   end
 
   context 'import_projects' do
-    before do
-      group.update!(project_creation_level: project_creation_level)
+    where(:project_creation_level, :current_user, :import_projects_allowed?) do
+      nil                                                    | lazy { reporter }   | false
+      nil                                                    | lazy { developer }  | false
+      nil                                                    | lazy { maintainer } | true
+      nil                                                    | lazy { owner }      | true
+      nil                                                    | lazy { admin }      | true
+      ::Gitlab::Access::NO_ONE_PROJECT_ACCESS                | lazy { reporter }   | false
+      ::Gitlab::Access::NO_ONE_PROJECT_ACCESS                | lazy { developer }  | false
+      ::Gitlab::Access::NO_ONE_PROJECT_ACCESS                | lazy { maintainer } | false
+      ::Gitlab::Access::NO_ONE_PROJECT_ACCESS                | lazy { owner }      | false
+      ::Gitlab::Access::NO_ONE_PROJECT_ACCESS                | lazy { admin }      | false
+      ::Gitlab::Access::OWNER_PROJECT_ACCESS                 | lazy { reporter }   | false
+      ::Gitlab::Access::OWNER_PROJECT_ACCESS                 | lazy { developer }  | false
+      ::Gitlab::Access::OWNER_PROJECT_ACCESS                 | lazy { maintainer } | false
+      ::Gitlab::Access::OWNER_PROJECT_ACCESS                 | lazy { owner }      | true
+      ::Gitlab::Access::OWNER_PROJECT_ACCESS                 | lazy { admin }      | true
+      ::Gitlab::Access::MAINTAINER_PROJECT_ACCESS            | lazy { reporter }   | false
+      ::Gitlab::Access::MAINTAINER_PROJECT_ACCESS            | lazy { developer }  | false
+      ::Gitlab::Access::MAINTAINER_PROJECT_ACCESS            | lazy { maintainer } | true
+      ::Gitlab::Access::MAINTAINER_PROJECT_ACCESS            | lazy { owner }      | true
+      ::Gitlab::Access::MAINTAINER_PROJECT_ACCESS            | lazy { admin }      | true
+      ::Gitlab::Access::DEVELOPER_MAINTAINER_PROJECT_ACCESS  | lazy { reporter }   | false
+      ::Gitlab::Access::DEVELOPER_MAINTAINER_PROJECT_ACCESS  | lazy { developer }  | false
+      ::Gitlab::Access::DEVELOPER_MAINTAINER_PROJECT_ACCESS  | lazy { maintainer } | true
+      ::Gitlab::Access::DEVELOPER_MAINTAINER_PROJECT_ACCESS  | lazy { owner }      | true
+      ::Gitlab::Access::DEVELOPER_MAINTAINER_PROJECT_ACCESS  | lazy { admin }      | true
+      ::Gitlab::Access::ADMINISTRATOR_PROJECT_ACCESS         | lazy { reporter }   | false
+      ::Gitlab::Access::ADMINISTRATOR_PROJECT_ACCESS         | lazy { developer }  | false
+      ::Gitlab::Access::ADMINISTRATOR_PROJECT_ACCESS         | lazy { maintainer } | false
+      ::Gitlab::Access::ADMINISTRATOR_PROJECT_ACCESS         | lazy { owner }      | false
+      ::Gitlab::Access::ADMINISTRATOR_PROJECT_ACCESS         | lazy { admin }      | true
     end
 
-    context 'when group has no project creation level set' do
-      let(:project_creation_level) { nil }
-
-      context 'reporter' do
-        let(:current_user) { reporter }
-
-        it { is_expected.to be_disallowed(:import_projects) }
+    with_them do
+      before do
+        group.update!(project_creation_level: project_creation_level)
+        enable_admin_mode!(current_user) if current_user.admin?
       end
 
-      context 'developer' do
-        let(:current_user) { developer }
-
-        it { is_expected.to be_disallowed(:import_projects) }
-      end
-
-      context 'maintainer' do
-        let(:current_user) { maintainer }
-
-        it { is_expected.to be_allowed(:import_projects) }
-      end
-
-      context 'owner' do
-        let(:current_user) { owner }
-
-        it { is_expected.to be_allowed(:import_projects) }
-      end
-    end
-
-    context 'when group has project creation level set to no one' do
-      let(:project_creation_level) { ::Gitlab::Access::NO_ONE_PROJECT_ACCESS }
-
-      context 'reporter' do
-        let(:current_user) { reporter }
-
-        it { is_expected.to be_disallowed(:import_projects) }
-      end
-
-      context 'developer' do
-        let(:current_user) { developer }
-
-        it { is_expected.to be_disallowed(:import_projects) }
-      end
-
-      context 'maintainer' do
-        let(:current_user) { maintainer }
-
-        it { is_expected.to be_disallowed(:import_projects) }
-      end
-
-      context 'owner' do
-        let(:current_user) { owner }
-
-        it { is_expected.to be_disallowed(:import_projects) }
-      end
-    end
-
-    context 'when group has project creation level set to maintainer only' do
-      let(:project_creation_level) { ::Gitlab::Access::MAINTAINER_PROJECT_ACCESS }
-
-      context 'reporter' do
-        let(:current_user) { reporter }
-
-        it { is_expected.to be_disallowed(:import_projects) }
-      end
-
-      context 'developer' do
-        let(:current_user) { developer }
-
-        it { is_expected.to be_disallowed(:import_projects) }
-      end
-
-      context 'maintainer' do
-        let(:current_user) { maintainer }
-
-        it { is_expected.to be_allowed(:import_projects) }
-      end
-
-      context 'owner' do
-        let(:current_user) { owner }
-
-        it { is_expected.to be_allowed(:import_projects) }
-      end
-    end
-
-    context 'when group has project creation level set to developers + maintainer' do
-      let(:project_creation_level) { ::Gitlab::Access::DEVELOPER_MAINTAINER_PROJECT_ACCESS }
-
-      context 'reporter' do
-        let(:current_user) { reporter }
-
-        it { is_expected.to be_disallowed(:import_projects) }
-      end
-
-      context 'developer' do
-        let(:current_user) { developer }
-
-        it { is_expected.to be_disallowed(:import_projects) }
-      end
-
-      context 'maintainer' do
-        let(:current_user) { maintainer }
-
-        it { is_expected.to be_allowed(:import_projects) }
-      end
-
-      context 'owner' do
-        let(:current_user) { owner }
-
-        it { is_expected.to be_allowed(:import_projects) }
-      end
+      it { is_expected.to(import_projects_allowed? ? be_allowed(:import_projects) : be_disallowed(:import_projects)) }
     end
   end
 

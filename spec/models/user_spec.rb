@@ -9,6 +9,7 @@ RSpec.describe User, feature_category: :user_profile do
   include TermsHelper
   include ExclusiveLeaseHelpers
   include LdapHelpers
+  include AdminModeHelper
 
   it_behaves_like 'having unique enum values'
 
@@ -2770,7 +2771,6 @@ RSpec.describe User, feature_category: :user_profile do
       group.add_owner(user)
     end
 
-    it { expect(user.several_namespaces?).to be_truthy }
     it { expect(user.authorized_groups).to eq([group]) }
     it { expect(user.owned_groups).to eq([group]) }
     it { expect(user.namespaces).to contain_exactly(user.namespace, group) }
@@ -2812,19 +2812,93 @@ RSpec.describe User, feature_category: :user_profile do
       end
 
       describe '#manageable_groups' do
-        shared_examples 'manageable groups examples' do
+        let(:owner_group_with_owner_project_access) do
+          create(:group, project_creation_level: ::Gitlab::Access::OWNER_PROJECT_ACCESS) do |g|
+            g.add_owner(user)
+          end
+        end
+
+        let(:maintainer_group_with_maintainer_project_access) do
+          create(:group, project_creation_level: ::Gitlab::Access::MAINTAINER_PROJECT_ACCESS) do |g|
+            g.add_maintainer(user)
+          end
+        end
+
+        let(:developer_group_with_developer_maintainer_project_access) do
+          create(:group, project_creation_level: ::Gitlab::Access::DEVELOPER_MAINTAINER_PROJECT_ACCESS) do |g|
+            g.add_developer(user)
+          end
+        end
+
+        context 'when include_groups_with_developer_maintainer_access is true' do
           it 'includes all the namespaces the user can manage' do
-            expect(user.manageable_groups).to contain_exactly(group, subgroup)
+            expect(user.manageable_groups(include_groups_with_developer_maintainer_access: true)).to contain_exactly(
+              group,
+              subgroup,
+              owner_group_with_owner_project_access,
+              maintainer_group_with_maintainer_project_access,
+              developer_group_with_developer_maintainer_project_access
+            )
+          end
+        end
+
+        context 'when include_groups_with_developer_maintainer_access is false' do
+          it 'includes all the namespaces the user can manage' do
+            expect(user.manageable_groups).to contain_exactly(
+              group,
+              subgroup,
+              owner_group_with_owner_project_access,
+              maintainer_group_with_maintainer_project_access
+            )
           end
 
           it 'does not include duplicates if a membership was added for the subgroup' do
             subgroup.add_owner(user)
 
-            expect(user.manageable_groups).to contain_exactly(group, subgroup)
+            expect(user.manageable_groups).to contain_exactly(
+              group,
+              subgroup,
+              owner_group_with_owner_project_access,
+              maintainer_group_with_maintainer_project_access
+            )
           end
         end
 
-        it_behaves_like 'manageable groups examples'
+        context 'when all visibility levels are restricted' do
+          before do
+            restricted_visibility_levels = [
+              Gitlab::VisibilityLevel::PRIVATE,
+              Gitlab::VisibilityLevel::INTERNAL,
+              Gitlab::VisibilityLevel::PUBLIC
+            ]
+            stub_application_setting(restricted_visibility_levels: restricted_visibility_levels)
+          end
+
+          it 'returns none' do
+            expect(user.manageable_groups).to eq(Group.none)
+          end
+        end
+      end
+    end
+  end
+
+  describe '#several_namespaces' do
+    let_it_be(:user) { create(:user) }
+    let_it_be(:group) { create(:group) }
+
+    context 'when user has a manageable group' do
+      before_all do
+        group.add_owner(user)
+      end
+
+      it do
+        expect(user.several_namespaces?).to be_truthy
+      end
+    end
+
+    context 'when user doesn\'t have a manageable group' do
+      it do
+        expect(user.several_namespaces?).to be_falsy
       end
     end
   end
@@ -8535,37 +8609,240 @@ RSpec.describe User, feature_category: :user_profile do
     end
   end
 
-  describe '#groups_with_developer_maintainer_project_access' do
+  describe 'groups_with_project_creation' do
     let_it_be(:user) { create(:user) }
-    let_it_be(:group1) { create(:group) }
 
-    let_it_be(:developer_group1) do
-      create(:group).tap do |g|
-        g.add_developer(user)
+    let_it_be(:owner_group_with_owner_project_access) do
+      create(:group, project_creation_level: ::Gitlab::Access::OWNER_PROJECT_ACCESS) do |g|
+        g.add_owner(user)
       end
     end
 
-    let_it_be(:developer_group2) do
-      create(:group, project_creation_level: ::Gitlab::Access::DEVELOPER_MAINTAINER_PROJECT_ACCESS).tap do |g|
-        g.add_developer(user)
+    let_it_be(:owner_group_with_maintainer_project_access) do
+      create(:group, project_creation_level: ::Gitlab::Access::MAINTAINER_PROJECT_ACCESS) do |g|
+        g.add_owner(user)
       end
     end
 
-    let_it_be(:guest_group1) do
-      create(:group, project_creation_level: ::Gitlab::Access::DEVELOPER_MAINTAINER_PROJECT_ACCESS).tap do |g|
-        g.add_guest(user)
+    let_it_be(:owner_group_with_developer_maintainer_project_access) do
+      create(:group, project_creation_level: ::Gitlab::Access::DEVELOPER_MAINTAINER_PROJECT_ACCESS) do |g|
+        g.add_owner(user)
       end
     end
 
-    let_it_be(:developer_group1) do
-      create(:group, project_creation_level: ::Gitlab::Access::DEVELOPER_MAINTAINER_PROJECT_ACCESS).tap do |g|
+    let_it_be(:owner_group_without_project_access) do
+      create(:group, project_creation_level: nil) do |g|
+        g.add_owner(user)
+      end
+    end
+
+    let_it_be(:maintainer_group_with_owner_project_access) do
+      create(:group, project_creation_level: ::Gitlab::Access::OWNER_PROJECT_ACCESS) do |g|
         g.add_maintainer(user)
       end
     end
 
-    subject { user.send(:groups_with_developer_maintainer_project_access) }
+    let_it_be(:maintainer_group_with_maintainer_project_access) do
+      create(:group, project_creation_level: ::Gitlab::Access::MAINTAINER_PROJECT_ACCESS) do |g|
+        g.add_maintainer(user)
+      end
+    end
 
-    specify { is_expected.to contain_exactly(developer_group2) }
+    let_it_be(:maintainer_group_with_developer_maintainer_project_access) do
+      create(:group, project_creation_level: ::Gitlab::Access::DEVELOPER_MAINTAINER_PROJECT_ACCESS) do |g|
+        g.add_maintainer(user)
+      end
+    end
+
+    let_it_be(:maintainer_group_without_project_access) do
+      create(:group, project_creation_level: nil) do |g|
+        g.add_maintainer(user)
+      end
+    end
+
+    let_it_be(:developer_group_with_owner_project_access) do
+      create(:group, project_creation_level: ::Gitlab::Access::OWNER_PROJECT_ACCESS) do |g|
+        g.add_developer(user)
+      end
+    end
+
+    let_it_be(:developer_group_with_maintainer_project_access) do
+      create(:group, project_creation_level: ::Gitlab::Access::MAINTAINER_PROJECT_ACCESS) do |g|
+        g.add_developer(user)
+      end
+    end
+
+    let_it_be(:developer_group_with_developer_maintainer_project_access) do
+      create(:group, project_creation_level: ::Gitlab::Access::DEVELOPER_MAINTAINER_PROJECT_ACCESS) do |g|
+        g.add_developer(user)
+      end
+    end
+
+    let_it_be(:developer_group_without_project_access) do
+      create(:group, project_creation_level: nil) do |g|
+        g.add_developer(user)
+      end
+    end
+
+    describe '#owned_groups_with_project_creation' do
+      subject { user.send(:owned_groups_with_project_creation) }
+
+      context "when default_project_creation is OWNER_PROJECT_ACCESS" do
+        it do
+          stub_application_setting(default_project_creation: Gitlab::Access::OWNER_PROJECT_ACCESS)
+
+          is_expected.to contain_exactly(
+            owner_group_with_owner_project_access,
+            owner_group_with_maintainer_project_access,
+            owner_group_with_developer_maintainer_project_access,
+            owner_group_without_project_access
+          )
+        end
+      end
+
+      context "when default_project_creation is above OWNER_PROJECT_ACCESS" do
+        it do
+          stub_application_setting(default_project_creation: Gitlab::Access::ADMINISTRATOR_PROJECT_ACCESS)
+
+          is_expected.to contain_exactly(
+            owner_group_with_owner_project_access,
+            owner_group_with_maintainer_project_access,
+            owner_group_with_developer_maintainer_project_access
+          )
+        end
+      end
+
+      context "when owner group has a subgroup" do
+        let_it_be(:owner_subgroup_with_owner_project_access) do
+          create(:group, project_creation_level: ::Gitlab::Access::OWNER_PROJECT_ACCESS,
+            parent: owner_group_with_owner_project_access)
+        end
+
+        it do
+          is_expected.to contain_exactly(
+            owner_group_with_owner_project_access,
+            owner_group_with_maintainer_project_access,
+            owner_group_with_developer_maintainer_project_access,
+            owner_group_without_project_access,
+            owner_subgroup_with_owner_project_access
+          )
+        end
+      end
+
+      context "when user is admin" do
+        let_it_be(:admin_user) { create(:admin) }
+        let_it_be(:owner_group_with_administrator_project_access) do
+          create(:group, project_creation_level: ::Gitlab::Access::ADMINISTRATOR_PROJECT_ACCESS) do |g|
+            g.add_owner(admin_user)
+          end
+        end
+
+        let_it_be(:owner_group_with_no_one_project_access) do
+          create(:group, project_creation_level: ::Gitlab::Access::NO_ONE_PROJECT_ACCESS) do |g|
+            g.add_owner(admin_user)
+          end
+        end
+
+        before_all do
+          enable_admin_mode!(admin_user)
+          owner_group_with_owner_project_access.add_owner(admin_user)
+          owner_group_with_maintainer_project_access.add_owner(admin_user)
+          owner_group_with_developer_maintainer_project_access.add_owner(admin_user)
+          owner_group_without_project_access.add_owner(admin_user)
+        end
+
+        it do
+          expect(admin_user.send(:owned_groups_with_project_creation)).to contain_exactly(
+            owner_group_with_owner_project_access,
+            owner_group_with_maintainer_project_access,
+            owner_group_with_developer_maintainer_project_access,
+            owner_group_without_project_access,
+            owner_group_with_administrator_project_access
+          )
+        end
+      end
+    end
+
+    describe '#maintainer_groups_with_project_creation' do
+      subject { user.send(:maintainer_groups_with_project_creation) }
+
+      context "when default_project_creation is MAINTAINER_PROJECT_ACCESS" do
+        it do
+          stub_application_setting(default_project_creation: Gitlab::Access::MAINTAINER_PROJECT_ACCESS)
+
+          is_expected.to contain_exactly(
+            maintainer_group_with_maintainer_project_access,
+            maintainer_group_with_developer_maintainer_project_access,
+            maintainer_group_without_project_access
+          )
+        end
+      end
+
+      context "when default_project_creation is above MAINTAINER_PROJECT_ACCESS" do
+        it do
+          stub_application_setting(default_project_creation: Gitlab::Access::OWNER_PROJECT_ACCESS)
+
+          is_expected.to contain_exactly(
+            maintainer_group_with_maintainer_project_access,
+            maintainer_group_with_developer_maintainer_project_access
+          )
+        end
+      end
+
+      context "when maintainer group has a subgroup" do
+        let_it_be(:maintainer_subgroup_with_maintainer_project_access) do
+          create(:group, project_creation_level: ::Gitlab::Access::MAINTAINER_PROJECT_ACCESS,
+            parent: maintainer_group_with_owner_project_access)
+        end
+
+        it do
+          is_expected.to contain_exactly(
+            maintainer_group_with_maintainer_project_access,
+            maintainer_group_with_developer_maintainer_project_access,
+            maintainer_group_without_project_access,
+            maintainer_subgroup_with_maintainer_project_access
+          )
+        end
+      end
+    end
+
+    describe '#developer_groups_with_project_creation' do
+      subject { user.send(:developer_groups_with_project_creation) }
+
+      context "when default_project_creation is DEVELOPER_MAINTAINER_PROJECT_ACCESS" do
+        it do
+          is_expected.to contain_exactly(
+            developer_group_with_developer_maintainer_project_access,
+            developer_group_without_project_access
+          )
+        end
+      end
+
+      context "when default_project_creation is above DEVELOPER_MAINTAINER_PROJECT_ACCESS" do
+        it do
+          stub_application_setting(default_project_creation: Gitlab::Access::MAINTAINER_PROJECT_ACCESS)
+
+          is_expected.to contain_exactly(
+            developer_group_with_developer_maintainer_project_access
+          )
+        end
+      end
+
+      context "when developer group has a subgroup" do
+        let_it_be(:developer_subgroup_with_developer_maintainer_project_access) do
+          create(:group, project_creation_level: ::Gitlab::Access::DEVELOPER_MAINTAINER_PROJECT_ACCESS,
+            parent: developer_group_with_owner_project_access)
+        end
+
+        it do
+          is_expected.to contain_exactly(
+            developer_group_with_developer_maintainer_project_access,
+            developer_group_without_project_access,
+            developer_subgroup_with_developer_maintainer_project_access
+          )
+        end
+      end
+    end
   end
 
   describe '.get_ids_by_ids_or_usernames' do

@@ -1537,12 +1537,7 @@ class User < ApplicationRecord
   # rubocop: enable CodeReuse/ServiceClass
 
   def several_namespaces?
-    union_sql = ::Gitlab::SQL::Union.new(
-      [owned_groups,
-        maintainers_groups,
-        groups_with_developer_maintainer_project_access]).to_sql
-
-    ::Group.from("(#{union_sql}) #{::Group.table_name}").any?
+    manageable_groups(include_groups_with_developer_maintainer_access: true).any?
   end
 
   def namespace_id
@@ -1942,17 +1937,14 @@ class User < ApplicationRecord
   end
 
   def manageable_groups(include_groups_with_developer_maintainer_access: false)
-    owned_and_maintainer_group_hierarchy = owned_or_maintainers_groups.self_and_descendants
+    union_sources = [owned_groups_with_project_creation, maintainer_groups_with_project_creation]
+    union_sources << developer_groups_with_project_creation if include_groups_with_developer_maintainer_access
+    union_sql = ::Gitlab::SQL::Union.new(union_sources).to_sql
 
-    if include_groups_with_developer_maintainer_access
-      union_sql = ::Gitlab::SQL::Union.new(
-        [owned_and_maintainer_group_hierarchy,
-          groups_with_developer_maintainer_project_access]).to_sql
+    # In case all relations are NullRelation.
+    return Group.none if union_sql == "NULL"
 
-      ::Group.from("(#{union_sql}) #{::Group.table_name}")
-    else
-      owned_and_maintainer_group_hierarchy
-    end
+    ::Group.from("(#{union_sql}) #{::Group.table_name}")
   end
 
   def namespaces(owned_only: false)
@@ -2690,14 +2682,18 @@ class User < ApplicationRecord
     end
   end
 
-  def groups_with_developer_maintainer_project_access
-    project_creation_levels = [::Gitlab::Access::DEVELOPER_MAINTAINER_PROJECT_ACCESS]
+  def owned_groups_with_project_creation
+    owned_groups.self_and_descendants.project_creation_allowed(self, ::Gitlab::Access::OWNER)
+  end
 
-    if ::Gitlab::CurrentSettings.default_project_creation == ::Gitlab::Access::DEVELOPER_MAINTAINER_PROJECT_ACCESS
-      project_creation_levels << nil
-    end
+  def maintainer_groups_with_project_creation
+    # This includes owner groups in descendants.
+    maintainers_groups.self_and_descendants.project_creation_allowed(self, ::Gitlab::Access::MAINTAINER)
+  end
 
-    developer_groups.self_and_descendants.where(project_creation_level: project_creation_levels)
+  def developer_groups_with_project_creation
+    # This includes owner and maintainer groups in descendants.
+    developer_groups.self_and_descendants.project_creation_allowed(self, ::Gitlab::Access::DEVELOPER)
   end
 
   def no_recent_activity?

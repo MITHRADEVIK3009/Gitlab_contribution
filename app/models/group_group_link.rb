@@ -29,6 +29,10 @@ class GroupGroupLink < ApplicationRecord
     where(group_access: [Gitlab::Access::DEVELOPER])
   end
 
+  scope :with_maintainer_access, -> do
+    where(group_access: [Gitlab::Access::MAINTAINER])
+  end
+
   scope :with_owner_access, -> do
     where(group_access: [Gitlab::Access::OWNER])
   end

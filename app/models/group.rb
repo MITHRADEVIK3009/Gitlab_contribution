@@ -245,8 +245,8 @@ class Group < Namespace
     end
   end
 
-  scope :project_creation_allowed, ->(user) do
-    project_creation_levels_for_user = project_creation_levels_for_user(user)
+  scope :project_creation_allowed, ->(user, access_level) do
+    project_creation_levels_for_user = project_creation_levels_for_user(user, access_level)
 
     with_project_creation_levels(project_creation_levels_for_user)
       .excluding_restricted_visibility_levels_for_user(user)
@@ -406,27 +406,30 @@ class Group < Namespace
     # application setting is the default value and can be overridden by the `project_creation_level` group setting.
     # `nil` value of namespaces.project_creation_level` means that allowed creation level has not been explicitly set by
     # the group owner and is a placeholder value for inheriting the value from the ApplicationSetting.
-    def project_creation_levels_for_user(user)
-      project_creation_allowed_on_levels = [
-        ::Gitlab::Access::DEVELOPER_MAINTAINER_PROJECT_ACCESS,
-        ::Gitlab::Access::MAINTAINER_PROJECT_ACCESS,
-        nil
-      ]
-
+    def project_creation_levels_for_user(user, access_level)
+      project_creation_allowed_on_levels = []
       if user.can_admin_all_resources?
         project_creation_allowed_on_levels << ::Gitlab::Access::ADMINISTRATOR_PROJECT_ACCESS
+        project_creation_allowed_on_levels << ::Gitlab::Access::OWNER_PROJECT_ACCESS
+        project_creation_allowed_on_levels << ::Gitlab::Access::MAINTAINER_PROJECT_ACCESS
+        project_creation_allowed_on_levels << ::Gitlab::Access::DEVELOPER_MAINTAINER_PROJECT_ACCESS
+      else
+        if access_level >= ::Gitlab::Access::OWNER
+          project_creation_allowed_on_levels << ::Gitlab::Access::OWNER_PROJECT_ACCESS
+        end
+
+        if access_level >= ::Gitlab::Access::MAINTAINER
+          project_creation_allowed_on_levels << ::Gitlab::Access::MAINTAINER_PROJECT_ACCESS
+        end
+
+        if access_level >= ::Gitlab::Access::DEVELOPER
+          project_creation_allowed_on_levels << ::Gitlab::Access::DEVELOPER_MAINTAINER_PROJECT_ACCESS
+        end
       end
 
-      default_project_creation = ::Gitlab::CurrentSettings.default_project_creation
-      prevent_project_creation_by_default = prevent_project_creation?(user, default_project_creation)
-
-      # Remove nil (i.e. inherited `default_project_creation`) when the application setting is:
-      # 1. NO_ONE_PROJECT_ACCESS
-      # 2. ADMINISTRATOR_PROJECT_ACCESS and the user is not an admin
-      #
-      # To prevent showing groups in the namespaces dropdown on the project creation page that have no explicit group
-      # setting for `project_creation_level`.
-      project_creation_allowed_on_levels.delete(nil) if prevent_project_creation_by_default
+      if project_creation_allowed_on_levels.include?(::Gitlab::CurrentSettings.default_project_creation)
+        project_creation_allowed_on_levels << nil
+      end
 
       project_creation_allowed_on_levels
     end

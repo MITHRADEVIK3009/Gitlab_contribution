@@ -67,6 +67,12 @@ RSpec.describe GroupGroupLink, feature_category: :groups_and_projects do
         end
       end
 
+      describe '.with_maintainer_access' do
+        it 'returns all records which have MAINTAINER access' do
+          expect(described_class.with_maintainer_access).to match_array([group_group_link_maintainer])
+        end
+      end
+
       describe '.with_developer_access' do
         it 'returns all records which have DEVELOPER access' do
           expect(described_class.with_developer_access).to match_array([group_group_link_developer])

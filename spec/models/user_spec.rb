@@ -8729,7 +8729,7 @@ RSpec.describe User, feature_category: :user_profile do
         end
       end
 
-      context "when user is admin" do
+      context "when user is admin", :enable_admin_mode do
         let_it_be(:admin_user) { create(:admin) }
         let_it_be(:owner_group_with_administrator_project_access) do
           create(:group, project_creation_level: ::Gitlab::Access::ADMINISTRATOR_PROJECT_ACCESS) do |g|
@@ -8744,7 +8744,6 @@ RSpec.describe User, feature_category: :user_profile do
         end
 
         before_all do
-          enable_admin_mode!(admin_user)
           owner_group_with_owner_project_access.add_owner(admin_user)
           owner_group_with_maintainer_project_access.add_owner(admin_user)
           owner_group_with_developer_maintainer_project_access.add_owner(admin_user)

@@ -39,13 +39,13 @@ clean:
 disable_bind_anon:
 	bin/ldapmodify -H ldap://127.0.0.1:3890/ -D "cn=admin,cn=config" -w password -f disable_bind_anon.ldif
 
-openldap-2.4.44:
-	curl -OL https://www.openldap.org/software/download/OpenLDAP/openldap-release/openldap-2.4.44.tgz
-	echo 'd7de6bf3c67009c95525dde3a0212cc110d0a70b92af2af8e3ee800e81b88400  openldap-2.4.44.tgz' | shasum -a256 -c -
-	tar zxf openldap-2.4.44.tgz
+openldap-2.6.8:
+	curl -OL https://www.openldap.org/software/download/OpenLDAP/openldap-release/openldap-2.6.8.tgz
+	echo '48969323e94e3be3b03c6a132942dcba7ef8d545f2ad35401709019f696c3c4e *openldap-2.6.8.tgz' | shasum -a256 -c -
+	tar zxf openldap-2.6.8.tgz
 
-sbin/slapadd: openldap-2.4.44
-	cd openldap-2.4.44 && ./configure --prefix=${gitlab_openldap_root} --enable-bdb=no --enable-hdb=no
-	cd openldap-2.4.44 && make -j 2 install
+sbin/slapadd: openldap-2.6.8
+	cd openldap-2.6.8 && ./configure --prefix=${gitlab_openldap_root} --enable-bdb=no --enable-hdb=no
+	cd openldap-2.6.8 && make -j 2 install
 
 .PHONY: clean default large contents alt_contents disable_bind_anon

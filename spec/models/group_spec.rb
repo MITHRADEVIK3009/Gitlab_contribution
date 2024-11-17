@@ -1257,21 +1257,21 @@ RSpec.describe Group, feature_category: :groups_and_projects do
       let_it_be(:all_groups) { described_class.id_in([group_1, group_2, group_3, group_4, group_5, group_6]) }
 
       where(:admin_user?, :admin_mode, :access_level, :default_project_creation, :expected_groups) do
-        false | false | ref(:owner_access_level) | ref(:no_one_access)     | lazy { [group_2, group_3, group_4] }
-        false | false | ref(:owner_access_level) | ref(:owner_access)      | lazy { [group_2, group_3, group_4, group_6] }
-        false | false | ref(:owner_access_level) | ref(:maintainer_access) | lazy { [group_2, group_3, group_4, group_6] }
-        false | false | ref(:owner_access_level) | ref(:developer_access)  | lazy { [group_2, group_3, group_4, group_6] }
-        false | false | ref(:owner_access_level) | ref(:admin_access)      | lazy { [group_2, group_3, group_4] }
-        true  | false | ref(:owner_access_level) | ref(:no_one_access)     | lazy { [group_2, group_3, group_4] }
-        true  | false | ref(:owner_access_level) | ref(:owner_access)      | lazy { [group_2, group_3, group_4, group_6] }
-        true  | false | ref(:owner_access_level) | ref(:maintainer_access) | lazy { [group_2, group_3, group_4, group_6] }
-        true  | false | ref(:owner_access_level) | ref(:developer_access)  | lazy { [group_2, group_3, group_4, group_6] }
-        true  | false | ref(:owner_access_level) | ref(:admin_access)      | lazy { [group_2, group_3, group_4] }
-        true  | true  | ref(:owner_access_level) | ref(:no_one_access)     | lazy { [group_2, group_3, group_4, group_5] }
-        true  | true  | ref(:owner_access_level) | ref(:owner_access)      | lazy { [group_2, group_3, group_4, group_5, group_6] }
-        true  | true  | ref(:owner_access_level) | ref(:maintainer_access) | lazy { [group_2, group_3, group_4, group_5, group_6] }
-        true  | true  | ref(:owner_access_level) | ref(:developer_access)  | lazy { [group_2, group_3, group_4, group_5, group_6] }
-        true  | true  | ref(:owner_access_level) | ref(:admin_access)      | lazy { [group_2, group_3, group_4, group_5, group_6] }
+        false | false | ref(:owner_access_level)      | ref(:no_one_access)     | lazy { [group_2, group_3, group_4] }
+        false | false | ref(:owner_access_level)      | ref(:owner_access)      | lazy { [group_2, group_3, group_4, group_6] }
+        false | false | ref(:owner_access_level)      | ref(:maintainer_access) | lazy { [group_2, group_3, group_4, group_6] }
+        false | false | ref(:owner_access_level)      | ref(:developer_access)  | lazy { [group_2, group_3, group_4, group_6] }
+        false | false | ref(:owner_access_level)      | ref(:admin_access)      | lazy { [group_2, group_3, group_4] }
+        true  | false | ref(:owner_access_level)      | ref(:no_one_access)     | lazy { [group_2, group_3, group_4] }
+        true  | false | ref(:owner_access_level)      | ref(:owner_access)      | lazy { [group_2, group_3, group_4, group_6] }
+        true  | false | ref(:owner_access_level)      | ref(:maintainer_access) | lazy { [group_2, group_3, group_4, group_6] }
+        true  | false | ref(:owner_access_level)      | ref(:developer_access)  | lazy { [group_2, group_3, group_4, group_6] }
+        true  | false | ref(:owner_access_level)      | ref(:admin_access)      | lazy { [group_2, group_3, group_4] }
+        true  | true  | ref(:owner_access_level)      | ref(:no_one_access)     | lazy { [group_2, group_3, group_4, group_5] }
+        true  | true  | ref(:owner_access_level)      | ref(:owner_access)      | lazy { [group_2, group_3, group_4, group_5, group_6] }
+        true  | true  | ref(:owner_access_level)      | ref(:maintainer_access) | lazy { [group_2, group_3, group_4, group_5, group_6] }
+        true  | true  | ref(:owner_access_level)      | ref(:developer_access)  | lazy { [group_2, group_3, group_4, group_5, group_6] }
+        true  | true  | ref(:owner_access_level)      | ref(:admin_access)      | lazy { [group_2, group_3, group_4, group_5, group_6] }
         false | false | ref(:maintainer_access_level) | ref(:no_one_access)     | lazy { [group_2, group_3] }
         false | false | ref(:maintainer_access_level) | ref(:owner_access)      | lazy { [group_2, group_3] }
         false | false | ref(:maintainer_access_level) | ref(:maintainer_access) | lazy { [group_2, group_3, group_6] }

@@ -111,7 +111,7 @@ module TokenAuthenticatableStrategies
     def token_set?(token_owner_record)
       token = get_encrypted_token(token_owner_record)
 
-      token ||= insecure_strategy.get_token(instance) unless required?
+      token ||= insecure_strategy.get_token(token_owner_record) unless required?
 
       token.present? && matches_prefix?(token_owner_record, token)
     end

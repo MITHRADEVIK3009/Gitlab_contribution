@@ -5,7 +5,7 @@ module EE
     extend ActiveSupport::Concern
 
     EMAIL_EVENTS_MAPPING = {
-      ::Group => [:new_epic],
+      ::Group => [:new_epic, :approver],
       ::User => [:approver],
       ::Project => [:approver]
     }.freeze

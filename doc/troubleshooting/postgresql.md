@@ -11,7 +11,7 @@ When you run `gdk update`, you can have uncommitted changes in `gitlab/db/`. For
 
 To avoid leaving uncommitted changes in `gitlab/db/` from a `gdk update`, either:
 
-- If you are unfamiliar with `db/`, add [GDK hook](../configuration.md#hooks) to your 
+- If you are unfamiliar with `db/`, add [GDK hook](../configuration.md#hooks) to your
   `gdk.yml`:
 
   ```yaml
@@ -334,6 +334,22 @@ To fix this error, perform the following steps in your terminal:
 
 1. Once the reinstallation is complete, run `make install` again.
 1. After you've fixed the build error, run the `support/upgrade-postgresql` to upgrade your PostgreSQL version.
+
+## Error: `invalid primary checkpoint record`
+
+If Postgres reports an `invalid primary checkpoint record`
+or `could not locate a valid checkpoint record` during startup, the
+transaction log is likely corrupt.
+
+You can reset the transaction/write-ahead log by running the following
+command. Be careful, this can cause data loss.
+
+```shell
+$ pg_resetwal $(gdk config get postgresql.data_dir)
+Write-ahead log reset
+```
+
+For more information, see [this thread](https://stackoverflow.com/a/8812934).
 
 ## Additional Debugging
 

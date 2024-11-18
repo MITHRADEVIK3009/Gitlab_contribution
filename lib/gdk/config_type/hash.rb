@@ -22,7 +22,7 @@ module GDK
       private
 
       def mergable_merge(fetched, default)
-        Hash(fetched).merge(default.transform_keys(&:to_s))
+        default.transform_keys(&:to_s).merge(Hash(fetched))
       end
     end
   end

@@ -1,0 +1,9 @@
+---
+header: Global environment variables can be set in gdk.yml
+body: |
+  The settings `env` are added to the global GDK settings. User can now add
+  environment variables to their `gdk.yml`. These variables will be injected in
+  the environment of every process started by GDK.
+
+  For more details, see
+  <https://gitlab.com/gitlab-org/gitlab-development-kit/-/merge_requests/4206>.

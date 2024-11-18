@@ -42,6 +42,12 @@ module GDK
     path(:__cache_dir) { gdk_root.join('.cache') }
     integer(:restrict_cpu_count) { Etc.nprocessors }
 
+    hash_setting(:env, merge: true) do
+      {
+        'RAILS_ENV' => 'development'
+      }
+    end
+
     settings :common do
       string(:ca_path) { '' }
     end

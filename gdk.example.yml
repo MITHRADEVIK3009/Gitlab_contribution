@@ -44,6 +44,8 @@ duo_workflow:
 elasticsearch:
   enabled: false
   version: 8.11.4
+env:
+  RAILS_ENV: development
 gdk:
   ask_to_restart_after_update: true
   auto_rebase_projects: false

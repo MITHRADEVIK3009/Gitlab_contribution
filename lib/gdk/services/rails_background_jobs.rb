@@ -27,7 +27,6 @@ module GDK
           BUNDLE_GEMFILE: config.gitlab.rails.bundle_gemfile,
           SIDEKIQ_WORKERS: 1,
           ENABLE_BOOTSNAP: config.gitlab.rails.bootsnap?,
-          RAILS_ENV: 'development',
           RAILS_RELATIVE_URL_ROOT: config.relative_url_root,
           GITALY_DISABLE_REQUEST_LIMITS: config.gitlab.gitaly_disable_request_limits
         }

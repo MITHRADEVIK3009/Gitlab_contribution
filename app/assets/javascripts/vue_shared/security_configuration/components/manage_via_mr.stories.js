@@ -1,4 +1,3 @@
-
 import Vue from 'vue';
 import VueApollo from 'vue-apollo';
 import { withGitLabAPIAccess } from 'storybook_addons/gitlab_api_access';
@@ -17,7 +16,7 @@ const Template = (args, { argTypes, createVueApollo }) => ({
   components: { ManageViaMr },
   apolloProvider: createVueApollo(),
   provide: {
-    projectFullPath: 'projectFullPath'
+    projectFullPath: 'projectFullPath',
   },
   props: Object.keys(argTypes),
   template: '<ManageViaMr v-bind="$props" />',
@@ -25,26 +24,28 @@ const Template = (args, { argTypes, createVueApollo }) => ({
 
 export const Default = Template.bind({});
 Default.args = {
-  "feature": {
-    "type": "secret_detection",
-    "configured": false,
-    "configurationPath": null,
-    "available": true,
-    "canEnableByMergeRequest": true,
-    "metaInfoPath": null,
-    "onDemandAvailable": false,
-    "securityFeatures": {
-      "name": "Pipeline Secret Detection",
-      "description": "Analyze your source code and Git history for secrets by using CI/CD pipelines.",
-      "helpPath": "/help/user/application_security/secret_detection/pipeline/index.md",
-      "configurationHelpPath": "/help/user/application_security/secret_detection/pipeline/index.md#configuration",
-      "type": "secret_detection"
+  feature: {
+    type: 'secret_detection',
+    configured: false,
+    configurationPath: null,
+    available: true,
+    canEnableByMergeRequest: true,
+    metaInfoPath: null,
+    onDemandAvailable: false,
+    securityFeatures: {
+      name: 'Pipeline Secret Detection',
+      description: 'Analyze your source code and Git history for secrets by using CI/CD pipelines.',
+      helpPath: '/help/user/application_security/secret_detection/pipeline/index.md',
+      configurationHelpPath:
+        '/help/user/application_security/secret_detection/pipeline/index.md#configuration',
+      type: 'secret_detection',
     },
-    "name": "Pipeline Secret Detection",
-    "description": "Analyze your source code and Git history for secrets by using CI/CD pipelines.",
-    "helpPath": "/help/user/application_security/secret_detection/pipeline/index.md",
-    "configurationHelpPath": "/help/user/application_security/secret_detection/pipeline/index.md#configuration"
+    name: 'Pipeline Secret Detection',
+    description: 'Analyze your source code and Git history for secrets by using CI/CD pipelines.',
+    helpPath: '/help/user/application_security/secret_detection/pipeline/index.md',
+    configurationHelpPath:
+      '/help/user/application_security/secret_detection/pipeline/index.md#configuration',
   },
-  "variant": "confirm",
-  "category": "secondary"
+  variant: 'confirm',
+  category: 'secondary',
 };

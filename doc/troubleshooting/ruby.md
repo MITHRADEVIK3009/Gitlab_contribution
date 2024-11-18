@@ -348,7 +348,7 @@ before every `gdk update`:
 gdk:
   update_hooks:
     before:
-      - rake gitlab:truncate_logs
+      - GDK_CLEANUP_CONFIRM=true GDK_CLEANUP_SOFTWARE=false gdk cleanup
 ```
 
 ## Disabled System Integrity Protection (SIP) breaks Ruby builds on macOS

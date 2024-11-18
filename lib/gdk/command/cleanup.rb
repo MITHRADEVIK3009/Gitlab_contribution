@@ -17,7 +17,18 @@ module GDK
         GDK::Output.warn("About to perform the following actions:")
         GDK::Output.puts(stderr: true)
         GDK::Output.puts('- Truncate gitlab/log/* files', stderr: true)
-        GDK::Output.puts('- Uninstall any asdf software that is not defined in .tool-versions', stderr: true) if unnecessary_software_to_uninstall?
+
+        if unnecessary_installed_versions_of_software.any?
+          GDK::Output.puts(stderr: true)
+          GDK::Output.puts('- Uninstall any asdf software that is not defined in .tool-versions:', stderr: true)
+          unnecessary_installed_versions_of_software.each do |name, versions|
+            GDK::Output.puts("#{name} #{versions.keys.join(' ')}")
+          end
+
+          GDK::Output.puts(stderr: true)
+          GDK::Output.puts('Run `GDK_CLEANUP_SOFTWARE=false gdk cleanup` to skip uninstalling software.')
+        end
+
         GDK::Output.puts(stderr: true)
 
         return true if ENV.fetch('GDK_CLEANUP_CONFIRM', 'false') == 'true' || !GDK::Output.interactive?
@@ -44,14 +55,15 @@ module GDK
         execute_rake_task('gitlab:truncate_logs', 'gitlab.rake', args: 'false')
       end
 
-      def unnecessary_software_to_uninstall?
-        return false unless delete_software?
+      def unnecessary_installed_versions_of_software
+        return [] unless delete_software?
 
-        @unnecessary_software_to_uninstall ||= Asdf::ToolVersions.new.unnecessary_software_to_uninstall?
+        @unnecessary_installed_versions_of_software ||=
+          Asdf::ToolVersions.new.unnecessary_installed_versions_of_software.sort_by { |name, _| name }
       end
 
       def uninstall_unnecessary_software
-        return true unless unnecessary_software_to_uninstall?
+        return true if unnecessary_installed_versions_of_software.empty?
 
         execute_rake_task('asdf:uninstall_unnecessary_software', 'asdf.rake', args: 'false')
       end

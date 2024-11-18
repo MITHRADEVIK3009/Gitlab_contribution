@@ -124,6 +124,17 @@ RSpec.describe GDK::Config do
     end
   end
 
+  describe 'env' do
+    it 'merges variables' do
+      yaml['env'] = { 'ACTION_CABLE_IN_APP' => 'false' }
+
+      expect(config.env).to eq({
+        'RAILS_ENV' => 'development',
+        'ACTION_CABLE_IN_APP' => 'false'
+      })
+    end
+  end
+
   describe '__uri' do
     context 'for defaults' do
       it 'returns http://gdk.example.com:3000' do

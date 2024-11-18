@@ -63,10 +63,20 @@ RSpec.describe GDK::ConfigSettings do
         end
       end
 
-      subject(:config) { test_klass.new(yaml: { 'foo' => { 'b' => 'B' } }) }
+      context 'added values' do
+        subject(:config) { test_klass.new(yaml: { 'foo' => { 'b' => 'B' } }) }
 
-      it 'is mergeable' do
-        expect(config.foo).to eq({ 'a' => 'A', 'b' => 'B' })
+        it 'values are merged' do
+          expect(config.foo).to eq({ 'a' => 'A', 'b' => 'B' })
+        end
+      end
+
+      context 'overridden values' do
+        subject(:config) { test_klass.new(yaml: { 'foo' => { 'a' => 'B' } }) }
+
+        it 'value is overridden' do
+          expect(config.foo).to eq({ 'a' => 'B' })
+        end
       end
     end
   end

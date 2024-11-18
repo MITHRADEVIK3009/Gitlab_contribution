@@ -14,7 +14,7 @@ module GDK
 
       def execute_command!(args)
         exec(
-          { 'RAILS_ENV' => 'development' },
+          GDK.config.env,
           *generate_command(args),
           chdir: GDK.root.join('gitlab')
         )

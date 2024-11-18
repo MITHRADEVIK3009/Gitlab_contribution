@@ -21,7 +21,6 @@ module GDK
           CACHE_CLASSES: config.gitlab.cache_classes,
           BUNDLE_GEMFILE: config.gitlab.rails.bundle_gemfile,
           ENABLE_BOOTSNAP: config.gitlab.rails.bootsnap?,
-          RAILS_ENV: 'development',
           RAILS_RELATIVE_URL_ROOT: config.relative_url_root,
           ACTION_CABLE_IN_APP: 'true',
           ACTION_CABLE_WORKER_POOL_SIZE: config.action_cable.worker_pool_size,

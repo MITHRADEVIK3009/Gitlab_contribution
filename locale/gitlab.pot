@@ -21798,9 +21798,6 @@ msgstr ""
 msgid "Enter one or more user ID separated by commas"
 msgstr ""
 
-msgid "Enter step-up authentication mode"
-msgstr ""
-
 msgid "Enter the %{name} description"
 msgstr ""
 
@@ -45675,9 +45672,6 @@ msgstr ""
 msgid "Provider ID"
 msgstr ""
 
-msgid "Provider ID token"
-msgstr ""
-
 msgid "Provision instructions"
 msgstr ""
 
@@ -46006,12 +46000,6 @@ msgid "Re-authentication period expired or never requested. Please try again"
 msgstr ""
 
 msgid "Re-authentication required"
-msgstr ""
-
-msgid "Re-authentication requires step-up authentication. Given id token claims: %{given_id_token_claims} . Expected included id token claims: %{expected_included_id_token_claims}"
-msgstr ""
-
-msgid "Re-authentication with authentication context required. Given id token claims: %{given_id_token_claims} . Expected required id token claims: %{expected_required_id_token_claims}"
 msgstr ""
 
 msgid "Re-import"

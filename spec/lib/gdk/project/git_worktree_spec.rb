@@ -167,7 +167,8 @@ RSpec.describe GDK::Project::GitWorktree do
                   raise "unknown fetch type, expected one of :fetch_fast, :shallow, :all"
                 end
 
-      expect_shellout(command, success: fetch_success, stderr: "fetch_success: #{fetch_success}")
+      expect_shellout(command, success: fetch_success, stderr: "fetch_success: #{fetch_success}",
+        args: { retry_attempts: described_class::NETWORK_RETRIES })
     end
 
     def expect_auto_rebase(rebase_success = true)
@@ -196,7 +197,8 @@ RSpec.describe GDK::Project::GitWorktree do
           pull_stderr = pull_success ? '' : 'pull failed'
           command = %w[git pull --ff-only]
           command = %w[git pull --ff-only test-origin master] if expected_fetch_type == :fast
-          expect_shellout(command, success: pull_success, stderr: pull_stderr)
+          expect_shellout(command, success: pull_success, stderr: pull_stderr,
+            args: { retry_attempts: described_class::NETWORK_RETRIES })
 
           if pull_success
             expect(GDK::Output).to receive(:success).with("Successfully pulled (--ff-only) for '#{short_worktree_path}'")

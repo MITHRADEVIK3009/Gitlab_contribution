@@ -3,7 +3,8 @@
 module GDK
   module Project
     class GitWorktree
-      DEFAULT_RETRY_ATTEMPTS = 3
+      DEFAULT_RETRY_ATTEMPTS = 0
+      NETWORK_RETRIES = 3
 
       def initialize(worktree_path, default_branch, revision, auto_rebase: false)
         @worktree_path = worktree_path
@@ -15,7 +16,7 @@ module GDK
       def update
         stashed = stash_save
 
-        sh = execute_command(fetch_cmd)
+        sh = execute_command(fetch_cmd, retry_attempts: NETWORK_RETRIES)
         unless sh.success?
           GDK::Output.puts(sh.read_stderr, stderr: true)
           GDK::Output.error("Failed to fetch for '#{short_worktree_path}'", sh.read_stderr)
@@ -37,7 +38,7 @@ module GDK
       end
 
       def execute_command(command, **args)
-        args[:display_output] ||= false
+        args[:display_output] = false
         args[:retry_attempts] ||= DEFAULT_RETRY_ATTEMPTS
 
         Shellout.new(command, chdir: worktree_path).execute(**args)
@@ -71,7 +72,7 @@ module GDK
         command = %w[git pull --ff-only]
         command << remote_name << GDK.config.gitlab.default_branch if gitlab_repo?
 
-        sh = execute_command(command)
+        sh = execute_command(command, retry_attempts: NETWORK_RETRIES)
         if sh.success?
           GDK::Output.success("Successfully pulled (--ff-only) for '#{short_worktree_path}'")
           true
@@ -127,7 +128,7 @@ module GDK
         else
           GDK::Output.puts(sh.read_stderr, stderr: true)
           GDK::Output.error("Failed to rebase '#{default_branch}' on '#{current_branch_name}' for '#{short_worktree_path}'", sh.read_stderr)
-          execute_command('git rebase --abort', display_output: false)
+          execute_command('git rebase --abort')
           false # Always send false as the initial 'git rebase' failed.
         end
       end

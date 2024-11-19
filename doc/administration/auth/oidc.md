@@ -1355,6 +1355,9 @@ To enable step-up authentication for Admin Mode:
                  # Example: The 'acr' (Authentication Context Class Reference) claim
                  # must have the value 'gold' to pass the step-up authentication challenge.
                  # This ensures a specific level of authentication assurance.
+                 #
+                 # When an array value is required, then the ID token claim has to be an array as well and
+                 # the array elements need to match exactly (after the array is sorted).
                  required: {
                    acr: 'gold'
                  }

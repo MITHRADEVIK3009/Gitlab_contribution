@@ -663,8 +663,8 @@ RSpec.describe OmniauthCallbacksController, type: :controller, feature_category:
           nil                          | { claim_1: 'gold' }                         | { claim_1: nil }                            | false
           nil                          | { claim_1: 'gold' }                         | { claim_3: 'other_value' }                  | false
 
-          # Because sorted are also allowed
-          # nil                     | { claim_1: ['a', 'b', 'c'] }                   | { claim_1: ['c', 'a', 'b'] }                   | true
+          nil                          | { claim_1: %w[a b c] }                      | { claim_1: %w[c a b] }                      | true
+          nil                          | { claim_1: %w[a b c] }                      | { claim_1: %w[c a b d] }                    | false
 
           { claim_2: %w[mfa fpt] }     | nil                                         | { claim_2: 'mfa', claim_3: 'other_value' }  | true
           { claim_2: %w[mfa fpt] }     | nil                                         | { claim_2: 'fpt' }                          | true

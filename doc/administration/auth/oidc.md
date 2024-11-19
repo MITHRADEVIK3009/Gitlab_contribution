@@ -1376,8 +1376,6 @@ To enable step-up authentication for Admin Mode:
            },
            step_up_auth: {
              admin_mode: {
-               # Enables or disables step-up authentication for Admin Mode
-               enabled: true,
                # URL to custom (internal) documentation explaining the identity provider configuration.
                # This link can be used to provide specific guidance to administrators on how to set up
                # and manage the identity provider for step-up authentication in your organization.
@@ -1462,7 +1460,6 @@ To configure step-up authentication for Admin Mode in GitLab using Keycloak:
          },
          step_up_auth: {
            admin_mode: {
-             enabled: true,
              documentation_link: "<Link to internal documentation of the OIDC step-up mechanism>",
              id_token: {
                required: {
@@ -1508,7 +1505,6 @@ To configure step-up authentication for Admin Mode in GitLab using MS Entra ID:
          },
          step_up_auth: {
            admin_mode: {
-             enabled: true,
              documentation_link: "<Link to internal documentation of the OIDC step-up mechanism>",
              access_token: {
                included: {

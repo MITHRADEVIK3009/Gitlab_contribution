@@ -68,10 +68,6 @@ resource :profile, only: [] do
       end
     end
 
-    resource :step_up_auth, only: [:show]
-
-    resources :webauthn_registrations, only: [:destroy]
-
     resources :usage_quotas, only: [:index]
   end
 end

@@ -102,7 +102,8 @@ module GDK
           true
         else
           GDK::Output.puts(sh.read_stderr, stderr: true)
-          GDK::Output.error("Failed to run `git stash pop` for '#{short_worktree_path}', forcing a checkout to #{revision}. Changes are stored in `git stash`.", sh.read_stderr)
+          GDK::Output.error("Failed to run `git stash pop` for '#{short_worktree_path}', forcing a checkout to #{revision}. Changes are stored in `git stash`.",
+            sh.read_stderr, report_error: false)
           checkout_revision(force: true)
           false
         end

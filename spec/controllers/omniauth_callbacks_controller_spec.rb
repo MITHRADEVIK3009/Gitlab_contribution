@@ -624,6 +624,94 @@ RSpec.describe OmniauthCallbacksController, type: :controller, feature_category:
 
       it_behaves_like 'omniauth sign in that remembers user with two factor enabled'
     end
+
+    context 'for step-up authentication' do
+      context 'with different step-up authentication configurations' do
+        using RSpec::Parameterized::TableSyntax
+
+        let(:ommiauth_provider_config_with_step_up_auth) do
+          GitlabSettings::Options.new(
+            name: "openid_connect",
+            step_up_auth: {
+              admin_mode: {
+                id_token: {
+                  required: required_id_token_claims,
+                  included: included_id_token_claims
+                }
+              }
+            }
+          )
+        end
+
+        before do
+          mock_auth_hash(provider, extern_uid, user.email, additional_info: { extra: { raw_info: mock_auth_hash_extra_raw_info } })
+
+          request.env['omniauth.auth'] = Rails.application.env_config['omniauth.auth']
+
+          stub_omniauth_setting(enabled: true, auto_link_user: true, block_auto_created_users: false, providers: [ommiauth_provider_config_with_step_up_auth])
+        end
+
+        where(:included_id_token_claims, :required_id_token_claims, :mock_auth_hash_extra_raw_info, :step_auth_authenticated) do
+          nil                          | { claim_1: 'gold' }                         | { claim_1: 'gold' }                         | true
+          nil                          | { claim_1: 'gold' }                         | { claim_1: 'gold', claim_3: 'other_value' } | true
+          nil                          | { claim_1: 'gold', claim_3: 'other_value' } | { claim_1: 'gold' }                         | false
+          nil                          | { claim_1: 'gold' }                         | { claim_1: 'silver' }                       | false
+          nil                          | { claim_1: ['gold'] }                       | { claim_1: ['gold'] }                       | true
+          nil                          | { claim_1: 'gold' }                         | { claim_1: ['gold'] }                       | false
+          nil                          | { claim_1: ['gold'] }                       | { claim_1: 'gold' }                         | false
+          nil                          | { claim_1: 'gold' }                         | {}                                          | false
+          nil                          | { claim_1: 'gold' }                         | { claim_1: nil }                            | false
+          nil                          | { claim_1: 'gold' }                         | { claim_3: 'other_value' }                  | false
+
+          # Because sorted are also allowed
+          # nil                     | { claim_1: ['a', 'b', 'c'] }                   | { claim_1: ['c', 'a', 'b'] }                   | true
+
+          { claim_2: %w[mfa fpt] }     | nil                                         | { claim_2: 'mfa', claim_3: 'other_value' }  | true
+          { claim_2: %w[mfa fpt] }     | nil                                         | { claim_2: 'fpt' }                          | true
+          { claim_2: %w[mfa fpt] }     | nil                                         | { claim_2: 'other_amr' }                    | false
+
+          { claim_1: 'gold' }          | { claim_1: 'gold' }                         | { claim_1: 'gold' }                         | true
+          { claim_1: ['gold'] }        | { claim_1: 'gold' }                         | { claim_1: 'gold' }                         | true
+          { claim_1: %w[gold silver] } | { claim_1: 'gold' }                         | { claim_1: 'silver' }                       | true
+          { claim_2: %w[mfa fpt] }     | { claim_1: 'gold' }                         | { claim_1: 'gold', claim_2: 'mfa' }         | true
+          { claim_2: %w[mfa fpt] }     | { claim_1: 'gold' }                         | { claim_1: 'silver', claim_2: 'mfa' }       | true
+          { claim_2: %w[mfa fpt] }     | { claim_1: 'gold' }                         | { claim_1: 'gold', claim_2: 'other_amr' }   | true
+          { claim_2: %w[mfa fpt] }     | { claim_1: 'gold' }                         | { claim_1: 'silver', claim_2: 'other_amr' } | false
+        end
+
+        with_them do
+          it 'evaluates step-up authentication conditions and stores result in session' do
+            get provider
+
+            expect(session).to include 'omniauth_step_up_auth'
+            expect(session['omniauth_step_up_auth']).to eq({ provider: 'openid_connect', step_auth_authenticated: step_auth_authenticated })
+            # expect(session).to include('omniauth_step_up_auth' => a_hash_including(provider: 'openid_connect', step_auth_authenticated: step_auth_authenticated))
+          end
+
+          context 'when feature flag :omniauth_step_up_auth_for_admin_mode disabled' do
+            before do
+              stub_feature_flags(omniauth_step_up_auth_for_admin_mode: false)
+            end
+
+            it 'does not store step-up authentication evaluation result in session' do
+              get provider
+
+              expect(session).not_to include 'omniauth_step_up_auth'
+            end
+          end
+        end
+      end
+
+      context 'without step-up authentication configuration' do
+        let(:ommiauth_provider_config_with_step_up_auth) { GitlabSettings::Options.new(name: "openid_connect") }
+
+        it 'does not add session key "omniauth_step_up_auth"' do
+          get provider
+
+          expect(session).not_to include 'omniauth_step_up_auth'
+        end
+      end
+    end
   end
 
   describe '#saml' do

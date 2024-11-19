@@ -5,6 +5,7 @@ class OmniauthCallbacksController < Devise::OmniauthCallbacksController
   include Devise::Controllers::Rememberable
   include AuthHelper
   include InitializesCurrentUserMode
+  include CheckStepUpAuthentication
   include KnownSignIn
   include AcceptsPendingInvitations
   include Onboarding::Redirectable
@@ -352,10 +353,19 @@ class OmniauthCallbacksController < Devise::OmniauthCallbacksController
   def set_current_user_auth_mode
     return if Feature.disabled?(:omniauth_step_up_auth_for_admin_mode, current_user)
 
-    current_user_mode.set_auth_mode_metadata(
+    expected_included_id_token_claims = expected_included_id_token_claims(oauth.provider, 'admin_mode')
+    expected_required_id_token_claims = expected_required_id_token_claims(oauth.provider, 'admin_mode')
+
+    return if expected_included_id_token_claims.blank? && expected_required_id_token_claims.blank?
+
+    result_step_up_auth_succeeded =
+      included_id_token_claims_deep_included_in_session_data?(session_data: oauth.extra.raw_info, included_extra_values: expected_included_id_token_claims) ||
+      required_id_token_claims_in_session_data?(session_data: oauth.extra.raw_info, required_extra_values: expected_required_id_token_claims)
+
+    session[:omniauth_step_up_auth] = {
       provider: oauth.provider,
-      provider_id_token: oauth.extra.raw_info
-    )
+      step_auth_authenticated: result_step_up_auth_succeeded
+    }
   end
 
   def admin_mode_flow(auth_user_class)

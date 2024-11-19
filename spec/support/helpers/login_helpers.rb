@@ -169,7 +169,7 @@ module LoginHelpers
         secret: 'mock_secret'
       },
       extra: {
-        raw_info: OneLogin::RubySaml::Attributes.new(
+        raw_info:
           {
             info: {
               name: 'mockuser',
@@ -177,8 +177,7 @@ module LoginHelpers
               image: 'mock_user_thumbnail_url'
             },
             'groups' => groups
-          }
-        ),
+          },
         response_object: response_object
       }
     }).merge(additional_info) { |_, old_hash, new_hash| old_hash.merge(new_hash) }

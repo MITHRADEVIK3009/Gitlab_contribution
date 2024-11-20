@@ -1,7 +1,7 @@
 registry_dir = ${gitlab_development_root}/container-registry
 
 ifeq ($(registry_enabled),true)
-registry-setup: registry/bin/registry registry/storage registry/config.yml localhost.crt
+registry-setup: registry/bin/registry registry/storage registry/config.yml localhost.crt registry-migrate
 else
 registry-setup:
 	@true
@@ -20,12 +20,16 @@ else
 endif
 
 .PHONY: registry-update-run
-registry-update-run: registry/.git/pull registry-clean-bin registry/bin/registry
+registry-update-run: registry/.git/pull registry-clean-bin registry/bin/registry registry-migrate
 
 registry-clean-bin:
 	$(Q)rm -rf container-registry/bin
 
 registry/.git:
+	@echo
+	@echo "${DIVIDER}"
+	@echo "Updating registry"
+	@echo "${DIVIDER}"
 	$(Q)if [ -e container-registry ]; then mv container-registry .backups/$(shell date +container-registry.old.%Y-%m-%d_%H.%M.%S); fi
 	$(Q)support/component-git-clone ${git_params} ${registry_repo} ${registry_dir}
 	$(Q)support/component-git-update registry "${registry_dir}" "${registry_version}" master
@@ -39,10 +43,6 @@ registry/bin/registry: registry/.git/pull registry-asdf-install
 
 .PHONY: registry/.git/pull
 registry/.git/pull: registry/.git
-	@echo
-	@echo "${DIVIDER}"
-	@echo "Updating registry"
-	@echo "${DIVIDER}"
 
 registry-asdf-install:
 ifeq ($(asdf_opt_out),false)
@@ -73,3 +73,16 @@ trust-docker-registry: registry_host.crt
 	$(Q)cp registry_host.crt "${HOME}/.docker/certs.d/${registry_host}:${registry_port}/ca.crt"
 	$(Q)echo "Certificates have been copied to ~/.docker/certs.d/"
 	$(Q)echo "Don't forget to restart Docker!"
+
+
+.PHONY: registry-migrate
+registry-migrate:
+ifeq ($(registry_database_enabled), true)
+	@echo
+	@echo "${DIVIDER}"
+	@echo "Applying any pending migrations"
+	@echo "${DIVIDER}"
+	$(Q)support/migrate-registry
+else
+	@true
+endif

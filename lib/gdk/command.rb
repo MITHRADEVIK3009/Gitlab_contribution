@@ -35,6 +35,8 @@ module GDK
       'redis-cli' => -> { GDK::Command::RedisCli },
       'reset-data' => -> { GDK::Command::ResetData },
       'reset-praefect-data' => -> { GDK::Command::ResetPraefectData },
+      'reset-registry-data' => -> { GDK::Command::ResetRegistryData },
+      'import-registry-data' => -> { GDK::Command::ImportRegistryData },
       'restart' => -> { GDK::Command::Restart },
       'run' => -> { GDK::Command::Run },
       'start' => -> { GDK::Command::Start },

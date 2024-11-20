@@ -45,6 +45,10 @@ Manage GDK:
   gdk reset-data                                    # Back up and create fresh Gitaly storage, PostgreSQL
                                                     #  data and Rails upload directory
   gdk reset-praefect-data                           # Back up and create fresh Praefect PostgreSQL data
+  gdk reset-registry-data                           # Clean up existing Registry PostgreSQL data 
+                                                    # and reinstate a fresh registry database.
+  gdk import-registry-data                          # One-off import of the Registry data into the 
+                                                    # Registry metadata database.
   gdk cleanup                                       # Truncate log files and remove any unnecessarily
                                                     #  installed dependencies
   gdk pristine                                      # Reset GDK state. Deletes caches, temporary files

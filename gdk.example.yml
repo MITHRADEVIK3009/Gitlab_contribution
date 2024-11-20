@@ -444,11 +444,19 @@ registry:
   auth_enabled: true
   auto_update: true
   compatibility_schema1_enabled: false
+  database:
+    dbname: registry_dev
+    enabled: false
+    host: "/home/git/gdk/postgresql"
+    port: 5432
+    sslmode: disable
+  dir: "/home/git/gdk/container-registry"
   enabled: false
   host: 127.0.0.1
   listen_address: 127.0.0.1
   notifications_enabled: false
   port: 5000
+  read_only_maintenance_enabled: false
   self_signed: false
   version: v4.9.0-gitlab
 relative_url_root: ''

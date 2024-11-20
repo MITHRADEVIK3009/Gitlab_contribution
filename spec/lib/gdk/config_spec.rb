@@ -2469,6 +2469,80 @@ RSpec.describe GDK::Config do
         expect(config.registry.notifications_enabled).to be false
       end
     end
+
+    describe '#read_only_maintenance_enabled' do
+      it 'returns false' do
+        expect(config.registry.read_only_maintenance_enabled).to be false
+      end
+    end
+
+    describe '#__registry_build_bin_path' do
+      it 'is /home/git/gdk/container-registry/bin/registry by default' do
+        expect(config.registry.__registry_build_bin_path).to eq(Pathname.new('/home/git/gdk/container-registry/bin/registry'))
+      end
+    end
+
+    describe 'database' do
+      describe '#enabled' do
+        it 'is false by default' do
+          expect(config.registry.database.enabled).to be(false)
+        end
+      end
+
+      describe '#host' do
+        it 'is postgresql host by default' do
+          expect(config.registry.database.host).to eq(default_config.postgresql.dir.to_s)
+        end
+
+        context 'for a Geo secondary' do
+          let!(:yaml) do
+            {
+              'geo' => {
+                'enabled' => true,
+                'secondary' => true
+              }
+            }
+          end
+
+          it 'is default geo secondary postgresql host by default' do
+            expect(config.registry.database.host).to eq('/home/git/gdk/postgresql-geo')
+          end
+        end
+      end
+
+      describe '#port' do
+        it 'is 5432 by default' do
+          expect(config.registry.database.port).to eq(5432)
+        end
+
+        context 'for a Geo secondary' do
+          let!(:yaml) do
+            {
+              'geo' => {
+                'enabled' => true,
+                'secondary' => true
+              }
+            }
+          end
+
+          it 'is default geo secondary postgresql port by default' do
+            expect(config.registry.database.port).to eq(5431)
+          end
+        end
+      end
+
+      describe '#dbname' do
+        it 'is registry_dev by default' do
+          expect(config.registry.database.dbname).to eq('registry_dev')
+        end
+      end
+
+      describe '#sslmode' do
+        it 'is disabled by default' do
+          expect(config.registry.database.sslmode).to eq('disable')
+        end
+      end
+    end
   end
 
   describe 'object_store' do

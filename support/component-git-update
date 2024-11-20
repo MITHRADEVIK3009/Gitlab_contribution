@@ -8,7 +8,7 @@ abort "usage: #{File.basename(__FILE__)} COMPONENT WORKTREE REVISION DEFAULT_BRA
 component_name, worktree, revision, default_branch = ARGV
 
 begin
-  GDK::Project::Base.new(component_name, GDK.config.gdk_root.join(worktree), default_branch).update(revision)
+  exit(1) unless GDK::Project::Base.new(component_name, GDK.config.gdk_root.join(worktree), default_branch).update(revision)
 rescue StandardError => e
   GDK::Output.abort(e)
 end

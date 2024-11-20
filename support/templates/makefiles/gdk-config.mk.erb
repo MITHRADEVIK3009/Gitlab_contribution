@@ -104,6 +104,7 @@ postgresql_replica_data_dir2 = <%= config.postgresql.replica_2.data_directory %>
 postgresql_replication_user = <%= config.postgresql.replication_user %>
 praefect_enabled = <%= config.praefect.enabled? %>
 registry_enabled = <%= config.registry? %>
+registry_database_enabled = <%= config.registry.database.enabled? %>
 registry_host = <%= config.registry.host %>
 registry_port = <%= config.registry.port %>
 registry_repo = <%= config.repositories.registry %>

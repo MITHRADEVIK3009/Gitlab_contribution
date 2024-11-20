@@ -382,11 +382,13 @@ module GDK
     end
 
     settings :registry do
+      path(:dir) { config.gdk_root.join('container-registry') }
       bool(:auto_update) { true }
       bool(:enabled) { false }
       string(:host) { config.hostname }
       string(:listen_address) { config.listen_address }
       string(:api_host) { config.hostname }
+      path(:__registry_build_bin_path) { config.registry.dir.join('bin/registry') }
 
       port(:port, 'registry')
 
@@ -397,6 +399,14 @@ module GDK
 
       bool(:compatibility_schema1_enabled) { false }
       bool(:notifications_enabled) { false }
+      bool(:read_only_maintenance_enabled) { false }
+      settings(:database) do
+        bool(:enabled) { false }
+        string(:host) { config.geo.secondary? ? config.postgresql.geo.host : config.postgresql.host }
+        integer(:port) { config.geo.secondary? ? config.postgresql.geo.port : config.postgresql.port }
+        string(:dbname) { 'registry_dev' }
+        string(:sslmode) { 'disable' }
+      end
 
       string(:version) { 'v4.9.0-gitlab' }
     end

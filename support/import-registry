@@ -1,0 +1,4 @@
+#!/bin/sh
+set -e
+
+$(gdk config get registry.__registry_build_bin_path) database import registry/config.yml

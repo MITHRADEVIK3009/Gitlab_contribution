@@ -5,7 +5,7 @@ postgresql/data:
 	$(Q)${postgresql_bin_dir}/initdb --locale=C -E utf-8 ${postgresql_data_dir}
 
 .PHONY: _postgresql-seed-dbs
-_postgresql-seed-dbs: _postgresql-seed-dbs-heading _postgresql-seed-praefect _postgresql-seed-rails
+_postgresql-seed-dbs: _postgresql-seed-dbs-heading _postgresql-seed-praefect _postgresql-seed-rails _postgresql-init-registry
 
 .PHONY: _postgresql-seed-dbs-heading
 _postgresql-seed-dbs-heading:
@@ -26,6 +26,14 @@ _postgresql-seed-rails: _postgresql-environment
 _postgresql-seed-praefect: _postgresql-environment
 ifeq ($(praefect_enabled), true)
 	$(Q)support/bootstrap-praefect
+else
+	@true
+endif
+
+.PHONY: _postgresql-init-registry
+_postgresql-init-registry: _postgresql-environment
+ifeq ($(registry_database_enabled), true)
+	$(Q)support/bootstrap-registry-db
 else
 	@true
 endif

@@ -9,6 +9,10 @@ storage:
   delete:
     enabled: true
   maintenance:
+    <%- if config.registry.read_only_maintenance_enabled -%>
+    readonly:
+      enabled: true
+    <%- end -%>
     uploadpurging:
       enabled: true
       age: 8h
@@ -56,3 +60,9 @@ notifications:
       threshold: 5
       backoff: 1s
 <%- end -%>
+database:
+  enabled:  <%= config.registry.database.enabled ? true : false %>
+  host:     <%= config.registry.database.host %>
+  port:     <%= config.registry.database.port %>
+  dbname:   <%= config.registry.database.dbname %>
+  sslmode:  <%= config.registry.database.sslmode %>

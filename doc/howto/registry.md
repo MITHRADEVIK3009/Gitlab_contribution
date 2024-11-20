@@ -397,7 +397,7 @@ To verify that the build stage has successfully pushed an image to your local Gi
 - The variable `DOCKER_TLS_CERTDIR: ""` is required in the `build` stage because of a breaking change introduced by Docker 19.03, described [here](https://about.gitlab.com/2019/07/31/docker-in-docker-with-docker-19-dot-03/).
 - It's only necessary to set `--insecure-registry=gdk.test:5000` for the `docker:stable-dind` if you have not set up a [trusted self-signed registry](#set-up-pushing-and-pulling-of-images-over-https).
 
-## Pushing multi-arch images to local GitLab container registry
+### Pushing multi-arch images to local GitLab container registry
 
 1. Install [buildx](https://github.com/docker/buildx?tab=readme-ov-file#installing) for Docker.
 1. Optional. If you are using Colima, [link the Colima socket](https://github.com/abiosoft/colima/blob/main/docs/FAQ.md#cannot-connect-to-the-docker-daemon-at-unixvarrundockersock-is-the-docker-daemon-running) to the default socket path:
@@ -662,6 +662,83 @@ Then run `gdk reconfigure`.
 
 Now, [pushing](#push-the-image-to-the-local-registry) an image to the Container Registry triggers a request to the `/api/v4/container_registry_event/events` route
 in the Rails backend.
+
+### Metadata Database
+
+The [Container Registry uses a PostgreSQL database](https://docs.gitlab.com/ee/administration/packages/container_registry_metadata_database.html)
+to enable features like online garbage collection.
+
+To use the Container Registry metadata database, you can either:
+
+- Import your existing container repositories from the older registry.
+- Use a new registry with no prior repositories.
+
+#### Before you begin
+
+- After you enable the database, you must continue to use it. The database becomes the source of the
+  registry metadata. If you disable the database, the registry loses visibility of all images written
+  to it when the database was active.
+
+- Do not manually run offline garbage collection after the import step is complete. This action deletes
+  data because it is not compatible with the registries using the metadata database.
+
+- Before you import data to the new registry, back up important data in your current registry.
+
+#### Use a new registry
+
+To use the Container Registry metadata database with a new registry:
+
+1. In `gdk.yml`, add:
+
+   ```yaml
+   registry:
+     # ... other options
+     database:
+       enabled: true
+   ```
+
+1. Reconfigure GDK by using the `gdk reconfigure` command.
+
+1. Restart the registry using the `gdk restart registry` command.
+
+#### Use existing registries
+
+To import existing repositories into the new metadata database registry:
+
+1. Stop the existing registry if it is running by using the `gdk stop registry` command.
+
+1. Update the `gdk.yml` file:
+
+   ```yaml
+   registry:
+     # ... other options
+     read_only_maintenance_enabled: true
+     database:
+       enabled: false
+   ```
+
+1. Run the following commands:
+   
+   ```shell
+   gdk reconfigure
+   gdk import-registry-data
+   ```
+
+   Wait until the `registry import complete` log appears.
+
+1. Update `gdk.yml` again:
+
+   ```yaml
+   registry:
+     # ... other options
+     # read_only_maintenance_enabled: false (remove or set to false )
+     database:
+       enabled: true
+   ```
+
+1. Reconfigure GDK by using the `gdk reconfigure` command.
+
+1. Restart the registry using the `gdk restart registry` command.
 
 ### Troubleshooting
 

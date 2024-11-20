@@ -4,9 +4,9 @@ module Authn
   module Tokens
     class PersonalAccessToken
       def self.prefix?(plaintext)
-        plaintext.start_with?(
-          ::PersonalAccessToken.token_prefix,
-          ApplicationSetting.defaults[:personal_access_token_prefix]
+        plaintext.start_with?(::PersonalAccessToken.token_prefix,
+          ApplicationSetting.defaults[:personal_access_token_prefix],
+          *ApplicationSetting.current.personal_access_token_prefix_history
         )
       end
 

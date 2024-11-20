@@ -103,6 +103,8 @@ class ApplicationSetting < ApplicationRecord
   attribute :kroki_formats, default: -> { {} }
   attribute :default_branch_protection_defaults, default: -> { {} }
 
+  attribute :personal_access_token_prefix_history, default: -> { ['glpat-'] }
+
   chronic_duration_attr_writer :archive_builds_in_human_readable, :archive_builds_in_seconds
 
   chronic_duration_attr :runner_token_expiration_interval_human_readable, :runner_token_expiration_interval
@@ -867,6 +869,7 @@ class ApplicationSetting < ApplicationRecord
   before_save :ensure_runners_registration_token
   before_save :ensure_health_check_access_token
   before_save :ensure_error_tracking_access_token
+  before_save :ensure_personal_access_token_prefix_history
 
   after_commit do
     reset_memoized_terms
@@ -986,6 +989,13 @@ class ApplicationSetting < ApplicationRecord
 
   def personal_access_tokens_disabled?
     false
+  end
+
+  def ensure_personal_access_token_prefix_history
+    # add changed prefix if not present already:
+    if will_save_change_to_personal_access_token_prefix?
+      self.personal_access_token_prefix_history |= [personal_access_token_prefix]
+    end
   end
 
   def max_login_attempts_column_exists?

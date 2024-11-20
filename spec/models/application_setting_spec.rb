@@ -42,6 +42,7 @@ RSpec.describe ApplicationSetting, feature_category: :shared, type: :model do
     it { expect(setting.group_shared_groups_api_limit).to eq(60) }
     it { expect(setting.groups_api_limit).to eq(200) }
     it { expect(setting.create_organization_api_limit).to eq(10) }
+    it { expect(setting.personal_access_token_prefix_history).to eq(['glpat-']) }
     it { expect(setting.project_api_limit).to eq(400) }
     it { expect(setting.project_invited_groups_api_limit).to eq(60) }
     it { expect(setting.projects_api_limit).to eq(2000) }
@@ -1777,6 +1778,20 @@ RSpec.describe ApplicationSetting, feature_category: :shared, type: :model do
   context 'personal accesss token prefix' do
     it 'sets the correct default value' do
       expect(setting.personal_access_token_prefix).to eql('glpat-')
+    end
+
+    it 'stores the prefix in the history' do
+      setting.personal_access_token_prefix = 'new-prefix-'
+      setting.save!
+      expect(setting.personal_access_token_prefix_history).to eql(['glpat-', 'new-prefix-'])
+    end
+
+    it 'does not store duplicate prefixes in the history' do
+      setting.update!(personal_access_token_prefix: 'prefix-a-')
+      setting.update!(personal_access_token_prefix: 'prefix-b-')
+      setting.update!(personal_access_token_prefix: 'prefix-a-')
+
+      expect(setting.personal_access_token_prefix_history).to eql(['glpat-', 'prefix-a-', 'prefix-b-'])
     end
   end
 

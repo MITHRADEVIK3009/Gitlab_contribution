@@ -26,7 +26,7 @@ The following categories relate to this issue:
 - Ruby version: ```<!-- output of `ruby --version` command -->```
 - GDK version: ```<!-- output of `git rev-parse --short HEAD` command -->```
 
-/label ~"Category:GDK" ~"Engineering Productivity" ~"type::feature" ~"feature::enhancement"
+/label ~"Category:GDK" ~"team::Developer Tooling" ~"type::feature" ~"feature::enhancement"
 
 <!-- Thanks for contributing to GDK ♥️ -->
 

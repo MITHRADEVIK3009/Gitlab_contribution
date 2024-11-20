@@ -97,6 +97,7 @@ if [ $# -eq 1 ]; then
 else
   GDK_INSTALL_DIR="${2-gdk}"
   GDK_CLONE_BRANCH="${3-main}"
+  GITLAB_USERNAME="${4-.}"
 fi
 
 GDK_INSTALL_DIR=${GDK_INSTALL_DIR:-${DEFAULT_GDK_INSTALL_DIR}}

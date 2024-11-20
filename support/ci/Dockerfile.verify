@@ -35,7 +35,7 @@ RUN du -smx ${GITLAB_CI_CACHE_DIR}/* || true
 RUN echo "yarn-offline-mirror ${NODE_PATH}/.yarn-cache/" >> ${HOME}/.yarnrc
 RUN echo "yarn-offline-mirror-pruning true" >> ${HOME}/.yarnrc
 
-RUN curl --fail "${PROJECT_URL}/-/raw/${SHA}/support/install" | bash -s - gdk "${SHA}" && \
+RUN curl --fail "${PROJECT_URL}/-/raw/${SHA}/support/install" | bash -s - gdk "${SHA}" "." && \
   (cd gdk && GDK_KILL_CONFIRM=true gdk kill) && \
   (du -smx ${GITLAB_CI_CACHE_DIR}/* || true) && \
   (sudo rm -rf ${GITLAB_CI_CACHE_GO_DIR} || true) && \

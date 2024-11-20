@@ -6,7 +6,7 @@ RSpec.describe GDK::Command::Install do
   let(:args) { [] }
 
   before do
-    allow(GDK).to receive(:make).with('install').and_return(sh)
+    allow(GDK).to receive(:make).with('install', *args).and_return(sh)
   end
 
   context 'when install fails' do
@@ -34,6 +34,40 @@ RSpec.describe GDK::Command::Install do
       expect_any_instance_of(GDK::Announcements).to receive(:cache_all)
 
       subject.run(args)
+    end
+  end
+
+  describe 'telemetry' do
+    let(:sh) { gdk_shellout_double(success?: true) }
+
+    context 'with telemetry_user set' do
+      let(:args) { %w[telemetry_user=alice] }
+
+      it 'updates telemetry with passed name' do
+        expect(GDK::Telemetry).to receive(:update_settings).with('alice')
+
+        subject.run(args)
+      end
+    end
+
+    context 'with empty telemetry_user' do
+      let(:args) { %w[telemetry_user=] }
+
+      it 'updates telemetry with empty name' do
+        expect(GDK::Telemetry).to receive(:update_settings).with('')
+
+        subject.run(args)
+      end
+    end
+
+    context 'without telemetry_user argument' do
+      let(:args) { [] }
+
+      it 'does not update telemetry settings' do
+        expect(GDK::Telemetry).not_to receive(:update_settings)
+
+        subject.run(args)
+      end
     end
   end
 end

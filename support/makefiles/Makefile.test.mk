@@ -50,9 +50,9 @@ else
 endif
 
 .PHONY: markdownlint
-markdownlint: yarn-install
+markdownlint:
 	@echo -n "Markdownlint: "
-	@markdownlint-cli2 doc/**/*.md && echo "OK"
+	@markdownlint-cli2 'doc/**/*.md' && echo "OK"
 
 # Doesn't check external links
 .PHONY: check-links

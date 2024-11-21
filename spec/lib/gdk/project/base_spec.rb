@@ -12,10 +12,10 @@ RSpec.describe GDK::Project::Base do
     context 'when project name is unknown' do
       let(:name) { 'bad' }
 
-      it 'warns and returns nil' do
+      it 'warns and returns true' do
         expect(GDK::Output).to receive(:warn).with("Unknown component 'bad'")
 
-        expect(subject.update(revision)).to be_nil
+        expect(subject.update(revision)).to be(true)
       end
     end
 
@@ -30,10 +30,10 @@ RSpec.describe GDK::Project::Base do
       context 'but auto_update is disabled' do
         let(:auto_update) { false }
 
-        it 'warns and returns nil' do
+        it 'warns and returns true' do
           expect(GDK::Output).to receive(:warn).with("Auto update for '#{name}' is disabled")
 
-          expect(subject.update(revision)).to be_nil
+          expect(subject.update(revision)).to be(true)
         end
       end
 

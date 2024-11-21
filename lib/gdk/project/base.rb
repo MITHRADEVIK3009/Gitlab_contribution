@@ -17,7 +17,7 @@ module GDK
         GitWorktree.new(worktree_path, default_branch, revision, auto_rebase: config.gdk.auto_rebase_projects?).update
       rescue ProjectHandledError => e
         GDK::Output.warn(e.message)
-        nil
+        true
       end
 
       private

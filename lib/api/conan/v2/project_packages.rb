@@ -5,7 +5,7 @@ module API
     module V2
       class ProjectPackages < ::API::Base
         before do
-          if Feature.disabled?(:conan_package_revisions_support, project)
+          if Feature.disabled?(:conan_package_revisions_support, Feature.current_request)
             render_api_error!("'conan_package_revisions_support' feature flag is disabled", :not_found)
           end
         end

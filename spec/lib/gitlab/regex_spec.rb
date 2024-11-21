@@ -257,7 +257,7 @@ RSpec.describe Gitlab::Regex, feature_category: :tooling do
 
     it { is_expected.to match('0') }
     it { is_expected.not_to match(nil) }
-    it { is_expected.not_to match('foo') }
+    it { is_expected.not_to match('€foo') }
     it { is_expected.not_to match('!!()()') }
   end
 

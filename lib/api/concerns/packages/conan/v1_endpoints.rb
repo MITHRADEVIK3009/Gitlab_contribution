@@ -18,8 +18,7 @@ module API
           included do
             helpers do
               def x_conan_server_capabilities_header
-                return [] unless Feature.enabled?(:conan_package_revisions_support,
-                  package_scope == :project ? Project.actor_from_id(params[:id]) : :instance)
+                return [] unless Feature.enabled?(:conan_package_revisions_support, Feature.current_request)
 
                 ['revisions']
               end

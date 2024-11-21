@@ -37,7 +37,7 @@ The following categories relate to this merge request:
 - [ ] [Announcement added](doc/howto/announcements.md), if change is notable.
 - [ ] `gdk doctor` test added, if needed.
 
-/label ~"Category:GDK" ~"Engineering Productivity" ~"type::feature" ~"feature::enhancement"
+/label ~"Category:GDK" ~"team::Developer Tooling" ~"type::feature" ~"feature::enhancement"
 /assign me
 
 <!-- Thanks for contributing to GDK ♥️ -->

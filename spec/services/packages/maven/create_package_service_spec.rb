@@ -56,12 +56,12 @@ RSpec.describe Packages::Maven::CreatePackageService, feature_category: :package
       it 'creates a new package with metadatum' do
         expect(package).to be_valid
         expect(package.name).to eq(path)
-        expect(package.version).to be nil
+        expect(package.version).to be_nil
         expect(package.maven_metadatum).to be_valid
         expect(package.maven_metadatum.path).to eq(path)
         expect(package.maven_metadatum.app_group).to eq('my.company.app')
         expect(package.maven_metadatum.app_name).to eq(app_name)
-        expect(package.maven_metadatum.app_version).to be nil
+        expect(package.maven_metadatum.app_version).to be_nil
       end
 
       it_behaves_like 'assigns the package creator'

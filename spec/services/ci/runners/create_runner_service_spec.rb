@@ -127,7 +127,7 @@ RSpec.describe ::Ci::Runners::CreateRunnerService, "#execute", feature_category:
 
   shared_examples 'it cannot create a runner' do
     it 'runner payload is nil' do
-      expect(runner).to be nil
+      expect(runner).to be_nil
     end
 
     it { is_expected.to be_error }

@@ -272,7 +272,7 @@ RSpec.describe TreeHelper do
       let(:user) { nil }
 
       it 'returns nil' do
-        expect(subject).to be nil
+        expect(subject).to be_nil
       end
     end
   end

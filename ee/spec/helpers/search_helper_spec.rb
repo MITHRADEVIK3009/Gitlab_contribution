@@ -37,13 +37,13 @@ RSpec.describe SearchHelper, feature_category: :global_search do
       it 'does not allow multiple assignees in project context' do
         @project = create :project
 
-        expect(options[:data][:'multiple-assignees']).to be(nil)
+        expect(options[:data][:'multiple-assignees']).to be_nil
       end
 
       it 'does not allow multiple assignees in group context' do
         @group = create :group
 
-        expect(options[:data][:'multiple-assignees']).to be(nil)
+        expect(options[:data][:'multiple-assignees']).to be_nil
       end
 
       it 'allows multiple assignees in dashboard context' do
@@ -70,11 +70,11 @@ RSpec.describe SearchHelper, feature_category: :global_search do
       it 'does not include epics endpoint for projects under a namespace' do
         @project = create(:project, namespace: create(:namespace))
 
-        expect(options[:data]['epics-endpoint']).to be(nil)
+        expect(options[:data]['epics-endpoint']).to be_nil
       end
 
       it 'does not include epics endpoint in dashboard context' do
-        expect(options[:data]['epics-endpoint']).to be(nil)
+        expect(options[:data]['epics-endpoint']).to be_nil
       end
     end
 
@@ -102,11 +102,11 @@ RSpec.describe SearchHelper, feature_category: :global_search do
         it 'does not include iterations endpoint for projects under a namespace' do
           @project = create(:project, namespace: create(:namespace))
 
-          expect(options[:data]['iterations-endpoint']).to be(nil)
+          expect(options[:data]['iterations-endpoint']).to be_nil
         end
 
         it 'does not include iterations endpoint in dashboard context' do
-          expect(options[:data]['iterations-endpoint']).to be(nil)
+          expect(options[:data]['iterations-endpoint']).to be_nil
         end
       end
 
@@ -118,13 +118,13 @@ RSpec.describe SearchHelper, feature_category: :global_search do
         it 'does not include iterations endpoint in project context' do
           @project = project_under_group
 
-          expect(options[:data]['iterations-endpoint']).to be(nil)
+          expect(options[:data]['iterations-endpoint']).to be_nil
         end
 
         it 'does not include iterations endpoint in group context' do
           @group = group
 
-          expect(options[:data]['iterations-endpoint']).to be(nil)
+          expect(options[:data]['iterations-endpoint']).to be_nil
         end
       end
     end

@@ -1222,7 +1222,7 @@ RSpec.describe ApplicationSetting, feature_category: :shared, type: :model do
 
       describe '#custom_project_template_id' do
         it 'returns nil' do
-          expect(setting.custom_project_templates_group_id).to be nil
+          expect(setting.custom_project_templates_group_id).to be_nil
         end
       end
 

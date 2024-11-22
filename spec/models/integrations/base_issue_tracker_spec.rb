@@ -46,7 +46,7 @@ RSpec.describe Integrations::BaseIssueTracker, feature_category: :integrations d
     end
 
     context 'when there is no existing issue tracker integration' do
-      it { is_expected.to be(nil) }
+      it { is_expected.to be_nil }
     end
   end
 end

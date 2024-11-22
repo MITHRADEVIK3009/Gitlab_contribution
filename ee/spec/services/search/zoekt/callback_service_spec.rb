@@ -36,7 +36,7 @@ RSpec.describe Search::Zoekt::CallbackService, feature_category: :global_search 
       let(:task_type) { 'index' }
 
       it 'does not performs anything' do
-        expect(execute).to be nil
+        expect(execute).to be_nil
       end
     end
 
@@ -83,7 +83,7 @@ RSpec.describe Search::Zoekt::CallbackService, feature_category: :global_search 
 
         it 'deletes the zoekt_repository' do
           expect { execute }.to change { delete_zoekt_task.reload.state }.to('done')
-          expect(delete_zoekt_task.zoekt_repository).to be nil
+          expect(delete_zoekt_task.zoekt_repository).to be_nil
         end
 
         context 'when repository is already deleted' do

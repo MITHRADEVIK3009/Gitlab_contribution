@@ -484,7 +484,7 @@ RSpec.describe MergeRequests::MergeService, feature_category: :code_review_workf
 
             service.execute(merge_request)
 
-            expect(merge_request.reload.should_remove_source_branch?).to be nil
+            expect(merge_request.reload.should_remove_source_branch?).to be_nil
           end
 
           context 'when switch_deletion_branch_user is false' do
@@ -498,7 +498,7 @@ RSpec.describe MergeRequests::MergeService, feature_category: :code_review_workf
 
               service.execute(merge_request)
 
-              expect(merge_request.reload.should_remove_source_branch?).to be nil
+              expect(merge_request.reload.should_remove_source_branch?).to be_nil
             end
           end
 

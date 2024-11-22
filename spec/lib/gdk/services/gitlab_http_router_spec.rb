@@ -6,7 +6,7 @@ RSpec.describe GDK::Services::GitlabHttpRouter do
   end
 
   describe '#command' do
-    let(:gdk_basepath) { Pathname.new('/home/git/gdk/') }
+    let(:gdk_basepath) { GDK.config.gdk_root }
     let(:key_path) { gdk_basepath.join('localhost.key') }
     let(:cert_path) { gdk_basepath.join('localhost.crt') }
     let(:base_command) { described_class::BASE_COMMAND }

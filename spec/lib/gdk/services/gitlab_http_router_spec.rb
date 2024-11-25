@@ -6,8 +6,9 @@ RSpec.describe GDK::Services::GitlabHttpRouter do
   end
 
   describe '#command' do
-    let(:key_path) { Pathname.new('localhost.key').expand_path }
-    let(:cert_path) { Pathname.new('localhost.crt').expand_path }
+    let(:gdk_basepath) { GDK.config.gdk_root }
+    let(:key_path) { gdk_basepath.join('localhost.key') }
+    let(:cert_path) { gdk_basepath.join('localhost.crt') }
     let(:base_command) { described_class::BASE_COMMAND }
     let(:https_args) { "--local-protocol https --https-key-path #{key_path} --https-cert-path #{cert_path}" }
 

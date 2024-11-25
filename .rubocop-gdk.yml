@@ -54,7 +54,6 @@ AllCops:
     - 'services/**/*'
     - 'sv/**/*'
     - 'tmp/**/*'
-    - 'tooling/**/*'
     - 'vendor/**/*'
 
 CodeReuse/ActiveRecord:

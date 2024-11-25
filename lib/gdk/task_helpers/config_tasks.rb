@@ -9,9 +9,12 @@ module GDK
       def initialize(attributes)
         super
 
+        template = "support/templates/#{self[:name]}.erb"
+        warn "WARN: Superfluous use of `template` parameter for `#{name}` task" if template == self[:template]
+        self[:template] ||= template
+
         self[:rake_dependencies] = attributes[:rake_dependencies] || []
         self[:make_dependencies] = (attributes[:make_dependencies] || []).join(' ')
-        self[:template] ||= "support/templates/#{self[:name]}.erb"
         self[:erb_extra_args] ||= {}
         self[:generate_makefile_target] = attributes.fetch(:generate_makefile_target, true)
         self[:timed] = false if self[:timed].nil?
@@ -43,7 +46,7 @@ module GDK
         tasks.add_template(name: 'gitlab/config/redis.shared_state.yml', template: 'support/templates/gitlab/config/redis.sessions.yml.erb', erb_extra_args: { cluster: :shared_state })
         tasks.add_template(name: 'gitlab/config/redis.trace_chunks.yml', template: 'support/templates/gitlab/config/redis.sessions.yml.erb', erb_extra_args: { cluster: :trace_chunks })
         tasks.add_template(name: 'gitlab/config/resque.yml', template: 'support/templates/gitlab/config/redis.sessions.yml.erb', erb_extra_args: { cluster: :shared_state })
-        tasks.add_template(name: 'gitlab/config/session_store.yml', template: 'support/templates/gitlab/config/session_store.yml.erb')
+        tasks.add_template(name: 'gitlab/config/session_store.yml')
 
         tasks.add_template(name: 'gitaly/gitaly.config.toml', erb_extra_args: { node: GDK.config.gitaly }, post_render: lambda do |_task|
           GDK.config.gitaly.__storages.each do |storage|
@@ -111,7 +114,7 @@ module GDK
         tasks.add_template(name: 'pgbouncers/pgbouncer-replica-2-1.ini', template: 'support/templates/pgbouncer/pgbouncer-replica.ini.erb', erb_extra_args: { host: GDK.config.postgresql.replica_2.host, port: GDK.config.postgresql.replica_2.port1 })
         tasks.add_template(name: 'pgbouncers/pgbouncer-replica-2-2.ini', template: 'support/templates/pgbouncer/pgbouncer-replica.ini.erb', erb_extra_args: { host: GDK.config.postgresql.replica_2.host, port: GDK.config.postgresql.replica_2.port2 })
         tasks.add_template(name: 'pgbouncers/userlist.txt', template: 'support/templates/pgbouncer/pgbouncer-userlist.txt.erb')
-        tasks.add_template(name: 'consul/config.json', template: 'support/templates/consul/config.json.erb', erb_extra_args: { min_port: 6432, max_port: 6435 })
+        tasks.add_template(name: 'consul/config.json', erb_extra_args: { min_port: 6432, max_port: 6435 })
       end
       # rubocop:enable Metrics/AbcSize
 

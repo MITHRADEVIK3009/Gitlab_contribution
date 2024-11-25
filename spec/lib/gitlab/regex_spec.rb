@@ -253,12 +253,37 @@ RSpec.describe Gitlab::Regex, feature_category: :tooling do
   end
 
   describe '.conan_revision_regex' do
-    subject { described_class.conan_revision_regex }
+    context 'without version' do
+      subject { described_class.conan_revision_regex }
 
-    it { is_expected.to match('0') }
-    it { is_expected.not_to match(nil) }
-    it { is_expected.not_to match('€foo') }
-    it { is_expected.not_to match('!!()()') }
+      it { is_expected.to match('0') }
+      it { is_expected.not_to match(nil) }
+      it { is_expected.not_to match('foo') }
+      it { is_expected.not_to match('!!()()') }
+    end
+
+    context 'with v2 version' do
+      subject { described_class.conan_revision_regex(version: :v2) }
+
+      it { is_expected.to match(Digest::MD5.hexdigest('valid_MD5')) } # rubocop:disable Fips/MD5 -- The conan registry is not FIPS compliant
+      it { is_expected.to match(Digest::SHA1.hexdigest('valid_SHA-1')) } # rubocop:disable Fips/SHA1 -- The conan registry is not FIPS compliant
+      it { is_expected.not_to match('0') }
+      it { is_expected.not_to match('g' * 32) }
+      it { is_expected.not_to match('a' * 31) }
+      it { is_expected.not_to match('a' * 41) }
+    end
+
+    context 'with unsupported version' do
+      it 'raises an ArgumentError' do
+        expect { described_class.conan_revision_regex(version: :v3) }
+          .to raise_error(ArgumentError, "Unsupported API version: v3")
+      end
+
+      it 'raises an ArgumentError for nil' do
+        expect { described_class.conan_revision_regex(version: nil) }
+          .to raise_error(ArgumentError, "Unsupported API version: ")
+      end
+    end
   end
 
   describe '.composer_dev_version_regex' do

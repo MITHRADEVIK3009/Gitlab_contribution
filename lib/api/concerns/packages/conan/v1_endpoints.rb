@@ -352,7 +352,7 @@ module API
                 desc: 'Package username', documentation: { example: 'my-group+my-project' }
               requires :package_channel, type: String, regexp: SharedEndpoints::CONAN_REVISION_USER_CHANNEL_REGEX,
                 desc: 'Package channel', documentation: { example: 'stable' }
-              requires :recipe_revision, type: String, regexp: SharedEndpoints::CONAN_REVISION_REGEX,
+              requires :recipe_revision, type: String, regexp: Gitlab::Regex.conan_revision_regex,
                 desc: 'Conan Recipe Revision', documentation: { example: '0' }
             end
             namespace 'files/:package_name/:package_version/:package_username/:package_channel/:recipe_revision',

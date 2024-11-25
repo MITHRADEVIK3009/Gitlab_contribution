@@ -50,7 +50,7 @@ module API
 
               params do
                 with(type: String) do
-                  requires :recipe_revision, regexp: CONAN_REVISION_REGEX,
+                  requires :recipe_revision, regexp: Gitlab::Regex.conan_revision_regex(version: :v2),
                     desc: 'Recipe revision', documentation: { example: 'df28fd816be3a119de5ce4d374436b25' }
                   requires :file_name, type: String, desc: 'Package file name', values: CONAN_FILES,
                     documentation: { example: 'conanfile.py' }

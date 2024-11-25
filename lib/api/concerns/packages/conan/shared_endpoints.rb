@@ -27,7 +27,6 @@ module API
           }.freeze
 
           PACKAGE_COMPONENT_REGEX = Gitlab::Regex.conan_recipe_component_regex
-          CONAN_REVISION_REGEX = Gitlab::Regex.conan_revision_regex
           CONAN_REVISION_USER_CHANNEL_REGEX = Gitlab::Regex.conan_recipe_user_channel_regex
 
           CONAN_FILES = (Gitlab::Regex::Packages::CONAN_RECIPE_FILES +

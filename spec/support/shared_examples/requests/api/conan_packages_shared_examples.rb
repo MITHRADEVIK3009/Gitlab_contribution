@@ -1081,22 +1081,3 @@ RSpec.shared_examples 'conan FIPS mode' do
     it_behaves_like 'returning response status', :not_found
   end
 end
-
-RSpec.shared_examples 'validate parameters' do |param_to_validate, param_value|
-  case param_to_validate
-  when 'recipe_revision'
-    let(:recipe_revision) { param_value }
-  when 'file_name'
-    let(:file_name) { param_value }
-  else
-    let(:recipe_path) { param_value }
-  end
-
-  context "with invalid #{param_to_validate}" do
-    it 'returns 400 Bad Request' do
-      get api(url), headers: headers
-      expect(response).to have_gitlab_http_status(:bad_request)
-      expect(json_response['error']).to include(param_to_validate)
-    end
-  end
-end

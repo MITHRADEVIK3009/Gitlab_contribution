@@ -118,6 +118,8 @@ RSpec.describe API::Conan::V1::InstancePackages, feature_category: :package_regi
       "/:package_channel" do
       subject { delete api("/packages/conan/v1/conans/#{recipe_path}"), headers: headers }
 
+      let_it_be_with_reload(:package) { create(:conan_package, project: project) }
+
       it_behaves_like 'delete package endpoint'
     end
   end

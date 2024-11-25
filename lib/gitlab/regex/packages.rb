@@ -19,8 +19,15 @@ module Gitlab
         @conan_package_reference_regex ||= %r{\A[A-Za-z0-9]+\z}
       end
 
-      def conan_revision_regex
-        @conan_revision_regex ||= %r{\A[a-zA-Z0-9]{1,51}\z}
+      def conan_revision_regex(version: :v1)
+        case version
+        when :v1
+          %r{\A0\z}
+        when :v2
+          %r/\A(?:[a-fA-F0-9]{32}|[a-fA-F0-9]{40})\z/
+        else
+          raise ArgumentError, "Unsupported API version: #{version}"
+        end
       end
 
       def conan_recipe_user_channel_regex

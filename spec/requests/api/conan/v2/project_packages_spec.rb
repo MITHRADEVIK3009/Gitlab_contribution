@@ -2,6 +2,25 @@
 
 require 'spec_helper'
 
+RSpec.shared_examples 'validate parameters' do |param_to_validate, param_value|
+  case param_to_validate
+  when 'recipe_revision'
+    let(:recipe_revision) { param_value }
+  when 'file_name'
+    let(:file_name) { param_value }
+  else
+    let(:recipe_path) { param_value }
+  end
+
+  context "with invalid #{param_to_validate}" do
+    it 'returns 400 Bad Request' do
+      get api(url), headers: headers
+      expect(response).to have_gitlab_http_status(:bad_request)
+      expect(json_response['error']).to include(param_to_validate)
+    end
+  end
+end
+
 RSpec.describe API::Conan::V2::ProjectPackages, feature_category: :package_registry do
   include_context 'conan api setup'
 
@@ -9,7 +28,7 @@ RSpec.describe API::Conan::V2::ProjectPackages, feature_category: :package_regis
     ':package_channel/revisions/:recipe_revision/files/:file_name' do
     include_context 'conan file download endpoints'
     let(:project_id) { project.id }
-    let(:recipe_revision) { metadata.recipe_revision_value }
+    let(:recipe_revision) { Digest::MD5.hexdigest('valid_recipe_revision') } # rubocop:disable Fips/MD5 -- The conan registry is not FIPS compliant
     let(:file_name) { recipe_file.file_name }
 
     let(:url) do

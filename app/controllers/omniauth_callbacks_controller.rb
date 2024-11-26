@@ -6,7 +6,6 @@ class OmniauthCallbacksController < Devise::OmniauthCallbacksController
   include Devise::Controllers::Rememberable
   include AuthHelper
   include InitializesCurrentUserMode
-  include CheckStepUpAuthentication
   include KnownSignIn
   include AcceptsPendingInvitations
   include Onboarding::Redirectable
@@ -401,17 +400,10 @@ class OmniauthCallbacksController < Devise::OmniauthCallbacksController
 
   def set_omniauth_step_up_auth_in_session
     return if Feature.disabled?(:omniauth_step_up_auth_for_admin_mode, current_user)
-
-    expected_included_id_token_claims = expected_included_id_token_claims(oauth.provider, 'admin_mode')
-    expected_required_id_token_claims = expected_required_id_token_claims(oauth.provider, 'admin_mode')
-
-    return if expected_included_id_token_claims.blank? && expected_required_id_token_claims.blank?
+    return unless ::Gitlab::Auth::OAuth::StepUpAuthentication.config_exists?(oauth: oauth, scope: :admin_mode)
 
     result_step_up_auth_succeeded =
-      included_id_token_claims_deep_included_in_session_data?(session_data: oauth.extra.raw_info,
-        included_extra_values: expected_included_id_token_claims) ||
-      required_id_token_claims_in_session_data?(session_data: oauth.extra.raw_info,
-        required_extra_values: expected_required_id_token_claims)
+      ::Gitlab::Auth::OAuth::StepUpAuthentication.conditions_fulfilled?(oauth: oauth, scope: :admin_mode)
 
     session[:omniauth_step_up_auth] = {
       provider: oauth.provider,

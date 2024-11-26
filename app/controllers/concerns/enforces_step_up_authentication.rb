@@ -10,8 +10,6 @@ module EnforcesStepUpAuthentication
   extend ActiveSupport::Concern
 
   included do
-    include CheckStepUpAuthentication
-
     before_action :check_step_up_authentication_succeeded
   end
 

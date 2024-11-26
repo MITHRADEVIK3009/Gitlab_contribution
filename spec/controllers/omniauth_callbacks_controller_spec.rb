@@ -727,24 +727,13 @@ RSpec.describe OmniauthCallbacksController, type: :controller, feature_category:
 
         where(:included_id_token_claims, :required_id_token_claims, :mock_auth_hash_extra_raw_info, :step_up_auth_authenticated) do
           nil                          | { claim_1: 'gold' }                         | { claim_1: 'gold' }                         | true
-          nil                          | { claim_1: 'gold' }                         | { claim_1: 'gold', claim_3: 'other_value' } | true
-          nil                          | { claim_1: 'gold', claim_3: 'other_value' } | { claim_1: 'gold' }                         | false
           nil                          | { claim_1: 'gold' }                         | { claim_1: 'silver' }                       | false
-          nil                          | { claim_1: ['gold'] }                       | { claim_1: ['gold'] }                       | true
-          nil                          | { claim_1: 'gold' }                         | { claim_1: ['gold'] }                       | false
-          nil                          | { claim_1: ['gold'] }                       | { claim_1: 'gold' }                         | false
           nil                          | { claim_1: 'gold' }                         | {}                                          | false
           nil                          | { claim_1: 'gold' }                         | { claim_1: nil }                            | false
           nil                          | { claim_1: 'gold' }                         | { claim_3: 'other_value' }                  | false
-
-          # Because sorted are also allowed
-          # nil                     | { claim_1: ['a', 'b', 'c'] }                   | { claim_1: ['c', 'a', 'b'] }                   | true
-
           { claim_2: %w[mfa fpt] }     | nil                                         | { claim_2: 'mfa', claim_3: 'other_value' }  | true
           { claim_2: %w[mfa fpt] }     | nil                                         | { claim_2: 'fpt' }                          | true
           { claim_2: %w[mfa fpt] }     | nil                                         | { claim_2: 'other_amr' }                    | false
-
-          { claim_1: 'gold' }          | { claim_1: 'gold' }                         | { claim_1: 'gold' }                         | true
           { claim_1: ['gold'] }        | { claim_1: 'gold' }                         | { claim_1: 'gold' }                         | true
           { claim_1: %w[gold silver] } | { claim_1: 'gold' }                         | { claim_1: 'silver' }                       | true
           { claim_2: %w[mfa fpt] }     | { claim_1: 'gold' }                         | { claim_1: 'gold', claim_2: 'mfa' }         | true

@@ -15,4 +15,4 @@ vars = { GITLAB_PROXY_HOST = "<%= config.nginx? ? config.nginx.__listen_address 
 
 [env.pre]
 name = "pre-gitlab-com-cells-http-router"
-vars = { GITLAB_PROXY_HOST = "", GITLAB_RULES_CONFIG = "passthrough" }
+vars = { GITLAB_PROXY_HOST = "", GITLAB_RULES_CONFIG = "session_prefix" }

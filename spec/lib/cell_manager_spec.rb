@@ -69,8 +69,8 @@ RSpec.describe CellManager do
     let(:cell_count) { 1 }
 
     it 'prints an error to run "gdk cells up"', :hide_output do
-      expect(Dir).to receive(:exist?).with("#{CellManager::CELL_ROOT}/cell-1").and_return(false)
-      expect(GDK::Output).to receive(:error).with('Cell cell-1 doesn’t exist yet, run `gdk cells up` first.')
+      expect(Dir).to receive(:exist?).with("#{CellManager::CELL_ROOT}/cell-2").and_return(false)
+      expect(GDK::Output).to receive(:error).with('Cell cell-2 doesn’t exist yet, run `gdk cells up` first.')
       expect(subject.method(method).call(*args)).to be(false)
     end
   end
@@ -79,7 +79,7 @@ RSpec.describe CellManager do
     it_behaves_like 'does nothing when cells disabled', 'up'
 
     context 'when enabled' do
-      let(:cell_1_config) do
+      let(:cell_2_config) do
         <<~YAML
           cells:
             enabled: false
@@ -90,8 +90,8 @@ RSpec.describe CellManager do
             enabled: false
           gitlab:
             cell:
-              id: 1
-              name: cell-1
+              id: 2
+              name: cell-2
             topology_service:
               address: other address
               enabled: true
@@ -101,7 +101,7 @@ RSpec.describe CellManager do
         YAML
       end
 
-      let(:cell_2_config) do
+      let(:cell_3_config) do
         <<~YAML
           cells:
             enabled: false
@@ -112,8 +112,8 @@ RSpec.describe CellManager do
             enabled: false
           gitlab:
             cell:
-              id: 2
-              name: cell-2
+              id: 3
+              name: cell-3
             topology_service:
               address: #{GDK.config.gitlab.topology_service.address}
               enabled: true
@@ -149,32 +149,32 @@ RSpec.describe CellManager do
 
       context 'when cells exist' do
         it 'writes cell specific configuration', :aggregate_failures, :hide_output do
-          stub_cell_exists('cell-1')
-          expect_gdk_cells_shellout('cell-1', 'reconfigure')
-          expect_gdk_config('cell-1', cell_1_config)
-
           stub_cell_exists('cell-2')
           expect_gdk_cells_shellout('cell-2', 'reconfigure')
           expect_gdk_config('cell-2', cell_2_config)
+
+          stub_cell_exists('cell-3')
+          expect_gdk_cells_shellout('cell-3', 'reconfigure')
+          expect_gdk_config('cell-3', cell_3_config)
 
           subject.up
         end
 
         context 'when cells do not exist', :hide_output do
           it 'writes cell specific configuration' do
-            stub_cell_exists('cell-1', exists: false)
-            stub_cell_exists('cell-1', sub_directory: 'gitlab', exists: false)
-            expect_gdk_command('git', 'clone', GDK.root.to_s, "#{CellManager::CELL_ROOT}/cell-1")
-            expect_gdk_cells_shellout('cell-1', "install gitlab_repo=#{GDK.root}/gitlab")
-            expect_gdk_cells_shellout('cell-1', 'reconfigure')
-            expect_gdk_config('cell-1', cell_1_config)
-
             stub_cell_exists('cell-2', exists: false)
             stub_cell_exists('cell-2', sub_directory: 'gitlab', exists: false)
             expect_gdk_command('git', 'clone', GDK.root.to_s, "#{CellManager::CELL_ROOT}/cell-2")
             expect_gdk_cells_shellout('cell-2', "install gitlab_repo=#{GDK.root}/gitlab")
             expect_gdk_cells_shellout('cell-2', 'reconfigure')
             expect_gdk_config('cell-2', cell_2_config)
+
+            stub_cell_exists('cell-3', exists: false)
+            stub_cell_exists('cell-3', sub_directory: 'gitlab', exists: false)
+            expect_gdk_command('git', 'clone', GDK.root.to_s, "#{CellManager::CELL_ROOT}/cell-3")
+            expect_gdk_cells_shellout('cell-3', "install gitlab_repo=#{GDK.root}/gitlab")
+            expect_gdk_cells_shellout('cell-3', 'reconfigure')
+            expect_gdk_config('cell-3', cell_3_config)
 
             subject.up
           end
@@ -199,34 +199,34 @@ RSpec.describe CellManager do
 
     context 'with cells enabled' do
       it 'updates every cell' do
-        stub_cell_exists('cell-1')
         stub_cell_exists('cell-2')
+        stub_cell_exists('cell-3')
 
-        expect_gdk_cells_shellout('cell-1', 'update')
         expect_gdk_cells_shellout('cell-2', 'update')
+        expect_gdk_cells_shellout('cell-3', 'update')
 
-        expect { subject.update }.to output(/Updating cell cell-1\n.*Updating cell cell-2/m).to_stdout
+        expect { subject.update }.to output(/Updating cell cell-2\n.*Updating cell cell-3/m).to_stdout
       end
 
       context 'when a cell does not exist' do
         it 'prints an error' do
-          stub_cell_exists('cell-1')
-          stub_cell_exists('cell-2', exists: false)
+          stub_cell_exists('cell-2')
+          stub_cell_exists('cell-3', exists: false)
 
-          expect_gdk_cells_shellout('cell-1', 'update')
+          expect_gdk_cells_shellout('cell-2', 'update')
 
-          expect { subject.update }.to output(/Updating cell cell-1\n.*Updating cell cell-2/m).to_stdout.and output(/Cell cell-2 doesn’t exist yet, run `gdk cells up` first./).to_stderr
+          expect { subject.update }.to output(/Updating cell cell-2\n.*Updating cell cell-3/m).to_stdout.and output(/Cell cell-3 doesn’t exist yet, run `gdk cells up` first./).to_stderr
         end
       end
 
       context 'when the first update fails' do
         it 'skips subsequent updates' do
-          stub_cell_exists('cell-1')
           stub_cell_exists('cell-2')
+          stub_cell_exists('cell-3')
 
-          expect_gdk_cells_shellout('cell-1', 'update', success: false)
+          expect_gdk_cells_shellout('cell-2', 'update', success: false)
 
-          expect { subject.update }.to output(/Updating cell cell-1\n$/).to_stdout
+          expect { subject.update }.to output(/Updating cell cell-2\n$/).to_stdout
         end
       end
     end
@@ -238,11 +238,11 @@ RSpec.describe CellManager do
 
     context 'with cells enabled' do
       it 'starts every cell' do
-        stub_cell_exists('cell-1')
         stub_cell_exists('cell-2')
+        stub_cell_exists('cell-3')
 
-        expect_gdk_cells_shellout('cell-1', 'start')
         expect_gdk_cells_shellout('cell-2', 'start')
+        expect_gdk_cells_shellout('cell-3', 'start')
 
         expect { subject.start }.not_to output.to_stderr
       end
@@ -255,11 +255,11 @@ RSpec.describe CellManager do
 
     context 'with cells enabled' do
       it 'stops every cell' do
-        stub_cell_exists('cell-1')
         stub_cell_exists('cell-2')
+        stub_cell_exists('cell-3')
 
-        expect_gdk_cells_shellout('cell-1', 'stop')
         expect_gdk_cells_shellout('cell-2', 'stop')
+        expect_gdk_cells_shellout('cell-3', 'stop')
 
         expect { subject.stop }.not_to output.to_stderr
       end
@@ -272,11 +272,11 @@ RSpec.describe CellManager do
 
     context 'with cells enabled' do
       it 'restarts every cell' do
-        stub_cell_exists('cell-1')
         stub_cell_exists('cell-2')
+        stub_cell_exists('cell-3')
 
-        expect_gdk_cells_shellout('cell-1', 'restart')
         expect_gdk_cells_shellout('cell-2', 'restart')
+        expect_gdk_cells_shellout('cell-3', 'restart')
 
         expect { subject.restart }.not_to output.to_stderr
       end
@@ -288,13 +288,13 @@ RSpec.describe CellManager do
 
     context 'with cells enabled' do
       it 'prints the status for every cell' do
-        stub_cell_exists('cell-1')
         stub_cell_exists('cell-2')
+        stub_cell_exists('cell-3')
 
-        expect_gdk_cells_shellout('cell-1', 'status')
         expect_gdk_cells_shellout('cell-2', 'status')
+        expect_gdk_cells_shellout('cell-3', 'status')
 
-        expect { subject.status }.to output("cell-1\ncell-2\n").to_stdout
+        expect { subject.status }.to output("cell-2\ncell-3\n").to_stdout
       end
     end
   end
@@ -307,7 +307,7 @@ RSpec.describe CellManager do
         expect_no_gdk_shellout
         expect(GDK::Output).not_to receive(:error)
 
-        subject.run_in_cell('cell-1', %w[config list])
+        subject.run_in_cell('cell-2', %w[config list])
       end
     end
 
@@ -317,8 +317,8 @@ RSpec.describe CellManager do
       it 'prints an error' do
         expect_no_gdk_shellout
 
-        expect { subject.run_in_cell('cell-1', %w[config list]) }.to output(
-          %r{Cell cell-1 not found. Check doc/howto/cells.md on how to add local cell instances.}
+        expect { subject.run_in_cell('cell-2', %w[config list]) }.to output(
+          %r{Cell cell-2 not found. Check doc/howto/cells.md on how to add local cell instances.}
         ).to_stderr
       end
     end
@@ -326,32 +326,32 @@ RSpec.describe CellManager do
     context 'with cells enabled' do
       context 'with an unknown cell' do
         it 'prints an error' do
-          stub_cell_exists('cell-2', exists: false)
+          stub_cell_exists('cell-3', exists: false)
 
           expect_no_gdk_shellout
 
           expect { subject.run_in_cell('my-cell', %w[config list]) }.to output(
-            /Cell my-cell not found. Found: cell-1, cell-2./
+            /Cell my-cell not found. Found: cell-2, cell-3./
           ).to_stderr
         end
       end
 
       context 'when the cell is not set up yet' do
         it 'prints an error' do
-          stub_cell_exists('cell-2', exists: false)
+          stub_cell_exists('cell-3', exists: false)
           expect_no_gdk_shellout
 
-          expect { subject.run_in_cell('cell-2', %w[config list]) }.to output(
-            /Cell cell-2 doesn’t exist yet, run `gdk cells up` first./
+          expect { subject.run_in_cell('cell-3', %w[config list]) }.to output(
+            /Cell cell-3 doesn’t exist yet, run `gdk cells up` first./
           ).to_stderr
         end
       end
 
       it 'runs a command in the cell' do
-        stub_cell_exists('cell-2')
-        expect_gdk_cells_shellout('cell-2', "config list")
+        stub_cell_exists('cell-3')
+        expect_gdk_cells_shellout('cell-3', "config list")
 
-        subject.run_in_cell('cell-2', %w[config list])
+        subject.run_in_cell('cell-3', %w[config list])
       end
     end
   end
@@ -375,7 +375,7 @@ RSpec.describe CellManager do
             'instance_count' => 1,
             'instances' => [{
               'config' => {
-                'hostname' => 'cell-1.test'
+                'hostname' => 'cell-2.test'
               }
             }]
           }
@@ -386,7 +386,7 @@ RSpec.describe CellManager do
         name = GDK.config.cells.instances.first.name
         config = subject.get_config_for(name)
 
-        expect(config.hostname).to eq('cell-1.test')
+        expect(config.hostname).to eq('cell-2.test')
       end
     end
   end

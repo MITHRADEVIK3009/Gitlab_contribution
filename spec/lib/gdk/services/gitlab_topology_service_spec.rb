@@ -18,8 +18,8 @@ RSpec.describe GDK::Services::GitlabTopologyService do
   end
 
   describe '#enabled?' do
-    it 'is disabled by default' do
-      expect(subject.enabled?).to be(false)
+    it 'is enabled by default' do
+      expect(subject.enabled?).to be(true)
     end
   end
 end

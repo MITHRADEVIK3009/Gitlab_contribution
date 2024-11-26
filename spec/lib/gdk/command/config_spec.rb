@@ -164,7 +164,7 @@ RSpec.describe GDK::Command::Config do
           YAML
 
           expect(GDK::Output).to receive(:success)
-            .with("'cells.instances.0.name' is now set to 'foo' (previously using default 'cell-1').")
+            .with("'cells.instances.0.name' is now set to 'foo' (previously using default 'cell-2').")
 
           subject.run(%w[set cells.instances.0.name foo])
         end

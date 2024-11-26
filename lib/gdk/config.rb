@@ -64,7 +64,7 @@ module GDK
       bool(:enabled) { true }
       bool(:auto_update) { true }
       bool(:use_distinct_port) { false }
-      string(:gitlab_rules_config) { 'passthrough' }
+      string(:gitlab_rules_config) { 'session_prefix' }
       port(:port, 'gitlab_http_router')
     end
 
@@ -74,7 +74,7 @@ module GDK
     end
 
     settings :gitlab_topology_service do
-      bool(:enabled) { false }
+      bool(:enabled) { true }
       bool(:auto_update) { true }
       port(:grpc_port, 'gitlab_topology_service_grpc')
       port(:rest_port, 'gitlab_topology_service_rest')
@@ -602,15 +602,15 @@ module GDK
       bool(:enabled) { false }
       integer(:port_offset) { 0 }
       integer(:instance_count) { 0 }
+      integer(:global_sequence_range) { CellManager::DEFAULT_SEQUENCE_RANGE }
 
       settings_array :instances, size: -> { config.cells.instance_count } do |i|
-        integer(:id) { i + 1 }
+        integer(:id) { i + 1 + CellManager::LEGACY_CELL_ID }
         string(:name) { "cell-#{id}" }
-        integer(:__sequences_per_cell) { 2**41 }
         array(:sequence_range) do
           [
-            1 + (i * __sequences_per_cell),
-            (i + 1) * __sequences_per_cell
+            1 + ((i + 1) * parent.parent.global_sequence_range),
+            (i + 2) * parent.parent.global_sequence_range
           ]
         end
         string(:gitlab_repo) { "git@gitlab.com:gitlab-org/gitlab.git" }
@@ -1175,7 +1175,7 @@ module GDK
       end
 
       settings :cell do
-        integer(:id) { 0 }
+        integer(:id) { CellManager::LEGACY_CELL_ID }
         string(:name) { "cell-#{id}" }
       end
     end

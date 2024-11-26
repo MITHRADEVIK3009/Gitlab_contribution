@@ -1,3 +1,12 @@
+<%- if config.gitlab.topology_service.enabled -%>
+[[cells]]
+id = <%= config.gitlab.cell.id %>
+name = "<%= config.gitlab.cell.name %>"
+address = "<%= config.nginx? ? config.nginx.__listen_address : config.workhorse.__listen_address %>"
+session_prefix = "<%= config.gitlab.rails.session_store.session_cookie_token_prefix %>"
+sequence_range = [1, <%= config.cells.global_sequence_range %>]
+<%- end -%>
+
 <%- cell_manager = CellManager.new -%>
 <%- config.cells.instances.elems.each do |instance| -%>
 <%- cell_config = cell_manager.get_config_for(instance.fetch('name')) -%>

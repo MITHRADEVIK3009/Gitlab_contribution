@@ -64,6 +64,7 @@ RSpec.describe GDK::Services do
     it 'contains enabled Service classes' do
       service_classes = [
         GDK::Services::GitlabHttpRouter,
+        GDK::Services::GitlabTopologyService,
         GDK::Services::GitlabWorkhorse,
         GDK::Services::Postgresql,
         GDK::Services::RailsBackgroundJobs,

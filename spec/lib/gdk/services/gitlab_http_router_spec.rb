@@ -11,9 +11,11 @@ RSpec.describe GDK::Services::GitlabHttpRouter do
     let(:cert_path) { gdk_basepath.join('localhost.crt') }
     let(:base_command) { described_class::BASE_COMMAND }
     let(:https_args) { "--local-protocol https --https-key-path #{key_path} --https-cert-path #{cert_path}" }
+    let(:topology_service_args) { format(described_class::TOPOLOGY_SERVICE_COMMAND, { port: GDK.config.gitlab_topology_service.rest_port }) }
+    let(:full_command) { "#{base_command}#{topology_service_args}" }
 
     it 'returns the necessary command to run gitlab-http-router' do
-      expect(subject.command).to eq(base_command)
+      expect(subject.command).to eq(full_command)
     end
 
     context 'when `https` is enabled' do
@@ -28,7 +30,7 @@ RSpec.describe GDK::Services::GitlabHttpRouter do
       end
 
       it 'returns the command with the nginx address' do
-        expect(subject.command).to eq("#{base_command} #{https_args}")
+        expect(subject.command).to eq("#{full_command} #{https_args}")
       end
 
       context 'with absolute paths for SSL' do
@@ -56,19 +58,19 @@ RSpec.describe GDK::Services::GitlabHttpRouter do
         end
 
         it 'returns the command with the nginx address' do
-          expect(subject.command).to eq("#{base_command} #{https_args}")
+          expect(subject.command).to eq("#{full_command} #{https_args}")
         end
       end
     end
 
-    context 'when `gitlab_topology_service` is enabled' do
+    context 'when `gitlab_topology_service` is disabled' do
       before do
         config = {
           'gitlab_http_router' => {
             'enabled' => true
           },
           'gitlab_topology_service' => {
-            'enabled' => true
+            'enabled' => false
           }
         }
 
@@ -76,7 +78,7 @@ RSpec.describe GDK::Services::GitlabHttpRouter do
       end
 
       it 'returns the command with the nginx address' do
-        expect(subject.command).to eq("#{base_command} --var GITLAB_TOPOLOGY_SERVICE_URL:http://localhost:9096")
+        expect(subject.command).to eq(base_command)
       end
     end
   end

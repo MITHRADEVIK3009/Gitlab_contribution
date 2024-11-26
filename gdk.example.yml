@@ -5,6 +5,7 @@ asdf:
   opt_out: false
 cells:
   enabled: false
+  global_sequence_range: 2199023255552
   instance_count: 0
   instances: []
   port_offset: 0
@@ -114,8 +115,8 @@ gitlab:
   auto_update: true
   cache_classes: false
   cell:
-    id: 0
-    name: cell-0
+    id: 1
+    name: cell-1
   default_branch: master
   dir: "/home/git/gdk/gitlab"
   gitaly_disable_request_limits: false
@@ -147,8 +148,8 @@ gitlab:
       workers: 2
     session_store:
       cookie_key: _gitlab_session
-      session_cookie_token_prefix: ''
-      unique_cookie_key_postfix: true
+      session_cookie_token_prefix: cell-1
+      unique_cookie_key_postfix: false
   rails_background_jobs:
     sidekiq_exporter_enabled: false
     sidekiq_exporter_port: 3807
@@ -160,7 +161,7 @@ gitlab:
     address: 127.0.0.1:9095
     ca_file: "/home/git/gdk/gitlab-topology-service/tmp/certs/ca-cert.pem"
     certificate_file: "/home/git/gdk/gitlab-topology-service/tmp/certs/client-cert.pem"
-    enabled: false
+    enabled: true
     private_key_file: "/home/git/gdk/gitlab-topology-service/tmp/certs/client-key.pem"
 gitlab_ai_gateway:
   auto_update: true
@@ -182,7 +183,7 @@ gitlab_elasticsearch_indexer:
 gitlab_http_router:
   auto_update: true
   enabled: true
-  gitlab_rules_config: passthrough
+  gitlab_rules_config: session_prefix
   port: 9393
   use_distinct_port: false
 gitlab_k8s_agent:
@@ -236,7 +237,7 @@ gitlab_topology_service:
   auto_update: true
   certificate_file: "/home/git/gdk/gitlab-topology-service/tmp/certs/server-cert.pem"
   client_certificate_file: "/home/git/gdk/gitlab-topology-service/tmp/certs/client-cert.pem"
-  enabled: false
+  enabled: true
   grpc_port: 9095
   key_file: "/home/git/gdk/gitlab-topology-service/tmp/certs/server-key.pem"
   rest_port: 9096

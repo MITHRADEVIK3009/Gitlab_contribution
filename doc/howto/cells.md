@@ -1,14 +1,30 @@
 # Cells
 
+## GDK Cells numbering
+
+When you set up Cells locally on GDK. `cells.instance_count` represents the number additional cells, in additional
+to the Main cell, which did exist in all GDKs by default.
+
+For example, if you set `cells.instance_count` to `2`. You get 3 total cells. They are represented
+in this table.
+
+| Cell name | Other names    | Cell ID | Optional | Cell Default Database Sequence range |
+|-----------|----------------|---------|----------|--------------------------------------|
+| cell-1    | Main / Primary | 1       | No       | [0 * RANGE + 1, 1 * RANGE]           |
+| cell-2    | Additional     | 2       | Yes      | [1 * RANGE + 1, 2 * RANGE]           |
+| cell-3    | Additional     | 3       | Yes      | [2 * RANGE + 1, 3 * RANGE]           |
+
+Where `range` = `2 ** 41`.
+
 ## Setting up cells locally
 
-After setting up the main GDK instance, you can enable cells:
+After setting up the main GDK instance, you can enable the additional cells using the following steps:
 
 1. [Enable the HTTP router](#enabling-the-http-router)
 1. Run `gdk config set cells.enabled true`
 1. Run `gdk config set cells.instance_count 1`
 1. Run `gdk cells up` to install the cell instance to the
-   `gitlab-cells/cell-1` directory and bootstrap the standard services.
+   `gitlab-cells/cell-2` directory and bootstrap the standard services.
 
    Every time after you change `cells.instance_count` or `cells.instances`
    in your `gdk.yml`, run `gdk cells up` to set them up.
@@ -16,16 +32,16 @@ After setting up the main GDK instance, you can enable cells:
 1. Run `gdk cells start` to start all cell instances:
 
    ```shell
-   ok: run: /path/to/gdk/gitlab-cells/cell-1/services/postgresql: (pid 16197) 1s, normally down
-   ok: run: /path/to/gdk/gitlab-cells/cell-1/services/redis: (pid 16213) 0s, normally down
-   ok: run: /path/to/gdk/gitlab-cells/cell-1/services/praefect: (pid 16234) 1s, normally down
-   ok: run: /path/to/gdk/gitlab-cells/cell-1/services/praefect-gitaly-0: (pid 16235) 1s, normally down
-   ok: run: /path/to/gdk/gitlab-cells/cell-1/services/gitlab-http-router: (pid 16243) 0s, normally down
-   ok: run: /path/to/gdk/gitlab-cells/cell-1/services/gitlab-workhorse: (pid 16244) 0s, normally down
-   ok: run: /path/to/gdk/gitlab-cells/cell-1/services/rails-background-jobs: (pid 16245) 0s, normally down
-   ok: run: /path/to/gdk/gitlab-cells/cell-1/services/rails-web: (pid 16247) 0s, normally down
-   ok: run: /path/to/gdk/gitlab-cells/cell-1/services/sshd: (pid 16246) 0s, normally down
-   ok: run: /path/to/gdk/gitlab-cells/cell-1/services/vite: (pid 16248) 0s, normally down
+   ok: run: /path/to/gdk/gitlab-cells/cell-2/services/postgresql: (pid 16197) 1s, normally down
+   ok: run: /path/to/gdk/gitlab-cells/cell-2/services/redis: (pid 16213) 0s, normally down
+   ok: run: /path/to/gdk/gitlab-cells/cell-2/services/praefect: (pid 16234) 1s, normally down
+   ok: run: /path/to/gdk/gitlab-cells/cell-2/services/praefect-gitaly-0: (pid 16235) 1s, normally down
+   ok: run: /path/to/gdk/gitlab-cells/cell-2/services/gitlab-http-router: (pid 16243) 0s, normally down
+   ok: run: /path/to/gdk/gitlab-cells/cell-2/services/gitlab-workhorse: (pid 16244) 0s, normally down
+   ok: run: /path/to/gdk/gitlab-cells/cell-2/services/rails-background-jobs: (pid 16245) 0s, normally down
+   ok: run: /path/to/gdk/gitlab-cells/cell-2/services/rails-web: (pid 16247) 0s, normally down
+   ok: run: /path/to/gdk/gitlab-cells/cell-2/services/sshd: (pid 16246) 0s, normally down
+   ok: run: /path/to/gdk/gitlab-cells/cell-2/services/vite: (pid 16248) 0s, normally down
 
    => GitLab available at http://127.0.0.1:12001.
    =>   - Ruby: ruby 3.2.3 (2024-01-18 revision 52bb2ac0a6) [arm64-darwin23].
@@ -61,7 +77,7 @@ update it separately.
 
 ### Overriding cell-specific configuration
 
-The main GDK `gdk.yml` serves as the single source of truth. The command `gdk cells up` uses 
+The main GDK `gdk.yml` serves as the single source of truth. The command `gdk cells up` uses
 this configuration to infer values and generate cell-specific configurations in the
 `gitlab-cells/*/gdk.yml` files.
 
@@ -88,11 +104,11 @@ For example, to set a session cookie token prefix in your first follower cell:
      enabled: true
      instance_count: 1
      instances:
-     - name: cell-1
+     - name: cell-2
        sequence_range:
          - 1
          - 100000
-       config: # Only for cell_1
+       config: # Only for cell-2
          gitlab:
            rails:
              session_store:
@@ -103,7 +119,7 @@ For example, to set a session cookie token prefix in your first follower cell:
 1. Verify the cell configuration:
 
    ```shell
-   gdk cells cell-1 config get gitlab.rails.session_store.session_cookie_token_prefix
+   gdk cells cell-2 config get gitlab.rails.session_store.session_cookie_token_prefix
    abcd
    ```
 

@@ -1738,8 +1738,8 @@ RSpec.describe GDK::Config do
 
       describe 'topology_service' do
         describe '#enabled' do
-          it 'defaults to false' do
-            expect(config.gitlab.topology_service.enabled).to be(false)
+          it 'defaults to true' do
+            expect(config.gitlab.topology_service.enabled).to be(true)
           end
         end
 
@@ -1762,8 +1762,9 @@ RSpec.describe GDK::Config do
 
       describe 'cell' do
         describe '#cell_id' do
-          it 'defaults to cell-0' do
-            expect(config.gitlab.cell.name).to eq("cell-0")
+          it 'defaults to cell-1' do
+            expect(config.gitlab.cell.name).to eq("cell-1")
+            expect(config.gitlab.cell.id).to eq(1)
           end
         end
       end
@@ -3587,8 +3588,8 @@ RSpec.describe GDK::Config do
     end
 
     describe '#gitlab_rules_config' do
-      it 'defaults to `passthrough`' do
-        expect(config.gitlab_http_router.gitlab_rules_config).to eq('passthrough')
+      it 'defaults to `session_prefix`' do
+        expect(config.gitlab_http_router.gitlab_rules_config).to eq('session_prefix')
       end
     end
 
@@ -3601,8 +3602,8 @@ RSpec.describe GDK::Config do
 
   describe 'gitlab_topology_service' do
     describe '#enabled' do
-      it 'defaults to false' do
-        expect(config.gitlab_topology_service.enabled).to be(false)
+      it 'defaults to true' do
+        expect(config.gitlab_topology_service.enabled).to be(true)
       end
     end
 

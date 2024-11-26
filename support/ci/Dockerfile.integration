@@ -6,6 +6,10 @@ ARG GITLAB_CI_CACHE_GO_DIR
 ARG SHA
 ARG REPO_URL
 
+# Until we fix: https://gitlab.com/gitlab-org/gitlab-development-kit/-/issues/2293
+# We can remove once the Docker base image doesn't contain this directory anymore.
+RUN rm -rf /home/gdk/gdk/gitlab-topology-service
+
 RUN cd /home/gdk/gdk && git remote add integration "$REPO_URL" && git fetch integration "$SHA" && git checkout "$SHA"
 RUN cd /home/gdk/gdk && GDK_SELF_UPDATE=0 gdk update && \
   (cd /home/gdk/gdk && GDK_KILL_CONFIRM=true gdk kill) && \

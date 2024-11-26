@@ -45,7 +45,6 @@ RSpec.describe Support::Rake::Update do
 
     it 'notes which tasks a skipped by default' do
       expect(described_class.make_tasks.filter(&:skip?).map(&:target)).to match_array(%w[
-        gitlab-topology-service-update
         gitlab-docs-update
         gitlab-docs-hugo-update
         gitlab-elasticsearch-indexer-update

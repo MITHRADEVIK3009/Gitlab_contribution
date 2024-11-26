@@ -179,7 +179,7 @@ For details, see [cookies used for sign-in](../../user/profile/index.md#cookies-
 
 ### Set sessions to expire from date of creation
 
-> - [Introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/395038) in GitLab 16.10.
+> - [Introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/395038) in GitLab 17.7.
 
 You can configure sessions to expire based on session duration from the time of session creation, instead of time of last session activity.
 
@@ -193,7 +193,7 @@ When the session duration hits the specified limit, the session ends and users a
 1. Expand **Account and limit**.
 1. Select or clear the **Expire session from creation date** checkbox to turn this setting on or off.
 
-When this setting is enabled, a warning is displayed to users just before their session is due to expire, telling them to save their work and sign in again.
+When this setting is enabled, a modal is displayed once the session has expired, prompting the user to sign in again.
 
 ### Turn **Remember me** on or off
 

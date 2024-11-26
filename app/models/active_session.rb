@@ -175,8 +175,7 @@ class ActiveSession
     ttl = Settings.gitlab['session_expire_delay'] * 60
     # If we're initializing a session, there won't already be a session
     Gitlab::Redis::Sessions.with do |redis|
-      key_exists = redis.exists(key)
-      ttl = redis.ttl(key) if key_exists
+      ttl = redis.ttl(key) if redis.exists?(key)
     end
     ttl
   end

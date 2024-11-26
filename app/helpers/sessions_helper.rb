@@ -12,20 +12,14 @@ module SessionsHelper
     Gitlab::Utils::Email.obfuscated_email(email)
   end
 
-  def sign_out_link
-    destroy_user_session_path
-  end
-
-  def expire_session_time
-    session_id = Gitlab::Session.current.id
-    user_id = current_user.id
-    Gitlab::Redis::Sessions.with do |redis|
-      redis.ttl("#{Gitlab::Redis::Sessions::USER_SESSIONS_NAMESPACE}::v2:#{user_id}:#{session_id}")
-    end
+  def session_expire_modal_data
+    { session_timeout: Gitlab::Redis::Sessions.with do |redis|
+      redis.pttl(ActiveSession.key_name(current_user.id, ActiveSession.list(current_user).first.session_private_id))
+    end }
   end
 
   def remember_me_enabled?
-    Gitlab::CurrentSettings.remember_me_enabled? && !Settings.gitlab['session_expire_from_init']
+    !Gitlab::CurrentSettings.session_expire_from_init && Gitlab::CurrentSettings.remember_me_enabled?
   end
 
   def unconfirmed_verification_email?(user)

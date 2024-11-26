@@ -13,6 +13,13 @@ Prerequisites:
   This interface enables the executor to access services from within Docker.
   When configured, the loopback adapter is automatically set as the host for the Duo Workflow Service.
 
+  - If you are using Colima, configure it to use your loopback IP address:
+
+    ```shell
+    colima stop
+    colima start --network-address=true --dns-host gdk.test=<LOOPBACK_IP_ADDRESS>
+    ```
+
 To configure the Duo Workflow components:
 
 1. In the root of your `<gdk-dir>` enable `duo-workflow-service` and configure your GitLab instance to use this locally running instance:

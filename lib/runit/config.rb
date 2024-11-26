@@ -38,10 +38,6 @@ module Runit
       gdk_root.join('sv', service.name)
     end
 
-    def run_env
-      @run_env ||= generate_run_env
-    end
-
     def render(services: services_from_procfile)
       FileUtils.mkdir_p(services_dir)
       FileUtils.mkdir_p(log_dir)
@@ -102,10 +98,6 @@ module Runit
       @procfile_path ||= gdk_root.join('Procfile')
     end
 
-    def generate_run_env
-      render_template('runit/run_env.sh.erb')
-    end
-
     # @deprecated should be removed when Procfile based services is not supported anymore
     def delete_exec_prefix!(service, command)
       exec_prefix = 'exec '
@@ -116,9 +108,7 @@ module Runit
 
     # Create runit `run` executable
     def create_runit_service(service)
-      run = render_template('runit/run.sh.erb',
-        run_env: run_env,
-        service_instance: service)
+      run = render_template('runit/run.sh.erb', service_instance: service)
 
       run_path = sv_dir(service).join('run')
       write_executable_file(run_path, run)

@@ -4,7 +4,9 @@ set -e
 exec 2>&1
 cd <%= gdk_root %>
 
-<%= run_env %>
+<% config.env.each do |k, v| %>
+export <%= k %>='<%= v %>'
+<% end %>
 
 <% service_instance.env.each do |key, value| %>
 export <%= key %>="<%= value %>"

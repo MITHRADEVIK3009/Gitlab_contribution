@@ -37,12 +37,4 @@ RSpec.describe Runit::Config do
       expect(subject.stale_service_links(enabled_services)).to eq(stale_collection)
     end
   end
-
-  describe '#run_env', :aggregate_failures do
-    it 'memoize output from generate_run_env' do
-      expect(subject).to receive(:generate_run_env).once.and_call_original
-
-      2.times { subject.run_env }
-    end
-  end
 end

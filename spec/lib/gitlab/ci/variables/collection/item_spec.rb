@@ -108,7 +108,7 @@ RSpec.describe Gitlab::Ci::Variables::Collection::Item, feature_category: :secre
   end
 
   describe '#depends_on' do
-    let(:item) { Gitlab::Ci::Variables::Collection::Item.new(**variable) }
+    let(:item) { described_class.new(**variable) }
 
     subject { item.depends_on }
 

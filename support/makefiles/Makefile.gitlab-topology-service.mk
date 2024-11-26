@@ -12,6 +12,7 @@ endif
 gitlab-topology-service-setup-run: gitlab-topology-service/.git gitlab-topology-service-common-setup
 
 gitlab-topology-service/.git:
+	$(Q)rm -fr gitlab-topology-service/config.toml
 	$(Q)support/component-git-clone ${git_params} ${gitlab_topology_service_repo} gitlab-topology-service
 
 .PHONY: gitlab-topology-service-common-setup

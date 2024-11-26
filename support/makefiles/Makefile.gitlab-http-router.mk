@@ -12,6 +12,7 @@ endif
 gitlab-http-router-setup-run: gitlab-http-router/.git gitlab-http-router-common-setup
 
 gitlab-http-router/.git:
+	$(Q)rm -fr gitlab_http_router/wrangler.gdk.toml
 	$(Q)support/component-git-clone ${git_params} ${gitlab_http_router_repo} gitlab-http-router
 
 .PHONY: gitlab-http-router-common-setup

@@ -18,6 +18,12 @@ module GDK
         self[:erb_extra_args] ||= {}
         self[:generate_makefile_target] = attributes.fetch(:generate_makefile_target, true)
         self[:timed] = false if self[:timed].nil?
+        # Turn no_op_condition: 'gitlab_topology_service_enabled', into `config.gitlab_topology_service.enabled`.
+        @enabled = self[:no_op_condition] ? GDK.config.dig(self[:no_op_condition].delete_suffix('_enabled'), 'enabled') : true
+      end
+
+      def enabled?
+        @enabled
       end
     end
 
@@ -81,8 +87,8 @@ module GDK
           tasks.add_template(name: 'gitlab/config/redis.rate_limiting.yml', template: 'support/templates/gitlab/config/redis.sessions.yml.erb', erb_extra_args: { cluster: :rate_limiting })
         end
 
-        tasks.add_template(name: 'gitlab-topology-service/config.toml')
-        tasks.add_template(name: 'gitlab-http-router/wrangler.gdk.toml')
+        tasks.add_template(name: 'gitlab-topology-service/config.toml', no_op_condition: 'gitlab_topology_service_enabled')
+        tasks.add_template(name: 'gitlab-http-router/wrangler.gdk.toml', no_op_condition: 'gitlab_http_router_enabled')
         tasks.add_template(name: 'gitlab/config/vite.gdk.json')
         tasks.add_template(name: 'gitlab/workhorse/config.toml')
         tasks.add_template(name: 'gitlab-k8s-agent-config.yml')
@@ -92,7 +98,7 @@ module GDK
         tasks.add_template(name: 'gitlab-shell/config.yml', make_dependencies: ['gitlab-shell/.git'])
         tasks.add_template(name: 'grafana/grafana.ini')
         tasks.add_template(name: 'nginx/conf/nginx.conf')
-        tasks.add_template(name: 'openbao/config.hcl')
+        tasks.add_template(name: 'openbao/config.hcl', no_op_condition: 'openbao_enabled')
         tasks.add_template(name: 'openssh/sshd_config')
         tasks.add_template(name: 'prometheus/prometheus.yml', post_render: ->(task) { chmod('+r', task.name, verbose: false) })
         tasks.add_template(name: 'redis/redis.conf')

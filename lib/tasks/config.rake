@@ -39,13 +39,16 @@ CLOBBER.include(*configs)
 
 # Generate a file task for each template we manage
 tasks.template_tasks.each do |task|
-  desc "Generate #{task.name}"
+  no_op = "[NO-OP] " unless task.enabled?
+  desc "#{no_op}Generate #{task.name}"
   file task.name => [task.template, GDK::Config::FILE, *task.rake_dependencies] do |t, args|
-    destination = args[:destination] || t.name
-    GDK::Templates::ErbRenderer.new(t.source, **task.erb_extra_args).safe_render!(destination)
-    block = task.post_render
-    # Execute post_render in context of Rake so `chmod` works.
-    instance_exec(t, &block) if block
+    if task.enabled?
+      destination = args[:destination] || t.name
+      GDK::Templates::ErbRenderer.new(t.source, **task.erb_extra_args).safe_render!(destination)
+      block = task.post_render
+      # Execute post_render in context of Rake so `chmod` works.
+      instance_exec(t, &block) if block
+    end
   end
 end
 

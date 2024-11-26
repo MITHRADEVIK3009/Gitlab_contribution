@@ -44,7 +44,9 @@ module GDK
 
     hash_setting(:env, merge: true) do
       {
-        'RAILS_ENV' => 'development'
+        'RAILS_ENV' => 'development',
+        'CUSTOMER_PORTAL_URL' => config.license.customer_portal_url,
+        'GITLAB_LICENSE_MODE' => config.license.license_mode
       }
     end
 

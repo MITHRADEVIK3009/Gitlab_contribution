@@ -1,6 +1,3 @@
-export CUSTOMER_PORTAL_URL=<%= config.license.customer_portal_url %>
-export GITLAB_LICENSE_MODE=<%= config.license.license_mode %>
-
 <% if config.tracer.jaeger? %>
 export GITLAB_TRACING='<%= config.tracer.jaeger.__tracer_url %>'
 export GITLAB_TRACING_URL='<%= config.tracer.jaeger.__search_url %>'

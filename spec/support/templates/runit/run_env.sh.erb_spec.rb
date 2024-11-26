@@ -14,8 +14,11 @@ RSpec.describe 'support/templates/runit/run_env.sh.erb' do
   end
 
   context 'with defaults' do
-    it 'contains RAILS_ENV' do
-      expect(output).to include("export RAILS_ENV='development'")
+    it 'contains preset values' do
+      expect(output)
+        .to include("export RAILS_ENV='development'")
+        .and include("export GITLAB_LICENSE_MODE='test'")
+        .and include("export CUSTOMER_PORTAL_URL='https://customers.staging.gitlab.com'")
     end
   end
 
@@ -29,11 +32,21 @@ RSpec.describe 'support/templates/runit/run_env.sh.erb' do
   end
 
   context 'with variables override' do
-    let(:yaml) { { 'env' => { 'RAILS_ENV' => 'test' } } }
+    let(:yaml) do
+      {
+        'env' => {
+          'RAILS_ENV' => 'test',
+          'GITLAB_LICENSE_MODE' => 'production'
+        }
+      }
+    end
 
-    it 'overrides RAILS_ENV' do
-      expect(output).to include("export RAILS_ENV='test'")
+    it 'overrides RAILS_ENV', :aggregate_failures do
+      expect(output)
+        .to include("export RAILS_ENV='test'")
+        .and include("export GITLAB_LICENSE_MODE='production'")
       expect(output).not_to include("export RAILS_ENV='development'")
+      expect(output).not_to include("export GITLAB_LICENSE_MODE='test'")
     end
   end
 end

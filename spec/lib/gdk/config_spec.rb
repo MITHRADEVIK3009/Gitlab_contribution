@@ -128,7 +128,7 @@ RSpec.describe GDK::Config do
     it 'merges variables' do
       yaml['env'] = { 'ACTION_CABLE_IN_APP' => 'false' }
 
-      expect(config.env).to eq({
+      expect(config.env).to include({
         'RAILS_ENV' => 'development',
         'ACTION_CABLE_IN_APP' => 'false'
       })

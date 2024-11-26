@@ -18,6 +18,21 @@ RSpec.describe 'support/templates/runit/run.sh.erb' do
     YAML.safe_load(renderer.render_to_string, permitted_classes: [Symbol])
   end
 
+  describe 'service environment variables' do
+    let(:service_env) { { 'FOO' => 'bar' } }
+
+    it 'contains service related environment variables' do
+      expect(output).to include("export FOO='bar'")
+    end
+
+    it 'merges with global variables' do
+      service_env['RAILS_ENV'] = 'staging'
+
+      expect(output).to include("export RAILS_ENV='staging'")
+      expect(output).not_to include("export RAILS_ENV='test'")
+    end
+  end
+
   describe 'global environment variables' do
     context 'with defaults' do
       it 'contains preset values' do

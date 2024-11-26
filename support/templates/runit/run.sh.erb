@@ -4,12 +4,8 @@ set -e
 exec 2>&1
 cd <%= gdk_root %>
 
-<% config.env.each do |k, v| %>
+<% config.env.merge(service_instance.env).each do |k, v| %>
 export <%= k %>='<%= v %>'
-<% end %>
-
-<% service_instance.env.each do |key, value| %>
-export <%= key %>="<%= value %>"
 <% end %>
 
 test -f env.runit && . ./env.runit

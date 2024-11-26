@@ -1686,13 +1686,13 @@ RSpec.describe Project, feature_category: :groups_and_projects do
     let(:project) { build(:project, namespace: namespace) }
     let(:user) { build(:user) }
 
-    subject { project.feature_available?(feature, user) }
+    subject { project.feature_available?(describe, user) }
 
     context 'when feature symbol is included on Namespace features code' do
       before do
         stub_application_setting('check_namespace_plan?' => check_namespace_plan)
         allow(Gitlab).to receive(:com?) { true }
-        stub_licensed_features(feature => allowed_on_global_license)
+        stub_licensed_features(describe => allowed_on_global_license)
         allow(namespace).to receive(:plan) { plan_license }
       end
 
@@ -1789,7 +1789,7 @@ RSpec.describe Project, feature_category: :groups_and_projects do
       let(:feature) { :issues }
 
       it 'checks availability of licensed feature' do
-        expect(project.project_feature).to receive(:feature_available?).with(feature, user)
+        expect(project.project_feature).to receive(:feature_available?).with(describe, user)
 
         subject
       end
@@ -1800,7 +1800,7 @@ RSpec.describe Project, feature_category: :groups_and_projects do
 
       before do
         stub_application_setting(check_namespace_plan: true)
-        stub_licensed_features(feature => true)
+        stub_licensed_features(describe => true)
       end
 
       context 'public projects' do

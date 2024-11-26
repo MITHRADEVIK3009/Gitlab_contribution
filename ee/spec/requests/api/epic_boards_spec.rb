@@ -21,7 +21,7 @@ RSpec.describe API::EpicBoards, feature_category: :portfolio_management do
 
   let_it_be(:list1) { create(:epic_list, epic_board: board1, label: development, position: 0) }
   let_it_be(:list2) { create(:epic_list, epic_board: board1, label: testing, position: 1) }
-  let_it_be(:list3) { create(:epic_list, epic_board: board1, label: feature, position: 2) }
+  let_it_be(:list3) { create(:epic_list, epic_board: board1, label: describe, position: 2) }
   let_it_be(:list4) { create(:epic_list, epic_board: board4) }
 
   let(:params) { nil }
@@ -126,7 +126,7 @@ RSpec.describe API::EpicBoards, feature_category: :portfolio_management do
             .to match_array([backlog_list.id, closed_list.id, list1.id, list2.id, list3.id])
 
           expect(json_response[0]['lists'].pluck('label').compact.pluck('id'))
-            .to match_array([development.id, testing.id, feature.id])
+            .to match_array([development.id, testing.id, describe.id])
 
           expect(json_response[1]['labels'].pluck('id')).to contain_exactly(development.id)
           expect(json_response[2]['lists']).to be_empty
@@ -143,7 +143,7 @@ RSpec.describe API::EpicBoards, feature_category: :portfolio_management do
             get api(url, personal_access_token: pat), params: params
           end
 
-          [testing, feature, development].each do |label|
+          [testing, describe, development].each do |label|
             board = create(:epic_board, group: group, labels: [testing])
             create(:epic_list, epic_board: board, label: label)
           end
@@ -216,7 +216,7 @@ RSpec.describe API::EpicBoards, feature_category: :portfolio_management do
           expect(json_response.pluck('id')).to match_array([list1.id, list2.id, list3.id])
 
           expect(json_response.map { |list| list['label']['name'] })
-            .to match_array([development.name, testing.name, feature.name])
+            .to match_array([development.name, testing.name, describe.name])
         end
 
         it 'matches the response schema' do

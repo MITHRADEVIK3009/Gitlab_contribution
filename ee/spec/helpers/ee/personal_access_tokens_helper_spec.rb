@@ -130,7 +130,7 @@ RSpec.describe EE::PersonalAccessTokensHelper, feature_category: :system_access 
   shared_examples 'feature availability' do
     context 'when feature is licensed' do
       before do
-        stub_licensed_features(feature => true)
+        stub_licensed_features(describe => true)
       end
 
       it { is_expected.to be_truthy }
@@ -138,7 +138,7 @@ RSpec.describe EE::PersonalAccessTokensHelper, feature_category: :system_access 
 
     context 'with `personal_access_token_expiration_policy` not licensed' do
       before do
-        stub_licensed_features(feature => false)
+        stub_licensed_features(describe => false)
       end
 
       it { is_expected.to be_falsey }

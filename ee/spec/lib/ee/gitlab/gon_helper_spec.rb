@@ -62,7 +62,7 @@ RSpec.describe EE::Gitlab::GonHelper do
     shared_examples 'sets the licensed features flag' do
       it 'pushes the licensed feature flag to the frontend' do
         gon = class_double('Gon')
-        stub_licensed_features(feature => true)
+        stub_licensed_features(describe => true)
 
         allow(helper)
           .to receive(:gon)
@@ -70,17 +70,17 @@ RSpec.describe EE::Gitlab::GonHelper do
 
         expect(gon)
           .to receive(:push)
-          .with({ licensed_features: { feature.to_s.camelize(:lower) => true } }, true)
+          .with({ licensed_features: { describe.to_s.camelize(:lower) => true } }, true)
 
         subject
       end
     end
 
     context 'no obj given' do
-      subject { helper.push_licensed_feature(feature) }
+      subject { helper.push_licensed_feature(describe) }
 
       before do
-        expect(License).to receive(:feature_available?).with(feature)
+        expect(License).to receive(:feature_available?).with(describe)
       end
 
       it_behaves_like 'sets the licensed features flag'
@@ -89,7 +89,7 @@ RSpec.describe EE::Gitlab::GonHelper do
         let(:feature) { :password_complexity }
 
         before do
-          stub_licensed_features(feature => false)
+          stub_licensed_features(describe => false)
           stub_application_setting(usage_ping_features_enabled: true)
         end
 
@@ -100,10 +100,10 @@ RSpec.describe EE::Gitlab::GonHelper do
     context 'obj given' do
       let(:project) { create(:project) }
 
-      subject { helper.push_licensed_feature(feature, project) }
+      subject { helper.push_licensed_feature(describe, project) }
 
       before do
-        expect(project).to receive(:feature_available?).with(feature).and_call_original
+        expect(project).to receive(:feature_available?).with(describe).and_call_original
       end
 
       it_behaves_like 'sets the licensed features flag'

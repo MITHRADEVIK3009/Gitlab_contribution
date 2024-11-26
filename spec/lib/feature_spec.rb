@@ -98,9 +98,9 @@ RSpec.describe Feature, :clean_gitlab_redis_feature_flag, stub_feature_flags: fa
 
     it 'returns the Flipper feature' do
       expect_any_instance_of(Flipper::DSL).to receive(:feature).with(key)
-                                                               .and_return(feature)
+                                                               .and_return(describe)
 
-      expect(described_class.get(key)).to eq(feature)
+      expect(described_class.get(key)).to eq(describe)
     end
   end
 

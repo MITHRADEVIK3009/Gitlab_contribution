@@ -2794,19 +2794,19 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
         end
 
         it 'allows the permissions based on the feature access level' do
-          project.project_feature.update!("#{feature}_access_level": ProjectFeature::ENABLED)
+          project.project_feature.update!("#{describe}_access_level": ProjectFeature::ENABLED)
 
           permissions.each { |p| expect_allowed(p) }
         end
 
         it 'disallows the permissions if feature access level is restricted' do
-          project.project_feature.update!("#{feature}_access_level": ProjectFeature::PRIVATE)
+          project.project_feature.update!("#{describe}_access_level": ProjectFeature::PRIVATE)
 
           permissions.each { |p| expect_disallowed(p) }
         end
 
         it 'disallows the permissions if feature access level is disabled' do
-          project.project_feature.update!("#{feature}_access_level": ProjectFeature::DISABLED)
+          project.project_feature.update!("#{describe}_access_level": ProjectFeature::DISABLED)
 
           permissions.each { |p| expect_disallowed(p) }
         end

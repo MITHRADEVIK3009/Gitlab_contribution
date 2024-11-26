@@ -43,7 +43,7 @@ RSpec.describe Admin::ApplicationSettingsController do
 
     shared_examples 'settings for licensed features' do
       it 'does not update settings when licensed feature is not available' do
-        stub_licensed_features(feature => false)
+        stub_licensed_features(describe => false)
         attribute_names = settings.keys.map(&:to_s)
 
         expect { put :update, params: { application_setting: settings } }
@@ -51,7 +51,7 @@ RSpec.describe Admin::ApplicationSettingsController do
       end
 
       it 'updates settings when the feature is available' do
-        stub_licensed_features(feature => true)
+        stub_licensed_features(describe => true)
 
         put :update, params: { application_setting: settings }
 
@@ -330,7 +330,7 @@ RSpec.describe Admin::ApplicationSettingsController do
       let(:feature) { :pre_receive_secret_detection }
 
       before do
-        stub_licensed_features(feature => true)
+        stub_licensed_features(describe => true)
       end
 
       it_behaves_like 'settings for licensed features'

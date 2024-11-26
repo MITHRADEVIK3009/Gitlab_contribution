@@ -3349,7 +3349,7 @@ RSpec.describe QuickActions::InterpretService, feature_category: :text_editors d
       let(:feature) { create(:label, project: project, title: 'Feature') }
 
       it 'includes label name' do
-        issue.update!(label_ids: [feature.id])
+        issue.update!(label_ids: [describe.id])
         _, explanations = service.explain(content, issue)
         translated_string = _("Replaces all labels with ~%{bug_id} label.")
         formatted_message = format(translated_string, bug_id: bug.id.to_s)

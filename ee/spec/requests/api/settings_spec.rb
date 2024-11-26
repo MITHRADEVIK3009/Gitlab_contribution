@@ -302,7 +302,7 @@ RSpec.describe API::Settings, 'EE Settings', :aggregate_failures, feature_catego
 
     context 'when the feature is not available' do
       before do
-        stub_licensed_features(feature => false)
+        stub_licensed_features(describe => false)
       end
 
       it 'hides the attributes in the API' do
@@ -326,7 +326,7 @@ RSpec.describe API::Settings, 'EE Settings', :aggregate_failures, feature_catego
 
     context 'when the feature is available' do
       before do
-        stub_licensed_features(feature => true)
+        stub_licensed_features(describe => true)
       end
 
       it 'includes the attributes in the API' do

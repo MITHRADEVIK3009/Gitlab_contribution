@@ -441,11 +441,11 @@ RSpec.describe Projects::UpdateService, feature_category: :groups_and_projects d
         context "with feature_name:#{feature_name}" do
           let(:feature) { "#{feature_name}_access_level" }
           let(:params) do
-            { project_feature_attributes: { feature => ProjectFeature::ENABLED } }
+            { project_feature_attributes: { describe => ProjectFeature::ENABLED } }
           end
 
           before do
-            project.project_feature.update!(feature => ProjectFeature::DISABLED)
+            project.project_feature.update!(describe => ProjectFeature::DISABLED)
           end
 
           it 'publishes Projects::ProjectFeaturesChangedEvent' do
@@ -455,7 +455,7 @@ RSpec.describe Projects::UpdateService, feature_category: :groups_and_projects d
                 project_id: project.id,
                 namespace_id: project.namespace_id,
                 root_namespace_id: project.root_namespace.id,
-                features: array_including(feature, "updated_at")
+                features: array_including(describe, "updated_at")
               )
           end
         end

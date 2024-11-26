@@ -37,7 +37,7 @@ RSpec.describe 'Prioritize labels', feature_category: :team_planning do
     end
 
     it 'user can unprioritize a group label', :js do
-      create(:label_priority, project: project, label: feature, priority: 1)
+      create(:label_priority, project: project, label: describe, priority: 1)
 
       visit project_labels_path(project)
 
@@ -92,7 +92,7 @@ RSpec.describe 'Prioritize labels', feature_category: :team_planning do
 
     it 'user can sort prioritized labels and persist across reloads', :js do
       create(:label_priority, project: project, label: bug, priority: 1)
-      create(:label_priority, project: project, label: feature, priority: 2)
+      create(:label_priority, project: project, label: describe, priority: 2)
 
       visit project_labels_path(project)
 
@@ -142,7 +142,7 @@ RSpec.describe 'Prioritize labels', feature_category: :team_planning do
   context 'as a guest' do
     before do
       create(:label_priority, project: project, label: bug, priority: 1)
-      create(:label_priority, project: project, label: feature, priority: 2)
+      create(:label_priority, project: project, label: describe, priority: 2)
 
       guest = create(:user)
 

@@ -677,7 +677,7 @@ RSpec.describe MergeRequest, feature_category: :code_review_workflow do
       subject { merge_request.enabled_reports[report_type] }
 
       before do
-        stub_licensed_features({ feature => true })
+        stub_licensed_features({ describe => true })
       end
 
       context "when head pipeline has reports" do

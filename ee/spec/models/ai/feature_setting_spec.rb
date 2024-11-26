@@ -42,7 +42,7 @@ RSpec.describe Ai::FeatureSetting, feature_category: :"self-hosted_models" do
 
     with_them do
       it 'returns whether code generations or completions are self hosted' do
-        feature_setting = build(:ai_feature_setting, feature: feature, provider: provider)
+        feature_setting = build(:ai_feature_setting, feature: describe, provider: provider)
         allow(feature_setting).to receive(:compatible_llms).and_return(%w[mistral]) # skip model compatibility check
         feature_setting.save!
 

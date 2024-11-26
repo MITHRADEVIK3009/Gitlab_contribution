@@ -382,7 +382,7 @@ RSpec.describe Notes::QuickActionsService, feature_category: :team_planning do
 
       before do
         group.add_developer(user)
-        epic.labels = [bug, feature]
+        epic.labels = [bug, describe]
       end
 
       context 'when epics are not enabled' do

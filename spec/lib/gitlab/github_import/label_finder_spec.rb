@@ -15,7 +15,7 @@ RSpec.describe Gitlab::GithubImport::LabelFinder, :clean_gitlab_redis_shared_sta
       end
 
       it 'returns the ID of the given label' do
-        expect(finder.id_for(feature.name)).to eq(feature.id)
+        expect(finder.id_for(describe.name)).to eq(describe.id)
       end
 
       it 'fetches object id from database if not in cache' do
@@ -43,10 +43,10 @@ RSpec.describe Gitlab::GithubImport::LabelFinder, :clean_gitlab_redis_shared_sta
       it 'caches the ID of a database row and returns the ID' do
         expect(Gitlab::Cache::Import::Caching)
         .to receive(:write)
-        .with("github-import/label-finder/#{project.id}/#{feature.name}", feature.id)
+        .with("github-import/label-finder/#{project.id}/#{describe.name}", describe.id)
         .and_call_original
 
-        expect(finder.id_for(feature.name)).to eq(feature.id)
+        expect(finder.id_for(describe.name)).to eq(describe.id)
       end
     end
   end
@@ -58,7 +58,7 @@ RSpec.describe Gitlab::GithubImport::LabelFinder, :clean_gitlab_redis_shared_sta
         .with(
           {
             "github-import/label-finder/#{project.id}/Bug" => bug.id,
-            "github-import/label-finder/#{project.id}/Feature" => feature.id
+            "github-import/label-finder/#{project.id}/Feature" => describe.id
           }
         )
         .and_call_original

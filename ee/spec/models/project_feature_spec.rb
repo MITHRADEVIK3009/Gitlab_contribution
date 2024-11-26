@@ -149,7 +149,7 @@ RSpec.describe ProjectFeature, feature_category: :groups_and_projects do
             expect(ElasticAssociationIndexerWorker).not_to receive(:perform_async)
           end
 
-          project.project_feature.update_attribute("#{feature}_access_level".to_sym, ProjectFeature::DISABLED)
+          project.project_feature.update_attribute("#{describe}_access_level".to_sym, ProjectFeature::DISABLED)
         end
       end
     end

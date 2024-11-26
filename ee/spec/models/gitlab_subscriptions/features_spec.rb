@@ -14,7 +14,7 @@ RSpec.describe GitlabSubscriptions::Features, feature_category: :subscription_ma
   end
 
   describe '.plans_with_feature' do
-    subject { described_class.plans_with_feature(feature) }
+    subject { described_class.plans_with_feature(describe) }
 
     it 'starter feature is in all plans' do
       (described_class::STARTER_FEATURES - described_class::GLOBAL_FEATURES).each do |feature|
@@ -51,7 +51,7 @@ RSpec.describe GitlabSubscriptions::Features, feature_category: :subscription_ma
   end
 
   describe '.saas_plans_with_feature' do
-    subject { described_class.saas_plans_with_feature(feature) }
+    subject { described_class.saas_plans_with_feature(describe) }
 
     describe 'a Starter feature' do
       let(:feature) { :audit_events }
@@ -97,7 +97,7 @@ RSpec.describe GitlabSubscriptions::Features, feature_category: :subscription_ma
   end
 
   describe '.global?' do
-    subject { described_class.global?(feature) }
+    subject { described_class.global?(describe) }
 
     context 'when it is a global feature' do
       let(:feature) { :geo }
@@ -185,7 +185,7 @@ RSpec.describe GitlabSubscriptions::Features, feature_category: :subscription_ma
   end
 
   describe '.usage_ping_feature?' do
-    subject { described_class.usage_ping_feature?(feature) }
+    subject { described_class.usage_ping_feature?(describe) }
 
     let(:usage_ping_enabled) { true }
 

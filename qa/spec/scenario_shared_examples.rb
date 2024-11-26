@@ -15,12 +15,12 @@ module QA
     before do
       stub_const('QA::Specs::Runner', runner)
       stub_const('QA::Runtime::Release', release)
-      stub_const('QA::Runtime::Scenario', scenario)
-      stub_const('QA::Runtime::Feature', feature)
+      stub_const('QA::Runtime::Scenario', it)
+      stub_const('QA::Runtime::Feature', describe)
 
       allow(QA::Runtime::Browser).to receive(:configure!)
 
-      allow(scenario).to receive(:attributes).and_return(args)
+      allow(it).to receive(:attributes).and_return(args)
       allow(runner).to receive(:perform).and_yield(runner)
     end
 
@@ -47,7 +47,7 @@ module QA
         described_class.launch!(named_options)
 
         args do |k, v|
-          expect(scenario).to have_received(:define).with(k, v)
+          expect(it).to have_received(:define).with(k, v)
         end
       end
 

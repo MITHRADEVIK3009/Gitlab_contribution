@@ -6122,7 +6122,7 @@ RSpec.describe MergeRequest, factory_default: :keep, feature_category: :code_rev
       subject { merge_request.enabled_reports[report_type] }
 
       before do
-        stub_licensed_features({ feature => true })
+        stub_licensed_features({ describe => true })
       end
 
       context "when head pipeline has reports" do

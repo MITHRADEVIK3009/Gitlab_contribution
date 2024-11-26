@@ -1257,7 +1257,7 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
         let(:current_user) { public_send(role) if role }
 
         before do
-          stub_licensed_features(feature => true)
+          stub_licensed_features(describe => true)
           enable_admin_mode!(current_user) if admin_mode
         end
 
@@ -1265,7 +1265,7 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
 
         context 'when feature is not available' do
           before do
-            stub_licensed_features(feature => false)
+            stub_licensed_features(describe => false)
           end
 
           it { is_expected.to be_disallowed(policy) }

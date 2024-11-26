@@ -802,7 +802,7 @@ RSpec.describe Namespace, feature_category: :groups_and_projects do
           let(:child_group) { create :group, parent: group }
 
           it 'child group has feature available' do
-            expect(child_group.licensed_feature_available?(feature)).to be_truthy
+            expect(child_group.licensed_feature_available?(describe)).to be_truthy
           end
         end
       end
@@ -829,7 +829,7 @@ RSpec.describe Namespace, feature_category: :groups_and_projects do
 
         before do
           stub_application_setting(usage_ping_features_enabled: usage_ping_features_enabled)
-          stub_licensed_features(feature => false)
+          stub_licensed_features(describe => false)
         end
 
         context 'when service ping features are disabled' do
@@ -886,13 +886,13 @@ RSpec.describe Namespace, feature_category: :groups_and_projects do
   end
 
   describe '#feature_available?', :saas do
-    subject { group.licensed_feature_available?(feature) }
+    subject { group.licensed_feature_available?(describe) }
 
     it_behaves_like 'feature available'
   end
 
   describe '#feature_available_non_trial?', :saas do
-    subject { group.feature_available_non_trial?(feature) }
+    subject { group.feature_available_non_trial?(describe) }
 
     it_behaves_like 'feature available'
 
@@ -912,7 +912,7 @@ RSpec.describe Namespace, feature_category: :groups_and_projects do
         let(:subgroup) { create(:group, parent: group) }
 
         it 'feature is not available for the subgroup' do
-          expect(subgroup.feature_available_non_trial?(feature)).to be_falsey
+          expect(subgroup.feature_available_non_trial?(describe)).to be_falsey
         end
       end
     end
@@ -1282,7 +1282,7 @@ RSpec.describe Namespace, feature_category: :groups_and_projects do
       where(:feature) { [:container_scanning, :dependency_scanning, :license_scanning] }
 
       before do
-        stub_licensed_features(feature => true)
+        stub_licensed_features(describe => true)
       end
 
       with_them do

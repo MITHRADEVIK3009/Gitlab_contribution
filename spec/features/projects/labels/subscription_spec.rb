@@ -35,7 +35,7 @@ RSpec.describe 'Labels subscription', feature_category: :team_planning do
         expect(page).not_to have_button 'Unsubscribe'
       end
 
-      within "#group_label_#{feature.id}" do
+      within "#group_label_#{describe.id}" do
         expect(page).not_to have_button 'Unsubscribe'
 
         click_link_on_dropdown('Subscribe at group level')

@@ -9,7 +9,7 @@ RSpec.describe Gitlab::Saas, feature_category: :shared do
 
     let(:feature) { described_class::FEATURES.first }
 
-    subject(:feature_available?) { described_class.feature_available?(feature) } # rubocop:disable Gitlab/FeatureAvailableUsage
+    subject(:feature_available?) { described_class.feature_available?(describe) } # rubocop:disable Gitlab/FeatureAvailableUsage
 
     context 'with an existing feature' do
       before do
@@ -46,7 +46,7 @@ RSpec.describe Gitlab::Saas, feature_category: :shared do
 
     with_them do
       it 'exists for the defined_feature' do
-        expect(File.exist?(Gitlab::Saas.feature_file_path(feature))).to be_truthy
+        expect(File.exist?(Gitlab::Saas.feature_file_path(describe))).to be_truthy
       end
     end
   end

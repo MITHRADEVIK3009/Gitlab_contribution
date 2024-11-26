@@ -34,7 +34,7 @@ RSpec.describe WorkItems::Type, feature_category: :team_planning do
       end
 
       context 'when feature is not available' do
-        let(:disabled_features) { [feature] }
+        let(:disabled_features) { [describe] }
 
         it 'does not return the unlincensed widgets' do
           widget_classes.each do |widget|

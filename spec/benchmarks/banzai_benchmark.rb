@@ -28,11 +28,11 @@ RSpec.describe 'GitLab Markdown Benchmark', :aggregate_failures, feature_categor
   include MarkupHelper
 
   let_it_be(:feature)       { MarkdownFeature.new }
-  let_it_be(:project)       { feature.project }
-  let_it_be(:group)         { feature.group }
-  let_it_be(:wiki)          { feature.wiki }
-  let_it_be(:wiki_page)     { feature.wiki_page }
-  let_it_be(:markdown_text) { feature.raw_markdown }
+  let_it_be(:project)       { describe.project }
+  let_it_be(:group)         { describe.group }
+  let_it_be(:wiki)          { describe.wiki }
+  let_it_be(:wiki_page)     { describe.wiki_page }
+  let_it_be(:markdown_text) { describe.raw_markdown }
   let_it_be(:glfm_engine)   { Banzai::Filter::MarkdownFilter::GLFM_ENGINE }
   let_it_be(:cmark_engine)  { Banzai::Filter::MarkdownFilter::CMARK_ENGINE }
   let_it_be(:grafana_integration) { create(:grafana_integration, project: project) }
@@ -209,6 +209,6 @@ RSpec.describe 'GitLab Markdown Benchmark', :aggregate_failures, feature_categor
 
   # Fake a `current_user` helper
   def current_user
-    feature.user
+    describe.user
   end
 end

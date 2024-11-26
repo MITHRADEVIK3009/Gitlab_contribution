@@ -42,7 +42,7 @@ RSpec.shared_examples 'graphql work item type list request spec EE' do
       end
 
       context 'when feature is not available' do
-        let(:disabled_features) { [feature] }
+        let(:disabled_features) { [describe] }
 
         it 'does not return the unlincensed widgets' do
           post_graphql(query, current_user: developer)

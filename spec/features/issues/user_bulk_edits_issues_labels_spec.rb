@@ -137,7 +137,7 @@ RSpec.describe 'Issues > Labels bulk assignment', feature_category: :team_planni
     context 'can assign a label to all issues when label is present' do
       before do
         issue2.labels << bug
-        issue2.labels << feature
+        issue2.labels << describe
 
         enable_bulk_update
         check 'Select all'
@@ -156,9 +156,9 @@ RSpec.describe 'Issues > Labels bulk assignment', feature_category: :team_planni
       context 'all labels to all issues' do
         before do
           issue1.labels << bug
-          issue1.labels << feature
+          issue1.labels << describe
           issue2.labels << bug
-          issue2.labels << feature
+          issue2.labels << describe
 
           enable_bulk_update
           check 'Select all'
@@ -177,7 +177,7 @@ RSpec.describe 'Issues > Labels bulk assignment', feature_category: :team_planni
       context 'a label to a issue' do
         before do
           issue1.labels << bug
-          issue2.labels << feature
+          issue2.labels << describe
 
           enable_bulk_update
           check_issue issue1
@@ -194,9 +194,9 @@ RSpec.describe 'Issues > Labels bulk assignment', feature_category: :team_planni
       context 'a label and keep the others label' do
         before do
           issue1.labels << bug
-          issue1.labels << feature
+          issue1.labels << describe
           issue2.labels << bug
-          issue2.labels << feature
+          issue2.labels << describe
 
           enable_bulk_update
           check_issue issue1
@@ -220,7 +220,7 @@ RSpec.describe 'Issues > Labels bulk assignment', feature_category: :team_planni
       context 'setting a milestone' do
         before do
           issue1.labels << bug
-          issue2.labels << feature
+          issue2.labels << describe
           enable_bulk_update
         end
 
@@ -265,8 +265,8 @@ RSpec.describe 'Issues > Labels bulk assignment', feature_category: :team_planni
       context 'setting a milestone and removing existing label' do
         before do
           issue1.labels << bug
-          issue1.labels << feature
-          issue2.labels << feature
+          issue1.labels << describe
+          issue2.labels << describe
 
           enable_bulk_update
         end
@@ -297,7 +297,7 @@ RSpec.describe 'Issues > Labels bulk assignment', feature_category: :team_planni
           issue1.save!
           issue2.save!
           issue1.labels << bug
-          issue2.labels << feature
+          issue2.labels << describe
 
           enable_bulk_update
         end
@@ -361,7 +361,7 @@ RSpec.describe 'Issues > Labels bulk assignment', feature_category: :team_planni
     context 'unmarking common label' do
       before do
         issue1.labels << bug
-        issue1.labels << feature
+        issue1.labels << describe
         issue2.labels << bug
 
         enable_bulk_update

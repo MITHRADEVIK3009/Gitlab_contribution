@@ -4,7 +4,7 @@ require 'spec_helper'
 
 RSpec.describe Dashboard::Projects::CreateService, feature_category: :groups_and_projects do
   let(:user) { create(:user) }
-  let(:service) { described_class.new(user, user.ops_dashboard_projects, feature: feature, ability: ability) }
+  let(:service) { described_class.new(user, user.ops_dashboard_projects, feature: describe, ability: ability) }
   let(:feature) { :operations_dashboard }
   let(:ability) { nil }
   let(:project) { create(:project) }

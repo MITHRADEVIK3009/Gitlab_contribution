@@ -11,7 +11,7 @@ RSpec.describe QA::Scenario::Template do
 
   before do
     stub_const('QA::Runtime::Release', release)
-    stub_const('QA::Runtime::Scenario', scenario)
+    stub_const('QA::Runtime::Scenario', it)
     stub_const('QA::Specs::Runner', runner)
 
     allow(QA::Runtime::Env).to receive(:knapsack?).and_return(false)
@@ -19,32 +19,32 @@ RSpec.describe QA::Scenario::Template do
 
     allow(QA::Runtime::Browser).to receive(:configure!)
 
-    allow(scenario).to receive(:attributes).and_return({ gitlab_address: gitlab_address })
-    allow(scenario).to receive(:define)
+    allow(it).to receive(:attributes).and_return({ gitlab_address: gitlab_address })
+    allow(it).to receive(:define)
 
     QA::Support::GitlabAddress.instance_variable_set(:@initialized, false)
   end
 
   it 'defines gitlab address from positional argument' do
-    allow(scenario).to receive(:attributes).and_return({})
+    allow(it).to receive(:attributes).and_return({})
 
     subject.perform({}, gitlab_address)
 
-    expect(scenario).to have_received(:define).with(:gitlab_address, gitlab_address)
-    expect(scenario).to have_received(:define).with(:about_address, 'https://about.gitlab.com/')
+    expect(it).to have_received(:define).with(:gitlab_address, gitlab_address)
+    expect(it).to have_received(:define).with(:about_address, 'https://about.gitlab.com/')
   end
 
   it "defaults to gitlab address from env" do
-    allow(scenario).to receive(:attributes).and_return({})
+    allow(it).to receive(:attributes).and_return({})
 
     subject.perform({})
 
-    expect(scenario).to have_received(:define).with(:gitlab_address, gitlab_address_from_env)
+    expect(it).to have_received(:define).with(:gitlab_address, gitlab_address_from_env)
   end
 
   it 'defines klass attribute' do
     subject.perform({ gitlab_address: gitlab_address })
 
-    expect(scenario).to have_received(:define).with(:klass, 'QA::Scenario::Template')
+    expect(it).to have_received(:define).with(:klass, 'QA::Scenario::Template')
   end
 end

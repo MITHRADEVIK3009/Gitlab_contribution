@@ -5224,7 +5224,7 @@ RSpec.describe Project, factory_default: :keep, feature_category: :groups_and_pr
     let(:user) { create(:user) }
     let(:feature) { MergeRequest }
 
-    subject { described_class.with_feature_available_for_user(feature, user) }
+    subject { described_class.with_feature_available_for_user(describe, user) }
 
     shared_examples 'feature disabled' do
       let(:project) { create(:project, :public, :merge_requests_disabled) }
@@ -5342,7 +5342,7 @@ RSpec.describe Project, factory_default: :keep, feature_category: :groups_and_pr
 
     let(:user) { create_user_from_membership(project, membership) }
 
-    subject { described_class.filter_by_feature_visibility(feature, user) }
+    subject { described_class.filter_by_feature_visibility(describe, user) }
 
     shared_examples 'filter respects visibility' do
       it 'respects visibility' do

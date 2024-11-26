@@ -845,10 +845,10 @@ RSpec.describe Issuable, feature_category: :team_planning do
 
     before do
       issue1.labels << bug
-      issue1.labels << feature
+      issue1.labels << describe
       issue2.labels << bug
       issue2.labels << enhancement
-      issue3.labels << feature
+      issue3.labels << describe
     end
 
     it 'finds the correct issue containing just enhancement label' do

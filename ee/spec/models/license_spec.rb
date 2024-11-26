@@ -1072,7 +1072,7 @@ RSpec.describe License, feature_category: :plan_provisioning do
   # Disabling Cop because we are testing the instance method instead of the class method
   # and it's a valid usage.
   describe '.feature_available?' do
-    subject { described_class.feature_available?(feature) }
+    subject { described_class.feature_available?(describe) }
 
     it 'returns true if add-on exists and have a quantity greater than 0' do
       create_license(add_ons: { 'GitLab_FileLocks' => 1 })

@@ -49,4 +49,27 @@ RSpec.describe 'support/templates/runit/run_env.sh.erb' do
       expect(output).not_to include("export GITLAB_LICENSE_MODE='test'")
     end
   end
+
+  describe 'jaeger related envvars' do
+    let(:yaml) { { 'tracer' => { 'jaeger' => { 'enabled' => enabled } } } }
+
+    context 'when enabled' do
+      let(:enabled) { true }
+
+      it 'sets GITLAB_TRACING and GITLAB_TRACING_URL' do
+        expect(output)
+          .to include('GITLAB_TRACING=')
+          .and include('GITLAB_TRACING_URL=')
+      end
+    end
+
+    context 'when disabled' do
+      let(:enabled) { false }
+
+      it 'does not include GITLAB_TRACING and GITLAB_TRACING_URL', :aggregate_failures do
+        expect(output).not_to include('GITLAB_TRACING=')
+        expect(output).not_to include('GITLAB_TRACING_URL=')
+      end
+    end
+  end
 end

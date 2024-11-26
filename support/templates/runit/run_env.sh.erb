@@ -1,8 +1,3 @@
-<% if config.tracer.jaeger? %>
-export GITLAB_TRACING='<%= config.tracer.jaeger.__tracer_url %>'
-export GITLAB_TRACING_URL='<%= config.tracer.jaeger.__search_url %>'
-<% end %>
-
 <% config.env.each do |k, v| %>
 export <%= k %>='<%= v %>'
 <% end %>

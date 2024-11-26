@@ -47,7 +47,14 @@ module GDK
         'RAILS_ENV' => 'development',
         'CUSTOMER_PORTAL_URL' => config.license.customer_portal_url,
         'GITLAB_LICENSE_MODE' => config.license.license_mode
-      }
+      }.tap do |env|
+        if config.tracer.jaeger?
+          env.merge!(
+            'GITLAB_TRACING' => config.tracer.jaeger.__tracer_url,
+            'GITLAB_TRACING_URL' => config.tracer.jaeger.__search_url
+          )
+        end
+      end
     end
 
     settings :common do

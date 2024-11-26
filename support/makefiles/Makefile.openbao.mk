@@ -12,6 +12,7 @@ endif
 openbao-setup-run: openbao/.git openbao-common-setup
 
 openbao/.git:
+	$(Q)rm -fr openbao/config.hcl
 	$(Q)support/component-git-clone ${git_params} ${openbao_repo} openbao
 
 .PHONY: openbao-common-setup

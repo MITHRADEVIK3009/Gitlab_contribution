@@ -70,11 +70,19 @@ gitlab/config/redis.rate_limiting.yml:
 
 .PHONY: gitlab-topology-service/config.toml
 gitlab-topology-service/config.toml: 
+ifeq ($(gitlab_topology_service_enabled),true)
 	$(Q)rake gitlab-topology-service/config.toml
+else
+	@true
+endif
 
 .PHONY: gitlab-http-router/wrangler.gdk.toml
 gitlab-http-router/wrangler.gdk.toml: 
+ifeq ($(gitlab_http_router_enabled),true)
 	$(Q)rake gitlab-http-router/wrangler.gdk.toml
+else
+	@true
+endif
 
 .PHONY: gitlab/config/vite.gdk.json
 gitlab/config/vite.gdk.json: 
@@ -118,7 +126,11 @@ nginx/conf/nginx.conf:
 
 .PHONY: openbao/config.hcl
 openbao/config.hcl: 
+ifeq ($(openbao_enabled),true)
 	$(Q)rake openbao/config.hcl
+else
+	@true
+endif
 
 .PHONY: openssh/sshd_config
 openssh/sshd_config: 

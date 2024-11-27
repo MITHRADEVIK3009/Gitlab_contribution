@@ -4,8 +4,6 @@ module GDK
   module Command
     # Handles `gdk import-registry-data` command execution
     class ImportRegistryData < BaseCommand
-      include RegistryDatabaseManager
-
       def run(_ = [])
         return false unless continue?
 
@@ -29,8 +27,9 @@ module GDK
       end
 
       def execute
-        reset_registry_database
-        import_registry_data
+        manager = GDK::RegistryDatabaseManager.new(GDK.config)
+        manager.reset_registry_database
+        manager.import_registry_data
       end
     end
   end

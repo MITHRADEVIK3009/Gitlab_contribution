@@ -8,6 +8,7 @@ agent:
       network: "<%= config.gitlab_k8s_agent.k8s_api_listen_network %>"
       address: "<%= config.gitlab_k8s_agent.k8s_api_listen_address %>"
     url_path_prefix: "<%= config.gitlab_k8s_agent.__k8s_api_listen_url_path %>"
+    websocket_token_secret_file: "<%= config.gitlab_k8s_agent.__websocket_token_secret_file %>"
 gitlab:
   address: "<%= config.gitlab_k8s_agent.__gitlab_address %>"
   external_url: "<%= config.gitlab_k8s_agent.__gitlab_external_url %>"

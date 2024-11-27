@@ -37369,7 +37369,7 @@ Available input types.
 | ----- | ----------- |
 | <a id="cicatalogresourcecomponentinputtypearray"></a>`ARRAY` | Array input. |
 | <a id="cicatalogresourcecomponentinputtypeboolean"></a>`BOOLEAN` | Boolean input. |
-| <a id="cicatalogresourcecomponentinputtypehash"></a>`HASH` | Hash input. |
+| <a id="cicatalogresourcecomponentinputtypemap"></a>`MAP` | Map input. |
 | <a id="cicatalogresourcecomponentinputtypenumber"></a>`NUMBER` | Number input. |
 | <a id="cicatalogresourcecomponentinputtypestring"></a>`STRING` | String input. |
 

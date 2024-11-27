@@ -287,6 +287,8 @@ module Gitlab
             metadata.set_attribute_synced(:email, true) if gl_user.email.downcase == ldap_person.email&.first&.downcase
             metadata.provider = ldap_person.provider
           end
+
+          metadata
         end
 
         def clear_user_synced_attributes_metadata

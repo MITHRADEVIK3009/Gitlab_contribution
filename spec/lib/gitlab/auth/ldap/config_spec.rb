@@ -554,7 +554,7 @@ AtlErSqafbECNDSwS5BX8yDpu5yRBJ4xegO/rNlmb8ICRYkuJapD1xXicFOsmfUK
           'attributes' => {
             'username' => %w[sAMAccountName],
             'email' => %w[userPrincipalName],
-            'photo' => %w[jpegPhoto thumbnailPhoto]
+            'image' => %w[jpegPhoto thumbnailPhoto]
           }
         }
       )
@@ -563,7 +563,7 @@ AtlErSqafbECNDSwS5BX8yDpu5yRBJ4xegO/rNlmb8ICRYkuJapD1xXicFOsmfUK
         'username' => %w[sAMAccountName],
         'email' => %w[userPrincipalName],
         'photo' => %w[jpegPhoto thumbnailPhoto],
-        'name' => 'cn'
+        'image' => 'cn'
       })
     end
   end

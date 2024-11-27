@@ -215,7 +215,7 @@ module Gitlab
             'name' => 'cn',
             'first_name' => 'givenName',
             'last_name' => 'sn',
-            'photo' => %w[jpegPhoto thumbnailPhoto]
+            'image' => %w[jpegPhoto thumbnailPhoto]
           }
         end
 

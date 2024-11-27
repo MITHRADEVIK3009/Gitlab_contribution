@@ -4,8 +4,6 @@ module GDK
   module Command
     # Handles `gdk reset-registry-data` command execution
     class ResetRegistryData < BaseCommand
-      include RegistryDatabaseManager
-
       def run(_ = [])
         return false unless continue?
 
@@ -23,7 +21,8 @@ module GDK
       end
 
       def execute
-        reset_registry_database
+        manager = GDK::RegistryDatabaseManager.new(GDK.config)
+        manager.reset_registry_database
       end
     end
   end

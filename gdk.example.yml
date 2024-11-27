@@ -119,6 +119,7 @@ gitlab:
   cell:
     id: 1
     name: cell-1
+    skip_sequence_alteration: false
   default_branch: master
   dir: "/home/git/gdk/gitlab"
   gitaly_disable_request_limits: false

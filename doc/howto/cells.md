@@ -1,5 +1,7 @@
 # Cells
 
+[[_TOC_]]
+
 ## GDK Cells numbering
 
 When you set up Cells locally on GDK. `cells.instance_count` represents the number additional cells, in additional
@@ -14,7 +16,7 @@ in this table.
 | cell-2    | Additional     | 2       | Yes      | [1 \* RANGE + 1, 2 \* RANGE]         |
 | cell-3    | Additional     | 3       | Yes      | [2 \* RANGE + 1, 3 \* RANGE]         |
 
-Where `range` = `2 ** 41`.
+Where `RANGE` = `2 ** 41`.
 
 ## Setting up cells locally
 
@@ -133,6 +135,40 @@ your disk, follow these steps:
 1. Run `gdk cells up`
 1. Optionally [disable the HTTP router](#enabling-the-http-router)
 
+### Excluding the primary cell (cell-1) from the cluster
+
+The primary cell (cell-1) is by default included in the cells cluster. That also means that all the session
+cookies that are generated on this cell, have the prefix `cell-1`. This represents [Phase 6](https://gitlab.com/groups/gitlab-org/-/epics/14513)
+in the roadmap
+of releasing [Cells 1.0](https://handbook.gitlab.com/handbook/engineering/architecture/design-documents/cells/iterations/cells-1.0/).
+Which is when the legacy cell becomes part of the cluster.
+
+But if for some reason it's needed to exclude the primary cell, to simulate prior phases (Phases 3 - 5), you can
+follow the following steps.
+
+1. Run `gdk config set gitlab.topology_service.enabled false`
+1. Make sure that all the additional cells instances in your primary `gdk.yml` override the value you set in the previous step,
+so your `gdk.yml` can look like this:
+
+    ```yaml
+    cells:
+      enabled: true
+      instance_count: 1
+      instances:
+      - config:
+          gitlab:
+            topology_service:
+              enabled: true
+    ```
+
+    Overriding specific configuration in additional is explained in details in a previous section in this documentation file.
+
+1. Run `gdk reconfigure`.
+1. Run `gdk cells up`.
+1. Run `gdk restart`.
+1. If you visit `http://gdk.test:3000` from your browser, you might get an error because of existing cookies. Clean
+up your browser cookies and try again.
+
 ### Removing cells permanently
 
 To completely remove all local cell instances:
@@ -168,7 +204,12 @@ gdk config set gitlab_http_router.port 9393
 
 #### Routing rules configuration
 
-The Routing Service requires choosing a routing rule set. It supports four rule sets: `passthrough`, `firstcell`, `session_prefix`, and `session_token`, with `session_prefix` being the default.
+The Routing Service requires choosing a routing rule set. It supports the current rule sets:
+
+1. `firstcell`
+1. `passthrough`
+1. `session_prefix` (default)
+1. `session_token`
 
 You can configure the router to use a different rule with the following commands:
 
@@ -189,7 +230,11 @@ Refer to <https://gitlab.com/gitlab-org/cells/http-router/-/blob/main/docs/confi
 
 ## Disabling the HTTP router
 
-To disable the HTTP router:
+If for some reason you need to disable the HTTP router, then all the requests to the GDK will
+go to the primary cell `cell-1`. You can also consider disabling the Topology Service, because
+it won't be needed anymore.
+
+To disable the HTTP router, run this script:
 
 ```shell
 gdk config set gitlab_http_router.enabled false
@@ -197,19 +242,27 @@ gdk reconfigure
 gdk restart
 ```
 
-## Enabling the Topology Service
+## Disabling the Topology Service
 
-### Configuring the Topology Service
+To disable the GitLab Topology Service, run this script:
 
-You can configure the [Topology Service](https://gitlab.com/gitlab-org/cells/topology-service) to run locally in GDK.
+```shell
+gdk config set gitlab_topology_service.enabled false
+gdk reconfigure
+gdk restart
+```
 
-To configure:
+But in case you want to keep the HTTP router running, it's recommended to change its mode to `passthrough`.
+Otherwise it might try to classify existing requests using the Topology Service which is not running anymore.
+To do that, follow these steps:
 
-1. Run `gdk config set gitlab_topology_service.enabled true`
-1. Run `gdk update`
-1. Run `gdk start gitlab-topology-service`
+```shell
+gdk config set gitlab_http_router.gitlab_rules_config passthrough
+gdk reconfigure
+gdk restart
+```
 
-### Configuring the GitLab Topology Service Client
+### Topology Service configuration
 
 In the GitLab Rails app, the topology service is configured in the `config/gitlab.yml` file using
 the GDK setting `gitlab.topology_service`.
@@ -218,4 +271,4 @@ If `gitlab_topology_service.enabled` is `true` and thus the Topology Service is 
 GDK configuration setting `gitlab.topology_service.*` will point by default to the Topology Service.
 
 You can override the settings under `gitlab.topology_service` to point them to another Topology
-Service.
+Service. These settings are inherited by all the cells.

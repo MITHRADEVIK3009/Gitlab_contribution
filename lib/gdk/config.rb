@@ -619,6 +619,7 @@ module GDK
       settings_array :instances, size: -> { config.cells.instance_count } do |i|
         integer(:id) { i + 1 + CellManager::LEGACY_CELL_ID }
         string(:name) { "cell-#{id}" }
+        bool(:skip_sequence_alteration) { false }
         array(:sequence_range) do
           [
             1 + ((i + 1) * parent.parent.global_sequence_range),
@@ -637,7 +638,8 @@ module GDK
             'gitlab' => {
               'cell' => {
                 'id' => id,
-                'name' => name
+                'name' => name,
+                'skip_sequence_alteration' => false
               },
               # Enable client and use main cell's defaults
               'topology_service' => {
@@ -1190,7 +1192,10 @@ module GDK
         end
 
         settings :session_store do
-          bool(:unique_cookie_key_postfix) { !config.gitlab.topology_service.enabled? } # a unique key postfix based on the root directory of GDK
+          # unique_cookie_key_postfix: Unique key postfix based on the root directory of GDK
+          #    We enable it by default if all cells functionality is disabled.
+          #    Therefore, excluding the primary cell, keeps it `false`.
+          bool(:unique_cookie_key_postfix) { !(config.gitlab.topology_service.enabled? || config.gitlab_topology_service.enabled) }
           string(:cookie_key) { "_gitlab_session" }
           string(:session_cookie_token_prefix) do
             config.gitlab.topology_service.enabled? ? config.gitlab.cell.name : ""
@@ -1222,6 +1227,7 @@ module GDK
       settings :cell do
         integer(:id) { CellManager::LEGACY_CELL_ID }
         string(:name) { "cell-#{id}" }
+        bool(:skip_sequence_alteration) { false }
       end
     end
 

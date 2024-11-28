@@ -1,31 +1,64 @@
 <script>
-import {
-  GlDisclosureDropdown,
-  GlLoadingIcon,
-  GlCollapsibleListbox,
-  GlTooltip,
-  GlForm,
-  GlFormGroup,
-  GlFormInput,
-} from '@gitlab/ui'; // GitLab UI components
-import { s__, sprintf } from '~/locale'; // Localization helpers
+import { GlCollapsibleListbox, GlTooltip, GlForm, GlFormGroup, GlFormInput } from '@gitlab/ui'; // GitLab UI components
+import { s__ } from '~/locale'; // Localization helpers
 import mockProps from '../mock_props'; // Mock props data
+import ComponentRenderer from './component_renderer.vue'; // New component for rendering the selected component
 
 export default {
   name: 'ComponentViewer',
   components: {
-    GlDisclosureDropdown,
-    GlLoadingIcon,
     GlCollapsibleListbox,
     GlTooltip,
     GlForm,
     GlFormGroup,
     GlFormInput,
+    ComponentRenderer,
   },
   data() {
+    // const currentFilePath =
+    //   'app/assets/javascripts/pages/development/frontend_components/components/component_renderer.vue';
+
+    // // Helper function to compute relative import path
+    // function getRelativeImportPath(currentPath, targetPath) {
+    //   const currentParts = currentPath.split('/').slice(0, -1); // Exclude the current file name
+    //   const targetParts = targetPath.split('/');
+
+    //   // Find common path prefix
+    //   let i = 0;
+    //   while (
+    //     currentParts[i] === targetParts[i] &&
+    //     i < currentParts.length &&
+    //     i < targetParts.length
+    //   ) {
+    //     i++;
+    //   }
+
+    //   // Calculate relative path
+    //   const upLevels = currentParts.length - i; // Levels to go up
+    //   const downPath = targetParts.slice(i).join('/'); // Path to go down
+    //   return `${'../'.repeat(upLevels)}${downPath}`;
+    // }
+
+    // // Process mockProps to generate the allComponentImports object
+    // const allComponentImports = Object.keys(mockProps)
+    //   .map((componentName) => {
+    //     // Extract the parent folder and file name without extension
+    //     const parts = componentName.split('/');
+    //     const parentFolder = parts[parts.length - 2];
+    //     const fileName = parts[parts.length - 1].replace('.vue', ''); // Remove .vue extension
+    //     const stringKey = `${parentFolder}__${fileName}`; // Key format
+
+    //     // Determine relative import path
+    //     const relativePath = getRelativeImportPath(currentFilePath, componentName);
+
+    //     // Return the key-value pair for import
+    //     return `${stringKey}: () => import('${relativePath}'),`;
+    //   })
+    //   .join('\n');
+
     return {
+      // allComponentImports,
       filePath: '', // Selected file path
-      component: null, // Dynamically loaded component
       props: {}, // Props for the selected component
       errorMessage: null, // Error message, if any
       loading: false, // Loading state for the code viewer
@@ -42,22 +75,6 @@ export default {
       this.errorMessage = null;
 
       this.props = mockProps[this.filePath].props;
-
-      try {
-        this.loading = true;
-        const allowedPaths = Object.keys(mockProps);
-        if (allowedPaths.includes(this.filePath)) {
-          const relativeFilePath = `../../../../../../../${this.filePath}`;
-          /* eslint-disable import/no-dynamic-require */
-          this.component = (await import(relativeFilePath)).default;
-        }
-      } catch (error) {
-        this.errorMessage = sprintf(s__('ErrorLog|Failed to load component %{filePath}'), {
-          filePath: this.filePath,
-        });
-      } finally {
-        this.loading = false;
-      }
     },
     handleSearch(query) {
       this.searchResults = Object.keys(mockProps).filter((key) =>
@@ -107,18 +124,11 @@ export default {
     <!-- Panels (Visible only when a component is selected) -->
     <div v-if="filePath" class="gl-flex gl-flex-1">
       <!-- Middle Panel: Component Renderer -->
-      <div class="gl-border-r gl-w-1/3 gl-border-gray-300 gl-p-4">
-        <h3 class="gl-mb-4 gl-font-bold">{{ s__('Titles|Rendered Component') }}</h3>
-        <div v-if="errorMessage" class="gl-font-bold gl-text-red-500">
-          {{ errorMessage }}
-        </div>
-        <div v-else-if="component">
-          <component :is="component" v-bind="props" />
-        </div>
-        <div v-else class="gl-text-gray-500">
-          {{ s__('Messages|Select a component to render it') }}
-        </div>
-      </div>
+      <component-renderer
+        class="gl-border-r gl-w-1/3 gl-border-gray-300 gl-p-4"
+        :file-path="filePath"
+        :props="props"
+      />
 
       <!-- Right Panel: Props & Internal State -->
       <div class="gl-w-1/3 gl-p-4">
@@ -141,5 +151,8 @@ export default {
         </gl-form>
       </div>
     </div>
+    <p>
+      <!-- {{ allComponentImports }} -->
+    </p>
   </div>
 </template>

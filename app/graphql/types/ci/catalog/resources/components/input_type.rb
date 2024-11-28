@@ -11,7 +11,8 @@ module Types
             field :default, GraphQL::Types::String, null: true, description: 'Default value for the input.'
             field :description, GraphQL::Types::String, null: true, description: 'Description of the input.'
             field :description_html, GraphQL::Types::String, null: true,
-              description: 'HTML rendered description of the input.'
+              description: 'HTML rendered description of the input.',
+              resolver_method: :description_html_resolver
 
             field :name, GraphQL::Types::String, null: true, description: 'Name of the input.'
 
@@ -23,11 +24,8 @@ module Types
             field :type, Types::Ci::Catalog::Resources::Components::InputTypeEnum, null: true,
               description: 'Type of the input.'
 
-            def description_html
-              description = object[:description]
-              return if description.blank?
-
-              Banzai::Renderer.render(description, project: context[:project])
+            def description_html_resolver
+              ::MarkupHelper.markdown(object[:description], context.to_h.dup)
             end
           end
         end

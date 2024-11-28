@@ -44,7 +44,13 @@ module GDK
       end
 
       def failed_to_load_gitlab_gems
-        @failed_to_load_gitlab_gems ||= GITLAB_GEMS_WITH_C_CODE_TO_CHECK.reject { |name| gem_ok?(name) }
+        @failed_to_load_gitlab_gems ||= failed_to_load_gitlab_gems_parallel(GITLAB_GEMS_WITH_C_CODE_TO_CHECK)
+      end
+
+      def failed_to_load_gitlab_gems_parallel(names)
+        names
+          .map { |name| Thread.new { Thread.current[:name] = name unless gem_ok?(name) } }
+          .filter_map { |thread| thread.join[:name] }
       end
 
       def gem_ok?(name)

@@ -3,5 +3,3 @@ import RenderFrontendComponents from './components/render_frontend_components.vu
 
 // Initialize Vue application using initSimpleApp
 initSimpleApp('#frontend-components-app', RenderFrontendComponents);
-
-console.log('testing');

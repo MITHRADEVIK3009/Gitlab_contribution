@@ -1,8 +1,8 @@
 <script>
-import { GlCollapsibleListbox, GlTooltip, GlForm, GlFormGroup, GlFormInput } from '@gitlab/ui'; // GitLab UI components
-import { s__ } from '~/locale'; // Localization helpers
-import mockProps from '../mock_props'; // Mock props data
-import ComponentRenderer from './component_renderer.vue'; // New component for rendering the selected component
+import { GlCollapsibleListbox, GlTooltip, GlForm, GlFormGroup, GlFormInput } from '@gitlab/ui';
+import { s__ } from '~/locale';
+import mockProps from '../mock_props';
+import ComponentRenderer from './component_renderer.vue';
 
 export default {
   name: 'ComponentViewer',
@@ -15,54 +15,12 @@ export default {
     ComponentRenderer,
   },
   data() {
-    // const currentFilePath =
-    //   'app/assets/javascripts/pages/development/frontend_components/components/component_renderer.vue';
-
-    // // Helper function to compute relative import path
-    // function getRelativeImportPath(currentPath, targetPath) {
-    //   const currentParts = currentPath.split('/').slice(0, -1); // Exclude the current file name
-    //   const targetParts = targetPath.split('/');
-
-    //   // Find common path prefix
-    //   let i = 0;
-    //   while (
-    //     currentParts[i] === targetParts[i] &&
-    //     i < currentParts.length &&
-    //     i < targetParts.length
-    //   ) {
-    //     i++;
-    //   }
-
-    //   // Calculate relative path
-    //   const upLevels = currentParts.length - i; // Levels to go up
-    //   const downPath = targetParts.slice(i).join('/'); // Path to go down
-    //   return `${'../'.repeat(upLevels)}${downPath}`;
-    // }
-
-    // // Process mockProps to generate the allComponentImports object
-    // const allComponentImports = Object.keys(mockProps)
-    //   .map((componentName) => {
-    //     // Extract the parent folder and file name without extension
-    //     const parts = componentName.split('/');
-    //     const parentFolder = parts[parts.length - 2];
-    //     const fileName = parts[parts.length - 1].replace('.vue', ''); // Remove .vue extension
-    //     const stringKey = `${parentFolder}__${fileName}`; // Key format
-
-    //     // Determine relative import path
-    //     const relativePath = getRelativeImportPath(currentFilePath, componentName);
-
-    //     // Return the key-value pair for import
-    //     return `${stringKey}: () => import('${relativePath}'),`;
-    //   })
-    //   .join('\n');
-
     return {
-      // allComponentImports,
-      filePath: '', // Selected file path
-      props: {}, // Props for the selected component
-      errorMessage: null, // Error message, if any
-      loading: false, // Loading state for the code viewer
-      searchResults: Object.keys(mockProps), // Search results from the listbox
+      filePath: '',
+      props: {},
+      errorMessage: null,
+      loading: false,
+      searchResults: Object.keys(mockProps),
     };
   },
   methods: {
@@ -99,7 +57,6 @@ export default {
 
 <template>
   <div class="gl-flex gl-h-screen gl-flex-col">
-    <!-- Input Field and Dropdown -->
     <div class="gl-border-b gl-flex gl-flex-col gl-border-gray-300 gl-p-4">
       <label for="file-path-input" class="gl-mb-2 gl-font-bold">
         {{ s__('Titles|Component Path') }}
@@ -121,16 +78,13 @@ export default {
       />
     </div>
 
-    <!-- Panels (Visible only when a component is selected) -->
     <div v-if="filePath" class="gl-flex gl-flex-1">
-      <!-- Middle Panel: Component Renderer -->
       <component-renderer
         class="gl-border-r gl-w-1/3 gl-border-gray-300 gl-p-4"
         :file-path="filePath"
         :props="props"
       />
 
-      <!-- Right Panel: Props & Internal State -->
       <div class="gl-w-1/3 gl-p-4">
         <h3 class="gl-mb-4 gl-font-bold">{{ s__('Titles|Props & Internal State') }}</h3>
         <gl-form>
@@ -151,8 +105,5 @@ export default {
         </gl-form>
       </div>
     </div>
-    <p>
-      <!-- {{ allComponentImports }} -->
-    </p>
   </div>
 </template>

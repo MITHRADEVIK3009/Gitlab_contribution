@@ -14,16 +14,19 @@ GitLab LDAP integration.
      enabled: true
    ```
 
-1. Run `gdk reconfigure` to configure the `gitlab-openldap` service. (If on `macOS`, you will have to manually update the `port` to `3891`. See [Configuring GitLab](#configuring-gitlab))
+1. Reconfigure and restart:
 
-1. Run `gdk restart` to restart the modified services.
+   ```shell
+   gdk reconfigure
+   gdk restart
+   ```
 
 1. On the login screen, there are now two tabs: `LDAP` and
-`LDAP-alt`. See the following table for username and password
-combinations that can be used. The users (example: `john`) with
-`dc=example` in the `DN` column can sign in on the `LDAP` tab, while
-users with `dc=example=alt` (example: `bob`) can sign in on the
-`LDAP-alt` tab.
+   `LDAP-alt`. See the following table for username and password
+   combinations that can be used. The users (example: `john`) with
+   `dc=example` in the `DN` column can sign in on the `LDAP` tab, while
+   users with `dc=example=alt` (example: `bob`) can sign in on the
+   `LDAP-alt` tab.
 
 ### LDAP users
 
@@ -107,7 +110,7 @@ given below (see [defaults](https://gitlab.com/gitlab-org/gitlab/-/blob/master/c
     main:
       # ...
       host: 127.0.0.1
-      port: 3890  # on macOS: 3891
+      port: 3890
       uid: 'uid'
       # ...
       base: 'dc=example,dc=com'
@@ -122,7 +125,7 @@ In GitLab EE, an alternative database can optionally be added as follows:
     alt:
       label: LDAP-alt
       host: 127.0.0.1
-      port: 3891  # on macOS: 3892
+      port: 3891
       uid: 'uid'
       encryption: 'plain' # "tls" or "ssl" or "plain"
       base: 'dc=example-alt,dc=com'
@@ -187,7 +190,7 @@ If you have [set up smart card authentication on GDK](smartcard.md), you can ena
 
 On the tab for the relevant LDAP server on the sign-in page, you should now see a **Sign in with smart card** button. Use this to search the LDAP server for the certificate presented by the user and allow signing in with it.
 
-## Debugging tips
+## Troubleshooting
 
 The following commands should help validate GitLab and OpenLDAP are
 configured properly. Also see the [LDAP Troubleshooting documentation](https://docs.gitlab.com/ee/administration/auth/ldap/ldap-troubleshooting.html).

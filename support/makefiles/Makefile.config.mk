@@ -96,6 +96,10 @@ gitlab/workhorse/config.toml:
 gitlab-k8s-agent-config.yml: 
 	$(Q)rake gitlab-k8s-agent-config.yml
 
+.PHONY: gitlab-kas-websocket-token-secret
+gitlab-kas-websocket-token-secret: 
+	$(Q)rake gitlab-kas-websocket-token-secret
+
 .PHONY: gitlab-pages/gitlab-pages.conf
 gitlab-pages/gitlab-pages.conf: gitlab-pages/.git/pull
 	$(Q)rake gitlab-pages/gitlab-pages.conf

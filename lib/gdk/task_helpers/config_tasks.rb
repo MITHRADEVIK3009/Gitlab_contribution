@@ -92,6 +92,7 @@ module GDK
         tasks.add_template(name: 'gitlab/config/vite.gdk.json')
         tasks.add_template(name: 'gitlab/workhorse/config.toml')
         tasks.add_template(name: 'gitlab-k8s-agent-config.yml')
+        tasks.add_template(name: 'gitlab-kas-websocket-token-secret', hide_diff: true)
         tasks.add_template(name: 'gitlab-pages/gitlab-pages.conf', make_dependencies: ['gitlab-pages/.git/pull'])
         tasks.add_template(name: 'gitlab-pages-secret', hide_diff: true)
         tasks.add_template(name: 'gitlab-runner-config.toml', no_op_condition: 'runner_enabled')

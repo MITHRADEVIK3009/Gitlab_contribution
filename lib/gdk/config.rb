@@ -545,6 +545,7 @@ module GDK
       end
       string(:__config_file) { config.gdk_root.join('gitlab-k8s-agent-config.yml') }
       string(:__secret_file) { config.gdk_root.join('gitlab', '.gitlab_kas_secret') }
+      string(:__websocket_token_secret_file) { config.gdk_root.join('gitlab-kas-websocket-token-secret') }
 
       string(:otlp_endpoint) { '' }
       string(:otlp_ca_certificate_file) { '' }

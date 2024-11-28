@@ -2187,6 +2187,12 @@ RSpec.describe GDK::Config do
       end
     end
 
+    describe '__websocket_token_secret_file' do
+      subject { config.gitlab_k8s_agent.__websocket_token_secret_file }
+
+      it { is_expected.to eq '/home/git/gdk/gitlab-kas-websocket-token-secret' }
+    end
+
     describe 'tracing' do
       it 'is disabled by default' do
         expect(config.gitlab_k8s_agent.otlp_endpoint).to eq('')

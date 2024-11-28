@@ -61,6 +61,7 @@
 /gitlab-topology-service/
 /gitlab-k8s-agent-config.yml
 /gitlab-k8s-agent/
+/gitlab-kas-websocket-token-secret
 /gitlab-last-verified-sha.json
 /gitlab-operator
 /gitlab-pages

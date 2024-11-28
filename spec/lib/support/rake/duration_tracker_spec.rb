@@ -21,26 +21,18 @@ RSpec.describe Support::Rake::DurationTracker do
       travel_to(Time.now + 81 + 3.14159 + 0.0085) do
         expect { subject.print_report! }.to output(
           <<~REPORT
-                \n#{described_class::DIVIDER}
-                Updated successfully!
+            \n#{described_class::DIVIDER}
 
-                fast-task: <0.01s
-                barking: 3.142s
-                update: 81s
+            fast-task: <0.01s
+            barking: 3.142s
+            update: 81s
 
-                Took 84.15 seconds
-                #{described_class::DIVIDER}
+            Took 84.15 seconds
+            #{described_class::DIVIDER}
           REPORT
         ).to_stdout
       end
     end
-  end
-
-  it 'allows configuring the success verb' do
-    subject.report_start
-    subject.report_duration('fast-task', 0.0085)
-
-    expect { subject.print_report!(verb: 'reconfigured') }.to output(/\nReconfigured successfully!\n/).to_stdout
   end
 
   context 'when there are no durations' do

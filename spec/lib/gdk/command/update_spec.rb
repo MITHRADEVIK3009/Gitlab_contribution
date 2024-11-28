@@ -23,6 +23,7 @@ RSpec.describe GDK::Command::Update do
         task = instance_double(Rake::Task, invoke: nil)
         expect(Rake::Task).to receive(:[]).with(:update).and_return(task)
         expect_any_instance_of(GDK::Announcements).to receive(:render_all)
+        expect(GDK::Output).to receive(:success).with('Successfully updated!')
 
         subject.run
       end
@@ -39,7 +40,7 @@ RSpec.describe GDK::Command::Update do
             )
             sh
           end
-          error = "Kernel.exec stops and replaces the current process"
+          error = 'Kernel.exec stops and replaces the current process'
           expect(Kernel).to receive(:exec).with('gdk update').and_raise(error)
           expect(Dir).to receive(:chdir).with(GDK.config.gdk_root.to_s)
 
@@ -60,6 +61,7 @@ RSpec.describe GDK::Command::Update do
         expect(Rake::Task).to receive(:[]).with(:update).and_return(task)
         expect(task).to receive(:invoke)
         expect_any_instance_of(GDK::Announcements).to receive(:render_all)
+        expect(GDK::Output).to receive(:success).with('Successfully updated!')
 
         subject.run
       end
@@ -79,7 +81,7 @@ RSpec.describe GDK::Command::Update do
     end
 
     context 'when reconfigure fails' do
-      it 'returns false' do
+      it 'returns false', :hide_output do
         expect(subject).to receive(:reconfigure!).and_return(false)
 
         task = instance_double(Rake::Task)
@@ -94,15 +96,17 @@ RSpec.describe GDK::Command::Update do
 
     it 'delegates to #update! and executes with success' do
       expect(subject).to receive(:update!).and_return('some content')
-      expect(subject).to receive(:reconfigure!)
+      expect(subject).to receive(:reconfigure!).and_return(true)
+      expect(GDK::Output).to receive(:success).with('Successfully updated!')
 
-      subject.run
+      expect(subject.run).to be(true)
     end
 
     it 'prints a duration summary' do
       task = instance_double(Rake::Task, invoke: nil)
       allow(Rake::Task).to receive(:[]).with(:update).and_return(task)
       expect_any_instance_of(Support::Rake::DurationTracker).to receive(:print_report!)
+      expect(GDK::Output).to receive(:success).with('Successfully updated!')
 
       subject.run
     end
@@ -120,6 +124,7 @@ RSpec.describe GDK::Command::Update do
       it 'does not execute reconfigure command after update' do
         expect(subject).to receive(:update!).and_return('some content')
         expect(subject).not_to receive(:reconfigure!)
+        expect(GDK::Output).to receive(:success).with('Successfully updated!')
 
         subject.run
       end

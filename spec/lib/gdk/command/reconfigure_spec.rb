@@ -14,6 +14,7 @@ RSpec.describe GDK::Command::Reconfigure do
   context 'when reconfiguration succeeds' do
     it 'finishes without problem' do
       stub_make_reconfigure(success: true)
+      expect(GDK::Output).to receive(:success).with('Successfully reconfigured!')
 
       expect { subject.run }.not_to raise_error
     end

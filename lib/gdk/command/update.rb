@@ -5,20 +5,19 @@ module GDK
     # Handles `gdk update` command execution
     class Update < BaseCommand
       def run(_args = [])
-        update_result = update!
+        success = update!
 
-        unless update_result
+        success = reconfigure! if success && config.gdk.auto_reconfigure?
+
+        if success
+          Announcements.new.render_all
+          GDK::Output.success('Successfully updated!')
+        else
           GDK::Output.error('Failed to update.')
           display_help_message
-
-          return false
         end
 
-        update_result = reconfigure! if config.gdk.auto_reconfigure?
-
-        Announcements.new.render_all if update_result
-
-        update_result
+        success
       end
 
       private

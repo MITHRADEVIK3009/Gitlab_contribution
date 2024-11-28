@@ -65,7 +65,13 @@ export default {
       );
     },
     updateProp(key, value) {
-      this.props = { ...this.props, [key]: value };
+      if (typeof this.props[key] === 'number') {
+        this.props = { ...this.props, [key]: Number(value) };
+      } else if (typeof this.props[key] === 'boolean') {
+        this.props = { ...this.props, [key]: value === 'true' };
+      } else {
+        this.props = { ...this.props, [key]: value };
+      }
     },
     formatSearchResult(searchResults) {
       return searchResults.map((path) => ({ text: path, value: path }));
@@ -126,9 +132,10 @@ export default {
           >
             <gl-form-input
               :id="`input-${key}`"
-              :value="value"
+              :value="JSON.stringify(value)"
+              :type="typeof value === 'boolean' ? 'checkbox' : 'text'"
               class="gl-rounded gl-w-full gl-border-gray-300"
-              @input="updateProp(key, $event.target.value)"
+              @input="updateProp(key, JSON.parse($event.target.value))"
             />
           </gl-form-group>
         </gl-form>

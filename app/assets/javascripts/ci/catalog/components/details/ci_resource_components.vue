@@ -75,7 +75,7 @@ export default {
       label: s__('CiCatalogComponent|Type'),
     },
     {
-      key: 'description',
+      key: 'descriptionHtml',
       label: s__('CiCatalogComponent|Description'),
     },
     {
@@ -143,6 +143,12 @@ export default {
             </template>
             <template #cell(description)="{ item }">
               <span data-testid="input-description">{{ item.description }}</span>
+            </template>
+            <template #cell(descriptionHtml)="{ item }">
+              <div
+                v-if="item.descriptionHtml"
+                v-html="item.descriptionHtml /* eslint-disable-line vue/no-v-html */"
+              ></div>
             </template>
             <template #cell(default)="{ item }">
               <code v-if="item.default" data-testid="input-default">

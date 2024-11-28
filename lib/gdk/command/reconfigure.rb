@@ -7,7 +7,9 @@ module GDK
       def run(_args = [])
         result = GDK.make('reconfigure')
 
-        unless result.success?
+        if result.success?
+          GDK::Output.success('Successfully reconfigured!')
+        else
           GDK::Output.error('Failed to reconfigure.', result.stderr_str)
           display_help_message
         end

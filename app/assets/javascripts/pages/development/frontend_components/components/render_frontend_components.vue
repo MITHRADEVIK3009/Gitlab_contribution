@@ -1,150 +1,165 @@
 <script>
-import { s__, sprintf } from '~/locale'; // Import GitLab's i18n functions
-import mockProps from '../mock_props'; // Import your mock props object
+import { GlDisclosureDropdown, GlLoadingIcon, GlCollapsibleListbox, GlTooltip } from '@gitlab/ui'; // GitLab UI components
+import { s__, sprintf } from '~/locale'; // Localization helpers
+import BlobContent from '../../../../blob/components/blob_content.vue'; // Error handling component
+import mockProps from '../mock_props'; // Mock props data
 
 export default {
+  name: 'ComponentViewer',
+  components: {
+    GlDisclosureDropdown,
+    GlLoadingIcon,
+    GlCollapsibleListbox,
+    GlTooltip,
+    BlobContent,
+  },
   data() {
     return {
-      componentList: [], // List of all Vue component paths
-      selectedComponent: null, // Path of the selected component
+      filePath: '', // Selected file path
       component: null, // Dynamically loaded component
       props: {}, // Props for the selected component
+      internalState: {}, // Placeholder for component's internal state
       errorMessage: null, // Error message, if any
-      errors: [], // Global error log
+      content: '', // Content for the code viewer
+      loading: false, // Loading state for the code viewer
+      activeViewer: {
+        type: 'rich', // Viewer type: 'rich' or 'simple'
+        renderError: null, // Error state for the viewer
+      },
+      searchResults: Object.keys(mockProps), // Search results from the listbox
     };
   },
-  async created() {
-    // Global error handling for runtime errors
-    window.onerror = ({ message, source, lineno, colno, error }) => {
-      this.logError(
-        sprintf(s__('ErrorLog|Runtime error: %{message} (%{source}:%{line}:%{col})'), {
-          message,
-          source,
-          line: lineno,
-          col: colno,
-        }),
-        error,
-      );
-    };
-
-    // Global error handling for unhandled promise rejections
-    window.onunhandledrejection = (event) => {
-      this.logError(
-        sprintf(s__('ErrorLog|Unhandled promise rejection: %{reason}'), {
-          reason: event.reason,
-        }),
-      );
-    };
-
-    // Fetch the list of Vue components from your backend API
-    try {
-      const response = await fetch('/api/vue-components'); // Replace with your actual backend API endpoint
-      this.componentList = await response.json();
-    } catch (error) {
-      this.logError(s__('ErrorLog|Failed to fetch components'), error);
-    }
+  computed: {
+    codePath() {
+      return `../../../../../../../${this.filePath}`;
+    },
   },
   methods: {
-    // Log an error to the errors array
-    logError(message, error = null) {
-      const errorDetails = {
-        message,
-        stack: error?.stack || '',
-        timestamp: new Date().toISOString(),
-      };
-      this.errors.push(errorDetails);
-    },
-
-    // Select a component from the list
-    async selectComponent(componentPath) {
-      this.selectedComponent = componentPath;
-
-      // Normalize the path for the mock props key
-      const normalizedPath = componentPath.replace(/\//g, '');
-
-      // Get mock props for the selected component
-      const mock = mockProps[normalizedPath];
-      if (!mock) {
-        this.component = null;
-        this.props = {};
-        this.logError(
-          sprintf(s__('ErrorLog|No mock props found for %{component}'), {
-            component: componentPath,
-          }),
-        );
+    async loadComponent() {
+      if (!this.filePath) {
+        this.errorMessage = s__('ErrorLog|Please select a file path.');
         return;
       }
 
-      const { props } = mock;
+      this.errorMessage = null;
 
-      // Dynamically import the selected component
+      const mock = mockProps[this.filePath];
+      if (!mock) {
+        this.component = null;
+        this.props = {};
+        this.errorMessage = sprintf(s__('ErrorLog|No mock props found for %{filePath}'), {
+          filePath: this.filePath,
+        });
+        return;
+      }
+
       try {
-        // eslint-disable-next-line import/no-dynamic-require, no-unsanitized/method
-        this.component = (await import(`@/${componentPath}`)).default;
-        this.props = props;
-        this.errorMessage = null;
+        this.loading = true;
+        const allowedPaths = Object.keys(mockProps);
+        if (allowedPaths.includes(this.filePath)) {
+          const relativeFilePath = `../../../../../../../${this.filePath}`;
+          /* eslint-disable import/no-dynamic-require */
+          this.component = (await import(relativeFilePath)).default;
+        }
+        this.props = { ...mock.props };
+        this.content = `// Code content loaded from: ${this.codePath}`;
+        this.activeViewer.renderError = null;
       } catch (error) {
         this.component = null;
         this.props = {};
-        this.logError(
-          sprintf(s__('ErrorLog|Failed to load component %{component}'), {
-            component: componentPath,
-          }),
-          error,
-        );
+        this.errorMessage = sprintf(s__('ErrorLog|Failed to load component %{filePath}'), {
+          filePath: this.filePath,
+        });
+      } finally {
+        this.loading = false;
       }
+    },
+    handleSearch(query) {
+      this.searchResults = Object.keys(mockProps).filter((key) =>
+        key.toLowerCase().includes(query.toLowerCase()),
+      );
+    },
+    updateProp(key, value) {
+      this.props[key] = value;
+    },
+    formatSearchResult(searchResults) {
+      return searchResults.map((path) => ({ text: path, value: path }));
     },
   },
 };
 </script>
 
 <template>
-  <div class="flex flex-col h-screen">
-    <!-- Top: File Explorer -->
-    <div class="flex h-1/2 border-b border-gray-300">
-      <!-- File Explorer -->
-      <div class="w-1/3 border-r border-gray-300 p-4 overflow-y-auto">
-        <h3 class="font-bold mb-4">{{ s__('Titles|Components') }}</h3>
-        <ul class="space-y-2">
-          <li
-            v-for="component in componentList"
-            :key="component"
-            @click="selectComponent(component)"
-          >
-            {{ component }}
-          </li>
-        </ul>
-      </div>
+  <div class="gl-flex gl-h-screen gl-flex-col">
+    <!-- Input Field and Dropdown -->
+    <div class="gl-border-b gl-flex gl-flex-col gl-border-gray-300 gl-p-4">
+      <label for="file-path-input" class="gl-mb-2 gl-font-bold">
+        {{ s__('Titles|Component Path') }}
+        <gl-tooltip target="file-path-input" class="gl-ml-2">
+          {{ s__('Tooltips|Enter the full or partial file path of your component.') }}
+        </gl-tooltip>
+      </label>
+      <gl-collapsible-listbox
+        v-model="filePath"
+        :items="formatSearchResult(searchResults)"
+        :searchable="true"
+        search-placeholder="Search for a file path..."
+        header-text="Available Components"
+        reset-button-label="Clear Selection"
+        class="gl-mb-4"
+        @search="handleSearch"
+        @select="loadComponent"
+      />
+    </div>
 
-      <!-- Component Renderer -->
-      <div class="flex-1 p-4">
-        <h3 class="font-bold mb-4">{{ s__('Titles|Component Preview') }}</h3>
-        <div v-if="errorMessage" class="text-red-500 font-bold">
-          {{ errorMessage }}
-        </div>
-        <div v-else-if="component" class="border border-gray-300 p-4 rounded">
-          <component :is="component" v-bind="props" />
-        </div>
-        <div v-else class="text-gray-500">
-          {{ s__('Messages|Select a component to preview it') }}
-        </div>
+    <!-- Panels (Visible only when a component is selected) -->
+    <div v-if="filePath" class="gl-flex gl-flex-1">
+      <blob-content
+        :blob="blobData"
+        :content="content"
+        :active-viewer="activeViewer"
+        :loading="loading"
+      />
+    </div>
+
+    <!-- Middle Panel: Component Renderer -->
+    <div class="gl-border-r gl-w-1/3 gl-border-gray-300 gl-p-4">
+      <h3 class="gl-mb-4 gl-font-bold">{{ s__('Titles|Rendered Component') }}</h3>
+      <div v-if="errorMessage" class="gl-font-bold gl-text-red-500">
+        {{ errorMessage }}
+      </div>
+      <div v-else-if="component">
+        <component :is="component" v-bind="props" />
+      </div>
+      <div v-else class="gl-text-gray-500">
+        {{ s__('Messages|Select a component to render it') }}
       </div>
     </div>
 
-    <!-- Bottom: Error Log -->
-    <div class="flex-1 bg-gray-100 p-4 overflow-y-auto">
-      <h3 class="font-bold mb-4">{{ s__('Titles|Error Log') }}</h3>
-      <ul class="space-y-2">
-        <li v-for="error in errors" :key="error.timestamp" class="text-red-500">
-          <strong>{{ error.timestamp }}</strong
-          >: {{ error.message }}
-          <pre class="bg-gray-200 p-2 rounded">{{ error.stack }}</pre>
-        </li>
-      </ul>
+    <!-- Right Panel: Props & Internal State -->
+    <div class="gl-w-1/3 gl-p-4">
+      <h3 class="gl-mb-4 gl-font-bold">{{ s__('Titles|Props & Internal State') }}</h3>
+      <table class="gl-border gl-w-full gl-border-gray-300">
+        <thead>
+          <tr class="gl-bg-gray-100">
+            <th class="gl-p-2">{{ s__('TableHeaders|Prop') }}</th>
+            <th class="gl-p-2">{{ s__('TableHeaders|Value') }}</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr v-for="(value, key) in props" :key="key" class="gl-border-t gl-border-gray-300">
+            <td class="gl-p-2">{{ key }}</td>
+            <td class="gl-p-2">
+              <input
+                type="text"
+                class="gl-rounded gl-border gl-w-full gl-border-gray-300"
+                :value="value"
+                @input="updateProp(key, $event.target.value)"
+              />
+            </td>
+          </tr>
+        </tbody>
+      </table>
     </div>
   </div>
 </template>
-
-<style>
-/* All styles have been replaced with TailwindCSS, so this section is intentionally left blank */
-</style>

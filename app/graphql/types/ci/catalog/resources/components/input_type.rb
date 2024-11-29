@@ -11,7 +11,7 @@ module Types
             field :default, GraphQL::Types::String, null: true, description: 'Default value for the input.'
             field :description, GraphQL::Types::String, null: true, description: 'Description of the input.'
             field :description_html, GraphQL::Types::String, null: true,
-              description: 'HTML rendered description of the input.',
+              description: 'HTML-rendered description of the input.',
               resolver_method: :description_html_resolver
 
             field :name, GraphQL::Types::String, null: true, description: 'Name of the input.'

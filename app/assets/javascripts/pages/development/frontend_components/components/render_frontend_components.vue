@@ -17,10 +17,10 @@ export default {
   data() {
     return {
       filePath: '',
-      props: {},
-      errorMessage: null,
-      loading: false,
-      searchResults: Object.keys(mockProps),
+      props: {}, // Component props
+      errorMessage: null, // Error message for failed loading
+      loading: false, // Loading state
+      searchResults: Object.keys(mockProps), // Search results for component paths
     };
   },
   methods: {
@@ -31,8 +31,17 @@ export default {
       }
 
       this.errorMessage = null;
+      const mock = mockProps[this.filePath];
 
-      this.props = mockProps[this.filePath].props;
+      if (mock?.props) {
+        // Initialize props with default values if undefined or null
+        this.props = Object.fromEntries(
+          Object.entries(mock.props).map(([key, value]) => [key, value ?? '']),
+        );
+      } else {
+        this.props = {};
+        this.errorMessage = s__('ErrorLog|No props found for the selected component.');
+      }
     },
     handleSearch(query) {
       this.searchResults = Object.keys(mockProps).filter((key) =>
@@ -40,13 +49,14 @@ export default {
       );
     },
     updateProp(key, value) {
-      if (typeof this.props[key] === 'number') {
-        this.props = { ...this.props, [key]: Number(value) };
-      } else if (typeof this.props[key] === 'boolean') {
-        this.props = { ...this.props, [key]: value === 'true' };
-      } else {
-        this.props = { ...this.props, [key]: value };
+      const currentValue = this.props[key];
+      let tempValue;
+      if (typeof currentValue === 'number') {
+        tempValue = Number(value);
+      } else if (typeof currentValue === 'boolean') {
+        tempValue = value === 'true';
       }
+      this.props = { ...this.props, [key]: tempValue };
     },
     formatSearchResult(searchResults) {
       return searchResults.map((path) => ({ text: path, value: path }));
@@ -96,10 +106,9 @@ export default {
           >
             <gl-form-input
               :id="`input-${key}`"
-              :value="JSON.stringify(value)"
+              v-model="props[key]"
               :type="typeof value === 'boolean' ? 'checkbox' : 'text'"
               class="gl-rounded gl-w-full gl-border-gray-300"
-              @input="updateProp(key, JSON.parse($event.target.value))"
             />
           </gl-form-group>
         </gl-form>

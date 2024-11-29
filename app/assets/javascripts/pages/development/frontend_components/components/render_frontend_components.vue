@@ -66,8 +66,24 @@ export default {
         this.loading = true;
         await this.syncMockProps(newFilePath);
         this.loading = false;
+        this.updateURLState();
       },
     },
+    displayProps: {
+      deep: true,
+      handler() {
+        this.updateURLState();
+      },
+    },
+    displayProvide: {
+      deep: true,
+      handler() {
+        this.updateURLState();
+      },
+    },
+  },
+  created() {
+    this.loadFromURL();
   },
   methods: {
     async syncMockProps(newFilePath) {
@@ -166,6 +182,52 @@ export default {
     formatSearchResult(searchResults) {
       return searchResults.map((path) => ({ text: path, value: path }));
     },
+    updateURLState() {
+      const params = new URLSearchParams();
+
+      // Add filePath
+      if (this.filePath) params.set('filePath', this.filePath);
+
+      // Add mockProps
+      if (Object.keys(this.displayProps).length) {
+        params.set('mockProps', JSON.stringify(this.displayProps));
+      }
+
+      // Add mockProvide
+      if (Object.keys(this.displayProvide).length) {
+        params.set('mockProvide', JSON.stringify(this.displayProvide));
+      }
+
+      // Update the URL
+      const newURL = `${window.location.pathname}?${params.toString()}`;
+      window.history.pushState({}, '', newURL);
+    },
+    loadFromURL() {
+      const params = new URLSearchParams(window.location.search);
+
+      // Load filePath
+      if (params.has('filePath')) {
+        this.filePath = params.get('filePath');
+      }
+
+      // Load mockProps
+      if (params.has('mockProps')) {
+        try {
+          this.displayProps = JSON.parse(params.get('mockProps'));
+        } catch (e) {
+          console.error('Failed to parse mockProps from URL');
+        }
+      }
+
+      // Load mockProvide
+      if (params.has('mockProvide')) {
+        try {
+          this.displayProvide = JSON.parse(params.get('mockProvide'));
+        } catch (e) {
+          console.error('Failed to parse mockProvide from URL');
+        }
+      }
+    },
   },
 };
 </script>
@@ -189,6 +251,7 @@ export default {
         reset-button-label="Clear Selection"
         class="gl-mb-4 gl-w-full"
         start-opened
+        fluid-width
         @search="handleSearch"
       />
     </div>

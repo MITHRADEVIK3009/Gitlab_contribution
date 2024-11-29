@@ -562,8 +562,8 @@ AtlErSqafbECNDSwS5BX8yDpu5yRBJ4xegO/rNlmb8ICRYkuJapD1xXicFOsmfUK
       expect(config.attributes).to include({
         'username' => %w[sAMAccountName],
         'email' => %w[userPrincipalName],
-        'photo' => %w[jpegPhoto thumbnailPhoto],
-        'image' => 'cn'
+        'image' => %w[jpegPhoto thumbnailPhoto],
+        'name' => 'cn'
       })
     end
   end

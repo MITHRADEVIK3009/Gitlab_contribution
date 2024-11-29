@@ -72,11 +72,10 @@ module Types
         return false if Feature.disabled?(:container_registry_protected_containers, object.project.root_ancestor)
 
         BatchLoader::GraphQL.for([object.project_id, object.path]).batch do |tuples, loader|
-          tuples.group_by(&:first).transform_values { |v| v.map(&:last) }.each do |project_id, repository_paths|
-            ::ContainerRegistry::Protection::Rule
-              .for_push_exists_for_multiple_containers(repository_paths: repository_paths, project_id: project_id)
-              .each { |row| loader.call([project_id, row['repository_path']], row['protected']) }
-          end
+          projects_and_repository_paths = tuples.group_by(&:first).transform_values { |v| v.map(&:last) }
+          ::ContainerRegistry::Protection::Rule
+            .for_push_exists_for_projects_and_repository_paths(projects_and_repository_paths)
+            .each { |row| loader.call([row['project_id'], row['repository_path']], row['protected']) }
         end
       end
     end

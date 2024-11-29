@@ -334,45 +334,87 @@ RSpec.describe ContainerRegistry::Protection::Rule, type: :model, feature_catego
     end
   end
 
-  describe '.for_push_exists_for_multiple_containers' do
-    let_it_be(:project) { create(:project) }
-
-    let_it_be(:ppr_for_maintainer) do
+  describe '.for_push_exists_for_projects_and_repository_paths' do
+    let_it_be(:project1) { create(:project) }
+    let_it_be(:project1_container_protection_rule) do
       create(:container_registry_protection_rule,
-        repository_path_pattern: "#{project.full_path}/my-container-prod*",
-        project: project
+        repository_path_pattern: "#{project1.full_path}/my-container-protected*",
+        project: project1
       )
     end
 
-    let(:repository_paths) {
+    let_it_be(:project2) { create(:project) }
+    let_it_be(:project2_container_protection_rule) do
+      create(:container_registry_protection_rule,
+        repository_path_pattern: "#{project2.full_path}/my-container-protected*",
+        project: project2
+      )
+    end
+
+    let_it_be(:unprotected_project) { create(:project) }
+
+    let(:single_project_rep_paths) do
       [
-        "#{project.full_path}/my-container-prod-1",
-        "#{project.full_path}/unmatched-container-name"
+        "#{project1.full_path}/my-container-protected",
+        "#{project1.full_path}/my-container"
+      ]
+    end
+
+    let(:single_project_input) { { project1.id => single_project_rep_paths } }
+    let(:single_project_expected_result) do
+      [
+        { "project_id" => project1.id, "repository_path" => single_project_rep_paths.first, "protected" => true },
+        { "project_id" => project1.id, "repository_path" => single_project_rep_paths.second, "protected" => false }
+      ]
+    end
+
+    let(:multi_projects_input) do single_project_input.merge(project2.id => multi_projects_rep_paths) end
+    let(:multi_projects_rep_paths) {
+      [
+        "#{project2.full_path}/my-container-protected",
+        "#{project2.full_path}/my-container"
       ]
     }
 
-    subject do
-      described_class
-        .for_push_exists_for_multiple_containers(project_id: project.id, repository_paths: repository_paths)
-        .to_a
+    let(:multi_projects_expected_result) do
+      single_project_expected_result.append(
+        { "project_id" => project2.id, "repository_path" => multi_projects_rep_paths.first, "protected" => true },
+        { "project_id" => project2.id, "repository_path" => multi_projects_rep_paths.second, "protected" => false }
+      )
     end
 
-    it do
-      is_expected.to eq([
-        { "repository_path" => repository_paths.first, "protected" => true },
-        { "repository_path" => repository_paths.second, "protected" => false }
-      ])
+    let(:unprotected_projects_input) do
+      multi_projects_input.merge(unprotected_project.id => unprotected_projects_rep_paths)
     end
 
-    context 'when edge cases' do
-      where(:repository_paths, :expected_result) do
-        nil                             | []
-        []                              | []
-      end
+    let(:unprotected_projects_rep_paths) {
+      [
+        "#{project2.full_path}/my-container-protected",
+        "#{project2.full_path}/my-container"
+      ]
+    }
 
-      with_them do
-        it { is_expected.to eq(expected_result) }
-      end
+    let(:unprotected_projects_expected_result) do
+      multi_projects_expected_result.append(
+        { "project_id" => unprotected_project.id, "repository_path" => unprotected_projects_rep_paths.first,
+          "protected" => false },
+        { "project_id" => unprotected_project.id, "repository_path" => unprotected_projects_rep_paths.second,
+          "protected" => false }
+      )
+    end
+
+    subject { described_class.for_push_exists_for_projects_and_repository_paths(projects_and_repository_paths).to_a }
+
+    where(:projects_and_repository_paths, :expected_result) do
+      ref(:single_project_input)       | ref(:single_project_expected_result)
+      ref(:multi_projects_input)       | ref(:multi_projects_expected_result)
+      ref(:unprotected_projects_input) | ref(:unprotected_projects_expected_result)
+      nil                              | []
+      {}                               | []
+    end
+
+    with_them do
+      it { is_expected.to match_array expected_result }
     end
   end
 end

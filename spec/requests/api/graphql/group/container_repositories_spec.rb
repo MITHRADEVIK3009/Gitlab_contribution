@@ -170,13 +170,13 @@ RSpec.describe 'getting container repositories in a group', feature_category: :s
       create(:container_registry_protection_rule, project: project, repository_path_pattern: container_repository.path)
     end
 
-    let_it_be_with_reload(:project_2) { create(:project, :private, group: group) }
+    let_it_be(:project_2) { create(:project, :private, group: group) }
     let_it_be(:container_repository_2) { create(:container_repository, project: project_2) }
     let_it_be(:container_registry_protection_rule_2) do
       create(:container_registry_protection_rule, project: project_2, repository_path_pattern: container_repository_2.path)
     end
 
-    let_it_be_with_reload(:project_3) { create(:project, :private, group: group) }
+    let_it_be(:project_3) { create(:project, :private, group: group) }
     let_it_be(:container_repository_3) { create(:container_repository, project: project_3) }
     let_it_be(:container_registry_protection_rule_3) do
       create(:container_registry_protection_rule, project: project_3, repository_path_pattern: container_repository_3.path)
@@ -198,6 +198,10 @@ RSpec.describe 'getting container repositories in a group', feature_category: :s
       [*container_repositories_delete_scheduled, *container_repositories_delete_failed].each do |repository|
         expect(find_container_repositories_response(repository.path).dig('node', 'protectionRuleExists')).to be false
       end
+    end
+
+    it 'avoids N+1 database queries (multiple queries per project)' do
+      expect { subject }.to match_query_count(1).for_model(::ContainerRegistry::Protection::Rule)
     end
 
     context 'when feature flag :container_registry_protected_containers disabled' do

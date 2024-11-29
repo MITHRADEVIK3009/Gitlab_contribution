@@ -6,6 +6,7 @@ import {
   GlFormGroup,
   GlFormInput,
   GlLoadingIcon,
+  GlButton,
 } from '@gitlab/ui';
 import { s__ } from '~/locale';
 import mockProps from '../mock_props';
@@ -20,6 +21,7 @@ export default {
     GlFormGroup,
     GlFormInput,
     GlLoadingIcon,
+    GlButton,
     ComponentRenderer,
   },
   data() {
@@ -31,6 +33,8 @@ export default {
       props: {},
       displayProps: {},
       mockProvide: {},
+      displayProvide: {}, // Editable version of mockProvide
+      rendererKey: 0, // Used to force re-render of the ComponentRenderer
     };
   },
   computed: {
@@ -70,6 +74,8 @@ export default {
       if (!newFilePath) {
         this.props = {};
         this.displayProps = {};
+        this.mockProvide = {};
+        this.displayProvide = {};
         this.errorMessage = s__('ErrorLog|Please select a file path.');
         return;
       }
@@ -78,8 +84,18 @@ export default {
 
       try {
         const mock = mockProps[newFilePath] || {};
-        this.mockProvide = mock.provide;
+        this.mockProvide = mock.provide || {};
         this.props = { ...mock.props };
+
+        // Prepare editable versions of mockProvide and mockProps
+        this.displayProvide = Object.entries(this.mockProvide || {}).reduce((acc, [key, value]) => {
+          acc[key] =
+            Array.isArray(value) || typeof value === 'object' || typeof value === 'boolean'
+              ? JSON.stringify(value)
+              : value;
+          return acc;
+        }, {});
+
         this.displayProps = Object.entries(mock.props || {}).reduce((acc, [key, value]) => {
           acc[key] =
             Array.isArray(value) || typeof value === 'object' || typeof value === 'boolean'
@@ -95,6 +111,30 @@ export default {
       this.searchResults = Object.keys(mockProps).filter((key) =>
         key.toLowerCase().includes(query.toLowerCase()),
       );
+    },
+    handleProvideUpdate(key, updateValue) {
+      let tempValue;
+
+      try {
+        if (Array.isArray(this.mockProvide[key])) {
+          tempValue = JSON.parse(updateValue);
+          if (!Array.isArray(tempValue)) throw new Error();
+        } else if (typeof this.mockProvide[key] === 'number') {
+          tempValue = Number(updateValue);
+        } else if (typeof this.mockProvide[key] === 'boolean') {
+          tempValue = String(updateValue) === 'true';
+        } else if (typeof this.mockProvide[key] === 'object') {
+          tempValue = JSON.parse(updateValue);
+          if (typeof tempValue !== 'object') throw new Error();
+        } else {
+          tempValue = updateValue;
+        }
+
+        this.mockProvide = { ...this.mockProvide, [key]: tempValue };
+        this.displayProvide = { ...this.displayProvide, [key]: updateValue }; // Keep stringified version
+      } catch (e) {
+        console.error(e.message);
+      }
     },
     handlePropUpdate(key, updateValue) {
       let tempValue;
@@ -119,6 +159,9 @@ export default {
       } catch (e) {
         console.error(e.message);
       }
+    },
+    reloadComponent() {
+      this.rendererKey += 1; // Increment the key to force re-render
     },
     formatSearchResult(searchResults) {
       return searchResults.map((path) => ({ text: path, value: path }));
@@ -157,30 +200,57 @@ export default {
         <gl-loading-icon v-if="loading" size="lg" />
         <component-renderer
           v-else
+          :key="rendererKey"
           :file-path="filePath"
           :mock-props="propsForRendering"
           :mock-provide="mockProvide"
         />
       </div>
 
-      <!-- Props Editor -->
-      <div class="gl-w-1/3 gl-p-4">
-        <h3 class="gl-mb-4 gl-font-bold">{{ s__('Titles|Props & Internal State') }}</h3>
-        <gl-form>
-          <gl-form-group
-            v-for="(value, key) in displayProps"
-            :key="key"
-            :label="key"
-            :label-for="`input-${key}`"
-          >
-            <gl-form-input
-              :id="`input-${key}`"
-              v-model="displayProps[key]"
-              class="gl-rounded gl-w-full gl-border-gray-300"
-              @input="handlePropUpdate(key, displayProps[key])"
-            />
-          </gl-form-group>
-        </gl-form>
+      <!-- Props & Provide Editors -->
+      <div class="gl-w-2/3 gl-p-4">
+        <!-- Mock Props Editor -->
+        <div class="gl-mb-6">
+          <h3 class="gl-mb-4 gl-font-bold">{{ s__('Titles|Props & Internal State') }}</h3>
+          <gl-form>
+            <gl-form-group
+              v-for="(value, key) in displayProps"
+              :key="key"
+              :label="key"
+              :label-for="`input-${key}`"
+            >
+              <gl-form-input
+                :id="`input-${key}`"
+                v-model="displayProps[key]"
+                class="gl-rounded gl-w-full gl-border-gray-300"
+                @input="handlePropUpdate(key, displayProps[key])"
+              />
+            </gl-form-group>
+          </gl-form>
+        </div>
+
+        <!-- Mock Provide Editor -->
+        <div>
+          <h3 class="gl-mb-4 gl-font-bold">{{ s__('Titles|Provide') }}</h3>
+          <gl-form>
+            <gl-form-group
+              v-for="(value, key) in displayProvide"
+              :key="key"
+              :label="key"
+              :label-for="`provide-input-${key}`"
+            >
+              <gl-form-input
+                :id="`provide-input-${key}`"
+                v-model="displayProvide[key]"
+                class="gl-rounded gl-w-full gl-border-gray-300"
+                @input="handleProvideUpdate(key, displayProvide[key])"
+              />
+            </gl-form-group>
+          </gl-form>
+          <gl-button variant="default" class="gl-mt-4" @click="reloadComponent">
+            {{ s__('Actions|Click to reload component for changes to Provide to take effect') }}
+          </gl-button>
+        </div>
       </div>
     </div>
   </div>

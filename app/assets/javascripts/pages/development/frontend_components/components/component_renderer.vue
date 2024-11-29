@@ -113,7 +113,7 @@ export default {
       type: String,
       required: true,
     },
-    props: {
+    mockProps: {
       type: Object,
       required: true,
     },
@@ -158,7 +158,7 @@ export default {
       {{ errorMessage }}
     </div>
     <div v-else-if="component">
-      <component :is="component" v-bind="props" />
+      <component :is="component" v-bind="mockProps" />
     </div>
     <div v-else class="gl-text-gray-500">
       {{ s__('Messages|Select a component to render it') }}

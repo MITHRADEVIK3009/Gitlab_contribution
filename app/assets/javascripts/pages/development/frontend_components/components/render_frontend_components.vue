@@ -151,7 +151,7 @@ export default {
       <component-renderer
         class="gl-border-r gl-w-1/3 gl-border-gray-300 gl-p-4"
         :file-path="filePath"
-        :props="propsForRendering"
+        :mock-props="propsForRendering"
       />
 
       <div class="gl-w-1/3 gl-p-4">

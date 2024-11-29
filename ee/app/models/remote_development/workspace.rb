@@ -6,9 +6,6 @@ module RemoteDevelopment
     include RemoteDevelopment::WorkspaceOperations::States
     include ::Gitlab::Utils::StrongMemoize
 
-    ignore_column :dns_zone, remove_with: '17.5', remove_after: '2024-10-11'
-    ignore_column :editor, remove_with: '17.7', remove_after: '2024-11-21'
-
     belongs_to :user, inverse_of: :workspaces
     belongs_to :project, inverse_of: :workspaces
     belongs_to :agent, class_name: 'Clusters::Agent', foreign_key: 'cluster_agent_id', inverse_of: :workspaces
@@ -103,7 +100,7 @@ module RemoteDevelopment
     def desired_state_updated_more_recently_than_last_response_to_agent?
       return true if responded_to_agent_at.nil?
 
-      desired_state_updated_at >= responded_to_agent_at
+      desired_state_updated_at > responded_to_agent_at
     end
 
     def workspaces_count_for_current_user_and_agent
@@ -144,7 +141,9 @@ module RemoteDevelopment
     end
 
     def url
-      URI::HTTPS.build(host: "#{url_prefix}.#{workspaces_agent_config.dns_zone}", query: url_query_string).to_s
+      URI::HTTPS.build(host: "#{url_prefix}.#{workspaces_agent_config.dns_zone}",
+        path: '/',
+        query: url_query_string).to_s
     end
 
     def devfile_web_url

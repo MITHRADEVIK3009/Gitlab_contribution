@@ -1,6 +1,8 @@
 import { s__ } from '~/locale';
 import { helpPagePath } from '~/helpers/help_page_helper';
 import { NAMESPACE_TYPES } from 'ee/security_orchestration/constants';
+import { getIdFromGraphQLId } from '~/graphql_shared/utils';
+import { isGroup } from 'ee/security_orchestration/components/utils';
 
 export const BLOCK_BRANCH_MODIFICATION = 'block_branch_modification';
 export const BLOCK_GROUP_BRANCH_MODIFICATION = 'block_group_branch_modification';
@@ -16,9 +18,9 @@ export const protectedBranchesConfiguration = {
 };
 
 // This defines behavior for existing policies. They shouldn't automatically opt-in to use this setting.
-export const groupProtectedBranchesConfiguration = {
-  [BLOCK_GROUP_BRANCH_MODIFICATION]: false,
-};
+export const groupProtectedBranchesConfiguration = (blockBranchModificationValue = false) => ({
+  [BLOCK_GROUP_BRANCH_MODIFICATION]: blockBranchModificationValue,
+});
 
 // This defines behavior for existing policies. They shouldn't automatically opt-in to use this setting.
 export const pushingBranchesConfiguration = {
@@ -47,14 +49,15 @@ export const mergeRequestConfiguration = {
 };
 
 export const BLOCK_GROUP_BRANCH_MODIFICATION_WITH_EXCEPTIONS_HUMANIZED_STRING = s__(
-  'ScanResultPolicy|Prevent %{linkStart}group branch%{linkEnd} modification %{exceptSelection} matching the full paths: %{groupSelection}',
+  'ScanResultPolicy|Prevent %{linkStart}group branch%{linkEnd} modification %{exceptSelection} %{groupSelection}',
 );
 export const BLOCK_GROUP_BRANCH_MODIFICATION_HUMANIZED_STRING = s__(
   'ScanResultPolicy|Prevent %{linkStart}group branch%{linkEnd} modification %{exceptSelection}',
 );
 
 export const SETTINGS_HUMANIZED_STRINGS = {
-  [BLOCK_BRANCH_MODIFICATION]: s__('ScanResultPolicy|Prevent project branch modification'),
+  [BLOCK_BRANCH_MODIFICATION]: s__('ScanResultPolicy|Prevent branch modification'),
+  [BLOCK_GROUP_BRANCH_MODIFICATION]: s__('ScanResultPolicy|Prevent group branch modification'),
   [PREVENT_PUSHING_AND_FORCE_PUSHING]: s__('ScanResultPolicy|Prevent pushing and force pushing'),
   [PREVENT_APPROVAL_BY_AUTHOR]: s__("ScanResultPolicy|Prevent approval by merge request's author"),
   [PREVENT_APPROVAL_BY_COMMIT_AUTHOR]: s__('ScanResultPolicy|Prevent approval by commit author'),
@@ -119,21 +122,25 @@ export const PERMITTED_INVALID_SETTINGS = {
  * Build settings based on provided flags, scalable for more flags in future
  * @returns {Object} final settings
  */
-const buildConfig = ({
-  namespaceType = NAMESPACE_TYPES.PROJECT,
-  scanResultPolicyBlockGroupBranchModification = false,
-}) => {
-  if (namespaceType === NAMESPACE_TYPES.GROUP && scanResultPolicyBlockGroupBranchModification) {
-    return {
-      ...protectedBranchesConfiguration,
-      ...groupProtectedBranchesConfiguration,
-      ...pushingBranchesConfiguration,
-      ...mergeRequestConfiguration,
-    };
+const buildConfig = (
+  settings,
+  { hasLinkedGroups = false, namespaceType = NAMESPACE_TYPES.PROJECT },
+) => {
+  const baseConfigurations = {
+    ...protectedBranchesConfiguration,
+  };
+
+  const shouldIncludeGroupConfiguration = isGroup(namespaceType) || hasLinkedGroups;
+
+  if (shouldIncludeGroupConfiguration) {
+    Object.assign(
+      baseConfigurations,
+      groupProtectedBranchesConfiguration(settings[BLOCK_BRANCH_MODIFICATION]),
+    );
   }
 
   return {
-    ...protectedBranchesConfiguration,
+    ...baseConfigurations,
     ...pushingBranchesConfiguration,
     ...mergeRequestConfiguration,
   };
@@ -142,10 +149,13 @@ const buildConfig = ({
 /**
  * Map dynamic approval settings to defined list and update only enable property
  * @param settings
+ * @param options
  * @returns {Object}
  */
-export const buildSettingsList = ({ settings, options = {} } = { settings: {}, options: {} }) => {
-  const configuration = buildConfig(options);
+export const buildSettingsList = (
+  { settings = {}, options = {} } = { settings: {}, options: {} },
+) => {
+  const configuration = buildConfig(settings, options);
 
   return Object.keys(configuration).reduce((acc, setting) => {
     const hasEnabledProperty = settings ? setting in settings : false;
@@ -169,3 +179,42 @@ export const EXCEPTION_GROUPS_TEXTS = {
 };
 
 export const EXCEPTION_GROUPS_LISTBOX_ITEMS = mapToListBoxItems(EXCEPTION_GROUPS_TEXTS);
+
+/**
+ * Transforms a group into a standardized group object
+ * @param {Object} group - Group to transform
+ * @returns {Object}
+ */
+export const createGroupObject = (group) => {
+  const convertedId = getIdFromGraphQLId(group.id);
+
+  return {
+    ...group,
+    id: convertedId,
+    text: group.full_name || group.fullName,
+    value: convertedId,
+  };
+};
+
+/**
+ * Organizes groups into existing and to-be-retrieved groups
+ * @param {string[]} groupIds - Array of group IDs
+ * @param {Object[]} selectedGroups - Currently selected groups
+ * @param {Object[]} availableGroups - Available groups to choose from
+ * @returns {Object} Object containing existing groups and IDs to retrieve
+ */
+export const organizeGroups = ({ ids = [], availableGroups = [] }) =>
+  ids.reduce(
+    (acc, selectedId) => {
+      const existingGroup = availableGroups.find(({ id }) => id === selectedId);
+
+      if (existingGroup) {
+        acc.existingGroups.push(existingGroup);
+      } else {
+        acc.groupsToRetrieve.push(selectedId);
+      }
+
+      return acc;
+    },
+    { existingGroups: [], groupsToRetrieve: [] },
+  );

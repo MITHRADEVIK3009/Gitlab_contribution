@@ -162,8 +162,18 @@ export default {
     />
     <load-or-error-or-show :is-loading="isLoading" :error-message="errorMessage">
       <slot v-if="isListEmpty" name="empty-state"></slot>
-      <model-versions-table v-else-if="!isModelVersionsEmpty" :items="modelVersions" />
-      <models-table v-else-if="!isModelsEmpty" :items="models" />
+      <model-versions-table
+        v-else-if="!isModelVersionsEmpty"
+        :items="modelVersions"
+        can-write-model-registry
+        @model-versions-update="submitFilters"
+      />
+      <models-table
+        v-else-if="!isModelsEmpty"
+        :items="models"
+        can-write-model-registry
+        @models-update="submitFilters"
+      />
       <gl-keyset-pagination
         v-if="pageInfo.hasPreviousPage || pageInfo.hasNextPage"
         v-bind="pageInfo"

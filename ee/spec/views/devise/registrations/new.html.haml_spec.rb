@@ -8,19 +8,22 @@ RSpec.describe 'devise/registrations/new', feature_category: :system_access do
   let(:arkose_labs_domain) { "domain" }
   let(:resource) { Users::RegistrationsBuildService.new(nil, {}).execute }
   let(:params) { controller.params }
-  let(:onboarding_status) { ::Onboarding::Status.new(params.to_unsafe_h.deep_symbolize_keys, {}, resource) }
+  let(:onboarding_status_presenter) do
+    ::Onboarding::StatusPresenter.new(params.to_unsafe_h.deep_symbolize_keys, nil, resource)
+  end
 
   subject { render && rendered }
 
   before do
-    allow(view).to receive(:onboarding_status).and_return(onboarding_status)
+    allow(view).to receive(:onboarding_status_presenter).and_return(onboarding_status_presenter)
     allow(view).to receive(:resource).and_return(resource)
     allow(view).to receive(:resource_name).and_return(:user)
 
     allow(view).to receive(:arkose_labs_enabled?).and_return(arkose_labs_enabled)
     allow(view).to receive(:preregistration_tracking_label).and_return('free_registration')
-    allow(::Arkose::Settings).to receive(:arkose_public_api_key).and_return(arkose_labs_api_key)
-    allow(::Arkose::Settings).to receive(:arkose_labs_domain).and_return(arkose_labs_domain)
+    allow(::AntiAbuse::IdentityVerification::Settings).to receive(:arkose_public_api_key)
+      .and_return(arkose_labs_api_key)
+    allow(::AntiAbuse::IdentityVerification::Settings).to receive(:arkose_labs_domain).and_return(arkose_labs_domain)
   end
 
   it { is_expected.to have_selector('#js-arkose-labs-challenge') }

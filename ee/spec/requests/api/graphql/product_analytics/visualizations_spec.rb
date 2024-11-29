@@ -65,10 +65,12 @@ RSpec.describe 'Query.project(id).dashboards.panels(id).visualization', feature_
       end
 
       where(:node_idx, :panel_type, :panel_title) do
-        0 | 'SingleStat' | 'Code Suggestions: Unique users'
-        1 | 'SingleStat' | 'Code Suggestions: Acceptance rate'
-        2 | 'SingleStat' | 'Duo Chat: Unique users'
-        3 | 'AiImpactTable' | 'Lifecycle metrics: %{namespaceName} (%{namespaceType})'
+        0 | 'SingleStat' | 'Duo seats: Assigned and used'
+        1 | 'SingleStat' | 'Code Suggestions: Unique users'
+        2 | 'SingleStat' | 'Code Suggestions: Acceptance rate'
+        3 | 'SingleStat' | 'Duo Chat: Unique users'
+        4 | 'AiImpactTable' | 'Lifecycle metrics for the %{namespaceName} %{namespaceType}'
+        5 | 'AiImpactTable' | 'AI usage metrics for the %{namespaceName} %{namespaceType}'
       end
 
       with_them do
@@ -119,7 +121,8 @@ RSpec.describe 'Query.project(id).dashboards.panels(id).visualization', feature_
             :panels, :nodes, 0, :visualization, :errors, 0))
           .to eq("property '/type' is not one of: " \
                  "[\"LineChart\", \"ColumnChart\", \"DataTable\", \"SingleStat\", " \
-                 "\"DORAChart\", \"UsageOverview\", \"DoraPerformersScore\", \"AiImpactTable\"]")
+                 "\"DORAChart\", \"UsageOverview\", \"DoraPerformersScore\", " \
+                 "\"DoraProjectsComparison\", \"AiImpactTable\"]")
       end
     end
   end

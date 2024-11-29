@@ -8,7 +8,7 @@ import {
 } from '@gitlab/ui';
 import { s__, __ } from '~/locale';
 import { getIdFromGraphQLId } from '~/graphql_shared/utils';
-import { isCustomRole } from './utils';
+import { isCustomRole } from '../utils';
 
 export default {
   i18n: {
@@ -84,7 +84,7 @@ export default {
       @action="showCopiedToClipboardToast"
     >
       <template #list-item>
-        <gl-icon name="copy-to-clipboard" class="gl-mr-2 gl-text-gray-400" />
+        <gl-icon name="copy-to-clipboard" class="gl-mr-2" variant="subtle" />
         <gl-sprintf :message="idText">
           <template #id>{{ roleId }}</template>
         </gl-sprintf>

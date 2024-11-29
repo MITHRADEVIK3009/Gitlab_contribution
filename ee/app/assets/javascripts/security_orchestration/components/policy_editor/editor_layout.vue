@@ -9,11 +9,11 @@ import {
   GlIcon,
   GlModal,
   GlModalDirective,
+  GlSegmentedControl,
   GlTooltipDirective,
 } from '@gitlab/ui';
 import { __, s__, sprintf } from '~/locale';
 import glFeatureFlagsMixin from '~/vue_shared/mixins/gl_feature_flags_mixin';
-import SegmentedControlButtonGroup from '~/vue_shared/components/segmented_control_button_group.vue';
 import DimDisableContainer from 'ee/security_orchestration/components/policy_editor/dim_disable_container.vue';
 import ScopeSection from 'ee/security_orchestration/components/policy_editor/scope/scope_section.vue';
 import { NAMESPACE_TYPES } from '../../constants';
@@ -28,6 +28,9 @@ import {
   SCOPE_LABEL,
 } from './constants';
 import { getPolicyLimitDetails } from './utils';
+
+const { scanExecution, legacyApproval, approval, vulnerabilityManagement, pipelineExecution } =
+  POLICY_TYPE_COMPONENT_OPTIONS;
 
 export default {
   i18n: {
@@ -56,7 +59,7 @@ export default {
     GlFormRadioGroup,
     GlIcon,
     GlModal,
-    SegmentedControlButtonGroup,
+    GlSegmentedControl,
     YamlEditor: () => import(/* webpackChunkName: 'policy_yaml_editor' */ '../yaml_editor.vue'),
   },
   directives: { GlModal: GlModalDirective, GlTooltip: GlTooltipDirective },
@@ -68,6 +71,10 @@ export default {
     'maxScanExecutionPoliciesAllowed',
     'maxActiveScanResultPoliciesReached',
     'maxScanResultPoliciesAllowed',
+    'maxActiveVulnerabilityManagementPoliciesReached',
+    'maxVulnerabilityManagementPoliciesAllowed',
+    'maxActivePipelineExecutionPoliciesReached',
+    'maxPipelineExecutionPoliciesAllowed',
   ],
   props: {
     customSaveButtonText: {
@@ -138,33 +145,44 @@ export default {
     };
   },
   computed: {
-    hasEnabledPropertyChanged() {
-      return this.isInitiallyEnabled !== this.policy.enabled;
+    policyType() {
+      return Object.values(POLICY_TYPE_COMPONENT_OPTIONS).find(
+        (policy) => policy.urlParameter === this.policy.type,
+      );
     },
-    isScanExecution() {
-      return this.policyType === POLICY_TYPE_COMPONENT_OPTIONS.scanExecution.urlParameter;
-    },
-    type() {
-      return this.isScanExecution
-        ? POLICY_TYPE_COMPONENT_OPTIONS.scanExecution.text.toLowerCase()
-        : POLICY_TYPE_COMPONENT_OPTIONS.approval.text.toLowerCase();
-    },
-    policyLimitReached() {
-      return this.isScanExecution
-        ? this.maxActiveScanExecutionPoliciesReached
-        : this.maxActiveScanResultPoliciesReached;
-    },
-    policyLimit() {
-      return this.isScanExecution
-        ? this.maxScanExecutionPoliciesAllowed
-        : this.maxScanResultPoliciesAllowed;
+    policyLimitArgs() {
+      switch (this.policyType) {
+        case scanExecution:
+          return {
+            policyLimitReached: this.maxActiveScanExecutionPoliciesReached,
+            policyLimit: this.maxScanExecutionPoliciesAllowed,
+          };
+        case legacyApproval:
+        case approval:
+          return {
+            policyLimitReached: this.maxActiveScanResultPoliciesReached,
+            policyLimit: this.maxScanResultPoliciesAllowed,
+          };
+        case vulnerabilityManagement:
+          return {
+            policyLimitReached: this.maxActiveVulnerabilityManagementPoliciesReached,
+            policyLimit: this.maxVulnerabilityManagementPoliciesAllowed,
+          };
+        case pipelineExecution:
+          return {
+            policyLimitReached: this.maxActivePipelineExecutionPoliciesReached,
+            policyLimit: this.maxPipelineExecutionPoliciesAllowed,
+          };
+        default:
+          return {};
+      }
     },
     policyLimitDetails() {
+      const { policyLimit, policyLimitReached } = this.policyLimitArgs;
       return getPolicyLimitDetails({
-        type: this.type,
-        policyLimitReached: this.policyLimitReached,
-        policyLimit: this.policyLimit,
-        hasPropertyChanged: this.hasEnabledPropertyChanged,
+        type: this.policyType?.text?.toLowerCase() || scanExecution.text.toLowerCase(),
+        policyLimit,
+        policyLimitReached,
         initialValue: this.isInitiallyEnabled,
       });
     },
@@ -175,9 +193,6 @@ export default {
     },
     hasValidName() {
       return this.policy.name !== '';
-    },
-    policyType() {
-      return this.policy.type;
     },
     saveTooltipText() {
       return this.customSaveTooltipText || this.saveButtonText;
@@ -236,7 +251,7 @@ export default {
   <section class="security-policies gl-mt-6 gl-flex gl-flex-col lg:gl-grid">
     <div class="gl-mb-5">
       <div class="gl-mb-6 gl-border-b-1 gl-border-gray-100 gl-pb-6 gl-border-b-solid">
-        <segmented-control-button-group v-model="selectedEditorMode" :options="editorModes" />
+        <gl-segmented-control v-model="selectedEditorMode" :options="editorModes" />
       </div>
       <div class="gl-flex gl-flex-col lg:gl-flex-row">
         <section class="gl-w-full">

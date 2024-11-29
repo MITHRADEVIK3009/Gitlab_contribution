@@ -782,8 +782,9 @@ RSpec.describe Notify, feature_category: :code_review_workflow do
 
         it 'contains an introduction' do
           issuable_url = "project_#{note.noteable_type.underscore}_url"
+          anchor = "note_#{note.id}"
 
-          is_expected.to have_body_text "started a new <a href=\"#{public_send(issuable_url, project, note.noteable, anchor: "note_#{note.id}")}\">discussion</a>"
+          is_expected.to have_body_text "started a new <a href=\"#{public_send(issuable_url, project, note.noteable, anchor: anchor)}\">discussion</a>"
         end
 
         context 'when a comment on an existing discussion' do
@@ -910,7 +911,7 @@ RSpec.describe Notify, feature_category: :code_review_workflow do
           end
 
           it 'does not include diffs with character-level highlighting' do
-            is_expected.not_to have_body_text '<span class="p">}</span></span>'
+            is_expected.not_to have_body_text '<span class="n">path</span>'
           end
         end
 
@@ -921,12 +922,12 @@ RSpec.describe Notify, feature_category: :code_review_workflow do
 
           it "does not show diff and displays a separate message" do
             is_expected.to have_body_text 'This project does not include diff previews in email notifications'
-            is_expected.not_to have_body_text '<span class="p">}</span></span>'
+            is_expected.not_to have_body_text '<span class="n">path</span>'
           end
         end
 
         it 'includes diffs with character-level highlighting' do
-          is_expected.to have_body_text '<span class="p">}</span></span>'
+          is_expected.to have_body_text '<span class="n">path</span>'
         end
 
         it 'contains a link to the diff file' do
@@ -1042,7 +1043,7 @@ RSpec.describe Notify, feature_category: :code_review_workflow do
         end
 
         context 'when custom email is enabled' do
-          let_it_be(:credentials) { create(:service_desk_custom_email_credential, project: project) }
+          let_it_be(:credentials) { build(:service_desk_custom_email_credential, project: project).save!(validate: false) }
           let_it_be(:verification) { create(:service_desk_custom_email_verification, project: project) }
 
           let_it_be(:settings) do
@@ -1095,7 +1096,7 @@ RSpec.describe Notify, feature_category: :code_review_workflow do
         end
 
         context 'when custom email is enabled' do
-          let_it_be(:credentials) { create(:service_desk_custom_email_credential, project: project) }
+          let_it_be(:credentials) { build(:service_desk_custom_email_credential, project: project).save!(validate: false) }
           let_it_be(:verification) { create(:service_desk_custom_email_verification, project: project) }
 
           let_it_be(:settings) do
@@ -1886,11 +1887,10 @@ RSpec.describe Notify, feature_category: :code_review_workflow do
 
       subject { @email = described_class.send_admin_notification(user.id, 'Admin announcement', 'Text') }
 
-      it 'is sent as the author' do
-        sender = subject.header[:from].addrs[0]
-        expect(sender.display_name).to eq("GitLab")
-        expect(sender.address).to eq(gitlab_sender)
-      end
+      it_behaves_like 'an email sent from GitLab'
+      it_behaves_like 'it should not have Gmail Actions links'
+      it_behaves_like 'appearance header and footer enabled'
+      it_behaves_like 'appearance header and footer not enabled'
 
       it 'is sent to recipient' do
         is_expected.to deliver_to user.email
@@ -1904,6 +1904,21 @@ RSpec.describe Notify, feature_category: :code_review_workflow do
         unsubscribe_link = "http://localhost/unsubscribes/#{Base64.urlsafe_encode64(user.email)}"
         is_expected.to have_body_text(unsubscribe_link)
       end
+    end
+  end
+
+  describe 'admin unsubscribe notification' do
+    let(:user) { create(:user) }
+
+    subject { @email = described_class.send_unsubscribed_notification(user.id) }
+
+    it_behaves_like 'an email sent from GitLab'
+    it_behaves_like 'it should not have Gmail Actions links'
+    it_behaves_like 'appearance header and footer enabled'
+    it_behaves_like 'appearance header and footer not enabled'
+
+    it 'is sent to recipient' do
+      is_expected.to deliver_to user.email
     end
   end
 

@@ -107,14 +107,6 @@ RSpec.describe GitlabSubscriptions::Trials::DuoEnterpriseController, :saas, :unl
         let(:request) { get_new }
       end
 
-      context 'when feature flag duo_enterprise_trials is disabled' do
-        before do
-          stub_feature_flags(duo_enterprise_trials: false)
-        end
-
-        it { is_expected.to have_gitlab_http_status(:not_found) }
-      end
-
       context 'with tracking page render' do
         it_behaves_like 'internal event tracking' do
           let(:event) { 'render_duo_enterprise_lead_page' }
@@ -183,7 +175,7 @@ RSpec.describe GitlabSubscriptions::Trials::DuoEnterpriseController, :saas, :unl
             expect_create_success(group_for_trial)
           end
 
-          it { is_expected.to redirect_to(group_settings_gitlab_duo_seat_utilization_index_path(group_for_trial)) }
+          it { is_expected.to redirect_to(group_settings_gitlab_duo_path(group_for_trial)) }
 
           it 'shows valid flash message', :freeze_time do
             allow(Namespace.sticking).to receive(:find_caught_up_replica).and_call_original
@@ -197,37 +189,6 @@ RSpec.describe GitlabSubscriptions::Trials::DuoEnterpriseController, :saas, :unl
             formatted_message = format(
               message,
               exp_date: I18n.l(61.days.from_now.to_date, format: :long)
-            )
-            expect(flash[:success]).to have_content(formatted_message)
-          end
-        end
-
-        context 'when add_on_purchase is not found upon success for expiration date' do
-          before do
-            stub_feature_flags(add_on_purchase_expires_on: false)
-          end
-
-          it 'shows valid flash message', :freeze_time do
-            service_params = {
-              step: step,
-              lead_params: lead_params,
-              trial_params: trial_params,
-              user: user
-            }
-
-            expect_next_instance_of(GitlabSubscriptions::Trials::CreateDuoEnterpriseService, service_params) do |inst|
-              expect(inst)
-                .to receive(:execute).and_return(ServiceResponse.success(payload: { namespace: group_for_trial }))
-            end
-
-            post_create
-
-            message = s_(
-              'DuoEnterpriseTrial|You have successfully started a Duo Enterprise trial that will expire on %{exp_date}.'
-            )
-            formatted_message = format(
-              message,
-              exp_date: I18n.l(60.days.from_now.to_date, format: :long)
             )
             expect(flash[:success]).to have_content(formatted_message)
           end
@@ -250,14 +211,6 @@ RSpec.describe GitlabSubscriptions::Trials::DuoEnterpriseController, :saas, :unl
             end.and_return(ServiceResponse.success(payload: { namespace: namespace }))
           end
         end
-      end
-
-      context 'when feature flag duo_enterprise_trials is disabled' do
-        before do
-          stub_feature_flags(duo_enterprise_trials: false)
-        end
-
-        it { is_expected.to have_gitlab_http_status(:not_found) }
       end
 
       context 'with create service failures' do

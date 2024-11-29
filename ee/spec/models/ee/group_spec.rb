@@ -571,9 +571,9 @@ RSpec.describe Group, feature_category: :groups_and_projects do
         end
       end
 
-      context 'when user is reporter' do
+      context 'when user is planner' do
         before do
-          private_subgroup_1.add_reporter(user)
+          private_subgroup_1.add_planner(user)
         end
 
         it_behaves_like 'a filter for permissioned groups' do
@@ -581,11 +581,11 @@ RSpec.describe Group, feature_category: :groups_and_projects do
         end
       end
 
-      context 'when user is reporter via shared group' do
-        let(:shared_group_access) { GroupMember::REPORTER }
+      context 'when user is planner via shared group' do
+        let(:shared_group_access) { GroupMember::PLANNER }
 
         before do
-          shared_with_group.add_reporter(user)
+          shared_with_group.add_planner(user)
         end
 
         it_behaves_like 'a filter for permissioned groups' do
@@ -1570,13 +1570,6 @@ RSpec.describe Group, feature_category: :groups_and_projects do
       let_it_be(:guest_with_role) { create(:project_member, :guest, source: project, member_role: member_role_elevating) }
 
       it 'includes guests with elevating role assigned' do
-        expect(group.billed_project_members(exclude_guests: true))
-          .to match_array([developer, sub_developer, guest_with_role])
-      end
-
-      it 'includes guests with elevating role assigned when the performance feature flag is off' do
-        stub_feature_flags(billed_project_members_performance_improvement: false)
-
         expect(group.billed_project_members(exclude_guests: true))
           .to match_array([developer, sub_developer, guest_with_role])
       end
@@ -3216,6 +3209,7 @@ RSpec.describe Group, feature_category: :groups_and_projects do
         {
           "Minimal Access" => 5,
           "Guest" => 10,
+          "Planner" => 15,
           "Reporter" => 20,
           "Developer" => 30,
           "Maintainer" => 40,
@@ -4102,13 +4096,6 @@ RSpec.describe Group, feature_category: :groups_and_projects do
     end
   end
 
-  describe '#work_items_rolledup_dates_feature_flag_enabled?' do
-    it_behaves_like 'checks self and root ancestor feature flag' do
-      let(:feature_flag) { :work_items_rolledup_dates }
-      let(:feature_flag_method) { :work_items_rolledup_dates_feature_flag_enabled? }
-    end
-  end
-
   describe '#namespace_work_items_enabled?' do
     let_it_be(:root_group) { create(:group) }
     let_it_be(:sub_group) { create(:group, parent: root_group) }
@@ -4303,6 +4290,51 @@ RSpec.describe Group, feature_category: :groups_and_projects do
       end
 
       it { is_expected.to eq(expected) }
+    end
+  end
+
+  describe "#active_compliance_frameworks?" do
+    let_it_be(:framework) { create :compliance_framework }
+    let_it_be(:group) { framework.namespace }
+
+    context 'without default framework' do
+      context 'without assigned projects' do
+        it 'returns false' do
+          expect(group.active_compliance_frameworks?).to be false
+        end
+      end
+
+      context 'with assigned projects' do
+        let_it_be(:project) { create :project, namespace: group }
+
+        it 'returns true' do
+          ComplianceManagement::ComplianceFramework::ProjectSettings.find_or_create_by_project(project, framework)
+
+          expect(group.reset.active_compliance_frameworks?).to be true
+        end
+      end
+    end
+
+    context 'with default framework' do
+      before do
+        group.namespace_settings.update!(default_compliance_framework_id: framework.id)
+      end
+
+      context 'without assigned projects' do
+        it 'returns false' do
+          expect(group.active_compliance_frameworks?).to be false
+        end
+      end
+
+      context 'with assigned projects' do
+        let_it_be(:project) { create :project, namespace: group }
+
+        it 'returns true' do
+          ComplianceManagement::ComplianceFramework::ProjectSettings.find_or_create_by_project(project, framework)
+
+          expect(group.reset.active_compliance_frameworks?).to be true
+        end
+      end
     end
   end
 

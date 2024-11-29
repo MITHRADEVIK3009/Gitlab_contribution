@@ -8,8 +8,6 @@ module Vulnerabilities
     include ::VulnerabilityFindingHelpers
     include EachBatch
 
-    ignore_columns :confidence, remove_with: '17.4', remove_after: '2024-09-22'
-
     # https://gitlab.com/groups/gitlab-org/-/epics/3148
     # https://gitlab.com/gitlab-org/gitlab/-/issues/214563#note_370782508 is why the table names are not renamed
     self.table_name = "vulnerability_occurrences"
@@ -112,7 +110,7 @@ module Vulnerabilities
       foreign_key: :uuid,
       inverse_of: :vulnerability_finding
 
-    attribute :config_options, :ind_jsonb
+    attribute :config_options, ::Gitlab::Database::Type::IndifferentJsonb.new
 
     attr_writer :sha
     attr_accessor :scan, :found_by_pipeline
@@ -291,7 +289,7 @@ module Vulnerabilities
 
     def issue_feedback
       related_issues = vulnerability&.related_issues
-      related_issues.blank? ? feedback(feedback_type: 'issue') : Vulnerabilities::Feedback.find_by(issue: related_issues)
+      related_issues.blank? ? feedback(feedback_type: 'issue') : Vulnerabilities::Feedback.find_by(issue: related_issues.first.id)
     end
 
     def merge_request_feedback
@@ -340,6 +338,18 @@ module Vulnerabilities
       return metadata['remediations'] unless super.present?
 
       super.as_json(only: [:summary], methods: [:diff])
+    end
+
+    def cve_enrichment
+      strong_memoize(:cve_enrichment) do
+        PackageMetadata::CveEnrichment.find_by(cve: cve_value)
+      end
+    end
+
+    def advisory
+      strong_memoize(:advisory) do
+        PackageMetadata::Advisory.by_cve(cve_value).first
+      end
     end
 
     def build_evidence_request(data)

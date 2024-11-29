@@ -400,6 +400,7 @@ export default {
     },
     submit() {
       this.$emit(this.isEditing ? 'update-variable' : 'add-variable', this.variableToEmit);
+      this.$refs.drawer.$el.scrollTo({ top: 0, behavior: 'smooth' });
     },
     trackVariableValidationErrors() {
       const property = this.getTrackingErrorProperty();
@@ -440,6 +441,7 @@ export default {
 <template>
   <div>
     <gl-drawer
+      ref="drawer"
       open
       data-testid="ci-variable-drawer"
       :header-height="getDrawerHeaderHeight"
@@ -566,7 +568,7 @@ export default {
         </template>
         <gl-form-checkbox v-model="variable.protected" data-testid="ci-variable-protected-checkbox">
           {{ $options.i18n.protectedField }}
-          <p class="gl-text-secondary">
+          <p class="gl-text-subtle">
             {{ $options.i18n.protectedDescription }}
           </p>
         </gl-form-checkbox>
@@ -576,8 +578,8 @@ export default {
           @change="setRaw"
         >
           {{ $options.i18n.expandedField }}
-          <p class="gl-text-secondary">
-            <gl-sprintf :message="$options.i18n.expandedDescription" class="gl-text-secondary">
+          <p class="gl-text-subtle">
+            <gl-sprintf :message="$options.i18n.expandedDescription" class="gl-text-subtle">
               <template #code="{ content }">
                 <code>{{ content }}</code>
               </template>
@@ -613,7 +615,7 @@ export default {
       >
         {{ $options.i18n.keyFeedback }}
       </p>
-      <p class="gl-mb-0 gl-border-none !gl-pb-0 !gl-pt-3 gl-text-secondary">
+      <p class="gl-mb-0 gl-border-none !gl-pb-0 !gl-pt-3 gl-text-subtle">
         <gl-sprintf :message="$options.i18n.keyHelpText">
           <template #link="{ content }"
             ><gl-link
@@ -663,10 +665,9 @@ export default {
       >
         {{ $options.i18n.variableReferenceDescription }}
       </gl-alert>
-      <div class="gl-flex">
+      <div class="gl-mb-5 gl-flex gl-gap-3">
         <gl-button
           category="primary"
-          class="gl-mr-3"
           variant="confirm"
           :disabled="!canSubmit"
           data-testid="ci-variable-confirm-button"
@@ -678,7 +679,6 @@ export default {
           v-gl-modal-directive="`delete-variable-${variable.key}`"
           variant="danger"
           category="secondary"
-          class="gl-mr-3"
           data-testid="ci-variable-delete-button"
           >{{ $options.i18n.deleteVariable }}</gl-button
         >

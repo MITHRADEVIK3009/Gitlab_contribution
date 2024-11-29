@@ -11,8 +11,11 @@ module Groups
 
       before_action do
         push_frontend_feature_flag(:vulnerability_management_policy_type_group, group)
-        push_frontend_feature_flag(:scan_result_policy_block_group_branch_modification, group)
         push_frontend_feature_flag(:scan_execution_policy_action_limit_group, group)
+        push_frontend_feature_flag(:security_policies_new_yaml_format, group)
+        push_frontend_feature_flag(:exclude_license_packages, group)
+        push_frontend_feature_flag(:multiple_approval_actions, group)
+        push_frontend_feature_flag(:security_policy_custom_roles, group)
       end
 
       feature_category :security_policy_management
@@ -108,12 +111,7 @@ module Groups
 
         return unless result[:status] == :success
 
-        {
-          single_approvers: API::Entities::UserBasic.represent(result[:users]) +
-            API::Entities::PublicGroupDetails.represent(result[:groups]) +
-            result[:roles],
-          action_approvers: API::Entities::PolicyApprovers.represent(result[:approvers])
-        }
+        API::Entities::PolicyApprovers.represent(result[:approvers])
       end
     end
   end

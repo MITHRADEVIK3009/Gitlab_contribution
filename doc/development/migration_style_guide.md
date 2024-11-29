@@ -112,6 +112,10 @@ includes the timing information for migrations.
 | Post-deployment migrations | `<= 10 minutes` | A valid exception are schema changes, since they must not happen in background migrations. |
 | Background migrations | `> 10 minutes` | Since these are suitable for larger tables, it's not possible to set a precise timing guideline, however, any single query must stay below [`1 second` execution time](database/query_performance.md#timing-guidelines-for-queries) with cold caches. |
 
+## Large Tables Limitations
+
+For tables exceeding size thresholds, read our [large tables limitations](database/large_tables_limitations.md) before adding new columns or indexes.
+
 ## Decide which database to target
 
 GitLab connects to two different Postgres databases: `main` and `ci`. This split can affect migrations
@@ -207,7 +211,7 @@ $ echo -n "20241021120146" | sha256sum
 
 The `SHA256` adds unique content to the file so Git rename detection sees them as [separate files](https://gitlab.com/gitlab-org/gitlab/-/issues/218590#note_384712827).
 
-This `migration checksum file` indicates that the migration executed successfuly and the result recorded in `db/structure.sql`. The presence of this file prevents the same migration from being executed twice, and therefore, it's necessary to include this file in the merge request that adds the new migration.
+This `migration checksum file` indicates that the migration executed successfully and the result recorded in `db/structure.sql`. The presence of this file prevents the same migration from being executed twice, and therefore, it's necessary to include this file in the merge request that adds the new migration.
 
 See [Development change: Database schema version handling outside of structure.sql](https://gitlab.com/gitlab-org/gitlab/-/issues/218590) for more details about the `db/schema_migrations` directory.
 
@@ -762,7 +766,7 @@ timeout after failing to acquire the lock within the specified time period
 and allow other transactions to proceed:
 
 ```sql
--- Transaction 2 (version with with lock timeout)
+-- Transaction 2 (version with lock timeout)
 BEGIN;
 SET LOCAL lock_timeout to '100ms'; -- added by the lock retry helper.
 ALTER TABLE my_notes ADD COLUMN title text;
@@ -1243,7 +1247,7 @@ By default hash keys will be strings. Optionally you can add a custom data type 
 
 ```ruby
 class BuildMetadata
-  attribute :config_options, :ind_jsonb # for indifferent accesss or :sym_jsonb if you need symbols only as keys.
+  attribute :config_options, ::Gitlab::Database::Type::IndifferentJsonb.new # for indifferent accesss or ::Gitlab::Database::Type::SymbolizedJsonb.new if you need symbols only as keys.
 end
 ```
 

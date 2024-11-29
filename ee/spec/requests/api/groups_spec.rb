@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe API::Groups, :aggregate_failures, feature_category: :groups_and_projects do
+RSpec.describe API::Groups, :with_current_organization, :aggregate_failures, feature_category: :groups_and_projects do
   include GroupAPIHelpers
 
   let_it_be(:ssh_certificate_1) { create(:group_ssh_certificate) }
@@ -10,9 +10,9 @@ RSpec.describe API::Groups, :aggregate_failures, feature_category: :groups_and_p
   let_it_be(:group, reload: true) { create(:group, ssh_certificates: [ssh_certificate_1, ssh_certificate_2]) }
   let_it_be(:private_group) { create(:group, :private) }
   let_it_be(:project) { create(:project, group: group) }
-  let_it_be(:user) { create(:user) }
-  let_it_be(:another_user) { create(:user) }
-  let_it_be(:admin) { create(:admin) }
+  let_it_be(:user) { create(:user, organizations: [current_organization]) }
+  let_it_be(:another_user) { create(:user, organizations: [current_organization]) }
+  let_it_be(:admin) { create(:admin, organizations: [current_organization]) }
 
   before do
     group.add_owner(user)
@@ -777,7 +777,7 @@ RSpec.describe API::Groups, :aggregate_failures, feature_category: :groups_and_p
         end
 
         it 'creates a subgroup' do
-          parent = create(:group)
+          parent = create(:group, organization: current_organization)
           parent.add_owner(admin)
 
           expect do
@@ -822,7 +822,7 @@ RSpec.describe API::Groups, :aggregate_failures, feature_category: :groups_and_p
         end
 
         it 'creates a subgroup' do
-          parent = create(:group)
+          parent = create(:group, organization: current_organization)
           parent.add_owner(admin)
 
           expect do
@@ -1435,7 +1435,12 @@ RSpec.describe API::Groups, :aggregate_failures, feature_category: :groups_and_p
       end
 
       it 'marks for deletion of a group with a trial plan', :saas do
-        create(:gitlab_subscription, :ultimate_trial, trial: true, namespace: group)
+        create(
+          :gitlab_subscription,
+          :ultimate_trial,
+          :active_trial,
+          namespace: group
+        )
 
         delete api("/groups/#{group.id}", user)
 
@@ -1469,7 +1474,12 @@ RSpec.describe API::Groups, :aggregate_failures, feature_category: :groups_and_p
       end
 
       it 'deletes a group with a trial plan', :saas do
-        create(:gitlab_subscription, :ultimate_trial, trial: true, namespace: group)
+        create(
+          :gitlab_subscription,
+          :ultimate_trial,
+          :active_trial,
+          namespace: group
+        )
 
         expect { delete api("/groups/#{group.id}", user) }.to change(GroupDestroyWorker.jobs, :size).by(1)
         expect(response).to have_gitlab_http_status(:accepted)
@@ -1767,16 +1777,6 @@ RSpec.describe API::Groups, :aggregate_failures, feature_category: :groups_and_p
     end
   end
 
-  shared_examples_for 'when feature is disabled' do
-    before do
-      stub_feature_flags(ssh_certificates_rest_endpoints: false)
-    end
-
-    it_behaves_like '404 response' do
-      let(:message) { '404 Not Found' }
-    end
-  end
-
   shared_examples_for 'when premium feature not available' do
     before do
       stub_licensed_features(ssh_certificates: false)
@@ -1830,8 +1830,6 @@ RSpec.describe API::Groups, :aggregate_failures, feature_category: :groups_and_p
       it_behaves_like "when group doesn't exist" do
         let(:route) { '/groups/9999/ssh_certificates' }
       end
-
-      it_behaves_like 'when feature is disabled'
 
       it_behaves_like 'when premium feature not available'
 
@@ -1922,8 +1920,6 @@ RSpec.describe API::Groups, :aggregate_failures, feature_category: :groups_and_p
       it_behaves_like "when group doesn't exist" do
         let(:route) { '/groups/9999/ssh_certificates' }
       end
-
-      it_behaves_like 'when feature is disabled'
 
       it_behaves_like 'when premium feature not available'
 
@@ -2066,8 +2062,6 @@ RSpec.describe API::Groups, :aggregate_failures, feature_category: :groups_and_p
       it_behaves_like "when group doesn't exist" do
         let(:route) { "/groups/9999/ssh_certificates/#{ssh_certificate_1.id}" }
       end
-
-      it_behaves_like 'when feature is disabled'
 
       it_behaves_like 'when premium feature not available'
 

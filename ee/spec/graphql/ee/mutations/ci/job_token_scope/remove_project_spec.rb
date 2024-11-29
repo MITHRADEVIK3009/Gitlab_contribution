@@ -17,7 +17,7 @@ RSpec.describe Mutations::Ci::JobTokenScope::RemoveProject, feature_category: :c
         direction: :inbound,
         source_project: project,
         target_project: target_project,
-        job_token_policies: %w[read_project read_package]
+        job_token_policies: %w[read_containers read_packages]
       )
     end
 
@@ -59,7 +59,7 @@ RSpec.describe Mutations::Ci::JobTokenScope::RemoveProject, feature_category: :c
 
       let(:expected_audit_message) do
         "Project #{target_project_path} was removed from inbound list of allowed projects for #{project_path}, " \
-          "with job token permissions: read_project, read_package"
+          "with job token permissions: read_containers, read_packages"
       end
 
       let(:event_name) { 'secure_ci_job_token_project_removed' }
@@ -90,7 +90,7 @@ RSpec.describe Mutations::Ci::JobTokenScope::RemoveProject, feature_category: :c
         it 'does not log an audit event' do
           expect_next_instance_of(::Ci::JobTokenScope::RemoveProjectService) do |service|
             expect(service)
-             .to receive(:validate_edit!)
+             .to receive(:validate_source_project_and_target_project_access!)
             .and_raise(::Ci::JobTokenScope::EditScopeValidations::ValidationError)
           end
 

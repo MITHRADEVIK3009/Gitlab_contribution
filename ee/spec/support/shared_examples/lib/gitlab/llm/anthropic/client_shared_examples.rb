@@ -57,7 +57,7 @@ RSpec.shared_examples 'anthropic client' do
       access_token: api_key)
     allow(::CloudConnector::AvailableServices).to receive(:find_by_name).with(service_name)
       .and_return(available_service_data)
-    allow(user).to receive(:allowed_to_use?).with(service_name).and_yield(enabled_by_namespace_ids)
+    allow(user).to receive(:allowed_by_namespace_ids).and_return(enabled_by_namespace_ids)
 
     stub_request(:post, "#{ai_gateway_url}/v1/proxy/anthropic/v1/complete")
       .with(
@@ -91,6 +91,53 @@ RSpec.shared_examples 'anthropic client' do
         end
 
         it_behaves_like 'measured Llm request with error', StandardError
+      end
+
+      context 'when response is a 500 error' do
+        let(:http_status) { 500 }
+        let(:response_body) { nil }
+        let(:response_headers) { nil }
+
+        it 'returns nil' do
+          expect(complete).to be_nil
+        end
+      end
+
+      context 'when response is 204 No Content' do
+        let(:http_status) { 204 }
+        let(:response_body) { nil }
+        let(:response_headers) { nil }
+
+        it_behaves_like 'measured Llm request'
+      end
+
+      context 'when response is a bad request with no body' do
+        let(:http_status) { 400 }
+        let(:response_body) { nil }
+        let(:response_headers) { nil }
+
+        it 'returns nil' do
+          expect(complete).to be_nil
+        end
+      end
+
+      context 'when response is a an authentication error' do
+        let(:http_status) { 401 }
+        let(:response_body) do
+          {
+            "type" => "error",
+            "error" => {
+              "type" => "authentication_error",
+              "message" => "There’s an issue with your API key."
+            }
+          }.to_json
+        end
+
+        it 'returns a response' do
+          expect(complete).to be_present
+          expect(complete.parsed_response['type']).to eq('error')
+          expect(complete.parsed_response['error']['type']).to eq('authentication_error')
+        end
       end
 
       context 'when request is retried' do
@@ -422,6 +469,35 @@ RSpec.shared_examples 'anthropic client' do
 
         it 'returns nil response' do
           expect(subject).to be_nil
+        end
+      end
+
+      context 'when response is a bad request with no body' do
+        let(:http_status) { 400 }
+        let(:response_body) { nil }
+        let(:response_headers) { nil }
+
+        it 'returns nil' do
+          expect(subject).to be_nil
+        end
+      end
+
+      context 'when response is a an authentication error' do
+        let(:http_status) { 401 }
+        let(:response_body) do
+          {
+            "type" => "error",
+            "error" => {
+              "type" => "authentication_error",
+              "message" => "There’s an issue with your API key."
+            }
+          }.to_json
+        end
+
+        it 'returns a response' do
+          expect(subject).to be_present
+          expect(subject.parsed_response['type']).to eq('error')
+          expect(subject.parsed_response['error']['type']).to eq('authentication_error')
         end
       end
 

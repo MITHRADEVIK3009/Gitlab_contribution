@@ -35,7 +35,6 @@ describe('Scan result policy rules', () => {
       provide: {
         ...DEFAULT_PROVIDE,
         ...provide,
-        scanResultPolicyApprovers: {},
       },
       stubs: {
         SourceEditor: true,
@@ -97,15 +96,6 @@ describe('Scan result policy rules', () => {
     it('should select license rule', async () => {
       await findScanTypeSelect().vm.$emit('select', LICENSE_FINDING);
       await verify({ manifest: mockLicenseApprovalManifest, verifyRuleMode, wrapper });
-    });
-
-    it('should select license rule after breaking changes for match on inclusion license', async () => {
-      await findScanTypeSelect().vm.$emit('select', LICENSE_FINDING);
-      await verify({
-        manifest: mockLicenseApprovalManifest,
-        verifyRuleMode,
-        wrapper,
-      });
     });
   });
 

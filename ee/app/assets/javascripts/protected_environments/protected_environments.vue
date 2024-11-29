@@ -83,15 +83,15 @@ export default {
     },
     approvalRulesText({ [APPROVER_RULE_KEY]: approvalRules }) {
       return n__(
-        'ProtectedEnvironments|%d Approval Rule',
-        'ProtectedEnvironments|%d Approval Rules',
+        'ProtectedEnvironments|%d approval rule',
+        'ProtectedEnvironments|%d approval rules',
         approvalRules.length,
       );
     },
     deploymentRulesText({ [DEPLOYER_RULE_KEY]: deploymentRules }) {
       return n__(
-        'ProtectedEnvironments|%d Deployment Rule',
-        'ProtectedEnvironments|%d Deployment Rules',
+        'ProtectedEnvironments|%d deployment rule',
+        'ProtectedEnvironments|%d deployment rules',
         deploymentRules.length,
       );
     },
@@ -153,7 +153,7 @@ export default {
         {{ confirmUnprotectText }}
       </gl-modal>
 
-      <div v-if="showEmptyMessage" class="gl-text-secondary">
+      <div v-if="showEmptyMessage" class="gl-text-subtle">
         {{ emptyMessage }}
       </div>
       <template v-else>
@@ -182,7 +182,7 @@ export default {
                 'gl-ml-3': !isExpanded(environment),
                 'gl-ml-auto': isExpanded(environment),
               }"
-              class="gl-text-gray-500"
+              variant="subtle"
             />
           </gl-button>
           <gl-collapse

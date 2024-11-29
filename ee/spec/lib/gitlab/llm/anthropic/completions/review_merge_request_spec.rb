@@ -117,25 +117,60 @@ RSpec.describe Gitlab::Llm::Anthropic::Completions::ReviewMergeRequest, feature_
       end
     end
 
+    context 'when merge request has no reviewable files' do
+      let(:no_reviewable_files_note) do
+        s_("DuoCodeReview|:wave: There's nothing for me to review.")
+      end
+
+      before do
+        allow(merge_request).to receive(:ai_reviewable_diff_files).and_return([])
+      end
+
+      it 'creates explanation note' do
+        expect(Notes::CreateService).to receive(:new).with(
+          merge_request.project,
+          duo_code_review_bot,
+          noteable: merge_request,
+          note: no_reviewable_files_note
+        ).and_call_original
+
+        completion.execute
+
+        expect(merge_request.notes.non_diff_notes.last.note).to eq no_reviewable_files_note
+      end
+    end
+
     context 'when the chat client returns a successful response' do
       let(:first_review_response) { { content: [{ text: first_review_answer }] } }
       let(:first_review_answer) do
-        %(
+        <<~RESPONSE
           <review>
-            <comment priority="3" line="2">First comment with suggestions</comment>
-          </review>'
-        )
+          <comment priority="3" old_line="" new_line="2">
+          First comment with suggestions
+          With additional line
+          <from>
+              first offending line
+                second offending line
+          </from>
+          <to>
+              first improved line
+                second improved line
+          </to>
+          Some more comments
+          </comment>
+          </review>
+        RESPONSE
       end
 
       let(:second_review_response) { { content: [{ text: second_review_answer }] } }
       let(:second_review_answer) do
-        %(
+        <<~RESPONSE
           <review>
-            <comment priority="3" line="1">Second comment with suggestions</comment>
-            <comment priority="3" line="2">Third comment with suggestions</comment>
-            <comment priority="2" line="2">Fourth comment with suggestions</comment>
-          </review>'
-        )
+          <comment priority="3" old_line="" new_line="1">Second comment with suggestions</comment>
+          <comment priority="3" old_line="" new_line="2">Third comment with suggestions</comment>
+          <comment priority="2" old_line="" new_line="2">Fourth comment with suggestions</comment>
+          </review>
+        RESPONSE
       end
 
       let(:summary_answer) { 'Helpful review summary' }
@@ -178,7 +213,16 @@ RSpec.describe Gitlab::Llm::Anthropic::Completions::ReviewMergeRequest, feature_
         })
 
         third_note = diff_notes[2]
-        expect(third_note.note).to eq 'First comment with suggestions'
+        expect(third_note.note).to eq <<~NOTE_CONTENT
+          First comment with suggestions
+          With additional line
+          ```suggestion:-0+1
+              first improved line
+                second improved line
+          ```
+          Some more comments
+        NOTE_CONTENT
+
         expect(third_note.position.to_h).to eq({
           base_sha: diff_refs.base_sha,
           start_sha: diff_refs.start_sha,
@@ -208,25 +252,171 @@ RSpec.describe Gitlab::Llm::Anthropic::Completions::ReviewMergeRequest, feature_
         end
       end
 
+      context 'when the <from> and <to> content is at the same line as the tags' do
+        let(:first_review_answer) do
+          <<~RESPONSE
+            <review>
+            <comment priority="3" old_line="" new_line="2">
+            First comment with suggestions
+            <from>  first offending line</from>
+            <to>  first improved line</to>
+            Some more comments
+            </comment>
+            </review>
+          RESPONSE
+        end
+
+        let(:second_review_response) { {} }
+
+        it 'returns the correctly formatted suggestion block' do
+          completion.execute
+
+          diff_note = merge_request.notes.diff_notes.authored_by(duo_code_review_bot).last
+          expect(diff_note.note).to eq <<~NOTE_CONTENT
+            First comment with suggestions
+            ```suggestion:-0+0
+              first improved line
+            ```
+            Some more comments
+          NOTE_CONTENT
+        end
+      end
+
+      context 'when the content includes other elements' do
+        let(:first_review_answer) do
+          <<~RESPONSE
+            <review>
+            <comment priority="3" old_line="" new_line="2">
+            First comment with suggestions
+            <from>
+                <div>first offending line</div>
+                  <p>second offending line</p>
+            </from>
+            <to>
+                <div>first improved line</div>
+                  <p>second improved line</p>
+            </to>
+            Some more comments
+            </comment>
+            </review>
+          RESPONSE
+        end
+
+        let(:second_review_response) { {} }
+
+        it 'returns the correctly formatted suggestion block' do
+          completion.execute
+
+          diff_note = merge_request.notes.diff_notes.authored_by(duo_code_review_bot).last
+          expect(diff_note.note).to eq <<~NOTE_CONTENT
+            First comment with suggestions
+            ```suggestion:-0+1
+                <div>first improved line</div>
+                  <p>second improved line</p>
+            ```
+            Some more comments
+          NOTE_CONTENT
+        end
+
+        context 'when the content contains additional <from> and <to>' do
+          # This format of response is intentional.
+          # It is to represent actual code changes in an MR wherein the diff
+          # actually includes `<from>` and `<to>` elements.
+          let(:first_review_answer) do
+            <<~RESPONSE
+              <review>
+              <comment priority="3" old_line="" new_line="2">
+              First comment with suggestions
+              <from>
+                  something fishy
+                  </from>
+                  <to>
+                     something fishy
+                  </to>
+                  <from>
+              </from>
+              <to>
+                  something better
+              </to>
+              </comment>
+              </review>
+            RESPONSE
+          end
+
+          it 'returns the content as is' do
+            completion.execute
+
+            diff_note = merge_request.notes.diff_notes.authored_by(duo_code_review_bot).last
+            expect(diff_note.note).to eq <<~NOTE_CONTENT
+              First comment with suggestions
+              <from>
+                  something fishy
+                  </from>
+                  <to>
+                     something fishy
+                  </to>
+                  <from>
+              </from>
+              <to>
+                  something better
+              </to>
+            NOTE_CONTENT
+          end
+        end
+      end
+
+      context 'when LLM returns incorrectly formatted XML' do
+        let(:first_review_answer) do
+          <<~RESPONSE
+            <review>
+            <comment priority="3" old_line="" new_line="2">
+            First comment with suggestions
+            <to>
+                first improved line
+                  second improved line
+            </to>
+            Some more comments
+            </comment>
+            </review>
+          RESPONSE
+        end
+
+        let(:second_review_response) { {} }
+
+        it 'returns the content as is' do
+          completion.execute
+
+          diff_note = merge_request.notes.diff_notes.authored_by(duo_code_review_bot).last
+          expect(diff_note.note).to eq <<~NOTE_CONTENT
+            First comment with suggestions
+            <to>
+                first improved line
+                  second improved line
+            </to>
+            Some more comments
+          NOTE_CONTENT
+        end
+      end
+
       context 'when the chat client response includes invalid comments' do
         let(:first_review_response) { { content: [{ text: first_review_answer }] } }
         let(:first_review_answer) do
-          %(
+          <<~RESPONSE
             <review>
-              <comment>First comment with suggestions</comment>
-              <comment priority="3" line="2">Second comment with suggestions</comment>
-            </review>'
-          )
+            <comment>First comment with suggestions</comment>
+            <comment priority="3" old_line="" new_line="2">Second comment with suggestions</comment>
+            </review>
+          RESPONSE
         end
 
         let(:second_review_response) { { content: [{ text: second_review_answer }] } }
         let(:second_review_answer) do
-          %(
+          <<~RESPONSE
             <review>
-              <comment priority="" line="1">Third comment with suggestions</comment>
-              <comment priority="3" line="">Fourth comment with suggestions</comment>
-            </review>'
-          )
+            <comment priority="" old_line="" new_line="1">Third comment with suggestions</comment>
+            <comment priority="3" old_line="" new_line="">Fourth comment with suggestions</comment>
+            </review>
+          RESPONSE
         end
 
         it 'creates a valid comment only' do
@@ -244,22 +434,22 @@ RSpec.describe Gitlab::Llm::Anthropic::Completions::ReviewMergeRequest, feature_
       context 'when the chat client decides to return contents outside of <review> tag' do
         let(:first_review_response) { { content: [{ text: first_review_answer }] } }
         let(:first_review_answer) do
-          %(
+          <<~RESPONSE
             Let me explain how awesome this review is.
 
             <review>
-              <comment priority="3" line="2">First comment with suggestions</comment>
-            </review>'
-          )
+            <comment priority="3" old_line="" new_line="2">First comment with suggestions</comment>
+            </review>
+          RESPONSE
         end
 
         let(:second_review_response) { { content: [{ text: second_review_answer }] } }
         let(:second_review_answer) do
-          %(
+          <<~RESPONSE
             <review>
-              <comment priority="3" line="1">Second comment with suggestions</comment>
-            </review>'
-          )
+            <comment priority="3" old_line="" new_line="1">Second comment with suggestions</comment>
+            </review>
+          RESPONSE
         end
 
         it 'creates a valid comment only' do
@@ -325,6 +515,18 @@ RSpec.describe Gitlab::Llm::Anthropic::Completions::ReviewMergeRequest, feature_
             completion.execute
 
             expect(merge_request.notes.non_diff_notes.last.note).to eq s_("Helpful review summary")
+          end
+        end
+
+        context 'when an error gets raised' do
+          before do
+            allow(DraftNote).to receive(:new).and_raise('error')
+          end
+
+          it 'updates progress note with an error message' do
+            completion.execute
+
+            expect(merge_request.notes.non_diff_notes.last.note).to eq(review_error_note)
           end
         end
 
@@ -396,6 +598,18 @@ RSpec.describe Gitlab::Llm::Anthropic::Completions::ReviewMergeRequest, feature_
             ignore_whitespace_change: false
           })
         end
+      end
+
+      it 'calls UpdateReviewerStateService with review states' do
+        expect_next_instance_of(
+          MergeRequests::UpdateReviewerStateService,
+          project: project, current_user: ::Users::Internal.duo_code_review_bot
+        ) do |service|
+          expect(service).to receive(:execute).with(merge_request, 'review_started')
+          expect(service).to receive(:execute).with(merge_request, 'reviewed')
+        end
+
+        completion.execute
       end
     end
 

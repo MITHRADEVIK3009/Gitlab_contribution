@@ -9,6 +9,7 @@ module Search
         auto_index_self_managed
         dot_com_rollout
         eviction
+        index_mismatched_watermark_check
         index_should_be_marked_as_orphaned_check
         index_to_delete_check
         initial_indexing
@@ -16,10 +17,11 @@ module Search
         mark_indices_as_ready
         node_assignment
         remove_expired_subscriptions
-        index_over_watermark_check
         repo_should_be_marked_as_orphaned_check
         repo_to_delete_check
+        repo_to_index_check
         report_metrics
+        update_index_used_bytes
         update_replica_states
       ].freeze
 
@@ -101,8 +103,8 @@ module Search
 
             node.indices.each_batch do |batch|
               scope = Namespace.includes(:root_storage_statistics) # rubocop:disable CodeReuse/ActiveRecord -- this is a temporary incident mitigation task
-                                .by_parent(nil)
-                                .id_in(batch.select(:namespace_id))
+                               .by_parent(nil)
+                               .id_in(batch.select(:namespace_id))
 
               scope.each do |group|
                 sizes[group.id] = group.root_storage_statistics&.repository_size || 0
@@ -140,14 +142,8 @@ module Search
         )
 
         namespaces_to_move.each_slice(100) do |namespace_ids|
-          scope = node.indices.for_root_namespace_id(namespace_ids)
-
-          # Mark namespaces as not searchable so that it has enough time to re-index these
-          Search::Zoekt::EnabledNamespace.id_in(scope.select(:zoekt_enabled_namespace_id))
-                                         .update_all(search: false, updated_at: Time.zone.now)
-
-          scope.each_batch do |batch|
-            batch.update_all(state: :pending_deletion)
+          ::Search::Zoekt::Replica.for_namespace(namespace_ids).each_batch do |batch|
+            batch.delete_all
           end
         end
       end
@@ -166,7 +162,7 @@ module Search
             namespace_ids = batch.pluck(:namespace_id) # rubocop:disable Database/AvoidUsingPluckWithoutLimit -- each_batch limits the query
             filtered_namespace_ids = namespace_ids.reject { |id| indexed_namespaces_ids.include?(id) }
 
-            scope = Group.includes(:root_storage_statistics).where(parent_id: nil).where(id: filtered_namespace_ids)
+            scope = Group.includes(:root_storage_statistics).top_level.id_in(filtered_namespace_ids)
 
             scope.find_each do |n|
               sizes[n.id] = n.root_storage_statistics.repository_size if n.root_storage_statistics
@@ -205,8 +201,9 @@ module Search
         end
       end
 
+      # rubocop: disable Metrics/AbcSize -- After removal of FFs metrics will be fine
       def node_assignment
-        return false if Feature.disabled?(:zoekt_node_assignment) # rubocop:disable Gitlab/FeatureFlagWithoutActor -- this is a global feature flag
+        return false if Feature.disabled?(:zoekt_node_assignment, Feature.current_request)
 
         execute_every 1.hour, cache_key: :node_assignment do
           nodes = ::Search::Zoekt::Node.online.find_each.to_a
@@ -242,6 +239,17 @@ module Search
               zoekt_index.state = :ready if space_required == 0
               zoekt_indices << zoekt_index
               node.used_bytes += space_required
+            elsif Feature.enabled?(:zoekt_create_multiple_indices, zoekt_enabled_namespace.namespace)
+              multiple_indices = NamespaceAssignmentService.new(zoekt_enabled_namespace).execute
+              if multiple_indices.empty?
+                logger.error(build_structured_payload(
+                  task: :node_assignment,
+                  message: 'Namespace is too big even for multiple indices',
+                  zoekt_enabled_namespace_id: zoekt_enabled_namespace.id
+                ))
+              else
+                zoekt_indices.concat(multiple_indices)
+              end
             else
               logger.error(build_structured_payload(
                 task: :node_assignment,
@@ -259,6 +267,7 @@ module Search
           end
         end
       end
+      # rubocop: enable Metrics/AbcSize
 
       # indices that don't have zoekt_repositories are already in `ready` state
       def mark_indices_as_ready
@@ -271,7 +280,7 @@ module Search
 
           count = 0
           initializing_indices.each_batch do |batch|
-            records = batch.with_all_repositories_ready
+            records = batch.with_all_finished_repositories
             next if records.empty?
 
             count += records.update_all(state: :ready)
@@ -307,6 +316,12 @@ module Search
 
         execute_every 2.minutes, cache_key: :update_replica_states do
           ReplicaStateService.execute
+        end
+      end
+
+      def update_index_used_bytes
+        execute_every 5.minutes, cache_key: :update_index_used_bytes do
+          Search::Zoekt::Index.update_used_storage_bytes!
         end
       end
 
@@ -377,25 +392,27 @@ module Search
         end
       end
 
-      def index_over_watermark_check
-        execute_every 10.minutes, cache_key: :index_over_watermark_check do
-          Search::Zoekt::Index.should_have_low_watermark.each_batch do |batch|
+      def repo_to_index_check
+        execute_every 10.minutes, cache_key: :repo_to_index_check do
+          Search::Zoekt::Repository.pending_or_initializing.each_batch do |batch|
             Gitlab::EventStore.publish(
-              Search::Zoekt::IndexOverWatermarkEvent.new(
-                data: {
-                  index_ids: batch.pluck_primary_key,
-                  watermark: ::Search::Zoekt::Index::STORAGE_LOW_WATERMARK
-                }
-              )
+              Search::Zoekt::RepoToIndexEvent.new(data: { zoekt_repo_ids: batch.pluck_primary_key })
             )
           end
+        end
+      end
 
-          Search::Zoekt::Index.should_have_high_watermark.each_batch do |batch|
+      def index_mismatched_watermark_check
+        execute_every 10.minutes, cache_key: :index_mismatched_watermark_check do
+          Search::Zoekt::Index.each_batch do |batch|
+            ids = batch.with_mismatched_watermark_levels.or(batch.negative_reserved_storage_bytes).pluck_primary_key
+            next if ids.empty?
+
             Gitlab::EventStore.publish(
-              Search::Zoekt::IndexOverWatermarkEvent.new(
+              Search::Zoekt::IndexWatermarkChangedEvent.new(
                 data: {
-                  index_ids: batch.pluck_primary_key,
-                  watermark: ::Search::Zoekt::Index::STORAGE_HIGH_WATERMARK
+                  index_ids: ids,
+                  watermark_level: "mismatched"
                 }
               )
             )

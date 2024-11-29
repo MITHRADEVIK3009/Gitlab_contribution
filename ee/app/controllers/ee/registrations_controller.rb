@@ -14,7 +14,7 @@ module EE
       include GoogleAnalyticsCSP
       include GoogleSyndicationCSP
 
-      skip_before_action :check_captcha, if: -> { arkose_labs_enabled? }
+      skip_before_action :check_captcha, if: -> { arkose_labs_enabled?(user: nil) }
       before_action :restrict_registration, only: [:new, :create]
       before_action :ensure_can_remove_self, only: [:destroy]
       before_action :verify_arkose_labs_challenge!, only: :create
@@ -107,22 +107,27 @@ module EE
       service.assume_user_high_risk_if_daily_limit_exceeded!(user)
 
       ::Onboarding::StatusCreateService
-        .new(onboarding_status_params, session, resource, onboarding_first_step_path).execute
-      clear_memoization(:onboarding_status) # clear since registration_type is now set
+        .new(onboarding_status_params, session['user_return_to'], resource, onboarding_first_step_path).execute
+      clear_memoization(:onboarding_status_presenter) # clear since registration_type is now set
 
       log_audit_event(user)
       # This must come after user has been onboarding to properly detect the label from the onboarded user.
       ::Gitlab::Tracking.event(
         self.class.name,
         'successfully_submitted_form',
-        label: onboarding_status.tracking_label,
+        label: onboarding_status_presenter.tracking_label,
         user: user
       )
     end
 
     override :onboarding_status_params
     def onboarding_status_params
-      params.to_unsafe_h.deep_symbolize_keys # rubocop:todo Rails/StrongParams -- this is a move, not an add. We'll handle in https://gitlab.com/gitlab-org/gitlab/-/issues/498141
+      base_params = params.permit(:invite_email, *::Onboarding::StatusPresenter::GLM_PARAMS)
+
+      return base_params.to_h.deep_symbolize_keys unless params[:user].present? # rubocop:disable Rails/StrongParams -- false positive, we are really checking here just need to detect difference on get vs post
+
+      params.require(:user)
+            .permit(:onboarding_status_email_opt_in).merge(base_params).to_h.deep_symbolize_keys
     end
 
     override :set_resource_fields
@@ -188,13 +193,13 @@ module EE
     end
 
     override :arkose_labs_enabled?
-    def arkose_labs_enabled?(user: nil)
-      ::Arkose::Settings.enabled?(user: user, user_agent: request.user_agent)
+    def arkose_labs_enabled?(user:)
+      ::AntiAbuse::IdentityVerification::Settings.arkose_enabled?(user: user, user_agent: request.user_agent)
     end
 
     override :preregistration_tracking_label
     def preregistration_tracking_label
-      onboarding_status.preregistration_tracking_label
+      onboarding_status_presenter.preregistration_tracking_label
     end
 
     override :track_error

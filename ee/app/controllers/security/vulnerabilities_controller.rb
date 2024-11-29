@@ -6,12 +6,12 @@ module Security
     include GovernUsageTracking
 
     track_govern_activity 'security_vulnerabilities', :index
+    track_internal_event :index, name: 'visit_vulnerability_report', category: name
 
     before_action do
       push_frontend_feature_flag(:vulnerability_report_owasp_2021, current_user)
-      push_frontend_feature_flag(:owasp_top_10_null_filtering, current_user)
-      push_frontend_feature_flag(:vulnerability_report_vr_badge, current_user, type: :wip)
-      push_frontend_feature_flag(:vulnerability_report_vr_filter, current_user, type: :wip)
+      push_frontend_feature_flag(:vulnerability_report_vr_badge, current_user, type: :beta)
+      push_frontend_feature_flag(:vulnerability_report_vr_filter, current_user, type: :beta)
 
       push_frontend_ability(ability: :resolve_vulnerability_with_ai, resource: vulnerable, user: current_user)
     end

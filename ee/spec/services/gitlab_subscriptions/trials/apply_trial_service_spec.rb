@@ -45,52 +45,38 @@ RSpec.describe GitlabSubscriptions::Trials::ApplyTrialService, feature_category:
     let(:response) { { success: true } }
 
     context 'when trial is applied successfully', :saas do
-      context 'when `duo_enterprise_trials_registration` feature flag is enabled' do
-        let(:trial_user_information) do
-          {
-            namespace_id: namespace.id,
-            add_on_name: 'duo_enterprise'
-          }
-        end
+      let(:trial_user_information) do
+        {
+          namespace_id: namespace.id,
+          add_on_name: 'duo_enterprise'
+        }
+      end
 
-        context 'when namespace has a free plan' do
-          it 'with expected parameters' do
-            expect(Gitlab::SubscriptionPortal::Client).to receive(:generate_trial)
-              .with({
+      context 'when namespace has a free plan' do
+        it 'with expected parameters' do
+          expect(Gitlab::SubscriptionPortal::Client)
+            .to receive(:generate_trial).with(
+              {
                 uid: user.id,
                 trial_user: trial_user_information.merge(trial_type: :ultimate_with_gitlab_duo_enterprise)
-              }).and_return(response)
+              }
+            ).and_return(response)
 
-            expect(execute).to be_success
-          end
-        end
-
-        context 'when namespace has a premium plan' do
-          let_it_be(:namespace) { create(:namespace_with_plan, plan: :premium_plan) }
-
-          it 'with expected parameters' do
-            expect(Gitlab::SubscriptionPortal::Client).to receive(:generate_trial)
-              .with({
-                uid: user.id,
-                trial_user: trial_user_information.merge(trial_type: :ultimate_on_premium_with_gitlab_duo_enterprise)
-              }).and_return(response)
-
-            expect(execute).to be_success
-          end
+          expect(execute).to be_success
         end
       end
 
-      context 'when `duo_enterprise_trials_registration` feature flag is disabled' do
-        let(:trial_user_information) { { namespace_id: namespace.id } }
-
-        before do
-          stub_feature_flags(duo_enterprise_trials_registration: false)
-        end
+      context 'when namespace has a premium plan' do
+        let_it_be(:namespace) { create(:namespace_with_plan, plan: :premium_plan) }
 
         it 'with expected parameters' do
-          expect(Gitlab::SubscriptionPortal::Client).to receive(:generate_trial)
-            .with({ uid: user.id, trial_user: trial_user_information.without(:add_on_name, :trial_type) })
-            .and_return(response)
+          expect(Gitlab::SubscriptionPortal::Client)
+            .to receive(:generate_trial).with(
+              {
+                uid: user.id,
+                trial_user: trial_user_information.merge(trial_type: :ultimate_on_premium_with_gitlab_duo_enterprise)
+              }
+            ).and_return(response)
 
           expect(execute).to be_success
         end
@@ -108,6 +94,22 @@ RSpec.describe GitlabSubscriptions::Trials::ApplyTrialService, feature_category:
         end
 
         it_behaves_like 'records an onboarding progress action', :trial_started
+
+        context 'when namespace has already had a trial', :saas do
+          let_it_be(:namespace) do
+            create(
+              :group_with_plan,
+              plan: :free_plan,
+              trial: true,
+              trial_starts_on: 2.years.ago,
+              trial_ends_on: 1.year.ago
+            )
+          end
+
+          let_it_be(:user) { create(:user, owner_of: namespace) }
+
+          it { is_expected.to be_success }
+        end
       end
 
       context 'with error while applying the trial' do
@@ -141,7 +143,16 @@ RSpec.describe GitlabSubscriptions::Trials::ApplyTrialService, feature_category:
       end
 
       context 'when namespace is already on a trial', :saas do
-        let_it_be(:namespace) { create(:group_with_plan, plan: :ultimate_trial_plan, trial_ends_on: 1.year.from_now) }
+        let_it_be(:namespace) do
+          create(
+            :group_with_plan,
+            plan: :ultimate_trial_plan,
+            trial: true,
+            trial_starts_on: 2.years.ago,
+            trial_ends_on: 1.year.ago
+          )
+        end
+
         let_it_be(:user) { create(:user, owner_of: namespace) }
 
         it 'returns success: false with errors' do
@@ -152,6 +163,8 @@ RSpec.describe GitlabSubscriptions::Trials::ApplyTrialService, feature_category:
   end
 
   describe '#valid_to_generate_trial?' do
+    let_it_be(:duo_pro_add_on) { create(:gitlab_subscription_add_on, :gitlab_duo_pro) }
+
     subject(:valid_to_generate_trial) { described_class.new(**apply_trial_params).valid_to_generate_trial? }
 
     context 'when it is valid to generate a trial' do
@@ -171,7 +184,50 @@ RSpec.describe GitlabSubscriptions::Trials::ApplyTrialService, feature_category:
     end
 
     context 'when namespace is already on a trial', :saas do
-      let_it_be(:namespace) { create(:group_with_plan, plan: :ultimate_trial_plan, trial_ends_on: 1.year.from_now) }
+      let_it_be(:namespace) do
+        create(
+          :group_with_plan,
+          plan: :free_plan,
+          trial: true,
+          trial_starts_on: 2.years.ago,
+          trial_ends_on: 1.year.ago
+        )
+      end
+
+      let_it_be(:user) { create(:user, owner_of: namespace) }
+
+      it { is_expected.to be true }
+    end
+
+    context 'when eligible with add_on concerns' do
+      before do
+        create(:gitlab_subscription_add_on_purchase, add_on: duo_pro_add_on, namespace: namespace)
+      end
+
+      it { is_expected.to be true }
+    end
+
+    context 'when ineligible due to add_on concerns' do
+      before do
+        create(:gitlab_subscription_add_on_purchase, :active_trial, add_on: duo_pro_add_on, namespace: namespace)
+      end
+
+      it { is_expected.to be false }
+    end
+
+    context 'with valid plans', :saas do
+      where(plan: ::Plan::PLANS_ELIGIBLE_FOR_TRIAL)
+
+      with_them do
+        let(:namespace) { create(:group_with_plan, plan: "#{plan}_plan") }
+        let(:user) { create(:user, owner_of: namespace) }
+
+        it { is_expected.to be true }
+      end
+    end
+
+    context 'with an invalid plan', :saas do
+      let_it_be(:namespace) { create(:group_with_plan, plan: :ultimate_plan) }
       let_it_be(:user) { create(:user, owner_of: namespace) }
 
       it { is_expected.to be false }

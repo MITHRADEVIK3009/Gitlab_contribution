@@ -5,10 +5,12 @@ require 'spec_helper'
 RSpec.describe 'trial_registrations/new', feature_category: :acquisition do
   let(:resource) { Users::AuthorizedBuildService.new(nil, {}).execute }
   let(:params) { controller.params }
-  let(:onboarding_status) { ::Onboarding::Status.new(params.to_unsafe_h.deep_symbolize_keys, {}, resource) }
+  let(:onboarding_status_presenter) do
+    ::Onboarding::StatusPresenter.new(params.to_unsafe_h.deep_symbolize_keys, nil, resource)
+  end
 
   before do
-    allow(view).to receive(:onboarding_status).and_return(onboarding_status)
+    allow(view).to receive(:onboarding_status_presenter).and_return(onboarding_status_presenter)
     allow(view).to receive(:arkose_labs_enabled?).and_return(false)
     allow(view).to receive(:resource).and_return(resource)
     allow(view).to receive(:resource_name).and_return(:user)
@@ -24,15 +26,6 @@ RSpec.describe 'trial_registrations/new', feature_category: :acquisition do
 
   it { is_expected.to have_content(s_('InProductMarketing|Want to host GitLab on your servers?')) }
   it { is_expected.to have_link(s_('InProductMarketing|Start a Self-Managed trial'), href: 'https://about.gitlab.com/free-trial/#selfmanaged/') }
-
-  context 'when duo_enterprise_trials_registration feature flag is disabled' do
-    before do
-      stub_feature_flags(duo_enterprise_trials_registration: false)
-    end
-
-    it { is_expected.to have_content(s_('InProductMarketing|Free 30-day trial GitLab Ultimate')) }
-    it { is_expected.to have_content(s_('InProductMarketing|Accelerate your digital transformation')) }
-  end
 
   context 'for password form' do
     before do

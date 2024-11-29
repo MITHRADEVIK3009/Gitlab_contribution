@@ -1,5 +1,5 @@
 import { getPipelineReportOptions } from 'ee/security_dashboard/utils/pipeline_report_options';
-import { DASHBOARD_TYPES } from 'ee/security_dashboard/store/constants';
+import { DASHBOARD_TYPE_PIPELINE } from 'ee/security_dashboard/constants';
 import findingsQuery from 'ee/security_dashboard/graphql/queries/pipeline_findings.query.graphql';
 import { dataset } from '../mock_data/pipeline_report_dataset';
 
@@ -8,7 +8,7 @@ describe('getPipelineReportOptions', () => {
     expect(getPipelineReportOptions(dataset)).toEqual({
       projectFullPath: dataset.projectFullPath,
       emptyStateSvgPath: dataset.emptyStateSvgPath,
-      dashboardType: DASHBOARD_TYPES.PIPELINE,
+      dashboardType: DASHBOARD_TYPE_PIPELINE,
       fullPath: dataset.projectFullPath,
       canAdminVulnerability: true,
       pipeline: {
@@ -20,6 +20,8 @@ describe('getPipelineReportOptions', () => {
       canViewFalsePositive: true,
       vulnerabilitiesQuery: findingsQuery,
       hasJiraVulnerabilitiesIntegrationEnabled: false,
+      hasVulnerabilities: true,
+      noVulnerabilitiesSvgPath: '/noVulnerabilitiesSvgPath',
     });
   });
 

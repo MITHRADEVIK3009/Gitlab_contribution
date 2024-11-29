@@ -278,6 +278,9 @@ export const createFramework = ({
   default: isDefault,
   description: `This is a framework ${id}`,
   color: `#3cb37${id}`,
+  complianceRequirements: {
+    nodes: [],
+  },
   projects: {
     nodes: Array(projects)
       .fill(null)
@@ -430,3 +433,71 @@ export const createDeleteFrameworkResponse = (errors = []) => ({
     },
   },
 });
+
+export const mockRequirements = [
+  {
+    id: '1',
+    name: 'SOC2',
+    description: 'Controls for SOC2',
+    controlExpression: JSON.stringify({
+      operator: 'AND',
+      conditions: [{ id: 'minimum_approvals_required' }],
+    }),
+  },
+  {
+    id: '2',
+    name: 'GitLab',
+    description: 'Controls used by GitLab',
+    controlExpression: JSON.stringify({
+      operator: 'AND',
+      conditions: [{ id: 'minimum_approvals_required' }, { id: 'scanner_sast_running' }],
+    }),
+  },
+];
+
+export const mockRequirementControls = [
+  {
+    id: 'scanner_sast_running',
+    name: 'SAST Running',
+    expression: {
+      field: 'scanner_sast_running',
+      operator: '=',
+      value: true,
+      __typename: 'BooleanExpression',
+    },
+    __typename: 'ControlExpression',
+  },
+  {
+    id: 'minimum_approvals_required',
+    name: 'Minimum approvals required',
+    expression: {
+      field: 'minimum_approvals_required',
+      operator: '=',
+      value: 1,
+      __typename: 'IntegerExpression',
+    },
+    __typename: 'ControlExpression',
+  },
+  {
+    id: 'minimum_approvals_required_2',
+    name: 'At least two approvals',
+    expression: {
+      field: 'minimum_approvals_required',
+      operator: '=',
+      value: 2,
+      __typename: 'IntegerExpression',
+    },
+    __typename: 'ControlExpression',
+  },
+  {
+    id: 'default_branch_protected',
+    name: 'Default branch protected',
+    expression: {
+      field: 'default_branch_protected',
+      operator: '=',
+      value: true,
+      __typename: 'BooleanExpression',
+    },
+    __typename: 'ControlExpression',
+  },
+];

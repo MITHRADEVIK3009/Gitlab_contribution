@@ -4,17 +4,17 @@ module Ai
   module Context
     module Dependencies
       module ConfigFiles
-        # This class represents a dependency manager config file. It contains logic
-        # to parse and extract libraries from the file content. To support a new
-        # config file type/language, create a new class that inherits from this Base.
-        # Then append the new class name to ConfigFiles::Constants::CONFIG_FILE_CLASSES.
+        # This class represents a dependency manager config file. It contains
+        # logic to parse and extract libraries from the file content.
+        #
+        # To support a new config file type/language:
+        # 1. Create a new child class that inherits from this Base. The file name should be in
+        #    the format: `<lang>_<dependency_manager_name>(_<additional_file_identifier>)`
+        #    The additional file identifier should be "lock" when applicable.
+        # 2. Add the new class to `ConfigFiles::Constants::CONFIG_FILE_CLASSES` and update
+        #    the corresponding documentation (see comments in ConfigFiles::Constants.)
+        #
         class Base
-          include Gitlab::Utils::StrongMemoize
-
-          # This value is supposed to indicate the version of Repository X-Ray we are using;
-          # however, it's not applicable here so we just set it to a placeholder value.
-          # It may be removed entirely in https://gitlab.com/gitlab-org/gitlab/-/issues/479185.
-          SCANNER_VERSION = '0.0.0'
           VALID_LIB_VERSION_TYPES = [String, Integer, Float, NilClass].freeze
 
           ParsingError = Class.new(StandardError)
@@ -70,9 +70,7 @@ module Ai
 
             {
               libs: formatted_libs,
-              checksum: checksum,
-              fileName: path,
-              scannerVersion: SCANNER_VERSION
+              file_path: path
             }
           end
 
@@ -126,11 +124,6 @@ module Ai
           def error(message)
             @errors << message
           end
-
-          def checksum
-            Digest::SHA256.hexdigest(blob.data)
-          end
-          strong_memoize_attr :checksum
 
           # dig() throws a generic error in certain cases, e.g. when accessing an array with
           # a string key or calling it on an integer or nil. This method wraps dig() so that

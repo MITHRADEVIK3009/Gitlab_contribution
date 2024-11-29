@@ -120,7 +120,8 @@ module Elastic
 
           # Epics are only for group level namespaces
           filtered_associations = namespace.group_namespace? ? associations_to_index : associations_to_index - [:epics]
-          ElasticAssociationIndexerWorker.perform_async(namespace.class.name, namespace.id, filtered_associations)
+          ElasticAssociationIndexerWorker.perform_async(namespace.class.name, namespace.id,
+            filtered_associations.map(&:to_s))
         end
       end
 
@@ -148,8 +149,12 @@ module Elastic
 
     private
 
+    def current_time
+      Process.clock_gettime(Process::CLOCK_MONOTONIC)
+    end
+
     def execute_with_redis(redis, shards:) # rubocop:disable Metrics/AbcSize
-      start_time = Time.current
+      start_time = current_time
 
       specs_buffer = []
       scores = {}
@@ -192,7 +197,7 @@ module Elastic
         @failures = bulk_indexer.flush
       end
 
-      indexed_bytes_per_second = (total_bytes / (Time.current - start_time)).ceil
+      indexed_bytes_per_second = (total_bytes / (current_time - start_time)).ceil
 
       logger.info(
         'class' => self.class.name,
@@ -220,7 +225,7 @@ module Elastic
           'meta.indexing.first_score' => first_score,
           'meta.indexing.last_score' => last_score,
           'meta.indexing.failures_count' => @failures.count,
-          'meta.indexing.bulk_execution_duration_s' => Time.current - start_time
+          'meta.indexing.bulk_execution_duration_s' => current_time - start_time
         )
       end
 

@@ -77,20 +77,19 @@ module Gitlab
       end
 
       def create_approval!(project_id, merge_request_id, user_id, submitted_at)
-        approval_attributes = {
+        approval = Approval.create(
           merge_request_id: merge_request_id,
           user_id: user_id,
           created_at: submitted_at,
-          updated_at: submitted_at
-        }
-
-        result = ::Approval.insert(
-          approval_attributes,
-          returning: [:id],
-          unique_by: [:user_id, :merge_request_id]
+          updated_at: submitted_at,
+          importing: true
         )
 
-        add_approval_system_note!(project_id, merge_request_id, user_id, submitted_at) if result.rows.present?
+        return unless approval.persisted?
+
+        note = add_approval_system_note!(project_id, merge_request_id, user_id, submitted_at)
+
+        [approval, note]
       end
 
       def add_approval_system_note!(project_id, merge_request_id, user_id, submitted_at)

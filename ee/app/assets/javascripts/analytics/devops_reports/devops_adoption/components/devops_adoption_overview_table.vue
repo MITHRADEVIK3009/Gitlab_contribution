@@ -177,20 +177,20 @@ export default {
         <div data-testid="namespace">
           <template v-if="item.group.latestSnapshot">
             <template v-if="isCurrentGroup(item.group)">
-              <span class="gl-font-bold gl-text-gray-500">{{ item.group.namespace.fullName }}</span>
+              <span class="gl-font-bold gl-text-subtle">{{ item.group.namespace.fullName }}</span>
               <gl-badge class="gl-ml-1" variant="info">{{ __('This group') }}</gl-badge>
             </template>
             <gl-link
               v-else
               :href="getGroupAdoptionPath(item.group.namespace.fullPath)"
-              class="gl-font-bold gl-text-gray-500"
+              class="gl-font-bold gl-text-subtle"
             >
               {{ item.group.namespace.fullName }}
             </gl-link>
           </template>
           <template v-else>
-            <span class="gl-text-gray-400">{{ item.group.namespace.fullName }}</span>
-            <gl-icon name="hourglass" class="gl-text-gray-400" />
+            <span class="gl-text-subtle">{{ item.group.namespace.fullName }}</span>
+            <gl-icon name="hourglass" variant="subtle" />
           </template>
         </div>
       </template>

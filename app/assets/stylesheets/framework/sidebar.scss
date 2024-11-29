@@ -176,7 +176,7 @@
     font-weight: $gl-font-weight-bold;
 
     .gl-button {
-      color: $gl-text-color;
+      @apply gl-text-default;
     }
   }
 }
@@ -254,14 +254,14 @@
   padding: 0 $gl-padding;
   background-color: $gray-10;
   border: 0;
-  color: $gl-text-color-secondary;
+  @apply gl-text-subtle;
   display: flex;
   align-items: center;
   border-bottom: 1px solid $border-color;
 
   &:hover {
     background-color: $border-color;
-    color: $gl-text-color;
+    @apply gl-text-default;
   }
 }
 
@@ -377,7 +377,7 @@
     height: 24px;
 
     &:hover {
-      color: $gl-text-color;
+      @apply gl-text-default;
       background: $gray-50;
     }
 
@@ -443,7 +443,7 @@
   }
 
   .title {
-    color: $gl-text-color;
+    @apply gl-text-default;
     line-height: $gl-line-height-20;
 
     .avatar {
@@ -522,7 +522,7 @@
     }
 
     .no-value {
-      color: $gl-text-color-secondary;
+      @apply gl-text-subtle;
     }
 
     .sidebar-collapsed-icon {
@@ -597,7 +597,7 @@
       height: $sidebar-toggle-height;
       margin-top: 0;
       margin-left: 0;
-      border-bottom: 1px solid $border-color;
+      border-bottom: 1px solid $border-color !important;
       border-radius: 0;
     }
 
@@ -623,18 +623,18 @@
       width: 100%;
       height: $sidebar-toggle-height;
       text-align: center;
-      color: $gl-text-color-secondary;
+      @apply gl-text-subtle;
 
       > svg {
-        fill: $gl-text-color-secondary;
+        @apply gl-fill-icon-subtle;
       }
 
       &:hover:not(.disabled),
       &:hover .todo-undone {
-        color: $gl-text-color;
+        @apply gl-text-default;
 
         > svg {
-          fill: $gl-text-color;
+          @apply gl-fill-icon-default;
         }
       }
 
@@ -774,7 +774,7 @@
 .reviewer-merge-icon,
 .assignee .merge-icon,
 .reviewer .merge-icon {
-  color: $orange-400;
+  color: var(--gl-status-warning-icon-color);
   position: absolute;
   bottom: -3px;
   right: -3px;
@@ -812,11 +812,11 @@
     svg {
       width: 16px;
       height: 16px;
-      fill: $gl-text-color-secondary;
+      @apply gl-fill-icon-subtle;
     }
 
     &:hover svg {
-      fill: $gl-text-color;
+      @apply gl-fill-icon-default;
     }
   }
 

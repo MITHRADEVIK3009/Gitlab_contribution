@@ -22,7 +22,7 @@ describe('FrameworkInfoDrawer component', () => {
 
   const findDefaultBadge = () => wrapper.findComponent(GlLabel);
   const findTitle = () => wrapper.findByTestId('framework-name');
-  const findEditFrameworkBtn = () => wrapper.findByText('Edit framework');
+  const findEditFrameworkBtn = () => wrapper.findByTestId('edit-framework-btn');
 
   const findIdSection = () => wrapper.findByTestId('sidebar-id');
   const findIdSectionTitle = () => wrapper.findByTestId('sidebar-id-title');
@@ -201,5 +201,22 @@ describe('FrameworkInfoDrawer component', () => {
         'The compliance framework must be edited in top-level group Root',
       );
     });
+  });
+
+  it('does not render associated projects when they are not provided', () => {
+    createComponent({
+      props: {
+        groupPath: GROUP_PATH,
+        rootAncestor: {
+          path: GROUP_PATH,
+        },
+        framework: { ...defaultFramework, projects: null },
+      },
+      provide: {
+        groupSecurityPoliciesPath: '/group-policies',
+      },
+    });
+
+    expect(findProjectsTitle().exists()).toBe(false);
   });
 });

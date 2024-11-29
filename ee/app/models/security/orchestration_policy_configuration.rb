@@ -46,6 +46,7 @@ module Security
     scope :for_namespace, ->(namespace_id) { where(namespace_id: namespace_id) }
     scope :with_project_and_namespace, -> { includes(:project, :namespace) }
     scope :for_management_project, ->(management_project_id) { where(security_policy_management_project_id: management_project_id) }
+    scope :with_security_policies, -> { includes(:security_policies) }
     scope :with_outdated_configuration, -> do
       joins(:security_policy_management_project)
         .where(arel_table[:configured_at].lt(Project.arel_table[:last_repository_updated_at]).or(arel_table[:configured_at].eq(nil)))
@@ -131,22 +132,26 @@ module Security
     def compliance_framework_ids_with_policy_index
       return [] if project?
 
-      (scan_result_policies + scan_execution_policy + pipeline_execution_policy).map.with_index do |policy, index|
-        framework_ids = policy.dig(:policy_scope, :compliance_frameworks)&.pluck(:id)
-        { framework_ids: framework_ids, policy_index: index } if framework_ids
-      end.compact
+      all_policies
+        .map
+        .with_index do |policy, index|
+          framework_ids = policy.dig(:policy_scope, :compliance_frameworks)&.pluck(:id)
+          { framework_ids: framework_ids, policy_index: index } if framework_ids
+        end.compact
     end
 
-    def persist_policies?
-      if project?
-        ::Feature.enabled?(:security_policies_sync, project)
-      else
-        ::Feature.enabled?(:security_policies_sync_group, namespace)
-      end
+    def all_policies
+      scan_result_policies +
+        scan_execution_policy +
+        pipeline_execution_policy +
+        vulnerability_management_policy
     end
 
     def policies_changed?
-      approval_policies_changed? || scan_execution_policies_changed? || pipeline_execution_policy_changed?
+      yaml_differs_from_db?(security_policies.type_approval_policy, scan_result_policies) ||
+        yaml_differs_from_db?(security_policies.type_scan_execution_policy, scan_execution_policy) ||
+        yaml_differs_from_db?(security_policies.type_pipeline_execution_policy, pipeline_execution_policy) ||
+        yaml_differs_from_db?(security_policies.type_vulnerability_management_policy, vulnerability_management_policy)
     end
 
     def policy_changes(db_policies, yaml_policies)
@@ -180,16 +185,8 @@ module Security
 
     private
 
-    def approval_policies_changed?
-      policy_changes(security_policies.type_approval_policy.undeleted, scan_result_policies).any?(&:present?)
-    end
-
-    def scan_execution_policies_changed?
-      policy_changes(security_policies.type_scan_execution_policy.undeleted, scan_execution_policy).any?(&:present?)
-    end
-
-    def pipeline_execution_policy_changed?
-      policy_changes(security_policies.type_pipeline_execution_policy.undeleted, pipeline_execution_policy).any?(&:present?)
+    def yaml_differs_from_db?(policies_persisted_in_database, policies_in_policy_yaml)
+      policy_changes(policies_persisted_in_database.undeleted, policies_in_policy_yaml).any?(&:present?)
     end
 
     def policy_cache_key

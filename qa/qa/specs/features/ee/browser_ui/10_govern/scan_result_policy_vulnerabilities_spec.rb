@@ -54,7 +54,14 @@ module QA
 
       before do
         project.add_member(approver)
-        scan_result_policy_commit # fabricate scan result policy commit
+        QA::Support::Waiter.wait_until(sleep_interval: 1,
+          message: "Waiting for approver user to be added as project member") do
+          project.find_member(approver.username)
+        end
+
+        QA::Support::Retrier.retry_on_exception(sleep_interval: 2, message: "Retrying Scan result policy commit") do
+          scan_result_policy_commit # fabricate scan result policy commit
+        end
 
         Flow::Login.sign_in
         project.visit!

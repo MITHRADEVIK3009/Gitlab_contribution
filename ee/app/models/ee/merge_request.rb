@@ -86,7 +86,7 @@ module EE
       has_many :running_scan_result_policy_violations, -> { running }, class_name:
         'Security::ScanResultPolicyViolation', inverse_of: :merge_request
 
-      has_many :completed_scan_result_policy_violations, -> { completed }, class_name:
+      has_many :failed_scan_result_policy_violations, -> { failed }, class_name:
         'Security::ScanResultPolicyViolation', inverse_of: :merge_request
 
       has_many :merge_request_stage_events, class_name: 'Analytics::CycleAnalytics::MergeRequestStageEvent'
@@ -121,7 +121,7 @@ module EE
       end
 
       scope :with_applied_scan_result_policies, -> do
-        joins(:approval_rules).merge(ApprovalMergeRequestRule.scan_finding)
+        joins(:approval_rules).merge(ApprovalMergeRequestRule.from_scan_result_policy)
       end
 
       after_create_commit :create_pending_status_check_responses, if: :allow_external_status_checks?
@@ -216,7 +216,6 @@ module EE
           ::MergeRequests::Mergeability::CheckApprovedService,
           ::MergeRequests::Mergeability::CheckBlockedByOtherMrsService,
           ::MergeRequests::Mergeability::CheckJiraStatusService,
-          ::MergeRequests::Mergeability::CheckSecurityPolicyEvaluationService,
           ::MergeRequests::Mergeability::CheckSecurityPolicyViolationsService,
           ::MergeRequests::Mergeability::CheckExternalStatusChecksPassedService,
           ::MergeRequests::Mergeability::CheckPathLocksService
@@ -406,6 +405,7 @@ module EE
       end
     end
 
+    # TODO: Will be removed with https://gitlab.com/gitlab-org/gitlab/-/issues/504296
     def sync_project_approval_rules_for_policy_configuration(configuration_id)
       return if merged?
 
@@ -413,6 +413,20 @@ module EE
         .approval_rules
         .report_approver
         .for_policy_configuration(configuration_id)
+        .includes(:users, :groups)
+
+      project_rules.find_each do |project_rule|
+        project_rule.apply_report_approver_rules_to(self)
+      end
+    end
+
+    def sync_project_approval_rules_for_approval_policy_rules(policy_rules)
+      return if merged?
+
+      project_rules = target_project
+        .approval_rules
+        .report_approver
+        .for_approval_policy_rules(policy_rules)
         .includes(:users, :groups)
 
       project_rules.find_each do |project_rule|
@@ -561,13 +575,7 @@ module EE
     end
 
     def ai_review_merge_request_allowed?(user)
-      ::Feature.enabled?(:ai_review_merge_request, user) &&
-        project.licensed_feature_available?(:ai_review_mr) &&
-        ::Gitlab::Llm::FeatureAuthorizer.new(
-          container: project,
-          feature_name: :review_merge_request
-        ).allowed? &&
-        Ability.allowed?(user, :create_note, self)
+      project.ai_review_merge_request_allowed?(user) && Ability.allowed?(user, :create_note, self)
     end
 
     def ai_reviewable_diff_files

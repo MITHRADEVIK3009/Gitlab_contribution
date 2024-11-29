@@ -1,5 +1,5 @@
 ---
-stage: Govern
+stage: Software Supply Chain Security
 group: Authentication
 info: "To determine the technical writer assigned to the Stage/Group associated with this page, see https://handbook.gitlab.com/handbook/product/ux/technical-writing/#assignments"
 ---
@@ -18,6 +18,7 @@ following levels are recognized:
 - No access (`0`)
 - Minimal access (`5`)
 - Guest (`10`)
+- Planner (`15`)
 - Reporter (`20`)
 - Developer (`30`)
 - Maintainer (`40`)
@@ -52,16 +53,20 @@ Example response:
    "username": "raymond_smith",
    "name": "Raymond Smith",
    "state": "active",
-   "created_at": "2012-10-22T14:13:35Z",
-   "requested_at": "2012-10-22T14:13:35Z"
+   "locked": false,
+   "avatar_url": "https://gitlab.com/uploads/-/system/user/avatar/1/avatar.png",
+   "web_url": "https://gitlab.com/raymond_smith",
+   "requested_at": "2024-10-22T14:13:35Z"
  },
  {
    "id": 2,
    "username": "john_doe",
    "name": "John Doe",
    "state": "active",
-   "created_at": "2012-10-22T14:13:35Z",
-   "requested_at": "2012-10-22T14:13:35Z"
+   "locked": false,
+   "avatar_url": "https://gitlab.com/uploads/-/system/user/avatar/2/avatar.png",
+   "web_url": "https://gitlab.com/john_doe",
+   "requested_at": "2024-10-22T14:13:35Z"
  }
 ]
 ```

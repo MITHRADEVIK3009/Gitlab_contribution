@@ -3,6 +3,8 @@ data_category: optional
 key_path: counts.templates_github_active
 description: Count of active service templates for GitHub
 product_group: import_and_integrate
+product_categories:
+- integrations
 value_type: number
 status: removed
 milestone_removed: '14.4'
@@ -10,9 +12,6 @@ time_frame: all
 data_source: database
 distribution:
 - ee
-tier:
-- premium
-- ultimate
 tiers:
 - premium
 - ultimate

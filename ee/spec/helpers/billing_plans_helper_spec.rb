@@ -280,11 +280,6 @@ RSpec.describe BillingPlansHelper, :saas, feature_category: :subscription_manage
 
     let(:plan) { double('Plan', id: 'plan-id') }
 
-    before do
-      stub_feature_flags(migrate_purchase_flows_for_existing_customers: false)
-      stub_feature_flags(migrate_purchase_flows_for_new_customers: false)
-    end
-
     it 'builds correct gitlab url with some source' do
       user = create(:user)
 
@@ -292,7 +287,7 @@ RSpec.describe BillingPlansHelper, :saas, feature_category: :subscription_manage
       allow(helper).to receive(:params).and_return({ source: 'some_source' })
 
       expect(helper.plan_purchase_url(group, plan))
-        .to include "/-/subscriptions/new?namespace_id=#{group.id}&plan_id=plan-id&source=some_source"
+        .to eq("#{Gitlab::Routing.url_helpers.subscription_portal_new_subscription_url}?gl_namespace_id=#{group.id}&plan_id=plan-id&source=some_source")
     end
 
     it 'builds correct url for the old purchase flow' do
@@ -458,43 +453,6 @@ RSpec.describe BillingPlansHelper, :saas, feature_category: :subscription_manage
     end
   end
 
-  describe '#show_start_free_trial_messages?' do
-    using RSpec::Parameterized::TableSyntax
-
-    let(:namespace) { build(:namespace) }
-
-    context 'with duo_enterprise_trials feature flag enabled' do
-      before do
-        allow(namespace).to receive(:free_personal?).and_return(false)
-        allow(namespace).to receive(:eligible_for_trial?).and_return(true)
-      end
-
-      it 'returns false' do
-        expect(helper.show_start_free_trial_messages?(namespace)).to be(false)
-      end
-    end
-
-    context 'with duo_enterprise_trials feature flag disabled' do
-      where(:free_personal, :eligible_for_trial, :expected) do
-        false | true  | true
-        true  | true  | false
-        false | false | false
-      end
-
-      with_them do
-        before do
-          allow(namespace).to receive(:free_personal?).and_return(free_personal)
-          allow(namespace).to receive(:eligible_for_trial?).and_return(eligible_for_trial)
-          stub_feature_flags(duo_enterprise_trials: false)
-        end
-
-        it 'returns correct boolean value' do
-          expect(helper.show_start_free_trial_messages?(namespace)).to eql(expected)
-        end
-      end
-    end
-  end
-
   describe '#billing_upgrade_button_data' do
     let(:plan) { double('Plan', code: '_code_') }
     let(:data) do
@@ -544,91 +502,6 @@ RSpec.describe BillingPlansHelper, :saas, feature_category: :subscription_manage
       it 'instructs to create a group then move the project to a group' do
         expect(helper.add_namespace_plan_to_group_instructions).to eq 'You don&#39;t have any groups. You&#39;ll need to <a href="/groups/new#create-group-pane">create one</a> and <a href="/help/user/project/settings/migrate_projects.md#transfer-a-project-to-another-namespace" target="_blank" rel="noopener noreferrer">move your projects to it</a>.'
       end
-    end
-  end
-
-  describe '#show_duo_enterprise_trial_alert?' do
-    let_it_be(:namespace) { build(:namespace) }
-
-    shared_examples 'available plan' do
-      it { is_expected.to be(true) }
-
-      context 'when duo_enterprise_trials is disabled' do
-        before do
-          stub_feature_flags(duo_enterprise_trials: false)
-        end
-
-        it { is_expected.to be(false) }
-      end
-
-      context 'when Duo Enterprise add-on purchase' do
-        before do
-          allow(finder)
-            .to receive(:no_add_on_purchase_for_namespace?)
-            .with(namespace)
-            .and_return(no_add_on)
-        end
-
-        context 'when there is add-on' do
-          let(:no_add_on) { false }
-
-          it { is_expected.to be(false) }
-        end
-
-        context 'when there is no add-on' do
-          let(:no_add_on) { true }
-
-          it { is_expected.to be(true) }
-        end
-      end
-    end
-
-    subject { helper.show_duo_enterprise_trial_alert?(namespace) }
-
-    context 'when ultimate plan' do
-      before do
-        build(:gitlab_subscription, :ultimate, namespace: namespace)
-      end
-
-      it_behaves_like 'available plan' do
-        let(:finder) { GitlabSubscriptions::DuoEnterprise }
-      end
-    end
-
-    context 'when premium plan' do
-      before do
-        build(:gitlab_subscription, :premium, namespace: namespace)
-      end
-
-      it_behaves_like 'available plan' do
-        let(:finder) { GitlabSubscriptions::Duo }
-      end
-    end
-
-    context 'when free plan' do
-      before do
-        build(:gitlab_subscription, :free, namespace: namespace)
-      end
-
-      it_behaves_like 'available plan' do
-        let(:finder) { GitlabSubscriptions::DuoEnterprise }
-      end
-    end
-
-    context 'when ultimate trial plan' do
-      before do
-        build(:gitlab_subscription, :ultimate_trial, :active_trial, namespace: namespace)
-      end
-
-      it { is_expected.to be(false) }
-    end
-
-    context 'when gold plan' do
-      before do
-        build(:gitlab_subscription, :gold, namespace: namespace)
-      end
-
-      it { is_expected.to be(false) }
     end
   end
 end

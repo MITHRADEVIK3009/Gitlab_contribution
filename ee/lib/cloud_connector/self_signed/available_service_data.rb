@@ -5,7 +5,30 @@ module CloudConnector
     class AvailableServiceData < BaseAvailableServiceData
       extend ::Gitlab::Utils::Override
 
-      IGNORE_CUT_OFF_DATE_EXPIRED_LIST = %i[self_hosted_models sast duo_workflow].freeze
+      class CachingKeyLoader
+        delegate :signing_key, to: :class
+
+        class << self
+          # Cache the key in process memory so that we don't perform disk IO every time
+          # an access token is created. This function should be called lazily the first
+          # time the signing key is needed.
+          def signing_key
+            @signing_key ||= load_signing_key
+          end
+
+          private
+
+          def load_signing_key
+            key_data = Rails.application.credentials.openid_connect_signing_key
+
+            raise 'Cloud Connector: no key found' unless key_data
+
+            rsa_key = OpenSSL::PKey::RSA.new(key_data)
+
+            ::JWT::JWK.new(rsa_key, kid_generator: ::JWT::JWK::Thumbprint)
+          end
+        end
+      end
 
       attr_reader :backend
 
@@ -14,30 +37,35 @@ module CloudConnector
 
         @bundled_with = bundled_with
         @backend = backend
-      end
-
-      override :free_access?
-      def free_access?
-        cut_off_date_expired_enabled? ? false : super
+        @key_loader = CachingKeyLoader.new
       end
 
       override :access_token
       def access_token(resource = nil, extra_claims: {})
-        ::Gitlab::CloudConnector::SelfIssuedToken.new(
-          audience: backend,
-          subject: Gitlab::CurrentSettings.uuid,
-          scopes: scopes_for(resource),
-          extra_claims: extra_claims
-        ).encoded
+        if Feature.enabled?(:cloud_connector_jwt_replace, gitlab_org_group)
+          ::Gitlab::CloudConnector::JsonWebToken.new(
+            issuer: Doorkeeper::OpenidConnect.configuration.issuer,
+            audience: backend,
+            subject: Gitlab::CurrentSettings.uuid,
+            realm: ::CloudConnector.gitlab_realm,
+            scopes: scopes_for(resource),
+            ttl: 1.hour,
+            extra_claims: extra_claims
+          ).encode(@key_loader.signing_key)
+        else
+          ::Gitlab::CloudConnector::SelfIssuedToken.new(
+            audience: backend,
+            subject: Gitlab::CurrentSettings.uuid,
+            scopes: scopes_for(resource),
+            extra_claims: extra_claims
+          ).encoded
+        end
       end
 
       private
 
-      def cut_off_date_expired_enabled?
-        return false unless ::Gitlab.dev_or_test_env? || ::Gitlab.staging?
-        return false if IGNORE_CUT_OFF_DATE_EXPIRED_LIST.include?(name)
-
-        Feature.enabled?(:cloud_connector_cut_off_date_expired, :instance, type: :ops)
+      def gitlab_org_group
+        @gitlab_org_group ||= Group.find_by_path_or_name('gitlab-org')
       end
 
       def scopes_for(resource)

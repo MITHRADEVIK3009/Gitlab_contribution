@@ -1,10 +1,8 @@
 <script>
 import { GlAlert, GlButton, GlForm, GlLoadingIcon, GlTooltip } from '@gitlab/ui';
-
+import produce from 'immer';
 import * as Sentry from '~/sentry/sentry_browser_wrapper';
-
 import { sprintf } from '~/locale';
-
 import { SAVE_ERROR } from 'ee/groups/settings/compliance_frameworks/constants';
 import {
   getSubmissionParams,
@@ -13,19 +11,17 @@ import {
 import { fromYaml } from 'ee/security_orchestration/components/policy_editor/pipeline_execution/utils';
 import { getIdFromGraphQLId } from '~/graphql_shared/utils';
 import { ROUTE_NEW_FRAMEWORK_SUCCESS } from '../../../constants';
-
 import { convertFrameworkIdToGraphQl } from '../../../utils';
-
 import createComplianceFrameworkMutation from '../../../graphql/mutations/create_compliance_framework.mutation.graphql';
 import updateComplianceFrameworkMutation from '../../../graphql/mutations/update_compliance_framework.mutation.graphql';
 import deleteComplianceFrameworkMutation from '../../../graphql/mutations/delete_compliance_framework.mutation.graphql';
+import createRequirementMutation from '../../../graphql/mutations/create_compliance_requirement.mutation.graphql';
 import getComplianceFrameworkQuery from './graphql/get_compliance_framework.query.graphql';
-
 import DeleteModal from './components/delete_modal.vue';
 import BasicInformationSection from './components/basic_information_section.vue';
+import RequirementsSection from './components/requirements_section.vue';
 import PoliciesSection from './components/policies_section.vue';
 import ProjectsSection from './components/projects_section.vue';
-
 import { i18n } from './constants';
 
 export default {
@@ -33,6 +29,7 @@ export default {
     BasicInformationSection,
     PoliciesSection,
     ProjectsSection,
+    RequirementsSection,
     DeleteModal,
     GlAlert,
     GlButton,
@@ -40,11 +37,17 @@ export default {
     GlLoadingIcon,
     GlTooltip,
   },
-  inject: ['pipelineConfigurationFullPathEnabled', 'groupPath', 'featureSecurityPoliciesEnabled'],
+  inject: [
+    'pipelineConfigurationFullPathEnabled',
+    'groupPath',
+    'featureSecurityPoliciesEnabled',
+    'adherenceV2Enabled',
+  ],
   data() {
     return {
       errorMessage: '',
       formData: initialiseFormData(),
+      requirements: [],
       originalName: '',
       isBasicInformationValid: true,
       isSaving: false,
@@ -57,15 +60,16 @@ export default {
     namespace: {
       query: getComplianceFrameworkQuery,
       variables() {
-        return {
-          fullPath: this.groupPath,
-          complianceFramework: this.graphqlId,
-        };
+        return this.queryVariables;
       },
       result({ data }) {
         const [complianceFramework] = data?.namespace?.complianceFrameworks?.nodes || [];
         if (complianceFramework) {
-          this.formData = { ...complianceFramework };
+          const { complianceRequirements, ...rest } = complianceFramework;
+          this.formData = { ...rest };
+          this.requirements = complianceRequirements?.nodes
+            ? [...complianceRequirements.nodes]
+            : [];
           this.originalName = complianceFramework.name;
           const policyBlob =
             data.namespace.securityPolicyProject?.repository?.blobs?.nodes?.[0]?.rawBlob;
@@ -98,15 +102,12 @@ export default {
     isLoading() {
       return this.$apollo.loading || this.isSaving;
     },
-
     isNewFramework() {
       return !this.$route.params.id;
     },
-
     isDefaultFramework() {
       return this.formData.default;
     },
-
     hasLinkedPolicies() {
       return Boolean(
         this.formData.scanResultPolicies?.pageInfo.startCursor ||
@@ -114,17 +115,20 @@ export default {
           this.formData.pipelineExecutionPolicies?.pageInfo.startCursor,
       );
     },
-
+    queryVariables() {
+      return {
+        fullPath: this.groupPath,
+        complianceFramework: this.graphqlId,
+      };
+    },
     deleteBtnDisabled() {
       return this.hasLinkedPolicies || this.isDefaultFramework;
     },
-
     deleteBtnDisabledTooltip() {
       return this.isDefaultFramework
         ? i18n.deleteButtonDefaultFrameworkDisabledTooltip
         : i18n.deleteButtonLinkedPoliciesDisabledTooltip;
     },
-
     refetchConfig() {
       return {
         awaitRefetchQueries: true,
@@ -138,43 +142,69 @@ export default {
         ],
       };
     },
-
     title() {
       return this.isNewFramework
         ? this.$options.i18n.addFrameworkTitle
         : sprintf(this.$options.i18n.editFrameworkTitle, { frameworkName: this.originalName });
     },
-
     saveButtonText() {
       return this.isNewFramework
         ? this.$options.i18n.addSaveBtnText
         : this.$options.i18n.editSaveBtnText;
     },
-
     graphqlId() {
       return this.$route.params.id ? convertFrameworkIdToGraphQl(this.$route.params.id) : null;
     },
-
     disableSubmitBtn() {
       return !this.isBasicInformationValid;
     },
-
     shouldRenderPolicySection() {
       return !this.isNewFramework && this.featureSecurityPoliciesEnabled;
     },
   },
-
   methods: {
     setError(error, userFriendlyText, loadingProp = 'isSaving') {
       this[loadingProp] = false;
       this.errorMessage = userFriendlyText;
       Sentry.captureException(error);
     },
-
     navigateBack() {
       this.$router.back();
     },
+    async createFramework(params) {
+      const { data } = await this.$apollo.mutate({
+        mutation: createComplianceFrameworkMutation,
+        variables: {
+          input: {
+            namespacePath: this.groupPath,
+            params,
+          },
+        },
+      });
+      const framework = data?.createComplianceFramework?.framework;
+      const errors = data?.createComplianceFramework?.errors;
 
+      if (errors && errors.length) {
+        throw new Error(errors[0]);
+      }
+      return framework.id;
+    },
+    async updateFramework(params) {
+      const { data } = await this.$apollo.mutate({
+        mutation: updateComplianceFrameworkMutation,
+        variables: {
+          input: {
+            id: this.graphqlId,
+            params,
+          },
+        },
+      });
+      const errors = data?.updateComplianceFramework?.errors;
+
+      if (errors && errors.length) {
+        throw new Error(errors[0]);
+      }
+    },
     async onSubmit() {
       this.isSaving = true;
       this.errorMessage = '';
@@ -184,45 +214,105 @@ export default {
           this.pipelineConfigurationFullPathEnabled,
         );
 
-        const mutation = this.isNewFramework
-          ? createComplianceFrameworkMutation
-          : updateComplianceFrameworkMutation;
-        const extraInput = this.isNewFramework
-          ? { namespacePath: this.groupPath }
-          : { id: this.graphqlId };
-        const { data } = await this.$apollo.mutate({
-          mutation,
-          variables: {
-            input: {
-              ...extraInput,
-              params,
-            },
-          },
-        });
-
-        const [error] = data?.createComplianceFramework?.errors || [];
-        const id = getIdFromGraphQLId(data?.createComplianceFramework?.framework?.id);
-        if (error) {
-          this.setError(new Error(error), error);
+        if (this.isNewFramework) {
+          const frameworkId = await this.createFramework(params);
+          if (this.adherenceV2Enabled) {
+            await this.createRequirements(frameworkId);
+          }
         } else {
-          this.handleMutationSuccess(id);
+          await this.updateFramework(params);
         }
-      } catch (e) {
-        this.setError(e, SAVE_ERROR);
+        this.handleMutationSuccess();
+      } catch (error) {
+        this.setError(error, SAVE_ERROR);
+      } finally {
+        this.isSaving = false;
       }
     },
-
-    handleMutationSuccess(id) {
+    handleMutationSuccess() {
       if (this.isNewFramework) {
         this.$router.push({
           name: ROUTE_NEW_FRAMEWORK_SUCCESS,
-          params: { id },
         });
       } else {
         this.navigateBack();
       }
     },
+    async createRequirements(frameworkId) {
+      const newRequirements = this.requirements.filter((requirement) => !requirement.id);
 
+      if (newRequirements.length === 0) {
+        return;
+      }
+
+      const createRequirementPromises = newRequirements.map((requirement) =>
+        this.createRequirement(requirement, frameworkId),
+      );
+
+      await Promise.all(createRequirementPromises);
+    },
+    async createRequirement(requirement, frameworkId) {
+      const { data } = await this.$apollo.mutate({
+        mutation: createRequirementMutation,
+        variables: {
+          input: {
+            complianceFrameworkId: frameworkId,
+            params: {
+              name: requirement.name,
+              description: requirement.description,
+            },
+          },
+        },
+        ...(this.isNewFramework
+          ? {}
+          : {
+              update: this.updateRequirementCache,
+            }),
+      });
+      const errors = data?.createComplianceRequirement?.errors;
+
+      if (errors && errors.length) {
+        throw new Error(errors[0]);
+      }
+    },
+    updateRequirementCache(cache, { data: { createComplianceRequirement } }) {
+      const newRequirement = createComplianceRequirement?.requirement;
+      const errors = createComplianceRequirement?.errors;
+
+      if (errors && errors.length) {
+        return;
+      }
+      const sourceData = cache.readQuery({
+        query: getComplianceFrameworkQuery,
+        variables: this.queryVariables,
+      });
+
+      const updatedData = produce(sourceData, (draft) => {
+        const framework = draft.namespace.complianceFrameworks.nodes.find(
+          (f) => f.id === this.graphqlId,
+        );
+        if (framework) {
+          framework.complianceRequirements.nodes.push(newRequirement);
+        }
+      });
+
+      cache.writeQuery({
+        query: getComplianceFrameworkQuery,
+        variables: this.queryVariables,
+        data: updatedData,
+      });
+    },
+    async updateRequirements(requirement) {
+      if (this.isNewFramework) {
+        this.requirements.push(requirement);
+      } else {
+        try {
+          await this.createRequirement(requirement, this.graphqlId);
+        } catch (error) {
+          this.setError(error, error);
+        }
+      }
+    },
     async deleteFramework() {
       this.isDeleting = true;
 
@@ -253,7 +343,6 @@ export default {
       this.$refs.deleteModal.show();
     },
   },
-
   i18n,
 };
 </script>
@@ -274,6 +363,13 @@ export default {
           :is-expanded="isNewFramework"
           :has-migrated-pipeline="hasMigratedPipeline"
           @valid="isBasicInformationValid = $event"
+        />
+
+        <requirements-section
+          v-if="adherenceV2Enabled"
+          :requirements="requirements"
+          :is-new-framework="isNewFramework"
+          @save="updateRequirements"
         />
 
         <policies-section

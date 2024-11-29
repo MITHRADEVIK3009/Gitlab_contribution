@@ -4,9 +4,12 @@ module EE
   module TestEnv
     extend ::Gitlab::Utils::Override
 
-    override :setup_methods
-    def setup_methods
-      (super + [:setup_indexer, :setup_openbao]).freeze
+    override :setup_go_projects
+    def setup_go_projects
+      super
+
+      setup_indexer
+      setup_openbao
     end
 
     override :post_init
@@ -31,7 +34,7 @@ module EE
         'OpenBao',
         install_dir: SecretsManagement::OpenbaoTestSetup.install_dir,
         version: SecretsManagement::SecretsManagerClient.expected_server_version,
-        task: "gitlab:secrets_management:openbao:clone",
+        task: "gitlab:secrets_management:openbao:download_or_clone",
         task_args: [SecretsManagement::OpenbaoTestSetup.install_dir]
       ) do
         raise ::TestEnv::ComponentFailedToInstallError unless SecretsManagement::OpenbaoTestSetup.build_openbao_binary

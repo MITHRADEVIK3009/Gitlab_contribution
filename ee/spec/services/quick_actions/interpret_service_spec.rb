@@ -1231,50 +1231,30 @@ RSpec.describe QuickActions::InterpretService, feature_category: :team_planning 
           expect(message).to eq('Scheduled to merge this merge request (Merge when checks pass).')
         end
       end
-
-      context 'when "merge_when_checks_pass" is disabled' do
-        before do
-          stub_feature_flags(merge_when_checks_pass: false)
-        end
-
-        it_behaves_like 'failed command', 'Could not apply merge command.' do
-          let(:issuable) { merge_request }
-        end
-      end
     end
 
     context 'when the merge request is blocked' do
       let(:content) { '/merge' }
+      let(:service) do
+        described_class.new(
+          container: project,
+          current_user: current_user,
+          params: { merge_request_diff_head_sha: issuable.diff_head_sha }
+        )
+      end
+
       let(:issuable) { create(:merge_request, :blocked, source_project: project) }
 
       before do
         stub_licensed_features(blocking_merge_requests: true)
       end
 
-      context 'when merge_when_checks_pass is enabled' do
-        let(:service) do
-          described_class.new(
-            container: project,
-            current_user: current_user,
-            params: { merge_request_diff_head_sha: issuable.diff_head_sha }
-          )
-        end
+      it 'runs merge command and returns merge message' do
+        _, updates, message = service.execute(content, issuable)
 
-        it 'runs merge command and returns merge message' do
-          _, updates, message = service.execute(content, issuable)
+        expect(updates).to eq(merge: issuable.diff_head_sha)
 
-          expect(updates).to eq(merge: issuable.diff_head_sha)
-
-          expect(message).to eq('Scheduled to merge this merge request (Merge when checks pass).')
-        end
-      end
-
-      context 'when merge_when_checks_pass id disabled' do
-        before do
-          stub_feature_flags(merge_when_checks_pass: false)
-        end
-
-        it_behaves_like 'failed command', 'Could not apply merge command.'
+        expect(message).to eq('Scheduled to merge this merge request (Merge when checks pass).')
       end
     end
 
@@ -1435,8 +1415,10 @@ RSpec.describe QuickActions::InterpretService, feature_category: :team_planning 
     it_behaves_like 'quick actions that change work item type ee'
 
     context 'duo_code_review command' do
+      let(:merge_request) { create(:merge_request, reviewers: [user]) }
       let(:content) { '/duo_code_review' }
       let(:allowed?) { true }
+      let(:bot_user) { ::Users::Internal.duo_code_review_bot }
 
       before do
         allow(merge_request)
@@ -1445,37 +1427,42 @@ RSpec.describe QuickActions::InterpretService, feature_category: :team_planning 
           .and_return(allowed?)
       end
 
-      it 'calls Llm::ReviewMergeRequestService#execute' do
-        expect_next_instance_of(Llm::ReviewMergeRequestService, current_user, merge_request) do |svc|
-          expect(svc).to receive(:execute)
-        end
-
-        _, _, message = service.execute(content, merge_request)
+      it 'assigns merge request to Duo Code Review bot' do
+        _, updates, message = service.execute(content, merge_request)
 
         expect(message).to eq _('Request for a Duo Code Review queued.')
+        expect(updates[:reviewer_ids]).to include(bot_user.id)
       end
 
-      context 'when user is not allowed to execute quick action' do
-        let(:allowed?) { false }
+      it 'keeps original reviewers assigned' do
+        _, updates = service.execute(content, merge_request)
 
-        it 'does not call Llm::ReviewMergeRequestService#execute' do
-          expect(Llm::ReviewMergeRequestService).not_to receive(:new)
+        expect(updates[:reviewer_ids]).to include(bot_user.id)
+        expect(updates[:reviewer_ids]).to include(user.id)
+      end
+
+      context 'when merge request is asigned to Duo Code Review bot for review' do
+        let(:merge_request) { create(:merge_request, reviewers: [bot_user]) }
+
+        it 'calls ::MergeRequests::RequestReviewService' do
+          expect_next_instance_of(
+            MergeRequests::RequestReviewService,
+            project: merge_request.project, current_user: current_user
+          ) do |service|
+            expect(service).to receive(:execute).with(merge_request, bot_user)
+          end
 
           service.execute(content, merge_request)
         end
       end
 
-      context 'when merge_request has no diff files to review' do
-        before do
-          allow(merge_request).to receive(:ai_reviewable_diff_files).and_return([])
-        end
+      context 'when user is not allowed to execute quick action' do
+        let(:allowed?) { false }
 
-        it 'does not call Llm::ReviewMergeRequestService#execute' do
-          expect(Llm::ReviewMergeRequestService).not_to receive(:new)
+        it 'does not assign merge request to Duo Code Review bot' do
+          _, updates = service.execute(content, merge_request)
 
-          _, _, message = service.execute(content, merge_request)
-
-          expect(message).to eq _("GitLab Duo didn't find any reviewable files. Code Review request skipped.")
+          expect(updates).to be_empty
         end
       end
     end
@@ -1547,6 +1534,8 @@ RSpec.describe QuickActions::InterpretService, feature_category: :team_planning 
       let_it_be(:restricted_project) { create(:project) }
       let_it_be(:ref1) { create(:issue, project: project).to_reference }
       let_it_be(:ref2) { create(:issue, project: project).to_reference }
+      let_it_be(:ref3) { create(:work_item, project: project).to_reference }
+      let_it_be(:ref4) { create(:work_item, :epic, namespace: group).to_reference }
 
       let(:target) { issue }
 
@@ -1555,7 +1544,7 @@ RSpec.describe QuickActions::InterpretService, feature_category: :team_planning 
       end
 
       context 'with /blocks' do
-        let(:blocks_command) { "/blocks #{ref1} #{ref2}" }
+        let(:blocks_command) { "/blocks #{ref1} #{ref2} #{ref3} #{ref4}" }
 
         context 'with sufficient permissions' do
           before do
@@ -1565,7 +1554,18 @@ RSpec.describe QuickActions::InterpretService, feature_category: :team_planning 
           it '/blocks is available' do
             _, explanations = service.explain(blocks_command, issue)
 
-            expect(explanations).to contain_exactly("Set this issue as blocking #{[ref1, ref2].to_sentence}.")
+            expect(explanations).to contain_exactly("Set this issue as blocking #{[ref1, ref2, ref3, ref4].to_sentence}.")
+          end
+
+          context 'with task as target' do
+            let_it_be(:task) { create(:work_item, :task, project: project) }
+            let(:target) { task }
+
+            it 'replaces issue in explanation with task' do
+              _, explanations = service.explain(blocks_command, task)
+
+              expect(explanations).to contain_exactly("Set this task as blocking #{[ref1, ref2, ref3, ref4].to_sentence}.")
+            end
           end
 
           context 'when licensed feature is not available' do
@@ -1592,7 +1592,7 @@ RSpec.describe QuickActions::InterpretService, feature_category: :team_planning 
       end
 
       context 'with /blocked_by' do
-        let(:blocked_by_command) { "/blocked_by #{ref1} #{ref2}" }
+        let(:blocked_by_command) { "/blocked_by #{ref1} #{ref2} #{ref3} #{ref4}" }
 
         context 'with sufficient permissions' do
           before do
@@ -1603,7 +1603,7 @@ RSpec.describe QuickActions::InterpretService, feature_category: :team_planning 
             _, explanations = service.explain(blocked_by_command, issue)
 
             expect(explanations)
-              .to contain_exactly("Set this issue as blocked by #{[ref1, ref2].to_sentence}.")
+              .to contain_exactly("Set this issue as blocked by #{[ref1, ref2, ref3, ref4].to_sentence}.")
           end
 
           context 'when licensed feature is not available' do

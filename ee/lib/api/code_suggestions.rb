@@ -30,8 +30,9 @@ module API
         ).merge(saas_headers).transform_values { |v| Array(v) }
       end
 
-      def connector_public_headers
-        Gitlab::CloudConnector.ai_headers(current_user)
+      def connector_public_headers(service_name)
+        Gitlab::AiGateway.public_headers(user: current_user,
+          service: service_name)
           .merge(saas_headers)
           .merge('X-Gitlab-Authentication-Type' => 'oidc')
       end
@@ -60,6 +61,11 @@ module API
       def file_too_large_with_origin_header!
         header('X-GitLab-Error-Origin', 'monolith')
         file_too_large!
+      end
+
+      def forbid_direct_access?
+        Gitlab::CurrentSettings.disabled_direct_code_suggestions ||
+          Feature.enabled?(:incident_fail_over_completion_provider, current_user)
       end
     end
 
@@ -125,6 +131,9 @@ module API
           body = task.body
           file_too_large_with_origin_header! if body.size > MAX_BODY_SIZE
 
+          # we add expanded_ai_logging to header only if current user is internal user,
+          Gitlab::AiGateway.push_feature_flag(:expanded_ai_logging, current_user)
+
           workhorse_headers =
             Gitlab::Workhorse.send_url(
               task.endpoint,
@@ -152,7 +161,7 @@ module API
         end
 
         post do
-          forbidden!('Direct connections are disabled') if Gitlab::CurrentSettings.disabled_direct_code_suggestions
+          forbidden!('Direct connections are disabled') if forbid_direct_access?
 
           check_rate_limit!(:code_suggestions_direct_access, scope: current_user) do
             Gitlab::InternalEvents.track_event(
@@ -181,7 +190,7 @@ module API
             # https://gitlab.com/gitlab-org/modelops/applied-ml/code-suggestions/ai-assist/-/issues/429
             token: token[:token],
             expires_at: token[:expires_at],
-            headers: connector_public_headers
+            headers: connector_public_headers(completion_model_details.feature_name)
           }.tap do |a|
             a[:model_details] = details_hash unless details_hash.blank?
           end

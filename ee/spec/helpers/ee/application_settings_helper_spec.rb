@@ -120,7 +120,7 @@ RSpec.describe EE::ApplicationSettingsHelper, feature_category: :shared do
     let(:promotion_management_available) { true }
 
     before do
-      allow(helper).to receive(:promotion_management_available?).and_return(promotion_management_available)
+      allow(helper).to receive(:member_promotion_management_feature_available?).and_return(promotion_management_available)
       application_setting.enable_member_promotion_management = true
       helper.instance_variable_set(:@application_setting, application_setting)
     end
@@ -142,6 +142,20 @@ RSpec.describe EE::ApplicationSettingsHelper, feature_category: :shared do
 
         it { is_expected.to match(hash_including({ promotion_management_available: promotion_management_available.to_s })) }
         it { is_expected.to match(hash_excluding(:enable_member_promotion_management)) }
+      end
+    end
+
+    describe 'Licensed user count' do
+      it { is_expected.to match(hash_including({ licensed_user_count: '' })) }
+
+      context 'with a license' do
+        let(:active_user_count) { 10 }
+
+        before do
+          create_current_license(plan: License::ULTIMATE_PLAN, restrictions: { active_user_count: active_user_count })
+        end
+
+        it { is_expected.to match(hash_including({ licensed_user_count: active_user_count.to_s })) }
       end
     end
   end

@@ -6,13 +6,12 @@ RSpec.describe WorkItems::DataSync::CloneService, feature_category: :team_planni
   let_it_be(:parent_group) { create(:group) }
   let_it_be(:group) { create(:group) }
   let_it_be(:target_group) { create(:group, parent: parent_group) }
-  let_it_be(:issue_work_item) { create(:work_item, :group_level, namespace: group) }
+  let_it_be(:original_work_item) { create(:work_item, :group_level, namespace: group) }
   let_it_be(:source_namespace_member) { create(:user, reporter_of: group) }
   let_it_be(:target_namespace_member) { create(:user, reporter_of: target_group) }
   let_it_be(:namespaces_member) { create(:user, developer_of: [group, target_group]) }
 
-  let(:original_work_item) { issue_work_item }
-  let(:target_namespace) { target_group.reload }
+  let_it_be_with_refind(:target_namespace) { target_group }
 
   let(:service) do
     described_class.new(
@@ -30,33 +29,13 @@ RSpec.describe WorkItems::DataSync::CloneService, feature_category: :team_planni
     context 'when user cannot read original work item' do
       let(:current_user) { target_namespace_member }
 
-      it 'does not raise error' do
-        expect { service.execute }.not_to raise_error
-      end
-
-      it 'returns error response' do
-        response = service.execute
-
-        expect(response.success?).to be false
-        expect(response.error?).to be true
-        expect(response.message).to eq('Cannot clone work item due to insufficient permissions!')
-      end
+      it_behaves_like 'fails to transfer work item', 'Cannot clone work item due to insufficient permissions'
     end
 
     context 'when user cannot create work items in target namespace' do
       let(:current_user) { source_namespace_member }
 
-      it 'does not raise error' do
-        expect { service.execute }.not_to raise_error
-      end
-
-      it 'returns error response' do
-        response = service.execute
-
-        expect(response.success?).to be false
-        expect(response.error?).to be true
-        expect(response.message).to eq('Cannot clone work item due to insufficient permissions!')
-      end
+      it_behaves_like 'fails to transfer work item', 'Cannot clone work item due to insufficient permissions'
     end
   end
 
@@ -68,17 +47,7 @@ RSpec.describe WorkItems::DataSync::CloneService, feature_category: :team_planni
         stub_licensed_features(epics: false)
       end
 
-      it 'does not raise error' do
-        expect { service.execute }.not_to raise_error
-      end
-
-      it 'returns error response' do
-        response = service.execute
-
-        expect(response.success?).to be false
-        expect(response.error?).to be true
-        expect(response.message).to eq('Cannot clone work item due to insufficient permissions!')
-      end
+      it_behaves_like 'fails to transfer work item', 'Cannot clone work item due to insufficient permissions'
     end
 
     context 'when cloning to a pending delete group' do
@@ -94,28 +63,28 @@ RSpec.describe WorkItems::DataSync::CloneService, feature_category: :team_planni
         target_namespace.deletion_schedule.destroy!
       end
 
-      it 'does not raise error' do
-        expect { service.execute }.not_to raise_error
-      end
-
-      it 'returns error response' do
-        response = service.execute
-
-        expect(response.success?).to be false
-        expect(response.error?).to be true
-        expect(response.message).to eq('Cannot clone work item to target namespace as it is pending deletion.')
-      end
+      it_behaves_like 'fails to transfer work item',
+        'Cannot clone work item to target namespace as it is pending deletion'
     end
 
-    context 'when cloning work item with success' do
+    context 'when cloning work item with success', :freeze_time do
       let(:expected_original_work_item_state) { Issue.available_states[:opened] }
       let!(:original_work_item_attrs) do
         {
+          iid: original_work_item.iid,
+          project: target_namespace.try(:project),
+          namespace: target_namespace,
+          work_item_type: original_work_item.work_item_type,
+          author: current_user,
           title: original_work_item.title,
           description: original_work_item.description,
-          author: current_user,
-          work_item_type: original_work_item.work_item_type,
           state_id: Issue.available_states[:opened],
+          created_at: Time.current,
+          updated_at: Time.current,
+          confidential: original_work_item.confidential,
+          cached_markdown_version: original_work_item.cached_markdown_version,
+          lock_version: original_work_item.lock_version,
+          imported_from: "none",
           updated_by: current_user,
           last_edited_at: nil,
           last_edited_by: nil,
@@ -127,22 +96,12 @@ RSpec.describe WorkItems::DataSync::CloneService, feature_category: :team_planni
           external_key: nil,
           upvotes_count: 0,
           blocking_issues_count: 0,
-          project: target_namespace.try(:project),
-          namespace: target_namespace
+          service_desk_reply_to: target_namespace.service_desk_alias_address
         }
       end
 
       it_behaves_like 'cloneable and moveable work item'
-
-      context 'with specific widgets' do
-        let!(:assignees) { [source_namespace_member, target_namespace_member, namespaces_member] }
-
-        def set_assignees
-          original_work_item.assignee_ids = assignees.map(&:id)
-        end
-
-        it_behaves_like 'cloneable and moveable widget data'
-      end
+      it_behaves_like 'cloneable and moveable widget data'
     end
   end
 end

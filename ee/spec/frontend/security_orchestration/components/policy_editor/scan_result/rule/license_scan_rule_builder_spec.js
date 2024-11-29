@@ -7,13 +7,21 @@ import BranchSelection from 'ee/security_orchestration/components/policy_editor/
 import RuleMultiSelect from 'ee/security_orchestration/components/policy_editor/rule_multi_select.vue';
 import StatusFilter from 'ee/security_orchestration/components/policy_editor/scan_result/rule/scan_filters/status_filter.vue';
 import LicenseFilter from 'ee/security_orchestration/components/policy_editor/scan_result/rule/scan_filters/license_filter.vue';
+import DenyAllowList from 'ee/security_orchestration/components/policy_editor/scan_result/rule/scan_filters/deny_allow_list.vue';
 import ScanTypeSelect from 'ee/security_orchestration/components/policy_editor/scan_result/rule/scan_type_select.vue';
+import ScanFilterSelector from 'ee/security_orchestration/components/policy_editor/scan_filter_selector.vue';
 import {
   getDefaultRule,
   licenseScanBuildRule,
   SCAN_FINDING,
 } from 'ee/security_orchestration/components/policy_editor/scan_result/lib/rules';
 import { NAMESPACE_TYPES } from 'ee/security_orchestration/constants';
+import {
+  ALLOW_DENY,
+  DENIED,
+  FILTERS_STATUS_INDEX,
+  LICENCE_FILTERS,
+} from 'ee/security_orchestration/components/policy_editor/scan_result/rule/scan_filters/constants';
 
 const actionId = 'action_0';
 jest.mock('lodash/uniqueId', () => jest.fn().mockReturnValue(actionId));
@@ -58,6 +66,8 @@ describe('LicenseScanRuleBuilder', () => {
   const findLicenseFilter = () => wrapper.findComponent(LicenseFilter);
   const findScanTypeSelect = () => wrapper.findComponent(ScanTypeSelect);
   const findBranchExceptionSelector = () => wrapper.findComponent(BranchExceptionSelector);
+  const findDenyAllowList = () => wrapper.findComponent(DenyAllowList);
+  const findScanFilterSelector = () => wrapper.findComponent(ScanFilterSelector);
 
   describe('initial rendering', () => {
     beforeEach(() => {
@@ -181,5 +191,95 @@ describe('LicenseScanRuleBuilder', () => {
         expect(wrapper.emitted().changed).toEqual([[expect.objectContaining(expected)]]);
       },
     );
+  });
+
+  describe('allow deny list filter', () => {
+    it('does not render deny allow list', () => {
+      factory();
+
+      expect(findDenyAllowList().exists()).toBe(false);
+      expect(findScanFilterSelector().props('disabled')).toBe(true);
+      expect(findScanFilterSelector().props('filters')).toEqual([
+        LICENCE_FILTERS[FILTERS_STATUS_INDEX],
+      ]);
+    });
+
+    it('renders allow deny list filter', async () => {
+      factory({
+        provide: {
+          glFeatures: {
+            excludeLicensePackages: true,
+          },
+        },
+      });
+
+      expect(findDenyAllowList().exists()).toBe(false);
+      expect(findScanFilterSelector().props('disabled')).toBe(false);
+      expect(findScanFilterSelector().props('filters')).toEqual(LICENCE_FILTERS);
+
+      await findScanFilterSelector().vm.$emit('select', ALLOW_DENY);
+
+      expect(findDenyAllowList().exists()).toBe(true);
+      expect(wrapper.emitted('changed')).toEqual([
+        [expect.objectContaining({ licenses: { denied: [] } })],
+      ]);
+    });
+
+    it.each(['denied', 'allowed'])('renders selected deny list', (key) => {
+      factory({
+        props: {
+          initRule: {
+            ...licenseScanBuildRule(),
+            licenses: { [key]: [] },
+          },
+        },
+        provide: {
+          glFeatures: {
+            excludeLicensePackages: true,
+          },
+        },
+      });
+
+      expect(findDenyAllowList().exists()).toBe(true);
+    });
+
+    it('can change list type', async () => {
+      factory({
+        provide: {
+          glFeatures: {
+            excludeLicensePackages: true,
+          },
+        },
+      });
+
+      await findScanFilterSelector().vm.$emit('select', ALLOW_DENY);
+
+      expect(findDenyAllowList().exists()).toBe(true);
+
+      await findDenyAllowList().vm.$emit('select-type', DENIED);
+
+      expect(wrapper.emitted('changed')[1]).toEqual([
+        { ...licenseScanBuildRule(), licenses: { [DENIED]: [] } },
+      ]);
+    });
+
+    it('can remove allow deny list', async () => {
+      factory({
+        provide: {
+          glFeatures: {
+            excludeLicensePackages: true,
+          },
+        },
+      });
+
+      await findScanFilterSelector().vm.$emit('select', ALLOW_DENY);
+
+      expect(findDenyAllowList().exists()).toBe(true);
+
+      await findDenyAllowList().vm.$emit('remove');
+
+      expect(findDenyAllowList().exists()).toBe(false);
+      expect(wrapper.emitted('changed')[1]).toEqual([licenseScanBuildRule()]);
+    });
   });
 });

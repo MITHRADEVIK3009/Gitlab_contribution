@@ -9,7 +9,7 @@ RSpec.describe Ci::CreatePipelineService, feature_category: :security_policy_man
 
   let(:opts) { {} }
   let_it_be(:group) { create(:group) }
-  let_it_be(:project) { create(:project, :repository, group: group) }
+  let_it_be_with_refind(:project) { create(:project, :repository, :auto_devops_disabled, group: group) }
   let_it_be_with_reload(:compliance_project) { create(:project, :empty_repo, group: group) }
   let_it_be(:user) { create(:user, developer_of: [project, compliance_project]) }
 
@@ -333,6 +333,51 @@ RSpec.describe Ci::CreatePipelineService, feature_category: :security_policy_man
       expect(test_stage.builds.map(&:name)).to contain_exactly('project_policy_job')
     end
 
+    context 'and policy uses custom stages' do
+      let(:project_policy_content) do
+        { stages: %w[build test policy-test deploy],
+          project_policy_job: { stage: 'policy-test', script: 'project script' } }
+      end
+
+      it 'includes jobs with custom stages' do
+        expect { execute }.to change { Ci::Build.count }.from(0).to(2)
+
+        stages = execute.payload.stages
+
+        build_stage = stages.find_by(name: 'build')
+        expect(build_stage.builds.map(&:name)).to contain_exactly('namespace_policy_job')
+        policy_test_stage = stages.find_by(name: 'policy-test')
+        expect(policy_test_stage.builds.map(&:name)).to contain_exactly('project_policy_job')
+      end
+
+      context 'and also namespace policy uses `override_project_ci` with incompatible stages' do
+        let(:namespace_policy) do
+          build(:pipeline_execution_policy, :override_project_ci,
+            content: { include: [{
+              project: compliance_project.full_path,
+              file: namespace_policy_file,
+              ref: compliance_project.default_branch_or_main
+            }] })
+        end
+
+        let(:namespace_policy_content) do
+          { stages: %w[build deploy test],
+            namespace_policy_job: { stage: 'test', script: 'namespace script' } }
+        end
+
+        it 'responds with error', :aggregate_failures do
+          expect(execute).to be_error
+          expect(execute.payload).to be_persisted
+          expect(execute.payload.errors.full_messages)
+            .to contain_exactly(
+              "Pipeline execution policy error: Policy `#{namespace_policy[:name]}` could not be applied. " \
+                "Its stages are incompatible with stages of another `override_project_ci` policy: " \
+                ".pipeline-policy-pre, .pre, build, test, policy-test, deploy, .post, .pipeline-policy-post."
+            )
+        end
+      end
+    end
+
     context 'and the project has an invalid .gitlab-ci.yml' do
       let(:project_ci_yaml) do
         <<~YAML
@@ -582,6 +627,32 @@ RSpec.describe Ci::CreatePipelineService, feature_category: :security_policy_man
       expect(stages.find_by(name: 'build').builds.map(&:name)).to contain_exactly('namespace_policy_job')
       expect(stages.find_by(name: 'test').builds.map(&:name)).to contain_exactly('project_policy_job')
     end
+
+    context 'when both Scan Execution Policy and Pipeline Execution Policy are applied on the project' do
+      let(:scan_execution_policy) do
+        build(:scan_execution_policy, actions: [{ scan: 'secret_detection' }])
+      end
+
+      let(:project_policy_yaml) do
+        build(:orchestration_policy_yaml,
+          pipeline_execution_policy: [project_policy],
+          scan_execution_policy: [scan_execution_policy])
+      end
+
+      it 'persists both pipeline execution policy and scan execution policy jobs', :aggregate_failures do
+        expect { execute }.to change { Ci::Build.count }.from(0).to(3)
+
+        expect(execute).to be_success
+        expect(execute.payload).to be_persisted
+
+        stages = execute.payload.stages
+        expect(stages.map(&:name)).to contain_exactly('build', 'test')
+
+        expect(stages.find_by(name: 'build').builds.map(&:name)).to contain_exactly('namespace_policy_job')
+        expect(stages.find_by(name: 'test').builds.map(&:name))
+          .to contain_exactly('project_policy_job', 'secret-detection-0')
+      end
+    end
   end
 
   context 'when commit contains a [ci skip] directive' do
@@ -621,10 +692,10 @@ RSpec.describe Ci::CreatePipelineService, feature_category: :security_policy_man
 
     around do |example|
       create_and_delete_files(
-        project_policies_project, project_policy_file => project_policy_content.to_yaml
+        project_policies_project, { project_policy_file => project_policy_content.to_yaml }
       ) do
         create_and_delete_files(
-          namespace_policies_project, namespace_policy_file => namespace_policy_content.to_yaml
+          namespace_policies_project, { namespace_policy_file => namespace_policy_content.to_yaml }
         ) do
           example.run
         end

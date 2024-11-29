@@ -123,7 +123,7 @@ describe('time_to_restore_service_charts.vue', () => {
       it('correctly computes the requestParams', () => {
         const metricsComponent = findValueStreamMetrics();
         expect(metricsComponent.props('requestParams')).toMatchObject({
-          created_after: '2015-06-04',
+          created_after: '2015-06-04T00:00:00+0000',
         });
       });
     });

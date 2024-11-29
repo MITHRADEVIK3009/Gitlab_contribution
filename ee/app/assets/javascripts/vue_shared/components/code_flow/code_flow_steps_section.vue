@@ -1,7 +1,15 @@
 <script>
-import { GlBadge, GlButton, GlButtonGroup, GlCollapse, GlLink, GlPopover } from '@gitlab/ui';
+import {
+  GlBadge,
+  GlButton,
+  GlButtonGroup,
+  GlCollapse,
+  GlLink,
+  GlPopover,
+  GlTruncate,
+  GlTooltipDirective,
+} from '@gitlab/ui';
 import { flattenDeep } from 'lodash';
-import SafeHtml from '~/vue_shared/directives/safe_html';
 import { __, s__, sprintf } from '~/locale';
 
 export default {
@@ -13,9 +21,10 @@ export default {
     GlCollapse,
     GlBadge,
     GlLink,
+    GlTruncate,
   },
   directives: {
-    SafeHtml,
+    GlTooltip: GlTooltipDirective,
   },
   props: {
     description: {
@@ -85,6 +94,9 @@ export default {
   mounted() {
     this.stepsExpanded = Array(this.vulnerabilityFlowDetails.length).fill(true);
   },
+  created() {
+    this.$emit('onSelectedStep', this.selectedStepNumber);
+  },
   methods: {
     openFileSteps(index) {
       const copyStepsExpanded = [...this.stepsExpanded];
@@ -94,67 +106,16 @@ export default {
     getPathIcon(index) {
       return this.stepsExpanded[index] ? 'chevron-down' : 'chevron-right';
     },
-    getBoldFileName(filepath) {
-      const parts = filepath.split('/');
-      const filename = parts[parts.length - 1];
-      return filepath.replace(filename, `<b>${filename}</b>`);
+    fileName(fileName) {
+      return fileName.split('/').pop();
+    },
+    filePath(fileName) {
+      return fileName.slice(0, fileName.lastIndexOf('/') + 1);
     },
     selectStep(vulnerabilityItem) {
       this.selectedStepNumber = vulnerabilityItem.stepNumber;
       this.selectedVulnerability = vulnerabilityItem;
-      this.markdownBlobData();
-      this.scrollToSpecificCodeFlow();
-    },
-    markdownRowContent() {
-      // Highlights the selected markdown row content
-      const elements = document.querySelectorAll('[id^="TEXT-MARKER"]');
-      elements.forEach((el) => {
-        el.classList.remove('selected-inline-section-marker');
-      });
-
-      // Examples of ID: 'TEXT-MARKER1,2-L8', 'TEXT-MARKER3-L7'
-      const element = document.querySelectorAll(
-        `[id^="TEXT-MARKER"][id*="${this.selectedStepNumber}-L"], [id^="TEXT-MARKER"][id*=",${this.selectedStepNumber}-L"], [id^="TEXT-MARKER"][id*="${this.selectedStepNumber},"][id*="-L"]`,
-      );
-      if (element) {
-        element.forEach((el) => el.classList.add('selected-inline-section-marker'));
-      }
-    },
-    markdownStepNumber() {
-      // Highlights the step number in the markdown
-      const elements = document.querySelectorAll('[id^="TEXT-MARKER"]');
-      elements.forEach((el) => {
-        const spans = el.querySelectorAll('span.inline-item-mark');
-        spans.forEach((span) => {
-          span.classList.remove('selected-inline-item-mark');
-        });
-      });
-      const element = document.querySelector(`[id^="TEXT-SPAN-MARKER${this.selectedStepNumber}"]`);
-      if (element) {
-        element.classList.add('selected-inline-item-mark', 'gs');
-      }
-    },
-    markdownRowNumber() {
-      // Highlights the row number in the markdown
-      const elements = document.querySelectorAll('[id^="NUM-MARKER"]');
-      elements.forEach((el) => {
-        el.classList.remove('selected-inline-number-mark');
-        el.classList.add('unselected-inline-number-mark');
-      });
-
-      // Examples of ID: 'NUM-MARKER1,2-L8', 'NUM-MARKER3-L7'
-      const element = document.querySelector(
-        `[id^="NUM-MARKER"][id*="${this.selectedStepNumber}-L"], [id^="NUM-MARKER"][id*=",${this.selectedStepNumber}-L"], [id^="NUM-MARKER"][id*="${this.selectedStepNumber},"][id*="-L"]`,
-      );
-      if (element) {
-        element.classList.add('selected-inline-number-mark');
-        element.classList.remove('unselected-inline-number-mark');
-      }
-    },
-    markdownBlobData() {
-      this.markdownRowContent();
-      this.markdownStepNumber();
-      this.markdownRowNumber();
+      this.$emit('onSelectedStep', this.selectedStepNumber);
     },
     getNextIndex(isNext) {
       return isNext ? this.selectedStepNumber + 1 : this.selectedStepNumber - 1;
@@ -169,21 +130,7 @@ export default {
         (item) => item.stepNumber === this.getNextIndex(isNextVulnerability),
       );
       this.selectedStepNumber = this.selectedVulnerability.stepNumber;
-      this.markdownBlobData();
-      this.scrollToSpecificCodeFlow();
-    },
-    scrollToSpecificCodeFlow() {
-      const element = document.querySelector(`[id^=TEXT-MARKER${this.selectedStepNumber}]`);
-      if (element) {
-        const subScroller = document.querySelector(`[id=code-flows-container]`);
-        const subScrollerRect = subScroller.getBoundingClientRect();
-        const elementRect = element.getBoundingClientRect();
-        const offsetTop = elementRect.top - subScrollerRect.top + subScroller.scrollTop;
-        subScroller.scrollTo({
-          top: offsetTop - subScroller.clientHeight / 2 + element.clientHeight / 2,
-          behavior: 'smooth',
-        });
-      }
+      this.$emit('onSelectedStep', this.selectedStepNumber);
     },
     showNodeTypePopover(nodeType) {
       return nodeType === 'source'
@@ -243,13 +190,28 @@ export default {
           class="-gl-ml-4"
           :data-testid="`file-steps-${index}`"
         >
-          <gl-button
-            :icon="getPathIcon(index)"
-            category="tertiary"
-            :aria-label="toggleAriaLabel(index)"
-            @click="openFileSteps(index)"
-          />
-          <span v-safe-html="getBoldFileName(vulnerabilityFlow[0].fileLocation.fileName)"></span>
+          <div
+            v-gl-tooltip
+            :title="vulnerabilityFlow[0].fileLocation.fileName"
+            class="gl-inline-flex gl-max-w-full gl-items-center"
+            :data-testid="`file-name-${index}`"
+          >
+            <gl-button
+              :icon="getPathIcon(index)"
+              category="tertiary"
+              :aria-label="toggleAriaLabel(index)"
+              @click="openFileSteps(index)"
+            />
+            <gl-truncate
+              class="gl-min-w-0 gl-flex-shrink"
+              :text="filePath(vulnerabilityFlow[0].fileLocation.fileName)"
+              position="end"
+            /><gl-truncate
+              class="gl-flex-shrink-0 gl-font-bold"
+              :text="fileName(vulnerabilityFlow[0].fileLocation.fileName)"
+              position="start"
+            />
+          </div>
           <gl-collapse class="gl-mt-2 gl-pl-6" :visible="!!stepsExpanded[index]">
             <gl-link
               v-for="(vulnerabilityItem, i) in vulnerabilityFlow"
@@ -299,7 +261,7 @@ export default {
 
                 {{ vulnerabilityItem.fileDescription }}
               </span>
-              <span class="align-content-center gl-pr-3 gl-text-gray-600">{{
+              <span class="align-content-center gl-pr-3 gl-text-subtle">{{
                 vulnerabilityItem.fileLocation.lineStart
               }}</span>
             </gl-link>

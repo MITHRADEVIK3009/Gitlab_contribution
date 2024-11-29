@@ -5,6 +5,7 @@ class DastSiteProfile < Gitlab::Database::SecApplicationRecord
                       Dast::SiteProfileSecretVariable::REQUEST_HEADERS].freeze
 
   include Sanitizable
+  include Gitlab::Utils::StrongMemoize
 
   belongs_to :project
   belongs_to :dast_site
@@ -131,11 +132,7 @@ class DastSiteProfile < Gitlab::Database::SecApplicationRecord
   private
 
   def cleanup_dast_site
-    Gitlab::Database::QueryAnalyzers::PreventCrossDatabaseModification.temporary_ignore_tables_in_transaction(
-      %w[dast_sites], url: 'https://gitlab.com/gitlab-org/gitlab/-/issues/478563'
-    ) do
-      dast_site.destroy if dast_site.dast_site_profiles.empty?
-    end
+    dast_site.destroy if dast_site.dast_site_profiles.empty?
   end
 
   def dast_site_project_id_fk
@@ -203,8 +200,18 @@ class DastSiteProfile < Gitlab::Database::SecApplicationRecord
   end
 
   def api_secret_variable(key, value)
-    secret = value.to_runner_variable
+    secret = if ci_optimize_memory_for_variables_enabled?
+               value.to_hash_variable
+             else
+               value.to_runner_variable
+             end
+
     secret[:key] = Dast::SiteProfileSecretVariable::API_SCAN_VARIABLES_MAP[key]
     secret
   end
+
+  def ci_optimize_memory_for_variables_enabled?
+    ::Feature.enabled?(:ci_optimize_memory_for_variables, project)
+  end
+  strong_memoize_attr :ci_optimize_memory_for_variables_enabled?
 end

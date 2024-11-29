@@ -8,6 +8,7 @@ module VirtualRegistries
 
         TIMEOUT = 5
         DIGEST_EXTENSIONS = %w[.sha1 .md5].freeze
+        PERMISSIONS_CACHE_TTL = 5.minutes
 
         ERRORS = {
           path_not_present: ServiceResponse.error(message: 'Path not present', reason: :path_not_present),
@@ -49,6 +50,8 @@ module VirtualRegistries
           end
 
         rescue *::Gitlab::HTTP::HTTP_ERRORS
+          return download_cached_response if cached_response
+
           ERRORS[:upstream_not_available]
         end
 
@@ -63,39 +66,38 @@ module VirtualRegistries
 
         def cache_response_still_valid?
           return false unless cached_response
+          return true unless cached_response.stale?
 
-          unless cached_response.stale?(registry: registry)
-            cached_response.bump_statistics
-            return true
-          end
           # cached response with no etag can't be checked
           return false if cached_response.upstream_etag.blank?
 
-          upstream = cached_response.upstream
-          response = head_upstream(url: upstream.url_for(path), headers: upstream.headers)
+          response = head_upstream(upstream: cached_response.upstream)
 
           return false unless cached_response.upstream_etag == response.headers['etag']
 
-          cached_response.bump_statistics(include_upstream_checked_at: true)
+          cached_response.update_column(:upstream_checked_at, Time.current)
           true
         end
 
         def check_upstream(upstream)
-          url = upstream.url_for(path)
-          headers = upstream.headers
-          response = head_upstream(url: url, headers: headers)
+          response = head_upstream(upstream: upstream)
 
           return ERRORS[:file_not_found_on_upstreams] unless response.success?
 
-          workhorse_upload_url_response(url: url, upstream: upstream)
+          workhorse_upload_url_response(upstream: upstream)
         end
 
-        def head_upstream(url:, headers:)
-          ::Gitlab::HTTP.head(url, headers: headers, follow_redirects: true, timeout: TIMEOUT)
+        def head_upstream(upstream:)
+          strong_memoize_with(:head_upstream, upstream) do
+            url = upstream.url_for(path)
+            headers = upstream.headers
+
+            ::Gitlab::HTTP.head(url, headers: headers, follow_redirects: true, timeout: TIMEOUT)
+          end
         end
 
         def download_cached_response_digest
-          return ERRORS[:digest_not_found] unless cached_response.present?
+          return ERRORS[:digest_not_found] unless cached_response
 
           digest_format = File.extname(path)[1..] # file extension without the leading dot
           return ERRORS[:fips_unsupported_md5] if digest_format == 'md5' && Gitlab::FIPS.enabled?
@@ -114,7 +116,22 @@ module VirtualRegistries
         strong_memoize_attr :digest_request?
 
         def allowed?
-          can?(current_user, :read_virtual_registry, registry)
+          return false unless current_user # anonymous users can't access virtual registries
+
+          Rails.cache.fetch(permissions_cache_key, expires_in: PERMISSIONS_CACHE_TTL) do
+            can?(current_user, :read_virtual_registry, registry)
+          end
+        end
+
+        def permissions_cache_key
+          [
+            'virtual_registries',
+            current_user.model_name.cache_key,
+            current_user.id,
+            'read_virtual_registry',
+            'maven',
+            registry.id
+          ]
         end
 
         def path
@@ -133,16 +150,21 @@ module VirtualRegistries
           ServiceResponse.success(
             payload: {
               action: :download_file,
-              action_params: { file: cached_response.file, content_type: cached_response.content_type }
+              action_params: {
+                file: cached_response.file,
+                file_sha1: cached_response.file_sha1,
+                file_md5: cached_response.file_md5,
+                content_type: cached_response.content_type
+              }
             }
           )
         end
 
-        def workhorse_upload_url_response(url:, upstream:)
+        def workhorse_upload_url_response(upstream:)
           ServiceResponse.success(
             payload: {
               action: :workhorse_upload_url,
-              action_params: { url: url, upstream: upstream }
+              action_params: { url: upstream.url_for(path), upstream: upstream }
             }
           )
         end

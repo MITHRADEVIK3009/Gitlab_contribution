@@ -14,6 +14,8 @@ module EE
       DEFAULT_NUMBER_OF_DAYS_BEFORE_REMOVAL = 7
       MASK_PASSWORD = '*****'
       ELASTIC_REQUEST_TIMEOUT = 30
+      SEAT_CONTROL_OFF = 0
+      SEAT_CONTROL_USER_CAP = 1
 
       belongs_to :file_template_project, class_name: "Project"
 
@@ -32,14 +34,31 @@ module EE
 
       jsonb_accessor :duo_workflow, duo_workflow_oauth_application_id: [:integer]
 
+      jsonb_accessor :integrations,
+        allow_all_integrations: [:boolean, { default: true }],
+        allowed_integrations: [:string, { array: true, default: [] }]
+
       validates :duo_workflow, json_schema: { filename: "application_setting_duo_workflow" }
 
       validates :clickhouse, json_schema: { filename: "application_setting_clickhouse" }
 
+      validates :integrations, json_schema: { filename: "application_setting_integrations" }
+
       jsonb_accessor :cluster_agents,
         receptive_cluster_agents_enabled: [:boolean, { default: false }]
 
+      jsonb_accessor :identity_verification_settings,
+        soft_phone_verification_transactions_daily_limit: [:integer, { default: 16_000 }],
+        unverified_account_group_creation_limit: [:integer, { default: 2 }]
+
+      validates :identity_verification_settings, json_schema: { filename: "identity_verification_settings" }
+
       validates :cluster_agents, json_schema: { filename: 'application_setting_cluster_agents' }
+
+      jsonb_accessor :user_seat_management,
+        seat_control: [:integer, { default: SEAT_CONTROL_OFF }]
+
+      validates :user_seat_management, json_schema: { filename: "application_setting_user_seat_management" }
 
       validates :shared_runners_minutes,
         numericality: { greater_than_or_equal_to: 0 }
@@ -81,6 +100,8 @@ module EE
 
       validate :check_elasticsearch_url_scheme, if: :elasticsearch_url_changed?
 
+      validate :check_allowed_integrations, if: :allowed_integrations_changed?
+
       validates :elasticsearch_aws_region,
         presence: { message: "can't be blank when using aws hosted elasticsearch" },
         if: ->(setting) { setting.elasticsearch_aws? && setting.elasticsearch_indexing? }
@@ -109,9 +130,10 @@ module EE
         allow_blank: true,
         numericality: { only_integer: true, greater_than: 0, less_than_or_equal_to: :max_auth_lifetime }
 
+      validates :new_user_signups_cap, absence: true, if: -> { seat_control == SEAT_CONTROL_OFF }
+
       validates :new_user_signups_cap,
-        allow_blank: true,
-        numericality: { only_integer: true, greater_than: 0 }
+        numericality: { only_integer: true, greater_than: 0 }, if: -> { seat_control == SEAT_CONTROL_USER_CAP }
 
       validates :git_two_factor_session_expiry,
         presence: true,
@@ -226,6 +248,8 @@ module EE
         allow_nil: false,
         inclusion: { in: [true, false], message: N_('must be a boolean value') }
 
+      before_validation :set_seat_control
+
       after_commit :update_personal_access_tokens_lifetime, if: :saved_change_to_max_personal_access_token_lifetime?
       after_commit :resume_elasticsearch_indexing
     end
@@ -289,7 +313,9 @@ module EE
           product_analytics_data_collector_host: nil,
           product_analytics_configurator_connection_string: nil,
           cube_api_base_url: nil,
-          cube_api_key: nil
+          cube_api_key: nil,
+          secret_detection_service_url: '',
+          secret_detection_service_auth_token: nil
         )
       end
 
@@ -304,7 +330,7 @@ module EE
     end
 
     def max_auth_lifetime
-      if ::Feature.enabled?(:buffered_token_expiration_limit) # rubocop:disable Gitlab/FeatureFlagWithoutActor -- Group setting but checked at user
+      if ::Feature.enabled?(:buffered_token_expiration_limit)
         400
       else
         365
@@ -557,7 +583,15 @@ module EE
       end
     end
 
+    def seat_control_user_cap?
+      seat_control == SEAT_CONTROL_USER_CAP
+    end
+
     private
+
+    def set_seat_control
+      self.seat_control = new_user_signups_cap.present? ? SEAT_CONTROL_USER_CAP : SEAT_CONTROL_OFF
+    end
 
     def elasticsearch_limited_project_exists?(project)
       project_namespaces = ::Namespace.where(id: project.namespace_id)
@@ -632,6 +666,15 @@ module EE
       end
     rescue ::Gitlab::HTTP_V2::UrlBlocker::BlockedUrlError
       errors.add(:elasticsearch_url, "only supports valid HTTP(S) URLs.")
+    end
+
+    def check_allowed_integrations
+      available_integrations = ::Integration.available_integration_names(include_disabled: true)
+      unknown_integrations = allowed_integrations - available_integrations
+
+      return if unknown_integrations.blank?
+
+      errors.add(:allowed_integrations, 'contains unknown integration names')
     end
   end
 end

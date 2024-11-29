@@ -96,6 +96,7 @@ module EE
       delegate :deleting_user, :marked_for_deletion_on, to: :deletion_schedule, allow_nil: true
 
       delegate :repository_read_only,
+        :default_compliance_framework,
         :default_compliance_framework_id,
         to: :namespace_settings, allow_nil: true
 
@@ -295,10 +296,6 @@ module EE
       end
     end
 
-    def work_items_rolledup_dates_feature_flag_enabled?
-      feature_flag_enabled_for_self_or_ancestor?(:work_items_rolledup_dates)
-    end
-
     override :supports_saved_replies?
     def supports_saved_replies?
       ::Feature.enabled?(:group_saved_replies_flag, self, type: :beta) && licensed_feature_available?(:group_saved_replies)
@@ -393,7 +390,7 @@ module EE
 
         access_level =
           if action == :read_confidential_epic
-            ::Gitlab::Access::REPORTER
+            ::Gitlab::Access::PLANNER
           else
             ::Gitlab::Access::GUEST
           end
@@ -941,7 +938,7 @@ module EE
         .where(source_id: ::Project.joins(:group).where(namespace: self_and_descendants))
         .not_banned_in(root_ancestor)
 
-      if exclude_guests && ::Feature.enabled?(:billed_project_members_performance_improvement, root_ancestor)
+      if exclude_guests
         billed_elevated_guest_custom_roles_in_group_hierarchy = ::MemberRole.occupies_seat
           .by_namespace(self_and_descendants)
           .select(:id)
@@ -951,8 +948,6 @@ module EE
           .not_banned_in(root_ancestor)
 
         ::Member.from_union([members.non_guests.select(select), billed_custom_role_members.select(select)])
-      elsif exclude_guests
-        members.with_elevated_guests
       else
         members
       end
@@ -1105,6 +1100,13 @@ module EE
       root? &&
         licensed_feature_available?(:disable_personal_access_tokens) &&
         namespace_settings.disable_personal_access_tokens?
+    end
+
+    def active_compliance_frameworks?
+      # test default framework first since it is most likely to have projects assigned
+      [[default_compliance_framework] + compliance_management_frameworks].flatten.compact.uniq.any? do |framework|
+        framework.projects.any?
+      end
     end
 
     def enable_auto_assign_gitlab_duo_pro_seats?

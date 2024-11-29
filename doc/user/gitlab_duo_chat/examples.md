@@ -32,7 +32,7 @@ You can ask questions about how GitLab works. Things like:
 GitLab Duo Chat uses the GitLab documentation as source. To keep Chat up to date with the documentation,
 its knowledge base is updated daily.
 
-- On GitLab.com the, the most recent version of the documentation is used.
+- On GitLab.com, the most recent version of the documentation is used.
 - On Self-managed and GitLab Dedicated, the documentation for the version of the instance is used.
 
 ## Ask about a specific issue
@@ -109,6 +109,39 @@ While in the merge request, open Chat and type your question. For example:
 Chat is not aware of pipelines or commits. However, you can use
 [root cause analysis](#troubleshoot-failed-cicd-jobs-with-root-cause-analysis)
 to troubleshoot the jobs in your pipeline.
+
+## Ask about a specific commit
+
+DETAILS:
+**Tier:** Ultimate with GitLab Duo Enterprise - [Start a trial](https://about.gitlab.com/solutions/gitlab-duo-pro/sales/?type=free-trial)
+**Offering:** GitLab.com, Self-managed, GitLab Dedicated
+**Editors:** GitLab UI
+**LLM:** Anthropic [Claude 3.5 Sonnet](https://console.cloud.google.com/vertex-ai/publishers/anthropic/model-garden/claude-3-5-sonnet)
+
+> - [Introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/468460) in GitLab 17.6.
+
+You can ask about a specific GitLab commit. For example:
+
+- `Generate a summary for the commit identified with this link: <link to your commit>`
+- `How can I improve the description of this commit?`
+- When you are viewing a commit in GitLab, you can ask `Generate a summary of the current commit.`
+
+## Ask about a specific pipeline job
+
+DETAILS:
+**Tier:** Ultimate with GitLab Duo Enterprise - [Start a trial](https://about.gitlab.com/solutions/gitlab-duo-pro/sales/?type=free-trial)
+**Offering:** GitLab.com, Self-managed, GitLab Dedicated
+**Editors:** GitLab UI
+**LLM:** Anthropic [Claude 3.5 Sonnet](https://console.cloud.google.com/vertex-ai/publishers/anthropic/model-garden/claude-3-5-sonnet)
+
+> - [Introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/468461) in GitLab 17.6.
+
+You can ask about a specific GitLab pipeline job. For example:
+
+- `Generate a summary for the pipeline job identified via this link: <link to your pipeline job>`
+- `Can you suggest ways to fix this failed pipeline job?`
+- `What are the main steps executed in this pipeline job?`
+- When you are viewing a pipeline job in GitLab, you can ask `Generate a summary of the current pipeline job.`
 
 ## Explain selected code
 
@@ -313,7 +346,7 @@ DETAILS:
 **Editors:** GitLab UI
 **LLM:** Anthropic [Claude 3.5 Sonnet](https://console.cloud.google.com/vertex-ai/publishers/anthropic/model-garden/claude-3-5-sonnet)
 
-> - [Introduced](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/123692) in GitLab 16.2 as an [experiment](../../policy/experiment-beta-support.md#experiment) on GitLab.com.
+> - [Introduced](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/123692) in GitLab 16.2 as an [experiment](../../policy/development_stages_support.md#experiment) on GitLab.com.
 > - [Generally available](https://gitlab.com/gitlab-org/gitlab/-/issues/441681) and moved to GitLab Duo Chat in GitLab 17.3.
 > - Changed to require GitLab Duo add-on in GitLab 17.6 and later.
 

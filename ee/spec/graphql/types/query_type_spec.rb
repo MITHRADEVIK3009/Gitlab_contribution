@@ -41,6 +41,7 @@ RSpec.describe GitlabSchema.types['Query'], feature_category: :shared do
       :member_role,
       :self_managed_add_on_eligible_users,
       :member_roles,
+      :standard_role,
       :standard_roles,
       :google_cloud_artifact_registry_repository_artifact,
       :audit_events_instance_streaming_destinations,
@@ -49,7 +50,8 @@ RSpec.describe GitlabSchema.types['Query'], feature_category: :shared do
       :cloud_connector_status,
       :project_secrets_manager,
       :ai_feature_settings,
-      :ai_slash_commands
+      :ai_slash_commands,
+      :compliance_requirement_controls
     ]
 
     all_expected_fields = expected_foss_fields + expected_ee_fields

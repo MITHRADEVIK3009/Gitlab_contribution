@@ -2,9 +2,9 @@
 RSpec/ExpectInHook:
   Exclude:
     - 'ee/spec/controllers/ee/projects/merge_requests/content_controller_spec.rb'
+    - 'ee/spec/controllers/gitlab_subscriptions/subscriptions_controller_spec.rb'
     - 'ee/spec/controllers/groups/analytics/productivity_analytics_controller_spec.rb'
     - 'ee/spec/controllers/groups/seat_usage_controller_spec.rb'
-    - 'ee/spec/controllers/subscriptions_controller_spec.rb'
     - 'ee/spec/features/boards/new_issue_spec.rb'
     - 'ee/spec/features/projects/feature_flags/user_creates_feature_flag_spec.rb'
     - 'ee/spec/features/projects/feature_flags/user_deletes_feature_flag_spec.rb'
@@ -341,7 +341,6 @@ RSpec/ExpectInHook:
     - 'spec/services/members/destroy_service_spec.rb'
     - 'spec/services/merge_requests/cleanup_refs_service_spec.rb'
     - 'spec/services/merge_requests/merge_service_spec.rb'
-    - 'spec/services/merge_requests/mergeability/check_ci_status_service_spec.rb'
     - 'spec/services/merge_requests/mergeability/check_draft_status_service_spec.rb'
     - 'spec/services/merge_requests/mergeability/check_open_status_service_spec.rb'
     - 'spec/services/merge_requests/mergeability/run_checks_service_spec.rb'

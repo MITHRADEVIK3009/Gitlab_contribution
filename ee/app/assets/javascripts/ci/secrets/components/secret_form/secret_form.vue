@@ -18,12 +18,11 @@ import { getDateInFuture } from '~/lib/utils/datetime_utility';
 import CiEnvironmentsDropdown from '~/ci/common/private/ci_environments_dropdown';
 import {
   INDEX_ROUTE_NAME,
-  DETAILS_ROUTE_NAME,
   ROTATION_PERIOD_OPTIONS,
   SECRET_DESCRIPTION_MAX_LENGTH,
 } from '../../constants';
 import { convertRotationPeriod } from '../../utils';
-import CreateSecretMutation from '../../graphql/mutations/client/create_secret.mutation.graphql';
+import CreateSecretMutation from '../../graphql/mutations/create_secret.mutation.graphql';
 import SecretBranchesField from './secret_branches_field.vue';
 
 export default {
@@ -133,22 +132,19 @@ export default {
         const { data } = await this.$apollo.mutate({
           mutation: CreateSecretMutation,
           variables: {
-            fullPath: this.fullPath,
-            secret: {
-              ...this.secret,
-              description: this.secret.description,
-            },
+            projectPath: this.fullPath,
+            ...this.secret,
+            name: this.secret.key,
           },
         });
 
         this.isSubmitting = false;
 
-        const { errors } = data.createSecret || [];
-        if (errors.length > 0) {
-          createAlert({ message: errors[0] });
+        const error = data.projectSecretCreate.errors[0];
+        if (error) {
+          createAlert({ message: error });
         } else {
-          const { secret } = data.createSecret;
-          this.$router.push({ name: DETAILS_ROUTE_NAME, params: { id: secret.id } });
+          // TODO: redirect to secret details page when query for fetching details is available
         }
       } catch (e) {
         this.isSubmitting = false;
@@ -294,7 +290,7 @@ export default {
               <gl-dropdown-divider />
               <div class="gl-mx-3 gl-mb-4 gl-mt-3">
                 <p class="gl-my-0 gl-py-0">{{ s__('Secrets|Add custom interval.') }}</p>
-                <p class="gl-my-0 gl-py-0 gl-text-sm gl-text-secondary">
+                <p class="gl-my-0 gl-py-0 gl-text-sm gl-text-subtle">
                   <gl-sprintf :message="__('Use CRON syntax. %{linkStart}Learn more.%{linkEnd}')">
                     <template #link="{ content }">
                       <gl-link href="https://crontab.guru/" target="_blank">{{ content }}</gl-link>

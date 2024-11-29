@@ -58,14 +58,14 @@ export default {
     :items="items"
     :fluid-width="true"
     positioning-strategy="absolute"
-    class="findings-dropdown gl-whitespace-normal !gl-text-primary"
+    class="findings-dropdown gl-whitespace-normal !gl-text-default"
   >
     <template #group-label="{ group }">
       {{ group.name }}
     </template>
 
     <template #list-item="{ item }">
-      <span class="gl-flex gl-items-center gl-text-gray-600">
+      <span class="gl-flex gl-items-center gl-text-subtle">
         <gl-icon
           :size="12"
           :name="item.name"

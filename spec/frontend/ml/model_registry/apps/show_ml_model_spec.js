@@ -20,7 +20,12 @@ import ActionsDropdown from '~/ml/model_registry/components/actions_dropdown.vue
 import DeleteModelDisclosureDropdownItem from '~/ml/model_registry/components/delete_model_disclosure_dropdown_item.vue';
 import DeleteModel from '~/ml/model_registry/components/functional/delete_model.vue';
 import LoadOrErrorOrShow from '~/ml/model_registry/components/load_or_error_or_show.vue';
-import { destroyModelResponses, model, modelDetailQuery } from '../graphql_mock_data';
+import {
+  destroyModelResponses,
+  model,
+  modelDetailQuery,
+  modelWithNoVersionDetailQuery,
+} from '../graphql_mock_data';
 
 // Vue Test Utils `stubs` option does not stub components mounted
 // in <router-view>. Use mocking instead:
@@ -72,6 +77,7 @@ describe('ml/model_registry/apps/show_ml_model', () => {
     modelDetailsResolver = jest.fn().mockResolvedValue(modelDetailQuery),
     destroyMutationResolver = jest.fn().mockResolvedValue(destroyModelResponses.success),
     canWriteModelRegistry = true,
+    latestVersion = '1.0.0',
   } = {}) => {
     const requestHandlers = [
       [getModelQuery, modelDetailsResolver],
@@ -90,7 +96,7 @@ describe('ml/model_registry/apps/show_ml_model', () => {
         mlflowTrackingUrl: 'path/to/tracking',
         canWriteModelRegistry,
         maxAllowedFileSize: 99999,
-        latestVersion: '1.0.0',
+        latestVersion,
         markdownPreviewPath: '/markdown-preview',
         createModelVersionPath: 'project/path/create/model/version',
       },
@@ -164,6 +170,7 @@ describe('ml/model_registry/apps/show_ml_model', () => {
 
     it('displays version creation button', () => {
       expect(findModelVersionCreateButton().exists()).toBe(true);
+      expect(findModelVersionCreateButton().text()).toBe('Create new version');
     });
 
     describe('when user has no permission to write model registry', () => {
@@ -180,9 +187,9 @@ describe('ml/model_registry/apps/show_ml_model', () => {
 
     it('displays model edit button', () => {
       expect(findModelEditButton().props()).toMatchObject({
-        variant: 'confirm',
         category: 'primary',
       });
+      expect(findModelEditButton().text()).toBe('Edit');
     });
 
     describe('when user has no permission to write model registry', () => {
@@ -201,7 +208,24 @@ describe('ml/model_registry/apps/show_ml_model', () => {
     });
 
     it('shows the number of versions in the tab', () => {
-      expect(findVersionsCountBadge().text()).toBe(model.versionCount.toString());
+      expect(findVersionsCountBadge().text()).toBe('1');
+    });
+  });
+
+  describe('Tabs for model no version', () => {
+    beforeEach(() =>
+      createWrapper({
+        modelDetailsResolver: jest.fn().mockResolvedValue(modelWithNoVersionDetailQuery),
+        latestVersion: null,
+      }),
+    );
+
+    it('does not show badge', () => {
+      expect(findVersionsCountBadge().exists()).toBe(false);
+    });
+
+    it('shows model card', () => {
+      expect(findDetailTab().exists()).toBe(true);
     });
   });
 
@@ -323,11 +347,19 @@ describe('ml/model_registry/apps/show_ml_model', () => {
       expect(findAvatar().props('src')).toBe('path/to/avatar');
     });
 
-    it('displays sidebar latest version link', () => {
-      expect(findLatestVersionLink().attributes('href')).toBe(
-        '/root/test-project/-/ml/models/1/versions/5000',
-      );
-      expect(findLatestVersionLink().text()).toBe('1.0.4999');
+    describe('latest version', () => {
+      it('displays sidebar latest version link', () => {
+        expect(findLatestVersionLink().attributes('href')).toBe(
+          '/root/test-project/-/ml/models/1/versions/5000',
+        );
+        expect(findLatestVersionLink().text()).toBe('1.0.4999');
+      });
+
+      it('does not display sidebar latest version link when model does not have a latest version', () => {
+        createWrapper({ latestVersion: null });
+        expect(findLatestVersionLink().exists()).toBe(false);
+        expect(wrapper.findByTestId('latest-version-label').exists()).toBe(false);
+      });
     });
 
     it('displays sidebar version count', () => {

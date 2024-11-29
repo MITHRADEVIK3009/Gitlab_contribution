@@ -142,7 +142,7 @@ describe('RegistrationInstructions', () => {
 
       expect(findPlatformsDrawer().props('open')).toBe(false);
 
-      await findByText('How do I install GitLab Runner?').vm.$emit('click');
+      await wrapper.findByTestId('how-to-install-btn').vm.$emit('click');
       expect(findPlatformsDrawer().props('open')).toBe(true);
 
       await findPlatformsDrawer().vm.$emit('close');
@@ -404,11 +404,6 @@ describe('RegistrationInstructions', () => {
           platform: GOOGLE_KUBERNETES_ENGINE,
           groupPath: 'mock/group/path',
         },
-        provide: {
-          glFeatures: {
-            gkeRunnersFfGroup: true,
-          },
-        },
       });
 
       await waitForPromises();
@@ -426,11 +421,6 @@ describe('RegistrationInstructions', () => {
           platform: GOOGLE_KUBERNETES_ENGINE,
           projectPath: 'mock/project/path',
         },
-        provide: {
-          glFeatures: {
-            gkeRunnersFfGroup: true,
-          },
-        },
       });
 
       await waitForPromises();
@@ -447,11 +437,6 @@ describe('RegistrationInstructions', () => {
         props: {
           platform: WINDOWS_PLATFORM,
           projectPath: 'mock/project/path',
-        },
-        provide: {
-          glFeatures: {
-            gkeRunnersFfGroup: true,
-          },
         },
       });
 

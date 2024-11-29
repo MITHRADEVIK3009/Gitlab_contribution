@@ -52,7 +52,11 @@ module EE
       with_scope :subject
       condition(:generate_cube_query_enabled) do
         ::Feature.enabled?(:generate_cube_query, @subject) &&
-          @subject.licensed_feature_available?(:ai_generate_cube_query)
+          ::Gitlab::Llm::FeatureAuthorizer.new(
+            container: subject,
+            feature_name: :generate_cube_query,
+            user: @user
+          ).allowed?
       end
 
       with_scope :global
@@ -252,7 +256,8 @@ module EE
         ::Feature.enabled?(:add_ai_summary_for_new_mr, subject) &&
           ::Gitlab::Llm::FeatureAuthorizer.new(
             container: subject,
-            feature_name: :summarize_new_merge_request
+            feature_name: :summarize_new_merge_request,
+            user: @user
           ).allowed?
       end
 
@@ -260,7 +265,8 @@ module EE
       condition(:generate_description_enabled) do
         ::Gitlab::Llm::FeatureAuthorizer.new(
           container: subject,
-          feature_name: :generate_description
+          feature_name: :generate_description,
+          user: @user
         ).allowed?
       end
 
@@ -377,9 +383,10 @@ module EE
         enable :create_workspace
         enable :enable_continuous_vulnerability_scans
         enable :read_project_security_exclusions
+        enable :read_security_settings
       end
 
-      rule { can?(:reporter_access) & iterations_available }.policy do
+      rule { planner_or_reporter_access & iterations_available }.policy do
         enable :create_iteration
         enable :admin_iteration
       end
@@ -445,6 +452,10 @@ module EE
         enable :create_on_demand_dast_scan
       end
 
+      rule { security_dashboard_enabled & security_policy_bot }.policy do
+        enable :create_vulnerability_state_transition
+      end
+
       # If licensed but not reporter+, prevent access
       rule { can?(:read_merge_request) & can?(:read_issue) & licensed_cycle_analytics_available }.policy do
         enable :read_cycle_analytics
@@ -478,17 +489,20 @@ module EE
         enable :create_vulnerability_feedback
         enable :destroy_vulnerability_feedback
         enable :update_vulnerability_feedback
+        enable :create_vulnerability_state_transition
       end
 
       rule { can?(:read_vulnerability) }.policy do
         enable :read_vulnerability_feedback
         enable :read_vulnerability_scanner
+        enable :read_vulnerability_representation_information
       end
 
       condition(:resolve_vulnerability_allowed) do
         ::Gitlab::Llm::FeatureAuthorizer.new(
           container: subject,
-          feature_name: :resolve_vulnerability
+          feature_name: :resolve_vulnerability,
+          user: @user
         ).allowed?
       end
 
@@ -546,6 +560,7 @@ module EE
         enable :read_runner_usage
         enable :manage_project_security_exclusions
         enable :read_project_security_exclusions
+        enable :manage_security_settings
       end
 
       rule { ~runner_performance_insights_available }.prevent :read_runner_usage
@@ -574,6 +589,7 @@ module EE
 
         enable :read_project_runners
         enable :read_project_security_exclusions
+        enable :read_security_settings
       end
 
       rule { auditor & ~guest & private_project }.policy do
@@ -668,6 +684,10 @@ module EE
         ::Gitlab::Auth::GroupSaml::SsoEnforcer.access_restricted?(user: @user, resource: subject)
       end
 
+      condition(:duo_code_review_bot) do
+        @user.duo_code_review_bot?
+      end
+
       # NOTE: This condition does not use :subject scope because it needs to be evaluated for each request,
       # as the request IP can change
       condition(:ip_enforcement_prevents_access) do
@@ -722,14 +742,10 @@ module EE
         .enable :read_project_merge_request_analytics
 
       condition(:assigned_to_duo_enterprise) do
-        next true unless ::Feature.enabled?(:ai_impact_only_on_duo_enterprise, @subject.root_ancestor)
-
         @user.assigned_to_duo_enterprise?(@subject)
       end
 
       condition(:assigned_to_duo_pro) do
-        next true unless ::Feature.enabled?(:ai_impact_only_on_duo_enterprise, @subject.root_ancestor)
-
         @user.assigned_to_duo_pro?(@subject)
       end
 
@@ -742,7 +758,7 @@ module EE
 
       rule { can?(:read_project) & requirements_available }.enable :read_requirement
 
-      rule { requirements_available & (reporter | admin) }.policy do
+      rule { requirements_available & (planner | reporter | admin) }.policy do
         enable :create_requirement
         enable :create_requirement_test_report
         enable :admin_requirement
@@ -753,7 +769,9 @@ module EE
 
       rule { requirements_available & (owner | admin) }.enable :destroy_requirement
 
-      rule { quality_management_available & can?(:reporter_access) & can?(:create_issue) }.enable :create_test_case
+      rule { quality_management_available & planner_or_reporter_access & can?(:create_issue) }.policy do
+        enable :create_test_case
+      end
 
       rule { compliance_framework_available & can?(:owner_access) }.enable :admin_compliance_framework
 
@@ -1033,6 +1051,7 @@ module EE
     def lookup_access_level!
       return ::Gitlab::Access::NO_ACCESS if needs_new_sso_session?
       return ::Gitlab::Access::REPORTER if security_bot?
+      return ::Gitlab::Access::DEVELOPER if duo_code_review_bot?
 
       super
     end

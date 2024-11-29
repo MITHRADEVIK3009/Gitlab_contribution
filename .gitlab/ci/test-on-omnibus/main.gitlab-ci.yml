@@ -274,7 +274,6 @@ group-saml:
 oauth:
   extends:
     - .qa
-    - .failure-videos
   variables:
     QA_SCENARIO: Test::Instance::Image
     QA_GITLAB_HOSTNAME: "gitlab"
@@ -298,7 +297,6 @@ instance-saml:
 jira:
   extends:
     - .qa
-    - .failure-videos
   variables:
     QA_SCENARIO: Test::Integration::Jira
   rules:
@@ -324,7 +322,8 @@ ldap-no-server:
     - if: $QA_SUITES =~ /Test::Integration::LDAPNoServer/
     - !reference [.rules:test:manual, rules]
 
-ldap-tls:
+# TODO: re-enable after gitlab-org/quality/quality-engineering/team-tasks#3153 is resolved
+.ldap-tls:
   extends: .qa
   variables:
     QA_SCENARIO: Test::Integration::LDAPTLS
@@ -333,7 +332,8 @@ ldap-tls:
     - if: $QA_SUITES =~ /Test::Integration::LDAPTLS/
     - !reference [.rules:test:manual, rules]
 
-ldap-no-tls:
+# TODO: re-enable after gitlab-org/quality/quality-engineering/team-tasks#3153 is resolved
+.ldap-no-tls:
   extends: .qa
   variables:
     QA_SCENARIO: Test::Integration::LDAPNoTLS
@@ -354,7 +354,6 @@ mtls:
 mattermost:
   extends:
     - .qa
-    - .failure-videos
   variables:
     QA_SCENARIO: Test::Integration::Mattermost
   rules:
@@ -365,7 +364,6 @@ mattermost:
 registry:
   extends:
     - .qa
-    - .failure-videos
   variables:
     QA_SCENARIO: Test::Integration::Registry
   rules:
@@ -377,7 +375,6 @@ registry:
 repository-storage:
   extends:
     - .qa
-    - .failure-videos
   variables:
     QA_SCENARIO: Test::Instance::RepositoryStorage
   rules:
@@ -399,7 +396,6 @@ service-ping-disabled:
 smtp:
   extends:
     - .qa
-    - .failure-videos
   variables:
     QA_SCENARIO: Test::Integration::SMTP
   rules:
@@ -410,7 +406,6 @@ smtp:
 cloud-activation:
   extends:
     - .qa
-    - .failure-videos
   variables:
     QA_SCENARIO: Test::Instance::Image
     QA_RSPEC_TAGS: --tag cloud_activation
@@ -422,7 +417,6 @@ cloud-activation:
 large-setup:
   extends:
     - .qa
-    - .failure-videos
   variables:
     QA_SCENARIO: Test::Instance::Image
     QA_RSPEC_TAGS: --tag can_use_large_setup
@@ -440,7 +434,8 @@ metrics:
     - if: $QA_SUITES =~ /Test::Instance::Metrics/
     - !reference [.rules:test:manual, rules]
 
-elasticsearch:
+# TODO: re-enable after gitlab-org/quality/quality-engineering/team-tasks#3153 is resolved
+.elasticsearch:
   extends: .qa
   variables:
     QA_SCENARIO: "Test::Integration::Elasticsearch"
@@ -455,7 +450,6 @@ elasticsearch:
 importers:
   extends:
     - .qa
-    - .failure-videos
   variables:
     QA_SCENARIO: Test::Integration::Import
     QA_MOCK_GITHUB: "true"
@@ -469,7 +463,6 @@ importers:
 .ai-gateway-base:
   extends:
     - .qa
-    - .failure-videos
 
 ai-gateway:
   extends:
@@ -522,7 +515,6 @@ ai-gateway-no-license:
 continuous-vulnerabiity-scanning:
   extends:
     - .qa
-    - .failure-videos
   variables:
     QA_SCENARIO: Test::Integration::ContinuousVulnerabilityScanning
     QA_MOCK_GITHUB: "true"

@@ -221,11 +221,7 @@ module EE
       end
 
       condition(:allow_top_level_group_owners_to_create_service_accounts, scope: :global) do
-        if ::Feature.enabled?(:allow_top_level_group_owners_to_create_service_accounts, @user)
-          ::Gitlab::CurrentSettings.current_application_settings.allow_top_level_group_owners_to_create_service_accounts?
-        else
-          is_gitlab_com?
-        end
+        ::Gitlab::CurrentSettings.current_application_settings.allow_top_level_group_owners_to_create_service_accounts?
       end
 
       MemberRole.all_customizable_group_permissions.each do |ability|
@@ -278,7 +274,8 @@ module EE
       condition(:resolve_vulnerability_allowed) do
         ::Gitlab::Llm::FeatureAuthorizer.new(
           container: subject,
-          feature_name: :resolve_vulnerability
+          feature_name: :resolve_vulnerability,
+          user: @user
         ).allowed?
       end
 
@@ -296,6 +293,12 @@ module EE
         # Only used on specific scenario to filter out subgroup epics not visible
         # to user when showing parent group epics list
         enable :list_subgroup_epics
+      end
+
+      rule { planner }.policy do
+        enable :create_wiki
+        enable :admin_wiki
+        enable :download_wiki_code
       end
 
       rule { reporter }.policy do
@@ -362,14 +365,10 @@ module EE
         .enable :read_dora4_analytics
 
       condition(:assigned_to_duo_enterprise) do
-        next true unless ::Feature.enabled?(:ai_impact_only_on_duo_enterprise, @subject.root_ancestor)
-
         @user.assigned_to_duo_enterprise?(@subject)
       end
 
       condition(:assigned_to_duo_pro) do
-        next true unless ::Feature.enabled?(:ai_impact_only_on_duo_enterprise, @subject.root_ancestor)
-
         @user.assigned_to_duo_pro?(@subject)
       end
 
@@ -430,7 +429,7 @@ module EE
         enable :read_iteration_cadence
       end
 
-      rule { reporter & iterations_available }.policy do
+      rule { (reporter | planner) & iterations_available }.policy do
         enable :create_iteration
         enable :admin_iteration
         enable :create_iteration_cadence
@@ -441,7 +440,7 @@ module EE
         enable :rollover_issues
       end
 
-      rule { reporter & epics_available }.policy do
+      rule { (reporter | planner) & epics_available }.policy do
         enable :create_epic
         enable :admin_epic
         enable :update_epic
@@ -450,7 +449,7 @@ module EE
         enable :admin_epic_board_list
       end
 
-      rule { owner & epics_available }.enable :destroy_epic
+      rule { (owner | planner) & epics_available }.enable :destroy_epic
 
       rule { can?(:read_group) & custom_fields_available }.policy do
         enable :read_custom_field

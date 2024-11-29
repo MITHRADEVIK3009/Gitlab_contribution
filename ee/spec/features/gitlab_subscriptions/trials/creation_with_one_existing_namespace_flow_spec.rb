@@ -18,9 +18,9 @@ RSpec.describe 'Trial lead submission and creation with one eligible namespace',
 
       fill_in_company_information
 
-      submit_company_information_form(with_trial: true, button_text: 'Continue')
+      submit_single_namespace_trial_company_form(with_trial: true)
 
-      expect_to_be_on_gitlab_duo_seat_utilization_page
+      expect_to_be_on_gitlab_duo_page
     end
 
     context 'on a premium plan' do
@@ -33,9 +33,50 @@ RSpec.describe 'Trial lead submission and creation with one eligible namespace',
 
         fill_in_company_information
 
-        submit_company_information_form(with_trial: true, button_text: 'Continue')
+        submit_single_namespace_trial_company_form(with_trial: true)
 
-        expect_to_be_on_gitlab_duo_seat_utilization_page(path: group.name)
+        expect_to_be_on_gitlab_duo_page(path: group.name)
+      end
+    end
+
+    context 'on a free plan and has previously had a legacy ultimate trial' do
+      it 'fills out form, submits and lands on the group page' do
+        group.gitlab_subscription.update!(
+          trial: true,
+          trial_starts_on: 1.month.ago,
+          trial_ends_on: 10.days.ago
+        )
+
+        sign_in(user)
+
+        visit new_trial_path
+
+        fill_in_company_information
+
+        submit_single_namespace_trial_company_form(with_trial: true)
+
+        expect_to_be_on_gitlab_duo_page(path: group.name)
+      end
+    end
+
+    context 'on a premium plan and has previously had a legacy ultimate trial' do
+      it 'fills out form, submits and lands on the group page' do
+        group.gitlab_subscription.update!(
+          hosted_plan_id: create(:premium_plan).id,
+          trial: true,
+          trial_starts_on: 1.month.ago,
+          trial_ends_on: 10.days.ago
+        )
+
+        sign_in(user)
+
+        visit new_trial_path
+
+        fill_in_company_information
+
+        submit_single_namespace_trial_company_form(with_trial: true)
+
+        expect_to_be_on_gitlab_duo_page(path: group.name)
       end
     end
 
@@ -47,9 +88,8 @@ RSpec.describe 'Trial lead submission and creation with one eligible namespace',
 
         fill_in_company_information
 
-        submit_company_information_form(
+        submit_single_namespace_trial_company_form(
           with_trial: true,
-          button_text: 'Continue',
           extra_params: { glm_content: 'discover-group-security' }
         )
 
@@ -68,14 +108,14 @@ RSpec.describe 'Trial lead submission and creation with one eligible namespace',
       fill_in_company_information
 
       # lead failure
-      submit_company_information_form(lead_result: lead_failure, button_text: 'Continue')
+      submit_single_namespace_trial_company_form(lead_result: lead_failure)
 
       expect_to_be_on_lead_form_with_errors
 
       # success
-      submit_company_information_form(with_trial: true, button_text: 'Continue')
+      submit_single_namespace_trial_company_form(with_trial: true)
 
-      expect_to_be_on_gitlab_duo_seat_utilization_page
+      expect_to_be_on_gitlab_duo_page
     end
   end
 
@@ -89,9 +129,7 @@ RSpec.describe 'Trial lead submission and creation with one eligible namespace',
       fill_in_company_information
 
       # trial failure
-      submit_company_information_form(
-        with_trial: true, trial_result: trial_failure, button_text: 'Continue'
-      )
+      submit_single_namespace_trial_company_form(with_trial: true, trial_result: trial_failure)
 
       expect_to_be_on_namespace_selection_with_errors
 
@@ -100,7 +138,7 @@ RSpec.describe 'Trial lead submission and creation with one eligible namespace',
 
       submit_trial_selection_form
 
-      expect_to_be_on_gitlab_duo_seat_utilization_page
+      expect_to_be_on_gitlab_duo_page
     end
 
     it 'fails submitting trial and then chooses to create a namespace and apply trial to it' do
@@ -112,9 +150,7 @@ RSpec.describe 'Trial lead submission and creation with one eligible namespace',
       fill_in_company_information
 
       # trial failure
-      submit_company_information_form(
-        with_trial: true, trial_result: trial_failure, button_text: 'Continue'
-      )
+      submit_single_namespace_trial_company_form(with_trial: true, trial_result: trial_failure)
 
       expect_to_be_on_namespace_selection_with_errors
 
@@ -128,7 +164,11 @@ RSpec.describe 'Trial lead submission and creation with one eligible namespace',
       group_name = 'gitlab1'
       submit_new_group_trial_selection_form(extra_params: new_group_attrs(path: group_name))
 
-      expect_to_be_on_gitlab_duo_seat_utilization_page(path: group_name)
+      expect_to_be_on_gitlab_duo_page(path: group_name)
     end
+  end
+
+  def submit_single_namespace_trial_company_form(**kwargs)
+    submit_company_information_form(**kwargs, button_text: 'Activate my trial')
   end
 end

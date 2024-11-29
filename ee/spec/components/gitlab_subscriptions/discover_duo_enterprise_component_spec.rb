@@ -5,7 +5,6 @@ require 'spec_helper'
 RSpec.describe GitlabSubscriptions::DiscoverDuoEnterpriseComponent, :aggregate_failures, type: :component, feature_category: :onboarding do
   let(:namespace) { build_stubbed(:namespace) }
   let(:page_scope) { page }
-  let(:duo_buy_now_url) { group_settings_gitlab_duo_seat_utilization_index_path(namespace) }
 
   subject(:component) { render_inline(described_class.new(namespace: namespace)) && page_scope }
 
@@ -13,7 +12,7 @@ RSpec.describe GitlabSubscriptions::DiscoverDuoEnterpriseComponent, :aggregate_f
     let(:page_scope) { find_by_testid('hero-section') }
 
     it { is_expected.to have_content(s_('DuoEnterpriseDiscover|Ship software faster')) }
-    it { is_expected.to have_link(_('Buy now'), href: duo_buy_now_url) }
+    it { is_expected.not_to have_link(_('Buy now')) }
     it { is_expected.to have_link(href: 'https://player.vimeo.com/video/855805049?title=0&byline=0&portrait=0&badge=0&autopause=0&player_id=0&app_id=58479') }
   end
 
@@ -56,7 +55,7 @@ RSpec.describe GitlabSubscriptions::DiscoverDuoEnterpriseComponent, :aggregate_f
   context 'when rendering the footer actions' do
     let(:page_scope) { find_by_testid('discover-footer-actions') }
 
-    it { is_expected.to have_link(_('Buy now'), href: duo_buy_now_url) }
+    it { is_expected.not_to have_link(_('Buy now')) }
   end
 
   context 'with trial active and expired concerns' do
@@ -70,7 +69,7 @@ RSpec.describe GitlabSubscriptions::DiscoverDuoEnterpriseComponent, :aggregate_f
           label: cta_tracking_label
         }.to_json,
         button_attributes: {
-          category: 'secondary',
+          category: 'primary',
           variant: 'confirm',
           class: 'gl-w-full sm:gl-w-auto',
           'data-testid': 'trial-discover-hand-raise-lead-button'
@@ -89,14 +88,13 @@ RSpec.describe GitlabSubscriptions::DiscoverDuoEnterpriseComponent, :aggregate_f
       end
 
       it 'has the correct track action for AI transparency link for the trial status' do
-        selector = 'a[href="https://about.gitlab.com/ai-transparency-center/"]' \
-          '[data-track-action="click_documentation_link_duo_enterprise_trial_active"]'
-
-        is_expected.to have_selector(selector)
-      end
-
-      it 'has correct track label for the buy now links for the trial status' do
-        is_expected.to have_selector("a[href='#{duo_buy_now_url}'][data-track-label='#{cta_tracking_label}']", count: 2)
+        is_expected.to have_selector('a[href="https://about.gitlab.com/ai-transparency-center/"]')
+        attributes = {
+          testid: 'ai-transparency-link',
+          action: 'click_documentation_link_duo_enterprise_trial_active',
+          label: 'ai_transparency_center_feature'
+        }
+        is_expected.to have_tracking(attributes)
       end
     end
 
@@ -109,14 +107,13 @@ RSpec.describe GitlabSubscriptions::DiscoverDuoEnterpriseComponent, :aggregate_f
       end
 
       it 'has the correct track action for AI transparency link for the trial status' do
-        selector = 'a[href="https://about.gitlab.com/ai-transparency-center/"]' \
-          '[data-track-action="click_documentation_link_duo_enterprise_trial_expired"]'
-
-        is_expected.to have_selector(selector)
-      end
-
-      it 'has correct track label for the buy now links for the trial status' do
-        is_expected.to have_selector("a[href='#{duo_buy_now_url}'][data-track-label='#{cta_tracking_label}']", count: 2)
+        is_expected.to have_selector('a[href="https://about.gitlab.com/ai-transparency-center/"]')
+        attributes = {
+          testid: 'ai-transparency-link',
+          action: 'click_documentation_link_duo_enterprise_trial_expired',
+          label: 'ai_transparency_center_feature'
+        }
+        is_expected.to have_tracking(attributes)
       end
     end
 

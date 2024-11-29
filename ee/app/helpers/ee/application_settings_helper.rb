@@ -8,7 +8,9 @@ module EE
     override :visible_attributes
     def visible_attributes
       super + [
+        :allow_all_integrations,
         :allow_group_owners_to_manage_ldap,
+        :allowed_integrations,
         :automatic_purchased_storage_allocation,
         :check_namespace_plan,
         :elasticsearch_aws_access_key,
@@ -84,7 +86,9 @@ module EE
         :zoekt_indexing_paused,
         :zoekt_search_enabled,
         :duo_workflow_oauth_application_id,
-        :scan_execution_policies_action_limit
+        :scan_execution_policies_action_limit,
+        :secret_detection_service_auth_token,
+        :secret_detection_service_url
       ].tap do |settings|
         settings.concat(identity_verification_attributes)
         settings.concat(enable_promotion_management_attributes)
@@ -148,6 +152,8 @@ module EE
           service_access_tokens_expiration_enforced
           disabled_direct_code_suggestions
           allow_top_level_group_owners_to_create_service_accounts
+          secret_detection_service_auth_token
+          secret_detection_service_url
         ]
     end
 
@@ -203,7 +209,10 @@ module EE
         })
       end
 
-      promotion_management_available = promotion_management_available?
+      licensed_users_count = ::License.current&.restricted_user_count
+      form_data[:licensed_user_count] = licensed_users_count ? licensed_users_count.to_s : ''
+
+      promotion_management_available = member_promotion_management_feature_available?
       form_data[:promotion_management_available] = promotion_management_available.to_s
       if promotion_management_available
         form_data[:enable_member_promotion_management] = @application_setting[:enable_member_promotion_management].to_s

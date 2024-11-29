@@ -25,6 +25,7 @@ import {
   removeIdsFromPolicy,
   validateBranchProjectFormat,
   getMergeRequestConfig,
+  policyToYaml,
 } from 'ee/security_orchestration/components/policy_editor/utils';
 import { DEFAULT_ASSIGNED_POLICY_PROJECT } from 'ee/security_orchestration/constants';
 import createPolicyProjectAsync from 'ee/security_orchestration/graphql/mutations/create_policy_project_async.mutation.graphql';
@@ -32,6 +33,11 @@ import createPolicy from 'ee/security_orchestration/graphql/mutations/create_pol
 import { gqClient } from 'ee/security_orchestration/utils';
 import createMergeRequestMutation from '~/graphql_shared/mutations/create_merge_request.mutation.graphql';
 import { visitUrl } from '~/lib/utils/url_utility';
+import {
+  mockDastScanExecutionManifest,
+  mockDastScanExecutionObject,
+} from 'ee_jest/security_orchestration/mocks/mock_scan_execution_policy_data';
+import { POLICY_TYPE_COMPONENT_OPTIONS } from 'ee/security_orchestration/components/constants';
 
 jest.mock('lodash/uniqueId', () => jest.fn((prefix) => `${prefix}0`));
 jest.mock('ee/security_orchestration/utils');
@@ -432,7 +438,6 @@ describe('getPolicyLimitDetails', () => {
     type: 'scan',
     policyLimitReached: true,
     policyLimit: 5,
-    hasPropertyChanged: false,
     initialValue: false,
   };
   describe('radio button details', () => {
@@ -454,29 +459,6 @@ describe('getPolicyLimitDetails', () => {
         expect(
           getPolicyLimitDetails({ ...defaultValues, policyLimitReached, initialValue }).radioButton
             .disabled,
-        ).toBe(expectedOutput);
-      },
-    );
-  });
-  describe('save button details', () => {
-    it('returns the save button text', () => {
-      expect(getPolicyLimitDetails(defaultValues).saveButton.text).toBe(
-        "You've reached the maximum limit of 5 scan policies allowed. To save this policy, set enabled: false.",
-      );
-    });
-
-    it.each`
-      policyLimitReached | hasPropertyChanged | expectedOutput
-      ${true}            | ${true}            | ${true}
-      ${true}            | ${false}           | ${false}
-      ${false}           | ${true}            | ${false}
-      ${false}           | ${false}           | ${false}
-    `(
-      'returns $expectedOutput for the save button disabled status when policyLimitReached is $policyLimitReached and hasPropertyChanged is $hasPropertyChanged',
-      ({ policyLimitReached, hasPropertyChanged, expectedOutput }) => {
-        expect(
-          getPolicyLimitDetails({ ...defaultValues, policyLimitReached, hasPropertyChanged })
-            .saveButton.disabled,
         ).toBe(expectedOutput);
       },
     );
@@ -577,6 +559,40 @@ describe('mapBranchesToExceptions', () => {
       delete params[key];
 
       expect(getMergeRequestConfig(params, { namespacePath: 'foo ' })).toBe(null);
+    });
+  });
+
+  describe.each([
+    POLICY_TYPE_COMPONENT_OPTIONS.scanExecution,
+    POLICY_TYPE_COMPONENT_OPTIONS.approval,
+    POLICY_TYPE_COMPONENT_OPTIONS.vulnerabilityManagement,
+    POLICY_TYPE_COMPONENT_OPTIONS.pipelineExecution,
+  ])('policyToYaml', (policyType) => {
+    const { urlParameter } = policyType;
+    it('returns policy object as yaml', () => {
+      expect(policyToYaml(mockDastScanExecutionObject, urlParameter)).toBe(
+        mockDastScanExecutionManifest,
+      );
+    });
+
+    it('returns policy object as yaml with type wrapper', () => {
+      window.gon.features = {
+        securityPoliciesNewYamlFormat: true,
+      };
+
+      expect(policyToYaml(mockDastScanExecutionObject, urlParameter)).toBe(`${urlParameter}:
+  - name: Scheduled Dast/SAST scan
+    description: This policy enforces pipeline configuration to have a job with DAST scan
+    enabled: false
+    rules:
+      - type: pipeline
+        branches:
+          - main
+    actions:
+      - scan: dast
+        site_profile: required_site_profile
+        scanner_profile: required_scanner_profile
+`);
     });
   });
 });

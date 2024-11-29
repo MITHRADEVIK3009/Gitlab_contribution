@@ -4,22 +4,14 @@
 module Security
   module PipelineExecutionPolicy
     class Pipeline
-      def initialize(pipeline:, config:)
+      def initialize(pipeline:, policy_config:)
         @pipeline = pipeline
-        @config = config
+        @policy_config = policy_config
       end
 
-      attr_reader :pipeline, :config
+      attr_reader :pipeline, :policy_config
 
-      delegate :suffix_strategy, :suffix, :suffix_on_conflict?, to: :config
-
-      def strategy
-        config.config_strategy
-      end
-
-      def strategy_override_project_ci?
-        strategy == :override_project_ci
-      end
+      delegate :suffix_strategy, :suffix, :suffix_on_conflict?, :strategy_override_project_ci?, to: :policy_config
     end
   end
 end

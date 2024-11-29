@@ -1,18 +1,25 @@
 <script>
 import { GlSprintf } from '@gitlab/ui';
-import { s__, __ } from '~/locale';
+import { s__ } from '~/locale';
 import { capitalizeFirstCharacter } from '~/lib/utils/text_utility';
-import { BOT_MESSAGE_TYPE, fromYaml } from '../../policy_editor/scan_result/lib';
+import {
+  BOT_MESSAGE_TYPE,
+  fromYaml,
+  REQUIRE_APPROVAL_TYPE,
+} from '../../policy_editor/scan_result/lib';
 import { SUMMARY_TITLE } from '../constants';
 import InfoRow from '../info_row.vue';
 import DrawerLayout from '../drawer_layout.vue';
 import ToggleList from '../toggle_list.vue';
 import Approvals from './policy_approvals.vue';
+import EdgeCaseSettings from './edge_case_settings.vue';
 import Settings from './policy_settings.vue';
-import { humanizeRules } from './utils';
+import { humanizeRules, mapApproversToArray } from './utils';
 
 export default {
   i18n: {
+    botActionText: s__('SecurityOrchestration|Send a bot message when the conditions match.'),
+    approvalsSubheader: s__('SecurityOrchestration|If any of the following occur:'),
     fallbackTitle: s__('SecurityOrchestration|Fallback behavior in case of policy failure'),
     summary: SUMMARY_TITLE,
     scanResult: s__('SecurityOrchestration|Merge request approval'),
@@ -23,12 +30,23 @@ export default {
     DrawerLayout,
     InfoRow,
     Approvals,
+    EdgeCaseSettings,
     Settings,
   },
   props: {
     policy: {
       type: Object,
       required: true,
+    },
+    showPolicyScope: {
+      type: Boolean,
+      required: false,
+      default: true,
+    },
+    showStatus: {
+      type: Boolean,
+      required: false,
+      default: true,
     },
   },
   computed: {
@@ -58,26 +76,23 @@ export default {
     parsedYaml() {
       return fromYaml({ manifest: this.policy.yaml });
     },
-    requireApproval() {
-      return this.actions?.find((action) => action.type === 'require_approval');
+    hasRequireApprovals() {
+      return this.requireApprovals.length > 0;
+    },
+    requireApprovals() {
+      return this.actions?.filter((action) => action.type === REQUIRE_APPROVAL_TYPE) || [];
     },
     policyScope() {
       return this.policy?.policyScope;
     },
-    approvers() {
-      return [
-        ...this.policy.allGroupApprovers,
-        ...this.policy.roleApprovers.map((r) => {
-          return {
-            GUEST: __('Guest'),
-            REPORTER: __('Reporter'),
-            DEVELOPER: __('Developer'),
-            MAINTAINER: __('Maintainer'),
-            OWNER: __('Owner'),
-          }[r];
-        }),
-        ...this.policy.userApprovers,
-      ];
+    actionApprovers() {
+      return this.policy?.actionApprovers || [];
+    },
+    edgeCaseSettings() {
+      return this.parsedYaml?.policy_tuning || {};
+    },
+    hasEdgeCaseSettings() {
+      return Object.values(this.edgeCaseSettings).some((v) => v);
     },
     settings() {
       return this.parsedYaml?.approval_settings || {};
@@ -93,6 +108,9 @@ export default {
     showBranchExceptions(exceptions) {
       return exceptions?.length > 0;
     },
+    mapApproversToArray(index) {
+      return mapApproversToArray(this.actionApprovers[index]);
+    },
   },
 };
 </script>
@@ -104,10 +122,32 @@ export default {
     :policy="policy"
     :policy-scope="policyScope"
     :type="$options.i18n.scanResult"
+    :show-policy-scope="showPolicyScope"
+    :show-status="showStatus"
   >
     <template v-if="parsedYaml" #summary>
       <info-row data-testid="policy-summary" :label="$options.i18n.summary">
-        <approvals :action="requireApproval" :approvers="approvers" />
+        <approvals
+          v-for="(action, index) in requireApprovals"
+          :key="action.id"
+          class="gl-mb-2 gl-block"
+          :action="action"
+          :is-last-item="!shouldRenderBotMessage"
+          :approvers="mapApproversToArray(index)"
+        />
+
+        <div v-if="shouldRenderBotMessage" class="gl-mt-2" data-testid="policy-bot-message">
+          {{ $options.i18n.botActionText }}
+        </div>
+
+        <p
+          v-if="hasRequireApprovals"
+          data-testid="approvals-subheader"
+          class="gl-mb-0 gl-mt-6 gl-block"
+        >
+          {{ $options.i18n.approvalsSubheader }}
+        </p>
+
         <div
           v-for="(
             { summary, branchExceptions, licenses, criteriaMessage, criteriaList }, idx
@@ -133,9 +173,6 @@ export default {
               {{ criteria }}
             </li>
           </ul>
-          <div v-if="shouldRenderBotMessage" class="gl-mt-5" data-testid="policy-bot-message">
-            {{ s__('SecurityOrchestration|Send a bot message when the conditions match.') }}
-          </div>
           <settings :settings="settings" />
         </div>
       </info-row>
@@ -145,10 +182,12 @@ export default {
       <info-row
         v-show="fallbackBehaviorText"
         :label="$options.i18n.fallbackTitle"
-        data-testid="additional-details"
+        data-testid="fallback-details"
       >
         {{ fallbackBehaviorText }}
       </info-row>
+      <edge-case-settings v-if="hasEdgeCaseSettings" :settings="edgeCaseSettings" />
+      <slot name="additional-details"></slot>
     </template>
   </drawer-layout>
 </template>

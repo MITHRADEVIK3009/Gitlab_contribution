@@ -93,14 +93,14 @@ RSpec.describe Security::PersistSecurityPoliciesWorker, '#perform', feature_cate
         expect(policy_configuration.security_policies.type_vulnerability_management_policy.count).to be(3)
       end
 
-      context 'with feature disabled' do
-        before do
-          stub_feature_flags(security_policies_sync: false)
-        end
+      it 'calls SyncScanResultPoliciesService' do
+        expect_next_instance_of(
+          Security::SecurityOrchestrationPolicies::SyncScanResultPoliciesService, policy_configuration
+        ) do |service|
+          expect(service).to receive(:execute).with(no_args)
+        end.exactly(IdempotentWorkerHelper::WORKER_EXEC_TIMES)
 
-        it 'does not persist policies' do
-          expect { perform }.not_to change { policy_configuration.security_policies.count }
-        end
+        perform
       end
     end
   end

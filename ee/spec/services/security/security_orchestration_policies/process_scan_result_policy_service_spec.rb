@@ -619,34 +619,6 @@ RSpec.describe Security::SecurityOrchestrationPolicies::ProcessScanResultPolicyS
           subject
         end
 
-        context 'with security_policies_sync disabled' do
-          before do
-            stub_feature_flags(security_policies_sync: false)
-          end
-
-          it 'calls SoftwareLicensePolicies::BulkCreateScanResultPolicyService' do
-            expect(SoftwareLicensePolicies::BulkCreateScanResultPolicyService).to receive(:new).with(
-              project,
-              [
-                {
-                  name: 'BSD',
-                  approval_status: 'denied',
-                  scan_result_policy_read: instance_of(Security::ScanResultPolicyRead),
-                  approval_policy_rule_id: nil
-                },
-                {
-                  name: 'MIT',
-                  approval_status: 'denied',
-                  scan_result_policy_read: instance_of(Security::ScanResultPolicyRead),
-                  approval_policy_rule_id: nil
-                }
-              ]
-            ).and_call_original
-
-            subject
-          end
-        end
-
         context 'with bulk_create_scan_result_policies feature flag disabled' do
           before do
             stub_feature_flags(bulk_create_scan_result_policies: false)
@@ -712,6 +684,17 @@ RSpec.describe Security::SecurityOrchestrationPolicies::ProcessScanResultPolicyS
           expect { subject }.not_to change { project.approval_rules.count }
         end
       end
+
+      context 'when rule has only send_bot_message action' do
+        let(:policy) do
+          build(:scan_result_policy, :any_merge_request, commits: 'unsigned',
+            actions: [{ type: 'send_bot_message', enabled: false }])
+        end
+
+        it 'does not create approval rule' do
+          expect { subject }.not_to change { project.approval_rules.count }
+        end
+      end
     end
 
     it 'sets project approval rule based on policy', :aggregate_failures do
@@ -734,18 +717,6 @@ RSpec.describe Security::SecurityOrchestrationPolicies::ProcessScanResultPolicyS
       expect(scan_finding_rule.approval_policy_rule).to eq(approval_policy_rule)
     end
 
-    context 'with security_policies_sync disabled' do
-      before do
-        stub_feature_flags(security_policies_sync: false)
-      end
-
-      it 'does not set approval_policy_rule' do
-        subject
-
-        expect(project.approval_rules.first.approval_policy_rule).to be_nil
-      end
-    end
-
     context 'with fallback_behavior' do
       let(:policy) { build(:scan_result_policy, :fail_open) }
 
@@ -755,6 +726,18 @@ RSpec.describe Security::SecurityOrchestrationPolicies::ProcessScanResultPolicyS
         read = project.approval_rules.first.scan_result_policy_read
 
         expect(read.fallback_behavior).to eq("fail" => "open")
+      end
+    end
+
+    context 'with policy_tuning' do
+      let(:policy) { build(:scan_result_policy, policy_tuning: { unblock_rules_using_execution_policies: true }) }
+
+      it 'persists it on scan_result_policy_read' do
+        subject
+
+        read = project.approval_rules.first.scan_result_policy_read
+
+        expect(read.policy_tuning).to eq("unblock_rules_using_execution_policies" => true)
       end
     end
   end

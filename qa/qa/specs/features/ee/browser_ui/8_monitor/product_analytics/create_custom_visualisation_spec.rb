@@ -7,8 +7,7 @@ module QA
       only: { condition: -> { ENV["CI_PROJECT_PATH_SLUG"].include? "product-analytics" } },
       product_group: :product_analytics
     ) do
-      let!(:sandbox_group) { create(:sandbox, path: "gitlab-qa-product-analytics") }
-      let!(:group) { create(:group, name: "product-analytics-g-#{SecureRandom.hex(8)}", sandbox: sandbox_group) }
+      let!(:group) { create(:group, name: "product-analytics-g-#{SecureRandom.hex(8)}") }
       let!(:project) do
         create(:project, :with_readme, name: "project-analytics-p-#{SecureRandom.hex(8)}", group: group)
       end
@@ -40,7 +39,7 @@ module QA
 
         EE::Page::Project::Analyze::AnalyticsDashboards::Home.perform do |analytics_dashboards|
           analytics_dashboards.wait_for_dashboards_list
-          analytics_dashboards.click_visualization_designer_button
+          analytics_dashboards.click_data_explorer_button
         end
 
         EE::Page::Project::Analyze::VisualizationSetup.perform do |visualization|

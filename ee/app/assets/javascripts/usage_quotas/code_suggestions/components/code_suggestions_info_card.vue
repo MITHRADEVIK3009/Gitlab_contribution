@@ -14,8 +14,6 @@ import {
   DUO_PRO,
   DUO_ENTERPRISE,
   codeSuggestionsLearnMoreLink,
-  CODE_SUGGESTIONS_TITLE,
-  DUO_ENTERPRISE_TITLE,
 } from 'ee/usage_quotas/code_suggestions/constants';
 import { addSeatsText } from 'ee/usage_quotas/seats/constants';
 import HandRaiseLeadButton from 'ee/hand_raise_leads/hand_raise_lead/components/hand_raise_lead_button.vue';
@@ -67,8 +65,9 @@ export default {
     subscriptionName: { default: null },
     subscriptionStartDate: { default: null },
     subscriptionEndDate: { default: null },
-    duoActiveTrialStartDate: { default: null },
-    duoActiveTrialEndDate: { default: null },
+    duoAddOnIsTrial: { default: null },
+    duoAddOnStartDate: { default: null },
+    duoAddOnEndDate: { default: null },
   },
   props: {
     groupId: {
@@ -92,11 +91,8 @@ export default {
     parsedGroupId() {
       return parseInt(this.groupId, 10);
     },
-    shouldShowAddSeatsButton() {
-      if (this.isLoading) {
-        return false;
-      }
-      return true;
+    shouldShowCTAButton() {
+      return !this.isLoading;
     },
     hasNoRequestInformation() {
       return !(this.groupId || this.subscriptionName);
@@ -116,42 +112,61 @@ export default {
     permissionReason() {
       return this.subscriptionPermissions?.reason;
     },
-    duoTitle() {
-      const title = this.duoTier === DUO_ENTERPRISE ? DUO_ENTERPRISE_TITLE : CODE_SUGGESTIONS_TITLE;
-
-      return `${title} ${this.duoProActiveTrial ? this.$options.i18n.trial : ''}`;
-    },
     titleText() {
-      return this.duoProActiveTrial
+      return this.duoAddOnIsTrial
         ? this.$options.i18n.trialTitle
         : this.$options.i18n.subscriptionTitle;
     },
     subscriptionEndDateText() {
-      return this.duoProActiveTrial
+      return this.duoAddOnIsTrial
         ? this.$options.i18n.trialEndDate
         : this.$options.i18n.subscriptionEndDate;
     },
     startDate() {
-      if (this.duoProActiveTrial) {
-        return this.formattedDate(this.duoActiveTrialStartDate);
+      if (this.duoAddOnIsTrial) {
+        return this.formattedDate(this.duoAddOnStartDate);
       }
 
       const date = this.subscription?.startDate || this.subscriptionStartDate;
       return date ? this.formattedDate(date) : this.$options.i18n.notAvailable;
     },
     endDate() {
-      if (this.duoProActiveTrial) {
-        return this.formattedDate(this.duoActiveTrialEndDate);
+      if (this.duoAddOnIsTrial) {
+        return this.formattedDate(this.duoAddOnEndDate);
       }
 
       const date = this.subscription?.endDate || this.subscriptionEndDate;
       return date ? this.formattedDate(date) : this.$options.i18n.notAvailable;
     },
-    duoProActiveTrial() {
-      return Boolean(this.duoActiveTrialStartDate);
+    isDuoEnterprise() {
+      return this.duoTier === DUO_ENTERPRISE;
+    },
+    isDuoPro() {
+      return this.duoTier === DUO_PRO;
     },
     pageViewLabel() {
-      return this.duoProActiveTrial ? `duo_pro_add_on_tab_active_trial` : `duo_pro_add_on_tab`;
+      return this.duoAddOnIsTrial
+        ? `duo_${this.duoTier}_add_on_tab_active_trial`
+        : `duo_${this.duoTier}_add_on_tab`;
+    },
+    handRaiseLeadBtnTracking() {
+      return {
+        category: 'groups:usage_quotas:index',
+        action: 'click_button',
+        label: `duo_${this.duoTier}_contact_sales`,
+      };
+    },
+    trialHandRaiseLeadAttributes() {
+      return {
+        ...this.$options.sharedHandRaiseLeadAttributes,
+        ...{ category: this.isDuoPro ? 'secondary' : 'primary' },
+      };
+    },
+    nonTrialHandRaiseLeadAttributes() {
+      return {
+        ...this.$options.sharedHandRaiseLeadAttributes,
+        ...{ category: 'primary' },
+      };
     },
   },
   apollo: {
@@ -199,7 +214,7 @@ export default {
   },
   mounted() {
     this.trackEvent(
-      'view_group_duo_pro_usage_pageload',
+      'view_group_duo_usage_pageload',
       {
         label: this.pageViewLabel,
       },
@@ -208,8 +223,8 @@ export default {
   },
   methods: {
     handleAddDuoProClick() {
-      this.trackEvent('click_add_seats_button_group_duo_pro_usage_page', {
-        label: `add_duo_pro_${this.trackingPreffix}`,
+      this.trackEvent('click_add_seats_button_group_duo_usage_page', {
+        label: `add_duo_${this.duoTier}_${this.trackingPreffix}`,
         property: 'usage_quotas_page',
       });
     },
@@ -224,9 +239,9 @@ export default {
     },
     handlePurchaseSeats() {
       this.trackEvent(
-        'click_purchase_seats_button_group_duo_pro_usage_page',
+        'click_purchase_seats_button_group_duo_usage_page',
         {
-          label: `duo_pro_purchase_seats`,
+          label: `duo_${this.duoTier}_purchase_seats`,
         },
         'groups:usage_quotas:index',
       );
@@ -235,9 +250,9 @@ export default {
     },
     handleCodeSuggestionsLink() {
       this.trackEvent(
-        'click_marketing_link_group_duo_pro_usage_page',
+        'click_marketing_link_group_duo_usage_page',
         {
-          label: `duo_pro_marketing_page`,
+          label: `duo_${this.duoTier}_marketing_page`,
         },
         'groups:usage_quotas:index',
       );
@@ -249,15 +264,9 @@ export default {
       return localeDateFormat.asDate.format(new Date(year, month - 1, day));
     },
   },
-  handRaiseLeadAttributes: {
+  sharedHandRaiseLeadAttributes: {
     size: 'small',
     variant: 'confirm',
-    category: 'secondary',
-  },
-  handRaiseLeadBtnTracking: {
-    category: 'groups:usage_quotas:index',
-    action: 'click_button',
-    label: 'duo_pro_contact_sales',
   },
   modalId: PQL_MODAL_ID,
 };
@@ -300,8 +309,9 @@ export default {
         </div>
       </template>
       <template #actions>
-        <div v-if="duoProActiveTrial">
+        <div v-if="duoAddOnIsTrial">
           <gl-button
+            v-if="isDuoPro"
             variant="confirm"
             size="small"
             data-testid="usage-quotas-gitlab-duo-tab-active-trial-purchase-seats-button"
@@ -312,25 +322,34 @@ export default {
 
           <hand-raise-lead-button
             :modal-id="$options.modalId"
-            :button-attributes="$options.handRaiseLeadAttributes"
-            :cta-tracking="$options.handRaiseLeadBtnTracking"
+            :button-attributes="trialHandRaiseLeadAttributes"
+            :cta-tracking="handRaiseLeadBtnTracking"
             glm-content="usage-quotas-gitlab-duo-tab"
           />
         </div>
         <div v-else>
-          <gl-button
-            v-if="shouldShowAddSeatsButton"
-            v-gl-modal-directive="'limited-access-modal-id'"
-            category="primary"
-            target="_blank"
-            variant="confirm"
-            size="small"
-            class="gl-ml-3 gl-self-start"
-            data-testid="purchase-button"
-            @click="handleAddSeats"
-          >
-            {{ $options.i18n.addSeatsText }}
-          </gl-button>
+          <div v-if="shouldShowCTAButton">
+            <hand-raise-lead-button
+              v-if="isDuoEnterprise"
+              :modal-id="$options.modalId"
+              :button-attributes="nonTrialHandRaiseLeadAttributes"
+              :cta-tracking="handRaiseLeadBtnTracking"
+              glm-content="usage-quotas-gitlab-duo-tab"
+            />
+            <gl-button
+              v-else
+              v-gl-modal-directive="'limited-access-modal-id'"
+              category="primary"
+              target="_blank"
+              variant="confirm"
+              size="small"
+              class="gl-ml-3 gl-self-start"
+              data-testid="purchase-button"
+              @click="handleAddSeats"
+            >
+              {{ $options.i18n.addSeatsText }}
+            </gl-button>
+          </div>
           <limited-access-modal
             v-if="shouldShowModal"
             v-model="showLimitedAccessModal"

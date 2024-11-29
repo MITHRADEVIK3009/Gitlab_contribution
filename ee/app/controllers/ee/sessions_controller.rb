@@ -27,17 +27,6 @@ module EE
       end
     end
 
-    protected
-
-    override :auth_options
-    def auth_options
-      if params[:trial]
-        { scope: resource_name, recall: "trial_registrations#new" }
-      else
-        super
-      end
-    end
-
     private
 
     def gitlab_geo_logout
@@ -69,7 +58,7 @@ module EE
     override :log_failed_login
     def log_failed_login
       login = request.filtered_parameters.dig('user', 'login')
-      Audit::UnauthenticatedSecurityEventAuditor.new(login).execute
+      ::Authn::UnauthenticatedSecurityEventAuditor.new(login).execute
 
       super
     end
@@ -89,12 +78,13 @@ module EE
 
     override :onboarding_status_tracking_label
     def onboarding_status_tracking_label
-      onboarding_status.preregistration_tracking_label
+      onboarding_status_presenter.preregistration_tracking_label
     end
 
-    def onboarding_status
-      ::Onboarding::Status.new(params.to_unsafe_h.deep_symbolize_keys, session, resource)
+    def onboarding_status_presenter
+      ::Onboarding::StatusPresenter
+        .new(params.permit(:invite_email).to_h.deep_symbolize_keys, session['user_return_to'], resource)
     end
-    strong_memoize_attr :onboarding_status
+    strong_memoize_attr :onboarding_status_presenter
   end
 end

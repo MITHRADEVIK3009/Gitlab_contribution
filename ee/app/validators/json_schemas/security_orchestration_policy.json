@@ -67,6 +67,7 @@
           "rules": {
             "description": "Specifies conditions when this policy should be applied.",
             "type": "array",
+            "maxItems": 5,
             "additionalItems": false,
             "items": {
               "type": "object",
@@ -721,6 +722,15 @@
               }
             }
           },
+          "policy_tuning": {
+            "type": "object",
+            "properties": {
+              "unblock_rules_using_execution_policies": {
+                "type": "boolean",
+                "description": "Experimental: Unblock policy approval rules with missing scans of scanners which are enforced by Scan execution policies. If scan does not produce artifacts because it is not applicable to the given project, approval rules are automatically unblocked and do not require approvals."
+              }
+            }
+          },
           "policy_scope": {
             "$ref": "#/$defs/policy_scope"
           },
@@ -1173,7 +1183,12 @@
                       "exceptions": {
                         "type": "array",
                         "items": {
-                          "type": "string"
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "integer"
+                            }
+                          }
                         }
                       }
                     },

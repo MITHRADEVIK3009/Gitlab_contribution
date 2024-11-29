@@ -26,8 +26,22 @@ module Mutations
           required: true,
           description: copy_field_description(Types::Issuables::CustomFieldType, :name)
 
+        argument :select_options, [Types::Issuables::CustomFieldSelectOptionInputType],
+          required: false,
+          description: copy_field_description(Types::Issuables::CustomFieldType, :select_options)
+
+        argument :work_item_type_ids, [::Types::GlobalIDType[::WorkItems::Type]],
+          required: false,
+          description: 'Work item type global IDs associated to the custom field.',
+          prepare: ->(global_ids, _ctx) { global_ids.map(&:model_id) }
+
         def resolve(group_path:, **args)
           group = authorized_find!(group_path: group_path)
+
+          unless args[:work_item_type_ids].nil?
+            args[:work_item_type_ids] = ::WorkItems::Type.with_correct_id_and_fallback(args[:work_item_type_ids])
+                                                         .map(&:correct_id)
+          end
 
           response = ::Issuables::CustomFields::CreateService.new(
             group: group,

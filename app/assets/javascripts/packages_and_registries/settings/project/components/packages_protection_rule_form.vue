@@ -81,7 +81,11 @@ export default {
         packageTypeOptions.push({ value: 'PYPI', text: s__('PackageRegistry|PyPI') });
       }
 
-      return packageTypeOptions;
+      if (this.glFeatures.packagesProtectedPackagesConan) {
+        packageTypeOptions.push({ value: 'CONAN', text: s__('PackageRegistry|Conan') });
+      }
+
+      return packageTypeOptions.sort((a, b) => a.text.localeCompare(b.text));
     },
     minimumAccessLevelForPushOptions() {
       return [
@@ -199,6 +203,7 @@ export default {
         type="submit"
         :disabled="isSubmitButtonDisabled"
         :loading="showLoadingIcon"
+        data-testid="add-rule-btn"
         >{{ s__('PackageRegistry|Add rule') }}</gl-button
       >
       <gl-button class="gl-ml-3" type="reset">{{ __('Cancel') }}</gl-button>

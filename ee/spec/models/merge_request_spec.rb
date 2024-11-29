@@ -48,13 +48,13 @@ RSpec.describe MergeRequest, feature_category: :code_review_workflow do
           scan_result_policy_read: policy_2, violation_data: nil)
       end
 
-      let!(:completed_violation_1) do
-        create(:scan_result_policy_violation, :completed, project: project, merge_request: merge_request,
+      let!(:failed_violation_1) do
+        create(:scan_result_policy_violation, :failed, project: project, merge_request: merge_request,
           scan_result_policy_read: policy_3, violation_data: nil)
       end
 
-      let!(:completed_violation_2) do
-        create(:scan_result_policy_violation, :completed, project: project, merge_request: merge_request,
+      let!(:failed_violation_2) do
+        create(:scan_result_policy_violation, :failed, project: project, merge_request: merge_request,
           scan_result_policy_read: policy_4, violation_data: nil)
       end
 
@@ -65,10 +65,10 @@ RSpec.describe MergeRequest, feature_category: :code_review_workflow do
         end
       end
 
-      describe '.completed_scan_result_policy_violations' do
+      describe '.failed_scan_result_policy_violations' do
         it 'returns only the completed violations' do
-          expect(merge_request.completed_scan_result_policy_violations).to contain_exactly(completed_violation_1,
-            completed_violation_2)
+          expect(merge_request.failed_scan_result_policy_violations).to contain_exactly(failed_violation_1,
+            failed_violation_2)
         end
       end
     end
@@ -578,7 +578,7 @@ RSpec.describe MergeRequest, feature_category: :code_review_workflow do
         end
 
         context 'with allowed policy' do
-          let(:allowed_policy) { build(:software_license_policy, :allowed, software_license: apache) }
+          let(:allowed_policy) { create(:software_license_policy, :allowed, software_license: apache) }
 
           before do
             project.software_license_policies << allowed_policy
@@ -589,7 +589,7 @@ RSpec.describe MergeRequest, feature_category: :code_review_workflow do
         end
 
         context 'with denied policy' do
-          let(:denied_policy) { build(:software_license_policy, :denied, software_license: apache) }
+          let(:denied_policy) { create(:software_license_policy, :denied, software_license: apache) }
           let(:merge_request) { create(:ee_merge_request, :with_cyclonedx_reports, source_project: project) }
 
           before do
@@ -615,7 +615,7 @@ RSpec.describe MergeRequest, feature_category: :code_review_workflow do
 
             context 'when rule is not approved' do
               let(:merge_request) { create(:ee_merge_request, :with_cyclonedx_reports, source_project: project) }
-              let(:denied_policy) { build(:software_license_policy, :denied, software_license: build(:software_license, :apache_2_0)) }
+              let(:denied_policy) { create(:software_license_policy, :denied, software_license: build(:software_license, :apache_2_0)) }
 
               before do
                 allow_any_instance_of(ApprovalWrappedRule).to receive(:approved?).and_return(false)
@@ -1632,16 +1632,15 @@ RSpec.describe MergeRequest, feature_category: :code_review_workflow do
 
     where(:auto_merge_strategy, :skip_approved_check, :skip_draft_check, :skip_blocked_check, :skip_discussions_check, :skip_external_status_check, :skip_locked_paths_check) do
       ''                                                      | false | false | false | false | false | false
-      AutoMergeService::STRATEGY_MERGE_WHEN_PIPELINE_SUCCEEDS | false | false | false | false | false | false
       AutoMergeService::STRATEGY_MERGE_WHEN_CHECKS_PASS       | true | true | true | true | true | true
     end
 
     with_them do
-      it {
+      it do
         is_expected.to include(skip_approved_check: skip_approved_check, skip_draft_check: skip_draft_check,
           skip_blocked_check: skip_blocked_check, skip_discussions_check: skip_discussions_check,
           skip_external_status_check: skip_external_status_check)
-      }
+      end
     end
   end
 
@@ -1895,9 +1894,7 @@ RSpec.describe MergeRequest, feature_category: :code_review_workflow do
       )
     end
 
-    subject do
-      merge_request.sync_project_approval_rules_for_policy_configuration(policy_configuration.id)
-    end
+    subject { merge_request.sync_project_approval_rules_for_policy_configuration(policy_configuration.id) }
 
     it 'creates approval rules for project' do
       subject
@@ -1909,6 +1906,70 @@ RSpec.describe MergeRequest, feature_category: :code_review_workflow do
       subject
 
       expect(merge_request.approval_rules.map(&:approval_project_rule)).not_to include(project_approval_rule_without_configuration)
+    end
+
+    context 'when mr approval rules already exist' do
+      let_it_be(:mr_approval_rule) do
+        create(:report_approver_rule, :scan_finding,
+          merge_request: merge_request,
+          approvals_required: 1
+        )
+      end
+
+      let_it_be(:approval_rule_source) do
+        create(:approval_merge_request_rule_source,
+          approval_merge_request_rule: mr_approval_rule,
+          approval_project_rule: project_approval_rule
+        )
+      end
+
+      it 'updates approval rule' do
+        subject
+
+        expect(mr_approval_rule.reload.approvals_required).to eq(2)
+      end
+    end
+
+    context 'when merge request is already merged' do
+      let_it_be(:merge_request) { create(:ee_merge_request, source_project: project, state: :merged) }
+
+      it 'does not create or update approval rule' do
+        subject
+
+        expect(merge_request.approval_rules).to be_empty
+      end
+    end
+  end
+
+  describe '#sync_project_approval_rules_for_approval_policy_rules' do
+    let_it_be(:merge_request) { create(:ee_merge_request, source_project: project) }
+    let_it_be(:security_policy) { create(:security_policy) }
+    let_it_be(:approval_policy_rule) { create(:approval_policy_rule, security_policy: security_policy) }
+    let_it_be(:project_approval_rule_without_policy_rule) { create(:approval_project_rule, project: project) }
+
+    let_it_be(:project_approval_rule) do
+      create(:approval_project_rule, :scan_finding,
+        project: project,
+        approval_policy_rule: approval_policy_rule,
+        scanners: %w[sast],
+        approvals_required: 2
+      )
+    end
+
+    subject do
+      merge_request.sync_project_approval_rules_for_approval_policy_rules(security_policy.approval_policy_rules)
+    end
+
+    it 'creates approval rules for project' do
+      subject
+
+      expect(merge_request.approval_rules.first.approval_project_rule).to eq(project_approval_rule)
+    end
+
+    it 'does not create approval rules for other configuration' do
+      subject
+
+      expect(merge_request.approval_rules.map(&:approval_project_rule)).not_to include(project_approval_rule_without_policy_rule)
     end
 
     context 'when mr approval rules already exist' do
@@ -2077,11 +2138,17 @@ RSpec.describe MergeRequest, feature_category: :code_review_workflow do
     end
 
     describe '.with_applied_scan_result_policies' do
-      let_it_be(:scan_finding_approval_rule) { create(:report_approver_rule, :code_coverage) }
-      let_it_be(:code_coverage_approval_rule) { create(:report_approver_rule, :scan_finding) }
+      let_it_be(:code_coverage_approval_rule) { create(:report_approver_rule, :code_coverage) }
+      let_it_be(:scan_finding_approval_rule) { create(:report_approver_rule, :scan_finding) }
+      let_it_be(:license_scanning_approval_rule) { create(:report_approver_rule, :license_scanning) }
+      let_it_be(:any_merge_request_approval_rule) { create(:report_approver_rule, :any_merge_request) }
 
       it 'returns MRs that have applied scan result policies' do
-        expect(described_class.with_applied_scan_result_policies).to eq([code_coverage_approval_rule.merge_request])
+        expect(described_class.with_applied_scan_result_policies).to eq([
+          scan_finding_approval_rule.merge_request,
+          license_scanning_approval_rule.merge_request,
+          any_merge_request_approval_rule.merge_request
+        ])
       end
     end
 

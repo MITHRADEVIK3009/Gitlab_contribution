@@ -24,7 +24,7 @@ module QA
       end
 
       let(:project) { create(:project, :with_readme, name: 'webide-duo-chat-project') }
-      let(:token) { Resource::PersonalAccessToken.fabricate!.token }
+      let(:token) { Runtime::UserStore.default_api_client.personal_access_token }
       let(:direct_access) { Resource::CodeSuggestions::DirectAccess.fetch_direct_connection_details(token) }
       # Determine whether we are running against dotcom or a self managed cloud connector by checking
       # the base_url of the direct connection endpoint. This lets us determine the expected response.
@@ -36,7 +36,7 @@ module QA
         load_web_ide
       end
 
-      context 'on GitLab.com', :external_ai_provider,
+      context 'on GitLab.com', :blocking, :external_ai_provider,
         only: { pipeline: %i[staging staging-canary canary production] } do
         it_behaves_like 'Duo Chat', 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/443762'
       end

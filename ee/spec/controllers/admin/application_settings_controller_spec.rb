@@ -158,7 +158,8 @@ RSpec.describe Admin::ApplicationSettingsController do
 
           before do
             allow_next_instance_of(::ApplicationSettings::UpdateService) do |instance|
-              allow(instance).to receive(:promotion_management_available?).and_return(promotion_management_available)
+              allow(instance).to receive(:member_promotion_management_feature_available?)
+                                   .and_return(promotion_management_available)
             end
           end
 
@@ -318,7 +319,7 @@ RSpec.describe Admin::ApplicationSettingsController do
           it 'does not set required_instance_ci_template to nil' do
             put :update, params: { application_setting: {} }
 
-            expect(ApplicationSetting.current.required_instance_ci_template).to be == 'Auto-DevOps'
+            expect(ApplicationSetting.current.required_instance_ci_template).to eq 'Auto-DevOps'
           end
         end
       end

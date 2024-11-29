@@ -3,7 +3,11 @@ export const mockSelfHostedModel = {
   name: 'mock-self-hosted-model',
   model: 'mistral',
   endpoint: 'https://mock-endpoint.com',
-  apiToken: '',
+  identifier: 'provider/some-model-1',
+  hasApiToken: true,
+  featureSettings: {
+    nodes: [],
+  },
 };
 
 export const mockSelfHostedModelsList = [
@@ -24,7 +28,7 @@ export const mockSelfHostedModelsList = [
   },
   {
     id: 'gid://gitlab/Ai::SelfHostedModel/2',
-    name: 'mock-self-hosted-model-1',
+    name: 'mock-self-hosted-model-2',
     model: 'mistral',
     endpoint: 'https://mock-endpoint-2.com',
     identifier: '',

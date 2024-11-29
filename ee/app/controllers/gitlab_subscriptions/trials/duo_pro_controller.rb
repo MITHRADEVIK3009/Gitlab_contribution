@@ -16,6 +16,7 @@ module GitlabSubscriptions
 
           render :step_namespace
         else
+          set_group_name
           track_event('render_duo_pro_lead_page')
 
           render :step_lead
@@ -37,7 +38,7 @@ module GitlabSubscriptions
             GitlabSubscriptions::Trials::DuoPro.any_add_on_purchase_for_namespace(@result.payload[:namespace])
           )
 
-          redirect_to group_settings_gitlab_duo_seat_utilization_index_path(@result.payload[:namespace])
+          redirect_to group_settings_gitlab_duo_path(@result.payload[:namespace])
         elsif @result.reason == GitlabSubscriptions::Trials::CreateDuoProService::NO_SINGLE_NAMESPACE
           # lead created, but we now need to select namespace and then apply a trial
           redirect_to new_trials_duo_pro_path(@result.payload[:trial_selection_params])
@@ -45,6 +46,8 @@ module GitlabSubscriptions
           # namespace not found/not permitted to create
           render_404
         elsif @result.reason == GitlabSubscriptions::Trials::CreateDuoProService::LEAD_FAILED
+          set_group_name
+
           render :step_lead_failed
         else
           # trial creation failed
@@ -61,31 +64,15 @@ module GitlabSubscriptions
       end
       strong_memoize_attr :eligible_namespaces
 
-      def check_feature_available!
-        return if ::Gitlab::Saas.feature_available?(:subscriptions_trials)
-
-        render_404
-      end
-
       def track_event(action)
         Gitlab::InternalEvents.track_event(action, user: current_user, namespace: namespace)
       end
 
       def trial_params
-        params.permit(*::Onboarding::Status::GLM_PARAMS, :namespace_id, :trial_entity).to_h
+        params.permit(*::Onboarding::StatusPresenter::GLM_PARAMS, :namespace_id, :trial_entity).to_h
       end
 
       def success_flash_message(add_on_purchase)
-        # Added due to this issue we do not know why it happens for premium subscription cases
-        # https://gitlab.com/gitlab-org/gitlab/-/issues/492646#note_2163935257
-        # So for now we'll default back to 60 days in case it isn't synchronized.
-        # https://gitlab.com/gitlab-org/gitlab/-/issues/499720
-        expires_date = if ::Feature.enabled?(:add_on_purchase_expires_on, current_user)
-                         add_on_purchase.expires_on
-                       else
-                         add_on_purchase&.expires_on.presence || 60.days.from_now
-                       end
-
         safe_format(
           s_(
             'DuoProTrial|You have successfully started a Duo Pro trial that will ' \
@@ -93,7 +80,7 @@ module GitlabSubscriptions
               '%{assign_link_start}assign them%{assign_link_end} to GitLab Duo Pro seats.'
           ),
           success_doc_link,
-          exp_date: l(expires_date.to_date, format: :long)
+          exp_date: l(add_on_purchase.expires_on.to_date, format: :long)
         )
       end
     end

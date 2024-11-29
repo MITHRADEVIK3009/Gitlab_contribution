@@ -77,14 +77,9 @@ module EE
            .allow_cross_joins_across_databases(url: "https://gitlab.com/gitlab-org/gitlab/-/issues/419988")
       end
 
-      scope :not_in_default_plan, -> do
-        left_joins(gitlab_subscription: :hosted_plan)
-          .where.not(plans: { name: [nil, *::Plan.default_plans] })
-          .allow_cross_joins_across_databases(url: "https://gitlab.com/gitlab-org/gitlab/-/issues/419988")
-      end
-
       scope :in_specific_plans, ->(plan_names) do
-        left_joins(gitlab_subscription: :hosted_plan)
+        top_level
+          .left_joins(gitlab_subscription: :hosted_plan)
           .where(plans: { name: plan_names })
           .allow_cross_joins_across_databases(url: "https://gitlab.com/gitlab-org/gitlab/-/issues/419988")
       end
@@ -102,7 +97,7 @@ module EE
       end
 
       scope :not_duo_enterprise_or_no_add_on, -> do
-        # We return any namespace that does not have a duo pro add on.
+        # We return any namespace that does not have a duo enterprise add on.
         # We get all namespaces that do not have an add on from the left_joins and the
         # or nil condition preserves the unmatched data what would be removed due to the not eq
         # condition without it.
@@ -113,19 +108,17 @@ module EE
             ).or(GitlabSubscriptions::AddOnPurchase.arel_table[:subscription_add_on_id].eq(nil)))
       end
 
-      scope :eligible_for_trial, -> do
-        plans_eligible_for_trial = if ::Feature.enabled?(:duo_enterprise_trials_registration, ::Feature.current_request)
-                                     ::Plan::PLANS_ELIGIBLE_FOR_COMBINED_TRIAL
-                                   else
-                                     ::Plan::PLANS_ELIGIBLE_FOR_TRIAL
-                                   end
+      scope :no_active_duo_pro_trial, -> do
+        today = Date.current
+        add_on_purchases = GitlabSubscriptions::AddOnPurchase.arel_table
+        no_add_on = add_on_purchases[:subscription_add_on_id].eq(nil)
+        not_started_yet = add_on_purchases[:started_at].gt(today)
+        not_a_trial = add_on_purchases[:trial].eq(false)
+        not_duo_pro = GitlabSubscriptions::AddOn.arel_table[:name].not_eq(:code_suggestions)
+        is_expired = add_on_purchases[:expires_on].lteq(today)
 
-        left_joins(gitlab_subscription: :hosted_plan)
-          .where(
-            parent_id: nil,
-            gitlab_subscriptions: { trial: [nil, false], trial_ends_on: [nil] },
-            plans: { name: [nil, *plans_eligible_for_trial] }
-          ).allow_cross_joins_across_databases(url: "https://gitlab.com/gitlab-org/gitlab/-/issues/419988")
+        left_joins(subscription_add_on_purchases: :add_on)
+          .where(no_add_on.or(not_started_yet.or(not_a_trial.or(not_duo_pro.or(is_expired)))))
       end
 
       scope :with_feature_available_in_plan, ->(feature) do
@@ -160,7 +153,7 @@ module EE
       end
 
       scope :root_namespaces_without_zoekt_enabled_namespace, -> do
-        top_most.left_outer_joins(:zoekt_enabled_namespace).where(zoekt_enabled_namespace: { root_namespace_id: nil })
+        top_level.left_outer_joins(:zoekt_enabled_namespace).where(zoekt_enabled_namespace: { root_namespace_id: nil })
       end
 
       delegate :eligible_additional_purchased_storage_size, :additional_purchased_storage_size=,
@@ -336,7 +329,12 @@ module EE
     end
 
     def actual_repository_size_limit
-      repository_size_limit || ::Gitlab::CurrentSettings.repository_size_limit
+      return repository_size_limit if repository_size_limit.present?
+
+      setting_limit = ::Gitlab::CurrentSettings.repository_size_limit
+      return setting_limit unless ::Feature.enabled?(:plan_limits_repository_size, self)
+
+      actual_plan.actual_limits.repository_size || setting_limit
     end
 
     ##
@@ -505,13 +503,7 @@ module EE
     end
 
     def plan_eligible_for_trial?
-      plans_eligible_for_trial = if ::Feature.enabled?(:duo_enterprise_trials_registration, ::Feature.current_request)
-                                   ::Plan::PLANS_ELIGIBLE_FOR_COMBINED_TRIAL
-                                 else
-                                   ::Plan::PLANS_ELIGIBLE_FOR_TRIAL
-                                 end
-
-      plans_eligible_for_trial.include?(actual_plan_name)
+      ::Plan::PLANS_ELIGIBLE_FOR_TRIAL.include?(actual_plan_name)
     end
 
     def free_personal?

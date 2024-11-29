@@ -13,6 +13,10 @@ module Projects
       before_action do
         push_frontend_feature_flag(:vulnerability_management_policy_type, project)
         push_frontend_feature_flag(:scan_execution_policy_action_limit, project)
+        push_frontend_feature_flag(:security_policies_new_yaml_format, project.group)
+        push_frontend_feature_flag(:exclude_license_packages, project.group)
+        push_frontend_feature_flag(:multiple_approval_actions, project.group)
+        push_frontend_feature_flag(:security_policy_custom_roles, project.group)
       end
 
       feature_category :security_policy_management
@@ -91,12 +95,7 @@ module Projects
 
         return unless result[:status] == :success
 
-        {
-          single_approvers: API::Entities::UserBasic.represent(result[:users]) +
-            API::Entities::PublicGroupDetails.represent(result[:groups]) +
-            result[:roles],
-          action_approvers: API::Entities::PolicyApprovers.represent(result[:approvers])
-        }
+        API::Entities::PolicyApprovers.represent(result[:approvers])
       end
     end
   end

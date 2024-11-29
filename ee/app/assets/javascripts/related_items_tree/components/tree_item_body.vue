@@ -127,8 +127,8 @@ export default {
         return 'gl-text-red-500';
       }
       return this.isOpen
-        ? 'issue-token-state-icon-open gl-text-green-500'
-        : 'issue-token-state-icon-closed gl-text-blue-500';
+        ? 'issue-token-state-icon-open gl-fill-icon-success'
+        : 'issue-token-state-icon-closed gl-fill-icon-info';
     },
     itemId() {
       return this.itemReference.split(this.item.pathIdSeparator).pop();
@@ -286,7 +286,7 @@ export default {
             <div
               v-if="isEpic"
               ref="countBadge"
-              class="p-lg-0 gl-inline-flex gl-py-0 gl-text-gray-500"
+              class="p-lg-0 gl-inline-flex gl-py-0 gl-text-subtle"
             >
               <span v-if="allowSubEpics" class="gl-mb-1 gl-mr-4 gl-inline-flex gl-items-center">
                 <gl-icon name="epic" class="gl-mr-2" />

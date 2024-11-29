@@ -632,18 +632,8 @@ RSpec.describe Projects::CreateService, '#execute', feature_category: :groups_an
           allow_next_instance_of(Repository) do |repository|
             allow(repository).to receive(:blob_data_at).and_return({ scan_result_policy: [policy] }.to_yaml)
           end
-        end
 
-        context 'when security_policies_sync is disabled' do
-          before do
-            stub_feature_flags(security_policies_sync_group: false)
-          end
-
-          it 'does not invoke SyncProjectPoliciesWorker' do
-            expect(::Security::SyncProjectPoliciesWorker).not_to receive(:perform_async)
-
-            response
-          end
+          stub_feature_flags(use_approval_policy_rules_for_approval_rules: false)
         end
 
         it 'invokes workers', :sidekiq_inline do
@@ -714,6 +704,46 @@ RSpec.describe Projects::CreateService, '#execute', feature_category: :groups_an
 
         it 'does not invoke OrchestrationConfigurationCreateBotWorker' do
           expect(::Security::OrchestrationConfigurationCreateBotWorker).not_to receive(:perform_async)
+
+          response
+        end
+      end
+    end
+
+    context 'with execute hooks' do
+      let_it_be(:group, reload: true) { create(:group) }
+      let(:extra_params) { { namespace_id: group.id } }
+
+      before_all do
+        group.add_owner(user)
+      end
+
+      before do
+        stub_licensed_features(group_webhooks: true)
+      end
+
+      context 'with no active group hooks configured' do
+        it 'does not call the hooks' do
+          expect(WebHookService).not_to receive(:new)
+
+          response
+        end
+      end
+
+      context 'with active group hooks configured' do
+        let!(:hook) { create(:group_hook, group: group, project_events: true) }
+        let(:hook_data) { { mock_data: true } }
+
+        before do
+          allow_next_instance_of(::Gitlab::HookData::ProjectBuilder) do |builder|
+            allow(builder).to receive(:build).and_return(hook_data)
+          end
+        end
+
+        it 'calls the hooks' do
+          expect_next_instance_of(WebHookService, hook, hook_data, 'project_hooks', anything) do |service|
+            expect(service).to receive(:async_execute)
+          end
 
           response
         end

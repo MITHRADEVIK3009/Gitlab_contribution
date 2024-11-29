@@ -82,7 +82,7 @@ RSpec.describe Groups::RestoreService, feature_category: :groups_and_projects do
 
       context 'when the group is deletion is in progress' do
         before do
-          group.namespace_details.update!(pending_delete: true)
+          group.namespace_details.update!(deleted_at: Time.current)
         end
 
         it { is_expected.to eq({ status: :error, message: 'Group deletion is in progress' }) }

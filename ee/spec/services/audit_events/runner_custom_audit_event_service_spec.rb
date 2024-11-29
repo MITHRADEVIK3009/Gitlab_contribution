@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe AuditEvents::RunnerCustomAuditEventService do
+RSpec.describe AuditEvents::RunnerCustomAuditEventService, feature_category: :runner do
   describe '#security_event' do
     let(:logger) { instance_double(Gitlab::AuditJsonLogger) }
 
@@ -39,8 +39,6 @@ RSpec.describe AuditEvents::RunnerCustomAuditEventService do
       expect(security_event.details).to eq({
         author_name: user.name,
         custom_message: custom_message,
-        entity_id: entity.id,
-        entity_type: entity_type,
         target_details: target_details,
         target_id: target_id,
         target_type: target_type

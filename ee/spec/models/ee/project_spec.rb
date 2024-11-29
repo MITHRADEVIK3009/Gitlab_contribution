@@ -116,6 +116,7 @@ RSpec.describe Project, feature_category: :groups_and_projects do
           'inbound_job_token_scope_enabled' => 'ci_',
           'push_repository_for_job_token_allowed' => 'ci_',
           'id_token_sub_claim_components' => 'ci_',
+          'delete_pipelines_in_seconds' => 'ci_',
           'job_token_scope_enabled' => 'ci_outbound_',
           # EE only
           'auto_rollback_enabled' => '',
@@ -463,19 +464,6 @@ RSpec.describe Project, feature_category: :groups_and_projects do
       it { is_expected.to contain_exactly(project_1) }
     end
 
-    describe '.has_vulnerability_statistics' do
-      let_it_be(:project_1) { create(:project) }
-      let_it_be(:project_2) { create(:project) }
-
-      before do
-        create(:vulnerability_statistic, project: project_1)
-      end
-
-      subject { described_class.has_vulnerability_statistics }
-
-      it { is_expected.to contain_exactly(project_1) }
-    end
-
     describe '.not_aimed_for_deletion' do
       let_it_be(:project) { create(:project) }
       let_it_be(:delayed_deletion_project) { create(:project, marked_for_deletion_at: Date.current) }
@@ -597,6 +585,7 @@ RSpec.describe Project, feature_category: :groups_and_projects do
       let_it_be(:project_without_framework) { create(:project, group: namespace) }
       let_it_be(:framework_1) { create(:compliance_framework, namespace: namespace, name: 'Test1') }
       let_it_be(:framework_2) { create(:compliance_framework, namespace: namespace, name: 'Test2') }
+      let_it_be(:framework_3) { create(:compliance_framework, namespace: namespace, name: 'Test3') }
       let_it_be(:framework_settings_1) { create(:compliance_framework_project_setting, project: project_with_framework_1, compliance_management_framework: framework_1) }
       let_it_be(:framework_settings_2) { create(:compliance_framework_project_setting, project: project_with_framework_2, compliance_management_framework: framework_2) }
 
@@ -693,6 +682,13 @@ RSpec.describe Project, feature_category: :groups_and_projects do
       end
 
       describe '.any_compliance_framework' do
+        # Second framework added to ensure each project is only returned once
+        let_it_be(:additional_framework_for_project_2) do
+          create :compliance_framework_project_setting,
+            project: project_with_framework_2,
+            compliance_management_framework: framework_3
+        end
+
         subject { described_class.any_compliance_framework }
 
         it { is_expected.to match_array([project_with_framework_1, project_with_framework_2]) }
@@ -736,6 +732,19 @@ RSpec.describe Project, feature_category: :groups_and_projects do
         expect(record.association(:group)).to be_loaded
         expect(record.association(:namespace)).to be_loaded
         expect(record.namespace.association(:owner)).to be_loaded
+      end
+    end
+
+    describe '.without_security_setting' do
+      let_it_be(:project_with_security_setting) { create(:project) }
+      let_it_be(:project_without_security_setting) { create(:project) }
+
+      before do
+        project_without_security_setting.security_setting.destroy!
+      end
+
+      it 'only returns projects without security_setting' do
+        expect(described_class.without_security_setting).to match_array([project_without_security_setting])
       end
     end
   end
@@ -833,6 +842,10 @@ RSpec.describe Project, feature_category: :groups_and_projects do
           {
             association_name: :work_items,
             on_change: :archived
+          },
+          {
+            association_name: :work_items,
+            on_change: :visibility_level
           },
           {
             association_name: :merge_requests,
@@ -3725,8 +3738,9 @@ RSpec.describe Project, feature_category: :groups_and_projects do
       let!(:merge_request) { create(:merge_request, source_project: project, target_project: project) }
 
       context 'when updating the visibility_level' do
-        it 'triggers ElasticAssociationIndexerWorker to update issues, merge_requests and notes' do
-          expect(ElasticAssociationIndexerWorker).to receive(:perform_async).with('Project', project.id, %w[issues merge_requests notes milestones])
+        it 'triggers ElasticAssociationIndexerWorker to update associations' do
+          expect(ElasticAssociationIndexerWorker).to receive(:perform_async)
+            .with('Project', project.id, %w[issues work_items merge_requests notes milestones])
 
           project.update!(visibility_level: Gitlab::VisibilityLevel::PRIVATE)
         end
@@ -4225,7 +4239,7 @@ RSpec.describe Project, feature_category: :groups_and_projects do
           stub_licensed_features(suggested_reviewers: true)
         end
 
-        it { is_expected.to eq true }
+        it { is_expected.to eq false }
       end
 
       context 'when licensed features are unavailable', :saas do
@@ -4234,6 +4248,15 @@ RSpec.describe Project, feature_category: :groups_and_projects do
         end
 
         it { is_expected.to eq false }
+      end
+
+      context 'when hide_suggested_reviewers feature flag is disabled', :saas do
+        before do
+          stub_licensed_features(suggested_reviewers: true)
+          stub_feature_flags(hide_suggested_reviewers: false)
+        end
+
+        it { is_expected.to eq true }
       end
     end
 
@@ -4876,16 +4899,6 @@ RSpec.describe Project, feature_category: :groups_and_projects do
     it { is_expected.to contain_exactly(compliance_framework_1.framework_id, compliance_framework_2.framework_id) }
   end
 
-  describe '#work_items_rolledup_dates_feature_flag_enabled?' do
-    let_it_be(:group_project) { create(:project, :in_subgroup) }
-
-    it_behaves_like 'checks parent group feature flag' do
-      let(:feature_flag_method) { :work_items_rolledup_dates_feature_flag_enabled? }
-      let(:feature_flag) { :work_items_rolledup_dates }
-      let(:subject_project) { group_project }
-    end
-  end
-
   describe '#prevent_blocking_non_deployment_jobs?' do
     let_it_be_with_refind(:project) { create(:project, :stubbed_repository) }
 
@@ -4978,6 +4991,21 @@ RSpec.describe Project, feature_category: :groups_and_projects do
       it 'returns the existing record' do
         expect(security_statistics).to eq(statistics)
       end
+    end
+  end
+
+  describe '#ai_review_merge_request_allowed?' do
+    let_it_be(:project) { create(:project) }
+    let_it_be(:current_user) { create(:user) }
+
+    subject(:ai_review_merge_request_allowed?) { project.ai_review_merge_request_allowed?(current_user) }
+
+    it 'calls ::Projects::AiFeatures.review_merge_request_allowed?' do
+      expect_next_instance_of(::Projects::AiFeatures, project) do |ai_features|
+        expect(ai_features).to receive(:review_merge_request_allowed?).with(current_user)
+      end
+
+      ai_review_merge_request_allowed?
     end
   end
 end

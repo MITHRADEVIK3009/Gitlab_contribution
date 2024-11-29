@@ -211,33 +211,17 @@ RSpec.describe IdentityVerifiable, :saas, feature_category: :instance_resiliency
       end
     end
 
-    describe 'created_at relative to release date' do
-      where(:require_for_old_users?, :old_user?, :result) do
-        false | false | false
-        false | true  | true
-        true  | false | false
-        true  | true  | false
+    context 'when the user was created before the release date' do
+      let_it_be(:user) do
+        create(:user, :with_sign_ins, created_at: described_class::IDENTITY_VERIFICATION_RELEASE_DATE - 1.day)
       end
 
-      with_them do
-        before do
-          allow(user).to receive(:identity_verification_enabled?).and_return(true)
-          allow(user).to receive(:identity_verification_state).and_return({ phone: false })
-
-          stub_feature_flags(require_identity_verification_for_old_users: require_for_old_users?)
-
-          created_at =
-            if old_user?
-              described_class::IDENTITY_VERIFICATION_RELEASE_DATE - 1.day
-            else
-              described_class::IDENTITY_VERIFICATION_RELEASE_DATE + 1.day
-            end
-
-          allow(user).to receive(:created_at).and_return(created_at)
-        end
-
-        it { is_expected.to eq(result) }
+      before do
+        allow(user).to receive(:identity_verification_enabled?).and_return(true)
+        allow(user).to receive(:identity_verification_state).and_return({ phone: false })
       end
+
+      it { is_expected.to eq true }
     end
   end
 
@@ -647,7 +631,14 @@ RSpec.describe IdentityVerifiable, :saas, feature_category: :instance_resiliency
     let_it_be(:group_paid) { create(:group_with_plan, :public, plan: :ultimate_plan) }
 
     let_it_be(:group_trial) do
-      create(:group_with_plan, :public, plan: :ultimate_plan, trial_ends_on: Time.current + 30.days)
+      create(
+        :group_with_plan,
+        :public,
+        plan: :ultimate_plan,
+        trial: true,
+        trial_starts_on: Date.current,
+        trial_ends_on: 30.days.from_now
+      )
     end
 
     context 'when a user has a identity verification exemption' do
@@ -814,7 +805,7 @@ RSpec.describe IdentityVerifiable, :saas, feature_category: :instance_resiliency
 
     context 'when the user has created the max number of groups' do
       before do
-        create_list(:group, IdentityVerifiable::UNVERIFIED_USER_CREATED_GROUP_LIMIT, creator: user)
+        create_list(:group, ::Gitlab::CurrentSettings.unverified_account_group_creation_limit, creator: user)
       end
 
       it { is_expected.to eq(true) }
@@ -844,7 +835,7 @@ RSpec.describe IdentityVerifiable, :saas, feature_category: :instance_resiliency
 
     context 'when the user has not created the max number of groups' do
       before do
-        create_list(:group, IdentityVerifiable::UNVERIFIED_USER_CREATED_GROUP_LIMIT - 1, creator: user)
+        create_list(:group, ::Gitlab::CurrentSettings.unverified_account_group_creation_limit - 1, creator: user)
       end
 
       it { is_expected.to eq(false) }

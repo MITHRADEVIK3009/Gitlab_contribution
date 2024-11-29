@@ -208,6 +208,7 @@ module EE
 
       elastic_index_dependant_association :issues, on_change: :visibility_level
       elastic_index_dependant_association :issues, on_change: :archived
+      elastic_index_dependant_association :work_items, on_change: :visibility_level
       elastic_index_dependant_association :work_items, on_change: :archived
       elastic_index_dependant_association :merge_requests, on_change: :visibility_level
       elastic_index_dependant_association :merge_requests, on_change: :archived
@@ -218,13 +219,20 @@ module EE
 
       scope :mirror, -> { where(mirror: true) }
 
-      scope :mirrors_to_sync, ->(freeze_at, limit: nil) do
+      scope :mirrors_to_sync, ->(freeze_at, limit: nil, offset_at: nil) do
         mirror
+          .non_archived
+          .without_deleted
           .joins_import_state
-          .where.not(import_state: { status: [:scheduled, :started] })
+          .where.not(import_state: { status: %i[scheduled started] })
           .where("import_state.next_execution_timestamp <= ?", freeze_at)
           .where("import_state.retry_count <= ?", ::Gitlab::Mirror::MAX_RETRY)
           .limit(limit)
+          .reorder('import_state.next_execution_timestamp')
+          .then do |scope|
+            scope = scope.where('import_state.next_execution_timestamp > ?', offset_at) if offset_at
+            scope
+          end
       end
 
       scope :stuck_mirrors, ->(time_threshold, limit = nil) do
@@ -291,13 +299,14 @@ module EE
       scope :with_compliance_framework_settings, -> { preload(:compliance_framework_settings) }
       scope :with_compliance_management_frameworks, -> { preload(:compliance_management_frameworks) }
       scope :has_vulnerabilities, -> { joins(:project_setting).merge(::ProjectSetting.has_vulnerabilities) }
-      scope :has_vulnerability_statistics, -> { joins(:vulnerability_statistic) }
       scope :with_vulnerability_statistics, -> { includes(:vulnerability_statistic) }
 
       scope :with_group_saml_provider, -> { preload(group: :saml_provider) }
       scope :with_invited_groups, -> { preload(:invited_groups) }
 
       scope :with_security_setting, -> { preload(:security_setting) }
+      scope :without_security_setting, -> { left_outer_joins(:security_setting).where(project_security_settings: { project_id: nil }) }
+      scope :with_scan_result_policy_reads, -> { preload(:scan_result_policy_reads) }
 
       scope :by_marked_for_deletion_on, ->(marked_for_deletion_on) do
         where(marked_for_deletion_at: marked_for_deletion_on)
@@ -354,7 +363,7 @@ module EE
 
       scope :missing_compliance_framework, -> { where.missing(:compliance_framework_settings) }
 
-      scope :any_compliance_framework, -> { joins(:compliance_framework_settings) }
+      scope :any_compliance_framework, -> { joins(:compliance_framework_settings).distinct }
 
       scope :available_verifiables, -> { joins(:project_state) }
 
@@ -474,9 +483,9 @@ module EE
 
       def pipeline_configuration_full_path
         compliance_framework_settings
-          .order(:id)
           .joins(:compliance_management_framework)
           .where.not(compliance_management_framework: { pipeline_configuration_full_path: nil })
+          .order(created_at: :asc)
           .pick(:pipeline_configuration_full_path)
       end
 
@@ -508,7 +517,8 @@ module EE
 
       def suggested_reviewers_available?
         strong_memoize(:suggested_reviewers_available) do
-          ::Gitlab.com? &&
+          ::Feature.disabled?(:hide_suggested_reviewers, self, type: :beta) &&
+            ::Gitlab.com? &&
             licensed_feature_available?(:suggested_reviewers)
         end
       end
@@ -743,10 +753,6 @@ module EE
       shared_runners_enabled? && shared_runners_limit_namespace.shared_runners_minutes_limit_enabled?
     end
 
-    def work_items_rolledup_dates_feature_flag_enabled?
-      group&.work_items_rolledup_dates_feature_flag_enabled?
-    end
-
     override :feature_available?
     def feature_available?(feature, user = nil)
       if ::ProjectFeature::FEATURES.include?(feature)
@@ -772,6 +778,10 @@ module EE
       mirror? &&
         feature_available?(:ci_cd_projects) &&
         feature_available?(:github_integration)
+    end
+
+    def ai_review_merge_request_allowed?(user)
+      ::Projects::AiFeatures.new(self).review_merge_request_allowed?(user)
     end
 
     override :add_import_job
@@ -867,7 +877,7 @@ module EE
     def visible_approval_rules(target_branch: nil)
       rules = strong_memoize(:visible_approval_rules) do
         Hash.new do |h, key|
-          h[key] = visible_user_defined_rules(branch: key) + approval_rules.report_approver_without_scan_finding
+          h[key] = visible_user_defined_rules(branch: key) + approval_rules.report_approver_without_policy_report_types
         end
       end
 

@@ -27,8 +27,15 @@ module Resolvers
       required: false,
       as: :owasp_top_10,
       description: 'Filter vulnerabilities by OWASP Top 10 category. Wildcard value "NONE" also supported ' \
-                   'when feature flag `owasp_top_10_null_filtering` is enabled. ' \
-                   '"NONE" wildcard cannot be combined with other OWASP top 10 values.'
+                   'and it cannot be combined with other OWASP top 10 values.'
+
+    argument :identifier_name, GraphQL::Types::String,
+      required: false,
+      experiment: { milestone: '17.6' },
+      description: 'Filter vulnerabilities by identifier name. Applicable only on project ' \
+                   'level when feature flag `vulnerability_filtering_by_identifier` is ' \
+                   'enabled. Ignored when applied on group level or instance security' \
+                   'dashboard queries.'
 
     argument :scanner, [GraphQL::Types::String],
       required: false,
@@ -49,7 +56,7 @@ module Resolvers
 
     argument :has_ai_resolution, GraphQL::Types::Boolean,
       required: false,
-      alpha: { milestone: '17.5' },
+      experiment: { milestone: '17.5' },
       description: 'Returns only the vulnerabilities which can likely be resolved by GitLab Duo Vulnerability Resolution. Requires the `vulnerability_report_vr_filter` feature flag to be enabled, otherwise the argument is ignored.'
 
     argument :has_issues, GraphQL::Types::Boolean,
@@ -107,7 +114,8 @@ module Resolvers
         merge_request: { vulnerability: :merge_requests },
         state_comment: { vulnerability: :state_transitions },
         state_transitions: { vulnerability: :state_transitions },
-        false_positive: { vulnerability: { findings: :vulnerability_flags } }
+        false_positive: { vulnerability: { findings: :vulnerability_flags } },
+        representation_information: { vulnerability: :representation_information }
       }
     end
 

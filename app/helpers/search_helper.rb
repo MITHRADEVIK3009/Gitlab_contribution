@@ -136,9 +136,15 @@ module SearchHelper
     # - group
     # - group: nil, project: nil
     if project
-      ERB::Util.html_escape(_("We couldn't find any %{scope} matching %{term} in project %{project}")) % options.merge(
-        project: link_to(project.full_name, project_path(project), target: '_blank', rel: 'noopener noreferrer').html_safe
-      )
+      ERB::Util.html_escape(
+        _("We couldn't find any %{scope} matching %{term} in project %{project}")) % options.merge(
+          project: link_to(
+            project.full_name,
+            project_path(project),
+            target: '_blank',
+            rel: 'noopener noreferrer'
+          ).html_safe
+        )
     elsif group
       ERB::Util.html_escape(_("We couldn't find any %{scope} matching %{term} in group %{group}")) % options.merge(
         group: link_to(group.full_name, group_path(group), target: '_blank', rel: 'noopener noreferrer').html_safe
@@ -215,7 +221,10 @@ module SearchHelper
     {}.tap do |hash|
       if search_has_group?
         hash[:group] = { id: search_group.id, name: search_group.name, full_name: search_group.full_name }
-        hash[:group_metadata] = { issues_path: issues_group_path(search_group), mr_path: merge_requests_group_path(search_group) }
+        hash[:group_metadata] = {
+          issues_path: issues_group_path(search_group),
+          mr_path: merge_requests_group_path(search_group)
+        }
       end
 
       if search_has_project?
@@ -246,10 +255,6 @@ module SearchHelper
     elsif current_controller?(:groups)
       controller.action_name if %w[issues merge_requests].include?(controller.action_name)
     end
-  end
-
-  def should_show_work_items_as_epics_in_results?
-    ::Elastic::DataMigrationService.migration_has_finished?(:backfill_work_items)
   end
 
   def should_show_zoekt_results?(_scope, _search_type)
@@ -289,8 +294,16 @@ module SearchHelper
       { category: "Help", label: _("Public Access Help"),           url: help_page_path("user/public_access.md") },
       { category: "Help", label: _("Rake Tasks Help"),              url: help_page_path("raketasks/index.md") },
       { category: "Help", label: _("SSH Keys Help"),                url: help_page_path("user/ssh.md") },
-      { category: "Help", label: s_("Webhooks|System hooks help"),  url: help_page_path("administration/system_hooks.md") },
-      { category: "Help", label: _("Webhooks Help"),                url: help_page_path("user/project/integrations/webhooks.md") }
+      {
+        category: "Help",
+        label: s_("Webhooks|System hooks help"),
+        url: help_page_path("administration/system_hooks.md")
+      },
+      {
+        category: "Help",
+        label: _("Webhooks Help"),
+        url: help_page_path("user/project/integrations/webhooks.md")
+      }
     ]
   end
 
@@ -336,7 +349,11 @@ module SearchHelper
 
   # Autocomplete results for the current user's groups
   def groups_autocomplete(term, limit = 5)
-    current_user.authorized_groups.order_id_desc.search(term, use_minimum_char_limit: false).limit(limit).map do |group|
+    current_user
+      .search_on_authorized_groups(term, use_minimum_char_limit: false)
+      .order_id_desc
+      .limit(limit)
+      .map do |group|
       {
         category: "Groups",
         id: group.id,
@@ -371,8 +388,11 @@ module SearchHelper
     projects = if Feature.enabled?(:autocomplete_projects_use_search_service, current_user)
                  search_using_search_service(current_user, 'projects', term, limit)
                else
-                 current_user.authorized_projects.order_id_desc.search(term, include_namespace: true, use_minimum_char_limit: false)
-                   .sorted_by_stars_desc.non_archived.limit(limit)
+                 current_user.authorized_projects.order_id_desc.search(
+                   term,
+                   include_namespace: true,
+                   use_minimum_char_limit: false
+                 ).sorted_by_stars_desc.non_archived.limit(limit)
                end
 
     projects.map do |p|
@@ -486,7 +506,12 @@ module SearchHelper
   end
 
   def search_navigation_json
-    search_navigation = Search::Navigation.new(user: current_user, project: @project, group: @group, options: nav_options)
+    search_navigation = Search::Navigation.new(
+      user: current_user,
+      project: @project,
+      group: @group,
+      options: nav_options
+    )
     sorted_navigation = search_navigation.tabs.sort_by { |_, h| h[:sort] }
 
     sorted_navigation.each_with_object({}) do |(key, value), hash|

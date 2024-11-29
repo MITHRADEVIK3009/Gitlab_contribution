@@ -1,6 +1,7 @@
 import { NAMESPACE_TYPES } from 'ee/security_orchestration/constants';
 
 export const DEFAULT_PROVIDE = {
+  actionApprovers: [],
   disableScanPolicyUpdate: false,
   disableSecurityPolicyProject: false,
   policyEditorEmptyStateSvgPath: 'path/to/svg',
@@ -8,20 +9,17 @@ export const DEFAULT_PROVIDE = {
   namespacePath: 'path/to/project',
   namespaceType: NAMESPACE_TYPES.PROJECT,
   scanPolicyDocumentationPath: 'path/to/policy-docs',
-  scanResultPolicyApprovers: {
-    user: [{ id: 1, username: 'the.one', state: 'active' }],
-    group: [],
-    role: [],
-  },
   assignedPolicyProject: {},
   createAgentHelpPath: 'path/to/agent-docs',
   globalGroupApproversEnabled: false,
   maxActiveScanExecutionPoliciesReached: false,
   maxActiveScanResultPoliciesReached: false,
   maxActivePipelineExecutionPoliciesReached: false,
+  maxActiveVulnerabilityManagementPoliciesReached: false,
   maxPipelineExecutionPoliciesAllowed: 1,
   maxScanExecutionPoliciesAllowed: 5,
   maxScanResultPoliciesAllowed: 5,
+  maxVulnerabilityManagementPoliciesAllowed: 5,
   maxScanExecutionPolicyActions: 10,
   policiesPath: 'path/to/policies',
   policyType: 'scan_execution',

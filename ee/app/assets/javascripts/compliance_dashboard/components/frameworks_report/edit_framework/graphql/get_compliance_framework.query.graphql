@@ -1,5 +1,4 @@
 #import "~/graphql_shared/fragments/page_info.fragment.graphql"
-
 query getComplianceFrameworkWithPolicies(
   $fullPath: ID!
   $complianceFramework: ComplianceManagementFrameworkID
@@ -38,6 +37,14 @@ query getComplianceFrameworkWithPolicies(
         description
         color
         pipelineConfigurationFullPath
+        complianceRequirements {
+          nodes {
+            id
+            name
+            description
+            controlExpression @client
+          }
+        }
         projects {
           nodes {
             id

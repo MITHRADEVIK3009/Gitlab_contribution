@@ -291,25 +291,4 @@ RSpec.describe Sbom::DependenciesFinder, feature_category: :dependency_managemen
     include_examples 'filter and sorting'
     include_examples 'group with project_id filters'
   end
-
-  context 'with organization' do
-    let(:project_or_group) { organization }
-
-    include_examples 'filter and sorting'
-
-    context 'with current user' do
-      subject(:dependencies) { described_class.new(organization, current_user: current_user).execute }
-
-      let_it_be(:current_user) { create(:user) }
-      let_it_be(:other_project) do
-        create(:project, organization: organization, group: group).tap do |project|
-          project.add_developer(current_user)
-        end
-      end
-
-      let_it_be(:visible_occurrence) { create(:sbom_occurrence, project: other_project) }
-
-      it { is_expected.to match_array([visible_occurrence]) }
-    end
-  end
 end

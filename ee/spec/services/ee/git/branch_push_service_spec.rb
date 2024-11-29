@@ -28,16 +28,6 @@ RSpec.describe Git::BranchPushService, feature_category: :source_code_management
       allow(project.repository).to receive(:commit).with("master").and_return(nil)
     end
 
-    context 'deleted branch' do
-      let(:newrev) { blankrev }
-
-      it 'handles when remote branch exists' do
-        expect(project.repository).to receive(:commit).with("refs/remotes/upstream/master").and_return(sample_commit)
-
-        subject.execute
-      end
-    end
-
     context 'ElasticSearch indexing', :elastic, :clean_gitlab_redis_shared_state, feature_category: :global_search do
       before do
         stub_ee_application_setting(elasticsearch_indexing?: true)
@@ -249,14 +239,6 @@ RSpec.describe Git::BranchPushService, feature_category: :source_code_management
         context 'when the project does not have Duo features enabled' do
           before do
             project.update!(duo_features_enabled: false)
-          end
-
-          it_behaves_like 'does not enqueue the X-Ray worker'
-        end
-
-        context 'when the FF `ai_enable_internal_repository_xray_service` is disabled' do
-          before do
-            stub_feature_flags(ai_enable_internal_repository_xray_service: false)
           end
 
           it_behaves_like 'does not enqueue the X-Ray worker'

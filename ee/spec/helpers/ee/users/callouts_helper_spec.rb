@@ -14,7 +14,6 @@ RSpec.describe EE::Users::CalloutsHelper do
     let(:user_default_dashboard?) { true }
     let(:owns_paid_namespace?) { false }
     let(:owns_group_without_trial?) { true }
-    let(:duo_enterprise_trials_enabled?) { true }
 
     let(:render) { helper.render_dashboard_ultimate_trial(user) }
 
@@ -23,21 +22,11 @@ RSpec.describe EE::Users::CalloutsHelper do
       allow(helper).to receive(:user_default_dashboard?).with(user).and_return(user_default_dashboard?)
       allow(user).to receive(:owns_paid_namespace?).and_return(owns_paid_namespace?)
       allow(user).to receive(:owns_group_without_trial?).and_return(owns_group_without_trial?)
-      stub_feature_flags(duo_enterprise_trials: duo_enterprise_trials_enabled?)
     end
 
     context 'when all conditions are met' do
       it 'renders the ultimate_with_enterprise_trial_callout_content' do
         expect(helper).to receive(:render).with('shared/ultimate_with_enterprise_trial_callout_content')
-        render
-      end
-    end
-
-    context 'when duo_enterprise_trials feature flag is disabled' do
-      let(:duo_enterprise_trials_enabled?) { false }
-
-      it 'renders the ultimate_trial_callout_content' do
-        expect(helper).to receive(:render).with('shared/ultimate_trial_callout_content')
         render
       end
     end
@@ -138,11 +127,11 @@ RSpec.describe EE::Users::CalloutsHelper do
     end
 
     context 'when feature flag is enabled', :do_not_mock_admin_mode_setting do
-      where(:new_user_signups_cap, :active_user_count, :result) do
-        nil | 10 | false
-        10  | 9  | false
-        0   | 10 | true
-        1   | 1  | true
+      where(:seat_control_user_cap, :new_user_signups_cap, :active_user_count, :result) do
+        false | nil | 10 | false
+        true  | 10  | 9  | false
+        true  | 1   | 10 | true
+        true  | 1   | 1  | true
       end
 
       with_them do
@@ -151,6 +140,8 @@ RSpec.describe EE::Users::CalloutsHelper do
           allow(User.billable).to receive(:count).and_return(active_user_count)
           allow(Gitlab::CurrentSettings.current_application_settings)
             .to receive(:new_user_signups_cap).and_return(new_user_signups_cap)
+          allow(Gitlab::CurrentSettings.current_application_settings)
+            .to receive(:seat_control_user_cap?).and_return(seat_control_user_cap)
         end
 
         it { is_expected.to eq(result) }
@@ -223,82 +214,6 @@ RSpec.describe EE::Users::CalloutsHelper do
       subject { helper.show_joining_a_project_alert? }
 
       it { is_expected.to eq(expected_result) }
-    end
-  end
-
-  describe '.show_duo_free_access_ending_banner?', feature_category: :acquistion do
-    subject { helper.show_duo_free_access_ending_banner?(group) }
-
-    let(:user) { build(:user) }
-    let(:group) { build(:group, owners: [user]) }
-
-    let(:sass_feature_available?) { true }
-    let(:duo_free_access_ending_banner_feature_available?) { true }
-    let(:current_user) { user }
-    let(:group_paid?) { true }
-    let(:owner_of_group?) { true }
-    let(:no_duo_subscription?) { true }
-    let(:dismissed_callout?) { false }
-
-    before do
-      stub_saas_features(gitlab_com_subscriptions: sass_feature_available?)
-      stub_feature_flags(duo_free_access_ending_banner: duo_free_access_ending_banner_feature_available?)
-      allow(helper).to receive(:current_user).and_return(current_user)
-
-      allow(helper).to receive(:can?).with(current_user, :owner_access, group).and_return(owner_of_group?)
-      allow(group).to receive(:paid?).and_return(group_paid?)
-      allow(GitlabSubscriptions::Duo).to receive(:no_add_on_purchase_for_namespace?).with(group).and_return(no_duo_subscription?)
-      allow(helper).to receive(:user_dismissed?).with('duo_free_access_ending_banner').and_return(dismissed_callout?)
-    end
-
-    context 'with all conditions met' do
-      it { is_expected.to be(true) }
-    end
-
-    context 'when saas feature `gitlab_com_subscriptions` is not available' do
-      let(:sass_feature_available?) { false }
-
-      it { is_expected.to be(false) }
-    end
-
-    context 'when feature flag `duo_free_access_ending_banner` is not enabled' do
-      let(:duo_free_access_ending_banner_feature_available?) { false }
-
-      it { is_expected.to be(false) }
-    end
-
-    context 'when current_user is nil' do
-      let(:current_user) { nil }
-
-      before do
-        allow(helper).to receive(:can?).with(current_user, :owner_access, group).and_call_original
-      end
-
-      it { is_expected.to be(false) }
-    end
-
-    context 'when group is not paid' do
-      let(:group_paid?) { false }
-
-      it { is_expected.to be(false) }
-    end
-
-    context 'when user is not an owner of a group' do
-      let(:owner_of_group?) { false }
-
-      it { is_expected.to be(false) }
-    end
-
-    context 'when a duo subscription exists for a group' do
-      let(:no_duo_subscription?) { false }
-
-      it { is_expected.to be(false) }
-    end
-
-    context 'when the callout is dismissed' do
-      let(:dismissed_callout?) { true }
-
-      it { is_expected.to be(false) }
     end
   end
 

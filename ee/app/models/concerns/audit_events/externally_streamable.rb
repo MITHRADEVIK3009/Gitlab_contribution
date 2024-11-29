@@ -6,9 +6,11 @@ module AuditEvents
 
     MAXIMUM_NAMESPACE_FILTER_COUNT = 5
     MAXIMUM_DESTINATIONS_PER_ENTITY = 5
+    STREAMING_TOKEN_HEADER_KEY = "X-Gitlab-Event-Streaming-Token"
 
     included do
       before_validation :assign_default_name
+      before_validation :assign_secret_token_for_http
       before_validation :assign_default_log_id, if: :gcp?
 
       enum category: {
@@ -26,7 +28,7 @@ module AuditEvents
         json_schema: { filename: 'audit_events_aws_external_streaming_destination_config' }, if: :aws?
       validates :config, presence: true,
         json_schema: { filename: 'audit_events_gcp_external_streaming_destination_config' }, if: :gcp?
-      validates :secret_token, presence: true
+      validates :secret_token, presence: true, unless: :http?
 
       validates_with AuditEvents::HttpDestinationValidator, if: :http?
       validates_with AuditEvents::AwsDestinationValidator, if: :aws?
@@ -44,6 +46,15 @@ module AuditEvents
         where.not(id: record_id).where(category: category).limit(MAXIMUM_DESTINATIONS_PER_ENTITY).pluck(:config)
       }
 
+      def headers_hash
+        return {} unless http?
+
+        (config['headers'] || {})
+          .select { |_, h| h['active'] == true }
+          .transform_values { |h| h['value'] }
+          .merge(STREAMING_TOKEN_HEADER_KEY => secret_token)
+      end
+
       private
 
       def assign_default_name
@@ -59,6 +70,12 @@ module AuditEvents
 
       def assign_default_log_id
         config["logIdName"] = "audit-events" if config["logIdName"].blank?
+      end
+
+      def assign_secret_token_for_http
+        return unless http?
+
+        self.secret_token ||= SecureRandom.base64(18)
       end
     end
   end

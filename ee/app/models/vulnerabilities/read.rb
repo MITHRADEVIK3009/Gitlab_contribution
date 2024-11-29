@@ -13,6 +13,7 @@ module Vulnerabilities
     declarative_enum DismissalReasonEnum
 
     SEVERITY_COUNT_LIMIT = 1001
+    OWASP_TOP_10_DEFAULT = -1
 
     self.table_name = "vulnerability_reads"
     self.primary_key = :vulnerability_id
@@ -40,7 +41,9 @@ module Vulnerabilities
     enum state: ::Enums::Vulnerability.vulnerability_states
     enum report_type: ::Enums::Vulnerability.report_types
     enum severity: ::Enums::Vulnerability.severity_levels, _prefix: :severity
-    enum owasp_top_10: ::Enums::Vulnerability.owasp_top_10
+    enum owasp_top_10: ::Enums::Vulnerability.owasp_top_10.merge('undefined' => OWASP_TOP_10_DEFAULT)
+
+    after_initialize :set_default_values, if: :new_record?
 
     scope :by_uuid, ->(uuids) { where(uuid: uuids) }
     scope :by_vulnerabilities, ->(vulnerabilities) { where(vulnerability: vulnerabilities) }
@@ -88,6 +91,13 @@ module Vulnerabilities
     scope :with_severities, ->(severities) { where(severity: severities) }
     scope :with_states, ->(states) { where(state: states) }
     scope :with_owasp_top_10, ->(owasp_top_10) { where(owasp_top_10: owasp_top_10) }
+    scope :with_identifier_name, ->(name) do
+      where("EXISTS (
+        SELECT 1
+        FROM unnest(vulnerability_reads.identifier_names) AS idt_names
+        WHERE idt_names ILIKE ?
+      )", name)
+    end
     scope :with_container_image, ->(images) { where(location_image: images) }
     scope :with_container_image_starting_with, ->(image) { where(arel_table[:location_image].matches("#{image}%")) }
     scope :with_cluster_agent_ids, ->(agent_ids) { where(cluster_agent_id: agent_ids) }
@@ -222,6 +232,10 @@ module Vulnerabilities
                 .serialize(traversal_ids)
                 .then { |serialized_array| self.class.connection.quote(serialized_array) }
                 .then { |quoted_array| Arel::Nodes::SqlLiteral.new(quoted_array) }
+    end
+
+    def set_default_values
+      self.owasp_top_10 = 'undefined'
     end
   end
 end

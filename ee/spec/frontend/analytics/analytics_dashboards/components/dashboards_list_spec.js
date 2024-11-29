@@ -16,18 +16,16 @@ import createMockApollo from 'helpers/mock_apollo_helper';
 import waitForPromises from 'helpers/wait_for_promises';
 import { saveCustomDashboard } from 'ee/analytics/analytics_dashboards/api/dashboards_api';
 import { HTTP_STATUS_CREATED } from '~/lib/utils/http_status';
-import {
-  getDashboardConfig,
-  updateApolloCache,
-} from 'ee/vue_shared/components/customizable_dashboard/utils';
+import { getDashboardConfig } from '~/vue_shared/components/customizable_dashboard/utils';
+import { updateApolloCache } from 'ee/analytics/analytics_dashboards/utils';
 import {
   TEST_COLLECTOR_HOST,
   TEST_TRACKING_KEY,
-  TEST_CUSTOM_DASHBOARDS_PROJECT,
-  TEST_ALL_DASHBOARDS_GRAPHQL_SUCCESS_RESPONSE,
   TEST_DASHBOARD_GRAPHQL_EMPTY_SUCCESS_RESPONSE,
   TEST_CUSTOM_GROUP_VSD_DASHBOARD_GRAPHQL_SUCCESS_RESPONSE,
   TEST_AUDIENCE_DASHBOARD_GRAPHQL_SUCCESS_RESPONSE,
+  TEST_CUSTOM_DASHBOARDS_PROJECT,
+  TEST_ALL_DASHBOARDS_GRAPHQL_SUCCESS_RESPONSE,
 } from '../mock_data';
 
 const mockAlertDismiss = jest.fn();
@@ -41,10 +39,7 @@ jest.mock('ee/analytics/analytics_dashboards/api/dashboards_api', () => ({
   saveCustomDashboard: jest.fn(),
 }));
 
-jest.mock('ee/vue_shared/components/customizable_dashboard/utils', () => ({
-  ...jest.requireActual('ee/vue_shared/components/customizable_dashboard/utils'),
-  updateApolloCache: jest.fn(),
-}));
+jest.mock('ee/analytics/analytics_dashboards/utils');
 
 Vue.use(VueApollo);
 
@@ -60,8 +55,7 @@ describe('DashboardsList', () => {
   const findPageDescription = () => wrapper.findByTestId('page-heading-description');
   const findHelpLink = () => wrapper.findByTestId('help-link');
   const findNewDashboardButton = () => wrapper.findByTestId('new-dashboard-button');
-  const findVisualizationDesignerButton = () =>
-    wrapper.findByTestId('visualization-designer-button');
+  const findDataExplorerButton = () => wrapper.findByTestId('data-explorer-button');
   const findConfigureAlert = () => wrapper.findComponent(GlAlert);
 
   const $router = {
@@ -161,10 +155,10 @@ describe('DashboardsList', () => {
       );
     });
 
-    it('does not render the visualization designer button', () => {
+    it('does not render the data explorer button', () => {
       createWrapper();
 
-      expect(findVisualizationDesignerButton().exists()).toBe(false);
+      expect(findDataExplorerButton().exists()).toBe(false);
     });
 
     it('does not render the new dashboard button', () => {
@@ -182,10 +176,10 @@ describe('DashboardsList', () => {
         expect(findNewDashboardButton().exists()).toBe(true);
       });
 
-      it('does not render the visualization designer button', () => {
+      it('does not render the data explorer button', () => {
         createWrapper();
 
-        expect(findVisualizationDesignerButton().exists()).toBe(false);
+        expect(findDataExplorerButton().exists()).toBe(false);
       });
 
       describe('when product analytics is onboarded', () => {
@@ -204,18 +198,18 @@ describe('DashboardsList', () => {
           findProductAnalyticsOnboarding().vm.$emit('complete');
         });
 
-        it('should show the visualization designer button', () => {
-          expect(findVisualizationDesignerButton().exists()).toBe(true);
+        it('should show the data explorer button', () => {
+          expect(findDataExplorerButton().exists()).toBe(true);
         });
       });
     });
   });
 
   describe('for groups', () => {
-    it('does not render the visualization designer button', () => {
+    it('does not render the data explorer button', () => {
       createWrapper({ isProject: false, isGroup: true });
 
-      expect(findVisualizationDesignerButton().exists()).toBe(false);
+      expect(findDataExplorerButton().exists()).toBe(false);
     });
 
     it('does not render the new dashboard button', () => {
@@ -260,8 +254,8 @@ describe('DashboardsList', () => {
         });
       });
 
-      it('does not render the visualization designer button', () => {
-        expect(findVisualizationDesignerButton().exists()).toBe(false);
+      it('does not render the data explorer button', () => {
+        expect(findDataExplorerButton().exists()).toBe(false);
       });
 
       it('does not render the new dashboard button', () => {

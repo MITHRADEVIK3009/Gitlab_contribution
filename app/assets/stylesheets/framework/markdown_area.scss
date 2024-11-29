@@ -47,7 +47,7 @@
 }
 
 .referenced-users {
-  color: $gl-text-color;
+  @apply gl-text-default;
   padding: 0 $gl-padding $gl-padding-8;
 }
 
@@ -65,6 +65,14 @@
   min-height: 177px;
   padding: 10px 0;
   overflow-x: auto;
+
+  a.anchor {
+    margin-left: -1rem !important;
+  }
+
+  details a.anchor {
+    margin-left: -1.75rem !important;
+  }
 }
 
 .markdown-area {

@@ -38,20 +38,27 @@ module Gitlab
           end
 
           def request!
-            ai_client = ::Gitlab::Llm::AiGateway::Client.new(user, service_name: prompt_message.ai_action.to_sym,
+            ai_client = ::Gitlab::Llm::AiGateway::Client.new(user, service_name: service_name,
               tracking_context: tracking_context)
             response = ai_client.complete(
               url: "#{::Gitlab::AiGateway.url}/v1/prompts/#{prompt_message.ai_action}",
               body: { 'inputs' => inputs }
             )
 
-            Gitlab::Json.parse(response.body)
+            return if response&.body.blank?
+            return Gitlab::Json.parse(response.body) if response&.success?
+
+            { 'detail' => DEFAULT_ERROR }
           rescue ArgumentError => e
             { 'detail' => e.message }
           rescue StandardError => e
             Gitlab::ErrorTracking.track_exception(e, ai_action: prompt_message.ai_action)
 
             { 'detail' => DEFAULT_ERROR }
+          end
+
+          def service_name
+            prompt_message.ai_action.to_sym
           end
         end
       end

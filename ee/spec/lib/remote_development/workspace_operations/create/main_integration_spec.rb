@@ -60,7 +60,7 @@ RSpec.describe ::RemoteDevelopment::WorkspaceOperations::Create::Main, :freeze_t
     {
       service_url: "https://open-vsx.org/vscode/gallery",
       item_url: "https://open-vsx.org/vscode/item",
-      resource_url_template: "https://open-vsx.org/vscode/unpkg/{publisher}/{name}/{version}/{path}"
+      resource_url_template: "https://open-vsx.org/vscode/asset/{publisher}/{name}/{version}/Microsoft.VisualStudio.Code.WebResources/{path}"
     }
   end
 
@@ -71,12 +71,15 @@ RSpec.describe ::RemoteDevelopment::WorkspaceOperations::Create::Main, :freeze_t
     }
   end
 
+  let(:vscode_extensions_gallery_metadata_enabled) { false }
+
   let(:context) do
     {
       current_user: current_user,
       params: params,
       settings: settings,
-      vscode_extensions_gallery: vscode_extensions_gallery
+      vscode_extensions_gallery: vscode_extensions_gallery,
+      vscode_extensions_gallery_metadata: { enabled: vscode_extensions_gallery_metadata_enabled }
     }
   end
 
@@ -117,6 +120,7 @@ RSpec.describe ::RemoteDevelopment::WorkspaceOperations::Create::Main, :freeze_t
         expect(workspace.workspaces_agent_config_version).to eq(expected_workspaces_agent_config_version)
         expect(workspace.url).to eq(URI::HTTPS.build({
           host: "60001-#{workspace.name}.#{dns_zone}",
+          path: '/',
           query: {
             folder: "#{workspace_root}/#{project.path}"
           }.to_query
@@ -207,12 +211,9 @@ RSpec.describe ::RemoteDevelopment::WorkspaceOperations::Create::Main, :freeze_t
     end
   end
 
-  context "when allow_extensions_marketplace_in_workspace feature flag is disabled" do
+  context "when vscode_extensions_gallery_metadata Web IDE setting is disabled" do
     let(:tools_injector_image_from_settings) { 'my/awesome/image:42' }
-
-    before do
-      stub_feature_flags(allow_extensions_marketplace_in_workspace: false)
-    end
+    let(:vscode_extensions_gallery_metadata_enabled) { false }
 
     it 'uses image override' do
       workspace = response.fetch(:payload).fetch(:workspace)

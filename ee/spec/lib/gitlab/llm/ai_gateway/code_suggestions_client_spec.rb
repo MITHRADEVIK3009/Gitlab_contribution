@@ -11,7 +11,7 @@ RSpec.describe Gitlab::Llm::AiGateway::CodeSuggestionsClient, feature_category: 
   before do
     allow(CloudConnector::AvailableServices).to receive(:find_by_name).and_return(service)
     allow(service).to receive(:access_token).and_return(instance_token&.token)
-    allow(user).to receive(:allowed_to_use?).and_yield(enabled_by_namespace_ids)
+    allow(user).to receive(:allowed_by_namespace_ids).and_return(enabled_by_namespace_ids)
   end
 
   describe "#test_completion" do
@@ -83,7 +83,7 @@ RSpec.describe Gitlab::Llm::AiGateway::CodeSuggestionsClient, feature_category: 
         'X-Gitlab-Instance-Id' => Gitlab::GlobalAnonymousId.instance_id,
         'X-Gitlab-Global-User-Id' => Gitlab::GlobalAnonymousId.user_id(user),
         'X-Gitlab-Host-Name' => Gitlab.config.gitlab.host,
-        'X-Gitlab-Realm' => Gitlab::CloudConnector::GITLAB_REALM_SELF_MANAGED,
+        'X-Gitlab-Realm' => ::CloudConnector::GITLAB_REALM_SELF_MANAGED,
         'X-Gitlab-Authentication-Type' => 'oidc',
         'Authorization' => "Bearer #{instance_token.token}",
         "X-Gitlab-Feature-Enabled-By-Namespace-Ids" => [enabled_by_namespace_ids.join(',')],

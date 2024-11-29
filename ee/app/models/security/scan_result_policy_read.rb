@@ -31,7 +31,9 @@ module Security
     validates :vulnerability_attributes, json_schema: { filename: 'scan_result_policy_vulnerability_attributes' },
       allow_blank: true
     validates :rule_idx,
-      uniqueness: { scope: %i[security_orchestration_policy_configuration_id project_id orchestration_policy_idx] },
+      uniqueness: {
+        scope: %i[security_orchestration_policy_configuration_id project_id orchestration_policy_idx action_idx]
+      },
       numericality: { only_integer: true, greater_than_or_equal_to: 0 }, allow_nil: true
     validates :project_approval_settings, json_schema: { filename: 'scan_result_policy_project_approval_settings' },
       allow_blank: true
@@ -39,6 +41,7 @@ module Security
       allow_blank: true
     validates :fallback_behavior, json_schema: { filename: 'approval_policies_fallback_behavior' },
       allow_blank: true
+    validates :policy_tuning, json_schema: { filename: 'approval_policies_policy_tuning' }
 
     scope :for_project, ->(project) { where(project: project) }
     scope :targeting_commits, -> { where.not(commits: nil) }
@@ -54,8 +57,16 @@ module Security
       fallback_behavior["fail"] == FALLBACK_BEHAVIORS[:open]
     end
 
+    def unblock_rules_using_execution_policies?
+      policy_tuning['unblock_rules_using_execution_policies'] || false
+    end
+
     def newly_detected?
       license_states.include?(ApprovalProjectRule::NEWLY_DETECTED)
+    end
+
+    def only_newly_detected_licenses?
+      license_states == [ApprovalProjectRule::NEWLY_DETECTED]
     end
 
     def vulnerability_age

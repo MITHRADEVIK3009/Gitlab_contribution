@@ -14,7 +14,6 @@ module EE
       PERSONAL_ACCESS_TOKEN_EXPIRY = 'personal_access_token_expiry'
       PROFILE_PERSONAL_ACCESS_TOKEN_EXPIRY = 'profile_personal_access_token_expiry'
       JOINING_A_PROJECT_ALERT = 'joining_a_project_alert'
-      DUO_FREE_ACCESS_ENDING_BANNER = 'duo_free_access_ending_banner'
 
       override :render_dashboard_ultimate_trial
       def render_dashboard_ultimate_trial(user)
@@ -23,11 +22,7 @@ module EE
           !user.owns_paid_namespace? &&
           user.owns_group_without_trial?
 
-        if ::Feature.enabled?(:duo_enterprise_trials, user)
-          render 'shared/ultimate_with_enterprise_trial_callout_content'
-        else
-          render 'shared/ultimate_trial_callout_content'
-        end
+        render 'shared/ultimate_with_enterprise_trial_callout_content'
       end
 
       def render_two_factor_auth_recovery_settings_check
@@ -42,9 +37,9 @@ module EE
       def show_new_user_signups_cap_reached?
         return false unless current_user&.can_admin_all_resources?
         return false if user_dismissed?(NEW_USER_SIGNUPS_CAP_REACHED)
+        return false unless ::Gitlab::CurrentSettings.seat_control_user_cap?
 
-        new_user_signups_cap = ::Gitlab::CurrentSettings.current_application_settings.new_user_signups_cap
-        return false if new_user_signups_cap.nil?
+        new_user_signups_cap = ::Gitlab::CurrentSettings.new_user_signups_cap
 
         new_user_signups_cap.to_i <= ::User.billable.count
       end
@@ -61,15 +56,6 @@ module EE
         return false unless ::Gitlab::Saas.feature_available?(:onboarding)
 
         !user_dismissed?(JOINING_A_PROJECT_ALERT)
-      end
-
-      def show_duo_free_access_ending_banner?(group)
-        return false unless ::Gitlab::Saas.feature_available?(:gitlab_com_subscriptions)
-        return false unless ::Feature.enabled?(:duo_free_access_ending_banner, group)
-        return false unless can?(current_user, :owner_access, group)
-        return false unless group.paid? && GitlabSubscriptions::Duo.no_add_on_purchase_for_namespace?(group)
-
-        !user_dismissed?(DUO_FREE_ACCESS_ENDING_BANNER)
       end
 
       override :show_transition_to_jihu_callout?

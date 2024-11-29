@@ -13,6 +13,7 @@ RSpec.describe GitlabSubscriptions::TrialsHelper, feature_category: :acquisition
       {
         first_name: '_params_first_name_',
         last_name: '_params_last_name_',
+        email_domain: 'example.org',
         company_name: '_params_company_name_',
         company_size: '_company_size_',
         phone_number: '1234',
@@ -25,26 +26,30 @@ RSpec.describe GitlabSubscriptions::TrialsHelper, feature_category: :acquisition
       ActionController::Parameters.new(extra_params.merge(glm_source: '_glm_source_', glm_content: '_glm_content_'))
     end
 
+    let(:eligible_namespaces) { [] }
+
     before do
       allow(helper).to receive(:params).and_return(params)
       allow(helper).to receive(:current_user).and_return(user)
     end
 
+    subject(:form_data) { helper.create_lead_form_data(eligible_namespaces) }
+
     it 'provides expected form data' do
       keys = extra_params.keys + [:submit_path, :submit_button_text]
 
-      expect(helper.create_lead_form_data.keys.map(&:to_sym)).to match_array(keys)
+      expect(form_data.keys.map(&:to_sym)).to match_array(keys)
     end
 
     it 'allows overriding data with params' do
-      expect(helper.create_lead_form_data).to match(a_hash_including(extra_params))
+      expect(form_data).to match(a_hash_including(extra_params))
     end
 
     context 'when namespace_id is in the params' do
       let(:extra_params) { { namespace_id: non_existing_record_id } }
 
       it 'provides the submit path with the namespace_id' do
-        expect(helper.create_lead_form_data[:submit_path]).to eq(trials_path(step: :lead, **params.permit!))
+        expect(form_data[:submit_path]).to eq(trials_path(step: :lead, **params.permit!))
       end
     end
 
@@ -58,7 +63,29 @@ RSpec.describe GitlabSubscriptions::TrialsHelper, feature_category: :acquisition
           company_name: user.organization
         }
 
-        expect(helper.create_lead_form_data).to match(a_hash_including(current_user_attributes))
+        expect(form_data).to match(a_hash_including(current_user_attributes))
+      end
+    end
+
+    context 'when there are no eligible namespaces' do
+      it 'has the Continue text' do
+        expect(form_data).to match(a_hash_including(submit_button_text: s_('Trial|Continue')))
+      end
+    end
+
+    context 'when there is a single eligible namespace' do
+      let(:eligible_namespaces) { [build(:namespace)] }
+
+      it 'has the Activate text' do
+        expect(form_data).to match(a_hash_including(submit_button_text: s_('Trial|Activate my trial')))
+      end
+    end
+
+    context 'when there are multiple eligible namespaces' do
+      let(:eligible_namespaces) { build_list(:namespace, 2) }
+
+      it 'has the Continue text' do
+        expect(form_data).to match(a_hash_including(submit_button_text: s_('Trial|Continue')))
       end
     end
   end
@@ -70,6 +97,7 @@ RSpec.describe GitlabSubscriptions::TrialsHelper, feature_category: :acquisition
       {
         first_name: '_params_first_name_',
         last_name: '_params_last_name_',
+        email_domain: 'example.org',
         company_name: '_params_company_name_',
         company_size: '_company_size_',
         phone_number: '1234',
@@ -79,13 +107,14 @@ RSpec.describe GitlabSubscriptions::TrialsHelper, feature_category: :acquisition
     end
 
     let(:params) { ActionController::Parameters.new(extra_params) }
+    let(:eligible_namespaces) { [] }
 
     before do
       allow(helper).to receive(:params).and_return(params)
       allow(helper).to receive(:current_user).and_return(user)
     end
 
-    subject(:form_data) { helper.create_duo_pro_lead_form_data }
+    subject(:form_data) { helper.create_duo_pro_lead_form_data(eligible_namespaces) }
 
     it 'provides expected form data' do
       keys = extra_params.keys + [:submit_path, :submit_button_text]
@@ -115,7 +144,29 @@ RSpec.describe GitlabSubscriptions::TrialsHelper, feature_category: :acquisition
           company_name: user.organization
         }
 
-        expect(helper.create_duo_pro_lead_form_data).to match(a_hash_including(current_user_attributes))
+        expect(form_data).to match(a_hash_including(current_user_attributes))
+      end
+    end
+
+    context 'when there are no eligible namespaces' do
+      it 'has the Continue text' do
+        expect(form_data).to match(a_hash_including(submit_button_text: s_('Trial|Continue')))
+      end
+    end
+
+    context 'when there is a single eligible namespace' do
+      let(:eligible_namespaces) { [build(:namespace)] }
+
+      it 'has the Activate text' do
+        expect(form_data).to match(a_hash_including(submit_button_text: s_('Trial|Activate my trial')))
+      end
+    end
+
+    context 'when there are multiple eligible namespaces' do
+      let(:eligible_namespaces) { build_list(:namespace, 2) }
+
+      it 'has the Continue text' do
+        expect(form_data).to match(a_hash_including(submit_button_text: s_('Trial|Continue')))
       end
     end
   end
@@ -127,6 +178,7 @@ RSpec.describe GitlabSubscriptions::TrialsHelper, feature_category: :acquisition
       {
         first_name: '_params_first_name_',
         last_name: '_params_last_name_',
+        email_domain: 'example.org',
         company_name: '_params_company_name_',
         company_size: '_company_size_',
         phone_number: '1234',
@@ -177,6 +229,12 @@ RSpec.describe GitlabSubscriptions::TrialsHelper, feature_category: :acquisition
       end
     end
 
+    context 'when there are no eligible namespaces' do
+      it 'has the Continue text' do
+        expect(form_data).to match(a_hash_including(submit_button_text: s_('Trial|Continue')))
+      end
+    end
+
     context 'when there is a single eligible namespace' do
       let(:eligible_namespaces) { [build(:namespace)] }
 
@@ -188,60 +246,29 @@ RSpec.describe GitlabSubscriptions::TrialsHelper, feature_category: :acquisition
     context 'when there are multiple eligible namespaces' do
       let(:eligible_namespaces) { build_list(:namespace, 2) }
 
-      it 'has the Activate text' do
+      it 'has the Continue text' do
         expect(form_data).to match(a_hash_including(submit_button_text: s_('Trial|Continue')))
       end
     end
   end
 
-  describe '#create_company_form_data' do
-    let(:user) { build_stubbed(:user) }
-    let(:extra_params) do
-      {
-        trial: 'true',
-        role: '_params_role_',
-        registration_objective: '_params_registration_objective_',
-        jobs_to_be_done_other: '_params_jobs_to_be_done_other'
-      }
-    end
-
-    let(:params) do
-      ActionController::Parameters.new(extra_params)
-    end
+  describe '#should_ask_company_question?' do
+    let(:params) { ActionController::Parameters.new(url_params) }
 
     before do
       allow(helper).to receive(:params).and_return(params)
-      allow(helper).to receive(:current_user).and_return(user)
-    end
-
-    it 'allows overriding data with params' do
-      attributes = {
-        submit_path: "/users/sign_up/company?#{extra_params.to_query}",
-        first_name: user.first_name,
-        last_name: user.last_name,
-        initial_trial: 'false',
-        track_action_for_errors: 'free_registration'
-      }
-
-      expect(helper.create_company_form_data(::Onboarding::Status.new({}, {}, user))).to match(attributes)
-    end
-  end
-
-  describe '#should_ask_company_question?' do
-    before do
-      allow(helper).to receive(:glm_params).and_return(glm_source ? { glm_source: glm_source } : {})
     end
 
     subject { helper.should_ask_company_question? }
 
-    where(:glm_source, :result) do
-      'about.gitlab.com'  | false
-      'learn.gitlab.com'  | false
-      'docs.gitlab.com'   | false
-      'abouts.gitlab.com' | true
-      'about.gitlab.org'  | true
-      'about.gitlob.com'  | true
-      nil                 | true
+    where(:url_params, :result) do
+      { glm_source: 'about.gitlab.com' }  | false
+      { glm_source: 'learn.gitlab.com' }  | false
+      { glm_source: 'docs.gitlab.com' }   | false
+      { glm_source: 'abouts.gitlab.com' } | true
+      { glm_source: 'about.gitlab.org' }  | true
+      { glm_source: 'about.gitlob.com' }  | true
+      {}                                  | true
     end
 
     with_them do
@@ -274,42 +301,6 @@ RSpec.describe GitlabSubscriptions::TrialsHelper, feature_category: :acquisition
       subject { helper.show_tier_badge_for_new_trial?(namespace, user) }
 
       it { is_expected.to be(result) }
-    end
-  end
-
-  describe '#glm_params' do
-    let(:glm_source) { nil }
-    let(:glm_content) { nil }
-    let(:params) do
-      ActionController::Parameters.new({
-        controller: 'FooBar', action: 'stuff', id: '123'
-      }.tap do |p|
-        p[:glm_source] = glm_source if glm_source
-        p[:glm_content] = glm_content if glm_content
-      end)
-    end
-
-    before do
-      allow(helper).to receive(:params).and_return(params)
-    end
-
-    subject { helper.glm_params }
-
-    it 'is memoized' do
-      expect(helper).to receive(:strong_memoize)
-
-      subject
-    end
-
-    where(:glm_source, :glm_content, :result) do
-      nil       | nil       | {}
-      'source'  | nil       | { glm_source: 'source' }
-      nil       | 'content' | { glm_content: 'content' }
-      'source'  | 'content' | { glm_source: 'source', glm_content: 'content' }
-    end
-
-    with_them do
-      it { is_expected.to eq(HashWithIndifferentAccess.new(result)) }
     end
   end
 
@@ -376,120 +367,74 @@ RSpec.describe GitlabSubscriptions::TrialsHelper, feature_category: :acquisition
   end
 
   describe '#trial_selection_intro_text' do
-    before do
-      allow(helper).to receive(:any_trial_eligible_namespaces?).and_return(have_group_namespace)
-    end
+    let(:namespace) { build(:namespace) }
 
-    subject { helper.trial_selection_intro_text }
+    subject { helper.trial_selection_intro_text(namespaces) }
 
-    where(:have_group_namespace, :text) do
-      true  | s_('Trials|You can apply your trial of Ultimate with GitLab Duo Enterprise to a group.')
-      false | s_('Trials|Create a new group and start your trial of Ultimate with GitLab Duo Enterprise.')
+    where(:namespaces, :text) do
+      [ref(:namespace)] | s_('Trials|You can apply your trial of Ultimate with GitLab Duo Enterprise to a group.')
+      []                | s_('Trials|Create a new group and start your trial of Ultimate with GitLab Duo Enterprise.')
     end
 
     with_them do
       it { is_expected.to eq(text) }
     end
-
-    context 'with the duo_enterprise_trials feature flag off' do
-      before do
-        stub_feature_flags(duo_enterprise_trials: false)
-      end
-
-      where(:have_group_namespace, :text) do
-        true  | 'You can apply your trial to a new group or an existing group.'
-        false | s_('Trials|Create a new group to start your GitLab Ultimate trial.')
-      end
-
-      with_them do
-        it { is_expected.to eq(text) }
-      end
-    end
   end
 
-  context 'with namespace_selector_data', :saas do
-    let_it_be(:user) { create(:user) }
-    let_it_be(:free) { create(:group) }
-    let_it_be(:premium_subscription) { create(:gitlab_subscription, :premium, :with_group) }
-    let_it_be(:ultimate_subscription) { create(:gitlab_subscription, :ultimate, :with_group) }
-    let_it_be(:ultimate_trial_subscription) { create(:gitlab_subscription, :ultimate_trial, :with_group) }
-    let_it_be(:all_groups) do
-      [
-        free,
-        premium_subscription.namespace,
-        ultimate_subscription.namespace,
-        ultimate_trial_subscription.namespace
-      ]
-    end
-
-    let_it_be(:premium) { premium_subscription.namespace }
-
+  describe '#trial_namespace_selector_data' do
     let(:parsed_selector_data) { Gitlab::Json.parse(selector_data[:items]) }
 
-    before do
-      allow(helper).to receive(:current_user).and_return(user)
-      all_groups.map { |group| group.add_owner(user) }
-    end
+    subject(:selector_data) { helper.trial_namespace_selector_data(eligible_namespaces, nil) }
 
-    context 'when duo_enterprise_trials are disabled' do
-      before do
-        stub_feature_flags(duo_enterprise_trials_registration: false)
-      end
+    context 'when there are eligible namespaces' do
+      let(:namespace) { build(:namespace) }
+      let(:eligible_namespaces) { [namespace] }
 
-      describe '#trial_namespace_selector_data' do
-        subject(:selector_data) { helper.trial_namespace_selector_data(nil) }
-
-        it 'returns free group' do
-          group_options = [{ 'text' => free.name, 'value' => free.id.to_s }]
-
-          is_expected.to include(any_trial_eligible_namespaces: 'true')
-          new_group_option = parsed_selector_data[0]['options']
-          group_select_options = parsed_selector_data[1]['options']
-          expect(new_group_option).to eq([{ 'text' => _('Create group'), 'value' => '0' }])
-          expect(group_select_options).to eq(group_options)
-        end
-      end
-    end
-
-    describe '#trial_namespace_selector_data' do
-      subject(:selector_data) { helper.trial_namespace_selector_data(nil) }
-
-      it 'returns free and premium group' do
-        group_options = [
-          { 'text' => free.name, 'value' => free.id.to_s },
-          { 'text' => premium.name, 'value' => premium.id.to_s }
-        ]
+      it 'returns selector data with the eligible namespace' do
+        group_options = [{ 'text' => namespace.name, 'value' => namespace.id.to_s }]
 
         is_expected.to include(any_trial_eligible_namespaces: 'true')
         new_group_option = parsed_selector_data[0]['options']
         group_select_options = parsed_selector_data[1]['options']
         expect(new_group_option).to eq([{ 'text' => _('Create group'), 'value' => '0' }])
-        expect(group_select_options).to match_array(group_options)
+        expect(group_select_options).to eq(group_options)
       end
     end
 
-    describe '#duo_trial_namespace_selector_data' do
-      let_it_be(:all_groups) do
-        [
-          premium_subscription.namespace,
-          ultimate_subscription.namespace,
-          ultimate_trial_subscription.namespace
-        ]
+    context 'when there are no eligible namespaces' do
+      let(:eligible_namespaces) { [] }
+
+      it 'returns selector data with only create option' do
+        is_expected.to include(any_trial_eligible_namespaces: 'false')
+        new_group_option = parsed_selector_data[0]['options']
+        group_select = parsed_selector_data[1]
+        expect(new_group_option).to eq([{ 'text' => _('Create group'), 'value' => '0' }])
+        expect(group_select).to be_nil
       end
+    end
+  end
 
-      before_all do
-        create(:gitlab_subscription_add_on, :gitlab_duo_pro)
-      end
+  describe '#duo_trial_namespace_selector_data' do
+    let(:parsed_selector_data) { Gitlab::Json.parse(selector_data[:items]) }
 
-      subject(:selector_data) { helper.duo_trial_namespace_selector_data(all_groups, nil) }
+    subject(:selector_data) { helper.duo_trial_namespace_selector_data(eligible_namespaces, nil) }
 
-      it 'returns all groups without create group option' do
-        group_options = all_groups.map do |group|
-          { 'text' => group.name, 'value' => group.id.to_s }
-        end
+    context 'when there are eligible namespaces' do
+      let(:namespace) { build(:namespace) }
+      let(:eligible_namespaces) { [namespace] }
 
+      it 'returns selector data with the eligible namespace' do
         is_expected.to include(any_trial_eligible_namespaces: 'true')
-        expect(parsed_selector_data).to eq(group_options)
+        expect(parsed_selector_data).to eq([{ 'text' => namespace.name, 'value' => namespace.id.to_s }])
+      end
+    end
+
+    context 'when there are no eligible namespaces' do
+      let(:eligible_namespaces) { [] }
+
+      it 'returns empty selector data' do
+        is_expected.to include(any_trial_eligible_namespaces: 'false')
+        expect(parsed_selector_data).to be_empty
       end
     end
   end

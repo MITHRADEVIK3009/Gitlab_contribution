@@ -48,8 +48,44 @@ RSpec.describe GitlabSubscriptions::Trials::DuoProController, :saas, :unlimited_
     it { is_expected.to have_gitlab_http_status(:forbidden) }
   end
 
+  shared_examples 'group_name assignment' do
+    context 'when there is only one eligible namespace' do
+      it 'assigns the group_name to the eligible group name' do
+        request
+
+        expect(assigns(:group_name)).to eq(group_for_trial.name)
+      end
+    end
+
+    context 'when there are multiple eligible namespaces' do
+      before_all do
+        create(:group_with_plan, plan: :premium_plan, owners: user)
+      end
+
+      context 'when namespace_id is provided' do
+        it 'assigns the group_name provided from params' do
+          request
+
+          expect(assigns(:group_name)).to eq(group_for_trial.name)
+        end
+      end
+
+      context 'when namespace_id is not provided' do
+        let(:namespace_id) { {} }
+
+        it 'assigns the group_name to nil' do
+          request
+
+          expect(assigns(:group_name)).to be_nil
+        end
+      end
+    end
+  end
+
   describe 'GET new' do
-    let(:base_params) { {} }
+    let(:group_for_trial) { group }
+    let(:namespace_id) { { namespace_id: group_for_trial.id } }
+    let(:base_params) { namespace_id }
 
     subject(:get_new) do
       get new_trials_duo_pro_path, params: base_params
@@ -67,14 +103,8 @@ RSpec.describe GitlabSubscriptions::Trials::DuoProController, :saas, :unlimited_
 
       it { is_expected.to render_lead_form }
 
-      context 'when feature flag duo_enterprise_trials is disabled' do
-        let(:base_params) { { namespace_id: ineligible_paid_group.id } }
-
-        before do
-          stub_feature_flags(duo_enterprise_trials: false)
-        end
-
-        it { is_expected.to render_lead_form }
+      it_behaves_like 'group_name assignment' do
+        let(:request) { get_new }
       end
 
       context 'with tracking page render' do
@@ -120,6 +150,7 @@ RSpec.describe GitlabSubscriptions::Trials::DuoProController, :saas, :unlimited_
   describe 'POST create' do
     let(:group_for_trial) { group }
     let(:step) { GitlabSubscriptions::Trials::CreateDuoProService::LEAD }
+    let(:namespace_id) { { namespace_id: group_for_trial.id.to_s } }
     let(:lead_params) do
       {
         company_name: '_company_name_',
@@ -134,10 +165,7 @@ RSpec.describe GitlabSubscriptions::Trials::DuoProController, :saas, :unlimited_
     end
 
     let(:trial_params) do
-      {
-        namespace_id: group_for_trial.id.to_s,
-        trial_entity: '_trial_entity_'
-      }.with_indifferent_access
+      { trial_entity: '_trial_entity_' }.merge(namespace_id).with_indifferent_access
     end
 
     let(:base_params) { lead_params.merge(trial_params).merge(step: step) }
@@ -164,7 +192,7 @@ RSpec.describe GitlabSubscriptions::Trials::DuoProController, :saas, :unlimited_
             expect_create_success(group_for_trial)
           end
 
-          it { is_expected.to redirect_to(group_settings_gitlab_duo_seat_utilization_index_path(group_for_trial)) }
+          it { is_expected.to redirect_to(group_settings_gitlab_duo_path(group_for_trial)) }
 
           it 'shows valid flash message', :freeze_time do
             allow(Namespace.sticking).to receive(:find_caught_up_replica).and_call_original
@@ -180,47 +208,6 @@ RSpec.describe GitlabSubscriptions::Trials::DuoProController, :saas, :unlimited_
             )
             expect(flash[:success]).to have_content(message)
           end
-        end
-
-        context 'when add_on_purchase is not found upon success for expiration date' do
-          before do
-            stub_feature_flags(add_on_purchase_expires_on: false)
-          end
-
-          it 'shows valid flash message', :freeze_time do
-            service_params = {
-              step: step,
-              lead_params: lead_params,
-              trial_params: trial_params,
-              user: user
-            }
-
-            expect_next_instance_of(GitlabSubscriptions::Trials::CreateDuoProService, service_params) do |instance|
-              expect(instance)
-                .to receive(:execute).and_return(ServiceResponse.success(payload: { namespace: group_for_trial }))
-            end
-
-            post_create
-
-            message = format(
-              s_(
-                'DuoProTrial|You have successfully started a Duo Pro trial that will expire on %{exp_date}.'
-              ),
-              exp_date: I18n.l(60.days.from_now.to_date, format: :long)
-            )
-            expect(flash[:success]).to have_content(message)
-          end
-        end
-
-        context 'when feature flag duo_enterprise_trials is disabled' do
-          let(:group_for_trial) { ineligible_paid_group }
-
-          before do
-            expect_create_success(group_for_trial)
-            stub_feature_flags(duo_enterprise_trials: false)
-          end
-
-          it { is_expected.to redirect_to(group_settings_gitlab_duo_seat_utilization_index_path(group_for_trial)) }
         end
 
         def expect_create_success(namespace)
@@ -259,6 +246,10 @@ RSpec.describe GitlabSubscriptions::Trials::DuoProController, :saas, :unlimited_
           let(:failure_reason) { :lead_failed }
 
           it { is_expected.to have_gitlab_http_status(:ok).and render_lead_form }
+
+          it_behaves_like 'group_name assignment' do
+            let(:request) { post_create }
+          end
         end
 
         context 'when lead creation is successful, but we need to select a namespace next to apply trial' do

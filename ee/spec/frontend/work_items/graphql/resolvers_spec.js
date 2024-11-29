@@ -4,13 +4,14 @@ import workItemByIidQuery from '~/work_items/graphql/work_item_by_iid.query.grap
 import updateNewWorkItemMutation from '~/work_items/graphql/update_new_work_item.mutation.graphql';
 import {
   WIDGET_TYPE_COLOR,
-  WIDGET_TYPE_ROLLEDUP_DATES,
+  WIDGET_TYPE_START_AND_DUE_DATE,
   WIDGET_TYPE_HEALTH_STATUS,
   WIDGET_TYPE_ITERATION,
+  WIDGET_TYPE_WEIGHT,
 } from '~/work_items/constants';
 import { createWorkItemQueryResponse } from 'jest/work_items/mock_data';
 
-describe('work items graphql resolvers', () => {
+describe('EE work items graphql resolvers', () => {
   describe('updateNewWorkItemCache', () => {
     let mockApolloClient;
 
@@ -101,21 +102,19 @@ describe('work items graphql resolvers', () => {
       it('updates rolledUpDates', async () => {
         await mutate({
           rolledUpDates: {
-            dueDateIsFixed: true,
-            startDateIsFixed: true,
-            dueDateFixed: '2024-02-02',
-            startDateFixed: '2023-12-22',
+            isFixed: true,
+            rollUp: true,
+            dueDate: '2024-02-02',
+            startDate: '2023-12-22',
           },
         });
 
-        const queryResult = await query(WIDGET_TYPE_ROLLEDUP_DATES);
+        const queryResult = await query(WIDGET_TYPE_START_AND_DUE_DATE);
         expect(queryResult).toMatchObject({
+          isFixed: true,
+          rollUp: true,
           dueDate: '2024-02-02',
-          dueDateFixed: '2024-02-02',
-          dueDateIsFixed: true,
           startDate: '2023-12-22',
-          startDateFixed: '2023-12-22',
-          startDateIsFixed: true,
         });
       });
     });
@@ -130,6 +129,36 @@ describe('work items graphql resolvers', () => {
         expect(queryResult).toMatchObject({
           iteration: mockLocalIteration,
         });
+      });
+    });
+
+    describe('with weight input', () => {
+      it('updates weight if value is a number', async () => {
+        await mutate({ weight: 2 });
+
+        const queryResult = await query(WIDGET_TYPE_WEIGHT);
+        expect(queryResult).toMatchObject({ weight: 2 });
+      });
+
+      it('updates weight if value is number 0', async () => {
+        await mutate({ weight: 0 });
+
+        const queryResult = await query(WIDGET_TYPE_WEIGHT);
+        expect(queryResult).toMatchObject({ weight: 0 });
+      });
+
+      it('does not update weight if value is not changed/undefined', async () => {
+        await mutate({ weight: undefined });
+
+        const queryResult = await query(WIDGET_TYPE_WEIGHT);
+        expect(queryResult).toMatchObject({ weight: 2 });
+      });
+
+      it('updates weight if cleared', async () => {
+        await mutate({ weight: null });
+
+        const queryResult = await query(WIDGET_TYPE_WEIGHT);
+        expect(queryResult).toMatchObject({ weight: null });
       });
     });
   });

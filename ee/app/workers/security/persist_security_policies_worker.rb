@@ -12,14 +12,14 @@ module Security
     def perform(configuration_id)
       configuration = Security::OrchestrationPolicyConfiguration.find_by_id(configuration_id) || return
 
-      return unless configuration.persist_policies?
-
       configuration.invalidate_policy_yaml_cache
 
       persist_policy(configuration, configuration.scan_result_policies, :approval_policy)
       persist_policy(configuration, configuration.scan_execution_policy, :scan_execution_policy)
       persist_policy(configuration, configuration.pipeline_execution_policy, :pipeline_execution_policy)
       persist_policy(configuration, configuration.vulnerability_management_policy, :vulnerability_management_policy)
+
+      Security::SecurityOrchestrationPolicies::SyncScanResultPoliciesService.new(configuration).execute
     end
 
     private

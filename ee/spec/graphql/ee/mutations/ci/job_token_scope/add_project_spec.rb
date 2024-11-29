@@ -16,7 +16,7 @@ RSpec.describe Mutations::Ci::JobTokenScope::AddProject, feature_category: :cont
     let_it_be(:target_project) { create(:project) }
     let_it_be(:target_project_path) { target_project.full_path }
 
-    let_it_be(:policies) { %w[read_project read_package] }
+    let_it_be(:policies) { %w[read_containers read_packages] }
 
     let_it_be(:current_user) { create(:user, maintainer_of: project, guest_of: target_project) }
 
@@ -59,7 +59,7 @@ RSpec.describe Mutations::Ci::JobTokenScope::AddProject, feature_category: :cont
         it 'does not log an audit event' do
           expect_next_instance_of(::Ci::JobTokenScope::AddProjectService) do |service|
             expect(service)
-              .to receive(:validate_edit!)
+              .to receive(:validate_source_project_and_target_project_access!)
             .with(project, target_project, current_user)
             .and_raise(ActiveRecord::RecordNotUnique)
           end

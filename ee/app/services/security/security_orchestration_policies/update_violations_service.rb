@@ -27,6 +27,10 @@ module Security
         @violation_data[policy.id].deep_merge!({ context: context, violations: { report_type => data } }.compact_blank)
       end
 
+      def remove_violation(policy)
+        unviolated_policies.add(policy)
+      end
+
       def add_error(policy, error, context: nil, **extra_data)
         add([policy], [])
 
@@ -60,22 +64,23 @@ module Security
 
       def create_violations
         attrs = violated_policies.map do |policy|
-          approval_policy_rule = if policy.security_orchestration_policy_configuration.persist_policies?
-                                   policy.approval_policy_rule
-                                 end
-
           {
             scan_result_policy_id: policy.id,
-            approval_policy_rule_id: approval_policy_rule&.id,
+            approval_policy_rule_id: policy.approval_policy_rule&.id,
             merge_request_id: merge_request.id,
             project_id: merge_request.project_id,
             violation_data: violation_data[policy.id],
-            status: ScanResultPolicyViolation.statuses[:completed]
+            status: ScanResultPolicyViolation.statuses[violation_status(policy)]
           }
         end
         return unless attrs.any?
 
         Security::ScanResultPolicyViolation.upsert_all(attrs, unique_by: %w[scan_result_policy_id merge_request_id])
+      end
+
+      # We only warn for errored fail-open policies, in other cases (when we have actual `violations`), we should fail.
+      def violation_status(policy)
+        policy.fail_open? && !violation_data[policy.id]&.key?(:violations) ? :warn : :failed
       end
 
       def publish_violations_updated_event

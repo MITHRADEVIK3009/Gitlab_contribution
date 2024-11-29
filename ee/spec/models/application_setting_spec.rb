@@ -31,6 +31,13 @@ RSpec.describe ApplicationSetting, feature_category: :shared, type: :model do
     it { expect(setting.zoekt_indexing_paused).to eq(false) }
     it { expect(setting.zoekt_search_enabled).to eq(false) }
     it { expect(setting.scan_execution_policies_action_limit).to be(10) }
+    it { expect(setting.allow_all_integrations).to eq(true) }
+    it { expect(setting.allowed_integrations).to eq([]) }
+    it { expect(setting.seat_control).to eq(0) }
+    it { expect(setting.soft_phone_verification_transactions_daily_limit).to eq(16000) }
+    it { expect(setting.secret_detection_service_url).to eq('') }
+    it { expect(setting.secret_detection_service_auth_token).to eq(nil) }
+    it { expect(setting.unverified_account_group_creation_limit).to eq(2) }
   end
 
   describe 'validations' do
@@ -145,8 +152,111 @@ RSpec.describe ApplicationSetting, feature_category: :shared, type: :model do
     end
 
     describe 'new_user_signups', feature_category: :onboarding do
-      it { is_expected.to validate_numericality_of(:new_user_signups_cap).only_integer.is_greater_than(0).allow_nil }
-      it { is_expected.to allow_value("").for(:new_user_signups_cap) }
+      let(:seat_control_user_cap) { 1 }
+      let(:seat_control_off) { 0 }
+
+      it 'is valid when new_user_signups_cap is set to nil' do
+        setting.update!(seat_control: seat_control_user_cap, new_user_signups_cap: 20)
+
+        setting.new_user_signups_cap = nil
+
+        expect(setting).to be_valid
+        expect(setting.seat_control).to eq(seat_control_off)
+      end
+
+      it 'is valid when new_user_signups_cap is set to a number' do
+        setting.update!(seat_control: seat_control_off, new_user_signups_cap: nil)
+
+        setting.new_user_signups_cap = 20
+
+        expect(setting).to be_valid
+        expect(setting.seat_control).to eq(seat_control_user_cap)
+      end
+
+      context 'when seat_control is user cap' do
+        before do
+          setting.update!(seat_control: seat_control_user_cap, new_user_signups_cap: 1)
+        end
+
+        it 'must be an integer' do
+          setting.new_user_signups_cap = 1.5
+          expect(setting).to be_invalid
+          expect(setting.errors[:new_user_signups_cap]).to include('must be an integer')
+        end
+
+        it 'must be greater than 0' do
+          setting.new_user_signups_cap = 0
+          expect(setting).to be_invalid
+          expect(setting.errors[:new_user_signups_cap]).to include('must be greater than 0')
+        end
+      end
+
+      context 'when seat_control is off' do
+        before do
+          setting.update!(seat_control: seat_control_off)
+        end
+
+        it 'can be nil' do
+          setting.new_user_signups_cap = nil
+          expect(setting).to be_valid
+        end
+
+        it 'can be an empty string' do
+          setting.new_user_signups_cap = ""
+          expect(setting).to be_valid
+        end
+      end
+
+      context 'sync seat_control', feature_category: :seat_cost_management do
+        let(:user_cap) { nil }
+
+        before do
+          setting.update!(new_user_signups_cap: user_cap)
+        end
+
+        context 'when setting a user cap' do
+          it 'sets seat control to user cap' do
+            expect(setting.seat_control).to eq(seat_control_off)
+
+            setting.update!(new_user_signups_cap: 10)
+
+            expect(setting.seat_control).to eq(seat_control_user_cap)
+          end
+        end
+
+        context 'when removing a user cap' do
+          let(:user_cap) { 10 }
+
+          it 'sets seat_control to off' do
+            expect(setting.seat_control).to eq(seat_control_user_cap)
+
+            setting.update!(new_user_signups_cap: nil)
+
+            expect(setting.seat_control).to eq(seat_control_off)
+          end
+        end
+
+        context 'when the user cap is set and seat control is set to off' do
+          let(:user_cap) { 10 }
+
+          before do
+            setting.update_columns(user_seat_management: { seat_control: seat_control_off })
+          end
+
+          it 'updates the seat control to user cap when another setting is changed' do
+            expect(setting.reload.new_user_signups_cap).to eq(user_cap)
+            expect(setting.reload.seat_control).to eq(seat_control_off)
+
+            setting.update!(enable_member_promotion_management: true)
+
+            expect(setting.seat_control).to eq(seat_control_user_cap)
+          end
+        end
+      end
+    end
+
+    describe 'user_seat_management', feature_category: :seat_cost_management do
+      it { expect(described_class).to validate_jsonb_schema(['application_setting_user_seat_management']) }
     end
 
     describe 'git_two_factor', feature_category: :system_access do
@@ -566,6 +676,25 @@ RSpec.describe ApplicationSetting, feature_category: :shared, type: :model do
     describe 'zoekt settings', feature_category: :global_search do
       it { expect(described_class).to validate_jsonb_schema(['application_setting_zoekt_settings']) }
     end
+
+    describe 'integrations settings', feature_category: :integrations do
+      it { expect(described_class).to validate_jsonb_schema(['application_setting_integrations']) }
+      it { is_expected.to allow_values(%w[jira jenkins beyond_identity]).for(:allowed_integrations) }
+      it { is_expected.not_to allow_values(['unknown_integration']).for(:allowed_integrations) }
+
+      context 'when allowed_integrations has not changed' do
+        before do
+          setting.allowed_integrations = ['unknown_integration']
+          setting.save!(validate: false)
+          setting.reset
+        end
+
+        it 'allows unknown integrations' do
+          is_expected.to be_valid
+          expect(setting.allowed_integrations).to eq(['unknown_integration'])
+        end
+      end
+    end
   end
 
   describe 'search curation settings after .create_from_defaults', feature_category: :global_search do
@@ -581,6 +710,28 @@ RSpec.describe ApplicationSetting, feature_category: :shared, type: :model do
       it { expect(setting.search_max_shard_size_gb).to eq(50) }
       it { expect(setting.search_max_docs_denominator).to eq(5_000_000) }
       it { expect(setting.search_min_docs_before_rollover).to eq(100_000) }
+    end
+  end
+
+  describe '#seat_control_user_cap?' do
+    context 'when seat_control is set to user cap' do
+      before do
+        setting.seat_control = described_class::SEAT_CONTROL_USER_CAP
+      end
+
+      it 'returns true' do
+        expect(setting.seat_control_user_cap?).to be true
+      end
+    end
+
+    context 'when seat_control is off' do
+      before do
+        setting.seat_control = described_class::SEAT_CONTROL_OFF
+      end
+
+      it 'returns false' do
+        expect(setting.seat_control_user_cap?).to be false
+      end
     end
   end
 

@@ -91,15 +91,8 @@ module BillingPlansHelper
     end
   end
 
-  def show_start_free_trial_messages?(namespace)
-    return false if Feature.enabled?(:duo_enterprise_trials, current_user)
-
-    !namespace.free_personal? && namespace.eligible_for_trial?
-  end
-
   def plan_purchase_url(group, plan)
     GitlabSubscriptions::PurchaseUrlBuilder.new(
-      current_user: current_user,
       plan_id: plan.id,
       namespace: group
     ).build(source: params[:source])
@@ -145,44 +138,6 @@ module BillingPlansHelper
         create_group_link_end: link_end,
         move_link_start: move_link_start,
         move_link_end: link_end
-      }
-    end
-  end
-
-  def show_duo_enterprise_trial_alert?(namespace)
-    return false if Feature.disabled?(:duo_enterprise_trials, current_user)
-
-    if namespace.ultimate_plan? || namespace.free_plan?
-      GitlabSubscriptions::DuoEnterprise.no_add_on_purchase_for_namespace?(namespace)
-    elsif namespace.premium_plan?
-      GitlabSubscriptions::Duo.no_add_on_purchase_for_namespace?(namespace)
-    else
-      false # All other plans, including trials
-    end
-  end
-
-  def duo_enterprise_trial_alert_data(namespace)
-    if namespace.ultimate_plan?
-      {
-        title: s_('BillingPlans|Introducing GitLab Duo Enterprise'),
-        body: [
-          s_('BillingPlans|Start a GitLab Duo Enterprise trial to try all end-to-end AI capabilities from GitLab. You can try it for free for 60 days, no credit card required.')
-        ]
-      }
-    elsif namespace.premium_plan?
-      {
-        title: s_('BillingPlans|Get the most out of GitLab with Ultimate and GitLab Duo Enterprise'),
-        body: [
-          s_('BillingPlans|Start an Ultimate trial with GitLab Duo Enterprise to try the complete set of features from GitLab. GitLab Duo Enterprise gives you access to the full product offering from GitLab, including AI-powered features.'),
-          s_('BillingPlans|Not ready to trial the full suite of GitLab and GitLab Duo features? Start a free trial of GitLab Duo Pro instead.')
-        ]
-      }
-    else
-      {
-        title: s_('BillingPlans|Get the most out of GitLab with Ultimate and GitLab Duo Enterprise'),
-        body: [
-          s_('BillingPlans|Start an Ultimate trial with GitLab Duo Enterprise to try the complete set of features from GitLab. GitLab Duo Enterprise gives you access to the full product offering from GitLab, including AI-powered features. You can try it for free, no credit card required.')
-        ]
       }
     end
   end

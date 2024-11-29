@@ -3,6 +3,8 @@
 module Security
   module SecurityOrchestrationPolicies
     class ProcessScanResultPolicyService
+      include ::Gitlab::Utils::StrongMemoize
+
       REPORT_TYPE_MAPPING = {
         Security::ScanResultPolicy::LICENSE_FINDING => :license_scanning,
         Security::ScanResultPolicy::ANY_MERGE_REQUEST => :any_merge_request
@@ -26,7 +28,6 @@ module Security
       attr_reader :policy_configuration, :policy, :project, :author, :policy_index, :real_policy_index
 
       def create_new_approval_rules
-        action_info = policy[:actions]&.find { |action| action[:type] == Security::ScanResultPolicy::REQUIRE_APPROVAL }
         send_bot_message_action = policy[:actions]&.find do |action|
           action[:type] == Security::ScanResultPolicy::SEND_BOT_MESSAGE
         end
@@ -35,15 +36,11 @@ module Security
           next unless rule_type_allowed?(rule[:type])
 
           scan_result_policy_read = create_scan_result_policy(
-            rule, action_info, send_bot_message_action, project, rule_index
+            rule, require_approval_action, send_bot_message_action, project, rule_index
           )
 
-          approval_policy_rule = if policy_configuration.persist_policies?
-                                   Security::ApprovalPolicyRule.by_policy_rule_index(policy_configuration,
-                                     policy_index: real_policy_index,
-                                     rule_index: rule_index
-                                   )
-                                 end
+          approval_policy_rule = Security::ApprovalPolicyRule
+            .by_policy_rule_index(policy_configuration, policy_index: real_policy_index, rule_index: rule_index)
 
           if license_finding?(rule)
             if Feature.enabled?(:bulk_create_scan_result_policies, project)
@@ -56,10 +53,15 @@ module Security
           next unless create_approval_rule?(rule)
 
           ::ApprovalRules::CreateService.new(project, author,
-            rule_params(rule, rule_index, action_info, scan_result_policy_read, approval_policy_rule)
+            rule_params(rule, rule_index, require_approval_action, scan_result_policy_read, approval_policy_rule)
           ).execute
         end
       end
+
+      def require_approval_action
+        policy[:actions]&.find { |action| action[:type] == Security::ScanResultPolicy::REQUIRE_APPROVAL }
+      end
+      strong_memoize_attr :require_approval_action
 
       def create_approval_rule?(rule)
         return true if rule[:type] != Security::ScanResultPolicy::ANY_MERGE_REQUEST
@@ -67,7 +69,7 @@ module Security
         # For `any_merge_request` rules, the approval rules can be created without approvers and can override
         # project approval settings in general.
         # The violations in this case are handled via SyncAnyMergeRequestRulesService
-        policy[:actions].present?
+        require_approval_action.present?
       end
 
       def license_finding?(rule)
@@ -114,7 +116,8 @@ module Security
           commits: rule[:commits],
           project_approval_settings: policy[:approval_settings] || {},
           send_bot_message: send_bot_message_action&.slice(:enabled) || {},
-          fallback_behavior: policy.fetch(:fallback_behavior, {})
+          fallback_behavior: policy.fetch(:fallback_behavior, {}),
+          policy_tuning: policy.fetch(:policy_tuning, {})
         )
       end
 

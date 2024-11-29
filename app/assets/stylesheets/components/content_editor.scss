@@ -172,7 +172,7 @@
 
       &[data-inapplicable] * {
         text-decoration: line-through;
-        color: $gl-text-color-disabled;
+        @apply gl-text-disabled;
       }
     }
   }
@@ -199,14 +199,14 @@
 
   .suggestion-added,
   .suggestion-deleted {
-    background-color: $line-added;
     width: 100%;
 
     > code {
-      border-left: 100px solid $line-number-new;
+      @apply gl-text-sm;
+      border-left: 100px solid transparent;
       padding-left: 20px;
       border-radius: 0;
-      background-color: inherit !important;
+      background-color: var(--diff-addition-color) !important;
     }
 
     > code::before {
@@ -217,8 +217,6 @@
       text-align: right;
       padding-right: 10px;
       padding-left: 10px;
-
-      color: $gl-text-color-secondary;
     }
 
     > code::after {
@@ -227,8 +225,6 @@
       margin-left: -20px;
       width: 20px;
       text-align: center;
-
-      color: $gl-text-color-secondary;
     }
   }
 
@@ -237,11 +233,11 @@
   }
 
   .suggestion-deleted {
-    background-color: $line-removed;
     cursor: not-allowed;
+    @apply gl-rounded-none;
 
     > code {
-      border-color: $line-number-old;
+      background-color: var(--diff-deletion-color) !important;
     }
 
     > code::before {
@@ -311,24 +307,6 @@
   }
 }
 
-// stylelint-disable-next-line gitlab/no-gl-class
-.gl-dark .ProseMirror {
-  .suggestion-added-input,
-  .suggestion-deleted {
-    > code {
-      color: $gray-50;
-    }
-  }
-
-  .suggestion-deleted,
-  .suggestion-added {
-    > code::before,
-    > code::after {
-      color: $gray-400;
-    }
-  }
-}
-
 // Fixes a problem with the layout shifting
 // when switching between Markdown and the
 // Richtext editor due to a loosly defined
@@ -338,14 +316,16 @@
 }
 
 .table-creator-grid-item {
-  box-shadow: inset 0 0 0 $gl-spacing-scale-2 $white,
-    inset $gl-spacing-scale-1 $gl-spacing-scale-1 0 #{$gl-spacing-scale-2 * 3 / 4} $gray-100,
-    inset #{-$gl-spacing-scale-1} #{-$gl-spacing-scale-1} 0 #{$gl-spacing-scale-2 * 3 / 4} $gray-100 !important;
+  min-height: 1rem !important;
+  min-width: 1rem !important;
 
   &.active {
-    box-shadow: inset 0 0 0 $gl-spacing-scale-2 $white,
-      inset $gl-spacing-scale-1 $gl-spacing-scale-1 0 $gl-spacing-scale-2 $blue-500,
-      inset #{-$gl-spacing-scale-1} #{-$gl-spacing-scale-1} 0 $gl-spacing-scale-2 $blue-500 !important;
+    border-color: $blue-500 !important;
+    border-width: 2px;
+  }
+
+  &:focus {
+    box-shadow: none !important;
   }
 }
 

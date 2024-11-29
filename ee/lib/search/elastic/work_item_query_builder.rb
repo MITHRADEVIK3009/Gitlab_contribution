@@ -4,23 +4,33 @@ module Search
   module Elastic
     class WorkItemQueryBuilder < QueryBuilder
       extend ::Gitlab::Utils::Override
+      include Gitlab::Utils::StrongMemoize
 
       DOC_TYPE = 'work_item'
+      THRESHOLD_FOR_GENERATING_EMBEDDING = 10
 
       def build
-        query_hash = build_query_hash(query: query, options: options)
+        options[:vectors_supported] = vectors_supported
+        options[:fields] = fields
+
+        query_hash = if hybrid_work_item_search?
+                       ::Search::Elastic::Queries.by_knn(query: query, options: options)
+                     else
+                       build_query_hash(query: query, options: options)
+                     end
+
         query_hash = get_authorization_filter(query_hash: query_hash, options: options)
         query_hash = get_confidentiality_filter(query_hash: query_hash, options: options)
-
-        if hybrid_work_item_search?
-          query_hash = ::Search::Elastic::Queries.by_knn(query_hash: query_hash, query: query, options: options)
-        end
 
         query_hash = ::Search::Elastic::Filters.by_state(query_hash: query_hash, options: options)
         query_hash = ::Search::Elastic::Filters.by_not_hidden(query_hash: query_hash, options: options)
         query_hash = ::Search::Elastic::Filters.by_label_ids(query_hash: query_hash, options: options)
         query_hash = ::Search::Elastic::Filters.by_archived(query_hash: query_hash, options: options)
         query_hash = ::Search::Elastic::Filters.by_work_item_type_ids(query_hash: query_hash, options: options)
+
+        if hybrid_work_item_search?
+          query_hash = ::Search::Elastic::Filters.by_knn(query_hash: query_hash, options: options)
+        end
 
         return ::Search::Elastic::Aggregations.by_label_ids(query_hash: query_hash) if options[:aggregation]
 
@@ -33,14 +43,36 @@ module Search
 
       private
 
+      def vectors_supported
+        return false unless hybrid_work_item_search?
+        return :elasticsearch if helper.vectors_supported?(:elasticsearch)
+        return :opensearch if helper.vectors_supported?(:opensearch)
+
+        false
+      end
+
+      def fields
+        return options[:fields] if options[:fields]
+
+        # iid field can be added here as lenient option will pardon format errors, like integer out of range.
+        fields = %w[iid^3 title^2 description]
+
+        return fields unless Feature.enabled?(:advanced_search_work_item_uses_note_fields,
+          options[:current_user]) && ::Elastic::DataMigrationService.migration_has_finished?(:add_notes_to_work_items)
+
+        fields + %w[notes notes_internal]
+      end
+
       def get_authorization_filter(query_hash:, options:)
         if options[:group_level_authorization]
-          return ::Search::Elastic::Filters.by_group_level_authorization(query_hash: query_hash,
-            options: options)
+          return ::Search::Elastic::Filters.by_group_level_authorization(query_hash: query_hash, options: options)
         end
 
-        ::Search::Elastic::Filters.by_project_authorization(query_hash: query_hash,
-          options: options)
+        if Feature.enabled?(:search_auth_filter_for_work_items, options[:current_user])
+          ::Search::Elastic::Filters.by_search_level_and_membership(query_hash: query_hash, options: options)
+        else
+          ::Search::Elastic::Filters.by_project_authorization(query_hash: query_hash, options: options)
+        end
       end
 
       def get_confidentiality_filter(query_hash:, options:)
@@ -55,7 +87,8 @@ module Search
 
       # rubocop: disable Gitlab/FeatureFlagWithoutActor -- global flags
       def hybrid_work_item_search?
-        return false unless Feature.enabled?(:search_work_items_hybrid_search)
+        return false if iid_query?
+        return false if short_query?
         return false unless Feature.enabled?(:ai_global_switch, type: :ops)
         return false unless Gitlab::Saas.feature_available?(:ai_vertex_embeddings)
         return false unless ::Elastic::DataMigrationService.migration_has_finished?(:add_embedding_to_work_items)
@@ -64,10 +97,12 @@ module Search
         user = options[:current_user]
 
         return false unless project && user
+        return false unless Feature.enabled?(:search_work_items_hybrid_search, user)
 
         Feature.enabled?(:elasticsearch_work_item_embedding, project, type: :ops) &&
           user.any_group_with_ai_available?
       end
+      strong_memoize_attr :hybrid_work_item_search?
       # rubocop: enable Gitlab/FeatureFlagWithoutActor
 
       override :extra_options
@@ -76,23 +111,29 @@ module Search
           doc_type: DOC_TYPE,
           features: 'issues',
           authorization_use_traversal_ids: true,
-          project_visibility_level_field: :project_visibility_level
+          project_visibility_level_field: :project_visibility_level,
+          embedding_field: :embedding_0
         }
       end
 
+      def helper
+        @helper ||= Gitlab::Elastic::Helper.default
+      end
+
+      def short_query?
+        query.size < THRESHOLD_FOR_GENERATING_EMBEDDING
+      end
+
+      def iid_query?
+        query =~ /#(\d+)\z/
+      end
+
       def build_query_hash(query:, options:)
-        if query =~ /#(\d+)\z/
+        if iid_query?
+          query =~ /#(\d+)\z/ # To get the match correctly
           ::Search::Elastic::Queries.by_iid(iid: Regexp.last_match(1), doc_type: DOC_TYPE)
         else
-          # iid field can be added here as lenient option will pardon format errors, like integer out of range.
-          fields = options[:fields].presence || %w[iid^3 title^2 description]
-
-          if !::Search::Elastic::Queries::ADVANCED_QUERY_SYNTAX_REGEX.match?(query) &&
-              Feature.enabled?(:search_uses_match_queries, options[:current_user])
-            ::Search::Elastic::Queries.by_multi_match_query(fields: fields, query: query, options: options)
-          else
-            ::Search::Elastic::Queries.by_simple_query_string(fields: fields, query: query, options: options)
-          end
+          ::Search::Elastic::Queries.by_full_text(query: query, options: options)
         end
       end
     end

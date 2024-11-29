@@ -22,11 +22,8 @@ module Gitlab
       "#{base_url}/v1/code/user_access_token"
     end
 
-    # Returns the configured URL of a self-hosted AI Gateway.
-    # TODO: to be moved to a config instead of ENV variable
-    # https://gitlab.com/gitlab-org/gitlab/-/issues/473143
     def self.self_hosted_url
-      ENV['AI_GATEWAY_URL']
+      ::Ai::Setting.instance.ai_gateway_url || ENV["AI_GATEWAY_URL"]
     end
 
     # Exposes the state of a feature flag to the AI Gateway code.
@@ -50,9 +47,7 @@ module Gitlab
     end
 
     def self.headers(user:, service:, agent: nil, lsp_version: nil)
-      allowed_by_namespace_ids = []
-
-      user&.allowed_to_use?(service.name) { |namespace_ids| allowed_by_namespace_ids = namespace_ids }
+      allowed_by_namespace_ids = user&.allowed_by_namespace_ids(service.name) || []
 
       {
         'X-Gitlab-Authentication-Type' => 'oidc',
@@ -63,7 +58,7 @@ module Gitlab
         # Forward the request time to the model gateway to calculate latency
         'X-Gitlab-Rails-Send-Start' => Time.now.to_f.to_s,
         'x-gitlab-enabled-feature-flags' => enabled_feature_flags.uniq.join(',')
-      }.merge(Gitlab::CloudConnector.ai_headers(user))
+      }.merge(::CloudConnector.ai_headers(user, namespace_ids: allowed_by_namespace_ids))
         .tap do |result|
           result['User-Agent'] = agent if agent # Forward the User-Agent on to the model gateway
 
@@ -75,6 +70,14 @@ module Gitlab
           # Pass the distrubted tracing LangSmith header to AI Gateway.
           result.merge!(Langsmith::RunHelpers.to_headers) if Langsmith::RunHelpers.enabled?
         end
+    end
+
+    def self.public_headers(user:, service:)
+      namespace_ids = user.allowed_by_namespace_ids(service)
+
+      {
+        'x-gitlab-enabled-feature-flags' => enabled_feature_flags.uniq.join(',')
+      }.merge(::CloudConnector.ai_headers(user, namespace_ids: namespace_ids))
     end
   end
 end

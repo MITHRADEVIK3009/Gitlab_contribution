@@ -23,6 +23,10 @@
     "AbuseReportNote",
     "Note"
   ],
+  "CiJobTokenScopeTarget": [
+    "Group",
+    "Project"
+  ],
   "CiRunnerCloudProvisioning": [
     "CiRunnerGkeProvisioning",
     "CiRunnerGoogleCloudProvisioning"
@@ -63,6 +67,16 @@
   "Eventable": [
     "BoardEpic",
     "Epic"
+  ],
+  "ExpressionInterface": [
+    "BooleanExpression",
+    "IntegerExpression",
+    "StringExpression"
+  ],
+  "ExpressionValue": [
+    "BooleanExpression",
+    "IntegerExpression",
+    "StringExpression"
   ],
   "ExternalAuditEventDestinationInterface": [
     "ExternalAuditEventDestination",

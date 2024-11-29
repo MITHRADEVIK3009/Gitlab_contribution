@@ -12,7 +12,7 @@ import RunnerUsageQuery from '../graphql/performance/runner_usage.query.graphql'
 import RunnerUsageByProjectQuery from '../graphql/performance/runner_usage_by_project.query.graphql';
 import RunnerUsageExportMutation from '../graphql/performance/runner_usage_export.mutation.graphql';
 
-const thClass = ['!gl-text-sm', '!gl-text-secondary'];
+const thClass = ['!gl-text-sm', '!gl-text-subtle'];
 
 export default {
   name: 'RunnerUsage',
@@ -39,10 +39,11 @@ export default {
   data() {
     return {
       loading: false,
+      topProjects: [],
+      topRunners: [],
     };
   },
   apollo: {
-    // eslint-disable-next-line @gitlab/vue-no-undef-apollo-properties
     topProjects: {
       query: RunnerUsageByProjectQuery,
       variables() {
@@ -55,7 +56,6 @@ export default {
         return [{ project: null, ciMinutesUsed: null }];
       },
     },
-    // eslint-disable-next-line @gitlab/vue-no-undef-apollo-properties
     topRunners: {
       query: RunnerUsageQuery,
       variables() {
@@ -227,7 +227,7 @@ export default {
               :size="16"
               :entity-name="value.name"
             />
-            <gl-link :href="value.webUrl" class="!gl-text-primary">
+            <gl-link :href="value.webUrl" class="!gl-text-default">
               {{ value.nameWithNamespace }}
             </gl-link>
           </div>
@@ -250,7 +250,7 @@ export default {
             class="gl-overflow-hidden gl-text-ellipsis gl-whitespace-nowrap"
           >
             <template v-if="value">
-              <gl-link v-if="value.adminUrl" :href="value.adminUrl" class="!gl-text-primary">
+              <gl-link v-if="value.adminUrl" :href="value.adminUrl" class="!gl-text-default">
                 {{ runnerName(value) }}
               </gl-link>
               <template v-else>{{ runnerName(value) }}</template>

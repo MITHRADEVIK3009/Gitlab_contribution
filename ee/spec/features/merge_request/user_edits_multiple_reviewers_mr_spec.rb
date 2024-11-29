@@ -68,6 +68,7 @@ RSpec.describe 'Merge request > User edits MR with multiple reviewers', feature_
 
     before do
       stub_licensed_features(suggested_reviewers: true)
+      stub_feature_flags(hide_suggested_reviewers: false)
 
       target_project.project_setting.update!(suggested_reviewers_enabled: true)
 
@@ -80,7 +81,7 @@ RSpec.describe 'Merge request > User edits MR with multiple reviewers', feature_
       find('.js-reviewer-search').click
       wait_for_requests
 
-      help_page_path = help_page_path('user/project/merge_requests/reviews/index.md', anchor: 'suggested-reviewers')
+      help_page_path = help_page_path('user/project/merge_requests/reviews/index.md', anchor: 'request-a-review')
 
       page.within '.dropdown-menu-reviewer' do
         expect(page).to have_content('Suggestion(s)')

@@ -3,15 +3,14 @@ data_category: optional
 key_path: counts.geo_event_log_max_id
 description: Number of replication events on a Geo primary
 product_group: geo
+product_categories:
+- disaster_recovery
 value_type: number
 status: active
 time_frame: all
 data_source: database
 distribution:
 - ee
-tier:
-- premium
-- ultimate
 tiers:
 - premium
 - ultimate

@@ -202,8 +202,8 @@ export default {
     },
   },
   i18n: {
-    createModelVersionLinkTitle: s__('MlModelRegistry|Create model version'),
-    editModelButtonLabel: s__('MlModelRegistry|Edit model'),
+    createModelVersionLinkTitle: s__('MlModelRegistry|Create new version'),
+    editModelButtonLabel: s__('MlModelRegistry|Edit'),
     tabModelCardTitle: s__('MlModelRegistry|Model card'),
     tabVersionsTitle: s__('MlModelRegistry|Versions'),
     versionCountTitle: s__('MlModelRegistry|Total versions'),
@@ -234,7 +234,7 @@ export default {
                 </template>
                 <template #author>
                   <gl-link
-                    class="js-user-link gl-font-bold !gl-text-gray-500"
+                    class="js-user-link gl-font-bold !gl-text-subtle"
                     :href="model.author.webUrl"
                     :data-user-id="authorId"
                   >
@@ -249,7 +249,6 @@ export default {
             <gl-button
               v-if="canWriteModelRegistry"
               data-testid="edit-model-button"
-              variant="confirm"
               :href="editModelPath"
               >{{ $options.i18n.editModelButtonLabel }}</gl-button
             >
@@ -264,6 +263,7 @@ export default {
             <actions-dropdown>
               <delete-model-disclosure-dropdown-item
                 v-if="canWriteModelRegistry"
+                :model="model"
                 @confirm-deletion="deleteModel"
               />
             </actions-dropdown>
@@ -275,14 +275,15 @@ export default {
             <load-or-error-or-show :is-loading="isLoading" :error-message="errorMessage">
               <gl-tabs class="gl-mt-4" :value="tabIndex">
                 <gl-tab
-                  v-if="latestVersion"
                   :title="$options.i18n.tabModelCardTitle"
                   @click="goTo($options.ROUTE_DETAILS)"
                 />
-                <gl-tab v-if="latestVersion" @click="goTo($options.ROUTE_VERSIONS)">
+                <gl-tab @click="goTo($options.ROUTE_VERSIONS)">
                   <template #title>
                     {{ $options.i18n.tabVersionsTitle }}
-                    <gl-badge class="gl-tab-counter-badge">{{ versionCount }}</gl-badge>
+                    <gl-badge v-if="versionCount" class="gl-tab-counter-badge">{{
+                      versionCount
+                    }}</gl-badge>
                   </template>
                 </gl-tab>
 
@@ -294,10 +295,10 @@ export default {
           <div class="gl-pt-6 md:gl-col-span-1">
             <div>
               <div class="gl-text-lg gl-font-bold">{{ $options.i18n.authorTitle }}</div>
-              <div v-if="showModelAuthor" class="gl-pt-2 gl-text-gray-500">
+              <div v-if="showModelAuthor" class="gl-pt-2 gl-text-subtle">
                 <gl-link
                   data-testid="sidebar-author-link"
-                  class="js-user-link gl-font-bold !gl-text-gray-500"
+                  class="js-user-link gl-font-bold !gl-text-subtle"
                   :href="model.author.webUrl"
                 >
                   <gl-avatar :label="model.author.name" :src="model.author.avatarUrl" :size="24" />
@@ -305,9 +306,9 @@ export default {
                 </gl-link>
               </div>
             </div>
-            <div class="gl-mt-5">
+            <div v-if="showModelLatestVersion" class="gl-mt-5" data-testid="latest-version-label">
               <div class="gl-text-lg gl-font-bold">{{ $options.i18n.latestVersionTitle }}</div>
-              <div v-if="showModelLatestVersion" class="gl-pt-2 gl-text-gray-500">
+              <div class="gl-pt-2 gl-text-subtle">
                 <gl-link
                   data-testid="sidebar-latest-version-link"
                   :href="model.latestVersion._links.showPath"
@@ -318,7 +319,7 @@ export default {
             </div>
             <div class="gl-mt-5">
               <div class="gl-text-lg gl-font-bold">{{ $options.i18n.versionCountTitle }}</div>
-              <div v-if="showCreatedDetail" class="gl-pt-2 gl-text-gray-500">
+              <div v-if="showCreatedDetail" class="gl-pt-2 gl-text-subtle">
                 <span data-testid="sidebar-version-count">
                   {{ versionCount }}
                 </span>

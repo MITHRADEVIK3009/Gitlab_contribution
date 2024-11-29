@@ -1,9 +1,10 @@
 <script>
-import { GlButton, GlTooltipDirective } from '@gitlab/ui';
+import { GlButton } from '@gitlab/ui';
 import { v4 as uuidv4 } from 'uuid';
 import aiResponseSubscription from 'ee/graphql_shared/subscriptions/ai_completion_response.subscription.graphql';
 import aiResolveVulnerability from 'ee/vulnerabilities/graphql/ai_resolve_vulnerability.mutation.graphql';
 import securityFindingCreateVulnerability from 'ee/vulnerabilities/graphql/security_finding_create_vulnerability.mutation.graphql';
+import ResolveWithAiInfoPopover from 'ee/security_dashboard/components/pipeline/resolve_with_ai_info_popover.vue';
 import { convertToGraphQLId } from '~/graphql_shared/utils';
 import {
   TYPENAME_USER,
@@ -17,9 +18,7 @@ const CLIENT_SUBSCRIPTION_ID = uuidv4();
 export default {
   components: {
     GlButton,
-  },
-  directives: {
-    GlTooltip: GlTooltipDirective,
+    ResolveWithAiInfoPopover,
   },
   props: {
     mergeRequestId: {
@@ -35,6 +34,11 @@ export default {
       type: [String, Number],
       required: false,
       default: null,
+    },
+    showPublicProjectWarning: {
+      type: Boolean,
+      required: false,
+      default: false,
     },
   },
   data() {
@@ -116,7 +120,7 @@ export default {
           variables: {
             clientSubscriptionId: CLIENT_SUBSCRIPTION_ID,
             resourceId: this.vulnerabilityGraphqlId,
-            suggestionMergeRequestId: this.mergeRequestGraphQLId,
+            vulnerableMergeRequestId: this.mergeRequestGraphQLId,
           },
         })
         .then(({ data }) => {
@@ -143,6 +147,7 @@ export default {
         await this.createVulnerabilityForFinding();
       }
       this.startResolveWithAISubscription();
+      this.$emit('resolveStart');
     },
     handleError(e) {
       // The full error handling will be done in https://gitlab.com/gitlab-org/gitlab/-/issues/481792
@@ -155,13 +160,17 @@ export default {
 
 <template>
   <gl-button
-    v-gl-tooltip.hover
+    id="resolve-with-ai-button"
+    data-testid="resolve-with-ai"
     variant="confirm"
     icon="tanuki-ai"
     :loading="isResolving"
-    :title="s__('AI|Use GitLab Duo to generate a comment with a suggested solution.')"
     @click="handleClick"
   >
     {{ s__('AI|Resolve with AI') }}
+    <resolve-with-ai-info-popover
+      target="resolve-with-ai-button"
+      :show-public-project-warning="showPublicProjectWarning"
+    />
   </gl-button>
 </template>

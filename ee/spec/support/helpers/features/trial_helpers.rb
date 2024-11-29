@@ -68,8 +68,8 @@ module Features
       end
     end
 
-    def expect_to_be_on_gitlab_duo_seat_utilization_page(path: 'gitlab', name: 'gitlab')
-      expect(page).to have_current_path("/groups/#{path}/-/settings/gitlab_duo/seat_utilization")
+    def expect_to_be_on_gitlab_duo_page(path: 'gitlab', name: 'gitlab')
+      expect(page).to have_current_path("/groups/#{path}/-/settings/gitlab_duo")
       within_testid('super-sidebar') do
         expect(page).to have_link(name)
       end
@@ -225,7 +225,10 @@ module Features
     end
 
     def submit_duo_pro_trial_company_form(
-      lead_result: ServiceResponse.success, trial_result: ServiceResponse.success, with_trial: false
+      lead_result: ServiceResponse.success,
+      trial_result: ServiceResponse.success,
+      with_trial: false,
+      button_text: 'Continue'
     )
       # lead
       trial_user_params = {
@@ -244,7 +247,8 @@ module Features
         state: form_data.dig(:state, :id),
         product_interaction: 'duo_pro_trial',
         preferred_language: ::Gitlab::I18n.trimmed_language_name(user.preferred_language),
-        opt_in: user.onboarding_status_email_opt_in
+        opt_in: user.onboarding_status_email_opt_in,
+        add_on_name: 'code_suggestions'
       }
 
       expect_next_instance_of(GitlabSubscriptions::Trials::CreateAddOnLeadService) do |service|
@@ -257,7 +261,7 @@ module Features
         stub_duo_landing_page_data
       end
 
-      click_button 'Continue'
+      click_button button_text
 
       wait_for_requests
     end
@@ -271,8 +275,7 @@ module Features
 
       service_params = {
         trial_user_information: trial_user_params,
-        uid: user.id,
-        user: user # TODO: remove with duo_enterprise_trials cleanup
+        uid: user.id
       }
 
       expect_next_instance_of(GitlabSubscriptions::Trials::ApplyDuoProService, service_params) do |instance|

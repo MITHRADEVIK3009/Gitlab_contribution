@@ -6,6 +6,7 @@ import { parseBoolean } from '~/lib/utils/common_utils';
 import createDefaultClient from '~/lib/graphql';
 
 import { createRouter } from 'ee/compliance_dashboard/router';
+import { resolvers } from './graphql/resolvers';
 import {
   ROUTE_FRAMEWORKS,
   ROUTE_STANDARDS_ADHERENCE,
@@ -37,23 +38,23 @@ export default () => {
     featurePipelineMaintenanceModeEnabled,
     featureAdherenceReportEnabled,
     featureViolationsReportEnabled,
-    featureFrameworksReportEnabled,
     featureProjectsReportEnabled,
     featureSecurityPoliciesEnabled,
     adherenceV2Enabled,
+    activeComplianceFrameworks,
   } = el.dataset;
 
   Vue.use(VueApollo);
   Vue.use(VueRouter);
 
   const apolloProvider = new VueApollo({
-    defaultClient: createDefaultClient(),
+    defaultClient: createDefaultClient(resolvers),
   });
 
   const routes = Object.entries({
     [ROUTE_STANDARDS_ADHERENCE]: parseBoolean(featureAdherenceReportEnabled),
     [ROUTE_VIOLATIONS]: parseBoolean(featureViolationsReportEnabled),
-    [ROUTE_FRAMEWORKS]: parseBoolean(featureFrameworksReportEnabled),
+    [ROUTE_FRAMEWORKS]: true,
     [ROUTE_PROJECTS]: parseBoolean(featureProjectsReportEnabled),
   })
     .filter(([, status]) => status)
@@ -92,6 +93,7 @@ export default () => {
       featurePipelineMaintenanceModeEnabled: parseBoolean(featurePipelineMaintenanceModeEnabled),
       featureSecurityPoliciesEnabled: parseBoolean(featureSecurityPoliciesEnabled),
       adherenceV2Enabled: parseBoolean(adherenceV2Enabled),
+      activeComplianceFrameworks: parseBoolean(activeComplianceFrameworks),
     },
 
     render: (createElement) => createElement('router-view'),

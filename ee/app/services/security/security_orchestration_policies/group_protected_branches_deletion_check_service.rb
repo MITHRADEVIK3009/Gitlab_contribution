@@ -4,8 +4,6 @@ module Security
   module SecurityOrchestrationPolicies
     class GroupProtectedBranchesDeletionCheckService < BaseGroupService
       def execute
-        return false unless ::Feature.enabled?(:scan_result_policy_block_group_branch_modification, group)
-
         group.all_security_orchestration_policy_configurations.any? do |config|
           config.active_scan_result_policies.any? { |policy| applies?(policy) }
         end
@@ -31,9 +29,9 @@ module Security
 
       def exceptions_permit_group?(setting)
         return false unless setting[:enabled]
-        return true unless setting[:exceptions]
+        return true if setting[:exceptions].blank?
 
-        setting[:exceptions].exclude?(group.full_path)
+        setting[:exceptions].all? { |exception| exception[:id] != group.id }
       end
     end
   end

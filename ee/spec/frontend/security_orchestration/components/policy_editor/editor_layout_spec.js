@@ -6,6 +6,7 @@ import {
   GlFormTextarea,
   GlIcon,
   GlModal,
+  GlSegmentedControl,
 } from '@gitlab/ui';
 import {
   EDITOR_MODE_YAML,
@@ -15,12 +16,13 @@ import {
   EDITOR_MODES,
 } from 'ee/security_orchestration/components/policy_editor/constants';
 import { NAMESPACE_TYPES } from 'ee/security_orchestration/constants';
-import SegmentedControlButtonGroup from '~/vue_shared/components/segmented_control_button_group.vue';
 import EditorLayout from 'ee/security_orchestration/components/policy_editor/editor_layout.vue';
 import ScopeSection from 'ee/security_orchestration/components/policy_editor/scope/scope_section.vue';
 import { shallowMountExtended } from 'helpers/vue_test_utils_helper';
 import { mockDastScanExecutionObject } from '../../mocks/mock_scan_execution_policy_data';
 import { mockDefaultBranchesScanResultObject } from '../../mocks/mock_scan_result_policy_data';
+import { mockVulnerabilityManagementObject } from '../../mocks/mock_vulnerability_management_policy_data';
+import { mockWithoutRefPipelineExecutionObject } from '../../mocks/mock_pipeline_execution_policy_data';
 
 describe('EditorLayout component', () => {
   let wrapper;
@@ -48,6 +50,10 @@ describe('EditorLayout component', () => {
         maxScanExecutionPoliciesAllowed: 5,
         maxActiveScanResultPoliciesReached: false,
         maxScanResultPoliciesAllowed: 5,
+        maxActiveVulnerabilityManagementPoliciesReached: false,
+        maxVulnerabilityManagementPoliciesAllowed: 5,
+        maxActivePipelineExecutionPoliciesReached: false,
+        maxPipelineExecutionPoliciesAllowed: 5,
         ...provide,
       },
       stubs: { YamlEditor: true },
@@ -60,7 +66,7 @@ describe('EditorLayout component', () => {
   const findEnabledRadioGroup = () => wrapper.findComponent(GlFormRadioGroup);
   const findDeletePolicyButton = () => wrapper.findByTestId('delete-policy');
   const findDeletePolicyModal = () => wrapper.findComponent(GlModal);
-  const findEditorModeToggle = () => wrapper.findComponent(SegmentedControlButtonGroup);
+  const findEditorModeToggle = () => wrapper.findComponent(GlSegmentedControl);
   const findYamlModeSection = () => wrapper.findByTestId('policy-yaml-editor');
   const findRuleModeSection = () => wrapper.findByTestId('rule-editor');
   const findRuleModePreviewSection = () => wrapper.findByTestId('rule-editor-preview');
@@ -348,6 +354,40 @@ describe('EditorLayout component', () => {
     it('displays the correct radio button tooltip text for scan execution policy', () => {
       factory({
         provide: { maxActiveScanExecutionPoliciesReached: true },
+      });
+      expect(glTooltipDirectiveMock.mock.calls[0][1].value.title).toBe(
+        "You've reached the maximum limit of 5 scan execution policies allowed. Policies are disabled when added.",
+      );
+    });
+
+    it('displays the correct radio button tooltip text for vulnerability management policy', () => {
+      factory({
+        propsData: { policy: mockVulnerabilityManagementObject },
+        provide: { maxActiveVulnerabilityManagementPoliciesReached: true },
+      });
+      expect(glTooltipDirectiveMock.mock.calls[0][1].value.title).toBe(
+        "You've reached the maximum limit of 5 vulnerability management policies allowed. Policies are disabled when added.",
+      );
+    });
+
+    it('displays the correct radio button tooltip text for pipeline execution policy', () => {
+      factory({
+        propsData: { policy: mockWithoutRefPipelineExecutionObject },
+        provide: { maxActivePipelineExecutionPoliciesReached: true },
+      });
+      expect(glTooltipDirectiveMock.mock.calls[0][1].value.title).toBe(
+        "You've reached the maximum limit of 5 pipeline execution policies allowed. Policies are disabled when added.",
+      );
+    });
+
+    it('falls back to scan result policy type for invalid policy type', () => {
+      const invalidPolicyTypeObject = {
+        type: 'invalid_policy_type',
+        name: 'Invalid policy',
+      };
+      factory({
+        propsData: { policy: invalidPolicyTypeObject },
+        provide: { maxActiveScanResultPoliciesReached: true },
       });
       expect(glTooltipDirectiveMock.mock.calls[0][1].value.title).toBe(
         "You've reached the maximum limit of 5 scan execution policies allowed. Policies are disabled when added.",

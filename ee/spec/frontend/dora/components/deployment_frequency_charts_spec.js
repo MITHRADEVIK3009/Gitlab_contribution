@@ -183,7 +183,7 @@ describe('deployment_frequency_charts.vue', () => {
       it('passes the selectedChart correctly and computes the requestParams', () => {
         const metricsComponent = findValueStreamMetrics();
         expect(metricsComponent.props('requestParams')).toMatchObject({
-          created_after: '2015-06-04',
+          created_after: '2015-06-04T00:00:00+0000',
         });
       });
     });
@@ -318,6 +318,9 @@ describe('deployment_frequency_charts.vue', () => {
           doraChartsForecast: true,
         },
       },
+      stubs: {
+        ValueStreamMetrics: true,
+      },
     };
 
     beforeEach(async () => {
@@ -436,6 +439,9 @@ describe('deployment_frequency_charts.vue', () => {
           doraChartsForecast: true,
           useHoltWintersForecastForDeploymentFrequency: true,
         },
+      },
+      stubs: {
+        ValueStreamMetrics: true,
       },
     };
 

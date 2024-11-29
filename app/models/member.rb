@@ -69,10 +69,7 @@ class Member < ApplicationRecord
   end
 
   scope :in_hierarchy, ->(source) do
-    for_self_and_descendants(source.root_ancestor)
-  end
-
-  scope :for_self_and_descendants, ->(source) do
+    source = source.root_ancestor
     groups = source.self_and_descendants
     group_members = Member.default_scoped.where(source: groups).select(*Member.cached_column_list)
 
@@ -82,12 +79,28 @@ class Member < ApplicationRecord
     Member.default_scoped.from_union([group_members, project_members]).merge(self)
   end
 
+  scope :for_self_and_descendants, ->(group, columns = Member.cached_column_list) do
+    return self if group.blank?
+
+    group_members = where(source_id: group.self_and_descendant_ids, source_type: GroupMember::SOURCE_TYPE)
+    project_members = where(source_id: group.all_project_ids, source_type: ProjectMember::SOURCE_TYPE)
+
+    Member.unscoped.from_union([
+      group_members.select(*columns),
+      project_members.select(*columns)
+    ], remove_duplicates: false)
+  end
+
   scope :including_user_ids, ->(user_ids) do
     where(user_id: user_ids)
   end
 
   scope :excluding_users, ->(user_ids) do
     where.not(user_id: user_ids)
+  end
+
+  scope :count_by_access_level, ->(column_name = nil) do
+    group(:access_level).count(column_name)
   end
 
   # This scope encapsulates (most of) the conditions a row in the member table
@@ -176,6 +189,7 @@ class Member < ApplicationRecord
   scope :has_access, -> { active.where('access_level > 0') }
 
   scope :guests, -> { active.where(access_level: GUEST) }
+  scope :planners, -> { active.where(access_level: PLANNER) }
   scope :reporters, -> { active.where(access_level: REPORTER) }
   scope :developers, -> { active.where(access_level: DEVELOPER) }
   scope :maintainers, -> { active.where(access_level: MAINTAINER) }
@@ -215,7 +229,7 @@ class Member < ApplicationRecord
       user_id, invite_email,
       CASE WHEN source_id = #{for_object.id} and source_type = '#{obj_class}'
       THEN access_level + 1 ELSE access_level END DESC,
-      expires_at DESC, created_at ASC
+      member_role_id ASC, expires_at DESC, created_at ASC
     SQL
 
     distinct_members = select('DISTINCT ON (user_id, invite_email) *')
@@ -323,7 +337,7 @@ class Member < ApplicationRecord
   after_create :update_two_factor_requirement, unless: :invite?
   after_create :create_organization_user_record
   after_update :post_update_hook, unless: [:pending?, :importing?], if: :hook_prerequisites_met?
-  after_update :create_organization_user_record, if: :saved_change_to_user_id? # only occurs on invite acceptance
+  after_update :create_organization_user_record, if: :accepted_invite_or_request?
   after_destroy :destroy_notification_setting
   after_destroy :post_destroy_member_hook, unless: :pending?, if: :hook_prerequisites_met?
   after_destroy :post_destroy_access_request_hook, if: [:request?, :hook_prerequisites_met?]
@@ -423,6 +437,10 @@ class Member < ApplicationRecord
       pluck(:user_id)
     end
 
+    def coerce_to_no_access
+      select(member_columns_with_no_access)
+    end
+
     def with_group_group_sharing_access(shared_groups, custom_role_for_group_link_enabled)
       columns = member_columns_with_group_sharing_access(custom_role_for_group_link_enabled)
 
@@ -430,6 +448,8 @@ class Member < ApplicationRecord
         .select(columns)
         .where(group_group_links: { shared_group_id: shared_groups })
     end
+
+    private
 
     def member_columns_with_group_sharing_access(custom_role_for_group_link_enabled)
       group_group_link_table = GroupGroupLink.arel_table
@@ -447,8 +467,16 @@ class Member < ApplicationRecord
       end
     end
 
+    def member_columns_with_no_access
+      column_names.map { |column_name| column_name == 'access_level' ? no_access_arel : arel_table[column_name] }
+    end
+
     def smallest_value_arel(args, column_alias)
       Arel::Nodes::As.new(Arel::Nodes::NamedFunction.new('LEAST', args), Arel::Nodes::SqlLiteral.new(column_alias))
+    end
+
+    def no_access_arel
+      Arel::Nodes::As.new(Arel::Nodes::SqlLiteral.new('0'), Arel::Nodes::SqlLiteral.new('access_level'))
     end
 
     # overriden in EE
@@ -777,10 +805,16 @@ class Member < ApplicationRecord
   end
 
   def create_organization_user_record
-    return if invite?
+    return if pending?
     return if source.organization.blank?
 
     Organizations::OrganizationUser.create_organization_record_for(user_id, source.organization_id)
+  end
+
+  def accepted_invite_or_request?
+    # `user_id` is nil for member invited through email and will be set once the user has created an account.
+    # `requested_at` is defined only while the membership access request is still pending.
+    saved_change_to_user_id? || saved_change_to_requested_at?
   end
 end
 

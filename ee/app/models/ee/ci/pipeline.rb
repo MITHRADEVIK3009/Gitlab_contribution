@@ -65,22 +65,13 @@ module EE
             end
           end
 
-          after_transition any => ::Ci::Pipeline.completed_statuses do |pipeline|
-            next if ::Feature.enabled?(:ai_enable_internal_repository_xray_service, pipeline.project)
-            next unless pipeline.has_repository_xray_reports?
-
-            pipeline.run_after_commit do
-              ::Ai::StoreRepositoryXrayWorker.perform_async(pipeline.id)
-            end
-          end
-
           after_transition any => ::Ci::Pipeline.completed_with_manual_statuses do |pipeline|
             pipeline.run_after_commit do
               ::Ci::SyncReportsToReportApprovalRulesWorker.perform_async(pipeline.id)
             end
           end
 
-          after_transition any => ::Ci::Pipeline.completed_statuses do |pipeline|
+          after_transition any => ::Ci::Pipeline.completed_with_manual_statuses do |pipeline|
             pipeline.run_after_commit do
               ::Security::UnenforceablePolicyRulesPipelineNotificationWorker.perform_async(pipeline.id)
             end
@@ -272,10 +263,6 @@ module EE
         security_and_license_scanning_file_types = EE::Enums::Ci::JobArtifact.security_report_file_types | %w[license_scanning]
 
         complete_or_manual_and_has_reports?(::Ci::JobArtifact.with_file_types(security_and_license_scanning_file_types))
-      end
-
-      def has_repository_xray_reports?
-        complete_and_has_reports?(::Ci::JobArtifact.repository_xray_reports)
       end
 
       def has_all_security_policies_reports?

@@ -352,6 +352,42 @@ RSpec.describe ::Search::Elastic::Filters, feature_category: :global_search do
     end
   end
 
+  describe '.by_knn' do
+    let_it_be(:query_hash) do
+      { query: { bool: { filter: [
+        { term: { archived: { value: false } } }
+      ] } } }
+    end
+
+    let_it_be(:embedding) { [0.1, 0.2, 0.3] }
+
+    subject(:by_knn) { described_class.by_knn(query_hash: query_hash, options: options) }
+
+    context 'when embedding is present and vectors are supported' do
+      let_it_be(:options) { { embeddings: embedding, vectors_supported: :elasticsearch } }
+
+      it 'merges the knn filter into the query_hash' do
+        expect(by_knn).to eq(query_hash.deep_merge(knn: { filter: [{ term: { archived: { value: false } } }] }))
+      end
+    end
+
+    context 'when embedding is not present' do
+      let_it_be(:options) { { embeddings: nil } }
+
+      it 'returns the original query_hash' do
+        expect(by_knn).to eq(query_hash)
+      end
+    end
+
+    context 'when vectors are not supported' do
+      let_it_be(:options) { { embeddings: embedding, vectors_supported: false } }
+
+      it 'returns the original query_hash' do
+        expect(by_knn).to eq(query_hash)
+      end
+    end
+  end
+
   describe '.by_label_ids' do
     let_it_be(:label_title) { 'My label' }
     let_it_be(:group) { create(:group) }
@@ -1098,7 +1134,8 @@ RSpec.describe ::Search::Elastic::Filters, feature_category: :global_search do
         public_and_internal_projects: public_and_internal_projects,
         no_join_project: no_join_project,
         authorization_use_traversal_ids: authorization_use_traversal_ids,
-        project_id_field: :project_id
+        project_id_field: :project_id,
+        project_visibility_level_field: :visibility_level
       }
     end
 
@@ -2560,11 +2597,43 @@ RSpec.describe ::Search::Elastic::Filters, feature_category: :global_search do
         expected_filter = [
           { bool: {
             must: {
-              terms: { work_item_type_id: [1], _name: 'filters:work_item_type_ids' }
+              bool: {
+                should: [
+                  {
+                    terms: {
+                      _name: 'filters:work_item_type_ids',
+                      work_item_type_id: [1]
+                    }
+                  },
+                  {
+                    terms: {
+                      _name: 'filters:correct_work_item_type_ids',
+                      correct_work_item_type_id: [1]
+                    }
+                  }
+                ],
+                minimum_should_match: 1
+              }
             }
           } },
           { bool: { must_not: {
-            terms: { work_item_type_id: [2], _name: 'filters:not_work_item_type_ids' }
+            bool: {
+              should: [
+                {
+                  terms: {
+                    _name: 'filters:not_work_item_type_ids',
+                    work_item_type_id: [2]
+                  }
+                },
+                {
+                  terms: {
+                    _name: 'filters:not_correct_work_item_type_ids',
+                    correct_work_item_type_id: [2]
+                  }
+                }
+              ],
+              minimum_should_match: 1
+            }
           } } }
         ]
 
@@ -2581,7 +2650,23 @@ RSpec.describe ::Search::Elastic::Filters, feature_category: :global_search do
       it 'adds the work_item_type_id filter to query_hash' do
         expected_filter = [
           { bool: { must: {
-            terms: { work_item_type_id: [1], _name: 'filters:work_item_type_ids' }
+            bool: {
+              should: [
+                {
+                  terms: {
+                    _name: 'filters:work_item_type_ids',
+                    work_item_type_id: [1]
+                  }
+                },
+                {
+                  terms: {
+                    _name: 'filters:correct_work_item_type_ids',
+                    correct_work_item_type_id: [1]
+                  }
+                }
+              ],
+              minimum_should_match: 1
+            }
           } } }
         ]
 
@@ -2598,7 +2683,23 @@ RSpec.describe ::Search::Elastic::Filters, feature_category: :global_search do
       it 'adds the work_item_type_id filter to query_hash' do
         expected_filter = [
           { bool: { must_not: {
-            terms: { work_item_type_id: [1], _name: 'filters:not_work_item_type_ids' }
+            bool: {
+              should: [
+                {
+                  terms: {
+                    _name: 'filters:not_work_item_type_ids',
+                    work_item_type_id: [1]
+                  }
+                },
+                {
+                  terms: {
+                    _name: 'filters:not_correct_work_item_type_ids',
+                    correct_work_item_type_id: [1]
+                  }
+                }
+              ],
+              minimum_should_match: 1
+            }
           } } }
         ]
 
@@ -2711,7 +2812,8 @@ RSpec.describe ::Search::Elastic::Filters, feature_category: :global_search do
           project_ids: [],
           group_ids: [],
           search_level: search_level,
-          features: [:issues, :repository]
+          features: [:issues, :repository],
+          project_visibility_level_field: :visibility_level
         }
       end
 
@@ -2764,7 +2866,8 @@ RSpec.describe ::Search::Elastic::Filters, feature_category: :global_search do
           project_ids: [],
           group_ids: groups.map(&:id),
           search_level: search_level,
-          features: [:issues, :repository]
+          features: [:issues, :repository],
+          project_visibility_level_field: :visibility_level
         }
       end
 
@@ -2874,7 +2977,8 @@ RSpec.describe ::Search::Elastic::Filters, feature_category: :global_search do
           project_ids: projects.map(&:id),
           group_ids: groups.map(&:id),
           search_level: search_level,
-          features: [:issues, :repository]
+          features: [:issues, :repository],
+          project_visibility_level_field: :visibility_level
         }
       end
 

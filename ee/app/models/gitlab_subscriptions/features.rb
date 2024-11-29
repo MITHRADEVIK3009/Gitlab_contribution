@@ -42,6 +42,7 @@ module GitlabSubscriptions
       product_analytics_usage_quotas
       zoekt_code_search
       disable_private_profiles
+      observability_alerts
     ].freeze
 
     STARTER_FEATURES = %i[
@@ -110,6 +111,7 @@ module GitlabSubscriptions
       disable_name_update_for_users
       disable_personal_access_tokens
       domain_verification
+      epic_colors
       epics
       extended_audit_events
       external_authorization_service_api_management
@@ -189,7 +191,6 @@ module GitlabSubscriptions
       api_discovery
       api_fuzzing
       auto_rollback
-      breach_and_attack_simulation
       cluster_receptive_agents
       cluster_image_scanning
       external_status_checks
@@ -201,7 +202,6 @@ module GitlabSubscriptions
       dast
       dependency_scanning
       dora4_analytics
-      epic_colors
       enterprise_templates
       environment_alerts
       evaluate_group_level_compliance_pipeline
@@ -237,6 +237,7 @@ module GitlabSubscriptions
       project_level_analytics_dashboard
       quality_management
       related_epics
+      linked_items_epics
       release_evidence_test_artifacts
       report_approver_rules
       required_ci_templates
@@ -273,6 +274,7 @@ module GitlabSubscriptions
       container_scanning_for_registry
       security_exclusions
       security_scans_api
+      observability_alerts
     ].freeze
 
     STARTER_FEATURES_WITH_USAGE_PING = %i[

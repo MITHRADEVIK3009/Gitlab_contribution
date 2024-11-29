@@ -13,6 +13,7 @@ DETAILS:
 
 > - [Introduced](https://gitlab.com/groups/gitlab-org/-/epics/14767) in GitLab 17.4 [with a flag](../../administration/feature_flags.md) named `glql_integration`. Disabled by default.
 > - Enabled on GitLab.com in GitLab 17.4 for a subset of groups and projects.
+> - `iteration` and `cadence` fields [introduced](https://gitlab.com/gitlab-org/gitlab-query-language/gitlab-query-language/-/issues/74) in GitLab 17.6.
 
 FLAG:
 The availability of this feature is controlled by a feature flag.
@@ -24,7 +25,7 @@ GitLab.
 Use it to filter and embed content from anywhere in the platform, using familiar syntax.
 Embed queries in Markdown code blocks.
 
-This feature is an [experiment](../../policy/experiment-beta-support.md).
+This feature is an [experiment](../../policy/development_stages_support.md).
 Share your feedback in [epic 14939](https://gitlab.com/groups/gitlab-org/-/epics/14939),
 either as a comment on the epic, or by creating a new issue under the epic with labels
 `~"group::knowledge"` and `~"type::feature"` or `~"type::bug"`.
@@ -77,7 +78,7 @@ This query should render a table like the one below:
 GLQL syntax consists primarily of logical expressions.
 These expressions follow the syntax of `<field name> [< | > | = | != | in] <value> [AND] ...`.
 
-**Field names** include `assignee`, `author`, `label`, and `epic`.
+**Field names** include `assignee`, `author`, `label`, and `milestone`.
 For a full list of supported fields, see the table at the bottom of this section.
 
 **Comparison operators**:
@@ -106,12 +107,12 @@ The following table lists all supported fields and their value types:
 | Field                                             | Operators                    | Values                                                                     | Examples |
 | ------------------------------------------------- | ---------------------------- | -------------------------------------------------------------------------- | -------- |
 | `assignee` <br>`author`                           | `=` <br>`!=` <br>`in`        | `String` <br>`Collection<String>` <br>`currentUser()` <br>`any` <br>`none` | `assignee = "foobar"` <br>`assignee in ("foobar", "baz")` <br>`author = currentUser()` <br>`author = any` <br>`assignee = none` |
-| `epic` <br>`reaction`                             | `=` <br>`!=`                 | `String` <br>`any` <br>`none`                                              | `epic = any` <br>`reaction = ":thumbsup:"` |
 | `project` <br>`group`                             | `=` <br>`!=`                 | `String`                                                                   | `project = "gitlab-org/gitlab"` <br>`group = "gitlab-org"` |
 | `closed` <br>`opened` <br>`confidential`          | `=` <br>`!=`                 | `Boolean`                                                                  | `closed = true` <br>`opened = true` <br>`confidential = true` |
 | `closed` <br>`opened` <br>`created` <br>`updated` | `=` <br>`!=` <br>`<` <br>`>` | `Date` <br>`String` <br>`today()`                                          | `updated = today()` <br>`created > -28d` (created in the last 28 days)<br>`created < -7d` (created at least a week ago)<br>`created > 2024-08-12` <br>`updated < "2024-08-12"` |
 | `health`                                          | `=` <br>`!=`                 | `Enum(` <br>`"on track"` <br>`"needsAttention"` <br>`"at risk"` <br>`)`    | `health = "on track"` <br>`health != "on track"` <br>`health = "at risk"` |
-| `milestone` <br>`iteration`                       | `=` <br>`!=`                 | `String` <br>`any` <br>`none` <br>`started` <br>`upcoming`                 | `milestone = "17.4"` <br>`milestone = "Backlog"` <br>`milestone != none` <br>`iteration = any` |
+| `milestone`                                       | `=` <br>`!=`                 | `String` <br>`any` <br>`none` <br>`started` <br>`upcoming`                 | `milestone = "17.4"` <br>`milestone = "Backlog"` <br>`milestone != none`                       |
+| `iteration` <br>`cadence`                         | `=` <br>`!=`                 | `String` <br>`any` <br>`none` <br>`current`                                | `iteration = 123` <br>`cadence = 123` <br>`cadence = 123 and iteration = current`              |
 | `label`                                           | `=` <br>`!=` <br>`in`        | `String` <br>`Collection<String>` <br>`any` <br>`none`                     | `label != none` <br>`label in ("feature", "bug")` (has the `feature` or `bug` label) <br>`label = ("bug", "priority::1")` (has both `bug` and `priority::1` labels)<br>`label = "bug"` |
 | `weight`                                          | `=` <br>`!=`                 | `Number`                                                                   | `weight = 1` <br>`weight != 2 and weight != 1` |
 
@@ -149,8 +150,9 @@ Supported fields to display:
 - `created`
 - `description`
 - `due`
-- `epic`
 - `health`
+- `iteration`
+- `cadence`
 - `labels`
 - `milestone`
 - `state`
@@ -218,5 +220,4 @@ In the initial version, only the `labels` function is supported.
 
 ## Known issues
 
-For a full list of known issues, see [epic 14437](https://gitlab.com/groups/gitlab-org/-/epics/14437 "GitLab Query Language (GLQL) | Strategy") and
-[GLQL issues](https://gitlab.com/gitlab-org/gitlab-query-language/gitlab-query-language/-/issues/).
+For a full list of known issues, see [epic 14437](https://gitlab.com/groups/gitlab-org/-/epics/14437 "GitLab Query Language (GLQL) | Strategy").

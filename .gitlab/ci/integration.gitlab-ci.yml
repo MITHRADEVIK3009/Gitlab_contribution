@@ -17,6 +17,7 @@
     - .verify-job-cached_variables
   variables:
     GIT_STRATEGY: none
+    GO_VERSION: "1.23.3" # Released 2024-11-06
   needs:
     - build-integration-image
   before_script:
@@ -56,5 +57,29 @@ integration:update-from-gitlab:
     - init
     - cd_into_checkout_path "gitlab"
     - run_timed_command "GDK_SELF_UPDATE=0 gdk update"
+    - run_timed_command "gdk start"
+    - run_timed_command "test_url"
+
+integration:golang-upgrade-from-gdk:
+  extends: .integration-job
+  script:
+    - source support/ci/functions.sh
+    - init
+    - cd_into_checkout_path
+    - sed -i "s/golang .*/golang ${GO_VERSION}/" .tool-versions
+    - run_timed_command "GDK_SELF_UPDATE=0 gdk update"
+    - run_timed_command "go version"
+    - run_timed_command "gdk start"
+    - run_timed_command "test_url"
+
+integration:golang-upgrade-from-gitlab:
+  extends: .integration-job
+  script:
+    - source support/ci/functions.sh
+    - init
+    - cd_into_checkout_path
+    - sed -i "s/golang .*/golang ${GO_VERSION}/" gitlab/workhorse/.tool-versions
+    - run_timed_command "GDK_SELF_UPDATE=0 gdk update"
+    - run_timed_command "cd gitlab/workhorse && go version"
     - run_timed_command "gdk start"
     - run_timed_command "test_url"

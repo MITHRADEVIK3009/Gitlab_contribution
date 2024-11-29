@@ -1,5 +1,12 @@
 <script>
-import { GlCollapsibleListbox, GlTooltip, GlForm, GlFormGroup, GlFormInput } from '@gitlab/ui';
+import {
+  GlCollapsibleListbox,
+  GlTooltip,
+  GlForm,
+  GlFormGroup,
+  GlFormInput,
+  GlLoadingIcon,
+} from '@gitlab/ui';
 import { s__ } from '~/locale';
 import mockProps from '../mock_props';
 import ComponentRenderer from './component_renderer.vue';
@@ -12,6 +19,7 @@ export default {
     GlForm,
     GlFormGroup,
     GlFormInput,
+    GlLoadingIcon,
     ComponentRenderer,
   },
   data() {
@@ -26,7 +34,6 @@ export default {
   },
   computed: {
     propsForRendering() {
-      // Converts `displayProps` back to its correct types for rendering
       return Object.entries(this.displayProps).reduce((acc, [key, value]) => {
         let parsedValue;
         try {
@@ -34,44 +41,52 @@ export default {
             parsedValue = Number(value);
           } else if (typeof this.props[key] === 'boolean') {
             parsedValue = value === 'true';
-          } else if (Array.isArray(this.props[key])) {
-            parsedValue = JSON.parse(value);
-          } else if (typeof this.props[key] === 'object') {
+          } else if (Array.isArray(this.props[key]) || typeof this.props[key] === 'object') {
             parsedValue = JSON.parse(value);
           } else {
             parsedValue = value;
           }
         } catch {
-          parsedValue = value; // Fallback to string if parsing fails
+          parsedValue = value; // Fallback to string
         }
         acc[key] = parsedValue;
         return acc;
       }, {});
     },
   },
+  watch: {
+    filePath: {
+      immediate: true,
+      async handler(newFilePath) {
+        this.loading = true;
+        await this.syncMockProps(newFilePath);
+        this.loading = false;
+      },
+    },
+  },
   methods: {
-    async loadComponent() {
-      if (!this.filePath) {
+    async syncMockProps(newFilePath) {
+      if (!newFilePath) {
+        this.props = {};
+        this.displayProps = {};
         this.errorMessage = s__('ErrorLog|Please select a file path.');
         return;
       }
 
       this.errorMessage = null;
 
-      const mock = mockProps[this.filePath];
-      if (mock?.props) {
+      try {
+        const mock = mockProps[newFilePath] || {};
         this.props = { ...mock.props };
-
-        // Convert objects and arrays to JSON strings for editing
-        this.displayProps = Object.entries(mock.props).reduce((acc, [key, value]) => {
+        this.displayProps = Object.entries(mock.props || {}).reduce((acc, [key, value]) => {
           acc[key] =
-            Array.isArray(value) || typeof value === 'object' ? JSON.stringify(value) : value;
+            Array.isArray(value) || typeof value === 'object' || typeof value === 'boolean'
+              ? JSON.stringify(value)
+              : value;
           return acc;
         }, {});
-      } else {
-        this.props = {};
-        this.displayProps = {};
-        this.errorMessage = s__('ErrorLog|No props found for the selected component.');
+      } catch (e) {
+        this.errorMessage = s__('ErrorLog|Failed to load props.');
       }
     },
     handleSearch(query) {
@@ -79,24 +94,18 @@ export default {
         key.toLowerCase().includes(query.toLowerCase()),
       );
     },
-    updateProp(key, updateValue) {
-      const oldValue = this.props[key];
+    handlePropUpdate(key, updateValue) {
       let tempValue;
 
       try {
-        if (updateValue === '') {
-          this.displayProps = { ...this.displayProps, [key]: undefined };
-          return;
-        }
-
-        if (Array.isArray(oldValue)) {
+        if (Array.isArray(this.props[key])) {
           tempValue = JSON.parse(updateValue);
           if (!Array.isArray(tempValue)) throw new Error();
-        } else if (typeof oldValue === 'number') {
+        } else if (typeof this.props[key] === 'number') {
           tempValue = Number(updateValue);
-        } else if (typeof oldValue === 'boolean') {
+        } else if (typeof this.props[key] === 'boolean') {
           tempValue = String(updateValue) === 'true';
-        } else if (typeof oldValue === 'object') {
+        } else if (typeof this.props[key] === 'object') {
           tempValue = JSON.parse(updateValue);
           if (typeof tempValue !== 'object') throw new Error();
         } else {
@@ -104,21 +113,13 @@ export default {
         }
 
         this.props = { ...this.props, [key]: tempValue };
-        this.displayProps = { ...this.displayProps, [key]: updateValue }; // Keep the stringified value
+        this.displayProps = { ...this.displayProps, [key]: updateValue }; // Keep stringified version
       } catch (e) {
-        this.errorMessage = s__(
-          'ErrorLog|Invalid format. Ensure proper JSON syntax for arrays and objects.',
-        );
+        console.error(e.message);
       }
     },
     formatSearchResult(searchResults) {
       return searchResults.map((path) => ({ text: path, value: path }));
-    },
-    getInputType(value) {
-      if (typeof value === 'boolean') return 'checkbox';
-      if (typeof value === 'number') return 'number';
-      if (Array.isArray(value)) return 'text'; // Serialize arrays as JSON strings for editing
-      return 'text'; // Default type for strings or other types
     },
   },
 };
@@ -126,6 +127,7 @@ export default {
 
 <template>
   <div class="gl-flex gl-h-screen gl-flex-col">
+    <!-- File Path Selector -->
     <div class="gl-border-b gl-flex gl-flex-col gl-border-gray-300 gl-p-4">
       <label id="file-path-input-label" for="file-path-input" class="gl-mb-2 gl-font-bold">
         {{ s__('Titles|Component Path') }}
@@ -143,17 +145,18 @@ export default {
         class="gl-mb-4 gl-w-full"
         start-opened
         @search="handleSearch"
-        @select="loadComponent"
       />
     </div>
 
+    <!-- Main Content -->
     <div v-if="filePath" class="gl-flex gl-flex-1">
-      <component-renderer
-        class="gl-border-r gl-w-1/3 gl-border-gray-300 gl-p-4"
-        :file-path="filePath"
-        :mock-props="propsForRendering"
-      />
+      <!-- Component Renderer or Loading State -->
+      <div class="gl-border-r gl-w-1/3 gl-border-gray-300 gl-p-4">
+        <gl-loading-icon v-if="loading" size="lg" />
+        <component-renderer v-else :file-path="filePath" :mock-props="propsForRendering" />
+      </div>
 
+      <!-- Props Editor -->
       <div class="gl-w-1/3 gl-p-4">
         <h3 class="gl-mb-4 gl-font-bold">{{ s__('Titles|Props & Internal State') }}</h3>
         <gl-form>
@@ -166,9 +169,8 @@ export default {
             <gl-form-input
               :id="`input-${key}`"
               v-model="displayProps[key]"
-              :type="getInputType(props[key])"
               class="gl-rounded gl-w-full gl-border-gray-300"
-              @input="updateProp(key, displayProps[key])"
+              @input="handlePropUpdate(key, displayProps[key])"
             />
           </gl-form-group>
         </gl-form>

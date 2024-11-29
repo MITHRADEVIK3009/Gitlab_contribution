@@ -19,44 +19,7 @@ const mockProps = {
     },
     url: 'http://127.0.0.1:3000/qa-sandbox-c1b55466259b/qa-test-2024-11-12-14-26-03-5d5a97c515799908/api-es-1fce6d4e9e0dd261-596c45dc2c123a18',
   },
-  ConfirmForkModal: {
-    props: {
-      visible: false,
-      modalId: 'modal-confirm-fork-webide',
-      forkPath:
-        '/qa-sandbox-c1b55466259b/qa-test-2024-11-12-14-26-03-5d5a97c515799908/api-es-1fce6d4e9e0dd261-596c45dc2c123a18/-/forks/new',
-    },
-    url: 'http://127.0.0.1:3000/qa-sandbox-c1b55466259b/qa-test-2024-11-12-14-26-03-5d5a97c515799908/api-es-1fce6d4e9e0dd261-596c45dc2c123a18',
-  },
-  CEWebIdeLink: {
-    props: {
-      isFork: false,
-      needsToFork: false,
-      needsToForkWithWebIde: false,
-      gitpodEnabled: false,
-      isBlob: false,
-      showEditButton: false,
-      showWebIdeButton: true,
-      showGitpodButton: false,
-      showPipelineEditorButton: false,
-      editUrl: '',
-      pipelineEditorUrl:
-        '/qa-sandbox-c1b55466259b/qa-test-2024-11-12-14-26-03-5d5a97c515799908/api-es-1fce6d4e9e0dd261-596c45dc2c123a18/-/ci/editor?branch_name=main',
-      webIdeUrl:
-        '/-/ide/project/qa-sandbox-c1b55466259b/qa-test-2024-11-12-14-26-03-5d5a97c515799908/api-es-1fce6d4e9e0dd261-596c45dc2c123a18/edit/main/-/',
-      webIdeText: '',
-      gitpodUrl: '',
-      gitpodText: '',
-      disableForkModal: false,
-      forkPath:
-        '/qa-sandbox-c1b55466259b/qa-test-2024-11-12-14-26-03-5d5a97c515799908/api-es-1fce6d4e9e0dd261-596c45dc2c123a18/-/forks/new',
-      forkModalId: 'modal-confirm-fork-webide',
-      webIdePromoPopoverImg:
-        '/assets/web-ide-promo-popover-9e59939b3b450a7ea385a520971151abb09ddad46141c333d6dcc783b9b91522.svg',
-      cssClasses: 'gl-w-full sm:gl-w-auto',
-    },
-    url: 'http://127.0.0.1:3000/qa-sandbox-c1b55466259b/qa-test-2024-11-12-14-26-03-5d5a97c515799908/api-es-1fce6d4e9e0dd261-596c45dc2c123a18',
-  },
+
   'app/assets/javascripts/vue_shared/components/code_dropdown/code_dropdown_item.vue': {
     props: {
       label: 'Clone with SSH',
@@ -90,12 +53,7 @@ const mockProps = {
     },
     url: 'http://127.0.0.1:3000/qa-sandbox-c1b55466259b/qa-test-2024-11-12-14-26-03-5d5a97c515799908/api-es-1fce6d4e9e0dd261-596c45dc2c123a18',
   },
-  ProtectedBadge: {
-    props: {
-      tooltipText: '',
-    },
-    url: 'http://127.0.0.1:3000/qa-sandbox-c1b55466259b/qa-test-2024-11-12-14-26-03-5d5a97c515799908/api-es-1fce6d4e9e0dd261-596c45dc2c123a18',
-  },
+
   'app/assets/javascripts/vue_shared/components/time_ago_tooltip.vue': {
     props: {
       time: '2024-11-19T14:33:14.411Z',
@@ -652,53 +610,7 @@ const mockProps = {
     },
     url: 'http://127.0.0.1:3000/qa-sandbox-18f051a05846/qa-test-2024-11-19-15-33-01-e2113ad3600b05bc/repo-storage-move-status-99cb5ab4a54dd2d7',
   },
-  UserAvatarImage: {
-    props: {
-      lazy: false,
-      imgSrc:
-        'https://www.gravatar.com/avatar/7a587c72484174192edf9851024cc4f9c3e966ff0ce6e01b96a26e0791a68452?s=80&d=identicon',
-      cssClasses: '',
-      imgAlt: "Administrator's avatar",
-      size: 32,
-      tooltipText: '',
-      tooltipPlacement: 'top',
-      pseudo: false,
-    },
-    url: 'http://127.0.0.1:3000/qa-sandbox-18f051a05846/qa-test-2024-11-19-15-33-01-e2113ad3600b05bc/repo-storage-move-status-99cb5ab4a54dd2d7',
-  },
-  UserAvatarLinkNew: {
-    props: {
-      lazy: false,
-      linkHref: '/root',
-      imgSrc:
-        'https://www.gravatar.com/avatar/7a587c72484174192edf9851024cc4f9c3e966ff0ce6e01b96a26e0791a68452?s=80&d=identicon',
-      imgAlt: "Administrator's avatar",
-      imgCssClasses: '',
-      imgCssWrapperClasses: '',
-      imgSize: 32,
-      tooltipText: '',
-      tooltipPlacement: 'top',
-      popoverUserId: '',
-      popoverUsername: '',
-      username: '',
-    },
-    url: 'http://127.0.0.1:3000/qa-sandbox-18f051a05846/qa-test-2024-11-19-15-33-01-e2113ad3600b05bc/repo-storage-move-status-99cb5ab4a54dd2d7',
-  },
-  ClipboardButton: {
-    props: {
-      text: 'd860f335792a139320c8222732bf96a9b45c28bf',
-      gfm: null,
-      title: 'Copy commit SHA',
-      tooltipPlacement: 'top',
-      tooltipContainer: false,
-      tooltipBoundary: null,
-      cssClass: null,
-      category: 'secondary',
-      size: 'medium',
-      variant: 'default',
-    },
-    url: 'http://127.0.0.1:3000/qa-sandbox-18f051a05846/qa-test-2024-11-19-15-33-01-e2113ad3600b05bc/repo-storage-move-status-99cb5ab4a54dd2d7',
-  },
+
   'app/assets/javascripts/vue_shared/issuable/list/components/issuable_tabs.vue': {
     props: {
       tabs: [
@@ -946,34 +858,6 @@ const mockProps = {
     },
     url: 'http://127.0.0.1:3000/qa-sandbox-7718ae306657/group-for-vsa-59793a4f/the_awesome_project-195c07271c8b78fd/-/value_stream_analytics?value_stream_id=2',
   },
-  ConfirmDangerModal: {
-    props: {
-      visible: null,
-      modalId: 'confirm-danger-modal',
-      phrase: 'badge-test-project-f1fcdba600dfca89',
-      confirmLoading: false,
-      modalTitle: 'Are you absolutely sure?',
-    },
-    url: 'http://127.0.0.1:3000/qa-sandbox-5ad6c68e9dac/qa-test-2024-11-28-14-02-15-60df2c0aa97d75aa/badge-test-project-f1fcdba600dfca89/edit',
-  },
-  ConfirmDanger: {
-    props: {
-      disabled: true,
-      phrase: 'badge-test-project-f1fcdba600dfca89',
-      buttonText: 'Transfer project',
-      buttonClass: '',
-      buttonTestid: 'transfer-project-button',
-      buttonVariant: 'danger',
-    },
-    url: 'http://127.0.0.1:3000/qa-sandbox-5ad6c68e9dac/qa-test-2024-11-28-14-02-15-60df2c0aa97d75aa/badge-test-project-f1fcdba600dfca89/edit',
-  },
-  HelpPageLink: {
-    props: {
-      href: 'user/project/badges',
-      anchor: 'placeholders',
-    },
-    url: 'http://127.0.0.1:3000/qa-sandbox-5ad6c68e9dac/qa-test-2024-11-28-14-02-15-60df2c0aa97d75aa/badge-test-project-f1fcdba600dfca89/edit',
-  },
   'app/assets/javascripts/vue_shared/new_namespace/components/welcome.vue': {
     props: {
       title: 'Create new project',
@@ -1000,6 +884,7 @@ const mockProps = {
         },
       ],
     },
+    provide: { identityVerificationRequired: true, identityVerificationPath: 'test/path' },
     url: 'http://127.0.0.1:3000/projects/new',
   },
   'app/assets/javascripts/vue_shared/new_namespace/new_namespace_page.vue': {
@@ -1469,82 +1354,12 @@ const mockProps = {
     },
     url: 'http://127.0.0.1:3000/dashboard/issues?sort=created_date&state=opened&assignee_username[]=root',
   },
-  IssuableMilestone: {
-    props: {
-      milestone: {
-        __persist: true,
-        id: 'gid://gitlab/Milestone/49',
-        dueDate: null,
-        startDate: null,
-        webPath: '/gitlab-org/gitlab-shell/-/milestones/8',
-        title: 'Sprint 1721140840',
-      },
-    },
-    url: 'http://127.0.0.1:3000/dashboard/issues?sort=created_date&state=opened&assignee_username[]=root',
-  },
+
   'app/assets/javascripts/vue_shared/components/empty_result.vue': {
     props: {
       type: 'search',
     },
     url: 'http://127.0.0.1:3000/dashboard/issues?sort=created_date&state=opened&assignee_username[]=root',
-  },
-  ProjectSelector: {
-    props: {
-      maxListHeight: 402,
-      projectSearchResults: [],
-      selectedProjects: [],
-      showNoResultsMessage: false,
-      showMinimumSearchQueryMessage: false,
-      showLoadingIndicator: false,
-      showSearchErrorMessage: false,
-      totalResults: 0,
-    },
-    url: 'http://127.0.0.1:3000/-/operations/environments',
-  },
-  ProjectListItem: {
-    props: {
-      project: {
-        id: 198,
-        description: 'project for git clone tests',
-        name: 'project-with-code-7f5b532d8e7237e3',
-        name_with_namespace:
-          'qa-sandbox-8de1e9316663 / qa-test-2024-11-18-18-33-01-8ce57d4fd90523ef / project-with-code-7f5b532d8e7237e3',
-        path: 'project-with-code-7f5b532d8e7237e3',
-        path_with_namespace:
-          'qa-sandbox-8de1e9316663/qa-test-2024-11-18-18-33-01-8ce57d4fd90523ef/project-with-code-7f5b532d8e7237e3',
-        created_at: '2024-11-18T17:38:40.117Z',
-        default_branch: 'main',
-        tag_list: [],
-        topics: [],
-        ssh_url_to_repo:
-          'ssh://git@127.0.0.1:2222/qa-sandbox-8de1e9316663/qa-test-2024-11-18-18-33-01-8ce57d4fd90523ef/project-with-code-7f5b532d8e7237e3.git',
-        http_url_to_repo:
-          'http://127.0.0.1:3000/qa-sandbox-8de1e9316663/qa-test-2024-11-18-18-33-01-8ce57d4fd90523ef/project-with-code-7f5b532d8e7237e3.git',
-        web_url:
-          'http://127.0.0.1:3000/qa-sandbox-8de1e9316663/qa-test-2024-11-18-18-33-01-8ce57d4fd90523ef/project-with-code-7f5b532d8e7237e3',
-        readme_url:
-          'http://127.0.0.1:3000/qa-sandbox-8de1e9316663/qa-test-2024-11-18-18-33-01-8ce57d4fd90523ef/project-with-code-7f5b532d8e7237e3/-/blob/main/README.md',
-        forks_count: 0,
-        avatar_url: null,
-        star_count: 0,
-        last_activity_at: '2024-11-18T17:38:39.653Z',
-        namespace: {
-          id: 706,
-          name: 'qa-test-2024-11-18-18-33-01-8ce57d4fd90523ef',
-          path: 'qa-test-2024-11-18-18-33-01-8ce57d4fd90523ef',
-          kind: 'group',
-          full_path: 'qa-sandbox-8de1e9316663/qa-test-2024-11-18-18-33-01-8ce57d4fd90523ef',
-          parent_id: 705,
-          avatar_url: null,
-          web_url:
-            'http://127.0.0.1:3000/groups/qa-sandbox-8de1e9316663/qa-test-2024-11-18-18-33-01-8ce57d4fd90523ef',
-        },
-        repository_storage: 'default',
-      },
-      selected: false,
-      matcher: 'git',
-    },
-    url: 'http://127.0.0.1:3000/-/operations/environments',
   },
   'app/assets/javascripts/vue_shared/components/diff_stats_dropdown.vue': {
     props: {
@@ -1662,73 +1477,6 @@ const mockProps = {
     },
     url: 'http://127.0.0.1:3000/qa-sandbox-ead5a336f7ee/qa-test-2024-11-15-09-32-22-76b459df86fdee99/merge-request-push-options-f6012f6f1a8d6c10/-/merge_requests/1',
   },
-  SystemNote: {
-    props: {
-      note: {
-        id: '1388',
-        type: null,
-        attachment: null,
-        author: {
-          id: 1,
-          username: 'root',
-          name: 'Administrator',
-          state: 'active',
-          locked: false,
-          avatar_url:
-            'https://www.gravatar.com/avatar/7a587c72484174192edf9851024cc4f9c3e966ff0ce6e01b96a26e0791a68452?s=80&d=identicon',
-          status_tooltip_html: null,
-          show_status: false,
-          availability: null,
-          path: '/root',
-          bot: false,
-          user_type: 'human',
-        },
-        created_at: '2024-11-18T16:03:45.873Z',
-        updated_at: '2024-11-18T16:03:45.977Z',
-        system: true,
-        noteable_id: 155,
-        noteable_type: 'MergeRequest',
-        project_id: 157,
-        resolvable: false,
-        confidential: false,
-        internal: false,
-        imported: false,
-        imported_from: 'none',
-        noteable_iid: 1,
-        commands_changes: {},
-        external_author: null,
-        note: 'assigned to @root',
-        note_html:
-          '<p data-sourcepos="1:1-1:17" dir="auto">assigned to <a href="/root" data-reference-type="user" data-user="1" data-container="body" data-placement="top" class="gfm gfm-project_member js-user-link" title="Administrator">@root</a></p>',
-        current_user: {
-          can_edit: false,
-          can_award_emoji: true,
-          can_resolve: false,
-          can_resolve_discussion: false,
-        },
-        suggestions: [],
-        resolved: false,
-        resolved_by: null,
-        resolved_by_push: false,
-        system_note_icon_name: 'user',
-        is_noteable_author: true,
-        discussion_id: '0fd68407099a369b34773f90fb441a0693153d8f',
-        emoji_awardable: false,
-        report_abuse_path: '/-/abuse_reports/add_category',
-        noteable_note_url:
-          'http://127.0.0.1:3000/qa-sandbox-ead5a336f7ee/qa-test-2024-11-15-09-32-22-76b459df86fdee99/merge-request-push-options-f6012f6f1a8d6c10/-/merge_requests/1#note_1388',
-        cached_markdown_version: 2162688,
-        description_version_id: null,
-        can_delete_description_version: true,
-        description_version_deleted: null,
-        human_access: 'Owner',
-        is_contributor: false,
-        project_name: 'merge-request-push-options-f6012f6f1a8d6c10',
-        path: '/qa-sandbox-ead5a336f7ee/qa-test-2024-11-15-09-32-22-76b459df86fdee99/merge-request-push-options-f6012f6f1a8d6c10/notes/1388',
-      },
-    },
-    url: 'http://127.0.0.1:3000/qa-sandbox-ead5a336f7ee/qa-test-2024-11-15-09-32-22-76b459df86fdee99/merge-request-push-options-f6012f6f1a8d6c10/-/merge_requests/1',
-  },
   'app/assets/javascripts/vue_shared/components/user_select/user_select.vue': {
     props: {
       headerText: 'Select assignees',
@@ -1805,99 +1553,7 @@ const mockProps = {
     },
     url: 'http://127.0.0.1:3000/ultimate-group/ultimate-test/-/blob/master/.gitlab-ci.yml?ref_type=heads',
   },
-  SourceViewer: {
-    props: {
-      blob: {
-        __typename: 'RepositoryBlob',
-        id: 'gid://gitlab/Blob/4d0cb7c7edf52c162ff2b03d112c89a3f42ab3c0',
-        webPath: '/ultimate-group/ultimate-test/-/blob/master/.gitlab-ci.yml?ref_type=heads',
-        name: '.gitlab-ci.yml',
-        size: '1244',
-        rawSize: '1244',
-        rawTextBlob:
-          '# You can override the included template(s) by including variable overrides\n# SAST customization: https://docs.gitlab.com/ee/user/application_security/sast/#customizing-the-sast-settings\n# Secret Detection customization: https://docs.gitlab.com/ee/user/application_security/secret_detection/#customizing-settings\n# Dependency Scanning customization: https://docs.gitlab.com/ee/user/application_security/dependency_scanning/#customizing-the-dependency-scanning-settings\n# Note that environment variables can be set in several places\n# See https://docs.gitlab.com/ee/ci/variables/#cicd-variable-precedence\nstages:\n- build\n- test\n- deploy\nbuild-job:\n  stage: build\n  script:\n  - echo "Compiling the code..."\n  - echo "Compile complete."\nunit-test-job:\n  stage: test\n  script:\n  - echo "Running unit tests... This will take about 60 seconds."\n  - sleep 60\n  - echo "Code coverage is 90%"\nlint-test-job:\n  stage: test\n  script:\n  - echo "Linting code... This will take about 10 seconds."\n  - sleep 10\n  - echo "No lint issues found."\ndeploy-job:\n  environment: production\n  stage: deploy\n  script:\n  - echo "Deploying application..."\n  - echo "Application successfully deployed."\nsast:\n  stage: test\ninclude:\n- template: Security/SAST.gitlab-ci.yml\n',
-        fileType: 'gitlab_ci',
-        language: 'yaml',
-        path: '.gitlab-ci.yml',
-        blamePath: '/ultimate-group/ultimate-test/-/blame/master/.gitlab-ci.yml?ref_type=heads',
-        editBlobPath: '/ultimate-group/ultimate-test/-/edit/master/.gitlab-ci.yml?ref_type=heads',
-        gitpodBlobUrl: null,
-        ideEditPath: '/-/ide/project/ultimate-group/ultimate-test/edit/master/-/.gitlab-ci.yml',
-        forkAndEditPath:
-          '/ultimate-group/ultimate-test/-/forks?continue%5Bnotice%5D=You%27re+not+allowed+to+make+changes+to+this+project+directly.+A+fork+of+this+project+has+been+created+that+you+can+make+changes+in%2C+so+you+can+submit+a+merge+request.&continue%5Bnotice_now%5D=You%27re+not+allowed+to+make+changes+to+this+project+directly.+A+fork+of+this+project+is+being+created+that+you+can+make+changes+in%2C+so+you+can+submit+a+merge+request.&continue%5Bto%5D=%2Fultimate-group%2Fultimate-test%2F-%2Fedit%2Fmaster%2F.gitlab-ci.yml%3Fref_type%3Dheads&namespace_key=1',
-        ideForkAndEditPath:
-          '/ultimate-group/ultimate-test/-/forks?continue%5Bnotice%5D=You%27re+not+allowed+to+make+changes+to+this+project+directly.+A+fork+of+this+project+has+been+created+that+you+can+make+changes+in%2C+so+you+can+submit+a+merge+request.&continue%5Bnotice_now%5D=You%27re+not+allowed+to+make+changes+to+this+project+directly.+A+fork+of+this+project+is+being+created+that+you+can+make+changes+in%2C+so+you+can+submit+a+merge+request.&continue%5Bto%5D=%2F-%2Fide%2Fproject%2Fultimate-group%2Fultimate-test%2Fedit%2Fmaster%2F-%2F.gitlab-ci.yml&namespace_key=1',
-        codeNavigationPath: null,
-        projectBlobPathRoot: '/ultimate-group/ultimate-test/-/blob/master',
-        forkAndViewPath:
-          '/ultimate-group/ultimate-test/-/forks?continue%5Bnotice%5D=You%27re+not+allowed+to+make+changes+to+this+project+directly.+A+fork+of+this+project+has+been+created+that+you+can+make+changes+in%2C+so+you+can+submit+a+merge+request.&continue%5Bnotice_now%5D=You%27re+not+allowed+to+make+changes+to+this+project+directly.+A+fork+of+this+project+is+being+created+that+you+can+make+changes+in%2C+so+you+can+submit+a+merge+request.&continue%5Bto%5D=%2Fultimate-group%2Fultimate-test%2F-%2Fblob%2Fmaster%2F.gitlab-ci.yml%3Fref_type%3Dheads&namespace_key=1',
-        environmentFormattedExternalUrl: null,
-        environmentExternalUrlForRouteMap: null,
-        canModifyBlob: true,
-        canModifyBlobWithWebIde: true,
-        canCurrentUserPushToBranch: true,
-        archived: false,
-        storedExternally: null,
-        externalStorage: null,
-        externalStorageUrl: null,
-        rawPath: '/ultimate-group/ultimate-test/-/raw/master/.gitlab-ci.yml?ref_type=heads',
-        replacePath: '/ultimate-group/ultimate-test/-/update/master/.gitlab-ci.yml?ref_type=heads',
-        pipelineEditorPath: '/ultimate-group/ultimate-test/-/ci/editor?branch_name=master',
-        simpleViewer: {
-          __typename: 'BlobViewer',
-          fileType: 'text',
-          tooLarge: false,
-          type: 'simple',
-          renderError: null,
-        },
-        richViewer: null,
-      },
-      chunks: [
-        {
-          highlightedContent:
-            '<div id="LC1" lang="yaml" class="line"><span class="hljs-comment"><span class="hljs-comment">#</span><span class="hljs-comment"> You can override </span><span class="hljs-comment">the included template(s) by including variable overrides</span></span><span class=""></span></div>\n<div id="LC2" lang="yaml" class="line"><span class=""></span><span class="hljs-comment"># SAST customization: https://docs.gitlab.com/ee/user/application_security/sast/#customizing-the-sast-settings</span><span class=""></span></div>\n<div id="LC3" lang="yaml" class="line"><span class=""></span><span class="hljs-comment"><span class="hljs-comment">#</span><span class="hljs-comment"> Secret Detection customization: </span><span class="hljs-comment">https://docs.gitlab.com/ee/user/application_security/secret_detection/#customizing-settings</span></span><span class=""></span></div>\n<div id="LC4" lang="yaml" class="line"><span class=""></span><span class="hljs-comment"><span class="hljs-comment">#</span><span class="hljs-comment"> Dependency Scanning customization: </span><span class="hljs-comment">https://docs.gitlab.com/ee/user/application_security/dependency_scanning/#customizing-the-dependency-scanning-settings</span></span><span class=""></span></div>\n<div id="LC5" lang="yaml" class="line"><span class=""></span><span class="hljs-comment"><span class="hljs-comment">#</span><span class="hljs-comment"> Note that environment </span><span class="hljs-comment">variables can be</span><span class="hljs-comment"> set in several </span><span class="hljs-comment">places</span></span><span class=""></span></div>\n<div id="LC6" lang="yaml" class="line"><span class=""></span><span class="hljs-comment"># See https://docs.gitlab.com/ee/ci/variables/#cicd-variable-precedence</span><span class=""></span></div>\n<div id="LC7" lang="yaml" class="line"><span class=""></span><span class="hljs-attr">stages:</span><span class=""></span></div>\n<div id="LC8" lang="yaml" class="line"><span class=""></span><span class="hljs-bullet">-</span><span class=""> </span><span class="hljs-string">build</span><span class=""></span></div>\n<div id="LC9" lang="yaml" class="line"><span class=""></span><span class="hljs-bullet">-</span><span class=""> </span><span class="hljs-string">test</span><span class=""></span></div>\n<div id="LC10" lang="yaml" class="line"><span class=""></span><span class="hljs-bullet">-</span><span class=""> </span><span class="hljs-string">deploy</span><span class=""></span></div>\n<div id="LC11" lang="yaml" class="line"><span class=""></span><span class="hljs-attr">build-job:</span><span class=""></span></div>\n<div id="LC12" lang="yaml" class="line"><span class="">  </span><span class="hljs-attr">stage:</span><span class=""> </span><span class="hljs-string">build</span><span class=""></span></div>\n<div id="LC13" lang="yaml" class="line"><span class="">  </span><span class="hljs-attr">script:</span><span class=""></span></div>\n<div id="LC14" lang="yaml" class="line"><span class="">  </span><span class="hljs-bullet">-</span><span class=""> </span><span class="hljs-string">echo</span><span class=""> </span><span class="hljs-string">&quot;Compiling the code...&quot;</span><span class=""></span></div>\n<div id="LC15" lang="yaml" class="line"><span class="">  </span><span class="hljs-bullet">-</span><span class=""> </span><span class="hljs-string">echo</span><span class=""> </span><span class="hljs-string">&quot;Compile complete.&quot;</span><span class=""></span></div>\n<div id="LC16" lang="yaml" class="line"><span class=""></span><span class="hljs-attr">unit-test-job:</span><span class=""></span></div>\n<div id="LC17" lang="yaml" class="line"><span class="">  </span><span class="hljs-attr">stage:</span><span class=""> </span><span class="hljs-string">test</span><span class=""></span></div>\n<div id="LC18" lang="yaml" class="line"><span class="">  </span><span class="hljs-attr">script:</span><span class=""></span></div>\n<div id="LC19" lang="yaml" class="line"><span class="">  </span><span class="hljs-bullet">-</span><span class=""> </span><span class="hljs-string">echo</span><span class=""> </span><span class="hljs-string">&quot;Running unit tests... This will take about 60 seconds.&quot;</span><span class=""></span></div>\n<div id="LC20" lang="yaml" class="line"><span class="">  </span><span class="hljs-bullet">-</span><span class=""> </span><span class="hljs-string">sleep</span><span class=""> </span><span class="hljs-number">60</span><span class=""></span></div>\n<div id="LC21" lang="yaml" class="line"><span class="">  </span><span class="hljs-bullet">-</span><span class=""> </span><span class="hljs-string">echo</span><span class=""> </span><span class="hljs-string">&quot;Code coverage is 90%&quot;</span><span class=""></span></div>\n<div id="LC22" lang="yaml" class="line"><span class=""></span><span class="hljs-attr">lint-test-job:</span><span class=""></span></div>\n<div id="LC23" lang="yaml" class="line"><span class="">  </span><span class="hljs-attr">stage:</span><span class=""> </span><span class="hljs-string">test</span><span class=""></span></div>\n<div id="LC24" lang="yaml" class="line"><span class="">  </span><span class="hljs-attr">script:</span><span class=""></span></div>\n<div id="LC25" lang="yaml" class="line"><span class="">  </span><span class="hljs-bullet">-</span><span class=""> </span><span class="hljs-string">echo</span><span class=""> </span><span class="hljs-string">&quot;Linting code... This will take about 10 seconds.&quot;</span><span class=""></span></div>\n<div id="LC26" lang="yaml" class="line"><span class="">  </span><span class="hljs-bullet">-</span><span class=""> </span><span class="hljs-string">sleep</span><span class=""> </span><span class="hljs-number">10</span><span class=""></span></div>\n<div id="LC27" lang="yaml" class="line"><span class="">  </span><span class="hljs-bullet">-</span><span class=""> </span><span class="hljs-string">echo</span><span class=""> </span><span class="hljs-string">&quot;No lint issues found.&quot;</span><span class=""></span></div>\n<div id="LC28" lang="yaml" class="line"><span class=""></span><span class="hljs-attr">deploy-job:</span><span class=""></span></div>\n<div id="LC29" lang="yaml" class="line"><span class="">  </span><span class="hljs-attr">environment:</span><span class=""> </span><span class="hljs-string">production</span><span class=""></span></div>\n<div id="LC30" lang="yaml" class="line"><span class="">  </span><span class="hljs-attr">stage:</span><span class=""> </span><span class="hljs-string">deploy</span><span class=""></span></div>\n<div id="LC31" lang="yaml" class="line"><span class="">  </span><span class="hljs-attr">script:</span><span class=""></span></div>\n<div id="LC32" lang="yaml" class="line"><span class="">  </span><span class="hljs-bullet">-</span><span class=""> </span><span class="hljs-string">echo</span><span class=""> </span><span class="hljs-string">&quot;Deploying application...&quot;</span><span class=""></span></div>\n<div id="LC33" lang="yaml" class="line"><span class="">  </span><span class="hljs-bullet">-</span><span class=""> </span><span class="hljs-string">echo</span><span class=""> </span><span class="hljs-string">&quot;Application successfully deployed.&quot;</span><span class=""></span></div>\n<div id="LC34" lang="yaml" class="line"><span class=""></span><span class="hljs-attr">sast:</span><span class=""></span></div>\n<div id="LC35" lang="yaml" class="line"><span class="">  </span><span class="hljs-attr">stage:</span><span class=""> </span><span class="hljs-string">test</span><span class=""></span></div>\n<div id="LC36" lang="yaml" class="line"><span class=""></span><span class="hljs-attr">include:</span><span class=""></span></div>\n<div id="LC37" lang="yaml" class="line"><span class=""></span><span class="hljs-bullet">-</span><span class=""> </span><span class="hljs-attr">template:</span><span class=""> </span><span class="hljs-string">Security/SAST.gitlab-ci.yml</span><span class=""></span></div>\n<div id="LC38" lang="yaml" class="line"><span class=""></span></div>',
-          rawContent:
-            '# You can override the included template(s) by including variable overrides\n# SAST customization: https://docs.gitlab.com/ee/user/application_security/sast/#customizing-the-sast-settings\n# Secret Detection customization: https://docs.gitlab.com/ee/user/application_security/secret_detection/#customizing-settings\n# Dependency Scanning customization: https://docs.gitlab.com/ee/user/application_security/dependency_scanning/#customizing-the-dependency-scanning-settings\n# Note that environment variables can be set in several places\n# See https://docs.gitlab.com/ee/ci/variables/#cicd-variable-precedence\nstages:\n- build\n- test\n- deploy\nbuild-job:\n  stage: build\n  script:\n  - echo "Compiling the code..."\n  - echo "Compile complete."\nunit-test-job:\n  stage: test\n  script:\n  - echo "Running unit tests... This will take about 60 seconds."\n  - sleep 60\n  - echo "Code coverage is 90%"\nlint-test-job:\n  stage: test\n  script:\n  - echo "Linting code... This will take about 10 seconds."\n  - sleep 10\n  - echo "No lint issues found."\ndeploy-job:\n  environment: production\n  stage: deploy\n  script:\n  - echo "Deploying application..."\n  - echo "Application successfully deployed."\nsast:\n  stage: test\ninclude:\n- template: Security/SAST.gitlab-ci.yml\n',
-          totalLines: 38,
-          startingFrom: 0,
-          language: 'yaml',
-        },
-      ],
-      showBlame: false,
-      projectPath: 'ultimate-group/ultimate-test',
-      currentRef: 'master',
-    },
-    url: 'http://127.0.0.1:3000/ultimate-group/ultimate-test/-/blob/master/.gitlab-ci.yml?ref_type=heads',
-  },
-  TimezoneDropdown: {
-    props: {
-      headerText: '',
-      value: 'Select timezone',
-      name: 'schedule-timezone',
-      timezoneData: [
-        {
-          identifier: 'Etc/GMT+12',
-          name: 'International Date Line West',
-          abbr: '-12',
-          offset: -43200,
-          formatted_offset: '-12:00',
-        },
-        {
-          identifier: 'Pacific/Pago_Pago',
-          name: 'American Samoa',
-          abbr: 'SST',
-          offset: -39600,
-          formatted_offset: '-11:00',
-        },
-      ],
-      additionalClass: [
-        {
-          'invalid-dropdown': false,
-        },
-      ],
-    },
-    url: 'http://127.0.0.1:3000/ultimate-group/ultimate-test/-/oncall_schedules',
-  },
+
   'app/assets/javascripts/vue_shared/components/paginated_table_with_search_and_tabs/paginated_table_with_search_and_tabs.vue':
     {
       props: {
@@ -2000,15 +1656,7 @@ const mockProps = {
     },
     url: 'http://127.0.0.1:3000/ultimate-group/ultimate-test/-/settings/access_tokens',
   },
-  TitleArea: {
-    props: {
-      avatar: null,
-      title: null,
-      infoMessages: [],
-      metadataLoading: false,
-    },
-    url: 'http://127.0.0.1:3000/ultimate-group/ultimate-test/-/ml/models?first=30&orderBy=created_at&sort=desc#/',
-  },
+
   'app/assets/javascripts/vue_shared/components/registry/registry_search.vue': {
     props: {
       filters: [],
@@ -2061,13 +1709,7 @@ const mockProps = {
     },
     url: 'http://127.0.0.1:3000/ultimate-group/ultimate-test/-/security/configuration',
   },
-  SectionLayout: {
-    props: {
-      heading: 'Security testing',
-      isLoading: false,
-    },
-    url: 'http://127.0.0.1:3000/ultimate-group/ultimate-test/-/security/configuration',
-  },
+
   'app/assets/javascripts/vue_shared/components/user_date.vue': {
     props: {
       date: '2024-11-28T13:19:44.463Z',
@@ -2097,41 +1739,7 @@ const mockProps = {
     },
     url: 'http://127.0.0.1:3000/ultimate-group/ultimate-test/-/analytics/code_reviews',
   },
-  CiCdAnalyticsAreaChart: {
-    props: {
-      chartData: [
-        {
-          name: 'all',
-          data: [],
-        },
-        {
-          name: 'success',
-          data: [],
-          areaStyle: {
-            color: '#366800',
-          },
-          lineStyle: {
-            color: '#366800',
-          },
-          itemStyle: {
-            color: '#366800',
-          },
-        },
-      ],
-      areaChartOptions: {
-        xAxis: {
-          name: 'Date',
-          type: 'category',
-        },
-        yAxis: {
-          name: 'Pipelines',
-          minInterval: 1,
-        },
-      },
-      loading: false,
-    },
-    url: 'http://127.0.0.1:3000/ultimate-group/ultimate-test/-/pipelines/charts',
-  },
+
   'app/assets/javascripts/vue_shared/components/ci_cd_analytics/ci_cd_analytics_charts.vue': {
     props: {
       charts: [
@@ -2160,24 +1768,7 @@ const mockProps = {
     },
     url: 'http://127.0.0.1:3000/ultimate-group/ultimate-test/-/pipelines/charts',
   },
-  NavigationTabs: {
-    props: {
-      tabs: [
-        {
-          name: 'Enabled deploy keys',
-          scope: 'enabledKeys',
-          isActive: true,
-        },
-        {
-          name: 'Privately accessible deploy keys',
-          scope: 'availableProjectKeys',
-          isActive: false,
-        },
-      ],
-      scope: 'deployKeys',
-    },
-    url: 'http://127.0.0.1:3000/ultimate-group/ultimate-test/-/settings/repository',
-  },
+
   'app/assets/javascripts/vue_shared/components/pagination/table_pagination.vue': {
     props: {
       pageInfo: {
@@ -2191,14 +1782,7 @@ const mockProps = {
     },
     url: 'http://127.0.0.1:3000/ultimate-group/ultimate-test/-/pipelines',
   },
-  IntegrationsHelpText: {
-    props: {
-      message:
-        'Users can launch a development environment from a GitLab browser tab when the %{linkStart}Gitpod%{linkEnd} integration is enabled.',
-      messageUrl: 'https://gitpod.io/',
-    },
-    url: 'http://127.0.0.1:3000/admin/application_settings/general',
-  },
+
   'app/assets/javascripts/vue_shared/components/upload_dropzone/upload_dropzone.vue': {
     props: {
       displayAsCard: false,
@@ -2235,19 +1819,6 @@ const mockProps = {
       showStatusText: false,
       showTooltip: true,
       useLink: true,
-    },
-    url: 'http://127.0.0.1:3000/qa-sandbox-6125552f1e5c/qa-test-2024-11-28-14-02-15-45f0acfd7901b96b/set-to-auto-merge-a09c6369c265b948/-/merge_requests/1',
-  },
-  HelpPopover: {
-    props: {
-      options: {
-        title: 'What is a merge request pipeline?',
-        content:
-          "Merge request pipeline runs on the contents of the merge request's source branch, not the target branch.",
-      },
-      icon: 'question-o',
-      triggerClass: '',
-      ariaLabel: 'Help',
     },
     url: 'http://127.0.0.1:3000/qa-sandbox-6125552f1e5c/qa-test-2024-11-28-14-02-15-45f0acfd7901b96b/set-to-auto-merge-a09c6369c265b948/-/merge_requests/1',
   },

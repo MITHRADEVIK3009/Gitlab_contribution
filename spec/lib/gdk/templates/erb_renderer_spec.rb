@@ -38,7 +38,7 @@ RSpec.describe GDK::Templates::ErbRenderer do
   describe '#safe_render!' do
     context 'output file does not exist' do
       it 'renders without a warning' do
-        expect(renderer).not_to receive(:display_changes!)
+        expect(GDK::Output).not_to receive(:warn)
 
         renderer.safe_render!(out_file)
 
@@ -58,15 +58,15 @@ RSpec.describe GDK::Templates::ErbRenderer do
       end
     end
 
-    context 'output file exists with differences' do
+    context 'output file exists' do
       before do
-        File.write(out_file, 'Foo is bar')
+        File.write(out_file, contents)
       end
 
-      context 'with no protected config file match', :hide_stdout do
-        let(:protected_config_files) { [] }
+      context 'with differences' do
+        let(:contents) { 'Foo is bar' }
 
-        it 'warns about changes and overwrites content' do
+        it 'warns about changes and overwrites content', :hide_stdout do
           expect(GDK::Output).to receive(:warn).with(%r{'some/example.out' has been overwritten})
           expect(renderer).to receive(:display_changes!)
 
@@ -74,23 +74,89 @@ RSpec.describe GDK::Templates::ErbRenderer do
 
           expect(File.read(out_file)).to match('Foo is foo, and Bar is bar')
         end
+
+        context 'with protected config file match', :hide_stdout do
+          let(:protected_config_files) { ['some/*.out'] }
+
+          it 'warns about changes and does not overwrite content' do
+            expect(GDK::Output).to receive(:warn).with(%r{Changes to 'some/example.out' not applied because it's protected in gdk.yml.})
+
+            renderer.safe_render!(out_file)
+
+            expect(File.read(out_file)).to match('Foo is bar')
+          end
+        end
       end
 
-      context 'with protected config file match', :hide_stdout do
-        let(:protected_config_files) { ['some/*.out'] }
+      context 'without differences' do
+        let(:contents) { renderer.render_to_string }
 
-        it 'warns about changes and does not overwrite content' do
-          expect(GDK::Output).to receive(:warn).with(%r{Changes to 'some/example.out' not applied because it's protected in gdk.yml.})
+        it 'renders without a warning' do
+          expect(renderer).not_to receive(:display_changes!)
 
           renderer.safe_render!(out_file)
 
-          expect(File.read(out_file)).to match('Foo is bar')
+          expect(File.read(out_file)).to match('Foo is foo, and Bar is bar')
         end
       end
     end
   end
 
-  describe 'render_to_string' do
+  describe '#render' do
+    context 'output file does not exist' do
+      it 'renders without a warning' do
+        expect(GDK::Output).not_to receive(:warn)
+
+        renderer.render(out_file)
+
+        expect(File.read(out_file)).to match('Foo is foo, and Bar is bar')
+      end
+
+      context 'with protected config file match', :hide_stdout do
+        let(:protected_config_files) { ['some/example.out'] }
+
+        it 'renders with a warning' do
+          expect(GDK::Output).to receive(:warn).with(%r{Creating missing protected file 'some/example.out'.})
+
+          renderer.render(out_file)
+
+          expect(File.read(out_file)).to match('Foo is foo, and Bar is bar')
+        end
+      end
+    end
+
+    context 'output file exists' do
+      before do
+        File.write(out_file, contents)
+      end
+
+      context 'with differences' do
+        let(:contents) { 'Foo is bar' }
+
+        it 'renders without a warning' do
+          expect(GDK::Output).not_to receive(:warn)
+
+          renderer.render(out_file)
+
+          expect(File.read(out_file)).to match('Foo is foo, and Bar is bar')
+        end
+
+        context 'with protected config file match', :hide_stdout do
+          let(:protected_config_files) { ['some/*.out'] }
+
+          it 'warns about changes and does not overwrite content' do
+            expect(GDK::Output).to receive(:warn).with(%r{Changes to 'some/example.out' not applied because it's protected in gdk.yml.})
+
+            renderer.render(out_file)
+
+            expect(File.read(out_file)).to match('Foo is bar')
+          end
+        end
+      end
+    end
+  end
+
+  describe '#render_to_string' do
     it 'renders the template with correct assigned config values' do
       expect(renderer.render_to_string).to match('Foo is foo, and Bar is bar')
     end

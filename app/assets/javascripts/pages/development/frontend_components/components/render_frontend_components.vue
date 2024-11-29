@@ -58,9 +58,9 @@ export default {
 <template>
   <div class="gl-flex gl-h-screen gl-flex-col">
     <div class="gl-border-b gl-flex gl-flex-col gl-border-gray-300 gl-p-4">
-      <label for="file-path-input" class="gl-mb-2 gl-font-bold">
+      <label id="file-path-input-label" for="file-path-input" class="gl-mb-2 gl-font-bold">
         {{ s__('Titles|Component Path') }}
-        <gl-tooltip target="file-path-input" class="gl-ml-2">
+        <gl-tooltip target="file-path-input-label" class="gl-ml-2">
           {{ s__('Tooltips|Enter the full or partial file path of your component.') }}
         </gl-tooltip>
       </label>
@@ -71,7 +71,7 @@ export default {
         search-placeholder="Search for a file path..."
         header-text="Available Components"
         reset-button-label="Clear Selection"
-        class="gl-mb-4"
+        class="gl-mb-4 gl-w-full"
         start-opened
         @search="handleSearch"
         @select="loadComponent"

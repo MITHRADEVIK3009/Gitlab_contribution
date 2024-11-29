@@ -124,16 +124,29 @@ export default {
       errorMessage: '',
     };
   },
+
   async created() {
     try {
-      if (componentMapping[this.filePath]) {
-        this.component = await componentMapping[this.filePath]();
+      const componentName = this.getComponentNameFromFilePath(this.filePath);
+      if (componentMapping[componentName]) {
+        const componentModule = await componentMapping[componentName]();
+        this.component = componentModule.default || componentModule;
       } else {
         this.errorMessage = s__('debug|Component not found');
       }
     } catch (error) {
       this.$emit('update:error-message', `Failed to load component ${this.filePath}`);
     }
+  },
+  methods: {
+    getComponentNameFromFilePath(_filePath) {
+      // Extract the parent folder and file name without extension
+      const parts = _filePath.split('/');
+      const parentFolder = parts[parts.length - 2];
+      const fileName = parts[parts.length - 1].replace('.vue', ''); // Remove .vue extension
+
+      return `${parentFolder}__${fileName}`; // Key format
+    },
   },
 };
 </script>

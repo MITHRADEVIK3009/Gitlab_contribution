@@ -5,8 +5,4 @@
 = content_for :meta_tags do
   = auto_discovery_link_tag(:atom, { title: "Frontend Components Test" })
 
-= render ::Layouts::PageHeadingComponent.new(_('Frontend Components Test')) do |c|
-  - c.with_actions do
-    %p= _('Optional additional actions can go here.')
-
 #frontend-components-app{ data: {} }

@@ -20,13 +20,33 @@ export default {
       errorMessage: null,
       loading: false,
       searchResults: Object.keys(mockProps),
-      propsForRendering: {},
+      props: {},
+      displayProps: {},
     };
   },
   computed: {
     propsForRendering() {
-      //makes display props into correct object and value tpyes
-      return this.displayProps;
+      // Converts `displayProps` back to its correct types for rendering
+      return Object.entries(this.displayProps).reduce((acc, [key, value]) => {
+        let parsedValue;
+        try {
+          if (typeof this.props[key] === 'number') {
+            parsedValue = Number(value);
+          } else if (typeof this.props[key] === 'boolean') {
+            parsedValue = value === 'true';
+          } else if (Array.isArray(this.props[key])) {
+            parsedValue = JSON.parse(value);
+          } else if (typeof this.props[key] === 'object') {
+            parsedValue = JSON.parse(value);
+          } else {
+            parsedValue = value;
+          }
+        } catch {
+          parsedValue = value; // Fallback to string if parsing fails
+        }
+        acc[key] = parsedValue;
+        return acc;
+      }, {});
     },
   },
   methods: {
@@ -40,10 +60,17 @@ export default {
 
       const mock = mockProps[this.filePath];
       if (mock?.props) {
-        // bug this needs to converter object and array prop vlaue into a string
-        this.displayProps = { ...mock.props };
+        this.props = { ...mock.props };
+
+        // Convert objects and arrays to JSON strings for editing
+        this.displayProps = Object.entries(mock.props).reduce((acc, [key, value]) => {
+          acc[key] =
+            Array.isArray(value) || typeof value === 'object' ? JSON.stringify(value) : value;
+          return acc;
+        }, {});
       } else {
         this.props = {};
+        this.displayProps = {};
         this.errorMessage = s__('ErrorLog|No props found for the selected component.');
       }
     },
@@ -53,12 +80,12 @@ export default {
       );
     },
     updateProp(key, updateValue) {
-      const oldValue = this.propsForRendering[key];
+      const oldValue = this.props[key];
       let tempValue;
 
       try {
         if (updateValue === '') {
-          this.displayProps = { ...this.props, [key]: undefined };
+          this.displayProps = { ...this.displayProps, [key]: undefined };
           return;
         }
 
@@ -68,16 +95,16 @@ export default {
         } else if (typeof oldValue === 'number') {
           tempValue = Number(updateValue);
         } else if (typeof oldValue === 'boolean') {
-          tempValue = typeof updateValue === 'boolean' ? updateValue : updateValue === 'true';
+          tempValue = String(updateValue) === 'true';
         } else if (typeof oldValue === 'object') {
           tempValue = JSON.parse(updateValue);
           if (typeof tempValue !== 'object') throw new Error();
         } else {
           tempValue = updateValue;
         }
-        this.props = { ...this.props, [key]: tempValue };
 
-        this.propsForRendering = { ...this.props };
+        this.props = { ...this.props, [key]: tempValue };
+        this.displayProps = { ...this.displayProps, [key]: updateValue }; // Keep the stringified value
       } catch (e) {
         this.errorMessage = s__(
           'ErrorLog|Invalid format. Ensure proper JSON syntax for arrays and objects.',
@@ -131,16 +158,17 @@ export default {
         <h3 class="gl-mb-4 gl-font-bold">{{ s__('Titles|Props & Internal State') }}</h3>
         <gl-form>
           <gl-form-group
-            v-for="(value, key) in props"
+            v-for="(value, key) in displayProps"
             :key="key"
             :label="key"
             :label-for="`input-${key}`"
           >
             <gl-form-input
               :id="`input-${key}`"
-              v-model="props[key]"
-              :type="getInputType(value)"
+              v-model="displayProps[key]"
+              :type="getInputType(props[key])"
               class="gl-rounded gl-w-full gl-border-gray-300"
+              @input="updateProp(key, displayProps[key])"
             />
           </gl-form-group>
         </gl-form>

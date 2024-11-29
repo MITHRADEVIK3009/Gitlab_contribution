@@ -884,7 +884,6 @@ const mockProps = {
         },
       ],
     },
-    provide: { identityVerificationRequired: true, identityVerificationPath: 'test/path' },
     url: 'http://127.0.0.1:3000/projects/new',
   },
   'app/assets/javascripts/vue_shared/new_namespace/new_namespace_page.vue': {
@@ -926,6 +925,7 @@ const mockProps = {
       persistenceKey: 'new_project_last_active_tab',
       isSaas: false,
     },
+    provide: { identityVerificationRequired: true, identityVerificationPath: 'test/path' },
     url: 'http://127.0.0.1:3000/projects/new',
   },
   'app/assets/javascripts/vue_shared/new_namespace/components/legacy_container.vue': {

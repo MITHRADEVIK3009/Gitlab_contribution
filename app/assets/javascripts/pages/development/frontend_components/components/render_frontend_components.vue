@@ -30,6 +30,7 @@ export default {
       searchResults: Object.keys(mockProps),
       props: {},
       displayProps: {},
+      mockProvide: {},
     };
   },
   computed: {
@@ -77,6 +78,7 @@ export default {
 
       try {
         const mock = mockProps[newFilePath] || {};
+        this.mockProvide = mock.provide;
         this.props = { ...mock.props };
         this.displayProps = Object.entries(mock.props || {}).reduce((acc, [key, value]) => {
           acc[key] =
@@ -153,7 +155,12 @@ export default {
       <!-- Component Renderer or Loading State -->
       <div class="gl-border-r gl-w-1/3 gl-border-gray-300 gl-p-4">
         <gl-loading-icon v-if="loading" size="lg" />
-        <component-renderer v-else :file-path="filePath" :mock-props="propsForRendering" />
+        <component-renderer
+          v-else
+          :file-path="filePath"
+          :mock-props="propsForRendering"
+          :mock-provide="mockProvide"
+        />
       </div>
 
       <!-- Props Editor -->

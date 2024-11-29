@@ -1,6 +1,7 @@
 <script>
-import { s__ } from '~/locale'; // Localization helpers
-
+import { computed } from 'vue';
+import { s__ } from '~/locale';
+// Localization helpers
 const componentMapping = {
   download_dropdown__download_dropdown: () =>
     import('../../../../vue_shared/components/download_dropdown/download_dropdown.vue'),
@@ -107,7 +108,10 @@ const componentMapping = {
 };
 
 export default {
-  name: 'ComponentRenderer',
+  provide() {
+    console.log(JSON.stringify(this.mockProvide));
+    return this.mockProvide;
+  },
   props: {
     filePath: {
       type: String,
@@ -117,7 +121,13 @@ export default {
       type: Object,
       required: true,
     },
+    mockProvide: {
+      type: Object,
+      required: false,
+      default: () => ({}),
+    },
   },
+
   data() {
     return {
       component: null,

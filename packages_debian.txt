@@ -32,6 +32,7 @@ rsync
 runit
 sudo
 tzdata
+unzip
 uuid-dev
 wget
 xz-utils

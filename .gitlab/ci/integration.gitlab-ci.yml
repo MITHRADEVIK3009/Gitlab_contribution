@@ -57,6 +57,8 @@ integration:update-from-gitlab:
     - init
     - cd_into_checkout_path "gitlab"
     - run_timed_command "GDK_SELF_UPDATE=0 gdk update"
+    - run_timed_command "gdk config list"
+    - run_timed_command "gdk reconfigure"
     - run_timed_command "gdk start"
     - run_timed_command "test_url"
 

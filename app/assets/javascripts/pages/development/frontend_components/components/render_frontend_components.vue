@@ -17,10 +17,10 @@ export default {
   data() {
     return {
       filePath: '',
-      props: {}, // Component props
-      errorMessage: null, // Error message for failed loading
-      loading: false, // Loading state
-      searchResults: Object.keys(mockProps), // Search results for component paths
+      props: {},
+      errorMessage: null,
+      loading: false,
+      searchResults: Object.keys(mockProps),
     };
   },
   methods: {
@@ -31,13 +31,10 @@ export default {
       }
 
       this.errorMessage = null;
-      const mock = mockProps[this.filePath];
 
-      if (mock?.props) {
-        // Initialize props with default values if undefined or null
-        this.props = Object.fromEntries(
-          Object.entries(mock.props).map(([key, value]) => [key, value ?? '']),
-        );
+      const mock = mockProps[this.filePath];
+      if (mock && mock.props) {
+        this.props = { ...mock.props };
       } else {
         this.props = {};
         this.errorMessage = s__('ErrorLog|No props found for the selected component.');
@@ -48,18 +45,35 @@ export default {
         key.toLowerCase().includes(query.toLowerCase()),
       );
     },
-    updateProp(key, value) {
-      const currentValue = this.props[key];
+    updateProp(key, updateValue) {
+      const oldValue = this.props[key];
       let tempValue;
-      if (typeof currentValue === 'number') {
-        tempValue = Number(value);
-      } else if (typeof currentValue === 'boolean') {
-        tempValue = value === 'true';
+
+      // Handle arrays separately
+      if (Array.isArray(oldValue)) {
+        try {
+          tempValue = JSON.parse(updateValue); // Attempt to parse string into an array
+          if (!Array.isArray(tempValue))
+            throw new Error(s__('ErrorLog|Invalid array format. Use JSON syntax.'));
+        } catch (e) {
+          this.errorMessage = e;
+          return;
+        }
+      } else if (typeof oldValue === 'number') {
+        tempValue = Number(updateValue);
+      } else if (typeof oldValue === 'boolean') {
+        tempValue = typeof updateValue === 'boolean' ? updateValue : updateValue === 'true';
       }
       this.props = { ...this.props, [key]: tempValue };
     },
     formatSearchResult(searchResults) {
       return searchResults.map((path) => ({ text: path, value: path }));
+    },
+    getInputType(value) {
+      if (typeof value === 'boolean') return 'checkbox';
+      if (typeof value === 'number') return 'number';
+      if (Array.isArray(value)) return 'text'; // Serialize arrays as JSON strings for editing
+      return 'text'; // Default type for strings or other types
     },
   },
 };
@@ -107,7 +121,7 @@ export default {
             <gl-form-input
               :id="`input-${key}`"
               v-model="props[key]"
-              :type="typeof value === 'boolean' ? 'checkbox' : 'text'"
+              :type="getInputType(value)"
               class="gl-rounded gl-w-full gl-border-gray-300"
             />
           </gl-form-group>

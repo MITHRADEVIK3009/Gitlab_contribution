@@ -34,21 +34,14 @@ module GDK
 
         return unless should_render?(target)
 
-        temp_file = Tempfile.create(target.to_s)
-        File.write(temp_file.path, render_to_string)
+        write_atomically(target, render_to_string) do |file|
+          next unless target.exist?
+          break if FileUtils.identical?(target, file)
 
-        if target.exist?
-          return if FileUtils.identical?(target, temp_file.path)
-
-          display_changes!(temp_file.path, target)
+          display_changes!(file.path, target)
           backup = perform_backup!(target)
           warn_overwritten!(backup)
         end
-
-        FileUtils.mkdir_p(target.dirname) # Ensure target's directory exists
-        FileUtils.mv(temp_file.path, target)
-      ensure
-        temp_file&.close
       end
 
       # Render template into target file
@@ -59,8 +52,7 @@ module GDK
 
         return unless should_render?(target)
 
-        FileUtils.mkdir_p(target.dirname) # Ensure target's directory exists
-        File.write(target, render_to_string)
+        write_atomically(target, render_to_string)
       end
 
       # Render template and return its content
@@ -79,6 +71,23 @@ module GDK
       end
 
       private
+
+      # Writes +contents+ to +target+ atomically by using +Tempfile+.
+      #
+      # To avoid copying across devices, tempfile needs to be created on the same
+      # filesystem or `File.rename` fails otherwise.
+      def write_atomically(target, contents)
+        target.dirname.mkpath
+
+        Tempfile.create(".#{target.basename}", target.dirname) do |temp|
+          temp.write(contents)
+          temp.rewind # flushes buffers
+
+          yield temp if block_given?
+
+          File.rename(temp, target)
+        end
+      end
 
       # Compare and display changes between existing and newly rendered content
       #

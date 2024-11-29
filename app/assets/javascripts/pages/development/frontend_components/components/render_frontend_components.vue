@@ -17,11 +17,17 @@ export default {
   data() {
     return {
       filePath: '',
-      props: {},
       errorMessage: null,
       loading: false,
       searchResults: Object.keys(mockProps),
+      propsForRendering: {},
     };
+  },
+  computed: {
+    propsForRendering() {
+      //makes display props into correct object and value tpyes
+      return this.displayProps;
+    },
   },
   methods: {
     async loadComponent() {
@@ -33,8 +39,9 @@ export default {
       this.errorMessage = null;
 
       const mock = mockProps[this.filePath];
-      if (mock && mock.props) {
-        this.props = { ...mock.props };
+      if (mock?.props) {
+        // bug this needs to converter object and array prop vlaue into a string
+        this.displayProps = { ...mock.props };
       } else {
         this.props = {};
         this.errorMessage = s__('ErrorLog|No props found for the selected component.');
@@ -46,25 +53,36 @@ export default {
       );
     },
     updateProp(key, updateValue) {
-      const oldValue = this.props[key];
+      const oldValue = this.propsForRendering[key];
       let tempValue;
 
-      // Handle arrays separately
-      if (Array.isArray(oldValue)) {
-        try {
-          tempValue = JSON.parse(updateValue); // Attempt to parse string into an array
-          if (!Array.isArray(tempValue))
-            throw new Error(s__('ErrorLog|Invalid array format. Use JSON syntax.'));
-        } catch (e) {
-          this.errorMessage = e;
+      try {
+        if (updateValue === '') {
+          this.displayProps = { ...this.props, [key]: undefined };
           return;
         }
-      } else if (typeof oldValue === 'number') {
-        tempValue = Number(updateValue);
-      } else if (typeof oldValue === 'boolean') {
-        tempValue = typeof updateValue === 'boolean' ? updateValue : updateValue === 'true';
+
+        if (Array.isArray(oldValue)) {
+          tempValue = JSON.parse(updateValue);
+          if (!Array.isArray(tempValue)) throw new Error();
+        } else if (typeof oldValue === 'number') {
+          tempValue = Number(updateValue);
+        } else if (typeof oldValue === 'boolean') {
+          tempValue = typeof updateValue === 'boolean' ? updateValue : updateValue === 'true';
+        } else if (typeof oldValue === 'object') {
+          tempValue = JSON.parse(updateValue);
+          if (typeof tempValue !== 'object') throw new Error();
+        } else {
+          tempValue = updateValue;
+        }
+        this.props = { ...this.props, [key]: tempValue };
+
+        this.propsForRendering = { ...this.props };
+      } catch (e) {
+        this.errorMessage = s__(
+          'ErrorLog|Invalid format. Ensure proper JSON syntax for arrays and objects.',
+        );
       }
-      this.props = { ...this.props, [key]: tempValue };
     },
     formatSearchResult(searchResults) {
       return searchResults.map((path) => ({ text: path, value: path }));
@@ -106,7 +124,7 @@ export default {
       <component-renderer
         class="gl-border-r gl-w-1/3 gl-border-gray-300 gl-p-4"
         :file-path="filePath"
-        :props="props"
+        :props="propsForRendering"
       />
 
       <div class="gl-w-1/3 gl-p-4">

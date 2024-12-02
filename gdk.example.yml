@@ -47,6 +47,8 @@ elasticsearch:
   version: 8.11.4
 env:
   RAILS_ENV: development
+  CUSTOMER_PORTAL_URL: https://customers.staging.gitlab.com
+  GITLAB_LICENSE_MODE: test
 gdk:
   ask_to_restart_after_update: true
   auto_rebase_projects: false

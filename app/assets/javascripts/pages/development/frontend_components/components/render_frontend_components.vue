@@ -92,7 +92,7 @@ export default {
         this.displayProps = {};
         this.mockProvide = {};
         this.displayProvide = {};
-        this.errorMessage = s__('ErrorLog|Please select a file path.');
+        this.errorMessage = s__('Debug|Please select a file path.');
         return;
       }
 
@@ -120,7 +120,7 @@ export default {
           return acc;
         }, {});
       } catch (e) {
-        this.errorMessage = s__('ErrorLog|Failed to load props.');
+        this.errorMessage = s__('Debug|Failed to load props.');
       }
     },
     handleSearch(query) {
@@ -131,50 +131,42 @@ export default {
     handleProvideUpdate(key, updateValue) {
       let tempValue;
 
-      try {
-        if (Array.isArray(this.mockProvide[key])) {
-          tempValue = JSON.parse(updateValue);
-          if (!Array.isArray(tempValue)) throw new Error();
-        } else if (typeof this.mockProvide[key] === 'number') {
-          tempValue = Number(updateValue);
-        } else if (typeof this.mockProvide[key] === 'boolean') {
-          tempValue = String(updateValue) === 'true';
-        } else if (typeof this.mockProvide[key] === 'object') {
-          tempValue = JSON.parse(updateValue);
-          if (typeof tempValue !== 'object') throw new Error();
-        } else {
-          tempValue = updateValue;
-        }
-
-        this.mockProvide = { ...this.mockProvide, [key]: tempValue };
-        this.displayProvide = { ...this.displayProvide, [key]: updateValue }; // Keep stringified version
-      } catch (e) {
-        console.error(e.message);
+      if (Array.isArray(this.mockProvide[key])) {
+        tempValue = JSON.parse(updateValue);
+        if (!Array.isArray(tempValue)) throw new Error();
+      } else if (typeof this.mockProvide[key] === 'number') {
+        tempValue = Number(updateValue);
+      } else if (typeof this.mockProvide[key] === 'boolean') {
+        tempValue = String(updateValue) === 'true';
+      } else if (typeof this.mockProvide[key] === 'object') {
+        tempValue = JSON.parse(updateValue);
+        if (typeof tempValue !== 'object') throw new Error();
+      } else {
+        tempValue = updateValue;
       }
+
+      this.mockProvide = { ...this.mockProvide, [key]: tempValue };
+      this.displayProvide = { ...this.displayProvide, [key]: updateValue }; // Keep stringified version
     },
     handlePropUpdate(key, updateValue) {
       let tempValue;
 
-      try {
-        if (Array.isArray(this.props[key])) {
-          tempValue = JSON.parse(updateValue);
-          if (!Array.isArray(tempValue)) throw new Error();
-        } else if (typeof this.props[key] === 'number') {
-          tempValue = Number(updateValue);
-        } else if (typeof this.props[key] === 'boolean') {
-          tempValue = String(updateValue) === 'true';
-        } else if (typeof this.props[key] === 'object') {
-          tempValue = JSON.parse(updateValue);
-          if (typeof tempValue !== 'object') throw new Error();
-        } else {
-          tempValue = updateValue;
-        }
-
-        this.props = { ...this.props, [key]: tempValue };
-        this.displayProps = { ...this.displayProps, [key]: updateValue }; // Keep stringified version
-      } catch (e) {
-        console.error(e.message);
+      if (Array.isArray(this.props[key])) {
+        tempValue = JSON.parse(updateValue);
+        if (!Array.isArray(tempValue)) throw new Error();
+      } else if (typeof this.props[key] === 'number') {
+        tempValue = Number(updateValue);
+      } else if (typeof this.props[key] === 'boolean') {
+        tempValue = String(updateValue) === 'true';
+      } else if (typeof this.props[key] === 'object') {
+        tempValue = JSON.parse(updateValue);
+        if (typeof tempValue !== 'object') throw new Error();
+      } else {
+        tempValue = updateValue;
       }
+
+      this.props = { ...this.props, [key]: tempValue };
+      this.displayProps = { ...this.displayProps, [key]: updateValue }; // Keep stringified version
     },
     reloadComponent() {
       this.rendererKey += 1; // Increment the key to force re-render
@@ -212,20 +204,12 @@ export default {
 
       // Load mockProps
       if (params.has('mockProps')) {
-        try {
-          this.displayProps = JSON.parse(params.get('mockProps'));
-        } catch (e) {
-          console.error('Failed to parse mockProps from URL');
-        }
+        this.displayProps = JSON.parse(params.get('mockProps'));
       }
 
       // Load mockProvide
       if (params.has('mockProvide')) {
-        try {
-          this.displayProvide = JSON.parse(params.get('mockProvide'));
-        } catch (e) {
-          console.error('Failed to parse mockProvide from URL');
-        }
+        this.displayProvide = JSON.parse(params.get('mockProvide'));
       }
     },
   },
@@ -237,9 +221,9 @@ export default {
     <!-- File Path Selector -->
     <div class="gl-border-b gl-flex gl-flex-col gl-border-gray-300 gl-p-4">
       <label id="file-path-input-label" for="file-path-input" class="gl-mb-2 gl-font-bold">
-        {{ s__('Titles|Component Path') }}
+        {{ s__('Debug|Component Path') }}
         <gl-tooltip target="file-path-input-label" class="gl-ml-2">
-          {{ s__('Tooltips|Enter the full or partial file path of your component.') }}
+          {{ s__('Debug|Enter the full or partial file path of your component.') }}
         </gl-tooltip>
       </label>
       <gl-collapsible-listbox
@@ -274,7 +258,7 @@ export default {
       <div class="gl-w-2/3 gl-p-4">
         <!-- Mock Props Editor -->
         <div class="gl-mb-6">
-          <h3 class="gl-mb-4 gl-font-bold">{{ s__('Titles|Props & Internal State') }}</h3>
+          <h3 class="gl-mb-4 gl-font-bold">{{ s__('Debug|Props & Internal State') }}</h3>
           <gl-form>
             <gl-form-group
               v-for="(value, key) in displayProps"
@@ -294,7 +278,7 @@ export default {
 
         <!-- Mock Provide Editor -->
         <div>
-          <h3 class="gl-mb-4 gl-font-bold">{{ s__('Titles|Provide') }}</h3>
+          <h3 class="gl-mb-4 gl-font-bold">{{ s__('Debug|Provide') }}</h3>
           <gl-form>
             <gl-form-group
               v-for="(value, key) in displayProvide"
@@ -311,7 +295,7 @@ export default {
             </gl-form-group>
           </gl-form>
           <gl-button variant="default" class="gl-mt-4" @click="reloadComponent">
-            {{ s__('Actions|Click to reload component for changes to Provide to take effect') }}
+            {{ s__('Debug|Click to reload component for changes to Provide to take effect') }}
           </gl-button>
         </div>
       </div>

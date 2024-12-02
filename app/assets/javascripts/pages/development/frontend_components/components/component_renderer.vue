@@ -1,5 +1,4 @@
 <script>
-import { computed } from 'vue';
 import { s__ } from '~/locale';
 // Localization helpers
 const componentMapping = {
@@ -109,7 +108,6 @@ const componentMapping = {
 
 export default {
   provide() {
-    console.log(JSON.stringify(this.mockProvide));
     return this.mockProvide;
   },
   props: {
@@ -163,7 +161,7 @@ export default {
 
 <template>
   <div>
-    <h3 class="gl-mb-4 gl-font-bold">{{ s__('Titles|Rendered Component') }}</h3>
+    <h3 class="gl-mb-4 gl-font-bold">{{ s__('Debug|Rendered Component') }}</h3>
     <div v-if="errorMessage" class="gl-font-bold gl-text-warning">
       {{ errorMessage }}
     </div>

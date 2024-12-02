@@ -118,7 +118,6 @@ snowplow-micro-setup \
 zoekt-setup \
 duo-workflow-service-setup \
 duo-workflow-executor-setup \
-postgresql-sensible-defaults \
 postgresql-replica-setup \
 postgresql-replica-2-setup \
 gdk-reconfigure-task
@@ -169,7 +168,6 @@ grafana-setup \
 object-storage-setup \
 openldap-setup \
 pgvector-setup \
-postgresql-sensible-defaults \
 prom-setup \
 snowplow-micro-setup \
 zoekt-setup \

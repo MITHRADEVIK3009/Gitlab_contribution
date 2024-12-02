@@ -24,10 +24,7 @@ To set the configuration globally, run `rake git:configure[true]`. When using
 
 ## GDK configuration
 
-GDK can be configured using either:
-
-- [`gdk.yml`](#gdkyml) configuration file.
-- [Loose files](#loose-files-deprecated) (deprecated).
+GDK can be configured using [`gdk.yml`](#gdkyml) configuration file.
 
 ### `gdk.yml`
 
@@ -421,34 +418,6 @@ can [live preview documentation changes](howto/gitlab_docs.md#make-documentation
 | `nginx.http2.enabled` | `false` | Set this to `true` to enable HTTP/2 support. |
 
 See [configuring NGINX](howto/nginx.md) for a comprehensive guide.
-
-### Loose files (deprecated)
-
-Before `gdk.yml` was introduced, GDK could be configured through a
-bunch of loose files, where each file sets one setting.
-
-It is no longer possible to have these, and GDK will fail when it detects a
-loose file. To continue using GDK, you'll have to move these settings to
-`gdk.yml`. Below is a table of all the loose files and their corresponding
-setting.
-
-| Filename                     | YAML setting                           |
-|------------------------------|----------------------------------------|
-| `host` / `hostname`          | `hostname`                             |
-| `port`                       | `port`                                 |
-| `https_enabled`              | `https.enabled`                        |
-| `relative_url_root`          | `relative_url_root`                    |
-| `webpack_host`               | `webpack.host`                         |
-| `webpack_port`               | `webpack.port`                         |
-| `registry_enabled`           | `registry.enabled`                     |
-| `registry_port`              | `registry.port`                        |
-| `object_store_enabled`       | `object_store.enabled`                 |
-| `object_store_port`          | `object_store.port`                    |
-| `postgresql_port`            | `postgresql.port`                      |
-| `postgresql_geo_port`        | `postgresql.geo.port`                  |
-| `gitlab_pages_port`          | `gitlab_pages.port`                    |
-| `google_oauth_client_secret` | `omniauth.google_oauth2.client_secret` |
-| `google_oauth_client_id`     | `omniauth.google_oauth2.client_id`     |
 
 ### Configuration precedence
 

@@ -24,7 +24,7 @@ gitlab-topology-service-make-deps-install: gitlab-topology-service-asdf-install
 	@echo "${DIVIDER}"
 	@echo "Performing make deps steps for ${gitlab_topology_service_dir}"
 	@echo "${DIVIDER}"
-	$(Q)cd ${gitlab_topology_service_dir} && make deps
+	$(Q)support/asdf-exec ${gitlab_topology_service_dir} make deps
 
 .PHONY: gitlab-topology-service-asdf-install
 gitlab-topology-service-asdf-install:

@@ -461,7 +461,7 @@ registry:
   port: 5000
   read_only_maintenance_enabled: false
   self_signed: false
-  version: v4.9.0-gitlab
+  version: v4.14.0-gitlab
 relative_url_root: ''
 repositories:
   charts_gitlab: https://gitlab.com/gitlab-org/charts/gitlab.git

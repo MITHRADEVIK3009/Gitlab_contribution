@@ -84,7 +84,7 @@ module GDK
           temp.rewind # flushes buffers
 
           yield temp if block_given?
-
+        ensure
           File.rename(temp, target)
         end
       end

@@ -75,6 +75,21 @@ RSpec.describe GDK::Templates::ErbRenderer do
           expect(File.read(out_file)).to match('Foo is foo, and Bar is bar')
         end
 
+        context 'and yielded block raises an error' do
+          before do
+            allow(renderer).to receive(:perform_backup!).and_raise('some error')
+          end
+
+          it 'warns about changes and content', :hide_stdout do
+            expect(GDK::Output).not_to receive(:warn).with(%r{'some/example.out' has been overwritten})
+            expect(renderer).to receive(:display_changes!)
+
+            expect { renderer.safe_render!(out_file) }.to raise_error('some error')
+
+            expect(File.read(out_file)).to match('Foo is foo, and Bar is bar')
+          end
+        end
+
         context 'with protected config file match', :hide_stdout do
           let(:protected_config_files) { ['some/*.out'] }
 

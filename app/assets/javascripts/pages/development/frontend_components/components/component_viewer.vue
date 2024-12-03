@@ -258,12 +258,16 @@ export default {
         <li>
           {{
             s__(
-              'Debug|The only component with working demo data is: app/assets/javascripts/vue_shared/new_namespace/new_namespace_page.vue',
+              'Debug|Components with provide/inject are not working due to lack of data but as a proof of concept, this component does work: app/assets/javascripts/vue_shared/new_namespace/new_namespace_page.vue',
             )
           }}
         </li>
         <li>
-          {{ s__('Debug|The page SCSS is not loaded onto this page, so visual issues may occur.') }}
+          {{
+            s__(
+              'Debug|The page SCSS is not loaded onto this page, do not use for validating visual changes (yet).',
+            )
+          }}
         </li>
         <li>
           {{

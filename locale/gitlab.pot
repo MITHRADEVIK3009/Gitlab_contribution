@@ -18225,28 +18225,82 @@ msgstr ""
 msgid "Debug"
 msgstr ""
 
-msgid "Debug|Click to reload component for changes to Provide to take effect"
+msgid "Debug|Available Components"
+msgstr ""
+
+msgid "Debug|Clear Selection"
 msgstr ""
 
 msgid "Debug|Component Path"
 msgstr ""
 
+msgid "Debug|Component Viewer"
+msgstr ""
+
+msgid "Debug|Component not found."
+msgstr ""
+
+msgid "Debug|Components with provide/inject are not working due to lack of data but as a proof of concept, this component does work: app/assets/javascripts/vue_shared/new_namespace/new_namespace_page.vue"
+msgstr ""
+
 msgid "Debug|Enter the full or partial file path of your component."
+msgstr ""
+
+msgid "Debug|Failed to load component:"
 msgstr ""
 
 msgid "Debug|Failed to load props."
 msgstr ""
 
+msgid "Debug|Important Warnings"
+msgstr ""
+
+msgid "Debug|Mock Props Editor"
+msgstr ""
+
+msgid "Debug|Only works on some components. A fraction of the total components are available to render currently."
+msgstr ""
+
+msgid "Debug|Please select a component from the list to preview."
+msgstr ""
+
 msgid "Debug|Please select a file path."
 msgstr ""
 
-msgid "Debug|Props & Internal State"
+msgid "Debug|Props"
 msgstr ""
 
 msgid "Debug|Provide"
 msgstr ""
 
+msgid "Debug|Reload Provide"
+msgstr ""
+
 msgid "Debug|Rendered Component"
+msgstr ""
+
+msgid "Debug|Select a Component"
+msgstr ""
+
+msgid "Debug|The page SCSS is not loaded onto this page, do not use for validating visual changes (yet)."
+msgstr ""
+
+msgid "Debug|This entire page is untested and not for release; it is a prototype only."
+msgstr ""
+
+msgid "Debug|This page allows you to select and preview Vue components, edit their mock props, and see how they behave in real time. It’s a useful tool for debugging, testing, and iterating on component designs in a sandboxed environment."
+msgstr ""
+
+msgid "Debug|This section renders the selected component using the provided mock props. It’s useful for testing how the component behaves and looks with different inputs."
+msgstr ""
+
+msgid "Debug|Type to find a component (e.g., header.vue)"
+msgstr ""
+
+msgid "Debug|Use this section to edit the mock props passed to the component. This is especially useful for testing edge cases or verifying how the component handles dynamic inputs."
+msgstr ""
+
+msgid "Debug|Use this section to select a Vue component by its file path. The dropdown is searchable, making it easy to locate the component you need. This is particularly helpful when debugging or iterating on specific components."
 msgstr ""
 
 msgid "Dec"
@@ -34738,9 +34792,6 @@ msgid "Message"
 msgstr ""
 
 msgid "Messages"
-msgstr ""
-
-msgid "Messages|Select a component to render it"
 msgstr ""
 
 msgid "Method"
@@ -66184,9 +66235,6 @@ msgstr[0] ""
 msgstr[1] ""
 
 msgid "days"
-msgstr ""
-
-msgid "debug|Component not found"
 msgstr ""
 
 msgid "default"

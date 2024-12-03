@@ -1,5 +1,5 @@
 import { initSimpleApp } from '~/helpers/init_simple_app_helper';
-import RenderFrontendComponents from './components/render_frontend_components.vue';
+import ComponentViewer from './components/component_viewer.vue';
 
 // Initialize Vue application using initSimpleApp
-initSimpleApp('#frontend-components-app', RenderFrontendComponents);
+initSimpleApp('#frontend-components-app', ComponentViewer);

@@ -1,0 +1,125 @@
+<script>
+import { GlForm, GlFormGroup, GlFormInput, GlButton } from '@gitlab/ui';
+
+export default {
+  name: 'MockPropsEditor',
+  components: {
+    GlForm,
+    GlFormGroup,
+    GlFormInput,
+    GlButton,
+  },
+  props: {
+    props: {
+      type: Object,
+      required: true,
+    },
+    provide: {
+      type: Object,
+      required: false,
+      default: () => ({}),
+    },
+  },
+  data() {
+    return {
+      editableProps: {},
+      editableProvide: {},
+    };
+  },
+  watch: {
+    props: {
+      immediate: true,
+      deep: true,
+      handler(newProps) {
+        this.editableProps = this.prepareEditableMockData(newProps);
+      },
+    },
+    provide: {
+      immediate: true,
+      deep: true,
+      handler(newProvide) {
+        this.editableProvide = this.prepareEditableMockData(newProvide);
+      },
+    },
+  },
+  methods: {
+    prepareEditableMockData(mockData) {
+      return Object.entries(mockData || {}).reduce((acc, [key, value]) => {
+        acc[key] =
+          Array.isArray(value) || typeof value === 'object' || typeof value === 'boolean'
+            ? JSON.stringify(value)
+            : value;
+        return acc;
+      }, {});
+    },
+    handleUpdate(key, value, isProvide) {
+      try {
+        const parsedValue = JSON.parse(value);
+        if (isProvide) {
+          this.$emit('update:provide', { ...this.provide, [key]: parsedValue });
+        } else {
+          this.$emit('update:props', { ...this.props, [key]: parsedValue });
+        }
+      } catch {
+        // Fallback to string if JSON parse fails
+        if (isProvide) {
+          this.$emit('update:provide', { ...this.provide, [key]: value });
+        } else {
+          this.$emit('update:props', { ...this.props, [key]: value });
+        }
+      }
+    },
+    reload() {
+      this.$emit('reload');
+    },
+  },
+};
+</script>
+
+<template>
+  <div class="gl-w-full gl-p-4">
+    <!-- Mock Props Editor -->
+    <div v-if="Object.keys(editableProps).length" class="gl-mb-6">
+      <h3 class="gl-mb-4 gl-font-bold">{{ s__('Debug|Props') }}</h3>
+      <gl-form>
+        <gl-form-group
+          v-for="(value, key) in editableProps"
+          :key="key"
+          :label="key"
+          :label-for="`props-input-${key}`"
+        >
+          <gl-form-input
+            :id="`props-input-${key}`"
+            v-model="editableProps[key]"
+            class="gl-rounded gl-w-full gl-border-gray-300"
+            @input="handleUpdate(key, editableProps[key], false)"
+          />
+        </gl-form-group>
+      </gl-form>
+    </div>
+
+    <!-- Mock Provide Editor -->
+    <div v-if="Object.keys(editableProvide).length">
+      <h3 class="gl-mb-4 gl-font-bold">{{ s__('Debug|Provide') }}</h3>
+      <gl-form>
+        <gl-form-group
+          v-for="(value, key) in editableProvide"
+          :key="key"
+          :label="key"
+          :label-for="`provide-input-${key}`"
+        >
+          <gl-form-input
+            :id="`provide-input-${key}`"
+            v-model="editableProvide[key]"
+            class="gl-rounded gl-w-full gl-border-gray-300"
+            @input="handleUpdate(key, editableProvide[key], true)"
+          />
+        </gl-form-group>
+      </gl-form>
+    </div>
+
+    <gl-button variant="success" class="gl-mt-4" @click="reload">
+      {{ s__('Debug|Reload Component') }}
+    </gl-button>
+  </div>
+</template>

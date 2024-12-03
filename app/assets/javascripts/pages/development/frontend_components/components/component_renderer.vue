@@ -129,7 +129,6 @@ export default {
   data() {
     return {
       component: null,
-      errorMessage: '',
     };
   },
 
@@ -140,36 +139,25 @@ export default {
         const componentModule = await componentMapping[componentName]();
         this.component = componentModule.default || componentModule;
       } else {
-        this.errorMessage = s__('debug|Component not found');
+        this.$emit('error', s__('Debug|Component not found.'));
       }
     } catch (error) {
-      this.$emit('update:error-message', `Failed to load component ${this.filePath}`);
+      this.$emit('error', `${s__('Debug|Failed to load component:')} ${this.filePath}`);
     }
   },
+
   methods: {
-    getComponentNameFromFilePath(_filePath) {
-      // Extract the parent folder and file name without extension
-      const parts = _filePath.split('/');
+    getComponentNameFromFilePath(filePath) {
+      const parts = filePath.split('/');
       const parentFolder = parts[parts.length - 2];
       const fileName = parts[parts.length - 1].replace('.vue', ''); // Remove .vue extension
 
-      return `${parentFolder}__${fileName}`; // Key format
+      return `${parentFolder}__${fileName}`;
     },
   },
 };
 </script>
 
 <template>
-  <div>
-    <h3 class="gl-mb-4 gl-font-bold">{{ s__('Debug|Rendered Component') }}</h3>
-    <div v-if="errorMessage" class="gl-font-bold gl-text-warning">
-      {{ errorMessage }}
-    </div>
-    <div v-else-if="component">
-      <component :is="component" v-bind="mockProps" />
-    </div>
-    <div v-else class="gl-text-gray-500">
-      {{ s__('Messages|Select a component to render it') }}
-    </div>
-  </div>
+  <component :is="component" v-if="component" v-bind="mockProps" />
 </template>

@@ -515,7 +515,7 @@ module Ci
     end
 
     def playable?
-      action? && !archived? && (manual? || scheduled? || retryable?)
+      action? && !archived? && (manual? || scheduled? || retryable?) && dependencies.all.map { |dep| dep.status != "success" }.none?
     end
 
     def schedulable?

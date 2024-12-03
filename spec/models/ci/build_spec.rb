@@ -2328,6 +2328,39 @@ RSpec.describe Ci::Build, feature_category: :continuous_integration, factory_def
 
         it { is_expected.not_to be_playable }
       end
+
+      context 'when a manual dependency has not run' do
+        let_it_be_with_reload(:prepare) { create(:ci_build, :manual, name: 'prepareJob', status: :manual, pipeline: pipeline, stage_idx: 0) }
+
+        subject { create(:ci_build, :manual, status: :manual, pipeline: pipeline, stage_idx: 1, options: { dependencies: [prepare.name] }) }
+
+        it { is_expected.not_to be_playable }
+      end
+
+      context 'when a manual dependency has succeeded' do
+        let_it_be_with_reload(:prepare) { create(:ci_build, :manual, name: 'prepareJob', status: :success, pipeline: pipeline, stage_idx: 0) }
+
+        subject { create(:ci_build, :manual, status: :manual, pipeline: pipeline, stage_idx: 1, options: { dependencies: [prepare.name] }) }
+
+        it { is_expected.to be_playable }
+      end
+
+      context 'when a manual dependency has not succeeded' do
+        let_it_be_with_reload(:prepare) { create(:ci_build, :manual, name: 'prepareJob', status: :failed, pipeline: pipeline, stage_idx: 0) }
+
+        subject { create(:ci_build, :manual, status: :manual, pipeline: pipeline, stage_idx: 1, options: { dependencies: [prepare.name] }) }
+
+        it { is_expected.not_to be_playable }
+      end
+
+      context 'when a skipped stage manual dependency has not succeeded' do
+        let_it_be_with_reload(:prepare) { create(:ci_build, :manual, name: 'prepareJob', status: :manual, pipeline: pipeline, stage_idx: 0) }
+        let_it_be_with_reload(:prepare_2) { create(:ci_build, :manual, name: 'middleJob', status: :failed, pipeline: pipeline, stage_idx: 1) }
+
+        subject { create(:ci_build, :manual, status: :manual, pipeline: pipeline, stage_idx: 2, options: { dependencies: [prepare.name] }) }
+
+        it { is_expected.not_to be_playable }
+      end
     end
 
     context 'when build is scheduled' do

@@ -31,7 +31,8 @@ RSpec.describe NotificationSetting do
             :success_pipeline,
             :moved_project,
             :merge_when_pipeline_succeeds,
-            :new_epic
+            :new_epic,
+            :approver
           ]
         )
       end

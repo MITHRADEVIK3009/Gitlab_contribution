@@ -303,7 +303,6 @@ export default {
         :header-text="s__('Debug|Available Components')"
         :reset-button-label="s__('Debug|Clear Selection')"
         class="gl-mb-4 gl-w-full"
-        start-opened
         fluid-width
         @search="handleSearch"
       />

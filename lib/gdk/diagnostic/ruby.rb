@@ -62,7 +62,7 @@ module GDK
           #{XCODE_CLT_STALE_DIRECTORY}
 
           This may cause issues with compiling C++ extensions. You may need to remove
-          this directory. See https://gitlab.com/gitlab-org/gitlab-development-kit/-/issues/2222.
+          this directory. See https://gitlab.com/gitlab-org/gitlab-development-kit/-/blob/main/doc/troubleshooting/ruby.md#cannot-compile-c-native-extensions
         MESSAGE
       end
     end

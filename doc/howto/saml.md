@@ -45,7 +45,7 @@ docker run --name=gitlab_saml_idp -p 8080:8080 -p 8443:8443 \
 
 ### Configuring the group
 
-From GitLab this would then be [configured](https://docs.gitlab.com/ee/user/group/saml_sso/#how-to-configure) using:
+From GitLab this would then be [configured](https://docs.gitlab.com/ee/user/group/saml_sso/#configure-gitlab) using:
 
 - **SSO URL:** <https://localhost:8443/simplesaml/saml2/idp/SSOService.php>
 - **Certificate fingerprint:** 119b9e027959cdb7c662cfd075d9e2ef384e445f

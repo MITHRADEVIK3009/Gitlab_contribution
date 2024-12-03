@@ -113,13 +113,13 @@ export default {
 </script>
 
 <template>
-  <div class="gl-flex gl-h-screen gl-flex-col gl-bg-gray-100">
+  <div class="gl-flex gl-h-screen gl-flex-col">
     <!-- Page Introduction -->
-    <div class="gl-border-b gl-flex gl-flex-col gl-border-gray-300 gl-bg-white gl-p-6">
-      <h1 class="gl-mb-2 gl-font-bold gl-text-heading">
+    <div class="gl-border-b gl-flex gl-flex-col gl-border-brand-purple-01g gl-p-6">
+      <h1 class="gl-mb-2 gl-text-heading">
         {{ s__('Debug|Component Viewer') }}
       </h1>
-      <p class="gl-mb-4 gl-text-default">
+      <p class="gl-text-subtle">
         {{
           s__(
             'Debug|This page allows you to select and preview Vue components, edit their mock props, and see how they behave in real time. It’s a useful tool for debugging, testing, and iterating on component designs in a sandboxed environment.',
@@ -129,22 +129,18 @@ export default {
     </div>
 
     <!-- File Path Selector Section -->
-    <div class="gl-border-b gl-flex gl-flex-col gl-border-gray-300 gl-bg-white gl-p-6">
-      <h2 class="gl-mb-2 gl-font-bold gl-text-strong">
+    <div class="gl-border-b gl-flex gl-flex-col gl-border-brand-purple-01g gl-p-6">
+      <h4 class="gl-mb-2 gl-text-strong">
         {{ s__('Debug|Select a Component') }}
-      </h2>
-      <p class="gl-mb-4 gl-text-subtle">
+      </h4>
+      <p class="gl-text-subtle">
         {{
           s__(
             'Debug|Use this section to select a Vue component by its file path. The dropdown is searchable, making it easy to locate the component you need. This is particularly helpful when debugging or iterating on specific components.',
           )
         }}
       </p>
-      <label
-        id="file-path-input-label"
-        for="file-path-input"
-        class="gl-mb-2 gl-font-bold gl-text-default"
-      >
+      <label id="file-path-input-label" for="file-path-input" class="gl-mb-2 gl-text-default">
         {{ s__('Debug|Component Path') }}
         <gl-tooltip target="file-path-input-label" class="gl-ml-2">
           {{ s__('Debug|Enter the full or partial file path of your component.') }}
@@ -175,13 +171,13 @@ export default {
     </gl-alert>
 
     <!-- Main Content Section -->
-    <div v-if="filePath" class="gl-flex gl-flex-1 gl-bg-white">
+    <div v-if="filePath" class="gl-flex gl-flex-1">
       <!-- Component Renderer Section -->
-      <div class="gl-border-r gl-w-1/3 gl-border-gray-300 gl-p-6">
-        <h2 class="gl-mb-2 gl-font-bold gl-text-strong">
+      <div class="gl-border-r gl-w-1/3 gl-border-brand-purple-01g gl-p-6">
+        <h4 class="gl-mb-2 gl-text-strong">
           {{ s__('Debug|Rendered Component') }}
-        </h2>
-        <p class="gl-mb-4 gl-text-default">
+        </h4>
+        <p class="gl-text-subtle">
           {{
             s__(
               'Debug|This section renders the selected component using the provided mock props. It’s useful for testing how the component behaves and looks with different inputs.',
@@ -189,7 +185,7 @@ export default {
           }}
         </p>
         <gl-loading-icon v-if="loading" size="lg" />
-        <div v-else class="gl-rounded gl-border gl-border-gray-400 gl-bg-gray-50 gl-p-4">
+        <div v-else class="gl-rounded gl-border gl-border-brand-purple-01g gl-p-4">
           <component-renderer
             :key="rendererKey"
             :file-path="filePath"
@@ -202,10 +198,10 @@ export default {
 
       <!-- Mock Props Editor Section -->
       <div class="gl-flex-1 gl-p-6">
-        <h2 class="gl-mb-2 gl-font-bold gl-text-strong">
+        <h4 class="gl-mb-2 gl-text-strong">
           {{ s__('Debug|Mock Props Editor') }}
-        </h2>
-        <p class="gl-mb-4 gl-text-default">
+        </h4>
+        <p class="gl-text-subtle">
           {{
             s__(
               'Debug|Use this section to edit the mock props passed to the component. This is especially useful for testing edge cases or verifying how the component handles dynamic inputs.',
@@ -223,7 +219,7 @@ export default {
     </div>
 
     <!-- Placeholder Section -->
-    <div v-else class="gl-flex gl-h-full gl-items-center gl-justify-center gl-bg-gray-50">
+    <div v-else class="gl-flex gl-h-full gl-items-center gl-justify-center">
       <p class="gl-text-subtle">
         {{ s__('Debug|Please select a component from the list to preview.') }}
       </p>

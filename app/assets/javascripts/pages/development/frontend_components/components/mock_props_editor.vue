@@ -88,7 +88,7 @@ export default {
   <div class="gl-w-full gl-p-4">
     <!-- Mock Props Editor -->
     <div v-if="Object.keys(editableProps).length" class="gl-mb-6">
-      <h3 class="gl-mb-4 gl-font-bold">{{ s__('Debug|Props') }}</h3>
+      <h4 class="gl-mb-4 gl-text-strong">{{ s__('Debug|Props') }}</h4>
       <gl-form>
         <gl-form-group
           v-for="(value, key) in editableProps"
@@ -108,7 +108,7 @@ export default {
 
     <!-- Mock Provide Editor -->
     <div v-if="Object.keys(editableProvide).length">
-      <h3 class="gl-mb-4 gl-font-bold">{{ s__('Debug|Provide') }}</h3>
+      <h3 class="gl-mb-4 gl-text-strong">{{ s__('Debug|Provide') }}</h3>
       <gl-form>
         <gl-form-group
           v-for="(value, key) in editableProvide"
@@ -124,10 +124,10 @@ export default {
           />
         </gl-form-group>
       </gl-form>
-    </div>
 
-    <gl-button variant="success" class="gl-mt-4" @click="reloadProvide">
-      {{ s__('Debug|Reload Provide') }}
-    </gl-button>
+      <gl-button variant="success" class="gl-mt-4" @click="reloadProvide">
+        {{ s__('Debug|Reload Provide') }}
+      </gl-button>
+    </div>
   </div>
 </template>

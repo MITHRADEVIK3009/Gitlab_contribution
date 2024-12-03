@@ -52,24 +52,32 @@ export default {
         return acc;
       }, {});
     },
-    handleUpdate(key, value, isProvide) {
+    handlePropsUpdate(key, value) {
       try {
         const parsedValue = JSON.parse(value);
-        if (isProvide) {
-          this.$emit('update:provide', { ...this.provide, [key]: parsedValue });
-        } else {
-          this.$emit('update:props', { ...this.props, [key]: parsedValue });
-        }
+        this.$emit('update:props', { ...this.props, [key]: parsedValue });
       } catch {
-        // Fallback to string if JSON parse fails
-        if (isProvide) {
-          this.$emit('update:provide', { ...this.provide, [key]: value });
-        } else {
-          this.$emit('update:props', { ...this.props, [key]: value });
-        }
+        this.$emit('update:props', { ...this.props, [key]: value });
       }
     },
-    reload() {
+    handleProvideUpdate(key, value) {
+      try {
+        const parsedValue = JSON.parse(value);
+        this.editableProvide[key] = JSON.stringify(parsedValue);
+      } catch {
+        this.editableProvide[key] = value;
+      }
+    },
+    reloadProvide() {
+      const parsedProvide = Object.entries(this.editableProvide).reduce((acc, [key, value]) => {
+        try {
+          acc[key] = JSON.parse(value);
+        } catch {
+          acc[key] = value;
+        }
+        return acc;
+      }, {});
+      this.$emit('update:provide', parsedProvide);
       this.$emit('reload');
     },
   },
@@ -92,7 +100,7 @@ export default {
             :id="`props-input-${key}`"
             v-model="editableProps[key]"
             class="gl-rounded gl-w-full gl-border-gray-300"
-            @input="handleUpdate(key, editableProps[key], false)"
+            @input="handlePropsUpdate(key, editableProps[key])"
           />
         </gl-form-group>
       </gl-form>
@@ -112,14 +120,14 @@ export default {
             :id="`provide-input-${key}`"
             v-model="editableProvide[key]"
             class="gl-rounded gl-w-full gl-border-gray-300"
-            @input="handleUpdate(key, editableProvide[key], true)"
+            @input="handleProvideUpdate(key, editableProvide[key])"
           />
         </gl-form-group>
       </gl-form>
     </div>
 
-    <gl-button variant="success" class="gl-mt-4" @click="reload">
-      {{ s__('Debug|Reload Component') }}
+    <gl-button variant="success" class="gl-mt-4" @click="reloadProvide">
+      {{ s__('Debug|Reload Provide') }}
     </gl-button>
   </div>
 </template>

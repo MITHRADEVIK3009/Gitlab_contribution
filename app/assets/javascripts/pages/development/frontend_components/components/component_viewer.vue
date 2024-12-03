@@ -1,5 +1,5 @@
 <script>
-import { GlCollapsibleListbox, GlTooltip, GlLoadingIcon } from '@gitlab/ui';
+import { GlCollapsibleListbox, GlTooltip, GlLoadingIcon, GlAlert } from '@gitlab/ui';
 import { s__ } from '~/locale';
 import mockProps from '../mock_props';
 import ComponentRenderer from './component_renderer.vue';
@@ -11,6 +11,7 @@ export default {
     GlCollapsibleListbox,
     GlTooltip,
     GlLoadingIcon,
+    GlAlert,
     ComponentRenderer,
     MockPropsEditor,
   },
@@ -95,15 +96,55 @@ export default {
     handleRendererError(message) {
       this.errorMessage = message;
     },
+    handlePropsUpdate(updatedProps) {
+      this.props = { ...updatedProps }; // Update props with new values
+      this.reloadComponent(); // Force re-render
+    },
+    handleProvideUpdate(updatedProvide) {
+      this.mockProvide = { ...updatedProvide }; // Update provide with new values
+      this.reloadComponent(); // Force re-render
+    },
+    handleReloadProvide() {
+      // Optionally handle any specific logic when the reload event is triggered
+      this.reloadComponent();
+    },
   },
 };
 </script>
 
 <template>
-  <div class="gl-flex gl-h-screen gl-flex-col">
-    <!-- File Path Selector -->
-    <div class="gl-border-b gl-flex gl-flex-col gl-border-gray-300 gl-p-4">
-      <label id="file-path-input-label" for="file-path-input" class="gl-mb-2 gl-font-bold">
+  <div class="gl-flex gl-h-screen gl-flex-col gl-bg-gray-100">
+    <!-- Page Introduction -->
+    <div class="gl-border-b gl-flex gl-flex-col gl-border-gray-300 gl-bg-white gl-p-6">
+      <h1 class="gl-mb-2 gl-font-bold gl-text-heading">
+        {{ s__('Debug|Component Viewer') }}
+      </h1>
+      <p class="gl-mb-4 gl-text-default">
+        {{
+          s__(
+            'Debug|This page allows you to select and preview Vue components, edit their mock props, and see how they behave in real time. It’s a useful tool for debugging, testing, and iterating on component designs in a sandboxed environment.',
+          )
+        }}
+      </p>
+    </div>
+
+    <!-- File Path Selector Section -->
+    <div class="gl-border-b gl-flex gl-flex-col gl-border-gray-300 gl-bg-white gl-p-6">
+      <h2 class="gl-mb-2 gl-font-bold gl-text-strong">
+        {{ s__('Debug|Select a Component') }}
+      </h2>
+      <p class="gl-mb-4 gl-text-subtle">
+        {{
+          s__(
+            'Debug|Use this section to select a Vue component by its file path. The dropdown is searchable, making it easy to locate the component you need. This is particularly helpful when debugging or iterating on specific components.',
+          )
+        }}
+      </p>
+      <label
+        id="file-path-input-label"
+        for="file-path-input"
+        class="gl-mb-2 gl-font-bold gl-text-default"
+      >
         {{ s__('Debug|Component Path') }}
         <gl-tooltip target="file-path-input-label" class="gl-ml-2">
           {{ s__('Debug|Enter the full or partial file path of your component.') }}
@@ -113,9 +154,9 @@ export default {
         v-model="filePath"
         :items="listboxItems"
         :searchable="true"
-        search-placeholder="Search for a file path..."
-        header-text="Available Components"
-        reset-button-label="Clear Selection"
+        :search-placeholder="s__('Debug|Type to find a component (e.g., header.vue)')"
+        :header-text="s__('Debug|Available Components')"
+        :reset-button-label="s__('Debug|Clear Selection')"
         class="gl-mb-4 gl-w-full"
         start-opened
         fluid-width
@@ -123,12 +164,32 @@ export default {
       />
     </div>
 
-    <!-- Main Content -->
-    <div v-if="filePath" class="gl-flex gl-flex-1">
-      <!-- Component Renderer or Loading State -->
-      <div class="gl-border-r gl-w-1/3 gl-border-gray-300 gl-p-4">
+    <!-- Error Alert Section -->
+    <gl-alert
+      v-if="errorMessage"
+      :dismissible="true"
+      variant="danger"
+      class="gl-mb-4 gl-text-danger"
+    >
+      {{ errorMessage }}
+    </gl-alert>
+
+    <!-- Main Content Section -->
+    <div v-if="filePath" class="gl-flex gl-flex-1 gl-bg-white">
+      <!-- Component Renderer Section -->
+      <div class="gl-border-r gl-w-1/3 gl-border-gray-300 gl-p-6">
+        <h2 class="gl-mb-2 gl-font-bold gl-text-strong">
+          {{ s__('Debug|Rendered Component') }}
+        </h2>
+        <p class="gl-mb-4 gl-text-default">
+          {{
+            s__(
+              'Debug|This section renders the selected component using the provided mock props. It’s useful for testing how the component behaves and looks with different inputs.',
+            )
+          }}
+        </p>
         <gl-loading-icon v-if="loading" size="lg" />
-        <div v-else class="gl-rounded gl-border gl-border-gray-400 gl-p-4">
+        <div v-else class="gl-rounded gl-border gl-border-gray-400 gl-bg-gray-50 gl-p-4">
           <component-renderer
             :key="rendererKey"
             :file-path="filePath"
@@ -139,8 +200,33 @@ export default {
         </div>
       </div>
 
-      <!-- Mock Props Editor -->
-      <mock-props-editor :props="props" :provide="mockProvide" @reload="reloadComponent" />
+      <!-- Mock Props Editor Section -->
+      <div class="gl-flex-1 gl-p-6">
+        <h2 class="gl-mb-2 gl-font-bold gl-text-strong">
+          {{ s__('Debug|Mock Props Editor') }}
+        </h2>
+        <p class="gl-mb-4 gl-text-default">
+          {{
+            s__(
+              'Debug|Use this section to edit the mock props passed to the component. This is especially useful for testing edge cases or verifying how the component handles dynamic inputs.',
+            )
+          }}
+        </p>
+        <mock-props-editor
+          :props="props"
+          :provide="mockProvide"
+          @update:props="handlePropsUpdate"
+          @update:provide="handleProvideUpdate"
+          @reload="handleReloadProvide"
+        />
+      </div>
+    </div>
+
+    <!-- Placeholder Section -->
+    <div v-else class="gl-flex gl-h-full gl-items-center gl-justify-center gl-bg-gray-50">
+      <p class="gl-text-subtle">
+        {{ s__('Debug|Please select a component from the list to preview.') }}
+      </p>
     </div>
   </div>
 </template>

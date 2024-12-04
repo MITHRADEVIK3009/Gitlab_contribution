@@ -13,13 +13,15 @@ module GDK
   class PackageHelper
     API_V4_URL = 'https://gitlab.com/api/v4'
 
-    attr_reader :package_name, :package_path, :package_version, :project_path, :upload_path, :download_path, :platform_specific, :project_id, :token
+    attr_reader :package_basename, :package_name, :package_path, :package_version, :project_path, :upload_path,
+      :download_path, :platform_specific, :project_id, :token
 
     def initialize(package:, project_id: ENV.fetch('CI_PROJECT_ID', '74823'), token: ENV.fetch('CI_JOB_TOKEN', ''))
       config = GDK::PackageConfig.project(package) { raise "Unknown package: #{package}" }
 
       @platform_specific = config[:platform_specific]
-      @package_name = @platform_specific ? "#{config[:package_name]}-#{os_arch_name}" : config[:package_name]
+      @package_basename = config[:package_name]
+      @package_name = @platform_specific ? "#{@package_basename}-#{os_arch_name}" : @package_basename
       @package_path = config[:package_path]
       @package_version = config[:package_version]
       @project_path = config[:project_path]
@@ -71,7 +73,7 @@ module GDK
     def download_package
       if platform_specific && !supported_os_arch?(os_arch_name)
         GDK::Output.info("Unsupported OS or architecture detected in #{os_arch_name}.
-          To continue, please enable local compilation and then update by running `gdk config set #{formatted_package_name}.skip_compile false && gdk update`.
+          To continue, please enable local compilation and then update by running `gdk config set #{package_basename}.skip_compile false && gdk update`.
         ")
         return
       end
@@ -158,10 +160,6 @@ module GDK
       File.chmod(entry.header.mode, target_path)
     end
 
-    def formatted_package_name
-      package_name.gsub(/[^a-z0-9]+/i, '_')
-    end
-
     def os_arch_name
       "#{GDK::Machine.platform}-#{GDK::Machine.architecture}"
     end
@@ -183,7 +181,7 @@ module GDK
     end
 
     def supported_os_arch?(os_arch_name)
-      %w[darwin-arm64 linux-amd64].include?(os_arch_name)
+      %w[darwin-arm64 linux-amd64 linux-arm64].include?(os_arch_name)
     end
   end
 end

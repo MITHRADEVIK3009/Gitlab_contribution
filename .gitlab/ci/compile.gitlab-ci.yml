@@ -2,7 +2,7 @@ variables:
   REPOSITORY_FILES_API_URL: "${CI_API_V4_URL}/projects/278964/repository/files"
   GITLAB_SHELL_VERSION_FILE_URL: "${REPOSITORY_FILES_API_URL}/GITLAB_SHELL_VERSION/raw?ref=master"
   GITALY_SERVER_VERSION_FILE_URL: "${REPOSITORY_FILES_API_URL}/GITALY_SERVER_VERSION/raw?ref=master"
-  
+
 .compile-job-base:
   stage: build
   extends:
@@ -14,7 +14,7 @@ variables:
     paths:
       - '**/checksums.txt'
     expire_in: 14d
-  
+
 .compile-on-linux:
   extends:
     - .compile-job-base
@@ -23,11 +23,15 @@ variables:
     - gitlab-org
   variables:
     BUILD_OS: "linux"
-    BUILD_ARCH: "amd64"
   before_script:
     - apt-get update && apt-get install -y ruby3.1
     - !reference ['.compile-job-base', before_script]
-  
+  parallel:
+    matrix:
+      - BUILD_ARCH:
+        - "amd64"
+        - "arm64"
+
 .compile-on-macos:
   extends:
     - .compile-job-base
@@ -69,7 +73,7 @@ variables:
   - find build -type f | xargs sha256sum > checksums.txt
   - cd $CI_PROJECT_DIR
   - support/package-helper gitlab_shell upload
-  
+
 .gitlab-workhorse-script: &gitlab_workhorse_script
   - git clone --branch master --depth 1 --single-branch https://gitlab.com/gitlab-org/gitlab.git
   - cd gitlab/workhorse
@@ -86,26 +90,26 @@ compile:linux:gitlab-shell:
     - .compile-on-linux
   script:
     - *gitlab_shell_script
-    
+
 compile:macos:gitlab-shell:
   extends:
     - .compile-on-macos
   script:
     - *gitlab_shell_script
-    
+
 compile:linux:gitlab-workhorse:
   extends:
     - .compile-on-linux
   script:
     - *gitlab_workhorse_script
-  
+
 compile:macos:gitlab-workhorse:
   extends:
     - .compile-on-macos
   image: macos-14-xcode-15
   script:
     - *gitlab_workhorse_script
-  
+
 compile:linux:gitaly:
   extends:
     - .compile-on-linux

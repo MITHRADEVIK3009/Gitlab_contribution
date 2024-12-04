@@ -13,7 +13,14 @@ RSpec.describe GDK::Services::PostgresqlReplica do
 
   describe '#command' do
     it 'returns the necessary command to run PostgreSQL replica' do
-      expect(subject.command).to eq("support/postgresql-signal-wrapper /usr/local/bin/postgres -D /home/git/gdk/postgresql-replica/data -k /home/git/gdk/postgresql-replica -h ")
+      expect(subject.command).to eq(
+        %W[
+          support/postgresql-signal-wrapper
+          /usr/local/bin/postgres
+          -D /home/git/gdk/postgresql-replica/data
+          -k /home/git/gdk/postgresql-replica -h ''
+        ].join(' ')
+      )
     end
   end
 

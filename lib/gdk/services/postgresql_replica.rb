@@ -9,7 +9,7 @@ module GDK
       end
 
       def command
-        %(support/postgresql-signal-wrapper #{postgresql_bin} -D #{postgresql_data_dir} -k #{postgresql_replica_dir} -h )
+        %(support/postgresql-signal-wrapper #{postgresql_bin} -D #{postgresql_data_dir} -k #{postgresql_replica_dir} -h '#{postgresql_active_host}')
       end
 
       def enabled?

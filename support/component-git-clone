@@ -6,7 +6,11 @@ USAGE = "GIT_REVISION=<revision> #{$PROGRAM_NAME} [git_options] <repo_url> <comp
 require_relative '../lib/gdk'
 
 def clone(git_clone_args)
-  default_args = ['--quiet']
+  default_args = %w[
+    --quiet
+    -c feature.manyFiles=true
+    -c core.fsmonitor=true
+  ]
   command = %w[git clone] + default_args + git_clone_args
 
   3.times do

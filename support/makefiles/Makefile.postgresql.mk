@@ -6,10 +6,7 @@ postgresql/data:
 
 .PHONY: postgresql/data/gitlab.conf
 postgresql/data/gitlab.conf:
-	$(Q). ./support/bootstrap-common.sh ; ensure_line_in_file "include 'gitlab.conf'" "postgresql/data/postgresql.conf"
-# Restart postgresql if gitlab.conf has incoming changes.
-# Fake 'incoming changes' if the config does not exist.
-	$(Q)([ -f postgresql/data/gitlab.conf ] || echo 'fake incoming changes' && rake postgresql/data/gitlab.conf 2>&1) | grep -q 'incoming changes' && gdk restart postgresql || true
+	$(Q)rake postgresql/data/gitlab.conf
 
 .PHONY: _postgresql-seed-dbs
 _postgresql-seed-dbs: _postgresql-seed-dbs-heading _postgresql-seed-praefect _postgresql-seed-rails _postgresql-init-registry

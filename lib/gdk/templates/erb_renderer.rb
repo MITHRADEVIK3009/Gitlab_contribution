@@ -41,6 +41,8 @@ module GDK
           display_changes!(file.path, target)
           backup = perform_backup!(target)
           warn_overwritten!(backup)
+
+          true
         end
       end
 

@@ -24,7 +24,7 @@ gitlab-http-router-npm-install:
 	@echo "${DIVIDER}"
 	@echo "Performing npm steps for ${gitlab_http_router_dir}"
 	@echo "${DIVIDER}"
-	$(Q)cd ${gitlab_http_router_dir} && npm install
+	$(Q)cd ${gitlab_http_router_dir} && npm ci
 
 .PHONY: gitlab-http-router-update
 ifeq ($(gitlab_http_router_enabled),true)

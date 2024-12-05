@@ -70,13 +70,16 @@ RSpec.describe GDK::PackageHelper do
 
   describe '#upload_package' do
     let(:platform_specific) { false }
-    let(:uri) { URI.parse('https://gitlab.com/api/v4/projects/123/packages/generic/test_package/1.0.0/package.tar.gz') }
+    let(:uri) { URI.parse('https://gitlab.com/api/v4/projects/123/packages/generic/test_package/1.0.0/test_package.tar.gz') }
     let(:request) { instance_double(Net::HTTP::Put) }
     let(:http) { instance_double(Net::HTTP) }
     let(:response) { instance_double(Net::HTTPSuccess, is_a?: true) }
+    let(:stubbed_env) { nil }
 
     before do
-      allow(Net::HTTP::Put).to receive(:new).and_return(request)
+      stub_const('ENV', stubbed_env) if stubbed_env
+
+      allow(Net::HTTP::Put).to receive(:new).with(uri).and_return(request)
       allow(request).to receive(:[]=).with('JOB-TOKEN', 'test_token')
       allow(request).to receive(:body=).with('package content')
       allow(File).to receive(:read).and_call_original
@@ -86,14 +89,16 @@ RSpec.describe GDK::PackageHelper do
       allow(package_helper).to receive(:create_package)
     end
 
-    it 'uploads the package successfully' do
-      expect(package_helper).to receive(:create_package)
-      expect(request).to receive(:[]=).with('JOB-TOKEN', 'test_token')
-      expect(request).to receive(:body=).with('package content')
-      expect(response).to receive(:is_a?).with(Net::HTTPSuccess).and_return(true)
-      expect(GDK::Output).to receive(:success).with(include('Package uploaded successfully'))
+    shared_examples 'uploads the package successfully' do
+      it 'uploads the package' do
+        expect(package_helper).to receive(:create_package)
+        expect(request).to receive(:[]=).with('JOB-TOKEN', 'test_token')
+        expect(request).to receive(:body=).with('package content')
+        expect(response).to receive(:is_a?).with(Net::HTTPSuccess).and_return(true)
+        expect(GDK::Output).to receive(:success).with(include('Package uploaded successfully'))
 
-      package_helper.upload_package
+        package_helper.upload_package
+      end
     end
 
     it 'raises an error when create_package fails' do
@@ -108,6 +113,22 @@ RSpec.describe GDK::PackageHelper do
 
       expect(package_helper).to receive(:create_package)
       expect { package_helper.upload_package }.to raise_error(RuntimeError, /Upload failed: Error message/)
+    end
+
+    context 'when platform_specific is true' do
+      let(:platform_specific) { true }
+      let(:uri) { URI.parse('https://gitlab.com/api/v4/projects/123/packages/generic/test_package-linux-amd64/1.0.0/test_package.tar.gz') }
+
+      context 'and OS and architecture are supported' do
+        include_examples 'uploads the package successfully'
+      end
+
+      context 'when BUILD_ARCH is set to arm64' do
+        let(:stubbed_env) { { 'BUILD_ARCH' => 'arm64' } }
+        let(:uri) { URI.parse('https://gitlab.com/api/v4/projects/123/packages/generic/test_package-linux-arm64/1.0.0/test_package.tar.gz') }
+
+        include_examples 'uploads the package successfully'
+      end
     end
   end
 

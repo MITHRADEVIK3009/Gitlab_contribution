@@ -161,7 +161,11 @@ module GDK
     end
 
     def os_arch_name
-      "#{GDK::Machine.platform}-#{GDK::Machine.architecture}"
+      if ENV['BUILD_ARCH']
+        "#{GDK::Machine.platform}-#{ENV['BUILD_ARCH']}"
+      else
+        "#{GDK::Machine.platform}-#{GDK::Machine.architecture}"
+      end
     end
 
     def sha_file_path

@@ -92,7 +92,7 @@ RSpec.describe 'support/templates/gitlab/config/vite.gdk.json.erb' do
     end
 
     context 'and nginx is enabled' do
-      let(:nginx_settings) { { 'enabled' => true } }
+      let(:nginx_settings) { { 'enabled' => true, 'http' => { 'port' => 8080 } } }
 
       it 'sets the nginx port in hash' do
         expect(output).to eq({
@@ -100,7 +100,7 @@ RSpec.describe 'support/templates/gitlab/config/vite.gdk.json.erb' do
           'host' => '127.0.0.1',
           'port' => 3011,
           'hmr' => {
-            'clientPort' => 3000,
+            'clientPort' => 8080,
             'host' => 'gdk.test',
             'protocol' => 'ws'
           }
@@ -118,7 +118,7 @@ RSpec.describe 'support/templates/gitlab/config/vite.gdk.json.erb' do
             'host' => '127.0.0.1',
             'port' => 3011,
             'hmr' => {
-              'clientPort' => 3000,
+              'clientPort' => 8080,
               'host' => 'gdk.test',
               'protocol' => 'wss'
             }

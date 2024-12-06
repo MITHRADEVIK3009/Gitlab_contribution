@@ -1,5 +1,5 @@
 <script>
-import { GlCollapsibleListbox, GlTooltip, GlLoadingIcon, GlAlert } from '@gitlab/ui';
+import { GlCollapsibleListbox, GlTooltip, GlLoadingIcon, GlAlert, GlCollapse } from '@gitlab/ui';
 import { s__ } from '~/locale';
 import componentTestData from '../data/component_test_data.json';
 import styleData from '../data/style_data.json';
@@ -13,6 +13,7 @@ export default {
     GlTooltip,
     GlLoadingIcon,
     GlAlert,
+    GlCollapse,
     ComponentRenderer,
     MockPropsEditor,
   },
@@ -30,6 +31,8 @@ export default {
       selectedStyles: [],
       inlineStyles: [],
       componentMockDataOptions: [],
+      mockPropsOpen: false,
+      stylesOpen: false,
     };
   },
   computed: {
@@ -290,7 +293,7 @@ export default {
     </div>
 
     <!-- URL Selector -->
-    <div v-if="urlsForComponent.length" class="gl-border-b gl-p-6">
+    <div v-if="urlsForComponent.length" class="gl-border-b gl-border-brand-purple-01g gl-p-6">
       <h4 class="gl-mb-2 gl-text-strong">{{ s__('Debug|Select a URL') }}</h4>
       <gl-collapsible-listbox
         key="url-listbox"
@@ -309,81 +312,107 @@ export default {
       {{ errorMessage }}
     </gl-alert>
 
-    <!-- Rendered Component -->
-    <div v-if="filePath" class="gl-flex gl-flex-1">
-      <!-- Component Renderer Section -->
-      <div class="gl-border-r gl-w-1/3 gl-border-brand-purple-01g gl-p-6">
-        <h4 class="gl-mb-2 gl-text-strong">
-          {{ s__('Debug|Rendered Component') }}
-        </h4>
-        <p class="gl-text-subtle">
-          {{
-            s__(
-              'Debug|This section renders the selected component using the provided mock props. It’s useful for testing how the component behaves and looks with different inputs.',
-            )
-          }}
-        </p>
-        <gl-loading-icon v-if="loading" size="lg" />
-        <div v-else class="gl-rounded gl-border gl-border-brand-purple-01g gl-p-4">
-          <component-renderer
-            :key="rendererKey"
-            :file-path="filePath"
-            :mock-props="propsForRendering"
-            :mock-provide="mockProvide"
-            @error="handleRendererError"
-          />
-        </div>
-      </div>
-
-      <!-- Mock Props Editor Section -->
-      <div class="gl-flex gl-flex-1 gl-flex-col gl-p-6">
-        <div class="gl-mb-6">
-          <h4 class="gl-mb-2 gl-text-strong">
+    <!-- Sections stacked vertically -->
+    <div v-if="filePath" class="gl-flex gl-flex-col">
+      <!-- Mock Props Editor Section (collapsible) -->
+      <div class="gl-border-b gl-border-brand-purple-01g">
+        <div
+          class="cursor-pointer gl-flex gl-items-center gl-justify-between gl-p-6"
+          @click="mockPropsOpen = !mockPropsOpen"
+        >
+          <h4 class="gl-mb-0 gl-text-strong">
             {{ s__('Debug|Mock Props Editor') }}
           </h4>
-          <p class="gl-text-subtle">
-            {{
-              s__(
-                'Debug|Use this section to edit the mock props passed to the component. This is especially useful for testing edge cases or verifying how the component handles dynamic inputs.',
-              )
-            }}
-          </p>
-          <mock-props-editor
-            :props="props"
-            :provide="mockProvide"
-            @update:props="handlePropsUpdate"
-            @update:provide="handleProvideUpdate"
-            @reload="handleReloadProvide"
-          />
+          <span>{{ mockPropsOpen ? s__('Debug|Collapse') : s__('Debug|Expand') }}</span>
         </div>
+        <gl-collapse v-model="mockPropsOpen">
+          <div class="gl-border-t gl-border-brand-purple-01g gl-p-6">
+            <p class="gl-mb-4 gl-text-subtle">
+              {{
+                s__(
+                  'Debug|Use this section to edit the mock props passed to the component. This is especially useful for testing edge cases or verifying how the component handles dynamic inputs.',
+                )
+              }}
+            </p>
+            <mock-props-editor
+              :props="props"
+              :provide="mockProvide"
+              @update:props="handlePropsUpdate"
+              @update:provide="handleProvideUpdate"
+              @reload="handleReloadProvide"
+            />
+          </div>
+        </gl-collapse>
+      </div>
 
-        <!-- New Styles Section -->
-        <div class="gl-border-t gl-flex-1 gl-overflow-auto gl-border-brand-purple-01g gl-p-6">
-          <h4 class="gl-mb-2 gl-text-strong">
+      <!-- Styles Section (collapsible) -->
+      <div class="gl-border-b gl-border-brand-purple-01g">
+        <div
+          class="cursor-pointer gl-flex gl-items-center gl-justify-between gl-p-6"
+          @click="stylesOpen = !stylesOpen"
+        >
+          <h4 class="gl-mb-0 gl-text-strong">
             {{ s__('Debug|Applied Styles') }}
           </h4>
+          <span>{{ stylesOpen ? s__('Debug|Collapse') : s__('Debug|Expand') }}</span>
+        </div>
+        <gl-collapse v-model="stylesOpen">
+          <div class="gl-border-t gl-border-brand-purple-01g gl-p-6">
+            <p class="gl-mb-4 gl-text-subtle">
+              {{
+                s__(
+                  'Debug|Below are the stylesheets and inline styles currently applied to this component. Stylesheets are linked resources, and inline styles are applied directly to the page.',
+                )
+              }}
+            </p>
+            <div class="gl-mb-4">
+              <h5 class="gl-mb-2 gl-text-strong">{{ s__('Debug|Stylesheets') }}</h5>
+              <ul class="gl-list-disc gl-pl-6">
+                <li v-for="(sheet, index) in selectedStyles" :key="`sheet-${index}`">
+                  <a :href="sheet.href" target="_blank" rel="noopener noreferrer">{{
+                    sheet.href
+                  }}</a>
+                </li>
+              </ul>
+            </div>
+
+            <div v-if="inlineStyles.length > 0">
+              <h5 class="gl-mb-2 gl-text-strong">{{ s__('Debug|Inline Styles') }}</h5>
+              <div v-for="(style, i) in inlineStyles" :key="`inline-style-${i}`" class="gl-mb-4">
+                <h6 class="gl-mb-1 gl-text-default">
+                  {{ s__('Debug|Inline Style') }} #{{ i + 1 }}
+                </h6>
+                <pre class="gl-rounded gl-bg-gray-100 gl-p-3">{{ style.content }}</pre>
+              </div>
+            </div>
+          </div>
+        </gl-collapse>
+      </div>
+
+      <!-- Rendered Component (always expanded, at the bottom) -->
+      <div class="gl-border-b gl-border-brand-purple-01g">
+        <div class="gl-flex gl-items-center gl-justify-between gl-p-6">
+          <h4 class="gl-mb-0 gl-text-strong">
+            {{ s__('Debug|Rendered Component') }}
+          </h4>
+        </div>
+        <div class="gl-border-t gl-border-brand-purple-01g gl-p-6">
           <p class="gl-mb-4 gl-text-subtle">
             {{
               s__(
-                'Debug|Below are the stylesheets and inline styles currently applied to this component. Stylesheets are linked resources, and inline styles are applied directly to the page.',
+                'Debug|This section renders the selected component using the provided mock props. It’s useful for testing how the component behaves and looks with different inputs.',
               )
             }}
           </p>
-          <div class="gl-mb-4">
-            <h5 class="gl-mb-2 gl-text-strong">{{ s__('Debug|Stylesheets') }}</h5>
-            <ul class="gl-list-disc gl-pl-6">
-              <li v-for="(sheet, index) in selectedStyles" :key="`sheet-${index}`">
-                <a :href="sheet.href" target="_blank" rel="noopener noreferrer">{{ sheet.href }}</a>
-              </li>
-            </ul>
-          </div>
-
-          <div>
-            <h5 class="gl-mb-2 gl-text-strong">{{ s__('Debug|Inline Styles') }}</h5>
-            <div v-for="(style, i) in inlineStyles" :key="`inline-style-${i}`" class="gl-mb-4">
-              <h6 class="gl-mb-1 gl-text-default">{{ s__('Debug|Inline Style') }} #{{ i + 1 }}</h6>
-              <pre class="gl-rounded gl-bg-gray-100 gl-p-3">{{ style.content }}</pre>
-            </div>
+          <gl-loading-icon v-if="loading" size="lg" />
+          <div v-else class="gl-rounded gl-border gl-border-brand-purple-01g gl-p-4">
+            <component-renderer
+              :key="rendererKey"
+              :file-path="filePath"
+              :mock-props="propsForRendering"
+              :mock-provide="mockProvide"
+              @error="handleRendererError"
+            />
           </div>
         </div>
       </div>

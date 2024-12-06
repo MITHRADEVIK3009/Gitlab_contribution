@@ -6,6 +6,7 @@ postgresql/data:
 
 .PHONY: postgresql/data/gitlab.conf
 postgresql/data/gitlab.conf:
+	$(Q). ./support/bootstrap-common.sh ; ensure_line_in_file "include 'gitlab.conf'" "postgresql/data/postgresql.conf"
 	$(Q)rake postgresql/data/gitlab.conf
 
 .PHONY: _postgresql-seed-dbs

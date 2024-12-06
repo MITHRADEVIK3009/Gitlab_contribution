@@ -299,7 +299,6 @@ export default {
         :header-text="s__('Debug|Available URLs')"
         fluid-width
       />
-      <!-- Added note about default URL selection -->
       <p class="gl-mt-2 gl-text-subtle">
         {{ s__('Debug|By default, the first available URL is automatically selected.') }}
       </p>
@@ -337,24 +336,56 @@ export default {
       </div>
 
       <!-- Mock Props Editor Section -->
-      <div class="gl-flex-1 gl-p-6">
-        <h4 class="gl-mb-2 gl-text-strong">
-          {{ s__('Debug|Mock Props Editor') }}
-        </h4>
-        <p class="gl-text-subtle">
-          {{
-            s__(
-              'Debug|Use this section to edit the mock props passed to the component. This is especially useful for testing edge cases or verifying how the component handles dynamic inputs.',
-            )
-          }}
-        </p>
-        <mock-props-editor
-          :props="props"
-          :provide="mockProvide"
-          @update:props="handlePropsUpdate"
-          @update:provide="handleProvideUpdate"
-          @reload="handleReloadProvide"
-        />
+      <div class="gl-flex gl-flex-1 gl-flex-col gl-p-6">
+        <div class="gl-mb-6">
+          <h4 class="gl-mb-2 gl-text-strong">
+            {{ s__('Debug|Mock Props Editor') }}
+          </h4>
+          <p class="gl-text-subtle">
+            {{
+              s__(
+                'Debug|Use this section to edit the mock props passed to the component. This is especially useful for testing edge cases or verifying how the component handles dynamic inputs.',
+              )
+            }}
+          </p>
+          <mock-props-editor
+            :props="props"
+            :provide="mockProvide"
+            @update:props="handlePropsUpdate"
+            @update:provide="handleProvideUpdate"
+            @reload="handleReloadProvide"
+          />
+        </div>
+
+        <!-- New Styles Section -->
+        <div class="gl-border-t gl-flex-1 gl-overflow-auto gl-border-brand-purple-01g gl-p-6">
+          <h4 class="gl-mb-2 gl-text-strong">
+            {{ s__('Debug|Applied Styles') }}
+          </h4>
+          <p class="gl-mb-4 gl-text-subtle">
+            {{
+              s__(
+                'Debug|Below are the stylesheets and inline styles currently applied to this component. Stylesheets are linked resources, and inline styles are applied directly to the page.',
+              )
+            }}
+          </p>
+          <div class="gl-mb-4">
+            <h5 class="gl-mb-2 gl-text-strong">{{ s__('Debug|Stylesheets') }}</h5>
+            <ul class="gl-list-disc gl-pl-6">
+              <li v-for="(sheet, index) in selectedStyles" :key="`sheet-${index}`">
+                <a :href="sheet.href" target="_blank" rel="noopener noreferrer">{{ sheet.href }}</a>
+              </li>
+            </ul>
+          </div>
+
+          <div>
+            <h5 class="gl-mb-2 gl-text-strong">{{ s__('Debug|Inline Styles') }}</h5>
+            <div v-for="(style, i) in inlineStyles" :key="`inline-style-${i}`" class="gl-mb-4">
+              <h6 class="gl-mb-1 gl-text-default">{{ s__('Debug|Inline Style') }} #{{ i + 1 }}</h6>
+              <pre class="gl-rounded gl-bg-gray-100 gl-p-3">{{ style.content }}</pre>
+            </div>
+          </div>
+        </div>
       </div>
     </div>
 

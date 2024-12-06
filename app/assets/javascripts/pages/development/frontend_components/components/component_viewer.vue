@@ -2,6 +2,7 @@
 import { GlCollapsibleListbox, GlTooltip, GlLoadingIcon, GlAlert } from '@gitlab/ui';
 import { s__ } from '~/locale';
 import componentTestData from '../data/component_test_data.json';
+import styleData from '../data/style_data.json';
 import ComponentRenderer from './component_renderer.vue';
 import MockPropsEditor from './mock_props_editor.vue';
 
@@ -18,12 +19,16 @@ export default {
   data() {
     return {
       filePath: '',
+      selectedUrl: '',
       errorMessage: null,
       loading: false,
       searchResults: Object.keys(componentTestData),
       props: {},
       mockProvide: {},
       rendererKey: 0, // Used to force re-render of the ComponentRenderer
+      urlsForComponent: [],
+      selectedStyles: [],
+      inlineStyles: [],
     };
   },
   computed: {
@@ -33,15 +38,30 @@ export default {
     listboxItems() {
       return this.searchResults.map((path) => ({ text: path, value: path }));
     },
+    urlListboxItems() {
+      // Map URLs with unique keys (e.g., combining index and URL)
+      return this.urlsForComponent.map((url, index) => ({
+        text: url, // Display URL
+        value: url, // The actual value
+        key: `${url}-${index}`, // Unique key for Vue
+      }));
+    },
   },
   watch: {
     filePath: {
       immediate: true,
       async handler(newFilePath) {
         this.loading = true;
-        await this.syncMockProps(newFilePath);
+        await this.syncMockData(newFilePath);
         this.loading = false;
         this.updateURLState();
+      },
+    },
+    selectedUrl: {
+      immediate: true,
+      handler(newUrl) {
+        this.syncPropsAndProvide(newUrl); // Sync props and provide when URL changes
+        this.syncStyles(newUrl); // Sync styles when URL changes
       },
     },
   },
@@ -49,7 +69,7 @@ export default {
     this.loadFromURL();
   },
   methods: {
-    async syncMockProps(newFilePath) {
+    async syncMockData(newFilePath) {
       if (!newFilePath) {
         this.resetMockData();
         this.errorMessage = s__('Debug|Please select a file path.');
@@ -59,16 +79,83 @@ export default {
       this.errorMessage = null;
 
       try {
-        const mock = componentTestData[newFilePath][0] || {};
-        this.mockProvide = mock.provide || {};
-        this.props = { ...mock.props };
-      } catch {
-        this.errorMessage = s__('Debug|Failed to load props.');
+        const componentMockDataOptions = componentTestData[newFilePath];
+        if (!componentMockDataOptions) {
+          this.resetMockData();
+          this.errorMessage = s__('Debug|Component data not found.');
+          return;
+        }
+
+        // Extract all URLs for the component
+        this.urlsForComponent = componentMockDataOptions.flatMap(
+          (entry) => entry.urlsWithThisData || [],
+        );
+        this.urlsForComponent = [...new Set(this.urlsForComponent)];
+
+        // Reset selectedUrl to the first URL in the new component data
+        this.selectedUrl = this.urlsForComponent[0] || '';
+
+        if (!this.selectedUrl) {
+          this.resetMockData();
+          this.errorMessage = s__('Debug|No URLs available for the selected component.');
+          return;
+        }
+
+        // Sync props and styles for the first URL
+        const mockData = componentMockDataOptions.find((entry) =>
+          entry.urlsWithThisData?.includes(this.selectedUrl),
+        );
+
+        if (mockData) {
+          this.mockProvide = mockData.provide || {};
+          this.props = { ...mockData.props };
+          this.syncStyles(this.selectedUrl); // Sync styles for the selected URL
+          this.reloadComponent(); // Re-render the component with updated props
+        } else {
+          this.resetMockData();
+          this.errorMessage = s__('Debug|No matching data found for the selected URL.');
+        }
+      } catch (error) {
+        console.error(error);
+        this.errorMessage = s__('Debug|Failed to load mock data.');
       }
+    },
+    syncStyles(url) {
+      const styles = styleData[url] || { stylesheets: [], inlineStyles: [] };
+      this.selectedStyles = styles.stylesheets;
+      this.inlineStyles = styles.inlineStyles;
+      this.injectStyles();
     },
     resetMockData() {
       this.props = {};
       this.mockProvide = {};
+      this.urlsForComponent = [];
+      this.selectedStyles = [];
+      this.inlineStyles = [];
+    },
+    injectStyles() {
+      // Remove previously injected styles
+      document.querySelectorAll('[data-injected-style]').forEach((node) => node.remove());
+
+      // Add stylesheets
+      this.selectedStyles.forEach((stylesheet) => {
+        const link = document.createElement('link');
+        link.rel = 'stylesheet';
+        link.href = stylesheet.href;
+        link.type = stylesheet.type || 'text/css';
+        link.media = stylesheet.media || 'all';
+        link.dataset.injectedStyle = 'true';
+        document.head.appendChild(link);
+      });
+
+      // Add inline styles
+      this.inlineStyles.forEach((style) => {
+        const styleNode = document.createElement('style');
+        styleNode.type = style.type || 'text/css';
+        styleNode.textContent = style.content;
+        styleNode.dataset.injectedStyle = 'true';
+        document.head.appendChild(styleNode);
+      });
     },
     handleSearch(query) {
       this.searchResults = Object.keys(componentTestData).filter((key) =>
@@ -82,6 +169,7 @@ export default {
       const params = new URLSearchParams();
 
       if (this.filePath) params.set('filePath', this.filePath);
+      if (this.selectedUrl) params.set('url', this.selectedUrl);
 
       const newURL = `${window.location.pathname}?${params.toString()}`;
       window.history.pushState({}, '', newURL);
@@ -91,6 +179,10 @@ export default {
 
       if (params.has('filePath')) {
         this.filePath = params.get('filePath');
+      }
+
+      if (params.has('url')) {
+        this.selectedUrl = params.get('url');
       }
     },
     handleRendererError(message) {
@@ -105,7 +197,6 @@ export default {
       this.reloadComponent(); // Force re-render
     },
     handleReloadProvide() {
-      // Optionally handle any specific logic when the reload event is triggered
       this.reloadComponent();
     },
   },
@@ -114,7 +205,7 @@ export default {
 
 <template>
   <div class="gl-flex gl-h-screen gl-flex-col">
-    <!-- Page Introduction -->
+    <!-- Existing Content -->
     <div class="gl-flex gl-flex-col gl-p-6">
       <h1 class="gl-mb-2 gl-text-heading">
         {{ s__('Debug|Component Viewer') }}
@@ -122,7 +213,7 @@ export default {
       <p class="gl-text-subtle">
         {{
           s__(
-            'Debug|This page allows you to select and preview Vue components, edit their mock props, and see how they behave in real time. It’s a useful tool for debugging, testing, and iterating on component designs in a sandboxed environment.',
+            'Debug|This page allows you to select and preview Vue components, edit their mock props, and see how they behave in real time.',
           )
         }}
       </p>
@@ -194,17 +285,28 @@ export default {
       />
     </div>
 
-    <!-- Error Alert Section -->
-    <gl-alert
-      v-if="errorMessage"
-      :dismissible="true"
-      variant="danger"
-      class="gl-mb-4 gl-text-danger"
-    >
+    <!-- URL Selector -->
+    <div v-if="urlsForComponent.length" class="gl-border-b gl-p-6">
+      <h4 class="gl-mb-2 gl-text-strong">{{ s__('Debug|Select a URL') }}</h4>
+      <gl-collapsible-listbox
+        key="url-listbox"
+        v-model="selectedUrl"
+        :items="urlListboxItems"
+        :header-text="s__('Debug|Available URLs')"
+        fluid-width
+      />
+      <!-- Added note about default URL selection -->
+      <p class="gl-mt-2 gl-text-subtle">
+        {{ s__('Debug|By default, the first available URL is automatically selected.') }}
+      </p>
+    </div>
+
+    <!-- Error Alert -->
+    <gl-alert v-if="errorMessage" :dismissible="true" variant="danger">
       {{ errorMessage }}
     </gl-alert>
 
-    <!-- Main Content Section -->
+    <!-- Rendered Component -->
     <div v-if="filePath" class="gl-flex gl-flex-1">
       <!-- Component Renderer Section -->
       <div class="gl-border-r gl-w-1/3 gl-border-brand-purple-01g gl-p-6">

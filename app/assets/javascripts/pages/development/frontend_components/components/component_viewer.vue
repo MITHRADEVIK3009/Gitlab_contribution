@@ -25,25 +25,25 @@ export default {
       searchResults: Object.keys(componentTestData),
       props: {},
       mockProvide: {},
-      rendererKey: 0, // Used to force re-render of the ComponentRenderer
+      rendererKey: 0,
       urlsForComponent: [],
       selectedStyles: [],
       inlineStyles: [],
+      componentMockDataOptions: [],
     };
   },
   computed: {
     propsForRendering() {
-      return this.props; // Pass the props as they are
+      return this.props;
     },
     listboxItems() {
       return this.searchResults.map((path) => ({ text: path, value: path }));
     },
     urlListboxItems() {
-      // Map URLs with unique keys (e.g., combining index and URL)
       return this.urlsForComponent.map((url, index) => ({
-        text: url, // Display URL
-        value: url, // The actual value
-        key: `${url}-${index}`, // Unique key for Vue
+        text: url,
+        value: url,
+        key: `${url}-${index}`,
       }));
     },
   },
@@ -60,8 +60,7 @@ export default {
     selectedUrl: {
       immediate: true,
       handler(newUrl) {
-        this.syncPropsAndProvide(newUrl); // Sync props and provide when URL changes
-        this.syncStyles(newUrl); // Sync styles when URL changes
+        this.updatePropsAndProvideForUrl(newUrl);
       },
     },
   },
@@ -86,13 +85,13 @@ export default {
           return;
         }
 
-        // Extract all URLs for the component
+        this.componentMockDataOptions = componentMockDataOptions;
+
         this.urlsForComponent = componentMockDataOptions.flatMap(
           (entry) => entry.urlsWithThisData || [],
         );
         this.urlsForComponent = [...new Set(this.urlsForComponent)];
 
-        // Reset selectedUrl to the first URL in the new component data
         this.selectedUrl = this.urlsForComponent[0] || '';
 
         if (!this.selectedUrl) {
@@ -101,23 +100,30 @@ export default {
           return;
         }
 
-        // Sync props and styles for the first URL
-        const mockData = componentMockDataOptions.find((entry) =>
-          entry.urlsWithThisData?.includes(this.selectedUrl),
-        );
-
-        if (mockData) {
-          this.mockProvide = mockData.provide || {};
-          this.props = { ...mockData.props };
-          this.syncStyles(this.selectedUrl); // Sync styles for the selected URL
-          this.reloadComponent(); // Re-render the component with updated props
-        } else {
-          this.resetMockData();
-          this.errorMessage = s__('Debug|No matching data found for the selected URL.');
-        }
+        // Now that the first URL is selected, update props/provide/styles
+        this.updatePropsAndProvideForUrl(this.selectedUrl);
       } catch (error) {
         console.error(error);
         this.errorMessage = s__('Debug|Failed to load mock data.');
+      }
+    },
+    updatePropsAndProvideForUrl(url) {
+      if (!url || !this.componentMockDataOptions.length) {
+        return;
+      }
+
+      const mockData = this.componentMockDataOptions.find((entry) =>
+        entry.urlsWithThisData?.includes(url),
+      );
+
+      if (mockData) {
+        this.mockProvide = mockData.provide || {};
+        this.props = { ...mockData.props };
+        this.syncStyles(url);
+        this.reloadComponent();
+      } else {
+        this.resetMockData();
+        this.errorMessage = s__('Debug|No matching data found for the selected URL.');
       }
     },
     syncStyles(url) {
@@ -132,12 +138,11 @@ export default {
       this.urlsForComponent = [];
       this.selectedStyles = [];
       this.inlineStyles = [];
+      this.componentMockDataOptions = [];
     },
     injectStyles() {
-      // Remove previously injected styles
       document.querySelectorAll('[data-injected-style]').forEach((node) => node.remove());
 
-      // Add stylesheets
       this.selectedStyles.forEach((stylesheet) => {
         const link = document.createElement('link');
         link.rel = 'stylesheet';
@@ -148,7 +153,6 @@ export default {
         document.head.appendChild(link);
       });
 
-      // Add inline styles
       this.inlineStyles.forEach((style) => {
         const styleNode = document.createElement('style');
         styleNode.type = style.type || 'text/css';
@@ -163,7 +167,7 @@ export default {
       );
     },
     reloadComponent() {
-      this.rendererKey += 1; // Increment the key to force re-render
+      this.rendererKey += 1;
     },
     updateURLState() {
       const params = new URLSearchParams();
@@ -189,12 +193,12 @@ export default {
       this.errorMessage = message;
     },
     handlePropsUpdate(updatedProps) {
-      this.props = { ...updatedProps }; // Update props with new values
-      this.reloadComponent(); // Force re-render
+      this.props = { ...updatedProps };
+      this.reloadComponent();
     },
     handleProvideUpdate(updatedProvide) {
-      this.mockProvide = { ...updatedProvide }; // Update provide with new values
-      this.reloadComponent(); // Force re-render
+      this.mockProvide = { ...updatedProvide };
+      this.reloadComponent();
     },
     handleReloadProvide() {
       this.reloadComponent();

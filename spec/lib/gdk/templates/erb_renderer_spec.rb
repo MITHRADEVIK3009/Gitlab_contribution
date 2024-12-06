@@ -40,7 +40,7 @@ RSpec.describe GDK::Templates::ErbRenderer do
       it 'renders without a warning' do
         expect(GDK::Output).not_to receive(:warn)
 
-        renderer.safe_render!(out_file)
+        expect(renderer.safe_render!(out_file)).to be true
 
         expect(File.read(out_file)).to match('Foo is foo, and Bar is bar')
       end
@@ -51,7 +51,7 @@ RSpec.describe GDK::Templates::ErbRenderer do
         it 'renders with a warning' do
           expect(GDK::Output).to receive(:warn).with(%r{Creating missing protected file 'some/example.out'.})
 
-          renderer.safe_render!(out_file)
+          expect(renderer.safe_render!(out_file)).to be true
 
           expect(File.read(out_file)).to match('Foo is foo, and Bar is bar')
         end
@@ -70,7 +70,7 @@ RSpec.describe GDK::Templates::ErbRenderer do
           expect(GDK::Output).to receive(:warn).with(%r{'some/example.out' has been overwritten})
           expect(renderer).to receive(:display_changes!)
 
-          renderer.safe_render!(out_file)
+          expect(renderer.safe_render!(out_file)).to be true
 
           expect(File.read(out_file)).to match('Foo is foo, and Bar is bar')
         end
@@ -96,7 +96,7 @@ RSpec.describe GDK::Templates::ErbRenderer do
           it 'warns about changes and does not overwrite content' do
             expect(GDK::Output).to receive(:warn).with(%r{Changes to 'some/example.out' not applied because it's protected in gdk.yml.})
 
-            renderer.safe_render!(out_file)
+            expect(renderer.safe_render!(out_file)).to be false
 
             expect(File.read(out_file)).to match('Foo is bar')
           end
@@ -109,7 +109,7 @@ RSpec.describe GDK::Templates::ErbRenderer do
         it 'renders without a warning' do
           expect(renderer).not_to receive(:display_changes!)
 
-          renderer.safe_render!(out_file)
+          expect(renderer.safe_render!(out_file)).to be false
 
           expect(File.read(out_file)).to match('Foo is foo, and Bar is bar')
         end

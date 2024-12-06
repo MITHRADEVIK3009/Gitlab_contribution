@@ -29,14 +29,15 @@ module GDK
       # - Move the temporary file to replace the old one
       #
       # @param [Pathname] target
+      # @return [Boolean] whether file was written
       def safe_render!(target)
         target = ensure_pathname(target)
 
-        return unless should_render?(target)
+        return false unless should_render?(target)
 
         write_atomically(target, render_to_string) do |file|
-          next unless target.exist?
-          break if FileUtils.identical?(target, file)
+          next true unless target.exist?
+          break false if FileUtils.identical?(target, file)
 
           display_changes!(file.path, target)
           backup = perform_backup!(target)

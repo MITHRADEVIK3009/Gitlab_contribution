@@ -37,6 +37,7 @@ module Support
       end
 
       def execute(...)
+        @gdk_execute_start = Time.now
         spinner = nil
         if TaskWithSpinner.spinner_manager && show_spinner?
           thread = Thread.new do
@@ -50,10 +51,10 @@ module Support
 
         super
       rescue StandardError => e
-        spinner&.error
+        spinner&.error(execution_duration_message)
         raise e unless e.instance_of?(TaskSkippedError)
       else
-        spinner&.success
+        spinner&.success(execution_duration_message)
       ensure
         thread&.join
       end
@@ -74,6 +75,18 @@ module Support
 
       def spinner_name
         ":spinner #{comment || name}"
+      end
+
+      def execution_duration_message
+        duration = Time.now - (@gdk_execute_start || 0)
+        "[#{format_duration(duration)}]"
+      end
+
+      def format_duration(seconds)
+        return "#{(seconds * 1000).floor}ms" if seconds < 1
+        return "#{seconds.round}s" if seconds < 60
+
+        "#{(seconds / 60).floor}m #{seconds.round % 60}s"
       end
     end
   end

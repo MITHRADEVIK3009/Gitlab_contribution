@@ -8,7 +8,6 @@ RSpec.describe GDK::Command::Update do
   before do
     allow(GDK::Hooks).to receive(:execute_hooks)
     allow(GDK).to receive(:make).and_return(sh)
-    allow_any_instance_of(Support::Rake::DurationTracker).to receive(:print_report!)
     allow_gdk_shellout_command(%w[git rev-parse HEAD], chdir: GDK.config.gdk_root).and_return(
       gdk_shellout_double(success?: true, run: 'abcdef1234')
     )
@@ -105,7 +104,6 @@ RSpec.describe GDK::Command::Update do
     it 'prints a duration summary' do
       task = instance_double(Rake::Task, invoke: nil)
       allow(Rake::Task).to receive(:[]).with(:update).and_return(task)
-      expect_any_instance_of(Support::Rake::DurationTracker).to receive(:print_report!)
       expect(GDK::Output).to receive(:success).with('Successfully updated!')
 
       subject.run

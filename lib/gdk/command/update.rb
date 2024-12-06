@@ -24,8 +24,6 @@ module GDK
 
       def update!
         GDK::Hooks.with_hooks(config.gdk.update_hooks, 'gdk update') do
-          Support::Rake::DurationTracker.instance.report_start
-
           # Run `self-update` first to make sure Makefiles are up-to-date.
           # This ensures the next `make update` call works with the latest updates and instructions.
           if self_update?
@@ -40,7 +38,6 @@ module GDK
         ensure
           update_env.keys.map { |k| ENV.delete(k) }
           ENV.merge! old_env || {}
-          Support::Rake::DurationTracker.instance.print_report!
         end
       end
 

@@ -92,6 +92,10 @@ RSpec.describe CellManager do
             cell:
               id: 2
               name: cell-2
+            rails:
+              session_store:
+                unique_cookie_key_postfix: false
+                session_cookie_token_prefix: cell-2
             topology_service:
               address: other address
               enabled: true
@@ -114,6 +118,10 @@ RSpec.describe CellManager do
             cell:
               id: 3
               name: cell-3
+            rails:
+              session_store:
+                unique_cookie_key_postfix: false
+                session_cookie_token_prefix: cell-3
             topology_service:
               address: #{GDK.config.gitlab.topology_service.address}
               enabled: true
@@ -129,6 +137,11 @@ RSpec.describe CellManager do
             enabled: true
           gitlab_topology_service:
             enabled: true
+          gitlab:
+            rails:
+              session_store:
+                unique_cookie_key_postfix: false
+                session_cookie_token_prefix: cell-1
           cells:
             enabled: true
             instance_count: 2

@@ -1,30 +1,25 @@
-# Jobs that are generally only executable by CI and not locally.
-#
+########################
+# Base job definitions #
+########################
+
 .integration-base-job:
-  stage: integration
   extends:
+    - .verify-job-cached_variables
     - .rules:code-changes-verify
   image: ${INTEGRATION_IMAGE}
-  before_script:
-    - !reference [.default-before_script, before_script]
-  tags:
-    - gitlab-org-docker
-  allow_failure: true
-
-.integration-job:
-  extends:
-    - .integration-base-job
-    - .verify-job-cached_variables
-  variables:
-    GIT_STRATEGY: none
-    GO_VERSION: "1.23.3" # Released 2024-11-06
+  stage: integration
   needs:
     - build-integration-image
+  tags:
+    - gitlab-org-docker
+  variables:
+    GIT_STRATEGY: none
+    GO_VERSION: "1.23.4" # Released 2024-12-03
   before_script:
     - cd /home/gdk/gdk
-    - !reference [.integration-base-job, before_script]
+    - !reference [.default-before_script, before_script]
   after_script:
-    - !reference [.verify-job, after_script]
+    - !reference [.default-after_script, after_script]
   artifacts:
     paths:
       - gitlab_log/
@@ -33,13 +28,42 @@
     when: always
   timeout: 2h
 
+##################
+# Shared scripts #
+##################
+
+.asdf-setup: &asdf-setup
+  - gdk config set asdf.opt_out false
+  - gdk config set mise.enabled false
+
+.mise-setup: &mise-setup
+  - gdk config set asdf.opt_out true
+  - gdk config set mise.enabled true
+  - curl https://mise.run | sh
+  - export PATH="/home/gdk/.local/bin:/home/gdk/.local/share/mise/shims:$PATH"
+  - mise install
+  - rm /home/gdk/gdk/.cache/.gdk_bootstrapped
+  - make bootstrap
+
+.golang-upgrade-script: &golang-upgrade-script
+  - sed -i "s/golang .*/golang ${GO_VERSION}/" $TOOL_VERSIONS_PATH
+  - cd ${UPDATE_PATH:-./}
+  - run_timed_command "GDK_SELF_UPDATE=0 gdk update"
+  - run_timed_command "go version"
+  - run_timed_command "gdk start"
+  - run_timed_command "test_url"
+
+###############################
+# Integration job definitions #
+###############################
+
 integration:start:
-  extends: .integration-job
+  extends: .integration-base-job
   script:
     - run_timed_command "support/ci/verify-start"
 
 integration:vite:
-  extends: .integration-job
+  extends: .integration-base-job
   script:
     - source support/ci/functions.sh
     - init
@@ -51,7 +75,7 @@ integration:vite:
     - run_timed_command "test_url"
 
 integration:update-from-gitlab:
-  extends: .integration-job
+  extends: .integration-base-job
   script:
     - source support/ci/functions.sh
     - init
@@ -62,26 +86,52 @@ integration:update-from-gitlab:
     - run_timed_command "gdk start"
     - run_timed_command "test_url"
 
-integration:golang-upgrade-from-gdk:
-  extends: .integration-job
+integration:golang-upgrade-from-gdk-via-asdf:
+  extends: .integration-base-job
+  variables:
+    TOOL_VERSIONS_PATH: .tool-versions
   script:
     - source support/ci/functions.sh
     - init
     - cd_into_checkout_path
-    - sed -i "s/golang .*/golang ${GO_VERSION}/" .tool-versions
-    - run_timed_command "GDK_SELF_UPDATE=0 gdk update"
-    - run_timed_command "go version"
-    - run_timed_command "gdk start"
-    - run_timed_command "test_url"
+    - *asdf-setup
+    - *golang-upgrade-script
 
-integration:golang-upgrade-from-gitlab:
-  extends: .integration-job
+integration:golang-upgrade-from-gdk-via-mise:
+  extends:
+    - .integration-base-job
+    - .rules:golang-upgrade-mise
+  variables:
+    TOOL_VERSIONS_PATH: .tool-versions
   script:
     - source support/ci/functions.sh
     - init
     - cd_into_checkout_path
-    - sed -i "s/golang .*/golang ${GO_VERSION}/" gitlab/workhorse/.tool-versions
-    - run_timed_command "GDK_SELF_UPDATE=0 gdk update"
-    - run_timed_command "cd gitlab/workhorse && go version"
-    - run_timed_command "gdk start"
-    - run_timed_command "test_url"
+    - *mise-setup
+    - *golang-upgrade-script
+
+integration:golang-upgrade-from-gitlab-via-asdf:
+  extends: .integration-base-job
+  variables:
+    TOOL_VERSIONS_PATH: gitlab/workhorse/.tool-versions
+    UDPATE_PATH: gitlab
+  script:
+    - source support/ci/functions.sh
+    - init
+    - cd_into_checkout_path
+    - *asdf-setup
+    - *golang-upgrade-script
+
+integration:golang-upgrade-from-gitlab-via-mise:
+  extends:
+    - .integration-base-job
+    - .rules:golang-upgrade-mise
+  variables:
+    TOOL_VERSIONS_PATH: gitlab/workhorse/.tool-versions
+    UDPATE_PATH: gitlab
+  script:
+    - source support/ci/functions.sh
+    - init
+    - cd_into_checkout_path
+    - *mise-setup
+    - *golang-upgrade-script

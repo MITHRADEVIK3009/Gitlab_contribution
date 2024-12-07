@@ -1,31 +1,22 @@
 # Jobs that are generally only executable by CI and not locally.
 #
 .verify-base-job:
-  stage: verify
   extends:
+    - .verify-job-cached_variables
     - .rules:code-changes-verify
   image: ${VERIFY_IMAGE}
-  before_script:
-    - !reference [.default-before_script, before_script]
-  tags:
-    - gitlab-org-docker
-
-.verify-job:
-  extends:
-    - .verify-base-job
-    - .verify-job-cached_variables
-  variables:
-    GIT_STRATEGY: none
+  stage: verify
   needs:
     - build-verify-image
+  variables:
+    GIT_STRATEGY: none
   before_script:
     - cd /home/gdk/gdk
-    - !reference [.verify-base-job, before_script]
+    - !reference [.default-before_script, before_script]
   after_script:
-    # In `after_script`, the working directory always starts at `CI_PROJECT_DIR`
-    - mkdir -p gitlab_log gdk_log
-    - mv /home/gdk/gdk/gitlab/log/*.log gitlab_log/
-    - mv /home/gdk/gdk/log/ gdk_log/
+    - !reference [.default-after_script, after_script]
+  tags:
+    - gitlab-org-docker
   artifacts:
     paths:
       - gitlab_log/
@@ -35,48 +26,48 @@
   timeout: 2h
 
 start:
-  extends: .verify-job
+  extends: .verify-base-job
   script:
     - run_timed_command "support/ci/verify-start"
 
 start-legacy:
-  extends: .verify-job
+  extends: .verify-base-job
   script:
     - run_timed_command "support/ci/verify-start-legacy"
 
 doctor:
-  extends: .verify-job
+  extends: .verify-base-job
   script:
     - run_timed_command "support/ci/verify-doctor"
 
 debug-info:
-  extends: .verify-job
+  extends: .verify-base-job
   script:
     - run_timed_command "bin/gdk debug-info"
 
 reconfigure:
-  extends: .verify-job
+  extends: .verify-base-job
   script:
     - run_timed_command "support/ci/verify-reconfigure"
 
 reset-data:
-  extends: .verify-job
+  extends: .verify-base-job
   script:
     - run_timed_command "support/ci/verify-reset-data"
 
 pristine:
-  extends: .verify-job
+  extends: .verify-base-job
   script:
     - run_timed_command "support/ci/verify-pristine"
 
 update:
-  extends: .verify-job
+  extends: .verify-base-job
   tags:
     - saas-linux-large-amd64
   script:
     - run_timed_command "support/ci/verify-update"
   after_script:
-    - !reference [".verify-job", after_script]
+    - !reference [.verify-base-job, after_script]
     - mv /home/gdk/gdk/$GITLAB_LAST_VERIFIED_SHA_PATH $GITLAB_LAST_VERIFIED_SHA_PATH
   artifacts:
     paths:
@@ -90,7 +81,7 @@ gitpod-docker-image:
   extends:
     - .docker:build-docker-in-docker
     - .rules:gitpod-code-changes
-  stage: !reference [".verify-job", stage]
+  stage: verify
   needs:
     - build-gitpod-workspace-image
   script:
@@ -103,7 +94,7 @@ gitpod-docker-image:
   timeout: 1h
 
 geo-install:
-  extends: .verify-job
+  extends: .verify-base-job
   tags:
     - saas-linux-large-amd64
   script:

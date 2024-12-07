@@ -16,7 +16,7 @@ build-integration-image:
   extends:
     - .cached-job
     - .build-job
-    - .rules:code-changes-verify
+    - .rules:build-integration-image
   needs: []
   script:
     - ./support/docker ci-build-integration-image

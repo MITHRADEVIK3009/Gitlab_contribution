@@ -10,6 +10,9 @@
 .if-default-branch-schedule: &if-default-branch-schedule
   if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $CI_PIPELINE_SOURCE == "schedule"'
 
+.if-default-branch-schedule-nightly: &if-default-branch-schedule-nightly
+  if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $CI_PIPELINE_SOURCE == "schedule" && $SCHEDULE_TYPE == "nightly"'
+
 .if-default-branch-schedule-maintenance: &if-default-branch-schedule-maintenance
   if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $CI_PIPELINE_SOURCE == "schedule" && $SCHEDULE_TYPE == "maintenance"'
 
@@ -119,6 +122,23 @@
       when: never
     - <<: *if-default-branch-schedule
     - changes: *code-changes
+
+.rules:build-integration-image:
+  rules:
+    - !reference [.rules:code-changes-verify, rules]
+    - <<: *if-default-branch-schedule-nightly
+
+# This rule is for Golang upgrades using mise.
+# Since we don't have a Docker image with mise pre-installed yet, the job needs to install mise every time it runs.
+# To avoid slowing down merge request pipelines, we're running this job nightly instead.
+.rules:golang-upgrade-mise:
+  rules:
+    - <<: *if-release-image
+      when: never
+    - <<: *if-merge-request
+      when: manual
+      allow_failure: true
+    - <<: *if-default-branch-schedule-nightly
 
 .rules:compile-binary:
   rules:

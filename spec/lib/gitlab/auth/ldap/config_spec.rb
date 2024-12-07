@@ -581,10 +581,10 @@ AtlErSqafbECNDSwS5BX8yDpu5yRBJ4xegO/rNlmb8ICRYkuJapD1xXicFOsmfUK
       expect(config.default_attributes['username']).to contain_exactly('uid', 'sAMAccountName', 'userid')
     end
 
-    it 'includes the photo in the user attributes' do
-      stub_ldap_config(options: { 'attributes' => { 'photo' => %w[jpegPhoto thumbnailPhoto] } })
+    it 'includes the image in the user attributes' do
+      stub_ldap_config(options: { 'attributes' => { 'image' => %w[jpegPhoto thumbnailPhoto] } })
 
-      expect(config.default_attributes['photo']).to contain_exactly('jpegPhoto', 'thumbnailPhoto')
+      expect(config.default_attributes['image']).to contain_exactly('jpegPhoto', 'thumbnailPhoto')
     end
   end
 

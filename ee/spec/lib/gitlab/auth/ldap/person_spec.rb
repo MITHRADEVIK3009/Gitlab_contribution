@@ -154,7 +154,7 @@ RSpec.describe Gitlab::Auth::Ldap::Person, feature_category: :system_access do
 
     let(:config) { Gitlab::Auth::Ldap::Config.new('ldapmain') }
     let(:ldap_attributes) { described_class.ldap_attributes(config) }
-    let(:expected_attributes) { %w[dn cn uid mail memberof name surname] }
+    let(:expected_attributes) { %w[dn cn uid mail memberof name surname jpegPhoto thumbnailPhoto] }
 
     it 'includes a real attribute name' do
       stub_sync_ssh_keys('my-ssh-attribute')

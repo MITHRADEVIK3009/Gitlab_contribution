@@ -805,13 +805,11 @@ RSpec.describe WebHookService, :request_store, :clean_gitlab_redis_shared_state,
       end
     end
 
-    context 'when signing_token is set' do
+    context 'when signing_token is set', :freeze_time do
       let(:signing_token) { SecureRandom.hex }
-      let(:timestamp) { Time.now.to_i.to_s }
 
       before do
         project_hook.update!(signing_token: signing_token)
-        allow(Time).to receive(:now).and_return(Time.zone.at(timestamp.to_i))
         stub_full_request(project_hook.url, method: :post)
       end
 
@@ -824,7 +822,7 @@ RSpec.describe WebHookService, :request_store, :clean_gitlab_redis_shared_state,
         expect(WebMock).to have_requested(:post, stubbed_hostname(project_hook.url)).with(
           headers: headers.merge({
             Gitlab::WebHooks::GITLAB_SIGNATURE => expected_signature,
-            Gitlab::WebHooks::GITLAB_SIGNATURE_TIMESTAMP => timestamp
+            Gitlab::WebHooks::GITLAB_SIGNATURE_TIMESTAMP => Time.now.to_i.to_s
           })
         ).once
       end
@@ -836,7 +834,7 @@ RSpec.describe WebHookService, :request_store, :clean_gitlab_redis_shared_state,
         expect(WebHooks::LogExecutionWorker).to receive(:perform_async) do |_, log_data, _, _|
           expect(log_data['request_headers']).to include(
             Gitlab::WebHooks::GITLAB_SIGNATURE => expected_signature,
-            Gitlab::WebHooks::GITLAB_SIGNATURE_TIMESTAMP => timestamp
+            Gitlab::WebHooks::GITLAB_SIGNATURE_TIMESTAMP => Time.now.to_i.to_s
           )
         end
 

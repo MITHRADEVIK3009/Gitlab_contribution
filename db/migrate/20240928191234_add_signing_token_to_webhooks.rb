@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 class AddSigningTokenToWebhooks < Gitlab::Database::Migration[2.2]
-  milestone '17.5'
+  milestone '17.7'
 
   def up
     add_column :web_hooks, :encrypted_signing_token, :binary

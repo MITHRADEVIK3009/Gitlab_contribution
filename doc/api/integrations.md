@@ -10,7 +10,7 @@ DETAILS:
 **Tier:** Free, Premium, Ultimate
 **Offering:** GitLab.com, Self-managed, GitLab Dedicated
 
-This API enables you to work with external services that integrate with GitLab.
+Use this API to work with external services that integrate with GitLab.
 
 This API requires an access token with the Maintainer or Owner role.
 

@@ -37,7 +37,7 @@ module Support
       end
 
       def execute(...)
-        @gdk_execute_start = Time.now
+        @gdk_execute_start = Process.clock_gettime(Process::CLOCK_MONOTONIC)
         spinner = nil
         if TaskWithSpinner.spinner_manager && show_spinner?
           thread = Thread.new do
@@ -78,7 +78,7 @@ module Support
       end
 
       def execution_duration_message
-        duration = Time.now - (@gdk_execute_start || 0)
+        duration = Process.clock_gettime(Process::CLOCK_MONOTONIC) - (@gdk_execute_start || 0)
         "[#{format_duration(duration)}]"
       end
 

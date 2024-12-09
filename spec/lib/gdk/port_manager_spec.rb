@@ -4,7 +4,7 @@ RSpec.describe GDK::PortManager do
   let(:yaml) { {} }
   let(:config) { GDK::Config.new(yaml: yaml) }
 
-  subject { described_class.new_from_config(config: config) }
+  subject { described_class.new(config: config) }
 
   describe '#claim' do
     context 'when port and service not already allocated' do
@@ -60,13 +60,11 @@ RSpec.describe GDK::PortManager do
         expect(subject.default_port_for_service('gdk')).to eq(3000)
       end
 
-      context 'with cell port offset configured' do
+      context 'with port offset configured' do
         let(:offset) { 15000 }
         let(:yaml) do
           {
-            'cells' => {
-              'port_offset' => offset
-            }
+            'port_offset' => offset
           }
         end
 

@@ -186,6 +186,7 @@ module GDK
     string(:listen_address) { '127.0.0.1' }
     string(:hostname) { config.listen_address }
     port(:port, 'gdk')
+    integer(:port_offset) { 0 }
 
     settings :https do
       bool(:enabled) { false }
@@ -610,7 +611,9 @@ module GDK
 
     settings :cells do
       bool(:enabled) { false }
-      integer(:port_offset) { 0 }
+      # Ensure that old/non-synced cells GDKs still work as expected
+      # See https://gitlab.com/gitlab-org/gitlab-development-kit/-/issues/2309
+      integer(:port_offset) { config.port_offset }
       integer(:instance_count) { 0 }
       integer(:global_sequence_range) { CellManager::DEFAULT_SEQUENCE_RANGE }
 

@@ -361,6 +361,7 @@ pgvector:
   repo: https://github.com/pgvector/pgvector.git
   version: v0.7.2
 port: 3000
+port_offset: 0
 postgresql:
   active_version: '14.9'
   bin: "/usr/local/bin/postgres"

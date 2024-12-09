@@ -128,7 +128,7 @@ compile:macos:gitaly:
 packages-cleanup:
   extends:
     - .rules:packages-cleanup
-  stage: pre
+  stage: cleanup
   image: ruby:${RUBY_VERSION}
   before_script:
     - gem install httparty --no-document --version 0.20.0

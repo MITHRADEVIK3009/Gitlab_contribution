@@ -43,6 +43,12 @@ RSpec.describe 'admin/sessions/new.html.haml', feature_category: :system_access 
       allow(view).to receive(:password_authentication_enabled_for_web?).and_return(true)
     end
 
+    let(:openid_connect_button_action_url) do
+      URI(rendered_html.find_button('Openid Connect').ancestor('form')[:action])
+    end
+
+    let(:openid_connect_button_action_url_query) { Rack::Utils.parse_query(openid_connect_button_action_url.query) }
+
     it 'shows omniauth form' do
       render
 
@@ -82,8 +88,9 @@ RSpec.describe 'admin/sessions/new.html.haml', feature_category: :system_access 
         render
 
         expect(rendered).to have_button('Openid Connect')
-        expect(rendered_html.find_button('Openid Connect').ancestor('form')[:action])
-          .to eq('/users/auth/openid_connect?claims=%7B%22acr_values%22%3A%22gold%22%7D')
+
+        expect(openid_connect_button_action_url).to have_attributes(path: '/users/auth/openid_connect')
+        expect(openid_connect_button_action_url_query).to include('claims' => '{"acr_values":"gold"}')
       end
 
       context 'when feature flag :omniauth_step_up_auth_for_admin_mode is disabled' do
@@ -95,8 +102,7 @@ RSpec.describe 'admin/sessions/new.html.haml', feature_category: :system_access 
           render
 
           expect(rendered).to have_button('Openid Connect')
-          expect(rendered_html.find_button('Openid Connect').ancestor('form')[:action])
-            .to eq '/users/auth/openid_connect'
+          expect(openid_connect_button_action_url).to have_attributes(path: '/users/auth/openid_connect', query: nil)
         end
       end
     end

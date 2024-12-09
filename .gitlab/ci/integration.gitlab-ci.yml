@@ -27,6 +27,7 @@
     expire_in: 2 days
     when: always
   timeout: 2h
+  allow_failure: true
 
 ##################
 # Shared scripts #

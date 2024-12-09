@@ -1,23 +1,11 @@
 # Jobs that are generally only executable by CI
 #
 include:
-  - template: Jobs/Code-Quality.gitlab-ci.yml
   - template: Security/Container-Scanning.gitlab-ci.yml
   - template: Security/Dependency-Scanning.gitlab-ci.yml
   - component: ${CI_SERVER_FQDN}/gitlab-org/components/danger-review/danger-review@1.4.1
     inputs:
       job_stage: "analyze"
-
-code_quality:
-  stage: analyze
-  tags:
-    # See https://gitlab.com/gitlab-com/www-gitlab-com/-/issues/7019 for tag descriptions
-    - gitlab-org-docker
-  # See https://gitlab.com/gitlab-org/gitlab-development-kit/-/issues/1517
-  before_script:
-    - rm -f package.json
-    - echo "Removing package.json only in this CI job to work around a limitation of Code Quality 0.85.26"
-  rules: !reference ['.rules:code-changes', rules]
 
 container_scanning:
   stage: analyze

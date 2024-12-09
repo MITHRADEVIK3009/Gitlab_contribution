@@ -135,6 +135,8 @@
   rules:
     - <<: *if-release-image
       when: never
+    - <<: *if-merge-request-expedited
+      when: never
     - <<: *if-merge-request
       when: manual
       allow_failure: true

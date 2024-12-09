@@ -6,6 +6,7 @@ module GDK
   module ConfigType
     class Hash < Base
       include Mergable
+      include CoreHelper::DeepHash
 
       def parse(value)
         if value.is_a?(::String)
@@ -19,10 +20,14 @@ module GDK
         value.to_h
       end
 
+      def dump!(user_only: false)
+        user_only ? @user_value : super
+      end
+
       private
 
       def mergable_merge(fetched, default)
-        default.transform_keys(&:to_s).merge(Hash(fetched))
+        deep_merge(default, Hash(fetched))
       end
     end
   end

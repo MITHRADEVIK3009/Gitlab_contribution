@@ -39,13 +39,13 @@ RSpec.describe GDK::ConfigSettings do
 
   describe '.hash_setting' do
     it 'accepts a hash' do
-      described_class.hash_setting(:foo) { { a: 'A' } }
+      described_class.hash_setting(:foo) { { 'a' => 'A' } }
 
       expect { config.foo }.not_to raise_error
     end
 
     it 'accepts a JSON parseable string' do
-      described_class.hash_setting(:foo) { { a: '{}' } }
+      described_class.hash_setting(:foo) { { 'a' => '{}' } }
 
       expect { config.foo }.not_to raise_error
     end
@@ -59,15 +59,15 @@ RSpec.describe GDK::ConfigSettings do
     context 'when there is YAML defined' do
       let(:test_klass) do
         new_test_klass do |s|
-          s.hash_setting(:foo, merge: true) { { a: 'A' } }
+          s.hash_setting(:foo, merge: true) { { 'a' => { 'A' => 'A' } } }
         end
       end
 
       context 'added values' do
-        subject(:config) { test_klass.new(yaml: { 'foo' => { 'b' => 'B' } }) }
+        subject(:config) { test_klass.new(yaml: { 'foo' => { 'b' => { 'B' => 'B' } } }) }
 
         it 'values are merged' do
-          expect(config.foo).to eq({ 'a' => 'A', 'b' => 'B' })
+          expect(config.foo).to eq({ 'a' => { 'A' => 'A' }, 'b' => { 'B' => 'B' } })
         end
       end
 
@@ -76,6 +76,26 @@ RSpec.describe GDK::ConfigSettings do
 
         it 'value is overridden' do
           expect(config.foo).to eq({ 'a' => 'B' })
+        end
+      end
+
+      describe '#dump!' do
+        context 'when not user defined' do
+          subject(:config) { test_klass.new }
+
+          it 'dumps depending on the flag' do
+            expect(config.dump!).to eq({ 'foo' => { 'a' => { 'A' => 'A' } } })
+            expect(config.dump!(user_only: true)).to eq({})
+          end
+        end
+
+        context 'with user defined values' do
+          subject(:config) { test_klass.new(yaml: { 'foo' => { 'a' => 'B' } }) }
+
+          it 'dumps depending on the flag' do
+            expect(config.dump!).to eq({ 'foo' => { 'a' => 'B' } })
+            expect(config.dump!(user_only: true)).to eq({ 'foo' => { 'a' => 'B' } })
+          end
         end
       end
     end

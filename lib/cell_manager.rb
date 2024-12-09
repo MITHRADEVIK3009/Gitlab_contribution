@@ -1,6 +1,8 @@
 # frozen_string_literal: true
 
 class CellManager
+  include GDK::CoreHelper::DeepHash
+
   GDK_ROOT = Pathname.new(__dir__).parent
   CELL_ROOT = "#{GDK.root}/gitlab-cells".freeze
 
@@ -264,21 +266,5 @@ class CellManager
     config = klass.load_from_file
     config.instance_variable_set(:@yaml, yaml)
     config
-  end
-
-  def deep_merge(left, right)
-    result = left.dup
-
-    right.each do |key, value|
-      result[key] =
-        case value
-        when Hash
-          deep_merge(result[key], value)
-        else
-          value
-        end
-    end
-
-    result
   end
 end

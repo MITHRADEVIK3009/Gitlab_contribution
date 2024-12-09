@@ -1,6 +1,5 @@
 ---
 stages:
-  - pre
   - build
   - test
   - analyze
@@ -8,6 +7,7 @@ stages:
   - integration
   - verify
   - deploy
+  - cleanup
 
 .default_variables: &default_variables
   CI_API_V4_URL: https://gitlab.com/api/v4
@@ -44,7 +44,6 @@ variables:
 
 default:
   timeout: 3h
-  interruptible: true
   image: ${DEFAULT_BRANCH_IMAGE}
   tags:
     - gitlab-org
@@ -84,7 +83,9 @@ default:
   variables:
     <<: *default_variables
     <<: *cached_variables
-  # Temporarily disabling the cache. See https://gitlab.com/gitlab-org/gitlab-development-kit/-/issues/1886 for more details.
+  # (Temporarily) disabling the cache.
+  # See https://gitlab.com/gitlab-org/gitlab-development-kit/-/issues/1886 for more details.
+  #
   # cache:
   #   - key:
   #       files:
@@ -97,7 +98,9 @@ include:
   - template: Workflows/MergeRequest-Pipelines.gitlab-ci.yml
   - local: .gitlab/ci/_rules.gitlab-ci.yml
   - local: .gitlab/ci/_docker.gitlab-ci.yml
-  - local: .gitlab/ci/pre.gitlab-ci.yml
+  - local: .gitlab/ci/_interruptible.yml
+    rules:
+      - if: '$CI_COMMIT_REF_NAME != $CI_DEFAULT_BRANCH && $CI_COMMIT_TAG == null'
   - local: .gitlab/ci/build.gitlab-ci.yml
   - local: .gitlab/ci/compile.gitlab-ci.yml
   - local: .gitlab/ci/test.gitlab-ci.yml

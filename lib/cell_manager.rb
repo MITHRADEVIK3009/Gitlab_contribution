@@ -168,30 +168,11 @@ class CellManager
   end
 
   def merged_cell_config(cell_gdk_root, cell_gdk_config_path, cell)
-    main_gdk_config = GDK.config
     yaml = deep_merge(main_gdk_config_yaml, cell_instance_config(cell))
 
     config = cell_config_for(cell_gdk_root, cell_gdk_config_path, yaml)
     # Set port_offset first so CellsPortManager is used when resolving ports below.
     config.bury!('cells.port_offset', port_offset_for(cell.__index))
-
-    config.bury_multiple!(
-      'cells.enabled' => false,
-      'gitlab_http_router.enabled' => false,
-      # We cannot have multiple `gitlab_topology_service` services.
-      'gitlab_topology_service.enabled' => false,
-      # Enable client and use main cell's defaults
-      'gitlab.topology_service.enabled' => value_for('gitlab.topology_service.enabled', config, main_gdk_config),
-      'gitlab.topology_service.address' => value_for('gitlab.topology_service.address', config, main_gdk_config),
-      'gitlab.topology_service.ca_file' => value_for('gitlab.topology_service.ca_file', config, main_gdk_config),
-
-      'gitlab.topology_service.certificate_file' => value_for('gitlab.topology_service.certificate_file', config, main_gdk_config),
-
-      'gitlab.topology_service.private_key_file' => value_for('gitlab.topology_service.private_key_file', config, main_gdk_config),
-      'gitlab.cell.id' => cell.id,
-      'gitlab.cell.name' => cell.name,
-      'gitlab.rails.session_store.session_cookie_token_prefix' => cell.name
-    )
     config.validate!
 
     config

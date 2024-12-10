@@ -439,6 +439,10 @@ operating system documentation for detailed instructions.
 
 ## Starting the GDK
 
+### Unable to start as CE (FOSS_ONLY)
+
+If your GDK enters an infinite loop when running `FOSS_ONLY=1 gdk start`, try to remove `- { name: 'group_saml' }` option from your `config/gitlab.yml`. The favicon should be blue when in CE and green when in EE.
+
 ### Error due to `ActionController::InvalidAuthenticityToken`
 
 If you encounter an `ActionController::InvalidAuthenticityToken` error when starting GDK, try the following steps:

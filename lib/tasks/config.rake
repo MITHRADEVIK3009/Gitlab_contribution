@@ -52,6 +52,14 @@ tasks.template_tasks.each do |task|
   end
 end
 
+desc 'Generate postgresql/data/gitlab.conf'
+file 'postgresql/data/gitlab.conf' => ['support/templates/postgresql/data/gitlab.conf.erb', GDK::Config::FILE] do |t|
+  created = !File.exist?(t.name)
+  modified = GDK::Templates::ErbRenderer.new(t.source).safe_render!(t.name)
+
+  GDK::Command::Restart.new.run(['postgresql']) if created || modified
+end
+
 desc 'Show all the claimed ports'
 task :claimed_ports do
   config = GDK.config.tap(&:validate!)

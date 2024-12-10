@@ -33,7 +33,7 @@ postgresql-replication/backup:
 	$(Q)rsync -cva --inplace --exclude="*pg_xlog*" --exclude="*.pid" ${postgresql_primary_dir}/data postgresql
 	$(Q)$(psql) -h ${postgresql_primary_host} -p ${postgresql_primary_port} -d postgres -c "select pg_stop_backup(), current_timestamp"
 	$(Q)./support/postgresql-standby-server ${postgresql_primary_host} ${postgresql_primary_port}
-	$(Q)$(MAKE) postgresql/port ${QQ}
+	$(Q)$(MAKE) postgresql/data/gitlab.conf ${QQ}
 
 postgresql-replication/slot:
 	$(Q)$(psql) -h ${postgresql_host} -p ${postgresql_port} -d postgres -c "SELECT * FROM pg_create_physical_replication_slot('gitlab_gdk_replication_slot');"

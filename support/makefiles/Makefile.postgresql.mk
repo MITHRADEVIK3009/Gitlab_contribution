@@ -1,8 +1,13 @@
 .PHONY: postgresql
-postgresql: postgresql/data postgresql/port _postgresql-seed-dbs
+postgresql: postgresql/data postgresql/data/gitlab.conf _postgresql-seed-dbs
 
 postgresql/data:
 	$(Q)${postgresql_bin_dir}/initdb --locale=C -E utf-8 ${postgresql_data_dir}
+
+.PHONY: postgresql/data/gitlab.conf
+postgresql/data/gitlab.conf:
+	$(Q). ./support/bootstrap-common.sh ; ensure_line_in_file "include 'gitlab.conf'" "postgresql/data/postgresql.conf"
+	$(Q)rake postgresql/data/gitlab.conf
 
 .PHONY: _postgresql-seed-dbs
 _postgresql-seed-dbs: _postgresql-seed-dbs-heading _postgresql-seed-praefect _postgresql-seed-rails _postgresql-init-registry
@@ -37,9 +42,3 @@ ifeq ($(registry_database_enabled), true)
 else
 	@true
 endif
-
-postgresql/port:
-	$(Q)support/postgres-port ${postgresql_dir} ${postgresql_port} 'postgresql'
-
-postgresql-sensible-defaults:
-	$(Q)support/postgresql-sensible-defaults ${postgresql_dir}

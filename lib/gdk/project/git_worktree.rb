@@ -6,7 +6,8 @@ module GDK
       DEFAULT_RETRY_ATTEMPTS = 0
       NETWORK_RETRIES = 3
 
-      def initialize(worktree_path, default_branch, revision, auto_rebase: false)
+      def initialize(project_name, worktree_path, default_branch, revision, auto_rebase: false)
+        @project_name = project_name
         @worktree_path = worktree_path
         @default_branch = default_branch
         @revision = revision
@@ -147,12 +148,57 @@ module GDK
         worktree_path.to_s == GDK.config.gitlab.dir.to_s
       end
 
+      # To avoid fetching from an unnamed remote, we need to determine the remote_name
+      # for the given revision. `origin` is usually the remote, but sometimes people
+      # modify `origin` to be something else.
+      #
+      # 1. If this revision is locally checked out (e.g. `master`), determine
+      #    which remote is used via `git config branch.#{revision}.remote`.
+      #
+      # 2. If that doesn't exist, try to determine the remote by matching the URL configured in
+      #    `GDK.config.repositories.<project>`.
+      #
+      # 3. If there is no match, just use `origin`.
       def remote_name
         @remote_name ||= begin
-          sh = execute_command(%W[git config branch.#{revision}.remote])
+          sh = execute_command(%W[git config branch.#{revision}.remote], display_error: false)
 
-          sh.success? ? sh.read_stdout.chomp : GDK.config.repositories.gitlab
+          if sh.success?
+            sh.read_stdout.chomp
+          else
+            project_url = GDK.config.repositories.fetch(@project_name)
+
+            raise "Unknown project: #{@project_name}" unless project_url
+
+            sh = execute_command(%w[git remote -v])
+
+            raise 'Error running `git remote -v`' unless sh.success?
+
+            remotes = parse_git_remotes(sh.read_stdout.chomp)
+
+            remotes[project_url] || 'origin'
+          end
         end
+      end
+
+      def parse_git_remotes(output)
+        # Sample output
+        # com     git@gitlab.com:gitlab-community/gitlab-shell.git (fetch)
+        # com     git@gitlab.com:gitlab-community/gitlab-shell.git (push)
+        # origin  https://gitlab.com/gitlab-org/gitlab-shell.git (fetch)
+        # origin  https://gitlab.com/gitlab-org/gitlab-shell.git (push)
+        lines = output.split("\n").select { |line| line.include?('(fetch)') }
+
+        lines.filter_map do |line|
+          remote_lines = line.split("\t")
+
+          next unless remote_lines.size >= 2
+
+          remote_name = remote_lines[0]
+          remote_url = remote_lines[1].split.first
+
+          [remote_url, remote_name] if remote_lines.size >= 2
+        end.to_h
       end
     end
   end

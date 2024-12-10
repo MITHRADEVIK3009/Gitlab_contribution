@@ -3,6 +3,7 @@
 RSpec.describe GDK::Project::GitWorktree do
   include ShelloutHelper
 
+  let(:project_name) { 'some-project' }
   let(:worktree_path) { Pathname.new('/tmp/something') }
   let(:short_worktree_path) { "#{worktree_path.basename}/" }
   let(:default_branch) { 'main' }
@@ -14,6 +15,7 @@ RSpec.describe GDK::Project::GitWorktree do
   let(:stash_nothing_to_save) { 'No local changes to save' }
   let(:stash_saved_something) { 'Saved working directory and index state' }
   let(:expected_fetch_type) { shallow_clone ? :shallow : :all }
+  let(:infer_remote_name_source) { :local_branch }
 
   describe '#update' do
     shared_examples "it attempts to update the git worktree for 'feature-branch'" do
@@ -115,7 +117,23 @@ RSpec.describe GDK::Project::GitWorktree do
       subject { new_subject }
 
       it_behaves_like "it attempts to update the git worktree for 'feature-branch'"
-      it_behaves_like "it attempts to update the git worktree when branch is empty (detached head)"
+      it_behaves_like 'it attempts to update the git worktree when branch is empty (detached head)'
+
+      context 'when inferring remote name from git remote -v list' do
+        let(:infer_remote_name_source) { :git_remote_list }
+        let(:remote_url) { 'https://example.gitlab.com/group/project' }
+        let(:git_remote_list) do
+          <<~OUT
+            com\tgit@gitlab.com:gitlab-community/gitlab-shell.git (fetch)
+            com\tgit@gitlab.com:gitlab-community/gitlab-shell.git (push)
+            test-origin\t#{remote_url} (fetch)
+            test-origin\t#{remote_url} (push)
+          OUT
+        end
+
+        it_behaves_like "it attempts to update the git worktree for 'feature-branch'"
+        it_behaves_like 'it attempts to update the git worktree when branch is empty (detached head)'
+      end
     end
 
     context 'when in gitlab-org/gitlab' do
@@ -147,14 +165,23 @@ RSpec.describe GDK::Project::GitWorktree do
     end
 
     def new_subject
-      described_class.new(worktree_path, default_branch, revision, auto_rebase: auto_rebase)
+      described_class.new(project_name, worktree_path, default_branch, revision, auto_rebase: auto_rebase)
     end
 
     def expect_update(stash_result:, fetch_success: true)
       expect_shellout('git stash save -u', stdout: stash_result)
       expect_shellout('git rev-parse --is-shallow-repository', stdout: shallow_clone.to_s) unless expected_fetch_type == :fast
 
-      expect_shellout(%W[git config branch.#{default_branch}.remote], stdout: 'test-origin') unless expected_fetch_type == :all
+      unless expected_fetch_type == :all
+        case infer_remote_name_source
+        when :local_branch
+          expect_shellout(%W[git config branch.#{default_branch}.remote], args: { display_error: false }, stdout: 'test-origin')
+        when :git_remote_list
+          expect(GDK.config).to receive(:repositories).and_return({ project_name => remote_url })
+          expect_shellout(%W[git config branch.#{default_branch}.remote], args: { display_error: false }, success: false)
+          expect_shellout(%w[git remote -v], stdout: git_remote_list)
+        end
+      end
 
       command = case expected_fetch_type
                 when :fast

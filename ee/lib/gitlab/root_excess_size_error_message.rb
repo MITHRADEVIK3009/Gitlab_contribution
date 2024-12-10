@@ -23,8 +23,8 @@ module Gitlab
 
     def push_error
       <<~MSG.squish
-        You have reached the free storage limit of #{repository_limit} on one or more projects.
-        To unlock your projects over the free #{repository_limit} project limit, you must purchase
+        You have reached the included storage limit of #{repository_limit} on one or more projects.
+        To unlock your projects over the included #{repository_limit} project limit, you must purchase
         additional storage. You can't push to your repository, create pipelines, create issues, or add comments.
         To reduce storage capacity, you can delete unused repositories, artifacts, wikis, issues, and pipelines.
       MSG

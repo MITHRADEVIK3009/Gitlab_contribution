@@ -55,6 +55,7 @@ module EE
 
     def storage_size_limit_alert
       return unless repository&.repo_type&.project?
+      return unless project.repository_size_excess > 0
 
       root_namespace = project.root_ancestor
       size_checker = root_namespace.root_storage_size

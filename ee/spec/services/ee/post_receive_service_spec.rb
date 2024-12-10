@@ -129,6 +129,24 @@ RSpec.describe PostReceiveService, :geo, feature_category: :team_planning do
           stub_feature_flags(namespace_storage_limit: false)
         end
 
+        context 'when a namespace has purchased (excess) storage' do
+          before do
+            stub_ee_application_setting(repository_size_limit: 10.gigabytes)
+
+            allow(project).to receive(:repository_size_excess).and_return(20)
+          end
+
+          context 'when a project in the namespace is over the limit' do
+            before do
+              allow(project).to receive(:current_size).and_return(11)
+            end
+
+            it 'returns no messages' do
+              expect(subject).to be_empty
+            end
+          end
+        end
+
         context 'when a project in the namespace is over the limit' do
           before do
             stub_ee_application_setting(repository_size_limit: 10.gigabytes)
@@ -144,8 +162,8 @@ RSpec.describe PostReceiveService, :geo, feature_category: :team_planning do
               {
                 "message" =>
                   <<~MSG.squish,
-                    You have reached the free storage limit of 10 GiB on one or more projects.
-                    To unlock your projects over the free 10 GiB project limit, you must purchase
+                    You have reached the included storage limit of 10 GiB on one or more projects.
+                    To unlock your projects over the included 10 GiB project limit, you must purchase
                     additional storage. You can't push to your repository, create pipelines, create issues, or add comments.
                     To reduce storage capacity, you can delete unused repositories, artifacts, wikis, issues, and pipelines.
                   MSG

@@ -70,7 +70,7 @@ module GDK
     attr_reader :claimed_ports_and_services
 
     def self.new_from_config(config: GDK.config)
-      return GDK::CellsPortManager.new(config: config) if CellManager.are_we_in_a_cell?(config: config)
+      return GDK::CellsPortManager.new(config: config) if config.yaml.dig('cells', 'port_offset')&.positive?
 
       GDK::PortManager.new(config: config)
     end

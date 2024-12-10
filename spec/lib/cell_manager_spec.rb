@@ -18,28 +18,6 @@ RSpec.describe CellManager do
     stub_no_color_env('true')
   end
 
-  describe '.are_we_in_a_cell?' do
-    let(:in_a_cell?) { false }
-    let(:cell_count) { 0 }
-    let(:enabled) { false }
-
-    before do
-      if in_a_cell?
-        stub_gdk_yaml({
-          'cells' => { 'port_offset' => 10_000 }
-        })
-      end
-    end
-
-    it { expect(described_class.are_we_in_a_cell?(config: GDK.config)).to be(in_a_cell?) }
-
-    context 'in a cell' do
-      let(:in_a_cell?) { true }
-
-      it { expect(described_class.are_we_in_a_cell?(config: GDK.config)).to be(in_a_cell?) }
-    end
-  end
-
   shared_examples 'does nothing when cells disabled' do |method, args = []|
     context 'with cells disabled' do
       let(:enabled) { false }
@@ -81,6 +59,8 @@ RSpec.describe CellManager do
     context 'when enabled' do
       let(:cell_2_config) do
         <<~YAML
+          hostname: #{GDK.config.hostname}
+          port: #{GDK.config.port}
           cells:
             enabled: false
             port_offset: 12000
@@ -107,6 +87,8 @@ RSpec.describe CellManager do
 
       let(:cell_3_config) do
         <<~YAML
+          hostname: #{GDK.config.hostname}
+          port: #{GDK.config.port}
           cells:
             enabled: false
             port_offset: 12150

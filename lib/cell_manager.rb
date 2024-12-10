@@ -18,13 +18,6 @@ class CellManager
 
   Result = Struct.new("Result", :success?)
 
-  def self.are_we_in_a_cell?(config:)
-    cells = config[:cells]
-    return false unless cells
-
-    cells[:port_offset].positive?
-  end
-
   def up
     return true unless enabled?
 
@@ -173,19 +166,23 @@ class CellManager
     # Set port_offset first so CellsPortManager is used when resolving ports below.
     config.bury!('cells.port_offset', port_offset_for(cell.__index))
 
+    overridable_value_for = proc { |slug| value_for(slug, config, main_gdk_config) }
+
     config.bury_multiple!(
+      'hostname' => overridable_value_for.call('hostname'),
+      'port' => overridable_value_for.call('port'),
       'cells.enabled' => false,
       'gitlab_http_router.enabled' => false,
       # We cannot have multiple `gitlab_topology_service` services.
       'gitlab_topology_service.enabled' => false,
       # Enable client and use main cell's defaults
-      'gitlab.topology_service.enabled' => value_for('gitlab.topology_service.enabled', config, main_gdk_config),
-      'gitlab.topology_service.address' => value_for('gitlab.topology_service.address', config, main_gdk_config),
-      'gitlab.topology_service.ca_file' => value_for('gitlab.topology_service.ca_file', config, main_gdk_config),
+      'gitlab.topology_service.enabled' => overridable_value_for.call('gitlab.topology_service.enabled'),
+      'gitlab.topology_service.address' => overridable_value_for.call('gitlab.topology_service.address'),
+      'gitlab.topology_service.ca_file' => overridable_value_for.call('gitlab.topology_service.ca_file'),
 
-      'gitlab.topology_service.certificate_file' => value_for('gitlab.topology_service.certificate_file', config, main_gdk_config),
+      'gitlab.topology_service.certificate_file' => overridable_value_for.call('gitlab.topology_service.certificate_file'),
 
-      'gitlab.topology_service.private_key_file' => value_for('gitlab.topology_service.private_key_file', config, main_gdk_config),
+      'gitlab.topology_service.private_key_file' => overridable_value_for.call('gitlab.topology_service.private_key_file'),
       'gitlab.cell.id' => cell.id,
       'gitlab.cell.name' => cell.name,
       'gitlab.rails.session_store.session_cookie_token_prefix' => cell.name

@@ -6886,7 +6886,6 @@
 - './spec/requests/api/package_files_spec.rb'
 - './spec/requests/api/pages_domains_spec.rb'
 - './spec/requests/api/pages/internal_access_spec.rb'
-- './spec/requests/api/pages/pages_spec.rb'
 - './spec/requests/api/pages/private_access_spec.rb'
 - './spec/requests/api/pages/public_access_spec.rb'
 - './spec/requests/api/performance_bar_spec.rb'

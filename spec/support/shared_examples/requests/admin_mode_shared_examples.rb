@@ -84,10 +84,10 @@ RSpec.shared_examples 'when admin' do
   end
 end
 
-RSpec.shared_examples "makes request" do
+RSpec.shared_examples 'makes request' do
   let_it_be(:status) { nil }
 
-  it "returns" do
+  it 'returns' do
     subject
 
     expect(response).to have_gitlab_http_status(status)

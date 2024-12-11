@@ -422,6 +422,7 @@ info: Analysis of Application Settings for Cells 1.0.
 | `service_access_tokens_expiration_enforced` | `false` | `boolean` | `boolean` | `true` | `true` | `false` | `false`| `true` |
 | `service_ping_settings` | `false` | `jsonb` | `` | `true` | `'{}'::jsonb` | `true` | `false`| `false` |
 | `session_expire_delay` | `false` | `integer` | `integer` | `true` | `10080` | `false` | `false`| `true` |
+| `session_expire_from_init` | `false` | `boolean` | `` | `true` | `false` | `false` | `false`| `false` |
 | `shared_runners_enabled` | `false` | `boolean` | `boolean` | `true` | `true` | `false` | `false`| `true` |
 | `shared_runners_minutes` | `false` | `integer` | `integer` | `true` | `0` | `true` | `false`| `true` |
 | `shared_runners_text` | `false` | `text` | `string` | `false` | `null` | `true` | `false`| `true` |

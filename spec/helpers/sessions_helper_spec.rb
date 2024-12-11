@@ -106,6 +106,14 @@ RSpec.describe SessionsHelper, feature_category: :system_access do
           stub_application_setting(expire_session_from_init: false)
         end
 
+        it { is_expected.to be true }
+      end
+
+      context 'when expire session from init is enabled' do
+        before do
+          stub_application_setting(expire_session_from_init: true)
+        end
+
         it { is_expected.to be false }
       end
     end

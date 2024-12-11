@@ -57,7 +57,7 @@ RSpec.describe ApplicationSetting, feature_category: :shared, type: :model do
     it { expect(setting.global_search_work_items_enabled).to be(true) }
     it { expect(setting.global_search_users_enabled).to be(true) }
 
-    context 'when expire_session_from_init FF is disabled' do
+    context 'when expire_session_from_init is disabled' do
       before do
         stub_feature_flags(expire_session_from_init: false)
       end
@@ -65,7 +65,7 @@ RSpec.describe ApplicationSetting, feature_category: :shared, type: :model do
       it { expect(setting.session_expire_from_init).to eq(false) }
     end
 
-    context 'when expire_session_from_init FF is enabled' do
+    context 'when expire_session_from_init is enabled' do
       before do
         stub_feature_flags(expire_session_from_init: true)
       end

@@ -11,8 +11,8 @@ RSpec.describe 'admin/application_settings/_account_and_limit.html.haml', featur
 
   before do
     assign(:application_setting, app_settings)
-    allow(view).to receive(:current_user) { user }
-    allow(view).to recieve(:expanded) { true }
+    allow(view).to receive(:current_user).and_return(user)
+    allow(view).to recieve(:expanded).and_return(true)
   end
 
   subject { render partial: 'admin/application_settings/account_and_limit' }

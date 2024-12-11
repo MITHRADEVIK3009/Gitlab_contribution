@@ -286,11 +286,11 @@ RSpec.describe ActiveSession, :clean_gitlab_redis_sessions, feature_category: :s
 
     context 'session expires from creation' do
       before do
-        stub_application_setting(expire_session_from_init: true)
+        stub_application_setting(session_expire_from_init: true)
       end
 
       it 'sets a new redis entry with the same ttl' do
-        expect(Feature.enabled?(:expire_session_from_init, user)).to be(true)
+        expect(Feature.enabled?(:session_expire_from_init, user)).to be(true)
         described_class.set(user, request)
         key = described_class.key_name(user.id, rack_session.private_id)
         # Sanity check for default ttl
@@ -305,11 +305,11 @@ RSpec.describe ActiveSession, :clean_gitlab_redis_sessions, feature_category: :s
 
     context 'when session expire from init is disabled' do
       before do
-        stub_application_setting(expire_session_from_init: false)
+        stub_application_setting(session_expire_from_init: false)
       end
 
       it 'restarts session duration' do
-        expect(Feature.enabled?(:expire_session_from_init, user)).to be(false)
+        expect(Feature.enabled?(:session_expire_from_init, user)).to be(false)
         described_class.set(user, request)
         key = described_class.key_name(user.id, rack_session.private_id)
         # Sanity check for default ttl

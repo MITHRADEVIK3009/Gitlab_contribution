@@ -57,17 +57,17 @@ RSpec.describe ApplicationSetting, feature_category: :shared, type: :model do
     it { expect(setting.global_search_work_items_enabled).to be(true) }
     it { expect(setting.global_search_users_enabled).to be(true) }
 
-    context 'when expire_session_from_init is disabled' do
+    context 'when session_expire_from_init is disabled' do
       before do
-        stub_feature_flags(expire_session_from_init: false)
+        stub_feature_flags(session_expire_from_init: false)
       end
 
       it { expect(setting.session_expire_from_init).to eq(false) }
     end
 
-    context 'when expire_session_from_init is enabled' do
+    context 'when session_expire_from_init is enabled' do
       before do
-        stub_feature_flags(expire_session_from_init: true)
+        stub_feature_flags(session_expire_from_init: true)
       end
 
       it { expect(setting.session_expire_from_init).to eq(true) }
@@ -1378,10 +1378,10 @@ RSpec.describe ApplicationSetting, feature_category: :shared, type: :model do
       end
     end
 
-    describe 'expire_session_from_init' do
+    describe 'session_expire_from_init' do
       it do
-        is_expected.to allow_value(true).for(:expire_session_from_init)
-        is_expected.not_to allow_value(10).for(:expire_session_from_init)
+        is_expected.to allow_value(true).for(:session_expire_from_init)
+        is_expected.not_to allow_value(10).for(:session_expire_from_init)
       end
     end
   end

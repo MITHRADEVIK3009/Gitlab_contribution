@@ -18,7 +18,7 @@ RSpec.describe 'admin/application_settings/_account_and_limit.html.haml', featur
   subject { render partial: 'admin/application_settings/account_and_limit' }
 
   describe 'session expire from init' do
-    context 'when expire_session_from_init is enabled' do
+    context 'when session_expire_from_init is enabled' do
       before do
         stub_feature_flags(session_expire_from_init: true)
       end
@@ -30,7 +30,7 @@ RSpec.describe 'admin/application_settings/_account_and_limit.html.haml', featur
       end
     end
 
-    context 'when expire_session_from_init is disabled' do
+    context 'when session_expire_from_init is disabled' do
       before do
         stub_feature_flags(session_expire_from_init: false)
       end

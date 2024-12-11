@@ -101,17 +101,17 @@ RSpec.describe SessionsHelper, feature_category: :system_access do
 
       it { is_expected.to be true }
 
-      context 'when expire session from init is disabled' do
+      context 'when session expire from init is disabled' do
         before do
-          stub_application_setting(expire_session_from_init: false)
+          stub_application_setting(session_expire_from_init: false)
         end
 
         it { is_expected.to be true }
       end
 
-      context 'when expire session from init is enabled' do
+      context 'when session expire from init is enabled' do
         before do
-          stub_application_setting(expire_session_from_init: true)
+          stub_application_setting(session_expire_from_init: true)
         end
 
         it { is_expected.to be false }
@@ -125,9 +125,9 @@ RSpec.describe SessionsHelper, feature_category: :system_access do
 
       it { is_expected.to be false }
 
-      context 'when expire session from init is enabled' do
+      context 'when session expire from init is enabled' do
         before do
-          stub_application_setting(expire_session_from_init: true)
+          stub_application_setting(session_expire_from_init: true)
         end
 
         it { is_expected.to be false }

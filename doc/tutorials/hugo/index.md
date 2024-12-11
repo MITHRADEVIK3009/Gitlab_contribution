@@ -84,7 +84,7 @@ In the next step, you'll use a CI/CD pipeline to build your site and recreate th
 
 To build a Hugo site with GitLab, you first need to create a `.gitlab-ci.yml` file to specify instructions for the CI/CD pipeline. If you've not done this before, it might sound daunting. However, GitLab provides everything you need.
 
-To use the `.gitlab-ci.yml` file shown below, make sure your `hugo.toml` file also indicates a matching theme path. The example `hugo.toml` file below also shows the `baseURL` settings for a GitLab Pages project. 
+To use the `.gitlab-ci.yml` file shown below, make sure your `hugo.toml` file also indicates a matching theme path. The example `hugo.toml` file below also shows the `baseURL` settings for a GitLab Pages project.
 
 ```yaml
 baseURL = 'https://<your-namespace>.gitlab.io/<project-path>'
@@ -97,7 +97,7 @@ title = 'Hugo on GitLab'
 
 ### Add your GitLab configuration options
 
-You specify your configuration options in a special file called `.gitlab-ci.yml`. 
+You specify your configuration options in a special file called `.gitlab-ci.yml`.
 
 To create a `.gitlab-ci.yml` file using the Hugo template:
 
@@ -139,7 +139,7 @@ deploy-pages:  # a user-defined job that builds your pages and saves them to the
 - The `GIT_SUBMODULE_STRATEGY` variable ensures GitLab also looks at your Git submodules, which are sometimes used for Hugo themes.
 - `test` is a job where you can run tests on your Hugo site before it's deployed. The test job runs in all cases, *except* if you're committing a change to your default branch. You place any commands under `script`. The command in this job - `hugo`- builds your site so it can be tested.
 - `deploy-pages` is a user-defined job for creating pages from Static Site Generators. This job runs the `hugo` command to build your site. Then `pages: true` specifies that this is a Pages job and `artifacts` specifies that those resulting pages are added to a directory called `public`.
-- `rules` specifies which branch would trigger a build of a production site, such as ensuring production is only built from `$CI_DEFAULT_BRANCH`. With the `rules` indicated in this `.gitlab-ci.yml` file, your feature branches build in a test environment, and you must push to the default branch in order to update the production site. With these `rules` settings, you're checking that this commit was made on the default branch. Typically, you wouldn't want to build and deploy the live site from another branch.
+- `rules` specifies which branch would trigger a build of a production site, such as ensuring production is only built from `$CI_DEFAULT_BRANCH`. With the `rules` indicated in this `.gitlab-ci.yml` file, your feature branches build in a test environment, and you must push to the default branch to update the production site. With these `rules` settings, you're checking that this commit was made on the default branch. Typically, you wouldn't want to build and deploy the live site from another branch.
 
 You don't need to add anything else to this file. When you're ready, select **Commit changes** at the bottom of the page.
 

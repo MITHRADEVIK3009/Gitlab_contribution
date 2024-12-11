@@ -56,6 +56,22 @@ RSpec.describe ApplicationSetting, feature_category: :shared, type: :model do
     it { expect(setting.global_search_merge_requests_enabled).to be(true) }
     it { expect(setting.global_search_work_items_enabled).to be(true) }
     it { expect(setting.global_search_users_enabled).to be(true) }
+
+    context 'when expire_session_from_init FF is disabled' do
+      before do
+        stub_feature_flags(expire_session_from_init: false)
+      end
+
+      it { expect(setting.session_expire_from_init).to eq(false) }
+    end
+
+    context 'when expire_session_from_init FF is enabled' do
+      before do
+        stub_feature_flags(expire_session_from_init: true)
+      end
+
+      it { expect(setting.expire_session_from_init).to eq(true) }
+    end
   end
 
   describe 'USERS_UNCONFIRMED_SECONDARY_EMAILS_DELETE_AFTER_DAYS' do
@@ -1359,6 +1375,13 @@ RSpec.describe ApplicationSetting, feature_category: :shared, type: :model do
           .is_greater_than_or_equal_to(0)
           .is_less_than_or_equal_to(1)
           .with_message("must be a value between 0 and 1")
+      end
+    end
+
+    describe 'expire_session_from_init' do
+      it do
+        is_expected.to allow_value(true).for(:expire_session_from_init)
+        is_expected.not_to allow_value(10).for(:expire_session_from_init)
       end
     end
   end

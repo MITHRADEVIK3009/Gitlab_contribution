@@ -94,20 +94,36 @@ RSpec.describe SessionsHelper, feature_category: :system_access do
   describe '#remember_me_enabled?' do
     subject { helper.remember_me_enabled? }
 
-    context 'when application setting is enabled' do
+    context 'when remember me application setting is enabled' do
       before do
         stub_application_setting(remember_me_enabled: true)
       end
 
       it { is_expected.to be true }
+
+      context 'when expire session from init is disabled' do
+        before do
+          stub_application_setting(expire_session_from_init: false)
+        end
+
+        it { is_expected.to be false }
+      end
     end
 
-    context 'when application setting is disabled' do
+    context 'when remember me application setting is disabled' do
       before do
         stub_application_setting(remember_me_enabled: false)
       end
 
       it { is_expected.to be false }
+
+      context 'when expire session from init is enabled' do
+        before do
+          stub_application_setting(expire_session_from_init: true)
+        end
+
+        it { is_expected.to be false }
+      end
     end
   end
 end

@@ -284,7 +284,7 @@ module GDK
       string(:__active_host) { config.hostname }
 
       integer :__active_port do
-        if config.gitlab_http_router? || config.nginx? || config.cells.__inside_cell?
+        if config.gitlab_http_router? || config.nginx?
           config.workhorse.configured_port
         else
           # Workhorse is the user-facing entry point whenever neither nginx nor
@@ -611,7 +611,6 @@ module GDK
     settings :cells do
       bool(:enabled) { false }
       integer(:port_offset) { 0 }
-      bool(:__inside_cell) { port_offset.positive? }
       integer(:instance_count) { 0 }
       integer(:global_sequence_range) { CellManager::DEFAULT_SEQUENCE_RANGE }
 
@@ -717,7 +716,7 @@ module GDK
       end
 
       string(:__listen_address) do
-        port = if config.gitlab_http_router? || config.cells.__inside_cell?
+        port = if config.gitlab_http_router?
                  config.nginx.http.port
                else
                  config.port

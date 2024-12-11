@@ -70,7 +70,7 @@ RSpec.describe ApplicationSetting, feature_category: :shared, type: :model do
         stub_feature_flags(expire_session_from_init: true)
       end
 
-      it { expect(setting.expire_session_from_init).to eq(true) }
+      it { expect(setting.session_expire_from_init).to eq(true) }
     end
   end
 

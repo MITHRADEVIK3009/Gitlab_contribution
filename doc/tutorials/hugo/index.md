@@ -32,7 +32,7 @@ First, make sure your Hugo site is ready to push to GitLab. You need to have you
 
 Don't *build* your site, as GitLab does that for you. In fact, it's important to **not** upload your `public` folder, as this can cause conflicts later on.
 
-The easiest way to exclude your `public` folder is by creating a `.gitignore` file and adding your `public` folder to it.
+The easiest way to exclude your `public` folder is by creating a `.gitignore` file and adding a new line with `/public/` as the text. 
 
 You can do this with the following command at the top level of your Hugo project:
 
@@ -84,9 +84,25 @@ In the next step, you'll use a CI/CD pipeline to build your site and recreate th
 
 To build a Hugo site with GitLab, you first need to create a `.gitlab-ci.yml` file to specify instructions for the CI/CD pipeline. If you've not done this before, it might sound daunting. However, GitLab provides everything you need.
 
-### Add your configuration options
+To use the `.gitlab-ci.yml` file shown below, make sure your `hugo.toml` file also indicates a matching theme path. The example `hugo.toml` file below also shows the `baseURL` settings for a GitLab Pages project. 
 
-You specify your configuration options in a special file called `.gitlab-ci.yml`. To create a `.gitlab-ci.yml` file:
+```yaml
+baseURL = 'https://<your-namespace>.gitlab.io/<project-path>'
+languageCode = 'en-us'
+title = 'Hugo on GitLab'
+[module]
+[[module.imports]]
+  path = 'github.com/theNewDynamic/gohugo-theme-ananke/v2'
+```
+
+### Add your GitLab configuration options
+
+You specify your configuration options in a special file called `.gitlab-ci.yml`. 
+
+
+
+
+To create a `.gitlab-ci.yml` file using the Hugo template:
 
 1. On the left sidebar, select **Code > Repository**.
 1. Above the file list, select the plus icon ( + ), then select **New file** from the dropdown list.
@@ -98,10 +114,11 @@ Let's take a closer look at what's happening in this `.gitlab-ci.yml` file.
 
 ```yaml
 default:
-  image: "${CI_TEMPLATE_REGISTRY_HOST}/pages/hugo:latest"
+  image: "hugomods/hugo:latest"
 
 variables:
   GIT_SUBMODULE_STRATEGY: recursive
+  THEME_URL: "github.com/theNewDynamic/gohugo-theme-ananke/v2"
 
 test:  # builds and tests your site
   script:
@@ -123,7 +140,8 @@ pages:  # a predefined job that builds your pages and saves them to the specifie
 - `image` specifies an image from the GitLab Registry that contains Hugo. This image is used to create the environment where your site is built.
 - The `GIT_SUBMODULE_STRATEGY` variable ensures GitLab also looks at your Git submodules, which are sometimes used for Hugo themes.
 - `test` is a job where you can run tests on your Hugo site before it's deployed. The test job runs in all cases, *except* if you're committing a change to your default branch. You place any commands under `script`. The command in this job - `hugo`- builds your site so it can be tested.
-- `pages` is a predefined job for creating pages from Static Site Generators. Again, this job runs the `hugo` command to build your site. Then `artifacts` specifies that those resulting pages are added to a directory called `public`. With `rules`, you're checking that this commit was made on the default branch. Typically, you wouldn't want to build and deploy the live site from a feature branch.
+- `pages` is a predefined job for creating pages from Static Site Generators. Again, this job runs the `hugo` command to build your site. Then `artifacts` specifies that those resulting pages are added to a directory named `public`. With `rules`, you're checking that this commit was made on the default branch. Typically, you wouldn't want to build and deploy the live site from a feature branch.
+- `rules` specifies which branch would trigger a build of a production site, such as ensuring production is only built from `$CI_DEFAULT_BRANCH` or `main`. With the `rules` indicated in this `.gitlab-ci.yml` file, your feature branches build in a test environment, and you must push to `main` branch in order to update the production site. 
 
 You don't need to add anything else to this file. When you're ready, select **Commit changes** at the bottom of the page.
 
@@ -137,13 +155,15 @@ From the left-hand navigation, select **Build > Pipelines**.
 
 You'll see that GitLab has run your `test` and `pages` jobs.
 
-To view your site, on the left-hand navigation, select **Settings > Pages**
+To view your site, when the pipeline is finished, on the left-hand navigation, select **Deploy > Pages** to find the link to your Pages website.
 
 The `pages` job in your pipeline has deployed the contents of your `public` directory to GitLab Pages. Under **Access pages**, you should see the link in the format: `https://<your-namespace>.gitlab.io/<project-path>`.
 
 You won't see this link if you haven't yet run your pipeline.
 
-Select the displayed link to view your site.
+Select the displayed link to view your site. You need to change the `BaseURL` setting in your Hugo configuration to match the GitLab deployment URL.
+
+### Add your Hugo configuration options
 
 When you first view your Hugo site, the stylesheet won't work. Don't worry, you need to make a small change in your Hugo configuration file. Hugo needs to know the URL of your GitLab Pages site so it can build relative links to stylesheets and other assets:
 
@@ -153,16 +173,16 @@ When you first view your Hugo site, the stylesheet won't work. Don't worry, you 
 
 When the pipeline has finished, your site should be working at the URL you just specified.
 
-If your Hugo site is stored in a private repository, you'll need to change your permissions so the Pages site is visible. Otherwise, it's visible only to authorized users. To change your permissions:
+If your Hugo site is stored in a private repository, you'll need to change your permissions so the Pages site is visible. Otherwise, it's visible to "Only Project Members". To change the site permissions:
 
 1. Go to **Settings > General > Visibility, project features, permissions**.
 1. Scroll down to the **Pages** section and select **Everyone** from the dropdown list.
 1. Select **Save changes**.
 
-Now everyone can see it.
+Now everyone can see the site at the URL.
 
 You've built, tested, and deployed your Hugo site with GitLab. Great work!
 
-Every time you change your site and push it to GitLab, your site is built, tested, and deployed automatically.
+Every time you change your site and push it to GitLab, your site is built, tested, and deployed automatically, using the rules set in the `.gitlab-ci.yml` file.
 
 To learn more about CI/CD pipelines, try [this tutorial on how to create a complex pipeline](../../ci/quick_start/tutorial.md). You can also learn more about the [different types of testing available](../../ci/testing/index.md).

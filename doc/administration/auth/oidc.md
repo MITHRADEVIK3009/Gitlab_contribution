@@ -1354,7 +1354,7 @@ Step-up authentication provides an additional layer of authentication for certai
 
 With step-up authentication, users must provide additional credentials or undergo a more rigorous authentication process before they can access certain features or perform specific actions. This can include methods such as two-factor authentication (2FA), biometric authentication, or one-time passwords (OTP).
 
-The OIDC standard includes the concept of authentication context class references (ACR). We can leverage this ACR concept to configure and implement step-up authentication for different scenarios, such as Admin Mode.
+The OIDC standard includes the concept of authentication context class references (ACR). The ACR concept is used to configure and implement step-up authentication for different scenarios, such as Admin Mode.
 
 ### Enable step-up authentication for Admin Mode
 

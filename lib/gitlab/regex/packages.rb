@@ -23,6 +23,10 @@ module Gitlab
         @conan_revision_regex ||= %r{\A0\z}
       end
 
+      def conan_revision_regex_v2
+        @conan_revision_regex_v2 ||= %r/\A(?:[a-fA-F0-9]{32}|[a-fA-F0-9]{40})\z/
+      end
+
       def conan_recipe_user_channel_regex
         %r{\A(_|#{conan_name_regex})\z}
       end

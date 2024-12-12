@@ -6,16 +6,16 @@ RSpec.shared_examples 'conan ping endpoint' do
   end
 
   it 'responds with 200 OK when no token provided' do
-    get api(url)
+    get api(url), headers: headers
 
     expect(response).to have_gitlab_http_status(:ok)
-    expect(response.headers['X-Conan-Server-Capabilities']).to eq("")
+    expect(response.headers['X-Conan-Server-Capabilities']).to eq(x_conan_server_capabilities_header)
   end
 
   context 'packages feature disabled' do
     it 'responds with 404 Not Found' do
       stub_packages_setting(enabled: false)
-      get api(url)
+      get api(url), headers: headers
 
       expect(response).to have_gitlab_http_status(:not_found)
     end

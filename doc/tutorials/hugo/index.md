@@ -18,7 +18,7 @@ Here's an overview of what you're going to do:
 1. Create a GitLab project.
 1. Push your Hugo site to GitLab.
 1. Build your Hugo site with a CI/CD pipeline.
-1. Deploy and view your Hugo site with GitLab Pages.
+1. Deploy your Hugo site with GitLab Pages.
 
 ## Before you begin
 
@@ -80,7 +80,7 @@ After you've pushed your site, you should see all the content except the `public
 
 In the next step, you'll use a CI/CD pipeline to build your site and recreate that `public` folder.
 
-## Build your Hugo site
+## Build your Hugo site with a CI/CD pipeline
 
 To build a Hugo site with GitLab, you first need to create a `.gitlab-ci.yml` file to specify instructions for the CI/CD pipeline. If you've not done this before, it might sound daunting. However, GitLab provides everything you need.
 
@@ -145,7 +145,7 @@ You don't need to add anything else to this file. When you're ready, select **Co
 
 You've just triggered a pipeline to build your Hugo site!
 
-## Deploy and view your Hugo site
+## Deploy your Hugo site with GitLab Pages
 
 If you're quick, you can see GitLab build and deploy your site.
 
@@ -155,12 +155,6 @@ You see that GitLab has run your `test` and `deploy-pages` jobs.
 
 To view your site, when the pipeline is finished, on the left-hand navigation, select **Deploy > Pages** to find the link to your Pages website.
 
-The `pages` job in your pipeline has deployed the contents of your `public` directory to GitLab Pages. Under **Access pages**, you should see the link in the format: `https://<your-namespace>.gitlab.io/<project-path>`.
-
-You won't see this link if you haven't yet run your pipeline.
-
-Select the displayed link to view your site. You need to change the `BaseURL` setting in your Hugo configuration to match the GitLab deployment URL.
-
 ### Add your Hugo configuration options
 
 When you first view your Hugo site, the stylesheet won't work. Don't worry, you need to make a small change in your Hugo configuration file. Hugo needs to know the URL of your GitLab Pages site so it can build relative links to stylesheets and other assets:
@@ -169,7 +163,17 @@ When you first view your Hugo site, the stylesheet won't work. Don't worry, you 
 1. Change the value of the `BaseURL` parameter to match the URL that appears in your GitLab Pages settings.
 1. Push your changed file to GitLab, and your pipeline is triggered again.
 
-When the pipeline has finished, your site should be working at the URL you just specified.
+### Find your GitLab Pages URL
+
+When the pipeline is finished, go to Deploy > Pages to find the link to your Pages website.
+
+The `pages` job in your pipeline has deployed the contents of your `public` directory to GitLab Pages. Under **Access pages**, you should see the link in the format: `https://<your-namespace>.gitlab.io/<project-path>`.
+
+You won't see this link if you haven't yet run your pipeline.
+
+Select the displayed link to view your site. Note that you need to change the `BaseURL` setting in your Hugo configuration to match the GitLab deployment URL.
+
+### Set your GitLab Pages Visibility
 
 If your Hugo site is stored in a private repository, you'll need to change your permissions so the Pages site is visible. Otherwise, it's visible to "Only Project Members". To change the site permissions:
 

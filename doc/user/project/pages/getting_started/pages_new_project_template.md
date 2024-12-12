@@ -20,7 +20,7 @@ configured to generate a Pages site.
 1. Select **Create from Template**.
 1. Next to one of the templates starting with **Pages**, select **Use template**.
 
-   ![Project templates for Pages](../img/pages_project_templates_v13_1.png)
+   ![Project templates for Pages](../img/pages_project_templates_v13_2.png)
 
 1. Complete the form and select **Create project**.
 1. On the left sidebar, select **Build > Pipelines**

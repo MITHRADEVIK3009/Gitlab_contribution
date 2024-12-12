@@ -624,7 +624,35 @@ module GDK
           ]
         end
         string(:gitlab_repo) { "git@gitlab.com:gitlab-org/gitlab.git" }
-        hash_setting(:config)
+        hash_setting(:config, merge: true) do
+          main_config = parent.config
+
+          {
+            'cells' => { 'enabled' => false },
+            'gitlab_http_router' => { 'enabled' => false },
+            # We cannot have multiple `gitlab_topology_service` services.
+            'gitlab_topology_service' => { 'enabled' => false },
+            'gitlab' => {
+              'cell' => {
+                'id' => id,
+                'name' => name
+              },
+              # Enable client and use main cell's defaults
+              'topology_service' => {
+                'enabled' => main_config.gitlab.topology_service.enabled,
+                'address' => main_config.gitlab.topology_service.address,
+                'ca_file' => main_config.gitlab.topology_service.ca_file.to_s,
+                'certificate_file' => main_config.gitlab.topology_service.certificate_file.to_s,
+                'private_key_file' => main_config.gitlab.topology_service.private_key_file.to_s
+              },
+              'rails' => {
+                'session_store' => {
+                  'session_cookie_token_prefix' => name
+                }
+              }
+            }
+          }
+        end
       end
 
       # postgresql_clusterwide setting is now deprecated

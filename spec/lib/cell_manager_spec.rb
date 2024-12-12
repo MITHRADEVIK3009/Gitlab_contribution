@@ -111,7 +111,7 @@ RSpec.describe CellManager do
             enabled: false
             port_offset: 12150
           gitlab_topology_service:
-            enabled: false
+            enabled: true
           gitlab_http_router:
             enabled: false
           gitlab:
@@ -131,6 +131,32 @@ RSpec.describe CellManager do
         YAML
       end
 
+      let(:cell_4_config) do
+        <<~YAML
+          cells:
+            enabled: false
+            port_offset: 12300
+          gitlab_topology_service:
+            enabled: false
+          gitlab_http_router:
+            enabled: false
+          gitlab:
+            cell:
+              id: 4
+              name: cell-4
+            rails:
+              session_store:
+                unique_cookie_key_postfix: false
+                session_cookie_token_prefix: cell-4
+            topology_service:
+              address: #{GDK.config.gitlab.topology_service.address}
+              enabled: true
+              ca_file: #{GDK.config.gitlab.topology_service.ca_file}
+              private_key_file: #{GDK.config.gitlab.topology_service.private_key_file}
+              certificate_file: #{GDK.config.gitlab.topology_service.certificate_file}
+        YAML
+      end
+
       before do
         stub_gdk_yaml <<~YAML
           gitlab_http_router:
@@ -144,7 +170,7 @@ RSpec.describe CellManager do
                 session_cookie_token_prefix: cell-1
           cells:
             enabled: true
-            instance_count: 2
+            instance_count: 3
             instances:
             - config:
                 gitlab:
@@ -154,6 +180,9 @@ RSpec.describe CellManager do
                 gitlab:
                   topology_service:
                     ca_file: other ca_file
+                gitlab_topology_service:
+                  enabled: true
+            - # cell 4 has no overrides
         YAML
 
         allow_any_instance_of(GDK::PostgresqlUpgrader).to receive('bin_path_or_fallback').and_return(nil)
@@ -169,6 +198,10 @@ RSpec.describe CellManager do
           stub_cell_exists('cell-3')
           expect_gdk_cells_shellout('cell-3', 'reconfigure')
           expect_gdk_config('cell-3', cell_3_config)
+
+          stub_cell_exists('cell-4')
+          expect_gdk_cells_shellout('cell-4', 'reconfigure')
+          expect_gdk_config('cell-4', cell_4_config)
 
           subject.up
         end
@@ -188,6 +221,13 @@ RSpec.describe CellManager do
             expect_gdk_cells_shellout('cell-3', "install gitlab_repo=#{GDK.root}/gitlab")
             expect_gdk_cells_shellout('cell-3', 'reconfigure')
             expect_gdk_config('cell-3', cell_3_config)
+
+            stub_cell_exists('cell-4', exists: false)
+            stub_cell_exists('cell-4', sub_directory: 'gitlab', exists: false)
+            expect_gdk_command('git', 'clone', GDK.root.to_s, "#{CellManager::CELL_ROOT}/cell-4")
+            expect_gdk_cells_shellout('cell-4', "install gitlab_repo=#{GDK.root}/gitlab")
+            expect_gdk_cells_shellout('cell-4', 'reconfigure')
+            expect_gdk_config('cell-4', cell_4_config)
 
             subject.up
           end

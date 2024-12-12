@@ -99,9 +99,6 @@ title = 'Hugo on GitLab'
 
 You specify your configuration options in a special file called `.gitlab-ci.yml`. 
 
-
-
-
 To create a `.gitlab-ci.yml` file using the Hugo template:
 
 1. On the left sidebar, select **Code > Repository**.

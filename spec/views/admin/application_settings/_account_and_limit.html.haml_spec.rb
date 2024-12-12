@@ -3,19 +3,13 @@
 require 'spec_helper'
 
 RSpec.describe 'admin/application_settings/_account_and_limit.html.haml', feature_category: :settings do
-  include RenderedHtml
-
   let(:app_settings) { build(:application_setting) }
-  let(:page) { rendered_html }
   let(:user) { build_stubbed(:admin) }
 
   before do
     assign(:application_setting, app_settings)
     allow(view).to receive(:current_user).and_return(user)
-    allow(view).to recieve(:expanded).and_return(true)
   end
-
-  subject { render partial: 'admin/application_settings/account_and_limit' }
 
   describe 'session expire from init' do
     context 'when session_expire_from_init is enabled' do

@@ -15,7 +15,7 @@ RSpec.describe GDK::PackageHelper do
     }
   end
 
-  let(:package_helper) { described_class.new(package: package, project_id: '123', token: 'test_token') }
+  let(:package_helper) { described_class.new(package: package, token: 'test_token') }
 
   let(:platform) { 'linux' }
   let(:architecture) { 'amd64' }
@@ -28,16 +28,26 @@ RSpec.describe GDK::PackageHelper do
   describe '#initialize' do
     let(:platform_specific) { false }
 
-    it 'sets instance variables correctly' do
-      expect(package_helper.package_name).to eq('test_package')
-      expect(package_helper.package_path).to eq('test_package.tar.gz')
-      expect(package_helper.package_version).to eq('1.0.0')
-      expect(package_helper.project_path).to eq(Pathname.new('/path/to/project'))
-      expect(package_helper.upload_path).to eq(Pathname.new('/path/to/upload'))
-      expect(package_helper.download_path).to eq(Pathname.new('/path/to/download'))
-      expect(package_helper.platform_specific).to be(false)
-      expect(package_helper.project_id).to eq('123')
-      expect(package_helper.token).to eq('test_token')
+    context 'when project_id is not provided' do
+      it 'uses the default GDK_PROJECT_ID' do
+        expect(package_helper.project_id).to eq(GDK::PackageHelper::GDK_PROJECT_ID)
+      end
+    end
+
+    context 'when project_id is provided' do
+      let(:package_helper) { described_class.new(package: package, project_id: '12345', token: 'test_token') }
+
+      it 'sets instance variables correctly' do
+        expect(package_helper.package_name).to eq('test_package')
+        expect(package_helper.package_path).to eq('test_package.tar.gz')
+        expect(package_helper.package_version).to eq('1.0.0')
+        expect(package_helper.project_path).to eq(Pathname.new('/path/to/project'))
+        expect(package_helper.upload_path).to eq(Pathname.new('/path/to/upload'))
+        expect(package_helper.download_path).to eq(Pathname.new('/path/to/download'))
+        expect(package_helper.platform_specific).to be(false)
+        expect(package_helper.project_id).to eq('12345')
+        expect(package_helper.token).to eq('test_token')
+      end
     end
   end
 
@@ -70,7 +80,7 @@ RSpec.describe GDK::PackageHelper do
 
   describe '#upload_package' do
     let(:platform_specific) { false }
-    let(:uri) { URI.parse('https://gitlab.com/api/v4/projects/123/packages/generic/test_package/1.0.0/test_package.tar.gz') }
+    let(:uri) { URI.parse('https://gitlab.com/api/v4/projects/74823/packages/generic/test_package/1.0.0/test_package.tar.gz') }
     let(:request) { instance_double(Net::HTTP::Put) }
     let(:http) { instance_double(Net::HTTP) }
     let(:response) { instance_double(Net::HTTPSuccess, is_a?: true) }
@@ -117,7 +127,7 @@ RSpec.describe GDK::PackageHelper do
 
     context 'when platform_specific is true' do
       let(:platform_specific) { true }
-      let(:uri) { URI.parse('https://gitlab.com/api/v4/projects/123/packages/generic/test_package-linux-amd64/1.0.0/test_package.tar.gz') }
+      let(:uri) { URI.parse('https://gitlab.com/api/v4/projects/74823/packages/generic/test_package-linux-amd64/1.0.0/test_package.tar.gz') }
 
       context 'and OS and architecture are supported' do
         include_examples 'uploads the package successfully'
@@ -125,7 +135,7 @@ RSpec.describe GDK::PackageHelper do
 
       context 'when BUILD_ARCH is set to arm64' do
         let(:stubbed_env) { { 'BUILD_ARCH' => 'arm64' } }
-        let(:uri) { URI.parse('https://gitlab.com/api/v4/projects/123/packages/generic/test_package-linux-arm64/1.0.0/test_package.tar.gz') }
+        let(:uri) { URI.parse('https://gitlab.com/api/v4/projects/74823/packages/generic/test_package-linux-arm64/1.0.0/test_package.tar.gz') }
 
         include_examples 'uploads the package successfully'
       end
@@ -133,7 +143,7 @@ RSpec.describe GDK::PackageHelper do
   end
 
   describe '#download_package' do
-    let(:uri) { URI.parse("https://gitlab.com/api/v4/projects/123/packages/generic/#{expected_package_name}/1.0.0/test_package.tar.gz") }
+    let(:uri) { URI.parse("https://gitlab.com/api/v4/projects/74823/packages/generic/#{expected_package_name}/1.0.0/test_package.tar.gz") }
     let(:response) { instance_double(Net::HTTPSuccess) }
     let(:current_sha) { 'abc123' }
     let(:stored_sha) { 'def456' }
@@ -153,7 +163,8 @@ RSpec.describe GDK::PackageHelper do
         expect(GDK::Output).to receive(:success).with(include('Package downloaded successfully'))
         expect(package_helper).to receive(:extract_package)
         expect(FileUtils).to receive(:mkdir_p).with(GDK.config.gdk_root.join('.cache').to_s)
-        expect(File).to receive(:write).with(GDK.config.gdk_root.join('.cache', ".#{expected_package_name.gsub(/[^a-z0-9]+/i, '_')}_commit_sha"), current_sha)
+        expect(File).to receive(:write).with(
+          GDK.config.gdk_root.join('.cache', ".#{expected_package_name.gsub(/[^a-z0-9]+/i, '_')}_commit_sha"), current_sha)
 
         package_helper.download_package
       end

@@ -4,32 +4,33 @@ module GDK
   module Diagnostic
     def self.all
       klasses = %i[
-        Environment
-        RvmAndAsdf
-        MacPorts
         Bundler
-        Version
+        Chromedriver
         Configuration
         Dependencies
-        PendingMigrations
-        Postgresql
-        Pguser
+        Environment
+        FileWatches
         Geo
-        Praefect
+        GitMaintenance
         Gitaly
         Gitlab
-        Status
-        Ruby
         Golang
+        Hostname
+        MacPorts
+        MissingBinaries
+        Nginx
+        PendingMigrations
+        Pguser
+        Postgresql
+        Praefect
+        Ruby
+        RvmAndAsdf
         StaleData
         StaleServices
-        Chromedriver
-        FileWatches
-        Hostname
-        Nginx
-        GitMaintenance
-        Workerd
+        Status
         Telemetry
+        Version
+        Workerd
       ]
 
       klasses.map do |const|

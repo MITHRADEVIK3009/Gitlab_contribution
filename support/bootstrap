@@ -135,7 +135,13 @@ if ! setup_platform; then
   error "Failed to install set up platform." >&2
 fi
 
-if ! asdf_opt_out; then
+if mise_enabled; then
+  echo "INFO: Installing mise tools"
+
+  if ! mise_install_tools; then
+    error "Failed to install some mise tools." >&2
+  fi
+elif ! asdf_opt_out; then
   echo "INFO: Installing asdf.."
   if ! asdf_install; then
     error "Failed to install asdf." >&2
@@ -149,12 +155,6 @@ if ! asdf_opt_out; then
   echo "INFO: Installing asdf tools.."
   if ! asdf_install_tools; then
     error "Failed to install some asdf tools." >&2
-  fi
-elif mise_enabled; then
-  echo "INFO: Installing mise tools"
-
-  if ! mise_install_tools; then
-    error "Failed to install some mise tools." >&2
   fi
 fi
 

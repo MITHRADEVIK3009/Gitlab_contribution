@@ -152,6 +152,14 @@ mise_is_available() {
 }
 
 mise_enabled() {
+  # USE_MISE is used when building Docker images because gdk.yml isn't available
+  # at the time the support/bootstrap script runs.
+  if [[ "${USE_MISE:-false}" == "true" ]]; then
+    echo "INFO: USE_MISE is set. Forcing mise to be enabled."
+    return 0
+  fi
+
+  # Otherwise, check the gdk.yml and ensure mise is available.
   mise_config_enabled && mise_is_available
 }
 

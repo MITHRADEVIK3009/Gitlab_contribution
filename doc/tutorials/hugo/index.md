@@ -138,7 +138,7 @@ deploy-pages:  # a user-defined job that builds your pages and saves them to the
 - `image` specifies an image from the GitLab Registry that contains Hugo. This image is used to create the environment where your site is built.
 - The `GIT_SUBMODULE_STRATEGY` variable ensures GitLab also looks at your Git submodules, which are sometimes used for Hugo themes.
 - `test` is a job where you can run tests on your Hugo site before it's deployed. The test job runs in all cases, *except* if you're committing a change to your default branch. You place any commands under `script`. The command in this job - `hugo`- builds your site so it can be tested.
-- `deploy-pages` is a user-defined job for creating pages from Static Site Generators. Again, this job uses [user-defined job names](../../user/project/pages/index.md#user-defined-job-names) and runs the `hugo` command to build your site. Then `pages: true` specifies that this is a Pages job and `artifacts` specifies that those resulting pages are added to a directory called `public`. 
+- `deploy-pages` is a user-defined job for creating pages from Static Site Generators. This job runs the `hugo` command to build your site. Then `pages: true` specifies that this is a Pages job and `artifacts` specifies that those resulting pages are added to a directory called `public`.
 - `rules` specifies which branch would trigger a build of a production site, such as ensuring production is only built from `$CI_DEFAULT_BRANCH`. With the `rules` indicated in this `.gitlab-ci.yml` file, your feature branches build in a test environment, and you must push to the default branch in order to update the production site. With these `rules` settings, you're checking that this commit was made on the default branch. Typically, you wouldn't want to build and deploy the live site from another branch.
 
 You don't need to add anything else to this file. When you're ready, select **Commit changes** at the bottom of the page.
@@ -165,7 +165,7 @@ When you first view your Hugo site, the stylesheet won't work. Don't worry, you 
 
 ### Find your GitLab Pages URL
 
-When the pipeline is finished, go to Deploy > Pages to find the link to your Pages website.
+When the pipeline is finished, go to **Deploy > Pages** to find the link to your Pages website.
 
 The `pages` job in your pipeline has deployed the contents of your `public` directory to GitLab Pages. Under **Access pages**, you should see the link in the format: `https://<your-namespace>.gitlab.io/<project-path>`.
 

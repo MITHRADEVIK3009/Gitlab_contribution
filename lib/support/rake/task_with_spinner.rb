@@ -23,7 +23,8 @@ module Support
 
       def invoke(...)
         if @enable_spinner
-          TaskWithSpinner.spinner_manager ||= ::TTY::Spinner::Multi.new(
+          TaskWithSpinner.spinner_manager&.stop
+          TaskWithSpinner.spinner_manager = ::TTY::Spinner::Multi.new(
             spinner_name,
             success_mark: "\e[32m#{TTY::Spinner::TICK}\e[0m",
             error_mark: "\e[31m#{TTY::Spinner::CROSS}\e[0m",
@@ -34,6 +35,8 @@ module Support
         end
 
         super
+      ensure
+        TaskWithSpinner.spinner_manager&.stop if @enable_spinner
       end
 
       def execute(...)

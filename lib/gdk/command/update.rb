@@ -7,7 +7,7 @@ module GDK
       def run(_args = [])
         success = update!
 
-        success = reconfigure! if success && config.gdk.auto_reconfigure?
+        success = run_rake_reconfigure if success && config.gdk.auto_reconfigure?
 
         if success
           Announcements.new.render_all
@@ -41,10 +41,6 @@ module GDK
         end
       end
 
-      def reconfigure!
-        GDK.make('reconfigure-tasks').success?
-      end
-
       def self_update!
         previous_revision = current_git_revision
         sh = GDK.make('self-update')
@@ -73,6 +69,14 @@ module GDK
 
       def current_git_revision
         Shellout.new(%w[git rev-parse HEAD], chdir: config.gdk_root).run
+      end
+
+      def run_rake_reconfigure
+        Rake::Task[:reconfigure].invoke
+        true
+      rescue RuntimeError => e
+        GDK::Output.error(e.message)
+        false
       end
 
       def run_rake_update

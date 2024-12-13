@@ -138,45 +138,9 @@ update:
 	GDK_SELF_UPDATE=0 gdk update
 
 # This is used by `gdk reconfigure`
-#
 .PHONY: reconfigure
-reconfigure: start-task reconfigure-tasks post-reconfigure-task
-
-.PHONY: reconfigure-tasks
-reconfigure-tasks: \
-Procfile \
-jaeger-setup \
-postgresql \
-openssh-setup \
-nginx-setup \
-registry-setup \
-elasticsearch-setup \
-gitlab-runner-setup \
-runner-setup \
-geo-config \
-gitlab-topology-service-setup \
-gitlab-http-router-setup \
-gitlab-docs-setup \
-gitlab-docs-hugo-setup \
-gitlab-observability-backend-setup \
-gitlab-elasticsearch-indexer-setup \
-gitlab-k8s-agent-setup \
-gitlab-pages-setup \
-gitlab-ui-setup \
-gitlab-zoekt-indexer-setup \
-grafana-setup \
-object-storage-setup \
-openldap-setup \
-pgvector-setup \
-prom-setup \
-snowplow-micro-setup \
-zoekt-setup \
-duo-workflow-service-setup \
-duo-workflow-executor-setup \
-postgresql-replica-setup \
-postgresql-replica-2-setup \
-openbao-setup \
-gdk-reconfigure-task
+reconfigure:
+	@rake reconfigure
 
 .PHONY: start-task
 start-task:
@@ -198,11 +162,6 @@ post-install-task:
 .PHONY: post-update-task
 post-update-task:
 	$(Q)$(eval SUCCESS_MESSAGE := "Updated")
-	$(Q)$(MAKE) post-task SUCCESS_MESSAGE="$(SUCCESS_MESSAGE)"
-
-.PHONY: post-reconfigure-task
-post-reconfigure-task:
-	$(Q)$(eval SUCCESS_MESSAGE := "Reconfigured")
 	$(Q)$(MAKE) post-task SUCCESS_MESSAGE="$(SUCCESS_MESSAGE)"
 
 .PHONY: clean
@@ -270,7 +229,7 @@ gdk-reconfigure-task: touch-examples
 	@echo "${DIVIDER}"
 	@echo "Ensuring GDK managed configuration files are up-to-date"
 	@echo "${DIVIDER}"
-	$(Q)rake reconfigure
+	$(Q)rake generate_config_files
 
 # Cleanup the recently no-longer used .gdk-install-root file
 .PHONY: clean-gdk-root

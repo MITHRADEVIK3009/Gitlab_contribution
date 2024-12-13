@@ -5,12 +5,6 @@ require 'fileutils'
 module Support
   module Rake
     class Update
-      MakeTask = Struct.new('MakeTask', :target, :enabled, keyword_init: true) do
-        def skip?
-          !enabled
-        end
-      end
-
       CORE_TARGETS = %w[
         gdk_bundle_install
         gitlab-git-pull

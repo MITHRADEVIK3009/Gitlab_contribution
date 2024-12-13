@@ -11,6 +11,8 @@ RSpec.describe GDK::Command::Update do
     allow_gdk_shellout_command(%w[git rev-parse HEAD], chdir: GDK.config.gdk_root).and_return(
       gdk_shellout_double(success?: true, run: 'abcdef1234')
     )
+    reconfigure_task = instance_double(Rake::Task, invoke: nil)
+    allow(Rake::Task).to receive(:[]).with(:reconfigure).and_return(reconfigure_task)
   end
 
   describe '#run' do
@@ -81,7 +83,7 @@ RSpec.describe GDK::Command::Update do
 
     context 'when reconfigure fails' do
       it 'returns false', :hide_output do
-        expect(subject).to receive(:reconfigure!).and_return(false)
+        expect(subject).to receive(:run_rake_reconfigure).and_return(false)
 
         task = instance_double(Rake::Task)
         expect(Rake::Task).to receive(:[]).with(:update).and_return(task)
@@ -95,7 +97,7 @@ RSpec.describe GDK::Command::Update do
 
     it 'delegates to #update! and executes with success' do
       expect(subject).to receive(:update!).and_return('some content')
-      expect(subject).to receive(:reconfigure!).and_return(true)
+      expect(subject).to receive(:run_rake_reconfigure).and_return(true)
       expect(GDK::Output).to receive(:success).with('Successfully updated!')
 
       expect(subject.run).to be(true)
@@ -121,7 +123,7 @@ RSpec.describe GDK::Command::Update do
 
       it 'does not execute reconfigure command after update' do
         expect(subject).to receive(:update!).and_return('some content')
-        expect(subject).not_to receive(:reconfigure!)
+        expect(subject).not_to receive(:run_rake_reconfigure)
         expect(GDK::Output).to receive(:success).with('Successfully updated!')
 
         subject.run

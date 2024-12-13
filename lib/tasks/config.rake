@@ -10,7 +10,7 @@ task 'dump_config' do
 end
 
 desc 'Regenerate all config files from scratch'
-task reconfigure: [:all]
+task generate_config_files: [:all]
 
 desc 'Generate gdk.example.yml'
 task 'gdk.example.yml' do |t|

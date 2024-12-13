@@ -1,6 +1,12 @@
 # frozen_string_literal: true
 
 RSpec.describe GDK::Services::GitlabHttpRouter do
+  before do
+    allow(subject).to receive(:`)
+      .with('mkcert -CAROOT')
+      .and_return("/path/to/caroot\n")
+  end
+
   describe '#name' do
     it { expect(subject.name).to eq('gitlab-http-router') }
   end
@@ -112,7 +118,9 @@ RSpec.describe GDK::Services::GitlabHttpRouter do
       end
 
       it 'returns environment variables' do
-        expect(subject.env).to eq({ NODE_EXTRA_CA_CERTS: '$(mkcert -CAROOT)/rootCA.pem' })
+        expect(subject.env).to eq({ NODE_EXTRA_CA_CERTS: '/path/to/caroot/rootCA.pem' })
+
+        expect(subject).to have_received(:`).with('mkcert -CAROOT')
       end
     end
   end

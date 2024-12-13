@@ -35,7 +35,7 @@ module GDK
         return super unless config.https?
 
         {
-          NODE_EXTRA_CA_CERTS: "$(mkcert -CAROOT)/rootCA.pem"
+          NODE_EXTRA_CA_CERTS: "#{`mkcert -CAROOT`.chomp}/rootCA.pem"
         }
       end
 

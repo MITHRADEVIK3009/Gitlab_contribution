@@ -79,7 +79,8 @@ module GDK
         end
 
         def diff_with_unchanged
-          run('git', 'diff', '--no-index', '--color', file, temporary_diff_file.to_s)
+          out = run('git', 'diff', '--no-index', '--no-prefix', '--unified=0', '--color', file, temporary_diff_file.to_s)
+          out.gsub(/\A([^\n]+\n){4}/, '')
         end
 
         def run(*commands)

@@ -128,6 +128,9 @@
     - !reference [.rules:code-changes-verify, rules]
     - <<: *if-default-branch-schedule-nightly
     - <<: *if-merge-request
+      changes:
+        - '.gitlab/ci/_versions.gitlab-ci.yml'
+    - <<: *if-merge-request
       changes: *code-changes
       when: manual
 
@@ -138,6 +141,9 @@
   rules:
     - !reference [.rules:code-changes-verify, rules]
     - <<: *if-default-branch-schedule-nightly
+    - <<: *if-merge-request
+      changes:
+        - '.gitlab/ci/_versions.gitlab-ci.yml'
     - <<: *if-merge-request
       changes: *code-changes
       when: manual

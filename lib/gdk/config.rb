@@ -646,6 +646,8 @@ module GDK
                 'private_key_file' => main_config.gitlab.topology_service.private_key_file.to_s
               },
               'rails' => {
+                'hostname' => main_config.hostname,
+                'port' => main_config.port,
                 'session_store' => {
                   'session_cookie_token_prefix' => name
                 }

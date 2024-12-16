@@ -19,9 +19,7 @@ events:
   unique: user.id
 - name: i_compliance_credential_inventory
   unique: user.id
-distribution:
-- ee
-tier:
+tiers:
 - premium
 - ultimate
 performance_indicator_type: []

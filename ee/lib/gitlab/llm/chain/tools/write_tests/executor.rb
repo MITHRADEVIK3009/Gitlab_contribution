@@ -7,7 +7,6 @@ module Gitlab
         module WriteTests
           class Executor < SlashCommandTool
             extend ::Gitlab::Utils::Override
-            prepend Concerns::UseAiGatewayAgentPrompt
 
             NAME = 'WriteTests'
             HUMAN_NAME = 'Write Tests'
@@ -26,8 +25,7 @@ module Gitlab
             TEXT
             PROVIDER_PROMPT_CLASSES = {
               ai_gateway: ::Gitlab::Llm::Chain::Tools::WriteTests::Prompts::Anthropic,
-              anthropic: ::Gitlab::Llm::Chain::Tools::WriteTests::Prompts::Anthropic,
-              vertex_ai: ::Gitlab::Llm::Chain::Tools::WriteTests::Prompts::VertexAi
+              anthropic: ::Gitlab::Llm::Chain::Tools::WriteTests::Prompts::Anthropic
             }.freeze
 
             PROMPT_TEMPLATE = [
@@ -65,6 +63,14 @@ module Gitlab
 
             def self.slash_commands
               SLASH_COMMANDS
+            end
+
+            def use_ai_gateway_agent_prompt?
+              true
+            end
+
+            def unit_primitive
+              'write_tests'
             end
 
             private

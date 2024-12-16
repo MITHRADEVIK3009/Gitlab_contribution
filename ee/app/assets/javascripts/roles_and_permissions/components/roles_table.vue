@@ -1,14 +1,14 @@
 <script>
 import { GlTable, GlBadge, GlLoadingIcon, GlLink } from '@gitlab/ui';
 import { s__ } from '~/locale';
+import { isCustomRole } from '../utils';
 import RoleActions from './role_actions.vue';
-import { isCustomRole } from './utils';
 
 export const TABLE_FIELDS = [
   { key: 'name', label: s__('MemberRole|Name') },
   { key: 'description', label: s__('MemberRole|Description') },
   {
-    key: 'membersCount',
+    key: 'usersCount',
     label: s__('MemberRole|Direct users assigned'),
     thClass: 'gl-w-12 gl-whitespace-nowrap',
     tdClass: 'gl-text-right',

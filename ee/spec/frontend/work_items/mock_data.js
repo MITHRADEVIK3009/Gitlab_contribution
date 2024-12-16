@@ -1,18 +1,3 @@
-export const namespaceWorkItemTypesQueryResponse = {
-  data: {
-    workspace: {
-      id: 'gid://gitlab/Namespaces/1',
-      workItemTypes: {
-        nodes: [
-          { id: 'gid://gitlab/WorkItems::Type/1', name: 'Issue' },
-          { id: 'gid://gitlab/WorkItems::Type/2', name: 'Incident' },
-          { id: 'gid://gitlab/WorkItems::Type/3', name: 'Task' },
-        ],
-      },
-    },
-  },
-};
-
 export const createWorkItemMutationResponse = {
   data: {
     workItemCreate: {
@@ -111,6 +96,36 @@ export const workItemObjectiveMetadataWidgetsEE = {
   },
 };
 
+export const workItemTaskEE = {
+  id: 'gid://gitlab/WorkItem/4',
+  iid: '4',
+  workItemType: {
+    id: 'gid://gitlab/WorkItems::Type/5',
+    name: 'Task',
+    iconName: 'issue-type-task',
+    __typename: 'WorkItemType',
+  },
+  title: 'bar',
+  state: 'OPEN',
+  confidential: false,
+  reference: 'test-project-path#4',
+  namespace: {
+    __typename: 'Project',
+    id: '1',
+    fullPath: 'test-project-path',
+    name: 'Project name',
+  },
+  createdAt: '2022-08-03T12:41:54Z',
+  closedAt: null,
+  webUrl: '/gitlab-org/gitlab-test/-/work_items/4',
+  widgets: [
+    workItemObjectiveMetadataWidgetsEE.WEIGHT,
+    workItemObjectiveMetadataWidgetsEE.ITERATION,
+    workItemObjectiveMetadataWidgetsEE.START_AND_DUE_DATE,
+  ],
+  __typename: 'WorkItem',
+};
+
 export const workItemColorWidget = {
   id: 'gid://gitlab/WorkItem/1',
   iid: '1',
@@ -163,3 +178,25 @@ export const mockRolledUpHealthStatus = [
     __typename: 'WorkItemWidgetHealthStatusCount',
   },
 ];
+
+export const workItemChangeTypeWidgets = {
+  ITERATION: {
+    type: 'ITERATION',
+    iteration: {
+      id: 'gid://gitlab/Iteration/86312',
+      __typename: 'Iteration',
+    },
+    __typename: 'WorkItemWidgetIteration',
+  },
+  WEIGHT: {
+    type: 'WEIGHT',
+    weight: 1,
+    __typename: 'WorkItemWidgetWeight',
+  },
+  PROGRESS: {
+    type: 'PROGRESS',
+    progress: 33,
+    updatedAt: '2024-12-05T16:24:56Z',
+    __typename: 'WorkItemWidgetProgress',
+  },
+};

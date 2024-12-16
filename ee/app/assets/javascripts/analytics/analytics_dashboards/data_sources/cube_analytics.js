@@ -1,6 +1,10 @@
 import { CubeApi, HttpTransport } from '@cubejs-client/core';
+import {
+  TODAY,
+  SEVEN_DAYS_AGO,
+} from 'ee/analytics/analytics_dashboards/components/filters/constants';
 import { convertToSnakeCase } from '~/lib/utils/text_utility';
-import { pikadayToString } from '~/lib/utils/datetime_utility';
+import { toISODateFormat } from '~/lib/utils/datetime_utility';
 import csrf from '~/lib/utils/csrf';
 import { joinPaths } from '~/lib/utils/url_utility';
 import {
@@ -8,15 +12,13 @@ import {
   RETURNING_USERS_TABLE_NAME,
   SESSIONS_TABLE_NAME,
   TRACKED_EVENTS_KEY,
+} from 'ee/analytics/analytics_dashboards/constants';
+import {
   VISUALIZATION_TYPE_DATA_TABLE,
   VISUALIZATION_TYPE_LINE_CHART,
   VISUALIZATION_TYPE_COLUMN_CHART,
   VISUALIZATION_TYPE_SINGLE_STAT,
-} from 'ee/analytics/analytics_dashboards/constants';
-import {
-  TODAY,
-  SEVEN_DAYS_AGO,
-} from 'ee/vue_shared/components/customizable_dashboard/filters/constants';
+} from '~/vue_shared/components/customizable_dashboard/constants';
 
 // This can be any value because the cube proxy adds the real API token.
 const CUBE_API_TOKEN = '1';
@@ -117,7 +119,7 @@ const buildDateRangeFilter = (query, queryOverrides, { startDate, endDate }) => 
     {
       member: getDateRangeDimension(query),
       operator: 'inDateRange',
-      values: [pikadayToString(startDate ?? SEVEN_DAYS_AGO), pikadayToString(endDate ?? TODAY)],
+      values: [toISODateFormat(startDate ?? SEVEN_DAYS_AGO), toISODateFormat(endDate ?? TODAY)],
     },
   ],
 });

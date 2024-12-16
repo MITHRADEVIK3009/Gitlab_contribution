@@ -1,5 +1,6 @@
 import Vue, { nextTick } from 'vue';
 import VueApollo from 'vue-apollo';
+import { itSkipVue3, SkipReason } from 'helpers/vue3_conditional';
 import waitForPromises from 'helpers/wait_for_promises';
 import createMockApollo from 'helpers/mock_apollo_helper';
 import { shallowMountExtended } from 'helpers/vue_test_utils_helper';
@@ -30,12 +31,12 @@ Vue.use(VueApollo);
 
 describe('EditorWrapper component', () => {
   let wrapper;
-  const getSecurityPolicyProjectSubscriptionErrorHandlerMock = jest.fn().mockResolvedValue({
+  const getSecurityPolicyProjectSubscriptionErrorAsDataHandlerMock = jest.fn().mockResolvedValue({
     data: {
       securityPolicyProjectCreated: {
         project: null,
         status: null,
-        errorMessage: 'error',
+        errors: ['There was an error', 'error reason'],
       },
     },
   });
@@ -52,7 +53,7 @@ describe('EditorWrapper component', () => {
           },
         },
         status: null,
-        errorMessage: '',
+        errors: [],
       },
     },
   });
@@ -153,23 +154,17 @@ describe('EditorWrapper component', () => {
   });
 
   describe('subscription', () => {
-    it('does not subscribe to the newlyCreatedPolicyProject subscription w/ securityPoliciesProjectBackgroundWorker false', () => {
+    it('subscribes to the newlyCreatedPolicyProject subscription', () => {
       factory();
-      expect(getSecurityPolicyProjectSubscriptionHandlerMock).not.toHaveBeenCalled();
-    });
-
-    it('subscribes to the newlyCreatedPolicyProject subscription w/ securityPoliciesProjectBackgroundWorker true', () => {
-      factory({ provide: { glFeatures: { securityPoliciesProjectBackgroundWorker: true } } });
       expect(getSecurityPolicyProjectSubscriptionHandlerMock).toHaveBeenCalledWith({
         fullPath: defaultProjectPath,
       });
     });
 
-    it('updates the project when the subscription fulfills with a project w/ securityPoliciesProjectBackgroundWorker true', async () => {
+    it('updates the project when the subscription fulfills with a project', async () => {
       factory({
         provide: {
           namespacePath: 'path/to/namespace',
-          glFeatures: { securityPoliciesProjectBackgroundWorker: true },
         },
       });
       await waitForPromises();
@@ -183,17 +178,38 @@ describe('EditorWrapper component', () => {
       expect(goToPolicyMR).not.toHaveBeenCalled();
     });
 
-    it('passes the errors when the the subscription fails with a project w/ securityPoliciesProjectBackgroundWorker true', async () => {
+    it('shows the errors when the subscription fails to create due to an SPP already existing with the same name, but not linked', async () => {
       factory({
-        provide: { glFeatures: { securityPoliciesProjectBackgroundWorker: true } },
+        subscriptionMock: getSecurityPolicyProjectSubscriptionErrorAsDataHandlerMock,
+      });
+      await waitForPromises();
+      const alert = findErrorAlert();
+      expect(alert.exists()).toBe(true);
+      expect(alert.props('title')).toBe('There was an error');
+      expect(alert.text()).toBe('error reason');
+    });
+
+    const skipReason = new SkipReason({
+      name: 'shows the errors when the subscription fails due to a configuration issue',
+      reason: 'Test times out (CPU pegged at 100%)',
+      issue: 'https://gitlab.com/gitlab-org/gitlab/-/issues/458409',
+    });
+
+    itSkipVue3(skipReason, async () => {
+      const getSecurityPolicyProjectSubscriptionErrorHandlerMock = jest
+        .fn()
+        .mockRejectedValue({ message: 'error' });
+      factory({
         subscriptionMock: getSecurityPolicyProjectSubscriptionErrorHandlerMock,
       });
       await waitForPromises();
-      expect(findScanExecutionPolicyEditor().props('assignedPolicyProject')).toEqual({
-        branch: '',
-        fullPath: '',
-      });
-      expect(findScanExecutionPolicyEditor().props('errorSources')).toEqual([]);
+      const alert = findErrorAlert();
+      // eslint-disable-next-line jest/no-standalone-expect
+      expect(alert.exists()).toBe(true);
+      // eslint-disable-next-line jest/no-standalone-expect
+      expect(alert.props('title')).toBe('error');
+      // eslint-disable-next-line jest/no-standalone-expect
+      expect(alert.text()).toBe('');
     });
   });
 
@@ -201,8 +217,7 @@ describe('EditorWrapper component', () => {
     describe('without an assigned policy project', () => {
       it('does not make the request to create the MR without an assigned policy project', async () => {
         await factory({
-          provide: { glFeatures: { securityPoliciesProjectBackgroundWorker: true } },
-          subscriptionMock: getSecurityPolicyProjectSubscriptionErrorHandlerMock,
+          subscriptionMock: getSecurityPolicyProjectSubscriptionErrorAsDataHandlerMock,
         });
         findScanExecutionPolicyEditor().vm.$emit('save', {
           action: SECURITY_POLICY_ACTIONS.APPEND,
@@ -219,7 +234,10 @@ describe('EditorWrapper component', () => {
         ${'to update an existing policy'} | ${SECURITY_POLICY_ACTIONS.REPLACE}
         ${'to delete an existing policy'} | ${SECURITY_POLICY_ACTIONS.REMOVE}
       `('makes the request to "goToPolicyMR" $status', async ({ action }) => {
-        factory({ provide: { assignedPolicyProject: existingAssignedPolicyProject } });
+        factory({
+          provide: { assignedPolicyProject: existingAssignedPolicyProject },
+          subscriptionMock: getSecurityPolicyProjectSubscriptionErrorAsDataHandlerMock,
+        });
         findScanExecutionPolicyEditor().vm.$emit('save', {
           action,
           policy: mockDastScanExecutionManifest,
@@ -229,6 +247,7 @@ describe('EditorWrapper component', () => {
         expect(goToPolicyMR).toHaveBeenCalledWith({
           action,
           assignedPolicyProject: existingAssignedPolicyProject,
+          extraMergeRequestInput: null,
           name: mockDastScanExecutionObject.name,
           namespacePath: defaultProjectPath,
           yamlEditorValue: mockDastScanExecutionManifest,
@@ -236,9 +255,33 @@ describe('EditorWrapper component', () => {
       });
     });
 
+    describe('compliance framework migration', () => {
+      it('passes extra merge request input to goToPolicyMR', async () => {
+        factory({
+          provide: { assignedPolicyProject: existingAssignedPolicyProject },
+          subscriptionMock: getSecurityPolicyProjectSubscriptionErrorAsDataHandlerMock,
+        });
+        const extraMergeRequestInput = {
+          title: 'test',
+          description: 'test',
+        };
+        findScanExecutionPolicyEditor().vm.$emit('save', {
+          action: undefined,
+          policy: mockDastScanExecutionManifest,
+          extraMergeRequestInput,
+        });
+        await waitForPromises();
+        expect(goToPolicyMR).toHaveBeenCalledTimes(1);
+        expect(goToPolicyMR).toHaveBeenCalledWith(
+          expect.objectContaining({ extraMergeRequestInput }),
+        );
+      });
+    });
+
     describe('error handling', () => {
       const createError = (cause) => ({ message: 'There was an error', cause });
       const approverCause = { field: 'approvers_ids' };
+      const approverCauseMultipleAction = { field: 'actions' };
       const branchesCause = { field: 'branches' };
       const unknownCause = { field: 'unknown' };
 
@@ -255,6 +298,28 @@ describe('EditorWrapper component', () => {
         await nextTick();
         expect(findScanExecutionPolicyEditor().props('errorSources')).toEqual([
           ['action', '0', 'approvers_ids', [approverCause]],
+        ]);
+        expect(findErrorAlert().exists()).toBe(false);
+      });
+
+      it('passes down an error with the cause of `action` and does not display an error when ff is enabled', async () => {
+        const error = createError([approverCauseMultipleAction]);
+        goToPolicyMR.mockRejectedValue(error);
+        factory({
+          provide: {
+            assignedPolicyProject: existingAssignedPolicyProject,
+            glFeatures: { multipleApprovalActions: true },
+          },
+        });
+        await findScanExecutionPolicyEditor().vm.$emit('save', {
+          action: SECURITY_POLICY_ACTIONS.APPEND,
+          policy: mockDastScanExecutionManifest,
+          isActiveRuleMode: true,
+        });
+        await waitForPromises();
+        await nextTick();
+        expect(findScanExecutionPolicyEditor().props('errorSources')).toEqual([
+          ['action', '0', 'actions', [approverCauseMultipleAction]],
         ]);
         expect(findErrorAlert().exists()).toBe(false);
       });

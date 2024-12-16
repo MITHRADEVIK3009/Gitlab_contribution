@@ -467,6 +467,7 @@ export const vulnerabilityDetails = {
 
 export const pipelineSecurityReportFinding = {
   uuid: '1',
+  aiResolutionEnabled: true,
   title: 'Vulnerability title',
   state: 'CONFIRMED',
   description: 'description',
@@ -490,6 +491,7 @@ export const pipelineSecurityReportFinding = {
     nameWithNamespace: 'Secure Ex / Security Reports',
     fullPath: 'project fullPath',
     hasJiraVulnerabilityIssueCreationEnabled: false,
+    visibility: 'private',
   },
   scanner: {
     id: '1',
@@ -580,7 +582,6 @@ export const pipelineSecurityReportFinding = {
   stateComment: null,
   vulnerability: {
     id: '1',
-    aiResolutionEnabled: true,
     externalIssueLinks: {
       nodes: [],
     },

@@ -34,6 +34,7 @@ RSpec.describe Ai::Context::Dependencies::ConfigFiles::Base, feature_category: :
     expect { described_class.file_name_glob }.to raise_error(NotImplementedError)
     expect { described_class.lang_name }.to raise_error(NotImplementedError)
     expect { described_class.new(blob).parse! }.to raise_error(NotImplementedError)
+    expect(described_class.supports_multiple_files?).to eq(false)
   end
 
   it 'returns the expected language value' do
@@ -46,26 +47,36 @@ RSpec.describe Ai::Context::Dependencies::ConfigFiles::Base, feature_category: :
         'parent_node' => { 'child_node' => [
           { name: ' lib1 ' },
           { name: 'lib2', version: '2.1.0 ' },
-          { name: '' }
+          { name: '' },
+          { name: nil },
+          { name: 'lib3', version: '' },
+          { name: 'lib4', version: nil },
+          { name: 'lib5', version: 123 },
+          { name: 'lib6', version: 1.0 }
         ] }
       })
     end
 
-    let(:expected_formatted_lib_names) { ['lib1', 'lib2 (2.1.0)'] }
+    let(:expected_formatted_lib_names) { ['lib1', 'lib2 (2.1.0)', 'lib3', 'lib4', 'lib5 (123)', 'lib6 (1.0)'] }
   end
 
-  context 'when a dependency version is blank' do
+  context 'when a dependency name contains an invalid byte sequence' do
     it_behaves_like 'parsing a valid dependency config file' do
+      let(:invalid_byte_sequence) { [0xFE, 0x00, 0x00, 0x00].pack('C*') }
       let(:config_file_content) do
-        Gitlab::Json.dump({
-          'parent_node' => { 'child_node' => [
-            { name: 'lib1', version: '1.0' },
-            { name: 'lib2', version: '' }
-          ] }
-        })
+        <<~JSON
+          {
+            "parent_node": {
+              "child_node": [
+                { "name": "#{invalid_byte_sequence}lib1", "version": "1.0" },
+                { "name": "lib2", "version": "2.0" }
+              ]
+            }
+          }
+        JSON
       end
 
-      let(:expected_formatted_lib_names) { ['lib1 (1.0)', 'lib2'] }
+      let(:expected_formatted_lib_names) { ['lib1 (1.0)', 'lib2 (2.0)'] }
     end
   end
 
@@ -113,6 +124,21 @@ RSpec.describe Ai::Context::Dependencies::ConfigFiles::Base, feature_category: :
     end
   end
 
+  context 'when a dependency version is an array' do
+    it_behaves_like 'parsing an invalid dependency config file' do
+      let(:invalid_config_file_content) do
+        Gitlab::Json.dump({
+          'parent_node' => { 'child_node' => [
+            { name: 'lib1', version: ['1.0'] },
+            { name: 'lib2', version: '' }
+          ] }
+        })
+      end
+
+      let(:expected_parsing_error_message) { 'dependency name or version is an invalid type' }
+    end
+  end
+
   describe '.matches?' do
     using RSpec::Parameterized::TableSyntax
 
@@ -130,6 +156,36 @@ RSpec.describe Ai::Context::Dependencies::ConfigFiles::Base, feature_category: :
     with_them do
       it 'matches the file name glob pattern at various directory levels' do
         expect(config_file_class.matches?(path)).to eq(matches)
+      end
+    end
+  end
+
+  describe '.matching_paths' do
+    let(:paths) { ['other.rb', 'dir/test.json', 'test.txt', 'test.json', 'README.md'] }
+
+    subject(:matching_paths) { config_file_class.matching_paths(paths) }
+
+    it 'returns the first matching path' do
+      expect(matching_paths).to contain_exactly('dir/test.json')
+    end
+
+    context 'when multiple files are supported' do
+      before do
+        stub_const('ConfigFileClass',
+          Class.new(described_class) do
+            def self.file_name_glob
+              'test.json'
+            end
+
+            def self.supports_multiple_files?
+              true
+            end
+          end
+        )
+      end
+
+      it 'returns all matching paths' do
+        expect(matching_paths).to contain_exactly('dir/test.json', 'test.json')
       end
     end
   end

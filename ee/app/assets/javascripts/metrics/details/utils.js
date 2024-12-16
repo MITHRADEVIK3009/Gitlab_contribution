@@ -5,16 +5,26 @@ import { tracingListQueryFromAttributes } from 'ee/tracing/list/filter_bar/filte
 import { METRIC_TYPE } from '../constants';
 import { filterObjToQuery } from './filters';
 
+export function getAbsoluteDateRange(dateRange) {
+  if (dateRange.value === CUSTOM_DATE_RANGE_OPTION) {
+    return dateRange;
+  }
+
+  return periodToDateRange(dateRange.value);
+}
+
+export function getTimeframe(dateRange) {
+  return [dateRange.startDate.toUTCString(), dateRange.endDate.toUTCString()];
+}
+
 export function createIssueUrlWithMetricDetails({
   metricName,
   metricType,
   filters,
   createIssueUrl,
+  imageSnapshotUrl,
 }) {
-  const absoluteDateRange =
-    filters.dateRange.value === CUSTOM_DATE_RANGE_OPTION
-      ? filters.dateRange
-      : periodToDateRange(filters.dateRange.value);
+  const absoluteDateRange = getAbsoluteDateRange(filters.dateRange);
 
   const queryWithUpdatedDateRange = filterObjToQuery({
     ...filters,
@@ -27,7 +37,8 @@ export function createIssueUrlWithMetricDetails({
     }),
     name: metricName,
     type: metricType,
-    timeframe: [absoluteDateRange.startDate.toUTCString(), absoluteDateRange.endDate.toUTCString()],
+    timeframe: getTimeframe(absoluteDateRange),
+    imageSnapshotUrl: imageSnapshotUrl || undefined,
   };
 
   return createIssueUrlWithDetails(createIssueUrl, metricsDetails, 'observability_metric_details');
@@ -55,5 +66,21 @@ export function viewTracesUrlWithMetric(tracingIndexUrl, { traceIds, timestamp }
 export function isHistogram(metricType) {
   return [METRIC_TYPE.ExponentialHistogram, METRIC_TYPE.Histogram].includes(
     metricType.toLowerCase(),
+  );
+}
+
+export function metricHasRelatedTraces(metricData = [], metricType) {
+  // Check ee/spec/frontend/metrics/mock_data.js to see how metric data looks like
+  if (isHistogram(metricType)) {
+    const data = metricData[0]?.data?.[0] || {
+      distribution: [],
+      buckets: [],
+    };
+    return data.distribution.some((distribution) =>
+      distribution.some(([, , relatedTraces]) => relatedTraces?.length > 0),
+    );
+  }
+  return metricData.some((data) =>
+    data.values?.some(([, , relatedTraces]) => relatedTraces?.length > 0),
   );
 }

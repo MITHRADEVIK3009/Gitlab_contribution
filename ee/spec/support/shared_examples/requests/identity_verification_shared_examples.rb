@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 def mock_arkose_token_verification(success:, challenge_shown: true, service_down: false)
-  allow(::Arkose::Settings).to receive(:enabled?).and_return(true)
+  allow(::AntiAbuse::IdentityVerification::Settings).to receive(:arkose_enabled?).and_return(true)
 
   response = Gitlab::Json.parse(
     File.read(
@@ -82,7 +82,7 @@ RSpec.shared_examples 'logs and tracks the event' do |category, event, reason = 
   end
 end
 
-RSpec.shared_examples 'it requires a signed in user' do
+RSpec.shared_examples 'it requires a signed-in verified user' do
   let_it_be(:confirmed_user) { create(:user, :identity_verification_eligible) }
 
   before do

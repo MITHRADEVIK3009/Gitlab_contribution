@@ -18,7 +18,6 @@ module Ci
       end
     end
 
-    # rubocop: disable CodeReuse/ActiveRecord
     def clone!(job, variables: [], enqueue_if_actionable: false, start_pipeline: false)
       # Cloning a job requires a strict type check to ensure
       # the attributes being used for the clone are taken straight
@@ -45,11 +44,7 @@ module Ci
           .close(new_job)
       end
 
-      # This method is called on the `drop!` state transition for Ci::Build which runs the retry in the
-      # `after_transition` block within a transaction.
-      # Ci::Pipelines::AddJobService then obtains the exclusive lease inside the same transaction.
-      # See issue: https://gitlab.com/gitlab-org/gitlab/-/issues/441525
-      Gitlab::ExclusiveLease.skipping_transaction_check do
+      add_job = -> do
         ::Ci::Pipelines::AddJobService.new(job.pipeline).execute!(new_job) do |processable|
           BulkInsertableAssociations.with_bulk_insert do
             processable.save!
@@ -57,11 +52,12 @@ module Ci
         end
       end
 
+      add_job.call
+
       job.reset # refresh the data to get new values of `retried` and `processed`.
 
       new_job
     end
-    # rubocop: enable CodeReuse/ActiveRecord
 
     private
 

@@ -36,13 +36,12 @@ module Search
 
         # rubocop: disable Gitlab/FeatureFlagWithoutActor -- global flags
         def track_embedding?
-          instance_of?(Issue) &&
+          instance_of?(WorkItem) &&
             project&.public? &&
             Feature.enabled?(:ai_global_switch, type: :ops) &&
-            Feature.enabled?(:elasticsearch_issue_embedding, project, type: :ops) &&
+            Feature.enabled?(:elasticsearch_work_item_embedding, project, type: :ops) &&
             Gitlab::Saas.feature_available?(:ai_vertex_embeddings) &&
-            Gitlab::Elastic::Helper.default.vectors_supported?(:elasticsearch) &&
-            ::Elastic::DataMigrationService.migration_has_finished?(:add_embedding_to_issues)
+            (work_item_embeddings_elastic? || work_item_embeddings_opensearch?)
         end
         # rubocop: enable Gitlab/FeatureFlagWithoutActor
 
@@ -57,29 +56,31 @@ module Search
         project.nil?
       end
 
-      def work_item_index_available?
-        ::Elastic::DataMigrationService.migration_has_finished?(:create_work_items_index)
-      end
-
       def get_indexing_data
         indexing_data = []
         case self
         when WorkItem
-          indexing_data << self if work_item_index_available?
+          indexing_data << self
 
           unless indexing_issue_of_epic_type?
             indexing_data << Search::Elastic::References::Legacy.instantiate_from_array([Issue, id, es_id,
               "project_#{project.id}"])
           end
         when Issue
-          if work_item_index_available?
-            indexing_data << Search::Elastic::References::WorkItem.new(id, "group_#{namespace.root_ancestor.id}")
-          end
-
+          indexing_data << Search::Elastic::References::WorkItem.new(id, "group_#{namespace.root_ancestor.id}")
           indexing_data << self unless indexing_issue_of_epic_type?
         end
-        indexing_data << synced_epic if synced_epic.present?
         indexing_data.compact
+      end
+
+      def work_item_embeddings_elastic?
+        Gitlab::Elastic::Helper.default.vectors_supported?(:elasticsearch) &&
+          ::Elastic::DataMigrationService.migration_has_finished?(:add_embedding_to_work_items)
+      end
+
+      def work_item_embeddings_opensearch?
+        Gitlab::Elastic::Helper.default.vectors_supported?(:opensearch) &&
+          ::Elastic::DataMigrationService.migration_has_finished?(:add_embedding_to_work_items_opensearch)
       end
     end
   end

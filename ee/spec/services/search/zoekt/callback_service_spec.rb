@@ -29,10 +29,11 @@ RSpec.describe Search::Zoekt::CallbackService, feature_category: :global_search 
       }
     end
 
+    let(:success) { true }
+
     context 'when task is not found' do
       let(:task_id) { non_existing_record_id }
       let(:task_type) { 'index' }
-      let(:success) { true }
 
       it 'does not performs anything' do
         expect(execute).to be nil
@@ -41,7 +42,6 @@ RSpec.describe Search::Zoekt::CallbackService, feature_category: :global_search 
 
     context 'for successful operation' do
       let_it_be_with_reload(:index_zoekt_task) { create(:zoekt_task, node: node) }
-      let(:success) { true }
 
       context 'when task is already done' do
         let(:task_type) { 'index' }

@@ -97,16 +97,16 @@ RSpec.describe 'Test cases', :js, feature_category: :quality_management do
 
       context 'todo' do
         it 'add test case as todo' do
-          click_button('Add a to do')
+          click_button('Add a to-do item')
 
           expect(page).to have_button('Mark as done')
         end
 
         it 'mark test case todo as done' do
-          click_button('Add a to do')
+          click_button('Add a to-do item')
           click_button('Mark as done')
 
-          expect(page).to have_button('Add a to do')
+          expect(page).to have_button('Add a to-do item')
         end
       end
 
@@ -146,7 +146,7 @@ RSpec.describe 'Test cases', :js, feature_category: :quality_management do
 
               expect(page).to have_content(
                 'You are going to turn on confidentiality. ' \
-                'Only project members with at least the Reporter role ' \
+                'Only project members with at least the Planner role ' \
                 'can view or be notified about this test case.'
               )
 
@@ -156,7 +156,7 @@ RSpec.describe 'Test cases', :js, feature_category: :quality_management do
 
               expect(test_case.reload.confidential).to eq(true)
               expect(page).to have_content(
-                'Confidential Only project members with at least the Reporter role ' \
+                'Confidential Only project members with at least the Planner role ' \
                 'can view or be notified about this test case.'
               )
             end

@@ -3,8 +3,6 @@
 require 'spec_helper'
 
 RSpec.describe GitlabSubscriptions::Trials::DuoProStatusWidgetPresenter, :saas, feature_category: :acquisition do
-  include Rails.application.routes.url_helpers
-
   let(:user) { build(:user) }
   let(:group) { build(:group) }
   let(:add_on_purchase) do
@@ -13,41 +11,35 @@ RSpec.describe GitlabSubscriptions::Trials::DuoProStatusWidgetPresenter, :saas, 
 
   before do
     build(:gitlab_subscription, :ultimate, namespace: group)
-    allow(GitlabSubscriptions::Trials::DuoPro).to receive(:add_on_purchase_for_namespace)
+    allow(GitlabSubscriptions::Trials::DuoPro).to receive(:any_add_on_purchase_for_namespace)
     allow(GitlabSubscriptions::Trials::DuoPro)
-      .to receive(:add_on_purchase_for_namespace).with(group).and_return(add_on_purchase)
+      .to receive(:any_add_on_purchase_for_namespace).with(group).and_return(add_on_purchase)
   end
 
   describe '#attributes' do
     subject { described_class.new(group, user: user).attributes }
 
+    let(:trial_duration) { 60 }
+
     specify do
       freeze_time do
         # set here to ensure no date barrier flakiness
-        add_on_purchase.expires_on = 60.days.from_now
+        add_on_purchase.started_at = Time.current
+        add_on_purchase.expires_on = trial_duration.days.from_now
 
-        duo_pro_trial_status_widget_data_attrs = {
-          trial_days_used: 1,
-          trial_duration: 60,
-          percentage_complete: 1.67,
-          group_id: group.id,
-          feature_id: described_class::EXPIRED_DUO_PRO_TRIAL_WIDGET,
-          dismiss_endpoint: group_callouts_path
-        }
-        duo_pro_trial_status_popover_data_attrs = {
-          days_remaining: 60,
-          trial_end_date: 60.days.from_now.to_date,
-          purchase_now_url:
-            ::Gitlab::Routing.url_helpers.group_settings_gitlab_duo_usage_index_path(group),
-          learn_about_button_url:
-            ::Gitlab::Routing.url_helpers.group_add_ons_discover_duo_pro_path(group)
-        }
-        result = {
-          duo_pro_trial_status_widget_data_attrs: duo_pro_trial_status_widget_data_attrs,
-          duo_pro_trial_status_popover_data_attrs: duo_pro_trial_status_popover_data_attrs
-        }
-
-        is_expected.to eq(result)
+        is_expected.to eq(
+          trial_widget_data_attrs: {
+            trial_type: 'duo_pro',
+            trial_days_used: 1,
+            days_remaining: trial_duration,
+            percentage_complete: 1.67,
+            group_id: group.id,
+            trial_discover_page_path: group_add_ons_discover_duo_pro_path(group),
+            purchase_now_url: subscription_portal_url,
+            feature_id: described_class::EXPIRED_TRIAL_WIDGET,
+            dismiss_endpoint: group_callouts_path
+          }
+        )
       end
     end
   end

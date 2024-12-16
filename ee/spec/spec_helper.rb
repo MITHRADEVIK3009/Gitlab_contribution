@@ -17,7 +17,7 @@ RSpec.configure do |config|
     metadata[:with_license] = metadata.fetch(:with_license, true)
 
     location = metadata[:location]
-    metadata[:geo] = metadata.fetch(:geo, true) if location =~ %r{[/_]geo[/_]}
+    metadata[:geo] = metadata.fetch(:geo, true) if %r{[/_]geo[/_]}.match?(location)
   end
 
   config.define_derived_metadata do |metadata|
@@ -71,5 +71,30 @@ RSpec.configure do |config|
 
     stub_application_setting(snowplow_enabled: true)
     stub_application_setting(snowplow_app_id: 'gitlab-test')
+  end
+
+  config.include SecretsManagement::GitlabSecretsManagerHelpers, :gitlab_secrets_manager
+
+  config.before do |example|
+    if example.metadata.fetch(:stub_feature_flags, true)
+      # This feature flag toggles the UI for Secrets Manager and is disabled by default.
+      # It requires setting up openbao with gdk. Openbao integration and MVC development are still in progress.
+      # We are running a temporary experiment where the Secrets Manager UI is located in the CI/CD settings for now
+      # (which affects tests within that page) but it will eventually be moved to its own page for the MVC.
+      # See https://gitlab.com/groups/gitlab-org/-/epics/14243.
+      stub_feature_flags(ci_tanukey_ui: false)
+    end
+  end
+
+  config.before(:example, :gitlab_secrets_manager) do
+    SecretsManagement::OpenbaoTestSetup.start_server_and_proxy
+  end
+
+  config.after(:example, :gitlab_secrets_manager) do
+    # For now we'll just clean up kv secrets engines because that's
+    # all we're handling in the secrets manager for now. We can add more
+    # things to clean up here later on as we add more features.
+    clean_all_kv_secrets_engines
+    clean_all_policies
   end
 end

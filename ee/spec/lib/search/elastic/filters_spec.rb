@@ -3,7 +3,7 @@
 require 'spec_helper'
 
 RSpec.describe ::Search::Elastic::Filters, feature_category: :global_search do
-  let_it_be(:user) { create(:user) }
+  let_it_be_with_reload(:user) { create(:user) }
   let(:query_hash) { { query: { bool: { filter: [], must_not: [], must: [], should: [] } } } }
 
   shared_examples 'does not modify the query_hash' do
@@ -155,7 +155,7 @@ RSpec.describe ::Search::Elastic::Filters, feature_category: :global_search do
   end
 
   describe '.by_author' do
-    let_it_be(:included_user) { create(:user) }
+    let_it_be(:included_user) { user }
     let_it_be(:excluded_user) { create(:user) }
 
     subject(:by_author) { described_class.by_author(query_hash: query_hash, options: options) }
@@ -352,56 +352,57 @@ RSpec.describe ::Search::Elastic::Filters, feature_category: :global_search do
     end
   end
 
+  describe '.by_knn' do
+    let_it_be(:query_hash) do
+      { query: { bool: { filter: [
+        { term: { archived: { value: false } } }
+      ] } } }
+    end
+
+    let_it_be(:embedding) { [0.1, 0.2, 0.3] }
+
+    subject(:by_knn) { described_class.by_knn(query_hash: query_hash, options: options) }
+
+    context 'when embedding is present and vectors are supported' do
+      let_it_be(:options) { { embeddings: embedding, vectors_supported: :elasticsearch } }
+
+      it 'merges the knn filter into the query_hash' do
+        expect(by_knn).to eq(query_hash.deep_merge(knn: { filter: [{ term: { archived: { value: false } } }] }))
+      end
+    end
+
+    context 'when embedding is not present' do
+      let_it_be(:options) { { embeddings: nil } }
+
+      it 'returns the original query_hash' do
+        expect(by_knn).to eq(query_hash)
+      end
+    end
+
+    context 'when vectors are not supported' do
+      let_it_be(:options) { { embeddings: embedding, vectors_supported: false } }
+
+      it 'returns the original query_hash' do
+        expect(by_knn).to eq(query_hash)
+      end
+    end
+  end
+
   describe '.by_label_ids' do
     let_it_be(:label_title) { 'My label' }
     let_it_be(:group) { create(:group) }
-    let_it_be(:project) { create(:project, group: group) }
+    let_it_be(:sub_group) { create(:group, parent: group) }
+    let_it_be(:project) { create(:project, group: sub_group) }
     # project label must be defined first or the title cannot match
     let_it_be(:project_label) { create(:label, project: project, title: label_title) }
     let_it_be(:project_2) { create(:project, group: group) }
     let_it_be(:project_label_2) { create(:label, project: project_2, title: label_title) }
     let_it_be(:group_label) { create(:group_label, group: group, title: label_title) }
+    let_it_be(:another_label) { create(:label, project: project, title: 'Another label') }
 
     subject(:by_label_ids) { described_class.by_label_ids(query_hash: query_hash, options: options) }
 
-    context 'when options[:labels] is provided' do
-      let(:options) { { labels: [project_label.id] } }
-
-      it 'adds the label_ids filter to query_hash' do
-        expected_filter = [
-          {
-            terms_set: {
-              label_ids: {
-                _name: 'filters:label_ids',
-                terms: [project_label.id],
-                minimum_should_match_script: {
-                  source: 'params.num_terms'
-                }
-              }
-            }
-          }
-        ]
-
-        expect(by_label_ids.dig(:query, :bool, :filter)).to eq(expected_filter)
-        expect(by_label_ids.dig(:query, :bool, :must)).to be_empty
-        expect(by_label_ids.dig(:query, :bool, :must_not)).to be_empty
-        expect(by_label_ids.dig(:query, :bool, :should)).to be_empty
-      end
-
-      context 'when options[:count_only] is true' do
-        let(:options) { { labels: [1], count_only: true } }
-
-        it_behaves_like 'does not modify the query_hash'
-      end
-
-      context 'when options[:aggregation] is true' do
-        let(:options) { { labels: [project.id], aggregation: true } }
-
-        it_behaves_like 'does not modify the query_hash'
-      end
-    end
-
-    context 'when neither label option is provided' do
+    context 'when options[:label_name] is not provided' do
       let(:options) { {} }
 
       it_behaves_like 'does not modify the query_hash'
@@ -440,7 +441,6 @@ RSpec.describe ::Search::Elastic::Filters, feature_category: :global_search do
         let(:search_level) { :global }
 
         context 'when multiple label names are provided' do
-          let_it_be(:another_label) { create(:label, project: project, title: 'Another label') }
           let(:label_name) { [label_title, another_label.title] }
 
           it 'adds the label_ids filter to query_hash' do
@@ -577,11 +577,10 @@ RSpec.describe ::Search::Elastic::Filters, feature_category: :global_search do
 
       context 'for group search' do
         let(:search_level) { :group }
-        let(:group_ids) { [group.id] }
+        let(:group_ids) { [sub_group.id] }
         let(:project_ids) { nil }
 
         context 'when multiple label names are provided' do
-          let_it_be(:another_label) { create(:label, project: project, title: 'Another label') }
           let(:label_name) { [label_title, another_label.title] }
 
           it 'adds the label_ids filter to query_hash' do
@@ -591,7 +590,7 @@ RSpec.describe ::Search::Elastic::Filters, feature_category: :global_search do
                   {
                     terms: {
                       _name: 'filters:label_ids',
-                      label_ids: contain_exactly(group_label.id, project_label.id, project_label_2.id)
+                      label_ids: contain_exactly(group_label.id, project_label.id)
                     }
                   },
                   {
@@ -623,22 +622,46 @@ RSpec.describe ::Search::Elastic::Filters, feature_category: :global_search do
           it_behaves_like 'does not modify the query_hash'
         end
 
-        it 'adds the label_ids filter to query_hash' do
-          expected_filter = [
-            bool: {
-              must: [{
-                terms: {
-                  _name: 'filters:label_ids',
-                  label_ids: contain_exactly(group_label.id, project_label.id, project_label_2.id)
-                }
-              }]
-            }
-          ]
+        context 'when top level group is searched' do
+          let(:group_ids) { [group.id] }
 
-          expect(by_label_ids.dig(:query, :bool, :filter)).to match(expected_filter)
-          expect(by_label_ids.dig(:query, :bool, :must)).to be_empty
-          expect(by_label_ids.dig(:query, :bool, :must_not)).to be_empty
-          expect(by_label_ids.dig(:query, :bool, :should)).to be_empty
+          it 'adds the label_ids filter to query_hash' do
+            expected_filter = [
+              bool: {
+                must: [{
+                  terms: {
+                    _name: 'filters:label_ids',
+                    label_ids: contain_exactly(group_label.id, project_label.id, project_label_2.id)
+                  }
+                }]
+              }
+            ]
+
+            expect(by_label_ids.dig(:query, :bool, :filter)).to match(expected_filter)
+            expect(by_label_ids.dig(:query, :bool, :must)).to be_empty
+            expect(by_label_ids.dig(:query, :bool, :must_not)).to be_empty
+            expect(by_label_ids.dig(:query, :bool, :should)).to be_empty
+          end
+        end
+
+        context 'when subgroup is searched' do
+          it 'adds the label_ids filter to query_hash' do
+            expected_filter = [
+              bool: {
+                must: [{
+                  terms: {
+                    _name: 'filters:label_ids',
+                    label_ids: contain_exactly(group_label.id, project_label.id)
+                  }
+                }]
+              }
+            ]
+
+            expect(by_label_ids.dig(:query, :bool, :filter)).to match(expected_filter)
+            expect(by_label_ids.dig(:query, :bool, :must)).to be_empty
+            expect(by_label_ids.dig(:query, :bool, :must_not)).to be_empty
+            expect(by_label_ids.dig(:query, :bool, :should)).to be_empty
+          end
         end
       end
 
@@ -648,7 +671,6 @@ RSpec.describe ::Search::Elastic::Filters, feature_category: :global_search do
         let(:project_ids) { [project.id] }
 
         context 'when multiple label names are provided' do
-          let_it_be(:another_label) { create(:label, project: project, title: 'Another label') }
           let(:label_name) { [label_title, another_label.title] }
 
           it 'adds the label_ids filter to query_hash' do
@@ -767,11 +789,189 @@ RSpec.describe ::Search::Elastic::Filters, feature_category: :global_search do
     end
   end
 
-  describe '.by_confidentiality' do
+  describe '.by_group_level_authorization' do
+    subject(:by_group_level_authorization) do
+      described_class.by_group_level_authorization(query_hash: query_hash, options: options)
+    end
+
+    context 'when user.can_read_all_resources? is true' do
+      let(:base_options) { { current_user: user, search_level: 'global' } }
+      let(:options) { base_options }
+
+      before do
+        allow(user).to receive(:can_read_all_resources?).and_return(true)
+      end
+
+      it_behaves_like 'does not modify the query_hash'
+    end
+
+    context 'when user is having permission for the group' do
+      let_it_be(:group) { create(:group, :private) }
+      let(:base_options) { { current_user: user, search_level: 'group', group_id: group.id, group_ids: [group.id] } }
+      let(:options) { base_options }
+
+      before_all do
+        group.add_developer(user)
+      end
+
+      it 'shows private filter' do
+        expected_filter = [
+          { bool: { _name: "filters:level:group", minimum_should_match: 1,
+                    should: [{ prefix: {
+                      traversal_ids: {
+                        _name: "filters:level:group:ancestry_filter:descendants",
+                        value: group.elastic_namespace_ancestry
+                      }
+                    } }] } },
+          { bool: {
+            minimum_should_match: 1,
+            should: [
+              { bool: { filter: [
+                { term: { namespace_visibility_level: {
+                  _name: 'filters:namespace_visibility_level:public', value: ::Gitlab::VisibilityLevel::PUBLIC
+                } } }
+              ] } },
+              { bool: { filter: [{ term: { namespace_visibility_level: {
+                _name: 'filters:namespace_visibility_level:internal', value: ::Gitlab::VisibilityLevel::INTERNAL
+              } } }] } },
+              { bool: { filter: [
+                { term: {
+                  namespace_visibility_level: { _name: 'filters:namespace_visibility_level:private',
+                                                value: ::Gitlab::VisibilityLevel::PRIVATE }
+                } },
+                { terms: { namespace_id: [group.id] } }
+              ] } }
+            ]
+          } }
+        ]
+
+        expect(by_group_level_authorization.dig(:query, :bool, :filter)).to match(expected_filter)
+        expect(by_group_level_authorization.dig(:query, :bool, :must)).to be_empty
+        expect(by_group_level_authorization.dig(:query, :bool, :must_not)).to be_empty
+        expect(by_group_level_authorization.dig(:query, :bool, :should)).to be_empty
+      end
+    end
+
+    context 'when user is nil' do
+      let(:options) { base_options }
+      let(:base_options) { { current_user: nil, search_level: 'global' } }
+
+      it 'shows only the public filter' do
+        expected_filter = [
+          bool: {
+            minimum_should_match: 1,
+            should: [
+              { bool: { filter: [{ term: { namespace_visibility_level: {
+                _name: 'filters:namespace_visibility_level:public', value: ::Gitlab::VisibilityLevel::PUBLIC
+              } } }] } }
+            ]
+          }
+        ]
+
+        expect(by_group_level_authorization.dig(:query, :bool, :filter)).to match(expected_filter)
+        expect(by_group_level_authorization.dig(:query, :bool, :must)).to be_empty
+        expect(by_group_level_authorization.dig(:query, :bool, :must_not)).to be_empty
+        expect(by_group_level_authorization.dig(:query, :bool, :should)).to be_empty
+      end
+    end
+
+    context 'when user is not having permissions to read confidential epics' do
+      let(:options) { base_options }
+      let(:base_options) { { current_user: user, search_level: 'global' } }
+
+      it 'shows only the public filter' do
+        expected_filter = [
+          bool: {
+            minimum_should_match: 1,
+            should: [
+              { bool: { filter: [{ term: { namespace_visibility_level: {
+                _name: 'filters:namespace_visibility_level:public', value: ::Gitlab::VisibilityLevel::PUBLIC
+              } } }] } },
+              { bool: { filter: [{ term: { namespace_visibility_level: {
+                _name: 'filters:namespace_visibility_level:internal', value: ::Gitlab::VisibilityLevel::INTERNAL
+              } } }] } }
+            ]
+          }
+        ]
+
+        expect(by_group_level_authorization.dig(:query, :bool, :filter)).to match(expected_filter)
+        expect(by_group_level_authorization.dig(:query, :bool, :must)).to be_empty
+        expect(by_group_level_authorization.dig(:query, :bool, :must_not)).to be_empty
+        expect(by_group_level_authorization.dig(:query, :bool, :should)).to be_empty
+      end
+    end
+  end
+
+  describe '.by_group_level_confidentiality' do
+    subject(:by_group_level_confidentiality) do
+      described_class.by_group_level_confidentiality(query_hash: query_hash, options: options)
+    end
+
+    context 'when user.can_read_all_resources? is true' do
+      let(:base_options) { { current_user: user, search_level: 'global' } }
+      let(:options) { base_options }
+
+      before do
+        allow(user).to receive(:can_read_all_resources?).and_return(true)
+      end
+
+      it_behaves_like 'does not modify the query_hash'
+    end
+
+    context 'when user is having permission for the group' do
+      let_it_be(:group) { create(:group, :private) }
+      let(:base_options) { { current_user: user, search_level: 'global' } }
+      let(:options) { base_options }
+
+      before_all do
+        group.add_developer(user)
+      end
+
+      it 'shows the expected filter' do
+        expected_filter = [
+          bool: { should: [
+            { term: { confidential: { value: false, _name: 'filters:non_confidential:groups' } } },
+            {
+              bool: {
+                must: [
+                  { term: { confidential: { value: true, _name: "filters:confidential:groups" } } },
+                  { terms: { namespace_id: [group.id],
+                             _name: "filters:confidential:groups:can_read_confidential_work_items" } }
+                ]
+              }
+            }
+          ] }
+        ]
+
+        expect(by_group_level_confidentiality.dig(:query, :bool, :filter)).to match(expected_filter)
+        expect(by_group_level_confidentiality.dig(:query, :bool, :must)).to be_empty
+        expect(by_group_level_confidentiality.dig(:query, :bool, :must_not)).to be_empty
+        expect(by_group_level_confidentiality.dig(:query, :bool, :should)).to be_empty
+      end
+    end
+
+    context 'when user is nil' do
+      let(:options) { base_options }
+      let(:base_options) { { current_user: nil, search_level: 'global' } }
+
+      it_behaves_like 'does not modify the query_hash'
+    end
+
+    context 'when user is not having permissions to read confidential epics' do
+      let(:options) { base_options }
+      let(:base_options) { { current_user: user, search_level: 'global' } }
+
+      it_behaves_like 'does not modify the query_hash'
+    end
+  end
+
+  describe '.by_project_confidentiality' do
     let_it_be(:authorized_project) { create(:project, developers: [user]) }
     let_it_be(:private_project) { create(:project, :private) }
 
-    subject(:by_confidentiality) { described_class.by_confidentiality(query_hash: query_hash, options: options) }
+    subject(:by_project_confidentiality) do
+      described_class.by_project_confidentiality(query_hash: query_hash, options: options)
+    end
 
     context 'when options[:confidential] is not passed or not true/false' do
       let(:base_options) { { current_user: user } }
@@ -814,10 +1014,10 @@ RSpec.describe ::Search::Elastic::Filters, feature_category: :global_search do
             ] } }
           ]
 
-          expect(by_confidentiality.dig(:query, :bool, :filter)).to match(expected_filter)
-          expect(by_confidentiality.dig(:query, :bool, :must)).to be_empty
-          expect(by_confidentiality.dig(:query, :bool, :must_not)).to be_empty
-          expect(by_confidentiality.dig(:query, :bool, :should)).to be_empty
+          expect(by_project_confidentiality.dig(:query, :bool, :filter)).to match(expected_filter)
+          expect(by_project_confidentiality.dig(:query, :bool, :must)).to be_empty
+          expect(by_project_confidentiality.dig(:query, :bool, :must_not)).to be_empty
+          expect(by_project_confidentiality.dig(:query, :bool, :should)).to be_empty
         end
       end
 
@@ -827,10 +1027,10 @@ RSpec.describe ::Search::Elastic::Filters, feature_category: :global_search do
         it 'adds the non-confidential filters to query_hash' do
           expected_filter = [{ term: { confidential: { _name: 'filters:non_confidential', value: false } } }]
 
-          expect(by_confidentiality.dig(:query, :bool, :filter)).to eq(expected_filter)
-          expect(by_confidentiality.dig(:query, :bool, :must)).to be_empty
-          expect(by_confidentiality.dig(:query, :bool, :must_not)).to be_empty
-          expect(by_confidentiality.dig(:query, :bool, :should)).to be_empty
+          expect(by_project_confidentiality.dig(:query, :bool, :filter)).to eq(expected_filter)
+          expect(by_project_confidentiality.dig(:query, :bool, :must)).to be_empty
+          expect(by_project_confidentiality.dig(:query, :bool, :must_not)).to be_empty
+          expect(by_project_confidentiality.dig(:query, :bool, :should)).to be_empty
         end
       end
     end
@@ -847,10 +1047,10 @@ RSpec.describe ::Search::Elastic::Filters, feature_category: :global_search do
         it 'adds the requested confidential filter to the query hash' do
           expected_filter = [{ term: { confidential: true } }]
 
-          expect(by_confidentiality.dig(:query, :bool, :filter)).to eq(expected_filter)
-          expect(by_confidentiality.dig(:query, :bool, :must)).to be_empty
-          expect(by_confidentiality.dig(:query, :bool, :must_not)).to be_empty
-          expect(by_confidentiality.dig(:query, :bool, :should)).to be_empty
+          expect(by_project_confidentiality.dig(:query, :bool, :filter)).to eq(expected_filter)
+          expect(by_project_confidentiality.dig(:query, :bool, :must)).to be_empty
+          expect(by_project_confidentiality.dig(:query, :bool, :must_not)).to be_empty
+          expect(by_project_confidentiality.dig(:query, :bool, :should)).to be_empty
         end
       end
 
@@ -860,10 +1060,10 @@ RSpec.describe ::Search::Elastic::Filters, feature_category: :global_search do
         it 'adds the requested confidential filter to the query hash' do
           expected_filter = [{ term: { confidential: true } }]
 
-          expect(by_confidentiality.dig(:query, :bool, :filter)).to eq(expected_filter)
-          expect(by_confidentiality.dig(:query, :bool, :must)).to be_empty
-          expect(by_confidentiality.dig(:query, :bool, :must_not)).to be_empty
-          expect(by_confidentiality.dig(:query, :bool, :should)).to be_empty
+          expect(by_project_confidentiality.dig(:query, :bool, :filter)).to eq(expected_filter)
+          expect(by_project_confidentiality.dig(:query, :bool, :must)).to be_empty
+          expect(by_project_confidentiality.dig(:query, :bool, :must_not)).to be_empty
+          expect(by_project_confidentiality.dig(:query, :bool, :should)).to be_empty
         end
       end
 
@@ -891,10 +1091,10 @@ RSpec.describe ::Search::Elastic::Filters, feature_category: :global_search do
             ] } }
           ]
 
-          expect(by_confidentiality.dig(:query, :bool, :filter)).to eq(expected_filter)
-          expect(by_confidentiality.dig(:query, :bool, :must)).to be_empty
-          expect(by_confidentiality.dig(:query, :bool, :must_not)).to be_empty
-          expect(by_confidentiality.dig(:query, :bool, :should)).to be_empty
+          expect(by_project_confidentiality.dig(:query, :bool, :filter)).to eq(expected_filter)
+          expect(by_project_confidentiality.dig(:query, :bool, :must)).to be_empty
+          expect(by_project_confidentiality.dig(:query, :bool, :must_not)).to be_empty
+          expect(by_project_confidentiality.dig(:query, :bool, :should)).to be_empty
         end
       end
 
@@ -904,16 +1104,16 @@ RSpec.describe ::Search::Elastic::Filters, feature_category: :global_search do
         it 'adds the non-confidential filters to query_hash' do
           expected_filter = [{ term: { confidential: { _name: 'filters:non_confidential', value: false } } }]
 
-          expect(by_confidentiality.dig(:query, :bool, :filter)).to eq(expected_filter)
-          expect(by_confidentiality.dig(:query, :bool, :must)).to be_empty
-          expect(by_confidentiality.dig(:query, :bool, :must_not)).to be_empty
-          expect(by_confidentiality.dig(:query, :bool, :should)).to be_empty
+          expect(by_project_confidentiality.dig(:query, :bool, :filter)).to eq(expected_filter)
+          expect(by_project_confidentiality.dig(:query, :bool, :must)).to be_empty
+          expect(by_project_confidentiality.dig(:query, :bool, :must_not)).to be_empty
+          expect(by_project_confidentiality.dig(:query, :bool, :should)).to be_empty
         end
       end
     end
   end
 
-  describe '.by_authorization' do
+  describe '.by_project_authorization' do
     let_it_be_with_reload(:public_group) { create(:group, :public) }
     let_it_be_with_reload(:authorized_project) { create(:project, group: public_group, developers: [user]) }
     let_it_be_with_reload(:private_project) { create(:project, :private, group: public_group) }
@@ -934,12 +1134,13 @@ RSpec.describe ::Search::Elastic::Filters, feature_category: :global_search do
         public_and_internal_projects: public_and_internal_projects,
         no_join_project: no_join_project,
         authorization_use_traversal_ids: authorization_use_traversal_ids,
-        project_id_field: :project_id
+        project_id_field: :project_id,
+        project_visibility_level_field: :visibility_level
       }
     end
 
-    subject(:by_authorization) do
-      described_class.by_authorization(query_hash: query_hash, options: options)
+    subject(:by_project_authorization) do
+      described_class.by_project_authorization(query_hash: query_hash, options: options)
     end
 
     # anonymous users
@@ -967,10 +1168,10 @@ RSpec.describe ::Search::Elastic::Filters, feature_category: :global_search do
                             } } }
           ]
 
-          expect(by_authorization.dig(:query, :bool, :filter)).to eq(expected_filter)
-          expect(by_authorization.dig(:query, :bool, :must_not)).to be_empty
-          expect(by_authorization.dig(:query, :bool, :must)).to be_empty
-          expect(by_authorization.dig(:query, :bool, :should)).to be_empty
+          expect(by_project_authorization.dig(:query, :bool, :filter)).to eq(expected_filter)
+          expect(by_project_authorization.dig(:query, :bool, :must_not)).to be_empty
+          expect(by_project_authorization.dig(:query, :bool, :must)).to be_empty
+          expect(by_project_authorization.dig(:query, :bool, :should)).to be_empty
         end
 
         context 'when no_join_project is true' do
@@ -993,10 +1194,10 @@ RSpec.describe ::Search::Elastic::Filters, feature_category: :global_search do
               }
             ]
 
-            expect(by_authorization.dig(:query, :bool, :filter)).to eq(expected_filter)
-            expect(by_authorization.dig(:query, :bool, :must_not)).to be_empty
-            expect(by_authorization.dig(:query, :bool, :must)).to be_empty
-            expect(by_authorization.dig(:query, :bool, :should)).to be_empty
+            expect(by_project_authorization.dig(:query, :bool, :filter)).to eq(expected_filter)
+            expect(by_project_authorization.dig(:query, :bool, :must_not)).to be_empty
+            expect(by_project_authorization.dig(:query, :bool, :must)).to be_empty
+            expect(by_project_authorization.dig(:query, :bool, :should)).to be_empty
           end
         end
       end
@@ -1029,10 +1230,10 @@ RSpec.describe ::Search::Elastic::Filters, feature_category: :global_search do
                 ] } } } }
           ]
 
-          expect(by_authorization.dig(:query, :bool, :filter)).to eq(expected_filter)
-          expect(by_authorization.dig(:query, :bool, :must_not)).to be_empty
-          expect(by_authorization.dig(:query, :bool, :must)).to be_empty
-          expect(by_authorization.dig(:query, :bool, :should)).to be_empty
+          expect(by_project_authorization.dig(:query, :bool, :filter)).to eq(expected_filter)
+          expect(by_project_authorization.dig(:query, :bool, :must_not)).to be_empty
+          expect(by_project_authorization.dig(:query, :bool, :must)).to be_empty
+          expect(by_project_authorization.dig(:query, :bool, :should)).to be_empty
         end
 
         context 'when no_join_project is true' do
@@ -1067,10 +1268,10 @@ RSpec.describe ::Search::Elastic::Filters, feature_category: :global_search do
               } }
             ]
 
-            expect(by_authorization.dig(:query, :bool, :filter)).to eq(expected_filter)
-            expect(by_authorization.dig(:query, :bool, :must_not)).to be_empty
-            expect(by_authorization.dig(:query, :bool, :must)).to be_empty
-            expect(by_authorization.dig(:query, :bool, :should)).to be_empty
+            expect(by_project_authorization.dig(:query, :bool, :filter)).to eq(expected_filter)
+            expect(by_project_authorization.dig(:query, :bool, :must_not)).to be_empty
+            expect(by_project_authorization.dig(:query, :bool, :must)).to be_empty
+            expect(by_project_authorization.dig(:query, :bool, :should)).to be_empty
           end
 
           context 'when project_id_field is set in options' do
@@ -1105,10 +1306,10 @@ RSpec.describe ::Search::Elastic::Filters, feature_category: :global_search do
                 } }
               ]
 
-              expect(by_authorization.dig(:query, :bool, :filter)).to eq(expected_filter)
-              expect(by_authorization.dig(:query, :bool, :must_not)).to be_empty
-              expect(by_authorization.dig(:query, :bool, :must)).to be_empty
-              expect(by_authorization.dig(:query, :bool, :should)).to be_empty
+              expect(by_project_authorization.dig(:query, :bool, :filter)).to eq(expected_filter)
+              expect(by_project_authorization.dig(:query, :bool, :must_not)).to be_empty
+              expect(by_project_authorization.dig(:query, :bool, :must)).to be_empty
+              expect(by_project_authorization.dig(:query, :bool, :should)).to be_empty
             end
           end
         end
@@ -1140,10 +1341,10 @@ RSpec.describe ::Search::Elastic::Filters, feature_category: :global_search do
                 ] } } } }
           ]
 
-          expect(by_authorization.dig(:query, :bool, :filter)).to eq(expected_filter)
-          expect(by_authorization.dig(:query, :bool, :must_not)).to be_empty
-          expect(by_authorization.dig(:query, :bool, :must)).to be_empty
-          expect(by_authorization.dig(:query, :bool, :should)).to be_empty
+          expect(by_project_authorization.dig(:query, :bool, :filter)).to eq(expected_filter)
+          expect(by_project_authorization.dig(:query, :bool, :must_not)).to be_empty
+          expect(by_project_authorization.dig(:query, :bool, :must)).to be_empty
+          expect(by_project_authorization.dig(:query, :bool, :should)).to be_empty
         end
 
         context 'when no_join_project is true' do
@@ -1166,10 +1367,10 @@ RSpec.describe ::Search::Elastic::Filters, feature_category: :global_search do
               }
             ]
 
-            expect(by_authorization.dig(:query, :bool, :filter)).to eq(expected_filter)
-            expect(by_authorization.dig(:query, :bool, :must_not)).to be_empty
-            expect(by_authorization.dig(:query, :bool, :must)).to be_empty
-            expect(by_authorization.dig(:query, :bool, :should)).to be_empty
+            expect(by_project_authorization.dig(:query, :bool, :filter)).to eq(expected_filter)
+            expect(by_project_authorization.dig(:query, :bool, :must_not)).to be_empty
+            expect(by_project_authorization.dig(:query, :bool, :must)).to be_empty
+            expect(by_project_authorization.dig(:query, :bool, :should)).to be_empty
           end
         end
       end
@@ -1189,10 +1390,10 @@ RSpec.describe ::Search::Elastic::Filters, feature_category: :global_search do
                   ] } } } }
             ]
 
-            expect(by_authorization.dig(:query, :bool, :filter)).to eq(expected_filter)
-            expect(by_authorization.dig(:query, :bool, :must_not)).to be_empty
-            expect(by_authorization.dig(:query, :bool, :must)).to be_empty
-            expect(by_authorization.dig(:query, :bool, :should)).to be_empty
+            expect(by_project_authorization.dig(:query, :bool, :filter)).to eq(expected_filter)
+            expect(by_project_authorization.dig(:query, :bool, :must_not)).to be_empty
+            expect(by_project_authorization.dig(:query, :bool, :must)).to be_empty
+            expect(by_project_authorization.dig(:query, :bool, :should)).to be_empty
           end
         end
 
@@ -1208,10 +1409,10 @@ RSpec.describe ::Search::Elastic::Filters, feature_category: :global_search do
                   ] } } } }
             ]
 
-            expect(by_authorization.dig(:query, :bool, :filter)).to eq(expected_filter)
-            expect(by_authorization.dig(:query, :bool, :must_not)).to be_empty
-            expect(by_authorization.dig(:query, :bool, :must)).to be_empty
-            expect(by_authorization.dig(:query, :bool, :should)).to be_empty
+            expect(by_project_authorization.dig(:query, :bool, :filter)).to eq(expected_filter)
+            expect(by_project_authorization.dig(:query, :bool, :must_not)).to be_empty
+            expect(by_project_authorization.dig(:query, :bool, :must)).to be_empty
+            expect(by_project_authorization.dig(:query, :bool, :should)).to be_empty
           end
         end
       end
@@ -1252,10 +1453,10 @@ RSpec.describe ::Search::Elastic::Filters, feature_category: :global_search do
                 ] } } } }
           ]
 
-          expect(by_authorization.dig(:query, :bool, :filter)).to eq(expected_filter)
-          expect(by_authorization.dig(:query, :bool, :must_not)).to be_empty
-          expect(by_authorization.dig(:query, :bool, :must)).to be_empty
-          expect(by_authorization.dig(:query, :bool, :should)).to be_empty
+          expect(by_project_authorization.dig(:query, :bool, :filter)).to eq(expected_filter)
+          expect(by_project_authorization.dig(:query, :bool, :must_not)).to be_empty
+          expect(by_project_authorization.dig(:query, :bool, :must)).to be_empty
+          expect(by_project_authorization.dig(:query, :bool, :should)).to be_empty
         end
 
         context 'when no_join_project is true' do
@@ -1304,10 +1505,10 @@ RSpec.describe ::Search::Elastic::Filters, feature_category: :global_search do
                 } }
               ]
 
-              expect(by_authorization.dig(:query, :bool, :filter)).to eq(expected_filter)
-              expect(by_authorization.dig(:query, :bool, :must_not)).to be_empty
-              expect(by_authorization.dig(:query, :bool, :must)).to be_empty
-              expect(by_authorization.dig(:query, :bool, :should)).to be_empty
+              expect(by_project_authorization.dig(:query, :bool, :filter)).to eq(expected_filter)
+              expect(by_project_authorization.dig(:query, :bool, :must_not)).to be_empty
+              expect(by_project_authorization.dig(:query, :bool, :must)).to be_empty
+              expect(by_project_authorization.dig(:query, :bool, :should)).to be_empty
             end
           end
 
@@ -1351,10 +1552,10 @@ RSpec.describe ::Search::Elastic::Filters, feature_category: :global_search do
               } }
             ]
 
-            expect(by_authorization.dig(:query, :bool, :filter)).to eq(expected_filter)
-            expect(by_authorization.dig(:query, :bool, :must_not)).to be_empty
-            expect(by_authorization.dig(:query, :bool, :must)).to be_empty
-            expect(by_authorization.dig(:query, :bool, :should)).to be_empty
+            expect(by_project_authorization.dig(:query, :bool, :filter)).to eq(expected_filter)
+            expect(by_project_authorization.dig(:query, :bool, :must_not)).to be_empty
+            expect(by_project_authorization.dig(:query, :bool, :must)).to be_empty
+            expect(by_project_authorization.dig(:query, :bool, :should)).to be_empty
           end
 
           context 'when project_id_field is set in options' do
@@ -1400,10 +1601,10 @@ RSpec.describe ::Search::Elastic::Filters, feature_category: :global_search do
                 } }
               ]
 
-              expect(by_authorization.dig(:query, :bool, :filter)).to eq(expected_filter)
-              expect(by_authorization.dig(:query, :bool, :must_not)).to be_empty
-              expect(by_authorization.dig(:query, :bool, :must)).to be_empty
-              expect(by_authorization.dig(:query, :bool, :should)).to be_empty
+              expect(by_project_authorization.dig(:query, :bool, :filter)).to eq(expected_filter)
+              expect(by_project_authorization.dig(:query, :bool, :must_not)).to be_empty
+              expect(by_project_authorization.dig(:query, :bool, :must)).to be_empty
+              expect(by_project_authorization.dig(:query, :bool, :should)).to be_empty
             end
           end
         end
@@ -1432,10 +1633,10 @@ RSpec.describe ::Search::Elastic::Filters, feature_category: :global_search do
                 ] } }] } } } }
           ]
 
-          expect(by_authorization.dig(:query, :bool, :filter)).to eq(expected_filter)
-          expect(by_authorization.dig(:query, :bool, :must_not)).to be_empty
-          expect(by_authorization.dig(:query, :bool, :must)).to be_empty
-          expect(by_authorization.dig(:query, :bool, :should)).to be_empty
+          expect(by_project_authorization.dig(:query, :bool, :filter)).to eq(expected_filter)
+          expect(by_project_authorization.dig(:query, :bool, :must_not)).to be_empty
+          expect(by_project_authorization.dig(:query, :bool, :must)).to be_empty
+          expect(by_project_authorization.dig(:query, :bool, :should)).to be_empty
         end
 
         context 'when no_join_project is true' do
@@ -1454,10 +1655,10 @@ RSpec.describe ::Search::Elastic::Filters, feature_category: :global_search do
                         ] } }] } }
             ]
 
-            expect(by_authorization.dig(:query, :bool, :filter)).to eq(expected_filter)
-            expect(by_authorization.dig(:query, :bool, :must_not)).to be_empty
-            expect(by_authorization.dig(:query, :bool, :must)).to be_empty
-            expect(by_authorization.dig(:query, :bool, :should)).to be_empty
+            expect(by_project_authorization.dig(:query, :bool, :filter)).to eq(expected_filter)
+            expect(by_project_authorization.dig(:query, :bool, :must_not)).to be_empty
+            expect(by_project_authorization.dig(:query, :bool, :must)).to be_empty
+            expect(by_project_authorization.dig(:query, :bool, :should)).to be_empty
           end
 
           context 'when project_id_field is set in options' do
@@ -1476,10 +1677,10 @@ RSpec.describe ::Search::Elastic::Filters, feature_category: :global_search do
                           ] } }] } }
               ]
 
-              expect(by_authorization.dig(:query, :bool, :filter)).to eq(expected_filter)
-              expect(by_authorization.dig(:query, :bool, :must_not)).to be_empty
-              expect(by_authorization.dig(:query, :bool, :must)).to be_empty
-              expect(by_authorization.dig(:query, :bool, :should)).to be_empty
+              expect(by_project_authorization.dig(:query, :bool, :filter)).to eq(expected_filter)
+              expect(by_project_authorization.dig(:query, :bool, :must_not)).to be_empty
+              expect(by_project_authorization.dig(:query, :bool, :must)).to be_empty
+              expect(by_project_authorization.dig(:query, :bool, :should)).to be_empty
             end
           end
         end
@@ -1524,10 +1725,10 @@ RSpec.describe ::Search::Elastic::Filters, feature_category: :global_search do
                 ] } } } }
           ]
 
-          expect(by_authorization.dig(:query, :bool, :filter)).to eq(expected_filter)
-          expect(by_authorization.dig(:query, :bool, :must_not)).to be_empty
-          expect(by_authorization.dig(:query, :bool, :must)).to be_empty
-          expect(by_authorization.dig(:query, :bool, :should)).to be_empty
+          expect(by_project_authorization.dig(:query, :bool, :filter)).to eq(expected_filter)
+          expect(by_project_authorization.dig(:query, :bool, :must_not)).to be_empty
+          expect(by_project_authorization.dig(:query, :bool, :must)).to be_empty
+          expect(by_project_authorization.dig(:query, :bool, :should)).to be_empty
         end
 
         context 'when no_join_project is true' do
@@ -1568,10 +1769,10 @@ RSpec.describe ::Search::Elastic::Filters, feature_category: :global_search do
                         ] } }
             ]
 
-            expect(by_authorization.dig(:query, :bool, :filter)).to eq(expected_filter)
-            expect(by_authorization.dig(:query, :bool, :must_not)).to be_empty
-            expect(by_authorization.dig(:query, :bool, :must)).to be_empty
-            expect(by_authorization.dig(:query, :bool, :should)).to be_empty
+            expect(by_project_authorization.dig(:query, :bool, :filter)).to eq(expected_filter)
+            expect(by_project_authorization.dig(:query, :bool, :must_not)).to be_empty
+            expect(by_project_authorization.dig(:query, :bool, :must)).to be_empty
+            expect(by_project_authorization.dig(:query, :bool, :should)).to be_empty
           end
 
           context 'when project_id_field is set in options' do
@@ -1612,10 +1813,10 @@ RSpec.describe ::Search::Elastic::Filters, feature_category: :global_search do
                           ] } }
               ]
 
-              expect(by_authorization.dig(:query, :bool, :filter)).to eq(expected_filter)
-              expect(by_authorization.dig(:query, :bool, :must_not)).to be_empty
-              expect(by_authorization.dig(:query, :bool, :must)).to be_empty
-              expect(by_authorization.dig(:query, :bool, :should)).to be_empty
+              expect(by_project_authorization.dig(:query, :bool, :filter)).to eq(expected_filter)
+              expect(by_project_authorization.dig(:query, :bool, :must_not)).to be_empty
+              expect(by_project_authorization.dig(:query, :bool, :must)).to be_empty
+              expect(by_project_authorization.dig(:query, :bool, :should)).to be_empty
             end
           end
         end
@@ -1650,10 +1851,10 @@ RSpec.describe ::Search::Elastic::Filters, feature_category: :global_search do
             }
           ]
 
-          expect(by_authorization.dig(:query, :bool, :filter)).to match(expected_filter)
-          expect(by_authorization.dig(:query, :bool, :must_not)).to be_empty
-          expect(by_authorization.dig(:query, :bool, :must)).to be_empty
-          expect(by_authorization.dig(:query, :bool, :should)).to be_empty
+          expect(by_project_authorization.dig(:query, :bool, :filter)).to match(expected_filter)
+          expect(by_project_authorization.dig(:query, :bool, :must_not)).to be_empty
+          expect(by_project_authorization.dig(:query, :bool, :must)).to be_empty
+          expect(by_project_authorization.dig(:query, :bool, :should)).to be_empty
         end
 
         context 'when no_join_project is true' do
@@ -1678,10 +1879,10 @@ RSpec.describe ::Search::Elastic::Filters, feature_category: :global_search do
               }
             ]
 
-            expect(by_authorization.dig(:query, :bool, :filter)).to match(expected_filter)
-            expect(by_authorization.dig(:query, :bool, :must_not)).to be_empty
-            expect(by_authorization.dig(:query, :bool, :must)).to be_empty
-            expect(by_authorization.dig(:query, :bool, :should)).to be_empty
+            expect(by_project_authorization.dig(:query, :bool, :filter)).to match(expected_filter)
+            expect(by_project_authorization.dig(:query, :bool, :must_not)).to be_empty
+            expect(by_project_authorization.dig(:query, :bool, :must)).to be_empty
+            expect(by_project_authorization.dig(:query, :bool, :should)).to be_empty
           end
 
           context 'when project_id_field is set in options' do
@@ -1704,10 +1905,10 @@ RSpec.describe ::Search::Elastic::Filters, feature_category: :global_search do
                   ]
                 } }
               ]
-              expect(by_authorization.dig(:query, :bool, :filter)).to match(expected_filter)
-              expect(by_authorization.dig(:query, :bool, :must_not)).to be_empty
-              expect(by_authorization.dig(:query, :bool, :must)).to be_empty
-              expect(by_authorization.dig(:query, :bool, :should)).to be_empty
+              expect(by_project_authorization.dig(:query, :bool, :filter)).to match(expected_filter)
+              expect(by_project_authorization.dig(:query, :bool, :must_not)).to be_empty
+              expect(by_project_authorization.dig(:query, :bool, :must)).to be_empty
+              expect(by_project_authorization.dig(:query, :bool, :should)).to be_empty
             end
           end
         end
@@ -1757,10 +1958,10 @@ RSpec.describe ::Search::Elastic::Filters, feature_category: :global_search do
                 ] } } } }
           ]
 
-          expect(by_authorization.dig(:query, :bool, :filter)).to match(expected_filter)
-          expect(by_authorization.dig(:query, :bool, :must_not)).to be_empty
-          expect(by_authorization.dig(:query, :bool, :must)).to be_empty
-          expect(by_authorization.dig(:query, :bool, :should)).to be_empty
+          expect(by_project_authorization.dig(:query, :bool, :filter)).to match(expected_filter)
+          expect(by_project_authorization.dig(:query, :bool, :must_not)).to be_empty
+          expect(by_project_authorization.dig(:query, :bool, :must)).to be_empty
+          expect(by_project_authorization.dig(:query, :bool, :should)).to be_empty
         end
 
         context 'when no_join_project is true' do
@@ -1806,10 +2007,10 @@ RSpec.describe ::Search::Elastic::Filters, feature_category: :global_search do
               ]
             } }]
 
-            expect(by_authorization.dig(:query, :bool, :filter)).to match(expected_filter)
-            expect(by_authorization.dig(:query, :bool, :must_not)).to be_empty
-            expect(by_authorization.dig(:query, :bool, :must)).to be_empty
-            expect(by_authorization.dig(:query, :bool, :should)).to be_empty
+            expect(by_project_authorization.dig(:query, :bool, :filter)).to match(expected_filter)
+            expect(by_project_authorization.dig(:query, :bool, :must_not)).to be_empty
+            expect(by_project_authorization.dig(:query, :bool, :must)).to be_empty
+            expect(by_project_authorization.dig(:query, :bool, :should)).to be_empty
           end
 
           context 'and project_id_field is provided in options' do
@@ -1855,10 +2056,10 @@ RSpec.describe ::Search::Elastic::Filters, feature_category: :global_search do
                 ]
               } }]
 
-              expect(by_authorization.dig(:query, :bool, :filter)).to match(expected_filter)
-              expect(by_authorization.dig(:query, :bool, :must_not)).to be_empty
-              expect(by_authorization.dig(:query, :bool, :must)).to be_empty
-              expect(by_authorization.dig(:query, :bool, :should)).to be_empty
+              expect(by_project_authorization.dig(:query, :bool, :filter)).to match(expected_filter)
+              expect(by_project_authorization.dig(:query, :bool, :must_not)).to be_empty
+              expect(by_project_authorization.dig(:query, :bool, :must)).to be_empty
+              expect(by_project_authorization.dig(:query, :bool, :should)).to be_empty
             end
           end
         end
@@ -1890,10 +2091,10 @@ RSpec.describe ::Search::Elastic::Filters, feature_category: :global_search do
             { terms: { _name: 'filters:reject_projects', project_id: [private_project.id] } }
           ]
 
-          expect(by_authorization.dig(:query, :bool, :filter)).to eq(expected_filter)
-          expect(by_authorization.dig(:query, :bool, :must_not)).to eq(expected_must_not)
-          expect(by_authorization.dig(:query, :bool, :must)).to be_empty
-          expect(by_authorization.dig(:query, :bool, :should)).to be_empty
+          expect(by_project_authorization.dig(:query, :bool, :filter)).to eq(expected_filter)
+          expect(by_project_authorization.dig(:query, :bool, :must_not)).to eq(expected_must_not)
+          expect(by_project_authorization.dig(:query, :bool, :must)).to be_empty
+          expect(by_project_authorization.dig(:query, :bool, :should)).to be_empty
         end
 
         context 'when traversal_ids_prefix is set in options' do
@@ -1917,10 +2118,10 @@ RSpec.describe ::Search::Elastic::Filters, feature_category: :global_search do
               { terms: { _name: 'filters:reject_projects', project_id: [private_project.id] } }
             ]
 
-            expect(by_authorization.dig(:query, :bool, :filter)).to eq(expected_filter)
-            expect(by_authorization.dig(:query, :bool, :must_not)).to eq(expected_must_not)
-            expect(by_authorization.dig(:query, :bool, :must)).to be_empty
-            expect(by_authorization.dig(:query, :bool, :should)).to be_empty
+            expect(by_project_authorization.dig(:query, :bool, :filter)).to eq(expected_filter)
+            expect(by_project_authorization.dig(:query, :bool, :must_not)).to eq(expected_must_not)
+            expect(by_project_authorization.dig(:query, :bool, :must)).to be_empty
+            expect(by_project_authorization.dig(:query, :bool, :should)).to be_empty
           end
         end
 
@@ -1949,10 +2150,10 @@ RSpec.describe ::Search::Elastic::Filters, feature_category: :global_search do
               }
             ]
 
-            expect(by_authorization.dig(:query, :bool, :filter)).to match(expected_filter)
-            expect(by_authorization.dig(:query, :bool, :must_not)).to be_empty
-            expect(by_authorization.dig(:query, :bool, :must)).to be_empty
-            expect(by_authorization.dig(:query, :bool, :should)).to be_empty
+            expect(by_project_authorization.dig(:query, :bool, :filter)).to match(expected_filter)
+            expect(by_project_authorization.dig(:query, :bool, :must_not)).to be_empty
+            expect(by_project_authorization.dig(:query, :bool, :must)).to be_empty
+            expect(by_project_authorization.dig(:query, :bool, :should)).to be_empty
           end
         end
 
@@ -1974,10 +2175,10 @@ RSpec.describe ::Search::Elastic::Filters, feature_category: :global_search do
               { terms: { _name: 'filters:reject_projects', project_id: [private_project.id] } }
             ]
 
-            expect(by_authorization.dig(:query, :bool, :filter)).to eq(expected_filter)
-            expect(by_authorization.dig(:query, :bool, :must)).to be_empty
-            expect(by_authorization.dig(:query, :bool, :must_not)).to eq(expected_must_not)
-            expect(by_authorization.dig(:query, :bool, :should)).to be_empty
+            expect(by_project_authorization.dig(:query, :bool, :filter)).to eq(expected_filter)
+            expect(by_project_authorization.dig(:query, :bool, :must)).to be_empty
+            expect(by_project_authorization.dig(:query, :bool, :must_not)).to eq(expected_must_not)
+            expect(by_project_authorization.dig(:query, :bool, :should)).to be_empty
           end
 
           context 'when authorization_use_traversal_ids is false in options' do
@@ -2000,10 +2201,10 @@ RSpec.describe ::Search::Elastic::Filters, feature_category: :global_search do
                 } }
               ]
 
-              expect(by_authorization.dig(:query, :bool, :filter)).to match(expected_filter)
-              expect(by_authorization.dig(:query, :bool, :must_not)).to be_empty
-              expect(by_authorization.dig(:query, :bool, :must)).to be_empty
-              expect(by_authorization.dig(:query, :bool, :should)).to be_empty
+              expect(by_project_authorization.dig(:query, :bool, :filter)).to match(expected_filter)
+              expect(by_project_authorization.dig(:query, :bool, :must_not)).to be_empty
+              expect(by_project_authorization.dig(:query, :bool, :must)).to be_empty
+              expect(by_project_authorization.dig(:query, :bool, :should)).to be_empty
             end
           end
 
@@ -2028,10 +2229,10 @@ RSpec.describe ::Search::Elastic::Filters, feature_category: :global_search do
                 { terms: { _name: 'filters:reject_projects', project_id: [private_project.id] } }
               ]
 
-              expect(by_authorization.dig(:query, :bool, :filter)).to eq(expected_filter)
-              expect(by_authorization.dig(:query, :bool, :must)).to be_empty
-              expect(by_authorization.dig(:query, :bool, :must_not)).to eq(expected_must_not)
-              expect(by_authorization.dig(:query, :bool, :should)).to be_empty
+              expect(by_project_authorization.dig(:query, :bool, :filter)).to eq(expected_filter)
+              expect(by_project_authorization.dig(:query, :bool, :must)).to be_empty
+              expect(by_project_authorization.dig(:query, :bool, :must_not)).to eq(expected_must_not)
+              expect(by_project_authorization.dig(:query, :bool, :should)).to be_empty
             end
           end
 
@@ -2056,10 +2257,10 @@ RSpec.describe ::Search::Elastic::Filters, feature_category: :global_search do
                 { terms: { _name: 'filters:reject_projects', foo: [private_project.id] } }
               ]
 
-              expect(by_authorization.dig(:query, :bool, :filter)).to eq(expected_filter)
-              expect(by_authorization.dig(:query, :bool, :must)).to be_empty
-              expect(by_authorization.dig(:query, :bool, :must_not)).to eq(expected_must_not)
-              expect(by_authorization.dig(:query, :bool, :should)).to be_empty
+              expect(by_project_authorization.dig(:query, :bool, :filter)).to eq(expected_filter)
+              expect(by_project_authorization.dig(:query, :bool, :must)).to be_empty
+              expect(by_project_authorization.dig(:query, :bool, :must_not)).to eq(expected_must_not)
+              expect(by_project_authorization.dig(:query, :bool, :should)).to be_empty
             end
           end
         end
@@ -2086,10 +2287,10 @@ RSpec.describe ::Search::Elastic::Filters, feature_category: :global_search do
             { terms: { _name: 'filters:reject_projects', project_id: [private_project.id] } }
           ]
 
-          expect(by_authorization.dig(:query, :bool, :filter)).to eq(expected_filter)
-          expect(by_authorization.dig(:query, :bool, :must_not)).to eq(expected_must_not)
-          expect(by_authorization.dig(:query, :bool, :must)).to be_empty
-          expect(by_authorization.dig(:query, :bool, :should)).to be_empty
+          expect(by_project_authorization.dig(:query, :bool, :filter)).to eq(expected_filter)
+          expect(by_project_authorization.dig(:query, :bool, :must_not)).to eq(expected_must_not)
+          expect(by_project_authorization.dig(:query, :bool, :must)).to be_empty
+          expect(by_project_authorization.dig(:query, :bool, :should)).to be_empty
         end
 
         context 'when no_join_project is true' do
@@ -2110,10 +2311,10 @@ RSpec.describe ::Search::Elastic::Filters, feature_category: :global_search do
               { terms: { _name: 'filters:reject_projects', project_id: [private_project.id] } }
             ]
 
-            expect(by_authorization.dig(:query, :bool, :filter)).to eq(expected_filter)
-            expect(by_authorization.dig(:query, :bool, :must_not)).to eq(expected_must_not)
-            expect(by_authorization.dig(:query, :bool, :must)).to be_empty
-            expect(by_authorization.dig(:query, :bool, :should)).to be_empty
+            expect(by_project_authorization.dig(:query, :bool, :filter)).to eq(expected_filter)
+            expect(by_project_authorization.dig(:query, :bool, :must_not)).to eq(expected_must_not)
+            expect(by_project_authorization.dig(:query, :bool, :must)).to be_empty
+            expect(by_project_authorization.dig(:query, :bool, :should)).to be_empty
           end
 
           context 'when project_id_field is set in options' do
@@ -2134,10 +2335,10 @@ RSpec.describe ::Search::Elastic::Filters, feature_category: :global_search do
                 { terms: { _name: 'filters:reject_projects', foo: [private_project.id] } }
               ]
 
-              expect(by_authorization.dig(:query, :bool, :filter)).to eq(expected_filter)
-              expect(by_authorization.dig(:query, :bool, :must_not)).to eq(expected_must_not)
-              expect(by_authorization.dig(:query, :bool, :must)).to be_empty
-              expect(by_authorization.dig(:query, :bool, :should)).to be_empty
+              expect(by_project_authorization.dig(:query, :bool, :filter)).to eq(expected_filter)
+              expect(by_project_authorization.dig(:query, :bool, :must_not)).to eq(expected_must_not)
+              expect(by_project_authorization.dig(:query, :bool, :must)).to be_empty
+              expect(by_project_authorization.dig(:query, :bool, :should)).to be_empty
             end
           end
         end
@@ -2176,10 +2377,10 @@ RSpec.describe ::Search::Elastic::Filters, feature_category: :global_search do
               }
             ]
 
-            expect(by_authorization.dig(:query, :bool, :filter)).to eq(expected_filter)
-            expect(by_authorization.dig(:query, :bool, :must_not)).to be_empty
-            expect(by_authorization.dig(:query, :bool, :must)).to be_empty
-            expect(by_authorization.dig(:query, :bool, :should)).to be_empty
+            expect(by_project_authorization.dig(:query, :bool, :filter)).to eq(expected_filter)
+            expect(by_project_authorization.dig(:query, :bool, :must_not)).to be_empty
+            expect(by_project_authorization.dig(:query, :bool, :must)).to be_empty
+            expect(by_project_authorization.dig(:query, :bool, :should)).to be_empty
           end
 
           context 'when no_join_project is true' do
@@ -2200,10 +2401,10 @@ RSpec.describe ::Search::Elastic::Filters, feature_category: :global_search do
                     ] } }
               ]
 
-              expect(by_authorization.dig(:query, :bool, :filter)).to eq(expected_filter)
-              expect(by_authorization.dig(:query, :bool, :must)).to be_empty
-              expect(by_authorization.dig(:query, :bool, :must_not)).to be_empty
-              expect(by_authorization.dig(:query, :bool, :should)).to be_empty
+              expect(by_project_authorization.dig(:query, :bool, :filter)).to eq(expected_filter)
+              expect(by_project_authorization.dig(:query, :bool, :must)).to be_empty
+              expect(by_project_authorization.dig(:query, :bool, :must_not)).to be_empty
+              expect(by_project_authorization.dig(:query, :bool, :should)).to be_empty
             end
 
             context 'when project_id_field is set in options' do
@@ -2227,10 +2428,10 @@ RSpec.describe ::Search::Elastic::Filters, feature_category: :global_search do
                       ] } }
                 ]
 
-                expect(by_authorization.dig(:query, :bool, :filter)).to eq(expected_filter)
-                expect(by_authorization.dig(:query, :bool, :must)).to be_empty
-                expect(by_authorization.dig(:query, :bool, :must_not)).to be_empty
-                expect(by_authorization.dig(:query, :bool, :should)).to be_empty
+                expect(by_project_authorization.dig(:query, :bool, :filter)).to eq(expected_filter)
+                expect(by_project_authorization.dig(:query, :bool, :must)).to be_empty
+                expect(by_project_authorization.dig(:query, :bool, :must_not)).to be_empty
+                expect(by_project_authorization.dig(:query, :bool, :should)).to be_empty
               end
             end
           end
@@ -2280,10 +2481,10 @@ RSpec.describe ::Search::Elastic::Filters, feature_category: :global_search do
                   ] } } } }
             ]
 
-            expect(by_authorization.dig(:query, :bool, :filter)).to eq(expected_filter)
-            expect(by_authorization.dig(:query, :bool, :must_not)).to be_empty
-            expect(by_authorization.dig(:query, :bool, :must)).to be_empty
-            expect(by_authorization.dig(:query, :bool, :should)).to be_empty
+            expect(by_project_authorization.dig(:query, :bool, :filter)).to eq(expected_filter)
+            expect(by_project_authorization.dig(:query, :bool, :must_not)).to be_empty
+            expect(by_project_authorization.dig(:query, :bool, :must)).to be_empty
+            expect(by_project_authorization.dig(:query, :bool, :should)).to be_empty
           end
 
           context 'when no_join_project is true' do
@@ -2324,10 +2525,10 @@ RSpec.describe ::Search::Elastic::Filters, feature_category: :global_search do
                     ] } }
               ]
 
-              expect(by_authorization.dig(:query, :bool, :filter)).to eq(expected_filter)
-              expect(by_authorization.dig(:query, :bool, :must)).to be_empty
-              expect(by_authorization.dig(:query, :bool, :must_not)).to be_empty
-              expect(by_authorization.dig(:query, :bool, :should)).to be_empty
+              expect(by_project_authorization.dig(:query, :bool, :filter)).to eq(expected_filter)
+              expect(by_project_authorization.dig(:query, :bool, :must)).to be_empty
+              expect(by_project_authorization.dig(:query, :bool, :must_not)).to be_empty
+              expect(by_project_authorization.dig(:query, :bool, :should)).to be_empty
             end
 
             context 'when project_id_field is set in options' do
@@ -2368,10 +2569,10 @@ RSpec.describe ::Search::Elastic::Filters, feature_category: :global_search do
                       ] } }
                 ]
 
-                expect(by_authorization.dig(:query, :bool, :filter)).to eq(expected_filter)
-                expect(by_authorization.dig(:query, :bool, :must)).to be_empty
-                expect(by_authorization.dig(:query, :bool, :must_not)).to be_empty
-                expect(by_authorization.dig(:query, :bool, :should)).to be_empty
+                expect(by_project_authorization.dig(:query, :bool, :filter)).to eq(expected_filter)
+                expect(by_project_authorization.dig(:query, :bool, :must)).to be_empty
+                expect(by_project_authorization.dig(:query, :bool, :must_not)).to be_empty
+                expect(by_project_authorization.dig(:query, :bool, :should)).to be_empty
               end
             end
           end
@@ -2396,11 +2597,43 @@ RSpec.describe ::Search::Elastic::Filters, feature_category: :global_search do
         expected_filter = [
           { bool: {
             must: {
-              terms: { work_item_type_id: [1], _name: 'filters:work_item_type_ids' }
+              bool: {
+                should: [
+                  {
+                    terms: {
+                      _name: 'filters:work_item_type_ids',
+                      work_item_type_id: [1]
+                    }
+                  },
+                  {
+                    terms: {
+                      _name: 'filters:correct_work_item_type_ids',
+                      correct_work_item_type_id: [1]
+                    }
+                  }
+                ],
+                minimum_should_match: 1
+              }
             }
           } },
           { bool: { must_not: {
-            terms: { work_item_type_id: [2], _name: 'filters:not_work_item_type_ids' }
+            bool: {
+              should: [
+                {
+                  terms: {
+                    _name: 'filters:not_work_item_type_ids',
+                    work_item_type_id: [2]
+                  }
+                },
+                {
+                  terms: {
+                    _name: 'filters:not_correct_work_item_type_ids',
+                    correct_work_item_type_id: [2]
+                  }
+                }
+              ],
+              minimum_should_match: 1
+            }
           } } }
         ]
 
@@ -2417,7 +2650,23 @@ RSpec.describe ::Search::Elastic::Filters, feature_category: :global_search do
       it 'adds the work_item_type_id filter to query_hash' do
         expected_filter = [
           { bool: { must: {
-            terms: { work_item_type_id: [1], _name: 'filters:work_item_type_ids' }
+            bool: {
+              should: [
+                {
+                  terms: {
+                    _name: 'filters:work_item_type_ids',
+                    work_item_type_id: [1]
+                  }
+                },
+                {
+                  terms: {
+                    _name: 'filters:correct_work_item_type_ids',
+                    correct_work_item_type_id: [1]
+                  }
+                }
+              ],
+              minimum_should_match: 1
+            }
           } } }
         ]
 
@@ -2434,7 +2683,23 @@ RSpec.describe ::Search::Elastic::Filters, feature_category: :global_search do
       it 'adds the work_item_type_id filter to query_hash' do
         expected_filter = [
           { bool: { must_not: {
-            terms: { work_item_type_id: [1], _name: 'filters:not_work_item_type_ids' }
+            bool: {
+              should: [
+                {
+                  terms: {
+                    _name: 'filters:not_work_item_type_ids',
+                    work_item_type_id: [1]
+                  }
+                },
+                {
+                  terms: {
+                    _name: 'filters:not_correct_work_item_type_ids',
+                    correct_work_item_type_id: [1]
+                  }
+                }
+              ],
+              minimum_should_match: 1
+            }
           } } }
         ]
 
@@ -2476,34 +2741,27 @@ RSpec.describe ::Search::Elastic::Filters, feature_category: :global_search do
       described_class.by_search_level_and_membership(query_hash: query_hash, options: options)
     end
 
-    let_it_be(:user_with_access) { create(:user) }
-
     let_it_be(:grp_public) { create(:group, :public) }
     let_it_be(:grp_public_prj_public) { create(:project, :public, group: grp_public) }
     let_it_be(:grp_public_prj_internal) { create(:project, :internal, group: grp_public) }
 
-    let_it_be(:sub_grp_internal) { create(:group, :internal, parent: grp_public, developers: user_with_access) }
+    let_it_be(:sub_grp_internal) { create(:group, :internal, parent: grp_public) }
     let_it_be(:sub_grp_internal_prj_internal) { create(:project, :internal, group: sub_grp_internal) }
     let_it_be(:sub_grp_internal_prj_private) { create(:project, :private, group: sub_grp_internal) }
 
     let_it_be(:sub_grp_private) { create(:group, :private, parent: grp_public) }
-    let_it_be(:sub_grp_private_prj_private) do
-      create(:project, :private, developers: user_with_access, group: sub_grp_private)
-    end
+    let_it_be(:sub_grp_private_prj_private) { create(:project, :private, group: sub_grp_private) }
 
     let_it_be(:grp_private) { create(:group, :private) }
     let_it_be(:grp_private_prj_private) { create(:project, :private, group: grp_private) }
-    let_it_be(:grp_shared) { create(:group, :private, developers: user_with_access) }
+    let_it_be(:grp_shared) { create(:group, :private) }
     let_it_be(:grp_shared_prj_private_link) do
       create(:project_group_link, :reporter, project: grp_private_prj_private, group: grp_shared)
     end
 
     let_it_be(:grp_private_2) { create(:group, :private) }
-    let_it_be(:grp_private_2_prj_private) { create(:project, :private, group: grp_private_2) }
-    let_it_be(:role) { create(:member_role, :guest, :read_code, namespace: grp_private_2) }
-    let_it_be(:member) do
-      create(:group_member, :guest, member_role: role, user: user_with_access, source: grp_private_2)
-    end
+    let_it_be(:sub_grp_private_2) { create(:group, :private, parent: grp_private_2) }
+    let_it_be(:sub_grp_private_2_prj_private) { create(:project, :private, group: sub_grp_private_2) }
 
     let(:auth_projects) { [] }
     let(:auth_groups) { [] }
@@ -2529,7 +2787,7 @@ RSpec.describe ::Search::Elastic::Filters, feature_category: :global_search do
           project_ids: [],
           group_ids: [],
           search_level: :foobar,
-          features: [:issues, :repository]
+          features: :repository
         }
       end
 
@@ -2546,7 +2804,7 @@ RSpec.describe ::Search::Elastic::Filters, feature_category: :global_search do
           project_ids: [],
           group_ids: [],
           search_level: search_level,
-          features: [:issues, :repository]
+          features: :repository
         }
       end
 
@@ -2558,7 +2816,11 @@ RSpec.describe ::Search::Elastic::Filters, feature_category: :global_search do
       end
 
       context 'when user has access' do
-        let(:user) { user_with_access }
+        let_it_be(:read_code_role) { create(:member_role, :guest, :read_code, namespace: grp_private_2) }
+        let_it_be(:admin_runners_role) do
+          create(:member_role, :guest, :admin_runners, namespace: grp_private, read_code: false)
+        end
+
         let(:auth_projects) { [grp_private_prj_private, sub_grp_private_prj_private] }
         let(:auth_groups) { [grp_private_2, grp_shared, sub_grp_internal] }
         let(:expected_access_filter) do
@@ -2571,6 +2833,15 @@ RSpec.describe ::Search::Elastic::Filters, feature_category: :global_search do
                 ],
                 minimum_should_match: 1 } }
           ]
+        end
+
+        before_all do
+          sub_grp_internal.add_developer(user)
+          sub_grp_private_prj_private.add_developer(user)
+          grp_shared.add_developer(user)
+
+          create(:group_member, :guest, member_role: read_code_role, user: user, source: grp_private_2)
+          create(:group_member, :guest, member_role: admin_runners_role, user: user, source: grp_private)
         end
 
         it_behaves_like 'a query filtered by search level and membership'
@@ -2599,7 +2870,8 @@ RSpec.describe ::Search::Elastic::Filters, feature_category: :global_search do
           project_ids: [],
           group_ids: groups.map(&:id),
           search_level: search_level,
-          features: [:issues, :repository]
+          features: :repository,
+          project_visibility_level_field: :visibility_level
         }
       end
 
@@ -2612,7 +2884,7 @@ RSpec.describe ::Search::Elastic::Filters, feature_category: :global_search do
             [[ref(:grp_public)]],
             [[ref(:sub_grp_internal)]],
             [[ref(:sub_grp_private)]],
-            [[ref(:grp_public), ref(:sub_grp_internal)]],
+            [[ref(:sub_grp_private), ref(:sub_grp_internal)]],
             [[ref(:sub_grp_internal), ref(:grp_private)]],
             [[ref(:sub_grp_private), ref(:grp_private)]],
             [[ref(:grp_private)]],
@@ -2626,7 +2898,11 @@ RSpec.describe ::Search::Elastic::Filters, feature_category: :global_search do
       end
 
       context 'when user has access' do
-        let(:user) { user_with_access }
+        let_it_be(:read_code_role) { create(:member_role, :guest, :read_code, namespace: grp_private_2) }
+        let_it_be(:admin_runners_role) do
+          create(:member_role, :guest, :admin_runners, namespace: grp_private, read_code: false)
+        end
+
         let(:expected_access_filter) do
           [group_filter].tap do |filters|
             filters << if auth_projects.any? || auth_groups.any?
@@ -2637,16 +2913,26 @@ RSpec.describe ::Search::Elastic::Filters, feature_category: :global_search do
           end
         end
 
+        before_all do
+          sub_grp_internal.add_developer(user)
+          sub_grp_private_prj_private.add_developer(user)
+          grp_shared.add_developer(user)
+
+          create(:group_member, :guest, member_role: read_code_role, user: user, source: grp_private_2)
+          create(:group_member, :guest, member_role: admin_runners_role, user: user, source: grp_private)
+        end
+
         # rubocop:disable Layout/LineLength -- splitting the table syntax affects readability
         where(:groups, :auth_projects, :auth_groups) do
           [ref(:grp_public)] | [ref(:sub_grp_private_prj_private)] | [ref(:sub_grp_internal)]
           [ref(:sub_grp_private)] | [ref(:sub_grp_private_prj_private)] | []
           [ref(:sub_grp_internal)] | [] | [ref(:sub_grp_internal)]
-          [ref(:grp_public), ref(:sub_grp_internal)] | [ref(:sub_grp_private_prj_private)] | [ref(:sub_grp_internal)]
+          [ref(:sub_grp_private), ref(:sub_grp_internal)] | [ref(:sub_grp_private_prj_private)] | [ref(:sub_grp_internal)]
           [ref(:sub_grp_internal), ref(:grp_private)] | [ref(:grp_private_prj_private)] | [ref(:sub_grp_internal)]
           [ref(:sub_grp_private), ref(:grp_private)] | [ref(:sub_grp_private_prj_private), ref(:grp_private_prj_private)] | []
           [ref(:grp_private)] | [ref(:grp_private_prj_private)] | []
           [ref(:grp_private_2)] | [] | [ref(:grp_private_2)]
+          [ref(:sub_grp_private_2)] | [] | [ref(:sub_grp_private_2)]
         end
         # rubocop:enable Layout/LineLength
 
@@ -2664,7 +2950,7 @@ RSpec.describe ::Search::Elastic::Filters, feature_category: :global_search do
             [[ref(:grp_public)]],
             [[ref(:sub_grp_internal)]],
             [[ref(:sub_grp_private)]],
-            [[ref(:grp_public), ref(:sub_grp_internal)]],
+            [[ref(:sub_grp_private), ref(:sub_grp_internal)]],
             [[ref(:sub_grp_internal), ref(:grp_private)]],
             [[ref(:sub_grp_private), ref(:grp_private)]],
             [[ref(:grp_private)]],
@@ -2686,7 +2972,7 @@ RSpec.describe ::Search::Elastic::Filters, feature_category: :global_search do
             [[ref(:grp_public)]],
             [[ref(:sub_grp_internal)]],
             [[ref(:sub_grp_private)]],
-            [[ref(:grp_public), ref(:sub_grp_internal)]],
+            [[ref(:sub_grp_private), ref(:sub_grp_internal)]],
             [[ref(:sub_grp_internal), ref(:grp_private)]],
             [[ref(:sub_grp_private), ref(:grp_private)]],
             [[ref(:grp_private)]],
@@ -2708,7 +2994,8 @@ RSpec.describe ::Search::Elastic::Filters, feature_category: :global_search do
           project_ids: projects.map(&:id),
           group_ids: groups.map(&:id),
           search_level: search_level,
-          features: [:issues, :repository]
+          features: :repository,
+          project_visibility_level_field: :visibility_level
         }
       end
 
@@ -2722,12 +3009,14 @@ RSpec.describe ::Search::Elastic::Filters, feature_category: :global_search do
           [ref(:sub_grp_private)] | [ref(:sub_grp_private_prj_private)]
           [ref(:sub_grp_internal)] | [ref(:sub_grp_internal_prj_internal)]
           [ref(:grp_private)] | [ref(:grp_private_prj_private)]
-          [ref(:grp_private_2)] | [ref(:grp_private_2_prj_private)]
+          [ref(:sub_grp_private_2)] | [ref(:sub_grp_private_2_prj_private)]
           [] | [ref(:grp_public_prj_internal)]
+          [] | [ref(:grp_public_prj_internal), ref(:sub_grp_private_prj_private)]
           [] | [ref(:sub_grp_private_prj_private)]
+          [] | [ref(:sub_grp_private_prj_private), ref(:sub_grp_private_2_prj_private)]
           [] | [ref(:sub_grp_internal_prj_internal)]
           [] | [ref(:grp_private_prj_private)]
-          [] | [ref(:grp_private_2_prj_private)]
+          [] | [ref(:sub_grp_private_2_prj_private)]
         end
 
         with_them do
@@ -2736,7 +3025,11 @@ RSpec.describe ::Search::Elastic::Filters, feature_category: :global_search do
       end
 
       context 'when user has access' do
-        let(:user) { user_with_access }
+        let_it_be(:read_code_role) { create(:member_role, :guest, :read_code, namespace: grp_private_2) }
+        let_it_be(:admin_runners_role) do
+          create(:member_role, :guest, :admin_runners, namespace: grp_private, read_code: false)
+        end
+
         let(:expected_access_filter) do
           [project_filter].tap do |filters|
             filters << if auth_projects.any? || auth_groups.any?
@@ -2747,6 +3040,15 @@ RSpec.describe ::Search::Elastic::Filters, feature_category: :global_search do
           end
         end
 
+        before_all do
+          sub_grp_internal.add_developer(user)
+          sub_grp_private_prj_private.add_developer(user)
+          grp_shared.add_developer(user)
+
+          create(:group_member, :guest, member_role: read_code_role, user: user, source: grp_private_2)
+          create(:group_member, :guest, member_role: admin_runners_role, user: user, source: grp_private)
+        end
+
         where(:groups, :projects, :auth_projects, :auth_groups) do
           [ref(:grp_public)] | [ref(:grp_public_prj_public)] | [] | []
           [ref(:grp_public)] | [ref(:grp_public_prj_internal)] | [] | []
@@ -2754,13 +3056,13 @@ RSpec.describe ::Search::Elastic::Filters, feature_category: :global_search do
           [ref(:sub_grp_internal)] | [ref(:sub_grp_internal_prj_internal)] | [] | [ref(:sub_grp_internal)]
           [ref(:sub_grp_internal)] | [ref(:sub_grp_internal_prj_private)] | [] | [ref(:sub_grp_internal)]
           [ref(:grp_private)] | [ref(:grp_private_prj_private)] | [ref(:grp_private_prj_private)] | []
-          [ref(:grp_private_2)] | [ref(:grp_private_2_prj_private)] | [] | [ref(:grp_private_2)]
+          [ref(:sub_grp_private_2)] | [ref(:sub_grp_private_2_prj_private)] | [] | [ref(:sub_grp_private_2)]
           [] | [ref(:grp_public_prj_internal)] | [] | []
           [] | [ref(:sub_grp_private_prj_private)] | [ref(:sub_grp_private_prj_private)] | []
           [] | [ref(:sub_grp_internal_prj_internal)] | [] | [ref(:sub_grp_internal)]
           [] | [ref(:sub_grp_internal_prj_private)] | [] | [ref(:sub_grp_internal)]
           [] | [ref(:grp_private_prj_private)] | [ref(:grp_private_prj_private)] | []
-          [] | [ref(:grp_private_2_prj_private)] | [] | [ref(:grp_private_2)]
+          [] | [ref(:sub_grp_private_2_prj_private)] | [] | [ref(:sub_grp_private_2)]
         end
 
         with_them do
@@ -2779,13 +3081,13 @@ RSpec.describe ::Search::Elastic::Filters, feature_category: :global_search do
           [ref(:sub_grp_internal)] | [ref(:sub_grp_internal_prj_internal)]
           [ref(:sub_grp_internal)] | [ref(:sub_grp_internal_prj_private)]
           [ref(:grp_private)] | [ref(:grp_private_prj_private)]
-          [ref(:grp_private_2)] | [ref(:grp_private_2_prj_private)]
+          [ref(:sub_grp_private_2)] | [ref(:sub_grp_private_2_prj_private)]
           [] | [ref(:grp_public_prj_internal)]
           [] | [ref(:sub_grp_private_prj_private)]
           [] | [ref(:sub_grp_internal_prj_internal)]
           [] | [ref(:sub_grp_internal_prj_private)]
           [] | [ref(:grp_private_prj_private)]
-          [] | [ref(:grp_private_2_prj_private)]
+          [] | [ref(:sub_grp_private_2_prj_private)]
         end
 
         with_them do
@@ -2804,18 +3106,71 @@ RSpec.describe ::Search::Elastic::Filters, feature_category: :global_search do
           [ref(:sub_grp_internal)] | [ref(:sub_grp_internal_prj_internal)]
           [ref(:sub_grp_internal)] | [ref(:sub_grp_internal_prj_private)]
           [ref(:grp_private)] | [ref(:grp_private_prj_private)]
-          [ref(:grp_private_2)] | [ref(:grp_private_2_prj_private)]
+          [ref(:sub_grp_private_2)] | [ref(:sub_grp_private_2_prj_private)]
           [] | [ref(:grp_public_prj_internal)]
           [] | [ref(:sub_grp_private_prj_private)]
           [] | [ref(:sub_grp_internal_prj_internal)]
           [] | [ref(:sub_grp_internal_prj_private)]
           [] | [ref(:grp_private_prj_private)]
-          [] | [ref(:grp_private_2_prj_private)]
+          [] | [ref(:sub_grp_private_2_prj_private)]
         end
 
         with_them do
           it_behaves_like 'a query filtered by search level and membership'
         end
+      end
+    end
+
+    context 'when multiple features are provided' do
+      let(:options) do
+        {
+          current_user: nil,
+          project_ids: [],
+          group_ids: [],
+          search_level: :global,
+          features: [:issues, :merge_requests]
+        }
+      end
+
+      it 'applies both access levels to the query' do
+        expected_access_filter = [
+          {
+            bool: {
+              _name: "filters:permissions:global",
+              minimum_should_match: 1,
+              should: [{
+                bool: {
+                  must: contain_exactly(
+                    {
+                      terms: {
+                        _name: "filters:permissions:global:visibility_level:public",
+                        visibility_level: contain_exactly(::Gitlab::VisibilityLevel::PUBLIC)
+                      }
+                    }
+                  ),
+                  should: contain_exactly(
+                    {
+                      terms: {
+                        _name: "filters:permissions:global:issues_access_level:enabled",
+                        issues_access_level: contain_exactly(::ProjectFeature::ENABLED)
+                      }
+                    },
+                    {
+                      terms: {
+                        _name: "filters:permissions:global:merge_requests_access_level:enabled",
+                        merge_requests_access_level: contain_exactly(::ProjectFeature::ENABLED)
+                      }
+                    }
+                  ),
+                  minimum_should_match: 1
+                }
+              }]
+            }
+          }
+        ]
+
+        actual_filter = by_search_level_and_membership.dig(:query, :bool, :filter)
+        expect(actual_filter).to match(expected_access_filter)
       end
     end
 
@@ -2855,12 +3210,6 @@ RSpec.describe ::Search::Elastic::Filters, feature_category: :global_search do
             should: contain_exactly(
               {
                 terms: {
-                  _name: "filters:permissions:#{search_level}:issues_access_level:enabled_or_private",
-                  issues_access_level: contain_exactly(::ProjectFeature::ENABLED, ::ProjectFeature::PRIVATE)
-                }
-              },
-              {
-                terms: {
                   _name: "filters:permissions:#{search_level}:repository_access_level:enabled_or_private",
                   repository_access_level: contain_exactly(::ProjectFeature::ENABLED, ::ProjectFeature::PRIVATE)
                 }
@@ -2894,12 +3243,6 @@ RSpec.describe ::Search::Elastic::Filters, feature_category: :global_search do
           should: contain_exactly(
             {
               terms: {
-                _name: "filters:permissions:#{search_level}:issues_access_level:enabled",
-                issues_access_level: contain_exactly(::ProjectFeature::ENABLED)
-              }
-            },
-            {
-              terms: {
                 _name: "filters:permissions:#{search_level}:repository_access_level:enabled",
                 repository_access_level: contain_exactly(::ProjectFeature::ENABLED)
               }
@@ -2930,12 +3273,6 @@ RSpec.describe ::Search::Elastic::Filters, feature_category: :global_search do
             }
           ],
           should: contain_exactly(
-            {
-              terms: {
-                _name: "filters:permissions:#{search_level}:issues_access_level:enabled",
-                issues_access_level: contain_exactly(::ProjectFeature::ENABLED)
-              }
-            },
             {
               terms: {
                 _name: "filters:permissions:#{search_level}:repository_access_level:enabled",
@@ -2996,12 +3333,6 @@ RSpec.describe ::Search::Elastic::Filters, feature_category: :global_search do
                       should: contain_exactly(
                         {
                           terms: {
-                            _name: "filters:permissions:#{search_level}:issues_access_level:enabled_or_private",
-                            issues_access_level: contain_exactly(::ProjectFeature::ENABLED, ::ProjectFeature::PRIVATE)
-                          }
-                        },
-                        {
-                          terms: {
                             _name: "filters:permissions:#{search_level}:repository_access_level:enabled_or_private",
                             repository_access_level: contain_exactly(::ProjectFeature::ENABLED,
                               ::ProjectFeature::PRIVATE)
@@ -3033,12 +3364,6 @@ RSpec.describe ::Search::Elastic::Filters, feature_category: :global_search do
             {
               bool: {
                 should: match_array([
-                  {
-                    terms: {
-                      _name: "filters:permissions:#{search_level}:issues_access_level:enabled_or_private",
-                      issues_access_level: contain_exactly(::ProjectFeature::ENABLED, ::ProjectFeature::PRIVATE)
-                    }
-                  },
                   {
                     terms: {
                       _name: "filters:permissions:#{search_level}:repository_access_level:enabled_or_private",

@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe Projects::LogsController, feature_category: :metrics do
+RSpec.describe Projects::LogsController, feature_category: :observability do
   let_it_be(:group) { create(:group) }
   let_it_be(:project) { create(:project, group: group) }
   let_it_be(:user) { create(:user) }
@@ -80,6 +80,7 @@ RSpec.describe Projects::LogsController, feature_category: :metrics do
         expected_view_model = {
           apiConfig: expected_api_config,
           projectFullPath: project.full_path,
+          projectId: project.id,
           tracingIndexUrl: namespace_project_tracing_index_path(project.group, project),
           createIssueUrl: new_namespace_project_issue_path(project.group, project)
         }.to_json

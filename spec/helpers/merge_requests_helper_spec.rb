@@ -101,9 +101,7 @@ RSpec.describe MergeRequestsHelper, feature_category: :code_review_workflow do
     with_them do
       subject { merge_path_description(mr, with_arrow: with_arrow) }
 
-      it {
-        is_expected.to eq(result)
-      }
+      it { is_expected.to eq(result) }
     end
   end
 
@@ -326,6 +324,8 @@ RSpec.describe MergeRequestsHelper, feature_category: :code_review_workflow do
       allow(helper).to receive(:current_user).and_return(current_user)
       allow(helper).to receive(:can?).with(current_user, :create_merge_request_in, project).and_return(true)
       allow(helper).to receive(:can?).with(current_user, :admin_merge_request, project).and_return(true)
+      allow(helper).to receive(:can?).with(current_user, :create_merge_request_from, project).and_return(true)
+      allow(helper).to receive(:can?).with(current_user, :create_merge_request_in, project).and_return(true)
       allow(helper).to receive(:issuables_count_for_state).and_return(5)
       allow(helper).to receive(:url_for).and_return("/rss-url")
       allow(helper).to receive(:export_csv_project_merge_requests_path).and_return('/csv-url')
@@ -347,10 +347,12 @@ RSpec.describe MergeRequestsHelper, feature_category: :code_review_workflow do
         export_csv_path: '/csv-url',
         rss_url: '/rss-url',
         releases_endpoint: project_releases_path(project, format: :json),
-        can_bulk_update: 'true'
+        can_bulk_update: 'true',
+        environment_names_path: unfoldered_environment_names_project_path(project, format: :json),
+        default_branch: project.default_branch
       }
 
-      expect(subject).to eq(expected_data)
+      expect(subject).to include(expected_data)
     end
   end
 
@@ -398,58 +400,32 @@ RSpec.describe MergeRequestsHelper, feature_category: :code_review_workflow do
     end
   end
 
-  describe '#merge_request_dashboard_enabled?' do
+  describe '#show_mr_dashboard_banner?' do
+    include ApplicationHelper
+
     using RSpec::Parameterized::TableSyntax
 
-    let_it_be(:current_user) { build_stubbed(:user) }
-
-    where(:enabled, :search_page, :result) do
-      true  | true  | false
-      true  | false | true
-      false | false | false
-      false | true  | false
+    where(:query_string, :feature_flag_enabled, :search_page, :user_dismissed, :should_show) do
+      { assignee_user: 'test' } | true  | true  | false | true
+      { assignee_user: 'test' } | false | true  | false | false
+      { assignee_user: 'test' } | false | false | false | false
+      { assignee_user: 'test' } | false | false | true  | false
+      nil                       | false | false | false | false
     end
 
     with_them do
       before do
-        stub_feature_flags(merge_request_dashboard: enabled)
-
-        allow(helper).to receive(:current_page?).and_return(search_page)
+        stub_feature_flags(merge_request_dashboard: feature_flag_enabled)
+        allow(helper).to receive(:current_user).and_return(current_user)
+        allow(helper).to receive(:user_dismissed?)
+          .with(Users::CalloutsHelper::NEW_MR_DASHBOARD_BANNER).and_return(user_dismissed)
+        allow(helper).to receive(:request).and_return(double(query_string: query_string))
+        allow(helper).to receive(:current_page?)
+          .with(Gitlab::Routing.url_helpers.merge_requests_search_dashboard_path).and_return(search_page)
       end
 
-      it { expect(helper.merge_request_dashboard_enabled?(current_user)).to eq(result) }
-    end
-  end
-
-  describe '#diffs_stream_url' do
-    let_it_be(:offset) { 5 }
-    let(:merge_request) { create(:merge_request_with_diffs) }
-    let(:id) { merge_request.iid }
-    let(:project_id) { merge_request.project.to_param }
-    let(:namespace_id) { merge_request.project.namespace.to_param }
-    let(:diff_view) { :inline }
-
-    subject { diffs_stream_url(merge_request, offset, diff_view) }
-
-    it 'returns diffs stream url with offset' do
-      url = "/#{namespace_id}/#{project_id}/-/merge_requests/#{id}/diffs_stream?offset=#{offset}&view=inline"
-      expect(subject).to eq(url)
-    end
-
-    context 'when view is set to parallel' do
-      let_it_be(:diff_view) { :parallel }
-
-      it 'returns diffs stream url with parallel view' do
-        url = "/#{namespace_id}/#{project_id}/-/merge_requests/#{id}/diffs_stream?offset=#{offset}&view=parallel"
-        expect(subject).to eq(url)
-      end
-    end
-
-    context 'when offset is greater than the number of diffs' do
-      let_it_be(:offset) { 9999 }
-
-      it 'returns nil' do
-        expect(subject).to eq(nil)
+      it do
+        expect(helper.show_mr_dashboard_banner?).to eq(should_show)
       end
     end
   end

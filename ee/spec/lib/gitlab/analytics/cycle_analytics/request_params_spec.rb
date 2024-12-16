@@ -72,6 +72,45 @@ RSpec.describe Gitlab::Analytics::CycleAnalytics::RequestParams, feature_categor
       end
     end
 
+    describe '#resource_paths' do
+      context 'for a group' do
+        it 'contains the paths for the namespace' do
+          paths = described_class.new(params).resource_paths
+          base_path = "/groups/#{root_group.path}/-"
+
+          expect(paths).to match(a_hash_including(
+            milestones_path: "#{base_path}/milestones.json",
+            labels_path: "#{base_path}/labels.json",
+            new_value_stream_path: "#{base_path}/analytics/value_stream_analytics/value_streams/new",
+            edit_value_stream_path: "#{base_path}/analytics/value_stream_analytics/value_streams/:id/edit"
+          ))
+        end
+      end
+
+      context 'for a project' do
+        let(:params) do
+          {
+            created_after: '2019-01-01',
+            created_before: '2019-03-01',
+            namespace: root_group_projects.first.project_namespace,
+            current_user: user
+          }
+        end
+
+        it 'contains the paths for the namespace' do
+          paths = described_class.new(params).resource_paths
+          base_path = "/#{root_group.path}/#{root_group_projects.first.path}/-"
+
+          expect(paths).to match(a_hash_including(
+            milestones_path: "#{base_path}/milestones.json",
+            labels_path: "#{base_path}/labels.json",
+            new_value_stream_path: "#{base_path}/analytics/value_stream_analytics/value_streams/new",
+            edit_value_stream_path: "#{base_path}/analytics/value_stream_analytics/value_streams/:id/edit"
+          ))
+        end
+      end
+    end
+
     describe 'optional `project_ids`' do
       context 'when `project_ids` is not empty' do
         def json_project(project)
@@ -146,7 +185,7 @@ RSpec.describe Gitlab::Analytics::CycleAnalytics::RequestParams, feature_categor
           value_stream: stage.value_stream,
           epic_id: 1,
           iteration_id: 2,
-          my_reaction_emoji: 'thumbsup',
+          my_reaction_emoji: AwardEmoji::THUMBS_UP,
           weight: 5
         )
       end
@@ -161,7 +200,7 @@ RSpec.describe Gitlab::Analytics::CycleAnalytics::RequestParams, feature_categor
         expect(subject[:stage]).to eq(%({"id":#{stage.id},"title":"#{stage.name}"}))
         expect(subject[:epic_id]).to eq(1)
         expect(subject[:iteration_id]).to eq(2)
-        expect(subject[:my_reaction_emoji]).to eq('thumbsup')
+        expect(subject[:my_reaction_emoji]).to eq(AwardEmoji::THUMBS_UP)
         expect(subject[:weight]).to eq(5)
         expect(subject[:enable_vsd_link]).to eq('true')
       end
@@ -185,7 +224,8 @@ RSpec.describe Gitlab::Analytics::CycleAnalytics::RequestParams, feature_categor
           namespace: {
             name: root_group.name,
             full_path: "groups/#{root_group.full_path}",
-            type: "Group"
+            type: "Group",
+            path: root_group.path
           }
         }))
       end

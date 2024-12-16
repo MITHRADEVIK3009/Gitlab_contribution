@@ -16,7 +16,7 @@ RSpec.describe API::CodeSuggestions, feature_category: :code_suggestions do
     }
   end
 
-  let(:enabled_by_namespace_ids) { [1, 2] }
+  let(:enabled_by_namespace_ids) { [] }
   let(:current_user) { nil }
   let(:headers) { {} }
   let(:access_code_suggestions) { true }
@@ -24,6 +24,9 @@ RSpec.describe API::CodeSuggestions, feature_category: :code_suggestions do
   let(:global_instance_id) { 'instance-ABC' }
   let(:global_user_id) { 'user-ABC' }
   let(:gitlab_realm) { 'saas' }
+  let(:service_name) { :code_suggestions }
+  let(:service) { instance_double('::CloudConnector::SelfSigned::AvailableServiceData') }
+  let_it_be(:token) { 'generated-jwt' }
 
   before do
     allow(Gitlab).to receive(:com?).and_return(is_saas)
@@ -38,6 +41,12 @@ RSpec.describe API::CodeSuggestions, feature_category: :code_suggestions do
 
     allow(Gitlab::GlobalAnonymousId).to receive(:user_id).and_return(global_user_id)
     allow(Gitlab::GlobalAnonymousId).to receive(:instance_id).and_return(global_instance_id)
+
+    allow(::CloudConnector::AvailableServices).to receive(:find_by_name).with(service_name).and_return(service)
+    allow(service).to receive_messages(access_token: token, name: service_name)
+    allow(service).to receive_message_chain(:add_on_purchases, :assigned_to_user, :any?).and_return(true)
+    allow(service).to receive_message_chain(:add_on_purchases, :assigned_to_user, :uniq_namespace_ids)
+      .and_return(enabled_by_namespace_ids)
   end
 
   shared_examples 'a response' do |case_name|
@@ -106,6 +115,7 @@ RSpec.describe API::CodeSuggestions, feature_category: :code_suggestions do
 
       it 'checks access_code_suggestions ability for user and return 401 unauthorized' do
         expect(response).to have_gitlab_http_status(:unauthorized)
+        expect(response.headers['X-GitLab-Error-Origin']).to eq('monolith')
       end
     end
   end
@@ -124,11 +134,28 @@ RSpec.describe API::CodeSuggestions, feature_category: :code_suggestions do
     end
   end
 
+  shared_examples 'code suggestions feature disabled' do
+    let(:access_token) { tokens[:api] }
+
+    before do
+      stub_feature_flags(ai_duo_code_suggestions_switch: false)
+      headers["Authorization"] = "Bearer #{access_token.token}"
+
+      post_api
+    end
+
+    it 'returns 404' do
+      post_api
+
+      expect(response).to have_gitlab_http_status(:not_found)
+    end
+  end
+
   describe 'POST /code_suggestions/completions' do
     let(:access_code_suggestions) { true }
 
-    let(:prefix) do
-      <<~PREFIX
+    let(:content_above_cursor) do
+      <<~CONTENT_ABOVE_CURSOR
         def add(x, y):
           return x + y
 
@@ -142,11 +169,10 @@ RSpec.describe API::CodeSuggestions, feature_category: :code_suggestions do
           return x / y
 
         def is_even(n: int) ->
-      PREFIX
+      CONTENT_ABOVE_CURSOR
     end
 
     let(:file_name) { 'test.py' }
-
     let(:additional_params) { {} }
     let(:body) do
       {
@@ -154,7 +180,7 @@ RSpec.describe API::CodeSuggestions, feature_category: :code_suggestions do
         project_id: 33191677, # not removed given we still might get it but we will not use it
         current_file: {
           file_name: file_name,
-          content_above_cursor: prefix,
+          content_above_cursor: content_above_cursor,
           content_below_cursor: ''
         },
         stream: false,
@@ -162,7 +188,49 @@ RSpec.describe API::CodeSuggestions, feature_category: :code_suggestions do
       }
     end
 
-    let(:service) { instance_double('::CloudConnector::SelfSigned::AvailableServiceData') }
+    let(:v3_saas_code_generation_prompt_components) do
+      {
+        "prompt_components" => [
+          {
+            "type" => "code_editor_generation",
+            "payload" => {
+              "file_name" => "test.py",
+              "content_above_cursor" => "def is_even(n: int) ->\n# A " \
+                "function that outputs the first 20 fibonacci numbers\n",
+              "content_below_cursor" => "",
+              "language_identifier" => "Python",
+              "prompt_id" => "code_suggestions/generations",
+              "stream" => false,
+              "prompt_enhancer" => {
+                "examples_array" => [
+                  {
+                    "example" => "class Project:\n  def __init__(self, name, public):\n    " \
+                      "self.name = name\n    self.visibility = 'PUBLIC' if public\n\n    " \
+                      "# is this project public?\n{{cursor}}\n\n    # print name of this project",
+                    "response" => "<new_code>def is_public(self):\n  return self.visibility == 'PUBLIC'",
+                    "trigger_type" => "comment"
+                  },
+                  {
+                    "example" => "def get_user(session):\n  # get the current user's " \
+                      "name from the session data\n{{cursor}}\n\n# is the current user an admin",
+                    "response" => "<new_code>username = None\nif 'username' in session:\n  " \
+                      "username = session['username']\nreturn username",
+                    "trigger_type" => "comment"
+                  }
+                ],
+                'trimmed_content_above_cursor' => "def is_even(n: int) ->\n# A " \
+                  "function that outputs the first 20 fibonacci numbers\n",
+                'trimmed_content_below_cursor' => '',
+                'related_files' => [],
+                'related_snippets' => [],
+                'libraries' => [],
+                'user_instruction' => 'Generate the best possible code based on instructions.'
+              }
+            }
+          }
+        ]
+      }
+    end
 
     subject(:post_api) do
       post api('/code_suggestions/completions', current_user), headers: headers, params: body.to_json
@@ -170,13 +238,14 @@ RSpec.describe API::CodeSuggestions, feature_category: :code_suggestions do
 
     before do
       allow(Gitlab::ApplicationRateLimiter).to receive(:threshold).and_return(0)
-      allow(::CloudConnector::AvailableServices).to receive(:find_by_name).and_return(service)
-      allow(service).to receive_messages({ free_access?: false, allowed_for?: true, access_token: token,
-        enabled_by_namespace_ids: enabled_by_namespace_ids })
-      stub_feature_flags(use_codestral_for_code_completions: false)
+      stub_feature_flags(fireworks_qwen_code_completion: false)
     end
 
     shared_examples 'code completions endpoint' do
+      context 'when feature is disabled' do
+        include_examples 'code suggestions feature disabled'
+      end
+
       context 'when user is not logged in' do
         let(:current_user) { nil }
 
@@ -195,22 +264,102 @@ RSpec.describe API::CodeSuggestions, feature_category: :code_suggestions do
         it_behaves_like 'rate limited and tracked endpoint',
           { rate_limit_key: :code_suggestions_api_endpoint,
             event_name: 'code_suggestions_rate_limit_exceeded' } do
+          before do
+            stub_feature_flags(incident_fail_over_completion_provider: false)
+          end
+
           def request
             post api('/code_suggestions/completions', current_user), headers: headers, params: body.to_json
           end
         end
 
+        context 'when incident_fail_over_completion_provider is disabled' do
+          before do
+            stub_feature_flags(incident_fail_over_completion_provider: false)
+          end
+
+          it 'delegates downstream service call to Workhorse with correct auth token' do
+            post_api
+
+            expect(response).to have_gitlab_http_status(:ok)
+            expect(response.body).to eq("".to_json)
+            command, params = workhorse_send_data
+            expect(command).to eq('send-url')
+            expect(params).to include(
+              'URL' => "#{::Gitlab::AiGateway.url}/v2/code/completions",
+              'AllowRedirects' => false,
+              'Body' => body.merge(prompt_version: 1).to_json,
+              'Method' => 'POST',
+              'ResponseHeaderTimeout' => '55s'
+            )
+            expect(params['Header']).to include(
+              'X-Gitlab-Authentication-Type' => ['oidc'],
+              'X-Gitlab-Instance-Id' => [global_instance_id],
+              'X-Gitlab-Global-User-Id' => [global_user_id],
+              'X-Gitlab-Host-Name' => [Gitlab.config.gitlab.host],
+              'X-Gitlab-Realm' => [gitlab_realm],
+              'Authorization' => ["Bearer #{token}"],
+              'X-Gitlab-Feature-Enabled-By-Namespace-Ids' => [""],
+              'Content-Type' => ['application/json'],
+              'User-Agent' => ['Super Awesome Browser 43.144.12'],
+              "x-gitlab-enabled-feature-flags" => ["expanded_ai_logging"]
+            )
+          end
+
+          context 'when expanded_ai_logging is disabled' do
+            before do
+              # this will set Feature.enabled?(expanded_ai_logging, unauthorized_user) to true
+              # and Feature.enabled?(expanded_ai_logging, authorized_user) to false
+              # post_api is calling the api with authorized_user
+              stub_feature_flags(expanded_ai_logging: [unauthorized_user])
+            end
+
+            it 'delegates downstream service call to Workhorse with correct auth token' do
+              post_api
+              expect(response).to have_gitlab_http_status(:ok)
+              expect(response.body).to eq("".to_json)
+              _, params = workhorse_send_data
+              expect(params['Header']).to include("x-gitlab-enabled-feature-flags" => [""])
+            end
+          end
+        end
+
         it 'delegates downstream service call to Workhorse with correct auth token' do
           post_api
+          expected_body = body.merge(
+            'model_provider' => 'anthropic',
+            'model_name' => 'claude-3-5-sonnet-20240620',
+            'prompt_version' => 3,
+            'prompt' => [
+              {
+                "role" => "system",
+                "content" => "You are a code completion tool that performs Fill-in-the-middle. Your task is to " \
+                  "complete the Python code between the given prefix and suffix inside the file 'test.py'.\n" \
+                  "Your task is to provide valid code without any additional explanations, comments, or feedback." \
+                  "\n\nImportant:\n- You MUST NOT output any additional human text or explanation.\n- You MUST " \
+                  "output code exclusively.\n- The suggested code MUST work by simply concatenating to the provided " \
+                  "code.\n- You MUST not include any sort of markdown markup.\n- You MUST NOT repeat or modify any " \
+                  "part of the prefix or suffix.\n- You MUST only provide the missing code that fits between " \
+                  "them.\n\nIf you are not able to complete code based on the given instructions, return an " \
+                  "empty result."
+              },
+              {
+                "role" => "user",
+                "content" => "<SUFFIX>\ndef add(x, y):\n  return x + y\n\ndef sub(x, y):\n  return x - " \
+                  "y\n\ndef multiple(x, y):\n  return x * y\n\ndef divide(x, y):\n  return x / y\n\ndef is_even(n: " \
+                  "int) ->\n\n</SUFFIX>\n<PREFIX>\n\n</PREFIX>"
+              }
+            ]
+          )
 
           expect(response).to have_gitlab_http_status(:ok)
           expect(response.body).to eq("".to_json)
           command, params = workhorse_send_data
           expect(command).to eq('send-url')
           expect(params).to include(
-            'URL' => 'https://cloud.gitlab.com/ai/v2/code/completions',
+            'URL' => "#{::Gitlab::AiGateway.url}/v2/code/completions",
             'AllowRedirects' => false,
-            'Body' => body.merge(prompt_version: 1).to_json,
+            'Body' => expected_body.to_json,
             'Method' => 'POST',
             'ResponseHeaderTimeout' => '55s'
           )
@@ -221,9 +370,10 @@ RSpec.describe API::CodeSuggestions, feature_category: :code_suggestions do
             'X-Gitlab-Host-Name' => [Gitlab.config.gitlab.host],
             'X-Gitlab-Realm' => [gitlab_realm],
             'Authorization' => ["Bearer #{token}"],
-            'X-Gitlab-Feature-Enabled-By-Namespace-Ids' => [enabled_by_namespace_ids.join(',')],
+            'X-Gitlab-Feature-Enabled-By-Namespace-Ids' => [""],
             'Content-Type' => ['application/json'],
-            'User-Agent' => ['Super Awesome Browser 43.144.12']
+            'User-Agent' => ['Super Awesome Browser 43.144.12'],
+            "x-gitlab-enabled-feature-flags" => ["expanded_ai_logging"]
           )
         end
 
@@ -246,14 +396,15 @@ RSpec.describe API::CodeSuggestions, feature_category: :code_suggestions do
             expect(params['Header']).to include({
               'X-Gitlab-Authentication-Type' => ['oidc'],
               'Authorization' => ["Bearer #{token}"],
-              'X-Gitlab-Feature-Enabled-By-Namespace-Ids' => [enabled_by_namespace_ids.join(',')],
+              'X-Gitlab-Feature-Enabled-By-Namespace-Ids' => [""],
               'Content-Type' => ['application/json'],
               'X-Gitlab-Instance-Id' => [global_instance_id],
               'X-Gitlab-Global-User-Id' => [global_user_id],
               'X-Gitlab-Host-Name' => [Gitlab.config.gitlab.host],
               'X-Gitlab-Realm' => [gitlab_realm],
               'X-Gitlab-Language-Server-Version' => ['4.21.0'],
-              'User-Agent' => ['Super Cool Browser 14.5.2']
+              'User-Agent' => ['Super Cool Browser 14.5.2'],
+              "x-gitlab-enabled-feature-flags" => ["expanded_ai_logging"]
             })
           end
         end
@@ -266,6 +417,7 @@ RSpec.describe API::CodeSuggestions, feature_category: :code_suggestions do
               expect(::CodeSuggestions::TaskFactory).to receive(:new)
                 .with(
                   current_user,
+                  client: kind_of(CodeSuggestions::Client),
                   params: hash_including(intent: 'completion'),
                   unsafe_passthrough_params: kind_of(Hash)
                 ).and_call_original
@@ -281,6 +433,7 @@ RSpec.describe API::CodeSuggestions, feature_category: :code_suggestions do
               expect(::CodeSuggestions::TaskFactory).to receive(:new)
                 .with(
                   current_user,
+                  client: kind_of(CodeSuggestions::Client),
                   params: hash_including(intent: 'generation'),
                   unsafe_passthrough_params: kind_of(Hash)
                 ).and_call_original
@@ -297,6 +450,7 @@ RSpec.describe API::CodeSuggestions, feature_category: :code_suggestions do
             expect(::CodeSuggestions::TaskFactory).to receive(:new)
               .with(
                 current_user,
+                client: kind_of(CodeSuggestions::Client),
                 params: hash_including(stream: true),
                 unsafe_passthrough_params: kind_of(Hash)
               ).and_call_original
@@ -312,6 +466,7 @@ RSpec.describe API::CodeSuggestions, feature_category: :code_suggestions do
             expect(::CodeSuggestions::TaskFactory).to receive(:new)
               .with(
                 current_user,
+                client: kind_of(CodeSuggestions::Client),
                 params: hash_including(generation_type: 'small_file'),
                 unsafe_passthrough_params: kind_of(Hash)
               ).and_call_original
@@ -327,6 +482,7 @@ RSpec.describe API::CodeSuggestions, feature_category: :code_suggestions do
             expect(::CodeSuggestions::TaskFactory).to receive(:new)
               .with(
                 current_user,
+                client: kind_of(CodeSuggestions::Client),
                 params: hash_including(project_path: 'group/test-project'),
                 unsafe_passthrough_params: kind_of(Hash)
               ).and_call_original
@@ -342,6 +498,7 @@ RSpec.describe API::CodeSuggestions, feature_category: :code_suggestions do
             expect(::CodeSuggestions::TaskFactory).to receive(:new)
               .with(
                 current_user,
+                client: kind_of(CodeSuggestions::Client),
                 params: hash_including(user_instruction: 'Generate tests for this file'),
                 unsafe_passthrough_params: kind_of(Hash)
               ).and_call_original
@@ -372,6 +529,7 @@ RSpec.describe API::CodeSuggestions, feature_category: :code_suggestions do
             expect(::CodeSuggestions::TaskFactory).to receive(:new)
               .with(
                 current_user,
+                client: kind_of(CodeSuggestions::Client),
                 params: hash_including(context: additional_params[:context]),
                 unsafe_passthrough_params: kind_of(Hash)
               ).and_call_original
@@ -508,11 +666,11 @@ RSpec.describe API::CodeSuggestions, feature_category: :code_suggestions do
 
           context 'when the task is code generation' do
             let(:current_user) { authorized_user }
-            let(:prefix) do
-              <<~PREFIX
+            let(:content_above_cursor) do
+              <<~CONTENT_ABOVE_CURSOR
                 def is_even(n: int) ->
                 # A function that outputs the first 20 fibonacci numbers
-              PREFIX
+              CONTENT_ABOVE_CURSOR
             end
 
             let(:system_prompt) do
@@ -558,7 +716,7 @@ RSpec.describe API::CodeSuggestions, feature_category: :code_suggestions do
 
                 </examples>
                 <existing_code>
-                #{prefix}{{cursor}}
+                #{content_above_cursor}{{cursor}}
                 </existing_code>
                 The existing code is provided in <existing_code></existing_code> tags.
 
@@ -590,22 +748,12 @@ RSpec.describe API::CodeSuggestions, feature_category: :code_suggestions do
               ]
             end
 
-            it 'sends requests to the code generation endpoint' do
-              expected_body = body.merge(
-                model_provider: 'anthropic',
-                model_name: 'claude-3-5-sonnet-20240620',
-                prompt_version: 3,
-                prompt: prompt,
-                current_file: {
-                  file_name: file_name,
-                  content_above_cursor: prefix,
-                  content_below_cursor: ''
-                }
-              )
+            it 'sends requests to the code generation v3 endpoint' do
+              expected_body = body.merge(v3_saas_code_generation_prompt_components)
               expect(Gitlab::Workhorse)
                 .to receive(:send_url)
                 .with(
-                  'https://cloud.gitlab.com/ai/v2/code/generations',
+                  "#{::Gitlab::AiGateway.url}/v3/code/completions",
                   hash_including(body: expected_body.to_json)
                 )
 
@@ -647,34 +795,6 @@ RSpec.describe API::CodeSuggestions, feature_category: :code_suggestions do
                 expect(response).to have_gitlab_http_status(:bad_request)
               end
             end
-
-            context 'when code suggestions feature is self hosted' do
-              let_it_be(:feature_setting) { create(:ai_feature_setting) }
-
-              before do
-                allow(service).to receive_messages({ free_access?: true, allowed_for?: false, access_token: token })
-              end
-
-              context 'and requested before cut off date' do
-                it 'is unauthorized' do
-                  post_api
-
-                  expect(response).to have_gitlab_http_status(:unauthorized)
-                end
-
-                context 'when self_hosted_models_beta_ended is disabled' do
-                  before do
-                    stub_feature_flags(self_hosted_models_beta_ended: false)
-                  end
-
-                  it 'is unauthorized' do
-                    post_api
-
-                    expect(response).to have_gitlab_http_status(:ok)
-                  end
-                end
-              end
-            end
           end
 
           it_behaves_like 'code completions endpoint'
@@ -711,6 +831,55 @@ RSpec.describe API::CodeSuggestions, feature_category: :code_suggestions do
           expect(params['Header']).not_to have_key('X-Gitlab-Saas-Namespace-Ids')
           expect(params['Header']).to include('X-Gitlab-Rails-Send-Start' => [Time.now.to_f.to_s])
         end
+
+        context 'when code suggestions feature is self hosted' do
+          let(:service_name) { :self_hosted_models }
+
+          before do
+            stub_licensed_features(ai_features: true)
+          end
+
+          context 'when requested before cut off date without seats' do
+            let_it_be(:feature_setting) { create(:ai_feature_setting, feature: :code_completions) }
+
+            before do
+              allow(service).to receive_messages(free_access?: true)
+              allow(service).to receive_message_chain(:add_on_purchases, :assigned_to_user, :any?).and_return(false)
+            end
+
+            it 'is unauthorized' do
+              post_api
+
+              expect(response).to have_gitlab_http_status(:unauthorized)
+              expect(response.headers['X-GitLab-Error-Origin']).to eq('monolith')
+            end
+
+            context 'when self_hosted_models_beta_ended is disabled' do
+              before do
+                stub_feature_flags(self_hosted_models_beta_ended: false)
+              end
+
+              it 'is authorized' do
+                post_api
+
+                expect(response).to have_gitlab_http_status(:ok)
+              end
+            end
+          end
+
+          context 'when the feature is set to `disabled` state' do
+            let_it_be(:feature_setting) do
+              create(:ai_feature_setting, feature: :code_completions, provider: :disabled)
+            end
+
+            it 'is unauthorized' do
+              post_api
+
+              expect(response).to have_gitlab_http_status(:unauthorized)
+              expect(response.headers['X-GitLab-Error-Origin']).to eq('monolith')
+            end
+          end
+        end
       end
 
       it_behaves_like 'code completions endpoint'
@@ -732,6 +901,10 @@ RSpec.describe API::CodeSuggestions, feature_category: :code_suggestions do
   end
 
   describe 'POST /code_suggestions/direct_access', :freeze_time do
+    before do
+      stub_feature_flags(incident_fail_over_completion_provider: false)
+    end
+
     subject(:post_api) { post api('/code_suggestions/direct_access', current_user) }
 
     context 'when unauthorized' do
@@ -748,6 +921,7 @@ RSpec.describe API::CodeSuggestions, feature_category: :code_suggestions do
               allow(client).to receive(:direct_access_token)
                 .and_return({ status: :success, token: token, expires_at: expected_expiration })
             end
+            stub_feature_flags(fireworks_qwen_code_completion: false)
           end
 
           let(:expected_response) do
@@ -755,11 +929,7 @@ RSpec.describe API::CodeSuggestions, feature_category: :code_suggestions do
               'base_url' => ::Gitlab::AiGateway.url,
               'expires_at' => expected_expiration,
               'token' => token,
-              'headers' => expected_headers,
-              'model_details' => {
-                'model_provider' => 'vertex-ai',
-                'model_name' => 'codestral@2405'
-              }
+              'headers' => expected_headers
             }
           end
 
@@ -770,9 +940,9 @@ RSpec.describe API::CodeSuggestions, feature_category: :code_suggestions do
             expect(json_response).to match(expected_response)
           end
 
-          context 'when use_codestral_for_code_completions FF is disabled' do
+          context 'when code completions FFs are disabled' do
             before do
-              stub_feature_flags(use_codestral_for_code_completions: false)
+              stub_feature_flags(fireworks_qwen_code_completion: false)
             end
 
             it 'does not include the model metadata in the direct access details' do
@@ -783,16 +953,22 @@ RSpec.describe API::CodeSuggestions, feature_category: :code_suggestions do
           end
 
           context 'when code completions is self-hosted' do
-            before do
-              feature_setting_double = instance_double(::Ai::FeatureSetting, self_hosted?: true)
-              allow(::Ai::FeatureSetting).to receive(:find_by_feature).with('code_completions')
-                .and_return(feature_setting_double)
-            end
-
             it 'does not include the model metadata in the direct access details' do
+              create(:ai_feature_setting, provider: :self_hosted, feature: :code_completions)
+
               post_api
 
               expect(json_response['model_details']).to be_nil
+            end
+
+            context 'when code completions is disabled' do
+              it 'returns unauthorized' do
+                create(:ai_feature_setting, provider: :disabled, feature: :code_completions)
+
+                post_api
+
+                expect(response).to have_gitlab_http_status(:unauthorized)
+              end
             end
           end
         end
@@ -824,7 +1000,9 @@ RSpec.describe API::CodeSuggestions, feature_category: :code_suggestions do
           'X-Gitlab-Realm' => gitlab_realm,
           'X-Gitlab-Version' => Gitlab.version_info.to_s,
           'X-Gitlab-Authentication-Type' => 'oidc',
-          'X-Gitlab-Duo-Seat-Count' => duo_seat_count
+          'X-Gitlab-Duo-Seat-Count' => duo_seat_count,
+          'X-Gitlab-Feature-Enabled-By-Namespace-Ids' => enabled_by_namespace_ids.join(','),
+          'x-gitlab-enabled-feature-flags' => ''
         }
       end
 
@@ -850,6 +1028,7 @@ RSpec.describe API::CodeSuggestions, feature_category: :code_suggestions do
 
       context 'when user belongs to a namespace with an active code suggestions purchase' do
         let_it_be(:add_on_purchase) { create(:gitlab_subscription_add_on_purchase) }
+        let_it_be(:enabled_by_namespace_ids) { [add_on_purchase.namespace_id] }
         let(:duo_seat_count) { '1' }
 
         let(:headers) do
@@ -883,6 +1062,19 @@ RSpec.describe API::CodeSuggestions, feature_category: :code_suggestions do
       context 'when disabled_direct_code_suggestions setting is true' do
         before do
           allow(Gitlab::CurrentSettings).to receive(:disabled_direct_code_suggestions).and_return(true)
+        end
+
+        include_examples 'a response', 'unauthorized' do
+          let(:result) { :forbidden }
+          let(:response_body) do
+            { 'message' => '403 Forbidden - Direct connections are disabled' }
+          end
+        end
+      end
+
+      context 'when incident_fail_over_completion_provider setting is true' do
+        before do
+          stub_feature_flags(incident_fail_over_completion_provider: true)
         end
 
         include_examples 'a response', 'unauthorized' do

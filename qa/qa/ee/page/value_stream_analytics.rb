@@ -14,11 +14,12 @@ module QA
               element 'create-value-stream-button'
             end
 
-            view "ee/app/assets/javascripts/analytics/cycle_analytics/components/value_stream_form_content.vue" do
-              element 'value-stream-form-modal'
+            # rubocop:disable Layout/LineLength -- Long filename
+            view "ee/app/assets/javascripts/analytics/cycle_analytics/vsa_settings/components/value_stream_form_content.vue" do
               element 'create-value-stream-name-input'
               element 'vsa-preset-selector'
             end
+            # rubocop:enable Layout/LineLength
 
             view "ee/app/assets/javascripts/analytics/cycle_analytics/components/base.vue" do
               element 'vsa-path-navigation'
@@ -126,6 +127,10 @@ module QA
           end
         end
 
+        def collecting_data?
+          has_element?('.gl-alert-title', text: 'Data is collecting and loading.', wait: 5)
+        end
+
         private
 
         # Select type of value stream
@@ -144,19 +149,16 @@ module QA
         #
         # @return [void]
         def create_value_stream
-          within_element('value-stream-form-modal') do
-            # footer buttons are generic UI components from gitlab/ui
-            find_button("New value stream").click
-          end
+          # footer buttons are generic UI components from gitlab/ui
+          find_button("New value stream").click
         end
 
         # Add another stage to custom vsa template
         #
         # @return [void]
         def add_another_stage
-          within_element('value-stream-form-modal') do
-            find_button("Add another stage").click
-          end
+          # footer buttons are generic UI components from gitlab/ui
+          find_button("Add a stage").click
         end
 
         # Select custom event in stage

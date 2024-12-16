@@ -10,8 +10,8 @@ RSpec.describe 'List of self-hosted LLM servers.', feature_category: :"self-host
   let! :model_params do
     [
       { name: 'ollama1-mistral', model: :mistral },
-      { name: 'vllm-mixtral', model: :mixtral, api_token: "test_api_token" },
-      { name: 'ollama2-mistral', model: :mistral }
+      { name: 'vllm-mistral', model: :mistral, api_token: "test_api_token" },
+      { name: 'ollama2-codegemma', model: :codegemma }
     ]
   end
 
@@ -19,12 +19,15 @@ RSpec.describe 'List of self-hosted LLM servers.', feature_category: :"self-host
     model_params.map { |params| create(:ai_self_hosted_model, **params) }
   end
 
+  let(:model_name_mapper) { ::Admin::Ai::SelfHostedModelsHelper::MODEL_NAME_MAPPER }
+
   let :expected_data do
     self_hosted_models.map do |self_hosted|
       {
         "id" => self_hosted.to_global_id.to_s,
         "name" => self_hosted.name,
-        "model" => self_hosted.model.to_s,
+        "model" => self_hosted.model,
+        "modelDisplayName" => model_name_mapper[self_hosted.model],
         "endpoint" => self_hosted.endpoint,
         "hasApiToken" => self_hosted.api_token.present?
       }
@@ -41,6 +44,7 @@ RSpec.describe 'List of self-hosted LLM servers.', feature_category: :"self-host
           id
           name
           model
+          modelDisplayName
           endpoint
           hasApiToken
         }
@@ -85,6 +89,44 @@ RSpec.describe 'List of self-hosted LLM servers.', feature_category: :"self-host
       request
 
       expect(ai_self_hosted_models_data).to be_nil
+    end
+  end
+
+  context 'when a self-hosted model id is provided' do
+    let(:self_hosted_model_gid) { self_hosted_models.first.to_global_id }
+    let(:query) do
+      %(
+      query SelfHostedModel {
+        aiSelfHostedModels(id: "#{self_hosted_model_gid}") {
+          nodes {
+            id
+            name
+            model
+            modelDisplayName
+            endpoint
+            apiToken
+          }
+        }
+      }
+      )
+    end
+
+    let(:expected_data) do
+      [
+        { "id" => self_hosted_models.first.to_global_id.to_s,
+          "name" => self_hosted_models.first.name,
+          "model" => self_hosted_models.first.model,
+          "modelDisplayName" => model_name_mapper[self_hosted_models.first.model],
+          "endpoint" => self_hosted_models.first.endpoint,
+          "apiToken" => self_hosted_models.first.api_token }
+      ]
+    end
+
+    it 'returns the self-hosted model' do
+      request
+
+      expect(ai_self_hosted_models_data.length).to eq(1)
+      expect(ai_self_hosted_models_data).to include(*expected_data)
     end
   end
 end

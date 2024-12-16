@@ -32,7 +32,7 @@
 .note-textarea {
   display: block;
   padding: 10px 16px;
-  @apply gl-text-primary;
+  @apply gl-text-default;
   font-family: $regular-font;
   border: 0;
 
@@ -41,17 +41,26 @@
   }
 }
 
+.gfm-form .note-textarea, .md .ProseMirror {
+  overflow-y: auto !important;
+}
+
 .note-image-attach {
   margin-left: 45px;
   float: none;
 }
 
 .common-note-form {
+  .md-area-wrapper {
+    @apply gl-bg-default;
+  }
+
   .md-area {
-    border: 1px solid $gray-400;
-    @apply gl-bg-default gl-rounded-lg;
+    @apply gl-rounded-lg;
+    border: 1px solid var(--gl-control-border-color-default);
+    background: var(--gl-control-background-color-default);
     transition: border-color ease-in-out 0.15s,
-      box-shadow ease-in-out 0.15s;
+    box-shadow ease-in-out 0.15s;
 
     &.is-dropzone-hover {
       border-color: $green-500;
@@ -66,7 +75,7 @@
 
     &:hover,
     &:focus-within {
-      @include gl-shadow-md;
+      @apply gl-shadow-md;
     }
 
     &:hover {
@@ -97,7 +106,7 @@
       }
 
       &:focus {
-        @include gl-focus;
+        @apply gl-focus;
       }
     }
 
@@ -139,7 +148,6 @@
   color: $orange-600;
   background-color: $orange-50;
   @apply gl-rounded-t-base gl-rounded-b-none;
-
   padding: 3px 12px;
   margin: auto;
   align-items: center;
@@ -181,7 +189,7 @@
   }
 
   .sidebar-item-value & {
-    fill: $gray-500;
+    @apply gl-fill-icon-subtle;
   }
 }
 
@@ -190,7 +198,7 @@
   padding: 16px;
 
   .text {
-    @apply gl-text-primary;
+    @apply gl-text-default;
   }
 
   .sidebar-item-warning-message-actions {
@@ -250,8 +258,12 @@ table {
 .note-edit-form {
   font-size: 14px;
 
+  .md-area-wrapper {
+    @apply gl-bg-subtle;
+  }
+
   .md-area {
-    @apply gl-bg-default gl-rounded-base;
+    @apply gl-rounded-base;
   }
 }
 
@@ -413,7 +425,7 @@ table {
 }
 
 .note-form-actions {
-  @apply gl-text-primary;
+  @apply gl-text-default;
 
   @include media-breakpoint-down(xs) {
     .btn {

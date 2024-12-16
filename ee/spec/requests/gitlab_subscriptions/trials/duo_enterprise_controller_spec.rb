@@ -9,12 +9,9 @@ RSpec.describe GitlabSubscriptions::Trials::DuoEnterpriseController, :saas, :unl
   let_it_be(:another_free_group) { create(:group, owners: user) }
   let_it_be(:another_ultimate_group) { create(:group_with_plan, plan: :ultimate_plan, developers: user) }
   let_it_be(:ineligible_paid_group) { create(:group_with_plan, plan: :premium_plan, owners: user) }
+  let_it_be(:add_on) { create(:gitlab_subscription_add_on, :duo_enterprise) }
 
   let(:subscriptions_trials_saas_feature) { true }
-
-  before_all do
-    create(:gitlab_subscription_add_on_purchase, :duo_enterprise)
-  end
 
   before do
     stub_saas_features(
@@ -110,14 +107,6 @@ RSpec.describe GitlabSubscriptions::Trials::DuoEnterpriseController, :saas, :unl
         let(:request) { get_new }
       end
 
-      context 'when feature flag duo_enterprise_trials is disabled' do
-        before do
-          stub_feature_flags(duo_enterprise_trials: false)
-        end
-
-        it { is_expected.to have_gitlab_http_status(:not_found) }
-      end
-
       context 'with tracking page render' do
         it_behaves_like 'internal event tracking' do
           let(:event) { 'render_duo_enterprise_lead_page' }
@@ -181,37 +170,45 @@ RSpec.describe GitlabSubscriptions::Trials::DuoEnterpriseController, :saas, :unl
       end
 
       context 'when successful' do
-        before do
-          expect_create_success(group_for_trial)
+        context 'when add_on_purchase exists' do
+          let(:add_on_purchase) do
+            build(:gitlab_subscription_add_on_purchase, expires_on: 61.days.from_now)
+          end
+
+          before do
+            expect_create_success
+          end
+
+          it { is_expected.to redirect_to(group_settings_gitlab_duo_path(group_for_trial)) }
+
+          it 'shows valid flash message', :freeze_time do
+            post_create
+
+            message = s_(
+              'DuoEnterpriseTrial|You have successfully started a Duo Enterprise trial that will expire on %{exp_date}.'
+            )
+            formatted_message = format(
+              message,
+              exp_date: I18n.l(61.days.from_now.to_date, format: :long)
+            )
+            expect(flash[:success]).to have_content(formatted_message)
+          end
         end
 
-        it { is_expected.to redirect_to(group_settings_gitlab_duo_usage_index_path(group_for_trial)) }
+        def expect_create_success
+          service_params = {
+            step: step,
+            lead_params: lead_params,
+            trial_params: trial_params,
+            user: user
+          }
 
-        it 'shows valid flash message', :freeze_time do
-          post_create
-
-          expires_on = GitlabSubscriptions::Trials::AddOns::DURATION.from_now.to_date.iso8601
-          message = format(
-            s_(
-              'DuoEnterpriseTrial|Congratulations, your free GitLab Duo Enterprise trial is activated and will ' \
-                'expire on %{exp_date}. The new license might take a minute to show on the page. To give members ' \
-                'access to new GitLab Duo Enterprise features, <a target="_blank" rel="noopener noreferrer" ' \
-                'href="/help/subscriptions/subscription-add-ons#assign-gitlab-duo-seats">assign them</a> ' \
-                'to GitLab Duo Enterprise seats.'
-            ),
-            exp_date: expires_on
-          )
-
-          expect(flash[:success]).to eq(message)
+          expect_next_instance_of(GitlabSubscriptions::Trials::CreateDuoEnterpriseService, service_params) do |instance|
+            expect(instance).to receive(:execute).and_return(
+              ServiceResponse.success(payload: { namespace: group_for_trial, add_on_purchase: add_on_purchase })
+            )
+          end
         end
-      end
-
-      context 'when feature flag duo_enterprise_trials is disabled' do
-        before do
-          stub_feature_flags(duo_enterprise_trials: false)
-        end
-
-        it { is_expected.to have_gitlab_http_status(:not_found) }
       end
 
       context 'with create service failures' do
@@ -265,6 +262,13 @@ RSpec.describe GitlabSubscriptions::Trials::DuoEnterpriseController, :saas, :unl
 
           it { is_expected.to render_select_namespace_duo_enterprise }
         end
+
+        def expect_create_failure(reason, payload = {})
+          expect_next_instance_of(GitlabSubscriptions::Trials::CreateDuoEnterpriseService) do |instance|
+            response = ServiceResponse.error(message: '_error_', reason: reason, payload: payload)
+            expect(instance).to receive(:execute).and_return(response)
+          end
+        end
       end
 
       context 'when subscriptions_trials saas feature is not available' do
@@ -277,25 +281,5 @@ RSpec.describe GitlabSubscriptions::Trials::DuoEnterpriseController, :saas, :unl
     end
 
     it_behaves_like 'no eligible namespaces'
-  end
-
-  def expect_create_success(namespace)
-    service_params = {
-      step: step,
-      lead_params: lead_params,
-      trial_params: trial_params,
-      user: user
-    }
-
-    expect_next_instance_of(GitlabSubscriptions::Trials::CreateDuoEnterpriseService, service_params) do |instance|
-      expect(instance).to receive(:execute).and_return(ServiceResponse.success(payload: { namespace: namespace }))
-    end
-  end
-
-  def expect_create_failure(reason, payload = {})
-    expect_next_instance_of(GitlabSubscriptions::Trials::CreateDuoEnterpriseService) do |instance|
-      response = ServiceResponse.error(message: '_error_', reason: reason, payload: payload)
-      expect(instance).to receive(:execute).and_return(response)
-    end
   end
 end

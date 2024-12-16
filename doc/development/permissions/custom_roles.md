@@ -1,5 +1,5 @@
 ---
-stage: Govern
+stage: Software Supply Chain Security
 group: Authorization
 info: Any user with at least the Maintainer role can merge updates to this content. For details, see https://docs.gitlab.com/ee/development/development_processes.html#development-guidelines-review.
 ---
@@ -178,6 +178,7 @@ before in a separate merge request, before completing the below.
 | Field | Required | Description |
 | ----- | -------- |--------------|
 | `name` | yes     | Unique, lowercase and underscored name describing the custom ability. Must match the filename. |
+| `title` | yes | Human-readable title of the custom ability. |
 | `description` | yes | Human-readable description of the custom ability. |
 | `feature_category` | yes | Name of the feature category. For example, `vulnerability_management`. |
 | `introduced_by_issue` | yes | Issue URL that proposed the addition of this custom ability. |
@@ -227,7 +228,7 @@ rule { custom_role_enables_read_dependency }.enable(:read_dependency)
 ```ruby
   let_it_be(:user) { create(:user) }
   let_it_be(:project) { create(:project, :repository, :in_group) }
-  let_it_be(:role) { create(:member_role, :guest, namespace: project.group, custom_permission: true) }
+  let_it_be(:role) { create(:member_role, :guest, :custom_permission, namespace: project.group) }
   let_it_be(:membership) { create(:project_member, :guest, member_role: role, user: user, project: project) }
 
   before do
@@ -253,7 +254,7 @@ rule { custom_role_enables_read_dependency }.enable(:read_dependency)
 ```ruby
   let_it_be(:user) { create(:user) }
   let_it_be(:project) { create(:project, :repository, :in_group) }
-  let_it_be(:role) { create(:member_role, :guest, namespace: project.group, custom_permission: true) }
+  let_it_be(:role) { create(:member_role, :guest, :custom_permission, namespace: project.group) }
   let_it_be(:membership) { create(:project_member, :guest, member_role: role, user: user, project: project) }
 
   before do
@@ -285,6 +286,8 @@ rule { custom_role_enables_read_dependency }.enable(:read_dependency)
 ```
 
 ### Step 6: Update documentation
+
+Follow the [Contribute to the GitLab documentation](../../development/documentation/index.md) page to make the following changes to the documentation:
 
 - Update the list of custom abilities by running `bundle exec rake gitlab:custom_roles:compile_docs`
 - Update the GraphQL documentation by running `bundle exec rake gitlab:graphql:compile_docs`

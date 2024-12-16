@@ -12,7 +12,6 @@ import userPermissionsQuery from './queries/user_permissions.query.graphql';
 
 export default {
   apollo: {
-    // eslint-disable-next-line @gitlab/vue-no-undef-apollo-properties
     userPermissions: {
       query: userPermissionsQuery,
       variables() {
@@ -43,6 +42,11 @@ export default {
       required: false,
       default: () => [],
     },
+    visibleReviewers: {
+      type: Array,
+      required: false,
+      default: () => [],
+    },
   },
   data() {
     return {
@@ -50,6 +54,7 @@ export default {
       searching: false,
       fetchedUsers: [],
       currentSelectedReviewers: this.selectedReviewers.map((r) => r.username),
+      userPermissions: {},
     };
   },
   computed: {
@@ -57,10 +62,10 @@ export default {
       const items = [];
       let users;
 
-      if (this.selectedReviewers.length && !this.search) {
+      if (this.selectedReviewersToShow.length && !this.search) {
         items.push({
           text: __('Reviewers'),
-          options: this.selectedReviewers.map((user) => this.mapUser(user)),
+          options: this.selectedReviewersToShow.map((user) => this.mapUser(user)),
         });
       }
 
@@ -81,6 +86,11 @@ export default {
       });
 
       return items;
+    },
+    selectedReviewersToShow() {
+      return this.selectedReviewers.filter((user) =>
+        this.visibleReviewers.map((gqlUser) => gqlUser.id).includes(user.id),
+      );
     },
   },
   watch: {
@@ -141,18 +151,16 @@ export default {
 
 <template>
   <update-reviewers
-    v-if="userPermissions && userPermissions.adminMergeRequest"
+    v-if="userPermissions.adminMergeRequest"
     :selected-reviewers="currentSelectedReviewers"
   >
     <template #default="{ loading, updateReviewers }">
       <gl-collapsible-listbox
         v-model="currentSelectedReviewers"
-        icon="plus"
-        :toggle-text="$options.i18n.selectReviewer"
-        toggle-class="!gl-text-primary"
+        :toggle-text="__('Edit')"
+        toggle-class="*:!gl-text-default"
         :header-text="$options.i18n.selectReviewer"
         :reset-button-label="$options.i18n.unassign"
-        text-sr-only
         category="tertiary"
         no-caret
         size="small"
@@ -189,7 +197,7 @@ export default {
 
         <template v-if="directlyInviteMembers" #footer>
           <div
-            class="gl-flex gl-flex-col gl-border-t-1 gl-border-t-gray-200 !gl-p-2 !gl-pt-0 gl-border-t-solid"
+            class="gl-flex gl-flex-col gl-border-t-1 gl-border-t-dropdown !gl-p-2 !gl-pt-0 gl-border-t-solid"
           >
             <invite-members-trigger
               trigger-element="button"

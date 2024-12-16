@@ -42,12 +42,22 @@ RSpec.describe Security::SecurityOrchestrationPolicies::SyncOpenedMergeRequestsS
   let_it_be(:merged_merge_request) { create(:merge_request, :merged, source_project: project) }
   let_it_be(:closed_merge_request) { create(:merge_request, :closed, source_project: project) }
 
-  after do
-    [ApprovalMergeRequestRule, ApprovalProjectRule, ApprovalMergeRequestRuleSource].each(&:delete_all)
+  let_it_be(:opened_mr_rule) do
+    create(:report_approver_rule, :scan_finding,
+      merge_request: opened_merge_request,
+      security_orchestration_policy_configuration: policy_configuration
+    )
+  end
+
+  let_it_be(:draft_mr_rule) do
+    create(:report_approver_rule, :scan_finding,
+      merge_request: draft_merge_request,
+      security_orchestration_policy_configuration: policy_configuration
+    )
   end
 
   describe "#execute" do
-    subject { described_class.new(project: project, policy_configuration: policy_configuration).execute }
+    subject(:execute) { described_class.new(project: project, policy_configuration: policy_configuration).execute }
 
     context 'without head_pipeline for merge request' do
       it 'does not trigger workers' do
@@ -90,6 +100,13 @@ RSpec.describe Security::SecurityOrchestrationPolicies::SyncOpenedMergeRequestsS
       end
     end
 
+    it 'deletes approval_rules of opened merge requests' do
+      subject
+
+      expect { opened_mr_rule.reload }.to raise_error(ActiveRecord::RecordNotFound)
+      expect { draft_mr_rule.reload }.to raise_error(ActiveRecord::RecordNotFound)
+    end
+
     describe '#notify_for_policy_violations' do
       it 'enqueues UnenforceablePolicyRulesNotificationWorker' do
         expect(::Security::UnenforceablePolicyRulesNotificationWorker).to(
@@ -103,12 +120,10 @@ RSpec.describe Security::SecurityOrchestrationPolicies::SyncOpenedMergeRequestsS
       end
     end
 
-    context "when merge request has `any_merge_request` rules" do
-      let_it_be(:any_merge_request_project_approval_rule) do
-        create(:approval_project_rule, :any_merge_request,
-          project: project,
-          security_orchestration_policy_configuration: policy_configuration
-        )
+    context "when scan_result_policy_read targets commits" do
+      let_it_be(:scan_result_policy_read) do
+        create(:scan_result_policy_read, :targeting_commits, project: project,
+          security_orchestration_policy_configuration: policy_configuration)
       end
 
       it "enqueues SyncAnyMergeRequestApprovalRulesWorker with opened merge requests" do
@@ -161,6 +176,7 @@ RSpec.describe Security::SecurityOrchestrationPolicies::SyncOpenedMergeRequestsS
 
     context "when merge request is synchronized" do
       before do
+        opened_merge_request.delete_approval_rules_for_policy_configuration(policy_configuration.id)
         opened_merge_request.sync_project_approval_rules_for_policy_configuration(policy_configuration.id)
       end
 
@@ -199,6 +215,17 @@ RSpec.describe Security::SecurityOrchestrationPolicies::SyncOpenedMergeRequestsS
 
           expect(rule.reload.vulnerability_states).to eq(states)
         end
+      end
+    end
+
+    it_behaves_like 'policy metrics with logging', described_class::HISTOGRAM do
+      let(:expected_logged_data) do
+        {
+          "class" => described_class.name,
+          "duration" => kind_of(Float),
+          "project_id" => project.id,
+          "configuration_id" => policy_configuration.id
+        }
       end
     end
   end

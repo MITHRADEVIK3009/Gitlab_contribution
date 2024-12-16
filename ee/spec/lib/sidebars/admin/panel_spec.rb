@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe Sidebars::Admin::Panel, feature_category: :navigation do
+RSpec.describe Sidebars::Admin::Panel, :enable_admin_mode, feature_category: :navigation do
   let_it_be(:user) { build(:admin) }
 
   let(:context) { Sidebars::Context.new(current_user: user, container: nil) }
@@ -31,9 +31,21 @@ RSpec.describe Sidebars::Admin::Panel, feature_category: :navigation do
     end
   end
 
-  shared_examples 'hides ai-powered features menu' do
-    it 'does not render ai-powered features menu' do
-      expect(menus).not_to include(instance_of(::Sidebars::Admin::Menus::AiPoweredFeaturesMenu))
+  shared_examples 'shows code suggestions menu' do
+    it 'renders code suggestions menu' do
+      expect(menus).to include(instance_of(::Sidebars::Admin::Menus::CodeSuggestionsMenu))
+    end
+  end
+
+  shared_examples 'hides self-hosted models menu' do
+    it 'does not render self-hosted models menu' do
+      expect(menus).not_to include(instance_of(::Sidebars::Admin::Menus::SelfHostedModelsMenu))
+    end
+  end
+
+  shared_examples 'shows self-hosted models menu' do
+    it 'renders self-hosted models menu' do
+      expect(menus).to include(instance_of(::Sidebars::Admin::Menus::SelfHostedModelsMenu))
     end
   end
 
@@ -51,22 +63,50 @@ RSpec.describe Sidebars::Admin::Panel, feature_category: :navigation do
       end
 
       context 'when instance has a paid license' do
-        it 'renders ai-powered features menu' do
-          expect(menus).to include(instance_of(::Sidebars::Admin::Menus::AiPoweredFeaturesMenu))
-        end
-
-        it_behaves_like 'hides code suggestions menu'
-
         context 'when ai_custom_model feature is disabled' do
           before do
             stub_feature_flags(ai_custom_model: false)
           end
 
-          it 'renders code suggestions menu' do
-            expect(menus).to include(instance_of(::Sidebars::Admin::Menus::CodeSuggestionsMenu))
+          it_behaves_like 'shows code suggestions menu'
+          it_behaves_like 'hides self-hosted models menu'
+        end
+
+        context 'when ai_custom_model feature is enabled' do
+          before do
+            stub_feature_flags(ai_custom_model: true)
           end
 
-          it_behaves_like 'hides ai-powered features menu'
+          context 'when instance does not have an ultimate license' do
+            it_behaves_like 'shows code suggestions menu'
+            it_behaves_like 'hides self-hosted models menu'
+          end
+
+          context 'when instance has an ultimate license' do
+            let(:ultimate_license) { build(:license, plan: License::ULTIMATE_PLAN) }
+
+            before do
+              allow(License).to receive(:current).and_return(ultimate_license)
+            end
+
+            context 'when instance has a Duo Enterprise subscription' do
+              let_it_be(:add_on_purchase) do
+                create(:gitlab_subscription_add_on_purchase, :duo_enterprise, :active) # rubocop:disable RSpec/FactoryBot/AvoidCreate -- persisted record required
+              end
+
+              it_behaves_like 'shows code suggestions menu'
+              it_behaves_like 'shows self-hosted models menu'
+            end
+
+            context 'when instance does not have a Duo Enterprise subscription' do
+              let_it_be(:add_on_purchase) do
+                create(:gitlab_subscription_add_on_purchase, :duo_enterprise, :expired) # rubocop:disable RSpec/FactoryBot/AvoidCreate -- persisted record required
+              end
+
+              it_behaves_like 'shows code suggestions menu'
+              it_behaves_like 'hides self-hosted models menu'
+            end
+          end
         end
       end
 
@@ -74,7 +114,7 @@ RSpec.describe Sidebars::Admin::Panel, feature_category: :navigation do
         let(:license) { nil }
 
         it_behaves_like 'hides code suggestions menu'
-        it_behaves_like 'hides ai-powered features menu'
+        it_behaves_like 'hides self-hosted models menu'
       end
     end
 
@@ -84,7 +124,7 @@ RSpec.describe Sidebars::Admin::Panel, feature_category: :navigation do
       end
 
       it_behaves_like 'hides code suggestions menu'
-      it_behaves_like 'hides ai-powered features menu'
+      it_behaves_like 'hides self-hosted models menu'
     end
   end
 end

@@ -6,34 +6,45 @@ module Search
       include Gitlab::Loggable
 
       TASKS = %i[
+        adjust_indices_reserved_storage_bytes
+        auto_index_self_managed
         dot_com_rollout
         eviction
-        remove_expired_subscriptions
-        node_assignment
-        mark_indices_as_ready
-        initial_indexing
-        auto_index_self_managed
-        update_replica_states
-        report_metrics
+        index_mismatched_watermark_check
         index_should_be_marked_as_orphaned_check
         index_to_delete_check
+        indices_to_evict_check
+        initial_indexing
+        lost_nodes_check
+        mark_indices_as_ready
+        node_assignment
+        remove_expired_subscriptions
         repo_should_be_marked_as_orphaned_check
         repo_to_delete_check
+        repo_to_index_check
+        report_metrics
+        update_index_used_bytes
+        update_replica_states
       ].freeze
 
       BUFFER_FACTOR = 3
-      WATERMARK_LIMIT_LOW = 0.6
-      WATERMARK_LIMIT_HIGH = 0.7
 
-      DOT_COM_ROLLOUT_TARGET_BYTES = 300.gigabytes
+      DOT_COM_ROLLOUT_TARGET_BYTES = 450.gigabytes
       DOT_COM_ROLLOUT_LIMIT = 2000
       DOT_COM_ROLLOUT_SEARCH_LIMIT = 500
-      DOT_COM_ROLLOUT_ENABLE_SEARCH_AFTER = 3.hours
 
       attr_reader :task
 
-      def self.execute(task)
-        new(task).execute
+      def self.execute!(task)
+        execute(task, without_cache: true)
+      end
+
+      def self.execute(task, without_cache: false)
+        instance = new(task)
+
+        Gitlab::Redis::SharedState.with { |r| r.del(instance.cache_key) } if without_cache
+
+        instance.execute
       end
 
       def initialize(task)
@@ -47,14 +58,16 @@ module Search
         send(task) # rubocop:disable GitlabSecurity/PublicSend -- We control the list of tasks in the source code
       end
 
+      def cache_key
+        [self.class.name.underscore, :execute_every, task].flatten.join(':')
+      end
+
       private
 
       def execute_every(period, cache_key:)
         # We don't want any delay interval in development environments,
         # so lets disable the cache unless we are in production.
         return yield if Rails.env.development?
-
-        cache_key = [self.class.name.underscore, :execute_every, cache_key].flatten.join(':')
 
         Gitlab::Redis::SharedState.with do |redis|
           key_set = redis.set(cache_key, 1, ex: period, nx: true)
@@ -75,16 +88,16 @@ module Search
       # An initial implementation of eviction logic. For now, it's a .com-only task
       def eviction
         return false unless ::Gitlab::Saas.feature_available?(:exact_code_search)
-        return false if Feature.disabled?(:zoekt_reallocation_task)
+        return false if Feature.disabled?(:zoekt_reallocation_task, Feature.current_request)
 
         execute_every 5.minutes, cache_key: :eviction do
           nodes = ::Search::Zoekt::Node.online.find_each.to_a
-          over_watermark_nodes = nodes.select { |n| (n.used_bytes / n.total_bytes.to_f) >= WATERMARK_LIMIT_HIGH }
+          over_watermark_nodes = nodes.select(&:watermark_exceeded_high?)
 
           break if over_watermark_nodes.empty?
 
           info(:eviction, message: 'Detected nodes over watermark',
-            watermark_limit_high: WATERMARK_LIMIT_HIGH,
+            watermark_limit_high: ::Search::Zoekt::Node::WATERMARK_LIMIT_HIGH,
             count: over_watermark_nodes.count)
 
           over_watermark_nodes.each do |node|
@@ -92,8 +105,8 @@ module Search
 
             node.indices.each_batch do |batch|
               scope = Namespace.includes(:root_storage_statistics) # rubocop:disable CodeReuse/ActiveRecord -- this is a temporary incident mitigation task
-                                .by_parent(nil)
-                                .id_in(batch.select(:namespace_id))
+                               .by_parent(nil)
+                               .id_in(batch.select(:namespace_id))
 
               scope.each do |group|
                 sizes[group.id] = group.root_storage_statistics&.repository_size || 0
@@ -110,7 +123,7 @@ module Search
               namespaces_to_move << namespace_id
               total_repository_size += repository_size
 
-              break if (node.used_bytes / node.total_bytes.to_f) < WATERMARK_LIMIT_LOW
+              break unless node.watermark_exceeded_low?
             end
 
             unassign_namespaces_from_node(node, namespaces_to_move, node_original_used_bytes, total_repository_size)
@@ -122,7 +135,7 @@ module Search
         return if namespaces_to_move.empty?
 
         info(:eviction, message: 'Unassigning namespaces from node',
-          watermark_limit_high: WATERMARK_LIMIT_HIGH,
+          watermark_limit_high: ::Search::Zoekt::Node::WATERMARK_LIMIT_HIGH,
           count: namespaces_to_move.count,
           node_used_bytes: node_original_used_bytes,
           node_expected_used_bytes: node.used_bytes,
@@ -131,14 +144,10 @@ module Search
         )
 
         namespaces_to_move.each_slice(100) do |namespace_ids|
-          scope = node.indices.for_root_namespace_id(namespace_ids)
+          ::Search::Zoekt::EnabledNamespace.for_root_namespace_id(namespace_ids).update_last_used_storage_bytes!
 
-          # Mark namespaces as not searchable so that it has enough time to re-index these
-          Search::Zoekt::EnabledNamespace.id_in(scope.select(:zoekt_enabled_namespace_id))
-                                         .update_all(search: false, updated_at: Time.zone.now)
-
-          scope.each_batch do |batch|
-            batch.update_all(state: :pending_deletion)
+          ::Search::Zoekt::Replica.for_namespace(namespace_ids).each_batch do |batch|
+            batch.delete_all
           end
         end
       end
@@ -147,21 +156,7 @@ module Search
       # rubocop:disable CodeReuse/ActiveRecord -- this is a temporary task, which will be removed after the rollout
       def dot_com_rollout
         return false unless ::Gitlab::Saas.feature_available?(:exact_code_search)
-        return false if Feature.disabled?(:zoekt_dot_com_rollout)
-
-        search_enabled_count = Search::Zoekt::EnabledNamespace
-          .joins(:indices)
-          .where(search: false, created_at: ..DOT_COM_ROLLOUT_ENABLE_SEARCH_AFTER.ago)
-          .where(zoekt_indices: { state: :ready })
-          .order(:id)
-          .limit(DOT_COM_ROLLOUT_SEARCH_LIMIT)
-          .update_all(search: true, updated_at: Time.zone.now)
-
-        logger.info(build_structured_payload(
-          task: :dot_com_rollout,
-          message: 'Search enabled for namespaces',
-          namespace_count: search_enabled_count
-        ))
+        return false if Feature.disabled?(:zoekt_dot_com_rollout, Feature.current_request)
 
         execute_every 2.hours, cache_key: :dot_com_rollout do
           indexed_namespaces_ids = Search::Zoekt::EnabledNamespace.find_each.map(&:root_namespace_id).to_set
@@ -171,7 +166,7 @@ module Search
             namespace_ids = batch.pluck(:namespace_id) # rubocop:disable Database/AvoidUsingPluckWithoutLimit -- each_batch limits the query
             filtered_namespace_ids = namespace_ids.reject { |id| indexed_namespaces_ids.include?(id) }
 
-            scope = Group.includes(:root_storage_statistics).where(parent_id: nil).where(id: filtered_namespace_ids)
+            scope = Group.includes(:root_storage_statistics).top_level.id_in(filtered_namespace_ids)
 
             scope.find_each do |n|
               sizes[n.id] = n.root_storage_statistics.repository_size if n.root_storage_statistics
@@ -187,7 +182,7 @@ module Search
             size += s
             break count if size > DOT_COM_ROLLOUT_TARGET_BYTES
 
-            Search::Zoekt::EnabledNamespace.create!(root_namespace_id: id, search: false)
+            Search::Zoekt::EnabledNamespace.create!(root_namespace_id: id, search: true)
             count += 1
           end
 
@@ -210,8 +205,9 @@ module Search
         end
       end
 
+      # rubocop: disable Metrics/AbcSize -- After removal of FFs metrics will be fine
       def node_assignment
-        return false if Feature.disabled?(:zoekt_node_assignment) # rubocop:disable Gitlab/FeatureFlagWithoutActor -- this is a global feature flag
+        return false if Feature.disabled?(:zoekt_node_assignment, Feature.current_request)
 
         execute_every 1.hour, cache_key: :node_assignment do
           nodes = ::Search::Zoekt::Node.online.find_each.to_a
@@ -236,7 +232,7 @@ module Search
 
             node = nodes.max_by { |n| n.total_bytes - n.used_bytes }
 
-            if (node.used_bytes + space_required) <= node.total_bytes * WATERMARK_LIMIT_LOW
+            if (node.used_bytes + space_required) <= node.total_bytes * ::Search::Zoekt::Node::WATERMARK_LIMIT_LOW
               zoekt_index = Search::Zoekt::Index.new(
                 namespace_id: zoekt_enabled_namespace.root_namespace_id,
                 zoekt_node_id: node.id,
@@ -244,9 +240,20 @@ module Search
                 replica: Replica.for_enabled_namespace!(zoekt_enabled_namespace),
                 reserved_storage_bytes: space_required
               )
-              zoekt_index.state = :ready if Feature.disabled?(:zoekt_initial_indexing_task)
+              zoekt_index.state = :ready if space_required == 0
               zoekt_indices << zoekt_index
               node.used_bytes += space_required
+            elsif Feature.enabled?(:zoekt_create_multiple_indices, zoekt_enabled_namespace.namespace)
+              multiple_indices = NamespaceAssignmentService.new(zoekt_enabled_namespace).execute
+              if multiple_indices.empty?
+                logger.error(build_structured_payload(
+                  task: :node_assignment,
+                  message: 'Namespace is too big even for multiple indices',
+                  zoekt_enabled_namespace_id: zoekt_enabled_namespace.id
+                ))
+              else
+                zoekt_indices.concat(multiple_indices)
+              end
             else
               logger.error(build_structured_payload(
                 task: :node_assignment,
@@ -264,7 +271,9 @@ module Search
           end
         end
       end
+      # rubocop: enable Metrics/AbcSize
 
+      # indices that don't have zoekt_repositories are already in `ready` state
       def mark_indices_as_ready
         execute_every 10.minutes, cache_key: :mark_indices_as_ready do
           initializing_indices = Search::Zoekt::Index.initializing
@@ -275,7 +284,7 @@ module Search
 
           count = 0
           initializing_indices.each_batch do |batch|
-            records = batch.with_all_repositories_ready
+            records = batch.with_all_finished_repositories
             next if records.empty?
 
             count += records.update_all(state: :ready)
@@ -286,8 +295,6 @@ module Search
       end
 
       def initial_indexing
-        return false if Feature.disabled?(:zoekt_initial_indexing_task)
-
         execute_every 10.minutes, cache_key: :initial_indexing do
           Index.pending.find_each do |index|
             Gitlab::EventStore.publish(InitialIndexingEvent.new(data: { index_id: index.id }))
@@ -309,10 +316,16 @@ module Search
       end
 
       def update_replica_states
-        return false if Feature.disabled?(:zoekt_replica_state_updates)
+        return false if Feature.disabled?(:zoekt_replica_state_updates, Feature.current_request)
 
         execute_every 2.minutes, cache_key: :update_replica_states do
           ReplicaStateService.execute
+        end
+      end
+
+      def update_index_used_bytes
+        execute_every 5.minutes, cache_key: :update_index_used_bytes do
+          Search::Zoekt::Index.update_used_storage_bytes!
         end
       end
 
@@ -320,6 +333,7 @@ module Search
         ::Search::Zoekt::Node.online.find_each do |node|
           log_data = build_structured_payload(
             meta: node.metadata_json,
+            enabled_namespaces_count: node.enabled_namespaces.count,
             indices_count: node.indices.count,
             task_count_pending: node.tasks.pending.count,
             task_count_failed: node.tasks.failed.count,
@@ -377,6 +391,63 @@ module Search
               Search::Zoekt::RepoMarkedAsToDeleteEvent.new(
                 data: { zoekt_repo_ids: batch.pluck_primary_key }
               )
+            )
+          end
+        end
+      end
+
+      def repo_to_index_check
+        execute_every 10.minutes, cache_key: :repo_to_index_check do
+          Search::Zoekt::Repository.pending_or_initializing.each_batch do |batch|
+            Gitlab::EventStore.publish(
+              Search::Zoekt::RepoToIndexEvent.new(data: { zoekt_repo_ids: batch.pluck_primary_key })
+            )
+          end
+        end
+      end
+
+      def indices_to_evict_check
+        Search::Zoekt::Index.critical_watermark_exceeded.each_batch do |batch|
+          Gitlab::EventStore.publish(
+            Search::Zoekt::IndexToEvictEvent.new(data: { index_ids: batch.pluck_primary_key })
+          )
+        end
+      end
+
+      def index_mismatched_watermark_check
+        execute_every 10.minutes, cache_key: :index_mismatched_watermark_check do
+          Search::Zoekt::Index.each_batch do |batch|
+            ids = batch.with_mismatched_watermark_levels.or(batch.negative_reserved_storage_bytes).pluck_primary_key
+            next if ids.empty?
+
+            Gitlab::EventStore.publish(
+              Search::Zoekt::IndexWatermarkChangedEvent.new(
+                data: {
+                  index_ids: ids,
+                  watermark_level: "mismatched"
+                }
+              )
+            )
+          end
+        end
+      end
+
+      def lost_nodes_check
+        return false if Rails.env.development?
+        return false unless Node.marking_lost_enabled?
+
+        execute_every 10.minutes, cache_key: :lost_nodes_check do
+          Node.lost.select(:id).find_each do |node|
+            Gitlab::EventStore.publish(Search::Zoekt::LostNodeEvent.new(data: { zoekt_node_id: node.id }))
+          end
+        end
+      end
+
+      def adjust_indices_reserved_storage_bytes
+        execute_every 10.minutes, cache_key: :adjust_indices_reserved_storage_bytes do
+          Index.should_be_reserved_storage_bytes_adjusted.each_batch do |batch|
+            Gitlab::EventStore.publish(
+              AdjustIndicesReservedStorageBytesEvent.new(data: { index_ids: batch.pluck_primary_key })
             )
           end
         end

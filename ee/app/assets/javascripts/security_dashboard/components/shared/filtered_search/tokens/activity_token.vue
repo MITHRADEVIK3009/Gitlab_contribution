@@ -2,18 +2,31 @@
 import {
   GlBadge,
   GlFilteredSearchToken,
-  GlFilteredSearchSuggestion,
   GlDropdownDivider,
   GlDropdownSectionHeader,
-  GlIcon,
 } from '@gitlab/ui';
 import { without } from 'lodash';
 import { s__ } from '~/locale';
 import { getSelectedOptionsText } from '~/lib/utils/listbox_helpers';
+import glAbilitiesMixin from '~/vue_shared/mixins/gl_abilities_mixin';
+import glFeatureFlagsMixin from '~/vue_shared/mixins/gl_feature_flags_mixin';
 import QuerystringSync from '../../filters/querystring_sync.vue';
 import { ALL_ID as ALL_ACTIVITY_VALUE } from '../../filters/constants';
-import { ITEMS } from '../../filters/activity_filter.vue';
+import { ITEMS as ACTIVITY_FILTER_ITEMS } from '../../filters/activity_filter.vue';
+import SearchSuggestion from '../components/search_suggestion.vue';
 import eventHub from '../event_hub';
+
+const ITEMS = {
+  ...ACTIVITY_FILTER_ITEMS,
+  AI_RESOLUTION_AVAILABLE: {
+    value: 'AI_RESOLUTION_AVAILABLE',
+    text: s__('SecurityReports|Vulnerability Resolution available'),
+  },
+  AI_RESOLUTION_UNAVAILABLE: {
+    value: 'AI_RESOLUTION_UNAVAILABLE',
+    text: s__('SecurityReports|Vulnerability Resolution unavailable'),
+  },
+};
 
 const OPTIONS = Object.values(ITEMS);
 
@@ -58,12 +71,12 @@ export default {
   components: {
     GlBadge,
     GlFilteredSearchToken,
-    GlFilteredSearchSuggestion,
     GlDropdownDivider,
     GlDropdownSectionHeader,
-    GlIcon,
     QuerystringSync,
+    SearchSuggestion,
   },
+  mixins: [glAbilitiesMixin(), glFeatureFlagsMixin()],
   props: {
     config: {
       type: Object,
@@ -105,13 +118,33 @@ export default {
         maxOptionsShown: 2,
       });
     },
+    showAiResolutionFilter() {
+      return (
+        this.glFeatures.vulnerabilityReportVrFilter && this.glAbilities.resolveVulnerabilityWithAi
+      );
+    },
+    activityTokenGroups() {
+      return [
+        ...GROUPS,
+        ...(this.showAiResolutionFilter
+          ? [
+              {
+                text: s__('SecurityReports|GitLab Duo (AI)'),
+                options: [ITEMS.AI_RESOLUTION_AVAILABLE, ITEMS.AI_RESOLUTION_UNAVAILABLE],
+                icon: 'tanuki-ai',
+                variant: 'info',
+              },
+            ]
+          : []),
+      ];
+    },
   },
   methods: {
     resetSelected() {
       this.selectedActivities = [];
       this.emitFiltersChanged();
     },
-    setSelectedValue(keyWhenTrue, keyWhenFalse) {
+    setSelectedStatus(keyWhenTrue, keyWhenFalse) {
       // The variables can be true, false, or unset, so we need to use if/else-if here instead
       // of if/else.
       if (this.selectedActivities.includes(ITEMS[keyWhenTrue].value)) return true;
@@ -121,10 +154,18 @@ export default {
     emitFiltersChanged() {
       this.querySyncValues = this.selectedActivities;
       eventHub.$emit('filters-changed', {
-        hasResolution: this.setSelectedValue('NO_LONGER_DETECTED', 'STILL_DETECTED'),
-        hasIssues: this.setSelectedValue('HAS_ISSUE', 'DOES_NOT_HAVE_ISSUE'),
-        hasMergeRequest: this.setSelectedValue('HAS_MERGE_REQUEST', 'DOES_NOT_HAVE_MERGE_REQUEST'),
-        hasRemediations: this.setSelectedValue('HAS_SOLUTION', 'DOES_NOT_HAVE_SOLUTION'),
+        hasResolution: this.setSelectedStatus('NO_LONGER_DETECTED', 'STILL_DETECTED'),
+        hasIssues: this.setSelectedStatus('HAS_ISSUE', 'DOES_NOT_HAVE_ISSUE'),
+        hasMergeRequest: this.setSelectedStatus('HAS_MERGE_REQUEST', 'DOES_NOT_HAVE_MERGE_REQUEST'),
+        hasRemediations: this.setSelectedStatus('HAS_SOLUTION', 'DOES_NOT_HAVE_SOLUTION'),
+        ...(this.showAiResolutionFilter
+          ? {
+              hasAiResolution: this.setSelectedStatus(
+                'AI_RESOLUTION_AVAILABLE',
+                'AI_RESOLUTION_UNAVAILABLE',
+              ),
+            }
+          : {}),
       });
     },
     updateSelectedFromQS(selected) {
@@ -146,7 +187,7 @@ export default {
       this.emitFiltersChanged();
     },
     getGroupFromItem(value) {
-      return this.$options.GROUPS.find((group) =>
+      return this.activityTokenGroups.find((group) =>
         group.options.map((option) => option.value).includes(value),
       );
     },
@@ -209,10 +250,10 @@ export default {
       @complete="emitFiltersChanged"
     >
       <template #view>
-        {{ toggleText }}
+        <span data-testid="activity-token-placeholder">{{ toggleText }}</span>
       </template>
       <template #suggestions>
-        <template v-for="(group, index) in $options.GROUPS">
+        <template v-for="(group, index) in activityTokenGroups">
           <gl-dropdown-section-header v-if="group.text" :key="group.text"
             ><div
               v-if="group.icon"
@@ -222,23 +263,16 @@ export default {
               <div class="gl-grow">{{ group.text }}</div>
               <gl-badge :icon="group.icon" :variant="group.variant" /></div
           ></gl-dropdown-section-header>
-          <gl-filtered-search-suggestion
+          <search-suggestion
             v-for="activity in group.options"
             :key="activity.value"
+            :text="activity.text"
             :value="activity.value"
-          >
-            <div class="gl-flex gl-items-center">
-              <gl-icon
-                name="check"
-                class="gl-mr-3 gl-shrink-0 gl-text-gray-700"
-                :class="{ 'gl-invisible': !isActivitySelected(activity.value) }"
-                :data-testid="`status-icon-${activity.value}`"
-              />
-              {{ activity.text }}
-            </div>
-          </gl-filtered-search-suggestion>
+            :selected="isActivitySelected(activity.value)"
+            :data-testid="`suggestion-${activity.value}`"
+          />
           <gl-dropdown-divider
-            v-if="index < $options.GROUPS.length - 1"
+            v-if="index < activityTokenGroups.length - 1"
             :key="`${group.text}-divider`"
           />
         </template>

@@ -1,0 +1,21 @@
+query getAiFeatureSetting {
+  aiFeatureSettings {
+    nodes {
+      feature
+      title
+      mainFeature
+      provider
+      selfHostedModel {
+        id
+      }
+      validModels {
+        nodes {
+          id
+          name
+          model
+          modelDisplayName
+        }
+      }
+    }
+  }
+}

@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe 'Query.resource(id).dashboards', feature_category: :product_analytics_data_management do
+RSpec.describe 'Query.resource(id).dashboards', feature_category: :product_analytics do
   include GraphqlHelpers
 
   let_it_be(:user) { create(:user) }
@@ -83,6 +83,19 @@ RSpec.describe 'Query.resource(id).dashboards', feature_category: :product_analy
       context 'when product analytics onboarding is incomplete' do
         before do
           resource_parent.project_setting.update!(product_analytics_instrumentation_key: nil)
+        end
+
+        it 'returns value stream and custom dashboards' do
+          post_graphql(query, current_user: user)
+
+          expect(graphql_data_at(resource_parent_type, :customizable_dashboards, :nodes).pluck('title'))
+            .to match_array(["Value Streams Dashboard", "Dashboard Example 1"])
+        end
+      end
+
+      context 'when feature flag is disabled' do
+        before do
+          stub_feature_flags(product_analytics_features: false)
         end
 
         it 'returns value stream and custom dashboards' do

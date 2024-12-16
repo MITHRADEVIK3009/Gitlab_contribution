@@ -283,7 +283,7 @@ RSpec.describe GlobalPolicy, feature_category: :shared do
 
   describe 'custom roles' do
     describe 'admin_member_role' do
-      let(:permissions) { [:admin_member_role] }
+      let(:permissions) { [:admin_member_role, :read_admin_member_role] }
 
       context 'when custom_roles feature is enabled' do
         before do
@@ -310,6 +310,42 @@ RSpec.describe GlobalPolicy, feature_category: :shared do
 
         context 'when admin mode enabled', :enable_admin_mode do
           it { is_expected.to be_disallowed(*permissions) }
+        end
+      end
+    end
+
+    describe 'view_member_roles' do
+      let(:permissions) { [:view_member_roles] }
+
+      where(license: [:custom_roles, :default_roles_assignees])
+
+      with_them do
+        context 'when feature is enabled' do
+          before do
+            stub_licensed_features(license => true)
+          end
+
+          it { is_expected.to be_disallowed(*permissions) }
+
+          context 'when admin mode enabled', :enable_admin_mode do
+            let(:current_user) { admin }
+
+            it { is_expected.to be_allowed(*permissions) }
+          end
+
+          context 'when admin mode disabled' do
+            let(:current_user) { admin }
+
+            it { is_expected.to be_disallowed(*permissions) }
+          end
+        end
+
+        context 'when feature is disabled' do
+          let(:current_user) { admin }
+
+          context 'when admin mode enabled', :enable_admin_mode do
+            it { is_expected.to be_disallowed(*permissions) }
+          end
         end
       end
     end
@@ -604,35 +640,29 @@ RSpec.describe GlobalPolicy, feature_category: :shared do
     let_it_be_with_reload(:current_user) { create(:user) }
 
     where(:code_suggestions_licensed, :duo_pro_seat_assigned, :self_hosted_enabled, :self_hosted_licensed,
-      :self_hosted_free_access, :self_hosted_beta_ended, :code_suggestions_enabled_for_user) do
-      true  | true  | true  | true   | false  | false | be_allowed(:access_code_suggestions)
-      true  | true  | false | false  | false  | false | be_allowed(:access_code_suggestions)
-      true  | false | true  | true   | false  | false | be_allowed(:access_code_suggestions)
-      true  | false | true  | false  | true   | false | be_allowed(:access_code_suggestions)
-      true  | false | true  | false  | true   | true  | be_disallowed(:access_code_suggestions)
-      true  | false | true  | false  | false  | false | be_disallowed(:access_code_suggestions)
-      true  | false | true  | false  | false  | false | be_disallowed(:access_code_suggestions)
-      true  | false | false | false  | false  | false | be_disallowed(:access_code_suggestions)
-      false | true  | true  | true   | false  | false | be_disallowed(:access_code_suggestions)
-      false | false | false | false  | false  | false | be_disallowed(:access_code_suggestions)
+      :code_suggestions_enabled_for_user) do
+      true  | true  | true  | true   |  be_allowed(:access_code_suggestions)
+      true  | true  | false | false  |  be_allowed(:access_code_suggestions)
+      true  | false | true  | true   |  be_allowed(:access_code_suggestions)
+      true  | false | true  | false  |  be_disallowed(:access_code_suggestions)
+      true  | false | false | false  |  be_disallowed(:access_code_suggestions)
+      false | true  | true  | true   |  be_disallowed(:access_code_suggestions)
+      false | false | false | false  |  be_disallowed(:access_code_suggestions)
     end
 
     with_them do
       before do
         stub_licensed_features(code_suggestions: code_suggestions_licensed)
-        stub_feature_flags(self_hosted_models_beta_ended: self_hosted_beta_ended)
-        code_suggestions_service_data = instance_double(CloudConnector::BaseAvailableServiceData)
-        allow(CloudConnector::AvailableServices).to receive(:find_by_name).with(:code_suggestions)
-                                                                          .and_return(code_suggestions_service_data)
-        allow(code_suggestions_service_data).to receive(:allowed_for?).with(current_user)
-                                                                      .and_return(duo_pro_seat_assigned)
+
+        # This is needed to allow responding differently based on the arguments. We make the default throw an error
+        # to check we don't get unexpected calls.
+        # See https://rspec.info/features/3-12/rspec-mocks/setting-constraints/matching-arguments/
+        allow(current_user).to receive(:allowed_to_use?).and_raise(StandardError)
+
+        allow(current_user).to receive(:allowed_to_use?).with(:code_suggestions).and_return(duo_pro_seat_assigned)
         allow(::Ai::FeatureSetting).to receive(:code_suggestions_self_hosted?).and_return(:self_hosted_enabled)
-        self_hosted_models_service_data = instance_double(CloudConnector::BaseAvailableServiceData)
-        allow(CloudConnector::AvailableServices).to receive(:find_by_name).with(:self_hosted_models)
-                                                                          .and_return(self_hosted_models_service_data)
-        allow(self_hosted_models_service_data).to receive(:allowed_for?).with(current_user)
-                                                                      .and_return(self_hosted_licensed)
-        allow(self_hosted_models_service_data).to receive(:free_access?).and_return(self_hosted_free_access)
+        allow(current_user).to receive(:allowed_to_use?)
+          .with(:code_suggestions, service_name: :self_hosted_models).and_return(self_hosted_licensed)
       end
 
       it { is_expected.to code_suggestions_enabled_for_user }
@@ -645,28 +675,18 @@ RSpec.describe GlobalPolicy, feature_category: :shared do
     let_it_be_with_reload(:current_user) { create(:user) }
 
     context 'when on .org or .com', :saas do
-      where(:group_with_ai_membership, :duo_pro_seat_assigned, :requires_licensed_seat,
-        :free_access, :duo_chat_enabled_for_user) do
-        false | false | false | true  | be_disallowed(policy)
-        false | true  | false | true  | be_disallowed(policy)
-        true  | false | false | true  | be_allowed(policy)
-        true  | true  | false | true  | be_allowed(policy)
-        true  | false | true  | true  | be_disallowed(policy)
-        true  | true  | true  | true  | be_allowed(policy)
-        false | true  | false | false | be_allowed(policy)
-        true  | false | false | false | be_disallowed(policy)
+      where(:duo_pro_seat_assigned, :duo_chat_enabled_for_user) do
+        true  | be_allowed(policy)
+        false | be_disallowed(policy)
       end
 
       with_them do
         before do
-          allow(current_user).to receive(:any_group_with_ai_chat_available?).and_return(group_with_ai_membership)
-          duo_chat_service_data = instance_double(CloudConnector::SelfManaged::AvailableServiceData)
-          allow(CloudConnector::AvailableServices).to receive(:find_by_name).with(:duo_chat)
-                                                                            .and_return(duo_chat_service_data)
+          duo_chat_service_data = instance_double(CloudConnector::SelfSigned::AvailableServiceData)
+          allow(CloudConnector::AvailableServices).to receive(:find_by_name).with(:duo_chat).and_return(
+            duo_chat_service_data
+          )
           allow(duo_chat_service_data).to receive(:allowed_for?).with(current_user).and_return(duo_pro_seat_assigned)
-          allow(duo_chat_service_data).to receive(:free_access?).and_return(free_access)
-          allow(current_user).to receive(:belongs_to_group_requires_licensed_seat_for_chat?)
-                                   .and_return(requires_licensed_seat)
         end
 
         it { is_expected.to duo_chat_enabled_for_user }
@@ -674,36 +694,21 @@ RSpec.describe GlobalPolicy, feature_category: :shared do
     end
 
     context 'when not on .org or .com' do
-      let_it_be(:tomorrow) { Time.current + 1.day }
-      let_it_be(:yesterday) { Time.current - 1.day }
-
-      where(:licensed, :duo_features_enabled, :duo_chat_cut_off_date, :duo_pro_seat_assigned,
-        :requires_licensed_seat_sm, :duo_chat_enabled_for_user) do
-        true  | false | ref(:tomorrow)  | false | false | be_disallowed(policy)
-        true  | true  | ref(:tomorrow)  | false | false | be_allowed(policy)
-        true  | true  | ref(:tomorrow)  | false | true  | be_disallowed(policy)
-        false | false | ref(:tomorrow)  | false | false | be_disallowed(policy)
-        false | true  | ref(:tomorrow)  | false | false | be_disallowed(policy)
-        false | true  | ref(:tomorrow)  | true  | false | be_disallowed(policy)
-        false | true  | ref(:yesterday) | false | false | be_disallowed(policy)
-        false | true  | ref(:yesterday) | true  | false | be_disallowed(policy)
-        false | false | ref(:yesterday) | true  | false | be_disallowed(policy)
-        true  | false | ref(:yesterday) | true  | false | be_allowed(policy)
-        true  | false | ref(:yesterday) | true  | true  | be_allowed(policy)
-        true  | true  | ref(:yesterday) | false | false | be_disallowed(policy)
+      where(:duo_features_enabled, :duo_pro_seat_assigned, :duo_chat_enabled_for_user) do
+        true | true | be_allowed(policy)
+        true  |  false |  be_disallowed(policy)
+        false |  false |  be_disallowed(policy)
+        false |  true  |  be_disallowed(policy)
       end
 
       with_them do
         before do
           allow(::Gitlab).to receive(:org_or_com?).and_return(false)
           stub_ee_application_setting(duo_features_enabled: duo_features_enabled)
-          stub_licensed_features(ai_chat: licensed)
-          stub_feature_flags(duo_chat_requires_licensed_seat_sm: requires_licensed_seat_sm)
-
-          duo_chat_service_data = CloudConnector::SelfManaged::AvailableServiceData.new(:duo_chat,
-            duo_chat_cut_off_date, %w[duo_pro])
-          allow(CloudConnector::AvailableServices).to receive(:find_by_name)
-                                                        .with(:duo_chat).and_return(duo_chat_service_data)
+          duo_chat_service_data = instance_double(CloudConnector::SelfSigned::AvailableServiceData)
+          allow(CloudConnector::AvailableServices).to receive(:find_by_name).with(:duo_chat).and_return(
+            duo_chat_service_data
+          )
           allow(duo_chat_service_data).to receive(:allowed_for?).with(current_user).and_return(duo_pro_seat_assigned)
         end
 
@@ -712,22 +717,17 @@ RSpec.describe GlobalPolicy, feature_category: :shared do
     end
 
     context 'when duo chat is self hosted' do
-      where(:duo_chat_on_saas, :ai_chat_available, :self_hosted, :allowed_to_use,
-        :free, :beta_ended, :duo_chat_free, :duo_chat_enabled_for_user) do
-        true  | true  | true  | true  | true  | true  | true  | be_allowed(policy)
-        false | false | true  | true  | true  | true  | true  | be_disallowed(policy)
-        false | true  | true  | true  | true  | true  | true  | be_allowed(policy)
-        true  | true  | false | true  | true  | true  | true  | be_disallowed(policy)
-        true  | true  | true  | false | true  | false | true  | be_allowed(policy)
-        true  | true  | true  | false | true  | true  | true  | be_disallowed(policy)
-        true  | true  | true  | true  | true  | true  | false | be_allowed(policy)
-        true  | true  | true  | true  | true  | false | true  | be_allowed(policy)
-        true  | true  | true  | true  | false | true  | true  | be_allowed(policy)
+      where(:duo_chat_on_saas, :self_hosted, :allowed_to_use, :free, :beta_ended,
+        :duo_chat_enabled_for_user) do
+        true  | true  | true  | true  |  true  | be_allowed(policy)
+        false | true  | true  | true  |  true  | be_allowed(policy)
+        true  | false | true  | true  |  true  | be_allowed(policy)
+        true  | true  | false | true  |  true  | be_disallowed(policy)
+        true  | true  | true  | false |  true  | be_allowed(policy)
       end
 
       with_them do
         before do
-          stub_licensed_features(ai_chat: ai_chat_available)
           stub_feature_flags(self_hosted_models_beta_ended: beta_ended)
 
           allow(::Gitlab::Saas).to receive(:feature_available?).with(:duo_chat_on_saas).and_return(duo_chat_on_saas)
@@ -740,9 +740,9 @@ RSpec.describe GlobalPolicy, feature_category: :shared do
                                                                             .and_return(self_hosted_service_data)
           allow(CloudConnector::AvailableServices).to receive(:find_by_name).with(:duo_chat)
                                                                             .and_return(duo_chat_service_data)
+          allow(duo_chat_service_data).to receive(:allowed_for?).with(current_user).and_return(allowed_to_use)
           allow(self_hosted_service_data).to receive(:allowed_for?).with(current_user).and_return(allowed_to_use)
           allow(self_hosted_service_data).to receive(:free_access?).and_return(free)
-          allow(duo_chat_service_data).to receive(:free_access?).and_return(duo_chat_free)
         end
 
         it { is_expected.to duo_chat_enabled_for_user }
@@ -809,56 +809,21 @@ RSpec.describe GlobalPolicy, feature_category: :shared do
   describe 'explain git commands' do
     let(:policy) { :access_glab_ask_git_command }
 
-    context 'for self-managed' do
-      where(:duo_features_enabled, :licensed, :free_access, :allowed_for, :enabled_for_user) do
-        true  | false | false | false | be_disallowed(:access_glab_ask_git_command)
-        true  | true  | false | false | be_disallowed(:access_glab_ask_git_command)
-        false | true  | true  | true  | be_disallowed(:access_glab_ask_git_command)
-        true  | true  | false | true  | be_allowed(:access_glab_ask_git_command)
-        true  | true  | true  | false | be_allowed(:access_glab_ask_git_command)
-        true  | true  | true  | true  | be_allowed(:access_glab_ask_git_command)
+    where(:duo_features_enabled, :allowed_to_use, :enabled_for_user) do
+      true | false | be_disallowed(:access_glab_ask_git_command)
+      false | true | be_disallowed(:access_glab_ask_git_command)
+      true | true | be_allowed(:access_glab_ask_git_command)
+    end
+
+    with_them do
+      before do
+        stub_application_setting(duo_features_enabled: duo_features_enabled)
+
+        allow(current_user).to receive(:allowed_to_use?)
+          .with(:glab_ask_git_command, licensed_feature: :glab_ask_git_command).and_return(allowed_to_use)
       end
 
-      with_them do
-        before do
-          stub_licensed_features(glab_ask_git_command: licensed)
-          stub_application_setting(duo_features_enabled: duo_features_enabled)
-
-          service_data = CloudConnector::SelfManaged::AvailableServiceData.new(:glab_ask_git_command, nil, nil)
-          allow(CloudConnector::AvailableServices).to receive(:find_by_name)
-                                                        .with(:glab_ask_git_command)
-                                                        .and_return(service_data)
-          allow(service_data).to receive(:allowed_for?).with(current_user).and_return(allowed_for)
-          allow(service_data).to receive(:free_access?).and_return(free_access)
-        end
-
-        it { is_expected.to enabled_for_user }
-      end
-
-      context 'for SaaS', :saas do
-        where(:free_access, :any_group_with_ga_ai_available, :allowed_for, :enabled_for_user) do
-          false | false | false | be_disallowed(:access_glab_ask_git_command)
-          true  | false | false | be_disallowed(:access_glab_ask_git_command)
-          false | false | true  | be_disallowed(:access_glab_ask_git_command)
-          true  | true  | false | be_allowed(:access_glab_ask_git_command)
-          true  | true  | true  | be_allowed(:access_glab_ask_git_command)
-        end
-
-        with_them do
-          before do
-            service_data = CloudConnector::SelfManaged::AvailableServiceData.new(:glab_ask_git_command, nil, nil)
-            allow(CloudConnector::AvailableServices).to receive(:find_by_name)
-                                                          .with(:glab_ask_git_command)
-                                                          .and_return(service_data)
-            allow(service_data).to receive(:allowed_for?).with(current_user).and_return(allowed_for)
-            allow(service_data).to receive(:free_access?).and_return(free_access)
-            allow(current_user).to receive(:any_group_with_ga_ai_available?)
-                                     .and_return(any_group_with_ga_ai_available)
-          end
-
-          it { is_expected.to enabled_for_user }
-        end
-      end
+      it { is_expected.to enabled_for_user }
     end
   end
 
@@ -888,14 +853,46 @@ RSpec.describe GlobalPolicy, feature_category: :shared do
       context 'when instance is in SASS mode', :enable_admin_mode do
         before do
           stub_saas_features(gitlab_com_subscriptions: true)
+          stub_feature_flags(allow_self_hosted_features_for_com: true)
         end
 
-        it { is_expected.to be_disallowed(:manage_ai_settings) }
+        it { is_expected.to be_allowed(:manage_ai_settings) }
+
+        context 'when allow_self_hosted_features_for_com is disabled' do
+          before do
+            stub_feature_flags(allow_self_hosted_features_for_com: false)
+          end
+
+          it { is_expected.to be_disallowed(:manage_ai_settings) }
+        end
       end
     end
 
     context 'when regular user' do
       it { is_expected.to be_disallowed(:manage_ai_settings) }
+    end
+  end
+
+  context 'custom permissions' do
+    context 'when a user is assigned custom role with :read_admin_dashboard true' do
+      let_it_be(:role) { create(:member_role, :admin) }
+      let_it_be(:user_member_role) { create(:user_member_role, member_role: role, user: current_user) }
+
+      context 'when custom_roles feature is enabled' do
+        before do
+          stub_licensed_features(custom_roles: true)
+        end
+
+        it { is_expected.to be_allowed(:read_admin_dashboard, :access_admin_area) }
+      end
+
+      context 'when custom_roles feature is disabled' do
+        before do
+          stub_licensed_features(custom_roles: false)
+        end
+
+        it { is_expected.to be_disallowed(:read_admin_dashboard, :access_admin_area) }
+      end
     end
   end
 end

@@ -12,10 +12,6 @@ export const isLicenseBeingUpdated =
   (id = null) =>
     state.pendingLicenses.includes(id);
 
-export const isAddingNewLicense = (_, getters) => getters.isLicenseBeingUpdated();
-
-export const hasPendingLicenses = (state) => state.pendingLicenses.length > 0;
-
 export const licenseReport = (state) => state.newLicenses;
 
 export const licenseReportGroups = (state) =>
@@ -95,13 +91,13 @@ export const summaryTextWithoutLicenseCheck = (_, getters) => {
   if (!getters.baseReportHasLicenses) {
     return getters.reportContainsDeniedLicense
       ? n__(
-          'LicenseCompliance|License Compliance detected %d license and policy violation for the source branch only',
-          'LicenseCompliance|License Compliance detected %d licenses and policy violations for the source branch only',
+          'LicenseCompliance|License Compliance detected %d license and policy violation',
+          'LicenseCompliance|License Compliance detected %d licenses and policy violations',
           getters.licenseReportLength,
         )
       : n__(
-          'LicenseCompliance|License Compliance detected %d license for the source branch only',
-          'LicenseCompliance|License Compliance detected %d licenses for the source branch only',
+          'LicenseCompliance|License Compliance detected %d license',
+          'LicenseCompliance|License Compliance detected %d licenses',
           getters.licenseReportLength,
         );
   }

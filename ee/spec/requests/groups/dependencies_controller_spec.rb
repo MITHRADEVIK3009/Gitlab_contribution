@@ -12,7 +12,7 @@ RSpec.describe Groups::DependenciesController, feature_category: :dependency_man
 
   describe 'GET index' do
     context 'with HTML format' do
-      subject { get group_dependencies_path(group_id: group.full_path) }
+      subject(:show_dependency_list) { get group_dependencies_path(group_id: group.full_path) }
 
       context 'when security dashboard feature is enabled' do
         before do
@@ -44,7 +44,14 @@ RSpec.describe Groups::DependenciesController, feature_category: :dependency_man
           end
 
           it_behaves_like 'tracks govern usage event', 'users_visiting_dependencies' do
-            let(:request) { subject }
+            let(:request) { show_dependency_list }
+          end
+
+          it_behaves_like 'internal event tracking' do
+            let(:event) { 'visit_dependency_list' }
+            let(:namespace) { group }
+            let(:category) { described_class.name }
+            subject(:service_action) { show_dependency_list }
           end
 
           context 'when the group hierarchy depth is too high' do
@@ -70,6 +77,10 @@ RSpec.describe Groups::DependenciesController, feature_category: :dependency_man
           it_behaves_like "doesn't track govern usage event", 'users_visiting_dependencies' do
             let(:request) { subject }
           end
+
+          it 'does not record events or metrics' do
+            expect { show_dependency_list }.not_to trigger_internal_events('visit_dependency_list')
+          end
         end
       end
 
@@ -81,7 +92,11 @@ RSpec.describe Groups::DependenciesController, feature_category: :dependency_man
         end
 
         it_behaves_like "doesn't track govern usage event", 'users_visiting_dependencies' do
-          let(:request) { subject }
+          let(:request) { show_dependency_list }
+        end
+
+        it 'does not record events or metrics' do
+          expect { show_dependency_list }.not_to trigger_internal_events('visit_dependency_list')
         end
       end
     end
@@ -121,8 +136,8 @@ RSpec.describe Groups::DependenciesController, feature_category: :dependency_man
 
           context 'with existing dependencies' do
             let_it_be(:project) { create(:project, group: group) }
-            let_it_be(:component_1) { create(:sbom_component, name: 'a') }
-            let_it_be(:component_2) { create(:sbom_component, name: 'b') }
+            let_it_be(:component_1) { create(:sbom_component, name: 'activerecord') }
+            let_it_be(:component_2) { create(:sbom_component, name: 'apollo') }
             let_it_be(:sbom_occurrence_npm) do
               create(
                 :sbom_occurrence,
@@ -206,6 +221,22 @@ RSpec.describe Groups::DependenciesController, feature_category: :dependency_man
               let(:params) do
                 {
                   component_ids: [component_1.id]
+                }
+              end
+
+              it 'returns matching Sbom::Occurrence records' do
+                subject
+
+                dependency_name = json_response.dig("dependencies", 0, "name")
+
+                expect(dependency_name).to eq(sbom_occurrence_npm.component_name)
+              end
+            end
+
+            context 'when filtering with component_names' do
+              let(:params) do
+                {
+                  component_names: [component_1.name]
                 }
               end
 

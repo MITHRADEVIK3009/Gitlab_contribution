@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-# Deprecation: this executor will be removed in favor of SingleActionExecutor
+# Deprecation: this executor will be removed in favor of ReactExecutor
 # see https://gitlab.com/gitlab-org/gitlab/-/issues/469087
 
 module Gitlab
@@ -159,11 +159,7 @@ module Gitlab
             strong_memoize_attr :available_resources_names
 
             def unavailable_resources_names
-              resources = %w[Pipelines Vulnerabilities]
-              resources << 'Merge Requests' unless Feature.enabled?(:ai_merge_request_reader_for_chat,
-                context.current_user)
-
-              resources.join(', ')
+              %w[Pipelines Vulnerabilities].join(', ')
             end
 
             def prompt_version

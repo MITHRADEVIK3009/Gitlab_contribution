@@ -71,13 +71,6 @@ module BillingPlansHelper
     end
   end
 
-  def show_trial_alert?(namespace)
-    return false unless params[:trial]
-
-    root = namespace.has_parent? ? namespace.root_ancestor : namespace
-    root.trial_active?
-  end
-
   def upgrade_button_css_classes(namespace, plan, is_current_plan)
     css_classes = []
 
@@ -98,13 +91,8 @@ module BillingPlansHelper
     end
   end
 
-  def show_start_free_trial_messages?(namespace)
-    !namespace.free_personal? && namespace.eligible_for_trial?
-  end
-
   def plan_purchase_url(group, plan)
     GitlabSubscriptions::PurchaseUrlBuilder.new(
-      current_user: current_user,
       plan_id: plan.id,
       namespace: group
     ).build(source: params[:source])
@@ -129,7 +117,7 @@ module BillingPlansHelper
 
   def add_namespace_plan_to_group_instructions
     link_end = '</a>'.html_safe
-    move_link_url = help_page_path 'user/project/settings/index', anchor: "transfer-a-project-to-another-namespace"
+    move_link_url = help_page_path 'user/project/settings/migrate_projects.md', anchor: "transfer-a-project-to-another-namespace"
     move_link_start = '<a href="%{url}" target="_blank" rel="noopener noreferrer">'.html_safe % { url: move_link_url }
 
     if current_user.owned_or_maintainers_groups.any?
@@ -150,46 +138,6 @@ module BillingPlansHelper
         create_group_link_end: link_end,
         move_link_start: move_link_start,
         move_link_end: link_end
-      }
-    end
-  end
-
-  def show_duo_enterprise_trial_alert?(namespace)
-    return false if Feature.disabled?(:duo_enterprise_trials, current_user)
-
-    if namespace.ultimate_plan? || namespace.free_plan?
-      GitlabSubscriptions::DuoEnterprise.no_add_on_purchase_for_namespace?(namespace)
-    elsif namespace.premium_plan?
-      GitlabSubscriptions::Duo.no_add_on_purchase_for_namespace?(namespace)
-    else
-      false # All other plans, including trials
-    end
-  end
-
-  def duo_enterprise_trial_alert_data(namespace)
-    if namespace.ultimate_plan?
-      {
-        title: s_('BillingPlans|Introducing GitLab Duo Enterprise'),
-        body: [
-          s_('BillingPlans|Start a GitLab Duo Enterprise trial to try all end-to-end AI capabilities from GitLab. You can try it for free for %{days} days, no credit card required.') % {
-            days: GitlabSubscriptions::Trials::AddOns::DURATION_NUMBER
-          }
-        ]
-      }
-    elsif namespace.premium_plan?
-      {
-        title: s_('BillingPlans|Get the most out of GitLab with Ultimate and GitLab Duo Enterprise'),
-        body: [
-          s_('BillingPlans|Start an Ultimate trial with GitLab Duo Enterprise to try the complete set of features from GitLab. GitLab Duo Enterprise gives you access to the full product offering from GitLab, including AI-powered features.'),
-          s_('BillingPlans|Not ready to trial the full suite of GitLab and GitLab Duo features? Start a free trial of GitLab Duo Pro instead.')
-        ]
-      }
-    else
-      {
-        title: s_('BillingPlans|Get the most out of GitLab with Ultimate and GitLab Duo Enterprise'),
-        body: [
-          s_('BillingPlans|Start an Ultimate trial with GitLab Duo Enterprise to try the complete set of features from GitLab. GitLab Duo Enterprise gives you access to the full product offering from GitLab, including AI-powered features. You can try it for free, no credit card required.')
-        ]
       }
     end
   end

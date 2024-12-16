@@ -1,4 +1,4 @@
-import { GlSkeletonLoader, GlEmptyState } from '@gitlab/ui';
+import { GlSkeletonLoader, GlEmptyState, GlSprintf, GlLink } from '@gitlab/ui';
 import Vue, { nextTick } from 'vue';
 import VueApollo from 'vue-apollo';
 import * as Sentry from '~/sentry/sentry_browser_wrapper';
@@ -14,44 +14,53 @@ import getCustomizableDashboardQuery from 'ee/analytics/analytics_dashboards/gra
 import getAvailableVisualizations from 'ee/analytics/analytics_dashboards/graphql/queries/get_all_customizable_visualizations.query.graphql';
 import AnalyticsDashboard from 'ee/analytics/analytics_dashboards/components/analytics_dashboard.vue';
 import AnalyticsDashboardPanel from 'ee/analytics/analytics_dashboards/components/analytics_dashboard_panel.vue';
-import CustomizableDashboard from 'ee/vue_shared/components/customizable_dashboard/customizable_dashboard.vue';
+import CustomizableDashboard from '~/vue_shared/components/customizable_dashboard/customizable_dashboard.vue';
 import ProductAnalyticsFeedbackBanner from 'ee/analytics/dashboards/components/product_analytics_feedback_banner.vue';
 import ValueStreamFeedbackBanner from 'ee/analytics/dashboards/components/value_stream_feedback_banner.vue';
+import { updateApolloCache } from 'ee/analytics/analytics_dashboards/utils';
 import UsageOverviewBackgroundAggregationWarning from 'ee/analytics/dashboards/components/usage_overview_background_aggregation_warning.vue';
 import {
   buildDefaultDashboardFilters,
-  updateApolloCache,
-} from 'ee/vue_shared/components/customizable_dashboard/utils';
+  filtersToQueryParams,
+} from 'ee/analytics/analytics_dashboards/components/filters/utils';
+import AnonUsersFilter from 'ee/analytics/analytics_dashboards/components/filters/anon_users_filter.vue';
+import DateRangeFilter from 'ee/analytics/analytics_dashboards/components/filters/date_range_filter.vue';
 import createMockApollo from 'helpers/mock_apollo_helper';
 import {
   NEW_DASHBOARD,
   EVENT_LABEL_CREATED_DASHBOARD,
   EVENT_LABEL_EDITED_DASHBOARD,
+  EVENT_LABEL_EXCLUDE_ANONYMISED_USERS,
   EVENT_LABEL_VIEWED_CUSTOM_DASHBOARD,
   EVENT_LABEL_VIEWED_BUILTIN_DASHBOARD,
   EVENT_LABEL_VIEWED_DASHBOARD,
+  CUSTOM_VALUE_STREAM_DASHBOARD,
 } from 'ee/analytics/analytics_dashboards/constants';
 import { saveCustomDashboard } from 'ee/analytics/analytics_dashboards/api/dashboards_api';
-import { dashboard } from 'ee_jest/vue_shared/components/customizable_dashboard/mock_data';
+import {
+  dashboard,
+  TEST_EMPTY_DASHBOARD_SVG_PATH,
+} from 'jest/vue_shared/components/customizable_dashboard/mock_data';
 import { stubComponent } from 'helpers/stub_component';
 import { useMockInternalEventsTracking } from 'helpers/tracking_internal_events_helper';
+import UrlSync, { HISTORY_REPLACE_UPDATE_METHOD } from '~/vue_shared/components/url_sync.vue';
 import {
-  TEST_CUSTOM_DASHBOARDS_PROJECT,
   TEST_CUSTOM_DASHBOARDS_GROUP,
-  TEST_EMPTY_DASHBOARD_SVG_PATH,
   TEST_ROUTER_BACK_HREF,
-  TEST_DASHBOARD_GRAPHQL_SUCCESS_RESPONSE,
   TEST_DASHBOARD_GRAPHQL_404_RESPONSE,
-  TEST_CUSTOM_DASHBOARD_GRAPHQL_SUCCESS_RESPONSE,
   TEST_CUSTOM_VSD_DASHBOARD_GRAPHQL_SUCCESS_RESPONSE,
   TEST_CUSTOM_GROUP_VSD_DASHBOARD_GRAPHQL_SUCCESS_RESPONSE,
   TEST_AI_IMPACT_DASHBOARD_GRAPHQL_SUCCESS_RESPONSE,
-  TEST_VISUALIZATIONS_GRAPHQL_SUCCESS_RESPONSE,
   createDashboardGraphqlSuccessResponse,
-  getGraphQLDashboard,
   TEST_INVALID_CUSTOM_DASHBOARD_GRAPHQL_SUCCESS_RESPONSE,
   mockInvalidDashboardErrors,
   TEST_DASHBOARD_WITH_USAGE_OVERVIEW_GRAPHQL_SUCCESS_RESPONSE,
+  TEST_CUSTOM_DASHBOARDS_PROJECT,
+  TEST_DASHBOARD_GRAPHQL_SUCCESS_RESPONSE,
+  TEST_CUSTOM_DASHBOARD_GRAPHQL_SUCCESS_RESPONSE,
+  TEST_VISUALIZATIONS_GRAPHQL_SUCCESS_RESPONSE,
+  getGraphQLDashboard,
+  mockDateRangeFilterChangePayload,
 } from '../mock_data';
 
 jest.mock('~/sentry/sentry_browser_wrapper');
@@ -67,10 +76,7 @@ jest.mock('ee/analytics/analytics_dashboards/api/dashboards_api', () => ({
   saveCustomDashboard: jest.fn(),
 }));
 
-jest.mock('ee/vue_shared/components/customizable_dashboard/utils', () => ({
-  ...jest.requireActual('ee/vue_shared/components/customizable_dashboard/utils'),
-  updateApolloCache: jest.fn(),
-}));
+jest.mock('ee/analytics/analytics_dashboards/utils');
 
 const showToast = jest.fn();
 
@@ -97,6 +103,10 @@ describe('AnalyticsDashboard', () => {
     wrapper.findByTestId('analytics-dashboard-invalid-config-alert');
   const findUsageOverviewAggregationWarning = () =>
     wrapper.findComponent(UsageOverviewBackgroundAggregationWarning);
+  const findAfterDescriptionLink = () => wrapper.findByTestId('after-description-link');
+  const findAnonUsersFilter = () => wrapper.findComponent(AnonUsersFilter);
+  const findDateRangeFilter = () => wrapper.findComponent(DateRangeFilter);
+  const findUrlSync = () => wrapper.findComponent(UrlSync);
 
   const mockSaveDashboardImplementation = async (responseCallback, dashboardToSave = dashboard) => {
     saveCustomDashboard.mockImplementation(responseCallback);
@@ -175,6 +185,10 @@ describe('AnalyticsDashboard', () => {
         ...props,
       },
       stubs: {
+        GlSprintf,
+        GlLink,
+        AnonUsersFilter,
+        DateRangeFilter,
         RouterLink: true,
         RouterView: true,
         CustomizableDashboard: stubComponent(CustomizableDashboard, {
@@ -184,8 +198,10 @@ describe('AnalyticsDashboard', () => {
           },
           template: `<div>
             <slot name="alert"></slot>
+            <slot name="after-description"></slot>
+            <slot name="filters"></slot>
             <template v-for="panel in initialDashboard.panels">
-              <slot name="panel" v-bind="{ panel, filters: defaultFilters, deletePanel, editing: false }"></slot>
+              <slot name="panel" v-bind="{ panel, deletePanel, editing: false }"></slot>
             </template>
           </div>`,
         }),
@@ -220,7 +236,7 @@ describe('AnalyticsDashboard', () => {
       mockDashboardResponse(TEST_DASHBOARD_GRAPHQL_SUCCESS_RESPONSE);
     });
 
-    it('should render with mock dashboard with filter properties', async () => {
+    it('should render with mock dashboard', async () => {
       createWrapper();
 
       await waitForPromises();
@@ -234,10 +250,6 @@ describe('AnalyticsDashboard', () => {
 
       expect(findDashboard().props()).toMatchObject({
         initialDashboard: getFirstParsedDashboard(TEST_DASHBOARD_GRAPHQL_SUCCESS_RESPONSE),
-        defaultFilters: buildDefaultDashboardFilters(''),
-        dateRangeLimit: 0,
-        showDateRangeFilter: true,
-        syncUrlFilters: true,
         changesSaved: false,
       });
 
@@ -323,6 +335,14 @@ describe('AnalyticsDashboard', () => {
           editing: false,
         });
       });
+    });
+
+    it('should not add the after-description link to the dashboard by default', async () => {
+      createWrapper();
+
+      await waitForPromises();
+
+      expect(findAfterDescriptionLink().exists()).toBe(false);
     });
 
     describe('and a panel emits a "delete" event', () => {
@@ -532,6 +552,31 @@ describe('AnalyticsDashboard', () => {
     });
   });
 
+  describe('editingEnabled', () => {
+    describe.each`
+      userDefined | slug                             | editingEnabled
+      ${true}     | ${'some_dashboard'}              | ${true}
+      ${false}    | ${'some_dashboard'}              | ${false}
+      ${true}     | ${CUSTOM_VALUE_STREAM_DASHBOARD} | ${false}
+      ${false}    | ${CUSTOM_VALUE_STREAM_DASHBOARD} | ${false}
+    `(
+      'when userDefined is $userDefined, slug is $slug',
+      ({ userDefined, slug, editingEnabled }) => {
+        beforeEach(async () => {
+          setupDashboard(
+            createDashboardGraphqlSuccessResponse(getGraphQLDashboard({ userDefined, slug })),
+            slug,
+          );
+
+          await waitForPromises();
+        });
+        it(`should set editingEnabled to ${editingEnabled}`, () => {
+          expect(findDashboard().props('editingEnabled')).toBe(editingEnabled);
+        });
+      },
+    );
+  });
+
   describe('dashboard editor', () => {
     beforeEach(() =>
       mockAvailableVisualizationsResponse(TEST_VISUALIZATIONS_GRAPHQL_SUCCESS_RESPONSE),
@@ -711,14 +756,11 @@ describe('AnalyticsDashboard', () => {
         return waitForPromises();
       });
 
-      it('creates a new dashboard and disables the filter syncing', () => {
+      it('creates a new dashboard', () => {
         expect(findDashboard().props()).toMatchObject({
           initialDashboard: {
             ...NEW_DASHBOARD,
           },
-          defaultFilters: buildDefaultDashboardFilters(''),
-          showDateRangeFilter: true,
-          syncUrlFilters: false,
         });
       });
 
@@ -837,6 +879,108 @@ describe('AnalyticsDashboard', () => {
     );
   });
 
+  describe('filters', () => {
+    const defaultFilters = buildDefaultDashboardFilters('');
+    let trackEventSpy;
+
+    beforeEach(() => {
+      trackEventSpy = bindInternalEventDocument(wrapper.element).trackEventSpy;
+      mockDashboardResponse(TEST_DASHBOARD_GRAPHQL_SUCCESS_RESPONSE);
+      createWrapper({});
+
+      return waitForPromises();
+    });
+
+    it('synchronizes the filters with the URL', () => {
+      expect(findUrlSync().props()).toMatchObject({
+        historyUpdateMethod: HISTORY_REPLACE_UPDATE_METHOD,
+        query: filtersToQueryParams(defaultFilters),
+      });
+    });
+
+    describe('anonymous user filter', () => {
+      it('sets the default filter on the anon users filter component', () => {
+        expect(findAnonUsersFilter().props('value')).toBe(defaultFilters.filterAnonUsers);
+      });
+
+      it('sets the panel filter', () => {
+        expect(findAllPanels().at(0).props('filters')).toMatchObject({
+          filterAnonUsers: defaultFilters.filterAnonUsers,
+        });
+      });
+
+      describe('when filter changes', () => {
+        beforeEach(async () => {
+          findAnonUsersFilter().vm.$emit('change', true);
+          await waitForPromises();
+        });
+
+        it('updates the filter on the anon users filter component', () => {
+          expect(findAnonUsersFilter().props('value')).toBe(true);
+        });
+
+        it('updates the panel filter', () => {
+          expect(findAllPanels().at(0).props('filters')).toMatchObject({
+            filterAnonUsers: true,
+          });
+        });
+        it(`tracks the "${EVENT_LABEL_EXCLUDE_ANONYMISED_USERS}" event when excluding anon users`, () => {
+          expect(trackEventSpy).toHaveBeenCalledWith(
+            EVENT_LABEL_EXCLUDE_ANONYMISED_USERS,
+            {},
+            undefined,
+          );
+        });
+
+        it(`does not track "${EVENT_LABEL_EXCLUDE_ANONYMISED_USERS}" event including anon users`, async () => {
+          trackEventSpy.mockClear();
+
+          await findAnonUsersFilter().vm.$emit('change', false);
+
+          expect(trackEventSpy).not.toHaveBeenCalled();
+        });
+      });
+    });
+    describe('date range filter', () => {
+      it('shows the date range filter and passes the default options and filters', () => {
+        expect(findDateRangeFilter().props()).toMatchObject({
+          startDate: defaultFilters.startDate,
+          endDate: defaultFilters.endDate,
+          defaultOption: defaultFilters.dateRangeOption,
+          dateRangeLimit: 0,
+        });
+      });
+
+      it('sets the panel filters', () => {
+        expect(findAllPanels().at(0).props('filters')).toMatchObject({
+          dateRangeOption: defaultFilters.dateRangeOption,
+          startDate: defaultFilters.startDate,
+          endDate: defaultFilters.endDate,
+        });
+      });
+
+      describe('when filters change', () => {
+        beforeEach(async () => {
+          await findDateRangeFilter().vm.$emit('change', mockDateRangeFilterChangePayload);
+        });
+        it('updates the slot filters', () => {
+          expect(findAllPanels().at(0).props('filters')).toMatchObject({
+            dateRangeOption: mockDateRangeFilterChangePayload.dateRangeOption,
+            startDate: mockDateRangeFilterChangePayload.startDate,
+            endDate: mockDateRangeFilterChangePayload.endDate,
+          });
+        });
+
+        it('synchronizes the updated filters with the URL', () => {
+          expect(findUrlSync().props()).toMatchObject({
+            historyUpdateMethod: HISTORY_REPLACE_UPDATE_METHOD,
+            query: filtersToQueryParams(mockDateRangeFilterChangePayload),
+          });
+        });
+      });
+    });
+  });
+
   describe('with an AI impact dashboard', () => {
     beforeEach(() => {
       mockDashboardResponse(TEST_AI_IMPACT_DASHBOARD_GRAPHQL_SUCCESS_RESPONSE);
@@ -852,8 +996,6 @@ describe('AnalyticsDashboard', () => {
           title: 'AI impact analytics',
           slug: 'ai_impact',
         },
-        showDateRangeFilter: false,
-        showAnonUsersFilter: false,
       });
     });
 
@@ -863,6 +1005,38 @@ describe('AnalyticsDashboard', () => {
 
     it('does not render the product analytics feedback banner', () => {
       expect(findProductAnalyticsFeedbackBanner().exists()).toBe(false);
+    });
+
+    it('adds the after-description link to the dashboard', () => {
+      const linkWrapper = findAfterDescriptionLink();
+      const links = linkWrapper.findAllComponents(GlLink);
+
+      expect(linkWrapper.text()).toBe(
+        'Learn more about AI impact analytics and GitLab Duo Pro seat usage.',
+      );
+
+      const expectedLinks = [
+        {
+          text: 'AI impact analytics',
+          href: '/help/user/analytics/ai_impact_analytics',
+        },
+        {
+          text: 'GitLab Duo Pro seat usage',
+          href: '/help/subscriptions/subscription-add-ons#assign-gitlab-duo-seats',
+        },
+      ];
+
+      expectedLinks.forEach((expected, index) => {
+        const link = links.at(index);
+        expect(link.text()).toBe(expected.text);
+        expect(link.attributes('href')).toBe(expected.href);
+      });
+    });
+
+    it('does not render filters', () => {
+      expect(findAnonUsersFilter().exists()).toBe(false);
+      expect(findDateRangeFilter().exists()).toBe(false);
+      expect(findUrlSync().exists()).toBe(false);
     });
   });
 
@@ -881,8 +1055,6 @@ describe('AnalyticsDashboard', () => {
           title: 'Value Streams Dashboard',
           slug: 'value_streams_dashboard',
         },
-        showDateRangeFilter: false,
-        showAnonUsersFilter: false,
       });
     });
 
@@ -892,6 +1064,21 @@ describe('AnalyticsDashboard', () => {
 
     it('does not render the product analytics feedback banner', () => {
       expect(findProductAnalyticsFeedbackBanner().exists()).toBe(false);
+    });
+
+    it('adds the after-description link to the dashboard', () => {
+      const linkWrapper = findAfterDescriptionLink();
+
+      expect(linkWrapper.text()).toBe('Learn more.');
+      expect(linkWrapper.findComponent(GlLink).attributes('href')).toBe(
+        '/help/user/analytics/value_streams_dashboard',
+      );
+    });
+
+    it('does not render filters', () => {
+      expect(findAnonUsersFilter().exists()).toBe(false);
+      expect(findDateRangeFilter().exists()).toBe(false);
+      expect(findUrlSync().exists()).toBe(false);
     });
   });
 
@@ -942,7 +1129,6 @@ describe('AnalyticsDashboard', () => {
           slug: 'value_streams_dashboard',
           panels: [],
         },
-        showDateRangeFilter: false,
       });
     });
   });

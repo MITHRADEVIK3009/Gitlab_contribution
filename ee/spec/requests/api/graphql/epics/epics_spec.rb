@@ -139,6 +139,32 @@ RSpec.describe 'getting epics information', feature_category: :portfolio_managem
     end
   end
 
+  describe 'query for epics by subscribed' do
+    let_it_be(:subscribed_epic) { create(:epic, group: group) }
+    let_it_be(:unsubscribed_epic) { create(:epic, group: group) }
+    let_it_be(:regular_epic) { create(:epic, group: group) }
+    let_it_be(:subscription) { create(:subscription, subscribable: subscribed_epic, user: user, subscribed: true) }
+    let_it_be(:unsubscription) { create(:subscription, subscribable: unsubscribed_epic, user: user, subscribed: false) }
+
+    it 'filters to subscribed epics' do
+      post_graphql(epics_query(group, subscribed: :EXPLICITLY_SUBSCRIBED), current_user: user)
+
+      expect_epics_response([subscribed_epic], node_path: node_path)
+    end
+
+    it 'filters to unsubscribed epics' do
+      post_graphql(epics_query(group, subscribed: :EXPLICITLY_UNSUBSCRIBED), current_user: user)
+
+      expect_epics_response([unsubscribed_epic], node_path: node_path)
+    end
+
+    it 'does not filter out subscribed epics' do
+      post_graphql(epics_query(group), current_user: user)
+
+      expect_epics_response([subscribed_epic, unsubscribed_epic, regular_epic], node_path: node_path)
+    end
+  end
+
   context 'when query for epics with events' do
     let_it_be(:epic) { create(:epic, group: group) }
 
@@ -195,11 +221,11 @@ RSpec.describe 'getting epics information', feature_category: :portfolio_managem
       create(:epic, group: group) do |epic|
         create(:award_emoji, name: 'rocket', awardable: epic)
         create(:award_emoji, name: 'eyes', awardable: epic.sync_object)
-        create(:award_emoji, name: 'thumbsup', awardable: epic)
-        create(:award_emoji, name: 'thumbsup', awardable: epic.sync_object)
-        create(:award_emoji, name: 'thumbsdown', awardable: epic)
-        create(:award_emoji, name: 'thumbsdown', awardable: epic)
-        create(:award_emoji, name: 'thumbsdown', awardable: epic.sync_object)
+        create(:award_emoji, name: AwardEmoji::THUMBS_UP, awardable: epic)
+        create(:award_emoji, name: AwardEmoji::THUMBS_UP, awardable: epic.sync_object)
+        create(:award_emoji, name: AwardEmoji::THUMBS_DOWN, awardable: epic)
+        create(:award_emoji, name: AwardEmoji::THUMBS_DOWN, awardable: epic)
+        create(:award_emoji, name: AwardEmoji::THUMBS_DOWN, awardable: epic.sync_object)
       end
     end
 
@@ -233,7 +259,8 @@ RSpec.describe 'getting epics information', feature_category: :portfolio_managem
       expect(response.map do |emoji|
                emoji['user']['username']
              end.uniq).to match_array(epic.award_emoji.map(&:user).map(&:username).uniq)
-      expect(response.pluck('name').uniq).to match_array(%w[eyes rocket thumbsup thumbsdown])
+      expect(response.pluck('name').uniq)
+        .to match_array(%W[eyes rocket #{AwardEmoji::THUMBS_UP} #{AwardEmoji::THUMBS_DOWN}])
     end
 
     it 'includes unified upvotes and downvotes' do
@@ -271,10 +298,10 @@ RSpec.describe 'getting epics information', feature_category: :portfolio_managem
       before do
         create(:award_emoji, awardable: epic_a, user: user)
         create(:award_emoji, awardable: epic_b, user: user)
-        create(:award_emoji, name: 'thumbsup', awardable: epic_a)
-        create(:award_emoji, name: 'thumbsup', awardable: epic_a.sync_object)
-        create(:award_emoji, name: 'thumbsup', awardable: epic_b)
-        create(:award_emoji, name: 'thumbsdown', awardable: epic_b.sync_object)
+        create(:award_emoji, name: AwardEmoji::THUMBS_UP, awardable: epic_a)
+        create(:award_emoji, name: AwardEmoji::THUMBS_UP, awardable: epic_a.sync_object)
+        create(:award_emoji, name: AwardEmoji::THUMBS_UP, awardable: epic_b)
+        create(:award_emoji, name: AwardEmoji::THUMBS_DOWN, awardable: epic_b.sync_object)
       end
 
       include_examples 'N+1 query check', threshold: 1

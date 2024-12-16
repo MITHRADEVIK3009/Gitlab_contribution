@@ -19,12 +19,12 @@ RSpec.describe Security::Finding, feature_category: :vulnerability_management do
     it { is_expected.to have_many(:external_issue_links).through(:vulnerability) }
     it { is_expected.to have_many(:merge_request_links).through(:vulnerability) }
 
-    it {
+    it do
       is_expected.to have_many(:feedbacks)
                   .with_primary_key('uuid')
                   .class_name('Vulnerabilities::Feedback')
                   .with_foreign_key('finding_uuid')
-    }
+    end
   end
 
   describe 'validations' do
@@ -100,9 +100,7 @@ RSpec.describe Security::Finding, feature_category: :vulnerability_management do
 
   describe '.by_state' do
     context 'when the state is `detected`' do
-      subject(:findings) {
-        described_class.by_state(:detected)
-      }
+      subject(:findings) { described_class.by_state(:detected) }
 
       before do
         create(:vulnerabilities_finding, :detected, uuid: finding_2.uuid)
@@ -114,9 +112,7 @@ RSpec.describe Security::Finding, feature_category: :vulnerability_management do
     end
 
     context 'when the state is `dismissed`' do
-      subject {
-        described_class.by_state(:dismissed)
-      }
+      subject { described_class.by_state(:dismissed) }
 
       before do
         create(:vulnerabilities_finding, :dismissed, uuid: finding_1.uuid)
@@ -126,9 +122,7 @@ RSpec.describe Security::Finding, feature_category: :vulnerability_management do
     end
 
     context 'when the state is `confirmed`' do
-      subject {
-        described_class.by_state(:confirmed)
-      }
+      subject { described_class.by_state(:confirmed) }
 
       before do
         create(:vulnerabilities_finding, :confirmed, uuid: finding_1.uuid)
@@ -138,9 +132,7 @@ RSpec.describe Security::Finding, feature_category: :vulnerability_management do
     end
 
     context 'when the state is `resolved`' do
-      subject {
-        described_class.by_state(:resolved)
-      }
+      subject { described_class.by_state(:resolved) }
 
       before do
         create(:vulnerabilities_finding, :resolved, uuid: finding_1.uuid)
@@ -191,9 +183,7 @@ RSpec.describe Security::Finding, feature_category: :vulnerability_management do
   describe '.undismissed_by_vulnerability' do
     let(:expected_findings) { [finding_2] }
 
-    subject {
-      described_class.undismissed_by_vulnerability
-    }
+    subject { described_class.undismissed_by_vulnerability }
 
     before do
       create(:vulnerabilities_finding, :dismissed, uuid: finding_1.uuid)
@@ -293,9 +283,9 @@ RSpec.describe Security::Finding, feature_category: :vulnerability_management do
   end
 
   describe '.no_fix_available' do
-    let_it_be(:finding_with_solution_without_remediation) {
+    let_it_be(:finding_with_solution_without_remediation) do
       create(:security_finding, :with_finding_data, remediation_byte_offsets: [])
-    }
+    end
 
     let_it_be(:finding_with_remediation_without_solution) do
       create(:security_finding,
@@ -318,12 +308,12 @@ RSpec.describe Security::Finding, feature_category: :vulnerability_management do
 
     let_it_be(:finding_3) { create(:security_finding, :with_finding_data, scan: scan_1) }
 
-    it {
+    it do
       is_expected.to eq({
         'dast' => 1,
         'sast' => 2
       })
-    }
+    end
   end
 
   describe '.latest_by_uuid' do
@@ -445,9 +435,7 @@ RSpec.describe Security::Finding, feature_category: :vulnerability_management do
         create(:vulnerabilities_finding, state, uuid: finding_1.uuid)
       end
 
-      with_them do
-        it { is_expected.to eq(state.to_s) }
-      end
+      with_them { it { is_expected.to eq(state.to_s) } }
     end
   end
 
@@ -552,6 +540,51 @@ RSpec.describe Security::Finding, feature_category: :vulnerability_management do
       it 'delegates the call to the proxy' do
         expect(remediations).to eq(mock_remediations)
         expect(mock_proxy).to have_received(:by_byte_offsets)
+      end
+    end
+  end
+
+  describe '#cwe_name' do
+    it 'returns true if finding has a CWE identifier' do
+      finding = build(:security_finding, :with_finding_data)
+
+      expect(finding.cwe_name).to eq 'CWE-259'
+    end
+
+    it 'returns false if finding has no CWE identifier' do
+      finding = build(:security_finding, :with_finding_data)
+      finding.finding_data['identifiers'] = []
+
+      expect(finding.cwe_name).to be_nil
+    end
+  end
+
+  describe '#ai_resolution_available?' do
+    it 'returns true if the finding is a SAST finding' do
+      expect(finding_1.ai_resolution_available?).to be true
+    end
+
+    it 'returns false if the finding is not a SAST finding' do
+      expect(finding_2.ai_resolution_available?).to be false
+    end
+  end
+
+  describe '#ai_resolution_enabled?' do
+    using RSpec::Parameterized::TableSyntax
+    let(:finding) { build(:security_finding, :with_finding_data) }
+
+    where(:finding_report_type, :cwe, :enabled_value) do
+      'sast' | 'CWE-1'  | false
+      'sast' | 'CWE-23' | true
+      'dast' | 'CWE-1'  | false
+      'dast' | 'CWE-23' | false
+    end
+
+    with_them do
+      it 'returns the expected value for enabled' do
+        finding.scan.scan_type = finding_report_type
+        finding.finding_data["identifiers"] = [build(:ci_reports_security_identifier, :cwe, name: cwe).to_hash]
+        expect(finding.ai_resolution_enabled?).to be enabled_value
       end
     end
   end

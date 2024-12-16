@@ -5,23 +5,21 @@ require 'spec_helper'
 RSpec.describe 'registrations/welcome/show', feature_category: :onboarding do
   let(:hide_setup_for_company_field?) { false }
   let(:show_joining_project?) { true }
-  let(:show_opt_in_to_email?) { true }
-  let(:onboarding_status) do
+  let(:onboarding_status_presenter) do
     instance_double(
-      ::Onboarding::Status,
+      ::Onboarding::StatusPresenter,
       hide_setup_for_company_field?: hide_setup_for_company_field?,
       setup_for_company_label_text: '_text_',
       setup_for_company_help_text: '_help_text_',
       show_joining_project?: show_joining_project?,
-      show_opt_in_to_email?: show_opt_in_to_email?,
-      welcome_submit_button_text: '_button_text_'
+      welcome_submit_button_text: '_button_text_',
+      tracking_label: 'free_registration'
     )
   end
 
   before do
-    allow(view).to receive(:onboarding_status).and_return(onboarding_status)
+    allow(view).to receive(:onboarding_status_presenter).and_return(onboarding_status_presenter)
     allow(view).to receive(:current_user).and_return(build_stubbed(:user))
-    allow(view).to receive(:glm_tracking_params).and_return({})
 
     render
   end
@@ -29,6 +27,12 @@ RSpec.describe 'registrations/welcome/show', feature_category: :onboarding do
   subject { rendered }
 
   context 'with basic form items' do
+    it do
+      is_expected.to have_css('form[action="/users/sign_up/welcome"]')
+    end
+
+    it { is_expected.to have_tracking(action: 'render', label: 'free_registration') }
+
     it 'the text for the :setup_for_company label' do
       is_expected.to have_selector('label[for="user_setup_for_company"]', text: '_text_')
     end
@@ -37,12 +41,9 @@ RSpec.describe 'registrations/welcome/show', feature_category: :onboarding do
       is_expected.to have_button('_button_text_')
     end
 
-    it 'has the joining_project fields' do
-      is_expected.to have_selector('#joining_project_true')
-    end
-
-    it 'has the hidden opt in to email field' do
-      is_expected.to have_selector('input[name="user[onboarding_status_email_opt_in]"]')
+    it 'has the joining_project fields', :aggregate_failures do
+      is_expected.to have_selector('#user_onboarding_status_joining_project_true')
+      is_expected.to have_selector('#user_onboarding_status_joining_project_false')
     end
 
     it 'renders a select and text field for additional information' do
@@ -72,14 +73,6 @@ RSpec.describe 'registrations/welcome/show', feature_category: :onboarding do
 
     it 'does not have the joining_project fields' do
       is_expected.not_to have_selector('#joining_project_true')
-    end
-  end
-
-  context 'when not showing opt in to email' do
-    let(:show_opt_in_to_email?) { false }
-
-    it 'does not have opt in to email field' do
-      is_expected.not_to have_selector('input[name="user[onboarding_status_email_opt_in]"]')
     end
   end
 

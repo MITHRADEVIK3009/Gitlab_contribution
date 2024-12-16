@@ -70,6 +70,11 @@ export default {
       required: false,
       default: '',
     },
+    showRemoveButton: {
+      type: Boolean,
+      required: false,
+      default: false,
+    },
   },
   computed: {
     approverTypeToggleText() {
@@ -109,14 +114,12 @@ export default {
         this.approverIndex + 1 === this.numOfApproverTypes
       );
     },
-    showRemoveButton() {
-      return this.numOfApproverTypes > 1;
-    },
     listBoxItems() {
       return APPROVER_TYPE_LIST_ITEMS.map(({ value, text }) => ({
         value,
         text,
-        disabled: this.availableTypes.find((item) => item.value === value) === undefined,
+        disabled:
+          this.isMissingFromAvailableTypes(value) && this.hasExistingApproversSelected(value),
       }));
     },
   },
@@ -143,6 +146,12 @@ export default {
     },
     handleRemoveApprover() {
       this.$emit('removeApproverType', this.approverType);
+    },
+    hasExistingApproversSelected(type) {
+      return this.existingApprovers[type]?.length > 0;
+    },
+    isMissingFromAvailableTypes(type) {
+      return this.availableTypes.find(({ value }) => value === type) === undefined;
     },
   },
   i18n: {
@@ -206,7 +215,7 @@ export default {
                 :id="item.value"
                 data-testid="list-item-text"
                 class="gl-pr-3"
-                :class="{ 'gl-text-gray-500': item.disabled }"
+                :class="{ 'gl-text-subtle': item.disabled }"
               >
                 {{ item.text }}
               </span>

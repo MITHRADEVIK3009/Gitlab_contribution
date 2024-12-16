@@ -1,7 +1,7 @@
 <script>
 import { GlTooltip } from '@gitlab/ui';
 
-import { formatDate } from '~/lib/utils/datetime_utility';
+import { localeDateFormat, newDate } from '~/lib/utils/datetime_utility';
 import { __ } from '~/locale';
 import timeagoMixin from '~/vue_shared/mixins/timeago';
 
@@ -21,10 +21,6 @@ export default {
     },
     isOpen: {
       type: Boolean,
-      required: true,
-    },
-    state: {
-      type: String,
       required: true,
     },
     createdAt: {
@@ -61,7 +57,7 @@ export default {
   },
   methods: {
     getTimestamp(rawTimestamp) {
-      return rawTimestamp ? formatDate(new Date(rawTimestamp)) : '';
+      return rawTimestamp ? localeDateFormat.asDateTimeFull.format(newDate(rawTimestamp)) : '';
     },
     getTimestampInWords(rawTimestamp) {
       return rawTimestamp ? this.timeFormatted(rawTimestamp) : '';

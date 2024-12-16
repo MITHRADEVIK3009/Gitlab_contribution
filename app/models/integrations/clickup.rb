@@ -1,7 +1,8 @@
 # frozen_string_literal: true
 
 module Integrations
-  class Clickup < BaseIssueTracker
+  class Clickup < Integration
+    include Base::IssueTracker
     include HasIssueTrackerFields
     include HasAvatar
 
@@ -21,7 +22,7 @@ module Integrations
 
     def self.help
       build_help_page_url(
-        'user/project/integrations/clickup',
+        'user/project/integrations/clickup.md',
         s_("IssueTracker|Use ClickUp as this project's issue tracker.")
       )
     end

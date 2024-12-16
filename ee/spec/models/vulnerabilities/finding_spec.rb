@@ -19,7 +19,6 @@ RSpec.describe Vulnerabilities::Finding, feature_category: :vulnerability_manage
       it { is_expected.to belong_to(:scanner).class_name('Vulnerabilities::Scanner') }
       it { is_expected.to belong_to(:vulnerability).inverse_of(:findings) }
       it { is_expected.to have_one(:one_vulnerability).class_name('Vulnerability').inverse_of(:vulnerability_finding) }
-      it { is_expected.to have_many(:finding_pipelines).class_name('Vulnerabilities::FindingPipeline').with_foreign_key('occurrence_id') }
       it { is_expected.to have_many(:identifiers).class_name('Vulnerabilities::Identifier') }
       it { is_expected.to have_many(:finding_identifiers).class_name('Vulnerabilities::FindingIdentifier').with_foreign_key('occurrence_id') }
       it { is_expected.to have_many(:finding_links).class_name('Vulnerabilities::FindingLink').with_foreign_key('vulnerability_occurrence_id') }
@@ -871,13 +870,9 @@ RSpec.describe Vulnerabilities::Finding, feature_category: :vulnerability_manage
       subject { finding.identifier_names }
 
       before do
-        Gitlab::Database::QueryAnalyzers::PreventCrossDatabaseModification.temporary_ignore_tables_in_transaction(
-          %w[vulnerability_occurrence_identifiers], url: 'https://gitlab.com/gitlab-org/gitlab/-/issues/480534'
-        ) do
-          finding.identifiers << create(:vulnerabilities_identifier, external_type: 'cwe', name: cwe_1)
-          finding.identifiers << create(:vulnerabilities_identifier, external_type: 'cwe', name: cwe_2)
-          finding.identifiers << create(:vulnerabilities_identifier, external_type: 'cwe', name: cwe_3)
-        end
+        finding.identifiers << create(:vulnerabilities_identifier, external_type: 'cwe', name: cwe_1)
+        finding.identifiers << create(:vulnerabilities_identifier, external_type: 'cwe', name: cwe_2)
+        finding.identifiers << create(:vulnerabilities_identifier, external_type: 'cwe', name: cwe_3)
       end
 
       it { is_expected.to eql(finding.identifiers.pluck(:name)) }
@@ -1198,43 +1193,43 @@ RSpec.describe Vulnerabilities::Finding, feature_category: :vulnerability_manage
           is_expected.to match a_hash_including(
             supporting_messages: [
               {
-                name: example_evidence.dig('supporting_messages')[0].dig('name'),
+                name: example_evidence['supporting_messages'][0]['name'],
                 request: {
                   headers: [
                     {
-                      name: example_evidence.dig('supporting_messages')[0].dig('request', 'headers')[0].dig('name'),
-                      value: example_evidence.dig('supporting_messages')[0].dig('request', 'headers')[0].dig('value')
+                      name: example_evidence['supporting_messages'][0].dig('request', 'headers')[0]['name'],
+                      value: example_evidence['supporting_messages'][0].dig('request', 'headers')[0]['value']
                     }
                   ],
-                  url: example_evidence.dig('supporting_messages')[0].dig('request', 'url'),
-                  method: example_evidence.dig('supporting_messages')[0].dig('request', 'method'),
-                  body: example_evidence.dig('supporting_messages')[0].dig('request', 'body')
+                  url: example_evidence['supporting_messages'][0].dig('request', 'url'),
+                  method: example_evidence['supporting_messages'][0].dig('request', 'method'),
+                  body: example_evidence['supporting_messages'][0].dig('request', 'body')
                 },
-                response: example_evidence.dig('supporting_messages')[0].dig('response')
+                response: example_evidence['supporting_messages'][0]['response']
               },
               {
-                name: example_evidence.dig('supporting_messages')[1].dig('name'),
+                name: example_evidence['supporting_messages'][1]['name'],
                 request: {
                   headers: [
                     {
-                      name: example_evidence.dig('supporting_messages')[1].dig('request', 'headers')[0].dig('name'),
-                      value: example_evidence.dig('supporting_messages')[1].dig('request', 'headers')[0].dig('value')
+                      name: example_evidence['supporting_messages'][1].dig('request', 'headers')[0]['name'],
+                      value: example_evidence['supporting_messages'][1].dig('request', 'headers')[0]['value']
                     }
                   ],
-                  url: example_evidence.dig('supporting_messages')[1].dig('request', 'url'),
-                  method: example_evidence.dig('supporting_messages')[1].dig('request', 'method'),
-                  body: example_evidence.dig('supporting_messages')[1].dig('request', 'body')
+                  url: example_evidence['supporting_messages'][1].dig('request', 'url'),
+                  method: example_evidence['supporting_messages'][1].dig('request', 'method'),
+                  body: example_evidence['supporting_messages'][1].dig('request', 'body')
                 },
                 response: {
                   headers: [
                     {
-                      name: example_evidence.dig('supporting_messages')[1].dig('response', 'headers')[0].dig('name'),
-                      value: example_evidence.dig('supporting_messages')[1].dig('response', 'headers')[0].dig('value')
+                      name: example_evidence['supporting_messages'][1].dig('response', 'headers')[0]['name'],
+                      value: example_evidence['supporting_messages'][1].dig('response', 'headers')[0]['value']
                     }
                   ],
-                  reason_phrase: example_evidence.dig('supporting_messages')[1].dig('response', 'reason_phrase'),
-                  status_code: example_evidence.dig('supporting_messages')[1].dig('response', 'status_code'),
-                  body: example_evidence.dig('supporting_messages')[1].dig('response', 'body')
+                  reason_phrase: example_evidence['supporting_messages'][1].dig('response', 'reason_phrase'),
+                  status_code: example_evidence['supporting_messages'][1].dig('response', 'status_code'),
+                  body: example_evidence['supporting_messages'][1].dig('response', 'body')
                 }
               }
             ]

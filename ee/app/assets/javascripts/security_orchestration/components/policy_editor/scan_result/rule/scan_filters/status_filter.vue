@@ -15,7 +15,6 @@ export default {
   APPROVAL_VULNERABILITY_STATE_GROUPS,
   APPROVAL_VULNERABILITY_STATES,
   i18n: {
-    label: s__('ScanResultPolicy|Status is:'),
     headerText: __('Choose an option'),
     vulnerabilityStates: s__('ScanResultPolicy|vulnerability states'),
   },
@@ -46,6 +45,16 @@ export default {
       required: false,
       default: true,
     },
+    label: {
+      type: String,
+      required: false,
+      default: s__('ScanResultPolicy|Status is:'),
+    },
+    labelClasses: {
+      type: String,
+      required: false,
+      default: '',
+    },
   },
   data() {
     return {
@@ -70,7 +79,8 @@ export default {
       this.filters = value === NEWLY_DETECTED ? DEFAULT_VULNERABILITY_STATES : [];
       this.$emit('change-group', value);
     },
-    emitVulnerabilityStates() {
+    emitVulnerabilityStates(value) {
+      this.filters = value;
       const selectedStates = Object.values(this.filters).flatMap((states) => states);
       this.$emit('input', selectedStates);
     },
@@ -81,12 +91,13 @@ export default {
 <template>
   <section-layout
     :key="filter"
-    class="gl-w-full gl-bg-white"
+    class="gl-w-full gl-bg-white gl-pr-2"
+    :rule-label="label"
+    :label-classes="labelClasses"
     :show-remove-button="showRemoveButton"
     @remove="remove"
   >
-    <template #selector>
-      <label class="gl-mb-0 gl-mr-5" :title="$options.i18n.label">{{ $options.i18n.label }}</label>
+    <template #content>
       <slot>
         <gl-collapsible-listbox
           :header-text="$options.i18n.headerText"
@@ -96,7 +107,7 @@ export default {
           @select="selectVulnerabilityStateGroup"
         />
         <rule-multi-select
-          v-model="filters"
+          :value="filters"
           :item-type-name="$options.i18n.vulnerabilityStates"
           :items="$options.APPROVAL_VULNERABILITY_STATES[selectedFilter]"
           data-testid="vulnerability-states-select"

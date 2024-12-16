@@ -3,22 +3,19 @@
 require 'spec_helper'
 
 RSpec.describe 'Project elastic search', :js, :elastic, :disable_rate_limiter, feature_category: :global_search do
-  let_it_be(:user) { create(:user) }
-
-  let(:project) { create(:project, :repository, :wiki_repo, namespace: user.namespace) }
+  let_it_be(:user) { create(:user, maintainer_of: project) }
+  let_it_be(:project) { create(:project, :repository, :wiki_repo, namespace: user.namespace) }
 
   before do
     stub_ee_application_setting(
       elasticsearch_search: true,
       elasticsearch_indexing: true
     )
+    sign_in(user)
   end
 
   describe 'searching' do
     before do
-      project.add_maintainer(user)
-      sign_in(user)
-
       visit project_path(project)
     end
 
@@ -27,7 +24,7 @@ RSpec.describe 'Project elastic search', :js, :elastic, :disable_rate_limiter, f
       ensure_elasticsearch_index!
 
       submit_dashboard_search('Test')
-      select_search_scope('Issues')
+      select_search_scope('Issue')
 
       expect(page).to have_selector('.results', text: 'Test searching for an issue')
     end
@@ -97,8 +94,6 @@ RSpec.describe 'Project elastic search', :js, :elastic, :disable_rate_limiter, f
 
   describe 'displays Advanced Search status' do
     before do
-      sign_in(user)
-
       visit search_path(project_id: project.id, repository_ref: repository_ref, scope: scope, search: 'test')
     end
 
@@ -117,7 +112,8 @@ RSpec.describe 'Project elastic search', :js, :elastic, :disable_rate_limiter, f
 
       it 'displays that exact code search is disabled' do
         expect(page).to have_content('Advanced search is disabled')
-        expect(page).to have_link('Learn more.', href: help_page_path('user/search/advanced_search', anchor: 'syntax'))
+        expect(page).to have_link('Learn more.',
+          href: help_page_path('user/search/advanced_search.md', anchor: 'syntax'))
       end
     end
 
@@ -134,7 +130,6 @@ RSpec.describe 'Project elastic search', :js, :elastic, :disable_rate_limiter, f
 
   describe 'when zoekt is not enabled' do
     before do
-      sign_in(user)
       visit project_path(project)
       ensure_elasticsearch_index!
 
@@ -166,15 +161,18 @@ RSpec.describe 'Project elastic search', :js, :elastic, :disable_rate_limiter, f
 
     before do
       sign_in(user)
+      # this tests tests only non-multimatch search
+      # multimatch search is tested in jest
+      stub_feature_flags(zoekt_multimatch_frontend: false)
 
       allow_next_instance_of(SearchService) do |service|
         allow(service).to receive(:search_service).and_return(search_service)
         allow(service).to receive(:show_epics?).and_return(false)
         allow(service).to receive(:search_results).and_return(results)
-        allow(::Gitlab::Search::Zoekt::Client.instance).to receive(:search)
-          .and_return(Gitlab::Search::Zoekt::Response.new({ Error: 'failed to parse query' }))
       end
 
+      allow(::Gitlab::Search::Zoekt::Client.instance).to receive(:search)
+          .and_return(Gitlab::Search::Zoekt::Response.new({ Error: 'failed to parse query' }))
       visit search_path(search: query, project_id: project.id)
     end
 
@@ -191,20 +189,6 @@ RSpec.describe 'Project elastic search', :js, :elastic, :disable_rate_limiter, f
         link = find_link 'Code'
 
         expect(link).to have_text('0')
-      end
-    end
-  end
-end
-
-RSpec.describe 'Project elastic search redactions', feature_category: :global_search do
-  [:work_item, :issue].each do |document_type|
-    context "when we have document_type as #{document_type}" do
-      before do
-        stub_feature_flags(search_issues_uses_work_items_index: (document_type == :work_item))
-      end
-
-      it_behaves_like 'a redacted search results page', document_type: document_type do
-        let(:search_path) { project_path(public_restricted_project) }
       end
     end
   end

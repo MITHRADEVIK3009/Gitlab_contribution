@@ -246,6 +246,7 @@ export default {
             v-model.trim="searchTerm"
             :is-loading="isSearchLoading"
             data-testid="transfer-locations-search"
+            @keydown.enter.prevent
           />
         </template>
         <template v-if="showAdditionalDropdownItems">
@@ -278,7 +279,7 @@ export default {
             >{{ item.humanName }}</gl-dropdown-item
           >
         </div>
-        <gl-dropdown-item v-if="hasNoResults" button-class="!gl-text-gray-900" disabled>{{
+        <gl-dropdown-item v-if="hasNoResults" button-class="!gl-text-default" disabled>{{
           $options.i18n.NO_RESULTS_TEXT
         }}</gl-dropdown-item>
         <gl-loading-icon v-if="isLoading" class="gl-mb-3" size="sm" />

@@ -310,10 +310,9 @@ RSpec.shared_context 'with remote development shared fixtures' do
   end
 
   def create_config_to_apply(workspace:, **args)
-    latest_config_version = ::RemoteDevelopment::WorkspaceOperations::ConfigVersion::LATEST_VERSION
-    config_version =
-      workspace.respond_to?(:config_version) ? workspace.config_version : latest_config_version
-    method_name = "create_config_to_apply_v#{config_version}"
+    desired_config_generator_version = workspace.desired_config_generator_version
+
+    method_name = "create_config_to_apply_v#{desired_config_generator_version}"
     send(method_name, workspace: workspace, **args)
   end
 
@@ -339,9 +338,11 @@ RSpec.shared_context 'with remote development shared fixtures' do
     agent_labels: {},
     agent_annotations: {},
     project_name: "test-project",
-    namespace_path: "test-group"
+    namespace_path: "test-group",
+    image_pull_secrets: [],
+    core_resources_only: false
   )
-    desired_config_generator_version = RemoteDevelopment::WorkspaceOperations::ConfigVersion::VERSION_3
+    desired_config_generator_version = RemoteDevelopment::WorkspaceOperations::DesiredConfigGeneratorVersion::VERSION_3
     spec_replicas = started == true ? 1 : 0
     host_template_annotation = get_workspace_host_template_annotation(workspace.name, dns_zone)
     max_resources_per_workspace_sha256 = Digest::SHA256.hexdigest(
@@ -384,7 +385,8 @@ RSpec.shared_context 'with remote development shared fixtures' do
       default_resources_per_workspace_container: default_resources_per_workspace_container,
       allow_privilege_escalation: allow_privilege_escalation,
       use_kubernetes_user_namespaces: use_kubernetes_user_namespaces,
-      default_runtime_class: default_runtime_class
+      default_runtime_class: default_runtime_class,
+      desired_config_generator_version: desired_config_generator_version
     )
 
     workspace_service = workspace_service(
@@ -444,16 +446,31 @@ RSpec.shared_context 'with remote development shared fixtures' do
       max_resources_per_workspace: max_resources_per_workspace
     )
 
+    workspace_service_account = workspace_service_account(
+      name: workspace.name,
+      namespace: workspace.namespace,
+      image_pull_secrets: image_pull_secrets,
+      labels: labels,
+      annotations: annotations
+    )
+
     resources = []
     resources << workspace_inventory if include_inventory
     resources << workspace_deployment
     resources << workspace_service
     resources << workspace_pvc
-    resources << workspace_network_policy if include_network_policy
-    resources << workspace_resource_quota if include_all_resources && !max_resources_per_workspace.blank?
-    resources << workspace_secrets_inventory if include_all_resources && include_inventory
-    resources << workspace_secret_environment if include_all_resources
-    resources << workspace_secret_file if include_all_resources
+
+    unless core_resources_only
+      resources << workspace_service_account
+      resources << workspace_network_policy if include_network_policy
+
+      if include_all_resources
+        resources << workspace_resource_quota unless max_resources_per_workspace.blank?
+        resources << workspace_secrets_inventory if include_inventory
+        resources << workspace_secret_environment
+        resources << workspace_secret_file
+      end
+    end
 
     resources.map do |resource|
       yaml = YAML.dump(Gitlab::Utils.deep_sort_hash(resource).deep_stringify_keys)
@@ -477,7 +494,7 @@ RSpec.shared_context 'with remote development shared fixtures' do
       except: %w[10.0.0.0/8 172.16.0.0/12 192.168.0.0/16]
     }]
   )
-    desired_config_generator_version = RemoteDevelopment::WorkspaceOperations::ConfigVersion::VERSION_2
+    desired_config_generator_version = RemoteDevelopment::WorkspaceOperations::DesiredConfigGeneratorVersion::VERSION_2
     spec_replicas = started == true ? 1 : 0
     host_template_annotation = get_workspace_host_template_annotation(workspace.name, dns_zone)
     annotations = {
@@ -507,6 +524,7 @@ RSpec.shared_context 'with remote development shared fixtures' do
       labels: labels,
       annotations: annotations,
       spec_replicas: spec_replicas,
+      desired_config_generator_version: desired_config_generator_version,
       default_resources_per_workspace_container: {},
       allow_privilege_escalation: false,
       use_kubernetes_user_namespaces: false,
@@ -597,7 +615,9 @@ RSpec.shared_context 'with remote development shared fixtures' do
       }
     }
 
-    if desired_config_generator_version == RemoteDevelopment::WorkspaceOperations::ConfigVersion::VERSION_2
+    if desired_config_generator_version ==
+        RemoteDevelopment::WorkspaceOperations::DesiredConfigGeneratorVersion::VERSION_2
+      # noinspection RubyMismatchedArgumentType -- RubyMine incorrectly detecting String#delete instead of Hash#delete
       configmap[:metadata].delete(:annotations)
     end
 
@@ -613,7 +633,8 @@ RSpec.shared_context 'with remote development shared fixtures' do
     default_resources_per_workspace_container:,
     allow_privilege_escalation:,
     use_kubernetes_user_namespaces:,
-    default_runtime_class:
+    default_runtime_class:,
+    desired_config_generator_version:
   )
     variables_file_mount_path = RemoteDevelopment::WorkspaceOperations::FileMounts::VARIABLES_FILE_DIR
     container_security_context = {
@@ -686,7 +707,7 @@ RSpec.shared_context 'with remote development shared fixtures' do
                   },
                   {
                     name: "GL_EDITOR_ENABLE_MARKETPLACE",
-                    value: "true"
+                    value: "false"
                   },
                   {
                     name: "PROJECTS_ROOT",
@@ -817,7 +838,7 @@ RSpec.shared_context 'with remote development shared fixtures' do
                 ],
                 image: "alpine/git:2.45.2",
                 imagePullPolicy: "Always",
-                name: "gl-cloner-injector-gl-cloner-injector-command-1",
+                name: "gl-project-cloner-gl-project-cloner-command-1",
                 resources: {
                   limits: {
                     cpu: "500m",
@@ -895,6 +916,7 @@ RSpec.shared_context 'with remote development shared fixtures' do
                 ]
               }
             ],
+            serviceAccountName: workspace_name.to_s,
             volumes: [
               {
                 name: "gl-workspace-data",
@@ -930,6 +952,11 @@ RSpec.shared_context 'with remote development shared fixtures' do
 
     deployment[:spec][:template][:spec].delete(:runtimeClassName) if default_runtime_class.empty?
     deployment[:spec][:template][:spec].delete(:hostUsers) unless use_kubernetes_user_namespaces
+
+    if desired_config_generator_version ==
+        RemoteDevelopment::WorkspaceOperations::DesiredConfigGeneratorVersion::VERSION_2
+      deployment[:spec][:template][:spec].delete(:serviceAccountName)
+    end
 
     deployment
   end
@@ -1091,6 +1118,29 @@ RSpec.shared_context 'with remote development shared fixtures' do
     }
   end
 
+  def workspace_service_account(
+    name:,
+    namespace:,
+    image_pull_secrets:,
+    labels:,
+    annotations:
+  )
+
+    image_pull_secrets_names = image_pull_secrets.map { |secret| { name: secret.symbolize_keys.fetch(:name) } }
+    {
+      kind: 'ServiceAccount',
+      apiVersion: 'v1',
+      metadata: {
+        name: name,
+        namespace: namespace,
+        annotations: annotations,
+        labels: labels
+      },
+      automountServiceAccountToken: false,
+      imagePullSecrets: image_pull_secrets_names
+    }
+  end
+
   def workspace_secrets_inventory(
     workspace_name:,
     workspace_namespace:,
@@ -1111,7 +1161,9 @@ RSpec.shared_context 'with remote development shared fixtures' do
       }
     }
 
-    if desired_config_generator_version == RemoteDevelopment::WorkspaceOperations::ConfigVersion::VERSION_2
+    if desired_config_generator_version ==
+        RemoteDevelopment::WorkspaceOperations::DesiredConfigGeneratorVersion::VERSION_2
+      # noinspection RubyMismatchedArgumentType -- RubyMine incorrectly detecting String#delete instead of Hash#delete
       configmap[:metadata].delete(:annotations)
     end
 

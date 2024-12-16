@@ -9,15 +9,19 @@ RSpec.describe 'Trial lead submission and creation with multiple eligible namesp
     create(:group, name: 'gitlab', owners: user)
   end
 
+  before_all do
+    create(:gitlab_subscription_add_on, :duo_enterprise)
+  end
+
   context 'when creating lead and applying trial is successful' do
-    it 'fills out form, submits and lands on the group page' do
+    it 'fills out form, submits and lands on the duo page' do
       sign_in(user)
 
       visit new_trial_path
 
       fill_in_company_information
 
-      submit_company_information_form(button_text: 'Start free GitLab Ultimate trial')
+      submit_company_information_form
 
       expect_to_be_on_namespace_selection
 
@@ -25,11 +29,11 @@ RSpec.describe 'Trial lead submission and creation with multiple eligible namesp
 
       submit_trial_selection_form
 
-      expect_to_be_on_group_page
+      expect_to_be_on_gitlab_duo_page
     end
 
     context 'when new trial is selected from within an existing namespace' do
-      it 'fills out form, has the existing namespace preselected, submits and lands on the group page' do
+      it 'fills out form, has the existing namespace preselected, submits and lands on the duo page' do
         glm_params = { glm_source: '_glm_source_', glm_content: '_glm_content_' }
 
         sign_in(user)
@@ -38,7 +42,7 @@ RSpec.describe 'Trial lead submission and creation with multiple eligible namesp
 
         fill_in_company_information
 
-        submit_company_information_form(extra_params: glm_params, button_text: 'Start free GitLab Ultimate trial')
+        submit_company_information_form(extra_params: glm_params)
 
         expect_to_be_on_namespace_selection
 
@@ -46,7 +50,7 @@ RSpec.describe 'Trial lead submission and creation with multiple eligible namesp
 
         submit_trial_selection_form(extra_params: glm_params)
 
-        expect_to_be_on_group_page
+        expect_to_be_on_gitlab_duo_page
       end
     end
 
@@ -58,9 +62,7 @@ RSpec.describe 'Trial lead submission and creation with multiple eligible namesp
 
         fill_in_company_information
 
-        submit_company_information_form(
-          button_text: 'Start free GitLab Ultimate trial', extra_params: { glm_content: 'discover-group-security' }
-        )
+        submit_company_information_form(extra_params: { glm_content: 'discover-group-security' })
 
         expect_to_be_on_namespace_selection
 
@@ -74,14 +76,14 @@ RSpec.describe 'Trial lead submission and creation with multiple eligible namesp
   end
 
   context 'when selecting to create a new group with an existing group name' do
-    it 'fills out form, submits and lands on the group page with a unique path' do
+    it 'fills out form, submits and lands on the duo page with a unique path' do
       sign_in(user)
 
       visit new_trial_path
 
       fill_in_company_information
 
-      submit_company_information_form(button_text: 'Start free GitLab Ultimate trial')
+      submit_company_information_form
 
       expect_to_be_on_namespace_selection
 
@@ -94,7 +96,7 @@ RSpec.describe 'Trial lead submission and creation with multiple eligible namesp
 
       submit_new_group_trial_selection_form(extra_params: new_group_attrs(path: group_name))
 
-      expect_to_be_on_group_page(path: group_name)
+      expect_to_be_on_gitlab_duo_page(path: group_name)
     end
   end
 
@@ -106,7 +108,7 @@ RSpec.describe 'Trial lead submission and creation with multiple eligible namesp
 
       fill_in_company_information
 
-      submit_company_information_form(button_text: 'Start free GitLab Ultimate trial')
+      submit_company_information_form
 
       expect_to_be_on_namespace_selection
 
@@ -116,7 +118,7 @@ RSpec.describe 'Trial lead submission and creation with multiple eligible namesp
       # namespace invalid check
       fill_in_trial_selection_form_for_new_group(name: '_invalid group name_')
 
-      click_button 'Start your free trial'
+      click_button 'Activate my trial'
 
       expect_to_have_namespace_creation_errors
 
@@ -126,7 +128,7 @@ RSpec.describe 'Trial lead submission and creation with multiple eligible namesp
 
       submit_new_group_trial_selection_form(extra_params: new_group_attrs(path: group_name, name: group_name))
 
-      expect_to_be_on_group_page(path: group_name, name: group_name)
+      expect_to_be_on_gitlab_duo_page(path: group_name, name: group_name)
     end
   end
 
@@ -140,12 +142,12 @@ RSpec.describe 'Trial lead submission and creation with multiple eligible namesp
       fill_in_company_information
 
       # lead failure
-      submit_company_information_form(lead_result: lead_failure, button_text: 'Start free GitLab Ultimate trial')
+      submit_company_information_form(lead_result: lead_failure)
 
       expect_to_be_on_lead_form_with_errors
 
       # success
-      submit_company_information_form(button_text: 'Start free GitLab Ultimate trial')
+      submit_company_information_form
 
       expect_to_be_on_namespace_selection
 
@@ -153,7 +155,7 @@ RSpec.describe 'Trial lead submission and creation with multiple eligible namesp
 
       submit_trial_selection_form
 
-      expect_to_be_on_group_page
+      expect_to_be_on_gitlab_duo_page
     end
   end
 
@@ -166,7 +168,7 @@ RSpec.describe 'Trial lead submission and creation with multiple eligible namesp
 
       fill_in_company_information
 
-      submit_company_information_form(button_text: 'Start free GitLab Ultimate trial')
+      submit_company_information_form
 
       expect_to_be_on_namespace_selection
 
@@ -182,7 +184,7 @@ RSpec.describe 'Trial lead submission and creation with multiple eligible namesp
 
       submit_trial_selection_form
 
-      expect_to_be_on_group_page
+      expect_to_be_on_gitlab_duo_page
     end
   end
 
@@ -191,6 +193,6 @@ RSpec.describe 'Trial lead submission and creation with multiple eligible namesp
       expect(page).to have_text('New group name')
     end
 
-    fill_in_trial_form_for_new_group(name: name, glm_source: nil)
+    fill_in_trial_form_for_new_group(name: name)
   end
 end

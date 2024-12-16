@@ -59,9 +59,7 @@ time_frame: all
 data_source: internal_events
 events:
 - name: view_productivity_analytics
-distribution:
-- ee
-tier:
+tiers:
 - premium
 - ultimate
 performance_indicator_type: []
@@ -86,9 +84,7 @@ milestone: '16.9'
 introduced_by_url: https://gitlab.com/gitlab-org/gitlab/-/merge_requests/142328
 data_source: internal_events
 data_category: optional
-distribution:
-  - ee
-tier:
+tiers:
   - ultimate
 time_frame: 7d
 events:
@@ -105,7 +101,7 @@ Example: Count of distinct users who opted to filter out anonymous users on the 
 ```yaml
 key_path: count_distinct_user_id_from_exclude_anonymised_users_28d
 description: Count of distinct users who opted to filter out anonymous users on the analytics dashboard view in the last 28 days.
-product_group: product_analytics
+product_group: platform_insights
 performance_indicator_type: []
 value_type: number
 status: active
@@ -114,9 +110,7 @@ introduced_by_url: https://gitlab.com/gitlab-org/gitlab/-/merge_requests/138150
 time_frame: 28d
 data_source: internal_events
 data_category: optional
-distribution:
-- ee
-tier:
+tiers:
 - ultimate
 events:
 - name: exclude_anonymised_users
@@ -167,6 +161,14 @@ Whereas, this filter is even more restricted and only includes `pull_package` ev
   filter:
     label: rubygems
     property: deploy_token
+```
+
+Filters support also [custom additional properties](quick_start.md#additional-properties):
+
+```yaml
+- name: pull_package
+  filter:
+    custom_key: custom_value
 ```
 
 Filters only support matching of exact values and not wildcards or regular expressions.

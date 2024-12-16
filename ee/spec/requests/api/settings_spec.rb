@@ -3,6 +3,7 @@
 require 'spec_helper'
 
 RSpec.describe API::Settings, 'EE Settings', :aggregate_failures, feature_category: :shared do
+  using RSpec::Parameterized::TableSyntax
   include StubENV
 
   let(:user) { create(:user) }
@@ -75,6 +76,34 @@ RSpec.describe API::Settings, 'EE Settings', :aggregate_failures, feature_catego
 
         expect(response).to have_gitlab_http_status(:ok)
         expect(json_response['service_access_tokens_expiration_enforced']).to eq(nil)
+      end
+    end
+
+    context 'allow top_level group owners to create service accounts' do
+      let(:params) { { file_template_project_id: project.id, allow_top_level_group_owners_to_create_service_accounts: true } }
+
+      it_behaves_like 'PUT request permissions for admin mode'
+
+      subject(:api_request) do
+        put api(path, admin, admin_mode: true), params: params
+      end
+
+      it 'sets setting when licensed feature is available' do
+        stub_licensed_features(service_accounts: true)
+
+        api_request
+
+        expect(response).to have_gitlab_http_status(:ok)
+        expect(json_response['allow_top_level_group_owners_to_create_service_accounts']).to eq(true)
+      end
+
+      it 'does not set the value when licensed feature is not available' do
+        stub_licensed_features(service_accounts: false)
+
+        api_request
+
+        expect(response).to have_gitlab_http_status(:ok)
+        expect(json_response['allow_top_level_group_owners_to_create_service_accounts']).to eq(nil)
       end
     end
 
@@ -210,6 +239,57 @@ RSpec.describe API::Settings, 'EE Settings', :aggregate_failures, feature_catego
         end
       end
     end
+
+    context 'with billable member management' do
+      context 'when the feature is not available' do
+        it 'does not change enable_member_promotion_management to true' do
+          put api('/application/settings', admin, admin_mode: true),
+            params: { enable_member_promotion_management: true }
+
+          expect(json_response['enable_member_promotion_management']).to eq(false)
+        end
+      end
+
+      context 'when the feature is available' do
+        before do
+          allow_next_instance_of(::ApplicationSettings::UpdateService) do |instance|
+            allow(instance).to receive(:member_promotion_management_feature_available?).and_return(true)
+          end
+        end
+
+        where(param_value: [true, false])
+
+        with_them do
+          it 'changes enable_member_promotion_management' do
+            ::Gitlab::CurrentSettings.update!(enable_member_promotion_management: !param_value)
+
+            put api('/application/settings', admin, admin_mode: true),
+              params: { enable_member_promotion_management: param_value }
+
+            expect(json_response['enable_member_promotion_management']).to eq(param_value)
+          end
+        end
+
+        context 'when there are pending promotions' do
+          before do
+            allow_next_instance_of(
+              ::GitlabSubscriptions::MemberManagement::SelfManaged::MaxAccessLevelMemberApprovalsFinder
+            ) do |instance|
+              allow(instance).to receive(:execute).and_return(['mock_non_empty_return'])
+            end
+          end
+
+          it 'does not change enable_member_promotion_management to false' do
+            ::Gitlab::CurrentSettings.update!(enable_member_promotion_management: true)
+
+            put api('/application/settings', admin, admin_mode: true),
+              params: { enable_member_promotion_management: false }
+
+            expect(json_response['enable_member_promotion_management']).to eq(true)
+          end
+        end
+      end
+    end
   end
 
   shared_examples 'settings for licensed features' do
@@ -272,6 +352,13 @@ RSpec.describe API::Settings, 'EE Settings', :aggregate_failures, feature_catego
   context 'mirroring settings' do
     let(:settings) { { mirror_max_capacity: 15 } }
     let(:feature) { :repository_mirrors }
+
+    it_behaves_like 'settings for licensed features'
+  end
+
+  context 'pre_receive_secret_detection_enabled' do
+    let(:settings) { { pre_receive_secret_detection_enabled: true } }
+    let(:feature) { :pre_receive_secret_detection }
 
     it_behaves_like 'settings for licensed features'
   end

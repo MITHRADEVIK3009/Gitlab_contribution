@@ -9,7 +9,7 @@ module Gitlab
     FEATURE_FLAG_CACHE_KEY = "gitlab_ai_gateway_feature_flags"
 
     def self.url
-      ENV['AI_GATEWAY_URL'] || cloud_connector_url
+      self_hosted_url || cloud_connector_url
     end
 
     def self.cloud_connector_url
@@ -17,9 +17,13 @@ module Gitlab
     end
 
     def self.access_token_url
-      base_url = ENV['AI_GATEWAY_URL'] || "#{::CloudConnector::Config.base_url}/auth"
+      base_url = self_hosted_url || "#{::CloudConnector::Config.base_url}/auth"
 
       "#{base_url}/v1/code/user_access_token"
+    end
+
+    def self.self_hosted_url
+      ::Ai::Setting.instance&.ai_gateway_url || ENV["AI_GATEWAY_URL"]
     end
 
     # Exposes the state of a feature flag to the AI Gateway code.
@@ -43,16 +47,18 @@ module Gitlab
     end
 
     def self.headers(user:, service:, agent: nil, lsp_version: nil)
+      allowed_by_namespace_ids = user&.allowed_by_namespace_ids(service.name) || []
+
       {
         'X-Gitlab-Authentication-Type' => 'oidc',
         'Authorization' => "Bearer #{service.access_token(user)}",
-        'X-Gitlab-Feature-Enabled-By-Namespace-Ids' => service.enabled_by_namespace_ids(user).join(','),
+        'X-Gitlab-Feature-Enabled-By-Namespace-Ids' => allowed_by_namespace_ids.join(','),
         'Content-Type' => 'application/json',
         'X-Request-ID' => Labkit::Correlation::CorrelationId.current_or_new_id,
         # Forward the request time to the model gateway to calculate latency
         'X-Gitlab-Rails-Send-Start' => Time.now.to_f.to_s,
         'x-gitlab-enabled-feature-flags' => enabled_feature_flags.uniq.join(',')
-      }.merge(Gitlab::CloudConnector.ai_headers(user))
+      }.merge(::CloudConnector.ai_headers(user, namespace_ids: allowed_by_namespace_ids))
         .tap do |result|
           result['User-Agent'] = agent if agent # Forward the User-Agent on to the model gateway
 
@@ -64,6 +70,14 @@ module Gitlab
           # Pass the distrubted tracing LangSmith header to AI Gateway.
           result.merge!(Langsmith::RunHelpers.to_headers) if Langsmith::RunHelpers.enabled?
         end
+    end
+
+    def self.public_headers(user:, service:)
+      namespace_ids = user.allowed_by_namespace_ids(service)
+
+      {
+        'x-gitlab-enabled-feature-flags' => enabled_feature_flags.uniq.join(',')
+      }.merge(::CloudConnector.ai_headers(user, namespace_ids: namespace_ids))
     end
   end
 end

@@ -18,6 +18,12 @@ RSpec.describe Epic, feature_category: :portfolio_management do
     it { is_expected.to belong_to(:group) }
     it { is_expected.to belong_to(:parent) }
     it { is_expected.to belong_to(:work_item).with_foreign_key('issue_id').inverse_of(:synced_epic) }
+
+    it do
+      is_expected.to belong_to(:work_item_parent_link).class_name('WorkItems::ParentLink')
+        .optional(true).inverse_of(:epic)
+    end
+
     it { is_expected.to have_many(:epic_issues) }
     it { is_expected.to have_many(:children) }
     it { is_expected.to have_many(:user_mentions).class_name('EpicUserMention') }
@@ -31,8 +37,8 @@ RSpec.describe Epic, feature_category: :portfolio_management do
       let_it_be(:emoji_2) { create(:award_emoji, :downvote, awardable: epic, user: create(:user)) }
 
       it 'returns union of award emoji from epic and its associated work item', :aggregate_failures do
-        expect(epic.award_emoji.pluck(:name)).to match_array(%w[thumbsup thumbsdown])
-        expect(work_item.award_emoji.pluck(:name)).to match_array(%w[thumbsup thumbsdown])
+        expect(epic.award_emoji.pluck(:name)).to match_array([AwardEmoji::THUMBS_UP, AwardEmoji::THUMBS_DOWN])
+        expect(work_item.award_emoji.pluck(:name)).to match_array([AwardEmoji::THUMBS_UP, AwardEmoji::THUMBS_DOWN])
       end
 
       it 'reads participants from award emoji on epic and its associated work item' do
@@ -84,8 +90,8 @@ RSpec.describe Epic, feature_category: :portfolio_management do
         end
 
         it 'reads emojis only from epic' do
-          expect(epic.award_emoji.pluck(:name)).to match_array(%w[thumbsdown])
-          expect(work_item.award_emoji.pluck(:name)).to match_array(%w[thumbsup])
+          expect(epic.award_emoji.pluck(:name)).to match_array([AwardEmoji::THUMBS_DOWN])
+          expect(work_item.award_emoji.pluck(:name)).to match_array([AwardEmoji::THUMBS_UP])
         end
       end
 
@@ -96,8 +102,8 @@ RSpec.describe Epic, feature_category: :portfolio_management do
         end
 
         it 'returns award emoji only from epic' do
-          expect(epic.award_emoji.pluck(:name)).to match_array(%w[thumbsdown])
-          expect(work_item.award_emoji.pluck(:name)).to match_array(%w[thumbsup])
+          expect(epic.award_emoji.pluck(:name)).to match_array([AwardEmoji::THUMBS_DOWN])
+          expect(work_item.award_emoji.pluck(:name)).to match_array([AwardEmoji::THUMBS_UP])
         end
       end
     end
@@ -404,10 +410,8 @@ RSpec.describe Epic, feature_category: :portfolio_management do
 
     context 'when epic indexing is enabled' do
       before do
+        stub_feature_flags(work_item_epics_ssot: false)
         stub_ee_application_setting(elasticsearch_indexing: true)
-        # The feature flag needs to be disable.
-        # When the feature flag is enabled the dates are updated using the WorkItems services
-        stub_feature_flags(work_items_rolledup_dates: false)
         Epics::UpdateDatesService.new([epic, another_epic]).execute
         epic.reload
         another_epic.reload
@@ -1366,11 +1370,6 @@ RSpec.describe Epic, feature_category: :portfolio_management do
   describe 'ES related specs' do
     let_it_be(:epic) { create(:epic, group: group) }
 
-    before do
-      allow(::Elastic::DataMigrationService).to receive(:migration_has_finished?)
-        .with(:create_work_items_index).and_return(true)
-    end
-
     context 'when the group has use_elasticsearch? as true' do
       before do
         allow(group).to receive(:use_elasticsearch?).and_return(true)
@@ -1386,25 +1385,11 @@ RSpec.describe Epic, feature_category: :portfolio_management do
             .to receive(:elasticsearch_indexing?).and_return(true)
         end
 
-        context 'when create_work_items_index migration is not complete' do
-          before do
-            allow(::Elastic::DataMigrationService).to receive(:migration_has_finished?)
-              .with(:create_work_items_index).and_return(false)
-          end
-
-          it 'tracks the epic' do
-            expect(::Elastic::ProcessBookkeepingService).to receive(:track!).with(epic).once
-            epic.update!(title: 'A new title')
-          end
-        end
-
         it 'calls ::Elastic::ProcessBookkeepingService.track! when the epic is updated' do
           expect(::Elastic::ProcessBookkeepingService).to receive(:track!).once do |*tracked_refs|
-            expect(tracked_refs.count).to eq(2)
-            expect(tracked_refs[0].class).to eq(Epic)
-            expect(tracked_refs[0].id).to eq(epic.id)
-            expect(tracked_refs[1]).to be_a_kind_of(Search::Elastic::References::WorkItem)
-            expect(tracked_refs[1].identifier).to eq(epic.issue_id)
+            expect(tracked_refs.count).to eq(1)
+            expect(tracked_refs[0]).to be_a_kind_of(Search::Elastic::References::WorkItem)
+            expect(tracked_refs[0].identifier).to eq(epic.issue_id)
           end
           epic.update!(title: 'A new title')
         end
@@ -1700,6 +1685,42 @@ RSpec.describe Epic, feature_category: :portfolio_management do
   end
 
   context 'with unified associations' do
+    context 'with label_links' do
+      let_it_be(:label1) { create(:group_label, group: group, title: 'epic-label-1') }
+      let_it_be(:label2) { create(:group_label, group: group, title: 'epic-label-2') }
+      let_it_be(:epic) { create(:epic, group: group) }
+      let_it_be(:work_item) { epic.work_item }
+      let_it_be(:epic_label_link) { create(:label_link, label: label1, target: epic) }
+      let_it_be(:epic_work_item_label_link) { create(:label_link, label: label2, target: work_item) }
+
+      context 'when label_links are fetched just from the epic itself' do
+        before do
+          stub_feature_flags(epic_and_work_item_associations_unification: false)
+        end
+
+        it 'returns only epic label_links' do
+          expect(epic.reload.label_links).to match_array([epic_label_link])
+          expect(work_item.reload.label_links).to match_array([epic_work_item_label_link])
+        end
+      end
+
+      context 'when labels are fetched from the epic and epic work item' do
+        before do
+          stub_feature_flags(epic_and_work_item_associations_unification: true)
+        end
+
+        it 'returns epic and epic work item label_links' do
+          expect(epic.reload.label_links).to match_array([epic_label_link, epic_work_item_label_link])
+          expect(work_item.reload.label_links).to match_array([epic_label_link, epic_work_item_label_link])
+        end
+
+        it 'returns epic and epic work item label_links queried by id' do
+          expect(epic.reload.label_links.find(epic_label_link.id)).to eq(epic_label_link)
+          expect(work_item.reload.label_links.find(epic_label_link.id)).to eq(epic_label_link)
+        end
+      end
+    end
+
     context 'with labels' do
       let_it_be(:label1) { create(:group_label, group: group, title: 'epic-label-1') }
       let_it_be(:label2) { create(:group_label, group: group, title: 'epic-label-2') }

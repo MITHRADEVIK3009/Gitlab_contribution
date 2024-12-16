@@ -2,16 +2,16 @@
 
 class ElasticAssociationIndexerWorker
   include ApplicationWorker
-  prepend Elastic::IndexingControl
+  include Search::Worker
   prepend ::Geo::SkipSecondary
 
   data_consistency :delayed
 
-  feature_category :global_search
   sidekiq_options retry: 3
   idempotent!
   worker_resource_boundary :cpu
   loggable_arguments 0, 2
+  pause_control :advanced_search
 
   def perform(class_name, id, indexed_associations)
     return unless Gitlab::CurrentSettings.elasticsearch_indexing?

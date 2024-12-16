@@ -16,6 +16,7 @@ const mockData = ({ approvalsRequired = 1, approvalsLeft = 1, approvedBy = [] } 
       id: 1,
       mergeRequest: {
         id: 1,
+        approved: approvalsLeft === 0,
         approvalsLeft,
         approvalsRequired,
         approvedBy: {
@@ -68,7 +69,7 @@ describe('Reviewers drawer approval summary component', () => {
   it('renders loading skeleton', () => {
     createComponent();
 
-    expect(wrapper.classes()).toContain('gl-animate-skeleton-loader');
+    expect(wrapper.find('.gl-animate-skeleton-loader').exists()).toBe(true);
   });
 
   describe('when approval is required', () => {
@@ -78,6 +79,16 @@ describe('Reviewers drawer approval summary component', () => {
       await waitForPromises();
 
       expect(wrapper.text()).toBe('Requires 1 approval from Code Owners.');
+    });
+
+    it('renders approval given when approved', async () => {
+      createComponent({
+        resolver: jest.fn().mockResolvedValue(mockData({ approvalsLeft: 0 })),
+      });
+
+      await waitForPromises();
+
+      expect(wrapper.text()).toBe('All required approvals given');
     });
   });
 
@@ -98,6 +109,8 @@ describe('Reviewers drawer approval summary component', () => {
 
     await waitForPromises();
 
+    expect(wrapper.text()).toBe('Requires 1 approval from Code Owners.');
+
     mockedSubscription.next({
       data: {
         mergeRequestApprovalStateUpdated: mockData({
@@ -110,16 +123,6 @@ describe('Reviewers drawer approval summary component', () => {
 
     await waitForPromises();
 
-    expect(wrapper.text()).toBe('Requires 0 approvals from Code Owners.');
-  });
-
-  describe('when multipleApprovalRulesAvailable is false', () => {
-    it('renders approval summary', async () => {
-      createComponent({ multipleApprovalRulesAvailable: false });
-
-      await waitForPromises();
-
-      expect(wrapper.text()).toBe('Requires 1 approval from eligible users.');
-    });
+    expect(wrapper.text()).toBe('All required approvals given');
   });
 });

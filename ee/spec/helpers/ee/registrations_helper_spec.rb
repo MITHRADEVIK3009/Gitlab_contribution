@@ -27,70 +27,72 @@ RSpec.describe EE::RegistrationsHelper, feature_category: :user_management do
     before do
       allow(helper).to receive(:request).and_return(request_double)
 
-      allow(::Arkose::Settings).to receive(:arkose_public_api_key).and_return('api-key')
-      allow(::Arkose::Settings).to receive(:arkose_labs_domain).and_return('domain')
-
-      options = {
-        use_case: Arkose::DataExchangePayload::USE_CASE_SIGN_UP,
-        require_challenge: false
-      }
-      allow_next_instance_of(::Arkose::DataExchangePayload, request_double, options) do |instance|
-        allow(instance).to receive(:build).and_return(data_exchange_payload)
+      allow(::AntiAbuse::IdentityVerification::Settings).to receive(:arkose_public_api_key).and_return('api-key')
+      allow(::AntiAbuse::IdentityVerification::Settings).to receive(:arkose_labs_domain).and_return('domain')
+      allow_next_instance_of(Arkose::DataExchangePayload, request_double,
+        a_hash_including({ use_case: Arkose::DataExchangePayload::USE_CASE_SIGN_UP })) do |builder|
+        allow(builder).to receive(:build).and_return(data_exchange_payload)
       end
     end
 
     subject(:data) { helper.arkose_labs_data }
 
-    it { is_expected.to eq({ api_key: 'api-key', domain: 'domain', data_exchange_payload: data_exchange_payload }) }
+    it 'contains the correct values' do
+      expect(data).to eq({
+        api_key: 'api-key',
+        domain: 'domain',
+        data_exchange_payload: data_exchange_payload,
+        data_exchange_payload_path: data_exchange_payload_path
+      })
+    end
 
-    context 'when phone verifications hard limit has been exceeded' do
-      before do
-        allow(PhoneVerification::Users::RateLimitService)
-          .to receive(:daily_transaction_hard_limit_exceeded?).and_return(true)
-      end
+    context 'when fetch_arkose_data_exchange_payload feature flag is disabled' do
+      it 'does not include data_exchange_payload_path' do
+        stub_feature_flags(fetch_arkose_data_exchange_payload: false)
 
-      it 'builds Arkose data exchange payload with require_challenge option set to true' do
-        options = {
-          use_case: Arkose::DataExchangePayload::USE_CASE_SIGN_UP,
-          require_challenge: true
-        }
-        expect_next_instance_of(Arkose::DataExchangePayload, request_double, options) do |instance|
-          allow(instance).to receive(:build).and_return(data_exchange_payload)
-        end
-
-        data
+        expect(data.keys).not_to include(:data_exchange_payload_path)
       end
     end
 
     context 'when data exchange payload is nil' do
       let(:data_exchange_payload) { nil }
 
-      it 'does not include data exchange payload' do
+      it 'does not include data_exchange_payload' do
         expect(data.keys).not_to include(:data_exchange_payload)
       end
     end
   end
 
-  describe '#register_omniauth_params' do
-    let(:result) do
-      {
-        glm_source: '_glm_source_',
-        glm_content: '_glm_content_'
-      }
+  describe '#display_password_requirements?' do
+    subject(:display_password_requirements?) { helper.display_password_requirements? }
+
+    context 'when password complexity feature is not available' do
+      it { is_expected.to be(false) }
     end
 
-    before do
-      allow(helper)
-        .to receive(:glm_tracking_params).and_return({ glm_source: '_glm_source_', glm_content: '_glm_content_' })
+    context 'when password complexity feature is available' do
+      before do
+        stub_licensed_features(password_complexity: true)
+      end
+
+      it { is_expected.to be(true) }
     end
 
-    it 'adds intent to register with glm params' do
-      expect(helper.register_omniauth_params({})).to eq(result)
-    end
+    context 'when display_password_requirements is disabled' do
+      before do
+        stub_feature_flags(display_password_requirements: false)
+      end
 
-    context 'when trial param exists' do
-      it 'adds intent to register with glm params and trial' do
-        expect(helper.register_omniauth_params({ trial: true })).to eq(result.merge(trial: true))
+      context 'when password complexity feature is not available' do
+        it { is_expected.to be(false) }
+      end
+
+      context 'when password complexity feature is available' do
+        before do
+          stub_licensed_features(password_complexity: true)
+        end
+
+        it { is_expected.to be(false) }
       end
     end
   end

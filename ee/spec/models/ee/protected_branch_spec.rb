@@ -23,6 +23,8 @@ RSpec.describe ProtectedBranch, feature_category: :source_code_management do
         .to have_and_belong_to_many(:external_status_checks)
         .class_name('::MergeRequests::ExternalStatusCheck')
     end
+
+    it { is_expected.to have_one(:squash_option) }
   end
 
   shared_examples 'uniqueness validation' do |access_level_class|
@@ -244,19 +246,15 @@ RSpec.describe ProtectedBranch, feature_category: :source_code_management do
     context 'when there are matched branches' do
       using RSpec::Parameterized::TableSyntax
 
-      where(:feature_available, :object, :code_owner_approval_required, :result) do
-        true   | ref(:project)         | false        | false
-        true   | ref(:project)         | true         | true
-        false  | ref(:project)         | true         | true
-        true   | ref(:group)           | false        | false
-        true   | ref(:group)           | true         | true
+      where(:object, :code_owner_approval_required, :result) do
+        ref(:project)         | false        | false
+        ref(:project)         | true         | true
+        ref(:group)           | false        | false
+        ref(:group)           | true         | true
       end
 
       with_them do
         before do
-          stub_feature_flags(group_protected_branches: feature_available)
-          stub_feature_flags(allow_protected_branches_for_group: feature_available)
-
           params = object.is_a?(Project) ? { project: object } : { project: nil, group: object }
 
           create(:protected_branch, name: branch_name, code_owner_approval_required: code_owner_approval_required, **params)
@@ -270,15 +268,12 @@ RSpec.describe ProtectedBranch, feature_category: :source_code_management do
       quarantine: 'https://gitlab.com/gitlab-org/gitlab/-/issues/470328' do
       using RSpec::Parameterized::TableSyntax
 
-      where(:feature_available, :object, :code_owner_approval_required, :result) do
-        false | ref(:group) | true | false
+      where(:object, :code_owner_approval_required, :result) do
+        ref(:group) | true | true
       end
 
       with_them do
         before do
-          stub_feature_flags(group_protected_branches: feature_available)
-          stub_feature_flags(allow_protected_branches_for_group: feature_available)
-
           params = object.is_a?(Project) ? { project: object } : { project: nil, group: object }
 
           create(:protected_branch, name: branch_name, code_owner_approval_required: code_owner_approval_required, **params)
@@ -304,6 +299,44 @@ RSpec.describe ProtectedBranch, feature_category: :source_code_management do
       end
 
       it { is_expected.to be_inherited }
+    end
+  end
+
+  describe '#supports_unprotection_restrictions?' do
+    subject(:supports_unprotection_restrictions) { protected_branch.supports_unprotection_restrictions? }
+
+    context 'when the `namespace_id` is nil' do
+      before do
+        protected_branch.assign_attributes(namespace_id: nil)
+      end
+
+      context 'when feature is not licensed' do
+        before do
+          stub_licensed_features(unprotection_restrictions: false)
+        end
+
+        it { is_expected.to be_falsey }
+
+        it 'does not load group without a reason' do
+          expect { subject }.not_to exceed_query_limit(0)
+        end
+      end
+
+      context 'when feature is licensed' do
+        before do
+          stub_licensed_features(unprotection_restrictions: true)
+        end
+
+        it { is_expected.to be_truthy }
+      end
+    end
+
+    context 'when the `namespace_id` is present' do
+      before do
+        protected_branch.assign_attributes(namespace_id: 123)
+      end
+
+      it { is_expected.to be_falsey }
     end
   end
 

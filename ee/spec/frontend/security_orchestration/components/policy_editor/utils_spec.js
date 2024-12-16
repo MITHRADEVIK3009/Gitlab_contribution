@@ -1,6 +1,5 @@
 import {
   addIdsToPolicy,
-  assignSecurityPolicyProject,
   assignSecurityPolicyProjectAsync,
   doesFileExist,
   getPolicyLimitDetails,
@@ -8,7 +7,7 @@ import {
   modifyPolicy,
   redirectToMergeRequest,
   createHumanizedScanners,
-  findBranchesWithErrors,
+  findItemsWithErrors,
   isCauseOfError,
   isValidPolicy,
   hasInvalidCron,
@@ -20,20 +19,32 @@ import {
   createProjectWithMinimumValues,
   parseCustomFileConfiguration,
   mapExceptionsListBoxItem,
-  mapBranchesToString,
+  mapObjectsToString,
   mapBranchesToExceptions,
   parseError,
   removeIdsFromPolicy,
   validateBranchProjectFormat,
   getMergeRequestConfig,
+  policyToYaml,
+  parseAllowDenyLicenseList,
+  findItemsIntersection,
+  mapYamlApproversActionsFormatToEditorFormat,
 } from 'ee/security_orchestration/components/policy_editor/utils';
 import { DEFAULT_ASSIGNED_POLICY_PROJECT } from 'ee/security_orchestration/constants';
-import createPolicyProject from 'ee/security_orchestration/graphql/mutations/create_policy_project.mutation.graphql';
 import createPolicyProjectAsync from 'ee/security_orchestration/graphql/mutations/create_policy_project_async.mutation.graphql';
 import createPolicy from 'ee/security_orchestration/graphql/mutations/create_policy.mutation.graphql';
 import { gqClient } from 'ee/security_orchestration/utils';
 import createMergeRequestMutation from '~/graphql_shared/mutations/create_merge_request.mutation.graphql';
 import { visitUrl } from '~/lib/utils/url_utility';
+import {
+  mockDastScanExecutionManifest,
+  mockDastScanExecutionObject,
+} from 'ee_jest/security_orchestration/mocks/mock_scan_execution_policy_data';
+import { POLICY_TYPE_COMPONENT_OPTIONS } from 'ee/security_orchestration/components/constants';
+import {
+  ALLOWED,
+  DENIED,
+} from 'ee/security_orchestration/components/policy_editor/scan_result/rule/scan_filters/constants';
 
 jest.mock('lodash/uniqueId', () => jest.fn((prefix) => `${prefix}0`));
 jest.mock('ee/security_orchestration/utils');
@@ -43,11 +54,6 @@ jest.mock('~/lib/utils/url_utility', () => ({
 }));
 
 const defaultAssignedPolicyProject = { fullPath: 'path/to/policy-project', branch: 'main' };
-const newAssignedPolicyProject = {
-  id: '02',
-  fullPath: 'path/to/new-project',
-  branch: { rootRef: 'main' },
-};
 const projectPath = 'path/to/current-project';
 const policyName = 'policy-01';
 const yamlEditorValue = `\nname: ${policyName}\ndescription: some yaml`;
@@ -63,16 +69,6 @@ const error = 'There was an error';
 
 const mockApolloResponses = (shouldReject) => {
   return ({ mutation }) => {
-    if (mutation === createPolicyProject) {
-      return Promise.resolve({
-        data: {
-          securityPolicyProjectCreate: {
-            project: newAssignedPolicyProject,
-            errors: shouldReject ? [error] : [],
-          },
-        },
-      });
-    }
     if (mutation === createPolicyProjectAsync) {
       return Promise.resolve({
         data: {
@@ -145,29 +141,6 @@ describe('removeIdsFromPolicy', () => {
   it('does not remove ids from a policy with no actions and no rules', () => {
     const policy = { name: 'the best' };
     expect(removeIdsFromPolicy(policy)).toStrictEqual(policy);
-  });
-});
-
-describe('assignSecurityPolicyProject', () => {
-  it('returns the newly created policy project', async () => {
-    gqClient.mutate.mockImplementation(mockApolloResponses());
-
-    const newlyCreatedPolicyProject = await assignSecurityPolicyProject(projectPath);
-
-    expect(newlyCreatedPolicyProject).toStrictEqual({
-      branch: 'main',
-      id: '02',
-      errors: [],
-      fullPath: 'path/to/new-project',
-    });
-  });
-
-  it('throws when an error is detected', async () => {
-    gqClient.mutate.mockImplementation(mockApolloResponses(true));
-
-    await expect(async () => {
-      await assignSecurityPolicyProject(projectPath);
-    }).rejects.toThrow(error);
   });
 });
 
@@ -277,11 +250,11 @@ describe('isValidPolicy', () => {
 
 describe('hasInvalidCron', () => {
   it.each`
-    input                                                                                                      | output
-    ${{ foo: 'bar', rules: [{ zoo: 'dar', cadence: '0 0 * * *' }] }}                                           | ${false}
-    ${{ foo: 'bar', rules: [{ zoo: 'dar', cadence: '* 0 0 * 5' }] }}                                           | ${true}
-    ${{ foo: 'bar', rules: [{ zoo: 'dar', cadence: '0 0 * asd ada' }] }}                                       | ${true}
-    ${{ foo: 'bar', rules: [{ zoo: 'dar', cadence: '0 0 * asd ada' }, { zoo: 'dar', cadence: '0 0 * * *' }] }} | ${true}
+    input                                                                               | output
+    ${[{ zoo: 'dar', cadence: '0 0 * * *' }]}                                           | ${false}
+    ${[{ zoo: 'dar', cadence: '* 0 0 * 5' }]}                                           | ${true}
+    ${[{ zoo: 'dar', cadence: '0 0 * asd ada' }]}                                       | ${true}
+    ${[{ zoo: 'dar', cadence: '0 0 * asd ada' }, { zoo: 'dar', cadence: '0 0 * * *' }]} | ${true}
   `('returns `$output` when passed `$input`', ({ input, output }) => {
     expect(hasInvalidCron(input)).toBe(output);
   });
@@ -439,7 +412,7 @@ describe('renderMultiSelectText', () => {
     });
   });
 
-  describe('mapBranchesToString', () => {
+  describe('mapObjectsToString', () => {
     it.each`
       branches                                 | expectedResult
       ${[{ name: 'test', fullPath: 'path' }]}  | ${'test@path'}
@@ -447,7 +420,7 @@ describe('renderMultiSelectText', () => {
       ${[{ invalid_name: 'name' }]}            | ${''}
       ${[undefined]}                           | ${''}
     `('should map branches to string format', ({ branches, expectedResult }) => {
-      expect(mapBranchesToString(branches)).toEqual(expectedResult);
+      expect(mapObjectsToString(branches)).toEqual(expectedResult);
     });
   });
 
@@ -472,7 +445,6 @@ describe('getPolicyLimitDetails', () => {
     type: 'scan',
     policyLimitReached: true,
     policyLimit: 5,
-    hasPropertyChanged: false,
     initialValue: false,
   };
   describe('radio button details', () => {
@@ -498,29 +470,6 @@ describe('getPolicyLimitDetails', () => {
       },
     );
   });
-  describe('save button details', () => {
-    it('returns the save button text', () => {
-      expect(getPolicyLimitDetails(defaultValues).saveButton.text).toBe(
-        "You've reached the maximum limit of 5 scan policies allowed. To save this policy, set enabled: false.",
-      );
-    });
-
-    it.each`
-      policyLimitReached | hasPropertyChanged | expectedOutput
-      ${true}            | ${true}            | ${true}
-      ${true}            | ${false}           | ${false}
-      ${false}           | ${true}            | ${false}
-      ${false}           | ${false}           | ${false}
-    `(
-      'returns $expectedOutput for the save button disabled status when policyLimitReached is $policyLimitReached and hasPropertyChanged is $hasPropertyChanged',
-      ({ policyLimitReached, hasPropertyChanged, expectedOutput }) => {
-        expect(
-          getPolicyLimitDetails({ ...defaultValues, policyLimitReached, hasPropertyChanged })
-            .saveButton.disabled,
-        ).toBe(expectedOutput);
-      },
-    );
-  });
 });
 
 describe('hasDuplicates', () => {
@@ -537,7 +486,7 @@ describe('hasDuplicates', () => {
   });
 });
 
-describe('findBranchesWithErrors', () => {
+describe('findItemsWithErrors', () => {
   it.each`
     branches                                                                              | output
     ${[]}                                                                                 | ${[]}
@@ -547,7 +496,7 @@ describe('findBranchesWithErrors', () => {
     ${[{ name: 'name', value: 'values' }, { name: 'name1', value: 'values1' }]}           | ${['name', 'name1']}
     ${[{ name: 'name', value: 'name@values' }, { name: 'name1', value: 'name@values1' }]} | ${[]}
   `('should check if branches has duplicates', ({ branches, output }) => {
-    expect(findBranchesWithErrors(branches)).toEqual(output);
+    expect(findItemsWithErrors(branches)).toEqual(output);
   });
 });
 
@@ -617,6 +566,89 @@ describe('mapBranchesToExceptions', () => {
       delete params[key];
 
       expect(getMergeRequestConfig(params, { namespacePath: 'foo ' })).toBe(null);
+    });
+  });
+
+  describe.each([
+    POLICY_TYPE_COMPONENT_OPTIONS.scanExecution,
+    POLICY_TYPE_COMPONENT_OPTIONS.approval,
+    POLICY_TYPE_COMPONENT_OPTIONS.vulnerabilityManagement,
+    POLICY_TYPE_COMPONENT_OPTIONS.pipelineExecution,
+  ])('policyToYaml', (policyType) => {
+    const { urlParameter } = policyType;
+    it('returns policy object as yaml', () => {
+      expect(policyToYaml(mockDastScanExecutionObject, urlParameter)).toBe(
+        mockDastScanExecutionManifest,
+      );
+    });
+
+    it('returns policy object as yaml with type wrapper', () => {
+      window.gon.features = {
+        securityPoliciesNewYamlFormat: true,
+      };
+
+      expect(policyToYaml(mockDastScanExecutionObject, urlParameter)).toBe(`${urlParameter}:
+  - name: Scheduled Dast/SAST scan
+    description: This policy enforces pipeline configuration to have a job with DAST scan
+    enabled: false
+    rules:
+      - type: pipeline
+        branches:
+          - main
+    actions:
+      - scan: dast
+        site_profile: required_site_profile
+        scanner_profile: required_scanner_profile
+`);
+    });
+  });
+
+  describe('parseAllowDenyLicenseList', () => {
+    it.each`
+      rule                                                                            | output
+      ${undefined}                                                                    | ${{ isDenied: false, licenses: [] }}
+      ${null}                                                                         | ${{ isDenied: false, licenses: [] }}
+      ${{}}                                                                           | ${{ isDenied: false, licenses: [] }}
+      ${{ licenses: { [ALLOWED]: [{ license: { text: 'text', value: 'value' } }] } }} | ${{ isDenied: false, licenses: [{ license: { text: 'text', value: 'value' } }] }}
+      ${{ licenses: { [DENIED]: [{ license: { text: 'text', value: 'value' } }] } }}  | ${{ isDenied: true, licenses: [{ license: { text: 'text', value: 'value' } }] }}
+      ${{ licenses: { invalid: [{ license: { text: 'text', value: 'value' } }] } }}   | ${{ isDenied: false, licenses: [] }}
+    `('parse licenses from rule', ({ rule, output }) => {
+      expect(parseAllowDenyLicenseList(rule)).toEqual(output);
+    });
+  });
+
+  describe('findItemsIntersection', () => {
+    it.each`
+      collectionOne             | collectionTwo                      | mapperFn          | type         | output
+      ${undefined}              | ${undefined}                       | ${undefined}      | ${undefined} | ${[]}
+      ${[]}                     | ${[]}                              | ${() => {}}       | ${undefined} | ${[]}
+      ${[1, 2]}                 | ${[{ id: 2 }]}                     | ${(item) => item} | ${undefined} | ${[{ id: 2 }]}
+      ${[1, 2]}                 | ${[{ id: 'gid://gitlab/User/2' }]} | ${(item) => item} | ${'User'}    | ${[{ id: 'gid://gitlab/User/2' }]}
+      ${[1, 2]}                 | ${[{ id: 'gid://gitlab/User/3' }]} | ${(item) => item} | ${'User'}    | ${[]}
+      ${[{ id: 1 }, { id: 2 }]} | ${[{ id: 2 }]}                     | ${(item) => item} | ${'User'}    | ${[{ id: 1 }, { id: 2 }]}
+    `(
+      'find common items in collections and map to result object',
+      ({ collectionOne, collectionTwo, mapperFn, type, output }) => {
+        expect(findItemsIntersection({ collectionOne, collectionTwo, mapperFn, type })).toEqual(
+          output,
+        );
+      },
+    );
+  });
+
+  describe('mapYamlApproversActionsFormatToEditorFormat', () => {
+    it.each`
+      actions                                                                    | output
+      ${undefined}                                                               | ${[]}
+      ${[{ group_approvers_ids: [1, 2] }]}                                       | ${[{ group: [1, 2] }]}
+      ${[{ group_approvers: [1, 2] }]}                                           | ${[{ group: [1, 2] }]}
+      ${[{ user_approvers_ids: [1, 2] }]}                                        | ${[{ user: [1, 2] }]}
+      ${[{ user_approvers: [1, 2] }]}                                            | ${[{ user: [1, 2] }]}
+      ${[{ role_approvers: [1, 2] }]}                                            | ${[{ role: [1, 2] }]}
+      ${[{ user_approvers_ids: [1, 2], user_approvers: [1, 2] }]}                | ${[{ user: [1, 2] }]}
+      ${[{ user_approvers: [1, 2], role_approvers: [1], group_approvers: [1] }]} | ${[{ user: [1, 2], group: [1], role: [1] }]}
+    `('maps yaml format actions to component format', ({ actions, output }) => {
+      expect(mapYamlApproversActionsFormatToEditorFormat(actions)).toEqual(output);
     });
   });
 });

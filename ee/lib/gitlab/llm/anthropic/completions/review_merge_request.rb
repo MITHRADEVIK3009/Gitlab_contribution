@@ -5,37 +5,53 @@ module Gitlab
     module Anthropic
       module Completions
         class ReviewMergeRequest < Gitlab::Llm::Completions::Base
+          include Gitlab::Utils::StrongMemoize
+
           DRAFT_NOTES_COUNT_LIMIT = 50
           OUTPUT_TOKEN_LIMIT = 8000
+          PRIORITY_THRESHOLD = 3
 
           def execute
-            create_progress_note
+            update_review_state('review_started')
 
-            # Initialize ivar that will be populated as AI review diff hunks
-            @draft_notes_by_priority = []
-            mr_diff_refs = merge_request.diff_refs
+            if merge_request.ai_reviewable_diff_files.blank?
+              create_no_reviewable_files_note
+            else
+              create_progress_note
 
-            merge_request.ai_reviewable_diff_files.each do |diff_file|
-              # NOTE: perhaps we should fall back to hunk when diff_file is too large?
-              # I'm just ignoring this for now
-              review_prompt = generate_review_prompt(diff_file, {})
+              # Initialize ivar that will be populated as AI review diff hunks
+              @draft_notes_by_priority = []
+              mr_diff_refs = merge_request.diff_refs
 
-              next unless review_prompt.present?
+              merge_request.ai_reviewable_diff_files.each do |diff_file|
+                # NOTE: perhaps we should fall back to hunk when diff_file is too large?
+                # I'm just ignoring this for now
+                review_prompt = generate_review_prompt(diff_file, {})
 
-              response = review_response_for(user, review_prompt)
+                next unless review_prompt.present?
 
-              build_draft_notes(response, diff_file, mr_diff_refs)
+                response = review_response_for(review_prompt)
+
+                build_draft_notes(response, diff_file, mr_diff_refs)
+              end
+
+              publish_draft_notes
             end
+          rescue StandardError => error
+            Gitlab::ErrorTracking.track_exception(error)
 
-            publish_draft_notes
+            update_progress_note_with_error
+
+          ensure
+            update_review_state('reviewed')
           end
 
           private
 
-          def ai_client(user, unit_primitive)
-            ::Gitlab::Llm::Anthropic::Client.new(
+          def ai_client
+            @ai_client ||= ::Gitlab::Llm::Anthropic::Client.new(
               user,
-              unit_primitive: unit_primitive,
+              unit_primitive: "review_merge_request",
               tracking_context: tracking_context
             )
           end
@@ -52,16 +68,16 @@ module Gitlab
             ai_prompt_class.new(diff_file.new_path, diff_file.raw_diff, hunk[:text]).to_prompt
           end
 
-          def review_response_for(user, prompt)
-            response = ai_client(user, "review_merge_request").messages_complete(**prompt)
+          def review_response_for(prompt)
+            response = ai_client.messages_complete(**prompt)
 
             ::Gitlab::Llm::Anthropic::ResponseModifiers::ReviewMergeRequest.new(response)
           end
 
-          def summary_response_for(user, draft_notes)
+          def summary_response_for(draft_notes)
             summary_prompt = Gitlab::Llm::Templates::SummarizeReview.new(draft_notes).to_prompt
 
-            response = ai_client(user, "summarize_review").messages_complete(**summary_prompt)
+            response = ai_client.messages_complete(**summary_prompt)
 
             ::Gitlab::Llm::Anthropic::ResponseModifiers::ReviewMergeRequest.new(response)
           end
@@ -74,16 +90,20 @@ module Gitlab
             return if note_not_required?(response_modifier)
 
             response = Nokogiri::XML.parse(response_modifier.response_body)
-            response.css('review comment').each do |comment|
-              next unless comment['line'].present? && comment['priority'].present?
 
-              # Occasionally LLM gets the line number wrong and it seems that
-              # it's be safer for us to try to match them as much as we can.
-              new_line = comment['line'].to_i
-              line = diff_file.diff_lines.find { |line| line.new_line == new_line }
+            expected_attrs = %w[priority old_line new_line]
+            response.css('review comment').each do |comment|
+              next unless (expected_attrs - comment.keys).blank?
+
+              old_line = comment['old_line'].blank? ? nil : comment['old_line'].to_i
+              new_line = comment['new_line'].blank? ? nil : comment['new_line'].to_i
+
+              # NOTE: LLM may return invalid line numbers sometimes so we should double check the existence of the line.
+              line = diff_file.diff_lines.find { |line| line.old_line == old_line && line.new_line == new_line }
               next unless line.present?
 
-              draft_note_params = build_draft_note_params(comment.content, diff_file, line, diff_refs)
+              note_content = parsed_note_content(comment)
+              draft_note_params = build_draft_note_params(note_content, diff_file, line, diff_refs)
               next unless draft_note_params.present?
 
               @draft_notes_by_priority << [
@@ -91,6 +111,34 @@ module Gitlab
                 draft_note_params
               ]
             end
+          end
+
+          def parsed_note_content(comment)
+            # NOTE: We should avoid parsing the content if it is not in an expected suggestion format.
+            return comment.inner_html.delete_prefix("\n") unless comment.element_children.map(&:name) == %w[from to]
+
+            line_offset_below = 0
+
+            comment.children.map do |element|
+              inner_html = element.inner_html
+
+              case element.name
+              when 'from'
+                # NOTE: We're just interested in counting the existing lines as LLM doesn't
+                # seem to be able to reliably set this by itself.
+                # We need to remove the starting line breaks to count content lines correctly
+                # as the element.inner_html includes the initial line break as in `<from>\n`.
+                line_offset_below = inner_html.delete_prefix("\n").lines.count - 1
+                ''
+              when 'to'
+                # NOTE: Sometimes LLM returns inline tags like `<to>  some text</to>` for single line suggestions
+                #   so we need to handle that here to make sure the suggestion format is correct.
+                content = inner_html.start_with?("\n") ? inner_html : "\n#{inner_html}\n"
+                "```suggestion:-0+#{line_offset_below}#{content}```\n"
+              when 'text'
+                element.inner_text.delete_prefix("\n")
+              end
+            end.join
           end
 
           def build_draft_note_params(comment, diff_file, line, diff_refs)
@@ -125,6 +173,15 @@ module Gitlab
               .any? { |pos| pos.to_h >= position }
           end
 
+          def create_no_reviewable_files_note
+            @progress_note = Notes::CreateService.new(
+              merge_request.project,
+              review_bot,
+              noteable: merge_request,
+              note: s_("DuoCodeReview|:wave: There's nothing for me to review.")
+            ).execute
+          end
+
           def create_progress_note
             @progress_note = Notes::CreateService.new(
               merge_request.project,
@@ -133,6 +190,14 @@ module Gitlab
               note: s_("DuoCodeReview|Hey :wave: I'm starting to review your merge request and " \
                 "I will let you know when I'm finished.")
             ).execute
+          end
+
+          def update_progress_note_with_error
+            Notes::UpdateService.new(
+              merge_request.project,
+              review_bot,
+              note: error_note
+            ).execute(@progress_note)
           end
 
           def update_progress_note_with_review_summary(draft_notes)
@@ -147,20 +212,28 @@ module Gitlab
             if draft_notes.blank?
               s_("DuoCodeReview|I finished my review and found nothing to comment on. Nice work! :tada:")
             else
-              response = summary_response_for(user, draft_notes)
+              response = summary_response_for(draft_notes)
 
               if response.errors.any? || response.response_body.blank?
-                s_("DuoCodeReview|I have encountered some issues while I was reviewing. Please try again later.")
+                error_note
               else
                 response.response_body
               end
             end
           end
 
+          def error_note
+            s_("DuoCodeReview|I have encountered some issues while I was reviewing. Please try again later.")
+          end
+
           # rubocop: disable CodeReuse/ActiveRecord -- NOT a ActiveRecord object
-          def sorted_and_trimmed_draft_note_params
-            # Take only a limited number of reviews to minimize the review volume
-            @draft_notes_by_priority.sort_by(&:first).reverse.take(DRAFT_NOTES_COUNT_LIMIT).map(&:last)
+          def trimmed_draft_note_params
+            # Filter out lower priority comments (< 3) and take only a limited
+            # number of reviews to minimize the review volume
+            @draft_notes_by_priority
+              .select { |note| note.first >= PRIORITY_THRESHOLD }
+              .take(DRAFT_NOTES_COUNT_LIMIT)
+              .map(&:last)
           end
           # rubocop: enable CodeReuse/ActiveRecord
 
@@ -173,7 +246,7 @@ module Gitlab
 
             return unless Ability.allowed?(user, :create_note, merge_request)
 
-            draft_notes = sorted_and_trimmed_draft_note_params.map do |params|
+            draft_notes = trimmed_draft_note_params.map do |params|
               DraftNote.new(params)
             end
 
@@ -189,6 +262,16 @@ module Gitlab
               ).execute(executing_user: user)
 
             update_progress_note_with_review_summary(draft_notes)
+          end
+
+          def update_review_state_service
+            ::MergeRequests::UpdateReviewerStateService
+              .new(project: merge_request.project, current_user: review_bot)
+          end
+          strong_memoize_attr :update_review_state_service
+
+          def update_review_state(state)
+            update_review_state_service.execute(merge_request, state)
           end
         end
       end

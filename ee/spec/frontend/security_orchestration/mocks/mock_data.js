@@ -56,9 +56,13 @@ export const APPROVAL_POLICY_DEFAULT_POLICY = {
   fallback_behavior: { fail: 'closed' },
 };
 
-export const APPROVAL_POLICY_DEFAULT_POLICY_WITH_SCOPE = {
+export const APPROVAL_POLICY_DEFAULT_POLICY_WITH_SCOPE_WITH_GROUP_SETTINGS = {
   ...APPROVAL_POLICY_DEFAULT_POLICY,
   policy_scope: { projects: { excluding: [] } },
+  approval_settings: {
+    ...APPROVAL_POLICY_DEFAULT_POLICY.approval_settings,
+    block_group_branch_modification: true,
+  },
 };
 
 export const SCAN_EXECUTION_DEFAULT_POLICY = {
@@ -80,11 +84,6 @@ export const ASSIGNED_POLICY_PROJECT = {
   fullPath: 'path/to/existing-project',
 };
 
-export const NEW_POLICY_PROJECT = {
-  ...ASSIGNED_POLICY_PROJECT,
-  fullPath: 'path/to/new-project',
-};
-
 export const generateMockProjects = (ids) =>
   ids.map((id) => ({
     id: convertToGraphQLId(TYPENAME_PROJECT, id),
@@ -100,3 +99,18 @@ export const generateMockGroups = (ids) =>
     name: `${id}`,
     fullPath: `group-${id}-full-path`,
   }));
+
+export const createMockGroup = (id) => {
+  return { id, full_name: `Group-${id}`, full_path: `group-${id}` };
+};
+
+export const createMockGroups = (length = 2) =>
+  Array.from({ length }, (_, i) => i + 1).map((id) => ({
+    id,
+    name: `Group-${id}`,
+    fullName: `Group-${id}`,
+    fullPath: `group full path ${id}`,
+    avatarUrl: `group avatar url ${id}`,
+  }));
+
+export const TOP_LEVEL_GROUPS = [1, 2, 3].map(createMockGroup);

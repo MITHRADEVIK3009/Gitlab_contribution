@@ -16,7 +16,7 @@ module Vulnerabilities
 
     private
 
-    attr_reader :project, :original_archived_value, :original_traversal_ids_value
+    attr_reader :author, :project, :original_archived_value, :original_traversal_ids_value
 
     delegate :vulnerability_quota, to: :project, private: true
 
@@ -164,6 +164,10 @@ module Vulnerabilities
 
     def reloaded_project
       @reloaded_project ||= project.reset
+    end
+
+    def update_security_statistics!
+      project.security_statistics.increase_vulnerability_counter!(1)
     end
   end
 end

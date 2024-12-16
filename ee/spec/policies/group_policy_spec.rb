@@ -86,6 +86,12 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
       it { is_expected.to be_disallowed(:destroy_epic) }
     end
 
+    context 'when user is planner' do
+      let(:current_user) { planner }
+
+      it { is_expected.to be_allowed(*epic_rules) }
+    end
+
     context 'when user is guest' do
       let(:current_user) { guest }
 
@@ -142,30 +148,31 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
   end
 
   context 'when iterations feature is enabled' do
+    let(:read_actions) { [:read_iteration, :read_iteration_cadence] }
+    let(:edit_actions) { [:create_iteration, :admin_iteration, :create_iteration_cadence, :admin_iteration_cadence] }
+
     before do
       stub_licensed_features(iterations: true)
     end
 
-    context 'when user is a developer' do
-      let(:current_user) { developer }
-
-      it { is_expected.to be_allowed(:read_iteration, :create_iteration, :admin_iteration, :read_iteration_cadence, :create_iteration_cadence, :admin_iteration_cadence) }
+    where(:role, :actions, :allowed) do
+      :none     | ref(:read_actions) | false
+      :none     | ref(:edit_actions) | false
+      :guest    | ref(:read_actions) | true
+      :guest    | ref(:edit_actions) | false
+      :planner  | ref(:read_actions) | true
+      :planner  | ref(:edit_actions) | true
+      :reporter | ref(:read_actions) | true
+      :reporter | ref(:edit_actions) | true
     end
 
-    context 'when user is a guest' do
-      let(:current_user) { guest }
+    with_them do
+      let(:current_user) { try(role) }
 
-      it { is_expected.to be_allowed(:read_iteration, :read_iteration_cadence) }
-      it { is_expected.to be_disallowed(:create_iteration, :admin_iteration, :create_iteration_cadence, :admin_iteration_cadence) }
+      it { is_expected.to(allowed ? be_allowed(*actions) : be_disallowed(*actions)) }
     end
 
-    context 'when user is logged out' do
-      let(:current_user) { nil }
-
-      it { is_expected.to be_disallowed(:read_iteration, :create_iteration, :admin_iteration, :create_iteration_cadence) }
-    end
-
-    context 'when project is private' do
+    context 'when project is public' do
       let(:group) { create(:group, :public, :owner_subgroup_creation_only) }
 
       context 'when user is logged out' do
@@ -175,6 +182,41 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
         it { is_expected.to be_disallowed(:create_iteration, :admin_iteration, :create_iteration_cadence, :admin_iteration_cadence) }
       end
     end
+  end
+
+  context 'when custom fields are available' do
+    before do
+      stub_licensed_features(custom_fields: true)
+    end
+
+    context 'when user is a guest' do
+      let(:current_user) { guest }
+
+      it { is_expected.to be_allowed(:read_custom_field) }
+      it { is_expected.to be_disallowed(:admin_custom_field) }
+    end
+
+    context 'when user is a maintainer' do
+      let(:current_user) { maintainer }
+
+      it { is_expected.to be_allowed(:read_custom_field, :admin_custom_field) }
+    end
+
+    context 'when user is logged out' do
+      let(:current_user) { nil }
+
+      it { is_expected.to be_disallowed(:read_custom_field) }
+    end
+  end
+
+  context 'when custom fields are not available' do
+    let(:current_user) { guest }
+
+    before do
+      stub_licensed_features(custom_fields: false)
+    end
+
+    it { is_expected.to be_disallowed(:read_custom_field, :admin_custom_field) }
   end
 
   context 'when cluster deployments is available' do
@@ -333,6 +375,7 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
   describe ':read_product_analytics', :enable_admin_mode do
     where(:role, :allowed) do
       :guest     | false
+      :planner   | false
       :reporter  | true
       :developer | true
       :admin     | true
@@ -345,17 +388,47 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
     end
   end
 
-  describe ':read_ai_analytics' do
+  describe ':read_enterprise_ai_analytics' do
     context 'when on SAAS', :saas do
       let(:subscription_purchase) { create(:gitlab_subscription_add_on_purchase, :duo_enterprise, namespace: group) }
 
-      it_behaves_like 'permission to :read_ai_analytics'
+      it_behaves_like 'ai permission to', :read_enterprise_ai_analytics
     end
 
     context 'when on self-managed' do
       let(:subscription_purchase) { create(:gitlab_subscription_add_on_purchase, :duo_enterprise, :self_managed) }
 
-      it_behaves_like 'permission to :read_ai_analytics'
+      it_behaves_like 'ai permission to', :read_enterprise_ai_analytics
+    end
+  end
+
+  describe ':read_pro_ai_analytics' do
+    context 'when on SAAS', :saas do
+      context 'with pro subscription' do
+        let(:subscription_purchase) { create(:gitlab_subscription_add_on_purchase, :gitlab_duo_pro, namespace: group) }
+
+        it_behaves_like 'ai permission to', :read_pro_ai_analytics
+      end
+
+      context 'with enterprise subscription' do
+        let(:subscription_purchase) { create(:gitlab_subscription_add_on_purchase, :duo_enterprise, namespace: group) }
+
+        it_behaves_like 'ai permission to', :read_pro_ai_analytics
+      end
+    end
+
+    context 'when on self-managed' do
+      context 'with pro subscription' do
+        let(:subscription_purchase) { create(:gitlab_subscription_add_on_purchase, :gitlab_duo_pro, :self_managed) }
+
+        it_behaves_like 'ai permission to', :read_pro_ai_analytics
+      end
+
+      context 'with enterprise subscription' do
+        let(:subscription_purchase) { create(:gitlab_subscription_add_on_purchase, :duo_enterprise, :self_managed) }
+
+        it_behaves_like 'ai permission to', :read_pro_ai_analytics
+      end
     end
   end
 
@@ -1371,6 +1444,13 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
       it { is_expected.to be_disallowed(:admin_ldap_group_links) }
     end
 
+    context 'planners' do
+      let(:current_user) { planner }
+
+      it { is_expected.to be_disallowed(:override_group_member) }
+      it { is_expected.to be_disallowed(:admin_ldap_group_links) }
+    end
+
     context 'reporter' do
       let(:current_user) { reporter }
 
@@ -1504,6 +1584,20 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
         it { is_expected.to(allowed ? be_allowed(admin_policy) : be_disallowed(admin_policy)) }
       end
     end
+
+    context 'subgroup', :saas do
+      let(:current_user) { owner }
+      let(:subgroup) { create(:group, :private, parent: group) }
+
+      subject { described_class.new(current_user, subgroup) }
+
+      before do
+        stub_licensed_features(credentials_inventory: true)
+      end
+
+      it { is_expected.to be_disallowed(read_policy) }
+      it { is_expected.to be_disallowed(admin_policy) }
+    end
   end
 
   describe 'change_prevent_group_forking' do
@@ -1589,6 +1683,7 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
       :admin_vulnerability           | :auditor    | nil   | false
       :admin_vulnerability           | :developer  | nil   | false
       :admin_vulnerability           | :guest      | nil   | false
+      :admin_vulnerability           | :planner    | nil   | false
       :admin_vulnerability           | :maintainer | nil   | true
       :admin_vulnerability           | :owner      | nil   | true
       :admin_vulnerability           | :reporter   | nil   | false
@@ -1597,6 +1692,7 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
       :read_dependency               | :auditor    | nil   | true
       :read_dependency               | :developer  | nil   | true
       :read_dependency               | :guest      | nil   | false
+      :read_dependency               | :planner    | nil   | false
       :read_dependency               | :maintainer | nil   | true
       :read_dependency               | :owner      | nil   | true
       :read_dependency               | :reporter   | nil   | false
@@ -1605,6 +1701,7 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
       :read_group_security_dashboard | :auditor    | nil   | true
       :read_group_security_dashboard | :developer  | nil   | true
       :read_group_security_dashboard | :guest      | nil   | false
+      :read_group_security_dashboard | :planner    | nil   | false
       :read_group_security_dashboard | :maintainer | nil   | true
       :read_group_security_dashboard | :owner      | nil   | true
       :read_group_security_dashboard | :reporter   | nil   | false
@@ -1613,6 +1710,7 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
       :read_licenses                 | :auditor    | nil   | true
       :read_licenses                 | :developer  | nil   | true
       :read_licenses                 | :guest      | nil   | false
+      :read_licenses                 | :planner    | nil   | false
       :read_licenses                 | :maintainer | nil   | true
       :read_licenses                 | :owner      | nil   | true
       :read_licenses                 | :reporter   | nil   | false
@@ -1621,6 +1719,7 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
       :read_vulnerability            | :auditor    | nil   | true
       :read_vulnerability            | :developer  | nil   | true
       :read_vulnerability            | :guest      | nil   | false
+      :read_vulnerability            | :planner    | nil   | false
       :read_vulnerability            | :maintainer | nil   | true
       :read_vulnerability            | :owner      | nil   | true
       :read_vulnerability            | :reporter   | nil   | false
@@ -1647,6 +1746,50 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
         end
 
         it { is_expected.to be_disallowed(policy) }
+      end
+    end
+  end
+
+  describe 'resolve_vulnerability_with_ai' do
+    before do
+      stub_licensed_features(
+        security_dashboard: true,
+        ai_features: true
+      )
+      allow(current_user).to receive(:allowed_to_use?).and_return(true)
+    end
+
+    context 'when user cannot :read_security_resource' do
+      let(:current_user) { guest }
+
+      where(:duo_features_enabled, :cs_matcher) do
+        true  | be_disallowed(:resolve_vulnerability_with_ai)
+        false | be_disallowed(:resolve_vulnerability_with_ai)
+      end
+
+      with_them do
+        before do
+          group.namespace_settings.update!(duo_features_enabled: duo_features_enabled)
+        end
+
+        it { is_expected.to cs_matcher }
+      end
+    end
+
+    context 'when user can?(:read_security_resource)' do
+      let(:current_user) { developer }
+
+      where(:duo_features_enabled, :cs_matcher) do
+        true  | be_allowed(:resolve_vulnerability_with_ai)
+        false | be_disallowed(:resolve_vulnerability_with_ai)
+      end
+
+      with_them do
+        before do
+          group.namespace_settings.update!(duo_features_enabled: duo_features_enabled)
+        end
+
+        it { is_expected.to cs_matcher }
       end
     end
   end
@@ -1736,6 +1879,12 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
 
     context 'with reporter' do
       let(:current_user) { reporter }
+
+      it { is_expected.to be_disallowed(*abilities) }
+    end
+
+    context 'with planner' do
+      let(:current_user) { planner }
 
       it { is_expected.to be_disallowed(*abilities) }
     end
@@ -1999,6 +2148,14 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
         is_expected.to be_disallowed(action)
       end
     end
+
+    context 'planner' do
+      let(:current_user) { planner }
+
+      it 'is not allowed' do
+        is_expected.to be_disallowed(action)
+      end
+    end
   end
 
   describe 'view_productivity_analytics' do
@@ -2158,6 +2315,7 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
 
     where(:role, :admin_mode, :allowed) do
       :guest      | nil   | false
+      :planner    | nil   | false
       :reporter   | nil   | false
       :developer  | nil   | false
       :maintainer | nil   | false
@@ -2182,6 +2340,7 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
 
     where(:role, :admin_mode, :allowed) do
       :guest      | nil   | false
+      :planner    | nil   | false
       :reporter   | nil   | false
       :developer  | nil   | true
       :maintainer | nil   | true
@@ -2386,6 +2545,8 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
       where(:role, :licensed, :admin_mode, :root_group, :allowed) do
         :guest      | true  | nil   | true  | false
         :guest      | false | nil   | true  | false
+        :planner    | true  | nil   | true  | false
+        :planner    | false | nil   | true  | false
         :reporter   | true  | nil   | true  | false
         :reporter   | false | nil   | true  | false
         :developer  | true  | nil   | true  | false
@@ -2419,10 +2580,9 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
       describe ':admin_member_role' do
         using RSpec::Parameterized::TableSyntax
 
-        let(:permissions) { [:admin_member_role] }
-
         where(:role, :allowed) do
           :guest      | false
+          :planner    | false
           :reporter   | false
           :developer  | false
           :maintainer | false
@@ -2438,30 +2598,56 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
             enable_admin_mode!(current_user) if role == :admin
           end
 
-          context 'when custom_roles feature is enabled' do
-            before do
-              stub_licensed_features(custom_roles: true)
+          context 'custom roles license' do
+            let(:license) { :custom_roles }
+            let(:permissions) { [:admin_member_role, :view_member_roles] }
+
+            context 'when licensed feature is enabled' do
+              before do
+                stub_licensed_features(license => true)
+              end
+
+              it { is_expected.to(allowed ? be_allowed(*permissions) : be_disallowed(*permissions)) }
+
+              context 'when memberships are locked to LDAP' do
+                before do
+                  allow(group).to receive(:ldap_synced?).and_return(true)
+                  stub_application_setting(allow_group_owners_to_manage_ldap: true)
+                  stub_application_setting(lock_memberships_to_ldap: true)
+                end
+
+                it { is_expected.to(allowed ? be_allowed(*permissions) : be_disallowed(*permissions)) }
+              end
             end
 
-            it { is_expected.to(allowed ? be_allowed(*permissions) : be_disallowed(*permissions)) }
-
-            context 'when memberships are locked to LDAP' do
+            context 'when licensed feature is disabled' do
               before do
-                allow(group).to receive(:ldap_synced?).and_return(true)
-                stub_application_setting(allow_group_owners_to_manage_ldap: true)
-                stub_application_setting(lock_memberships_to_ldap: true)
+                stub_licensed_features(license => false)
+              end
+
+              it { is_expected.to be_disallowed(*permissions) }
+            end
+          end
+
+          context 'default roles assignees license' do
+            let(:license) { :default_roles_assignees }
+            let(:permissions) { [:view_member_roles] }
+
+            context 'when licensed feature is enabled' do
+              before do
+                stub_licensed_features(license => true)
               end
 
               it { is_expected.to(allowed ? be_allowed(*permissions) : be_disallowed(*permissions)) }
             end
-          end
 
-          context 'when custom_roles feature is disabled' do
-            before do
-              stub_licensed_features(custom_roles: false)
+            context 'when licensed feature is disabled' do
+              before do
+                stub_licensed_features(license => false)
+              end
+
+              it { is_expected.to be_disallowed(*permissions) }
             end
-
-            it { is_expected.to be_disallowed(*permissions) }
           end
         end
       end
@@ -2473,6 +2659,7 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
 
         where(:role, :allowed) do
           :guest      | true
+          :planner    | true
           :reporter   | true
           :developer  | true
           :maintainer | true
@@ -2523,6 +2710,8 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
       where(:role, :eligible_for_trial, :admin_mode, :allowed) do
         :guest      | true  | nil   | false
         :guest      | false | nil   | false
+        :planner    | true  | nil   | false
+        :planner    | false | nil   | false
         :reporter   | true  | nil   | false
         :reporter   | false | nil   | false
         :developer  | true  | nil   | false
@@ -2560,6 +2749,7 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
         :maintainer | true  | nil   | false
         :developer  | true  | nil   | false
         :reporter   | true  | nil   | false
+        :planner    | true  | nil   | false
         :guest      | true  | nil   | false
       end
 
@@ -2613,6 +2803,7 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
         :maintainer       | true
         :developer        | true
         :reporter         | true
+        :planner          | false
         :guest            | false
         :non_group_member | false
         :auditor          | true
@@ -2653,6 +2844,7 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
         :maintainer       | true
         :developer        | true
         :reporter         | true
+        :planner          | false
         :guest            | false
         :non_group_member | false
       end
@@ -2676,6 +2868,7 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
         :maintainer       | false
         :developer        | false
         :reporter         | false
+        :planner          | false
         :guest            | false
         :non_group_member | false
       end
@@ -2918,6 +3111,7 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
         :maintainer | nil   | false
         :developer  | nil   | false
         :reporter   | nil   | false
+        :planner    | nil   | false
         :guest      | nil   | false
       end
 
@@ -3024,15 +3218,15 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
     end
 
     describe 'group level compliance dashboard' do
-      it_behaves_like 'group level compliance feature', :group_level_compliance_dashboard, :read_group_compliance_dashboard
+      it_behaves_like 'group level compliance feature', :group_level_compliance_dashboard, :read_compliance_dashboard
     end
 
     describe 'group level compliance adherence report' do
-      it_behaves_like 'group level compliance feature', :group_level_compliance_adherence_report, :read_group_compliance_adherence_report
+      it_behaves_like 'group level compliance feature', :group_level_compliance_adherence_report, :read_compliance_adherence_report
     end
 
     describe 'group level compliance violations report' do
-      it_behaves_like 'group level compliance feature', :group_level_compliance_violations_report, :read_group_compliance_violations_report
+      it_behaves_like 'group level compliance feature', :group_level_compliance_violations_report, :read_compliance_violations_report
     end
   end
 
@@ -3156,9 +3350,22 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
   end
 
   describe 'admin_service_accounts' do
-    context 'when self-managed' do
-      context 'when the feature is not enabled' do
-        let(:current_user) { owner }
+    context 'when the feature is not enabled' do
+      let(:current_user) { owner }
+
+      it { is_expected.to be_disallowed(:admin_service_accounts) }
+      it { is_expected.to be_disallowed(:admin_service_account_member) }
+      it { is_expected.to be_disallowed(:create_service_account) }
+      it { is_expected.to be_disallowed(:delete_service_account) }
+    end
+
+    context 'when feature is enabled' do
+      before do
+        stub_licensed_features(service_accounts: true)
+      end
+
+      context 'when the user is a maintainer' do
+        let(:current_user) { maintainer }
 
         it { is_expected.to be_disallowed(:admin_service_accounts) }
         it { is_expected.to be_disallowed(:admin_service_account_member) }
@@ -3166,44 +3373,20 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
         it { is_expected.to be_disallowed(:delete_service_account) }
       end
 
-      context 'when feature is enabled' do
-        before do
-          stub_licensed_features(service_accounts: true)
-        end
+      context 'when the user is an owner' do
+        let(:current_user) { owner }
 
-        context 'when the user is a maintainer' do
-          let(:current_user) { maintainer }
-
-          it { is_expected.to be_disallowed(:admin_service_accounts) }
-          it { is_expected.to be_disallowed(:admin_service_account_member) }
-          it { is_expected.to be_disallowed(:create_service_account) }
-          it { is_expected.to be_disallowed(:delete_service_account) }
-        end
-
-        context 'when the user is an owner' do
-          let(:current_user) { owner }
+        context 'when application setting allow_top_level_group_owners_to_create_service_accounts is disabled' do
+          before do
+            stub_ee_application_setting(allow_top_level_group_owners_to_create_service_accounts: false)
+          end
 
           it { is_expected.to be_allowed(:admin_service_accounts) }
           it { is_expected.to be_allowed(:admin_service_account_member) }
           it { is_expected.to be_disallowed(:create_service_account) }
           it { is_expected.to be_disallowed(:delete_service_account) }
 
-          context 'when a trial is active' do
-            before do
-              allow(group).to receive_messages(gitlab_subscription: nil)
-            end
-
-            it { is_expected.to be_allowed(:admin_service_accounts) }
-            it { is_expected.to be_allowed(:admin_service_account_member) }
-            it { is_expected.to be_disallowed(:create_service_account) }
-            it { is_expected.to be_disallowed(:delete_service_account) }
-          end
-
-          context 'for subgroup' do
-            let_it_be(:subgroup) { create(:group, :private, parent: group) }
-
-            subject { described_class.new(current_user, subgroup) }
-
+          context 'when saas', :saas do
             it { is_expected.to be_allowed(:admin_service_accounts) }
             it { is_expected.to be_allowed(:admin_service_account_member) }
             it { is_expected.to be_disallowed(:create_service_account) }
@@ -3211,124 +3394,23 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
           end
         end
 
-        context 'when the user is an instance admin' do
-          let(:current_user) { admin }
-
-          context 'when admin mode is enabled', :enable_admin_mode do
-            it { is_expected.to be_allowed(:admin_service_accounts) }
-            it { is_expected.to be_allowed(:admin_service_account_member) }
-            it { is_expected.to be_allowed(:create_service_account) }
-            it { is_expected.to be_allowed(:delete_service_account) }
-
-            context 'when a trial is active' do
-              before do
-                allow(group).to receive_messages(gitlab_subscription: nil)
-              end
-
-              it { is_expected.to be_allowed(:admin_service_accounts) }
-              it { is_expected.to be_allowed(:admin_service_account_member) }
-              it { is_expected.to be_allowed(:create_service_account) }
-              it { is_expected.to be_allowed(:delete_service_account) }
-            end
-
-            context 'for subgroup' do
-              let_it_be(:subgroup) { create(:group, :private, parent: group) }
-
-              subject { described_class.new(current_user, subgroup) }
-
-              it { is_expected.to be_allowed(:admin_service_accounts) }
-              it { is_expected.to be_allowed(:admin_service_account_member) }
-              it { is_expected.to be_disallowed(:create_service_account) }
-              it { is_expected.to be_disallowed(:delete_service_account) }
-            end
+        context 'when application setting allow_top_level_group_owners_to_create_service_accounts is enabled ' do
+          before do
+            stub_ee_application_setting(allow_top_level_group_owners_to_create_service_accounts: true)
           end
-
-          context 'when admin mode is not enabled' do
-            it { is_expected.to be_disallowed(:admin_service_accounts) }
-            it { is_expected.to be_disallowed(:admin_service_account_member) }
-            it { is_expected.to be_disallowed(:create_service_account) }
-            it { is_expected.to be_disallowed(:delete_service_account) }
-          end
-        end
-      end
-    end
-
-    context 'when on GitLab.com', :saas do
-      context 'when the feature is not enabled' do
-        let(:current_user) { owner }
-
-        it { is_expected.to be_disallowed(:admin_service_accounts) }
-        it { is_expected.to be_disallowed(:admin_service_account_member) }
-        it { is_expected.to be_disallowed(:create_service_account) }
-        it { is_expected.to be_disallowed(:delete_service_account) }
-      end
-
-      context 'when feature is enabled' do
-        before do
-          stub_licensed_features(service_accounts: true)
-        end
-
-        context 'when the user is a maintainer' do
-          let(:current_user) { maintainer }
-
-          it { is_expected.to be_disallowed(:admin_service_accounts) }
-          it { is_expected.to be_disallowed(:admin_service_account_member) }
-          it { is_expected.to be_disallowed(:create_service_account) }
-          it { is_expected.to be_disallowed(:delete_service_account) }
-        end
-
-        context 'when the user is an owner' do
-          let(:current_user) { owner }
 
           it { is_expected.to be_allowed(:admin_service_accounts) }
           it { is_expected.to be_allowed(:admin_service_account_member) }
           it { is_expected.to be_allowed(:create_service_account) }
           it { is_expected.to be_allowed(:delete_service_account) }
 
-          context 'when a trial is active' do
-            before do
-              allow(group).to receive_messages(trial_active?: true)
-            end
-
-            it { is_expected.to be_disallowed(:admin_service_accounts) }
-            it { is_expected.to be_disallowed(:admin_service_account_member) }
-            it { is_expected.to be_disallowed(:create_service_account) }
-            it { is_expected.to be_disallowed(:delete_service_account) }
-          end
-
-          context 'for subgroup' do
-            let_it_be(:subgroup) { create(:group, :private, parent: group) }
-
-            subject { described_class.new(current_user, subgroup) }
-
-            it { is_expected.to be_allowed(:admin_service_accounts) }
-            it { is_expected.to be_allowed(:admin_service_account_member) }
-            it { is_expected.to be_disallowed(:create_service_account) }
-            it { is_expected.to be_disallowed(:delete_service_account) }
-
-            context 'when a trial is active' do
-              before do
-                allow(subgroup.root_ancestor).to receive_messages(trial_active?: true)
-              end
-
-              it { is_expected.to be_disallowed(:admin_service_accounts) }
-              it { is_expected.to be_disallowed(:admin_service_account_member) }
-              it { is_expected.to be_disallowed(:create_service_account) }
-              it { is_expected.to be_disallowed(:delete_service_account) }
-            end
-          end
-        end
-
-        context 'when the user is an instance admin' do
-          let(:current_user) { admin }
-
-          context 'when admin mode is enabled', :enable_admin_mode do
+          context 'when saas', :saas do
             it { is_expected.to be_allowed(:admin_service_accounts) }
             it { is_expected.to be_allowed(:admin_service_account_member) }
             it { is_expected.to be_allowed(:create_service_account) }
             it { is_expected.to be_allowed(:delete_service_account) }
 
-            context 'when a trial is active' do
+            context 'when trial is active' do
               before do
                 allow(group).to receive_messages(trial_active?: true)
               end
@@ -3338,36 +3420,91 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
               it { is_expected.to be_disallowed(:create_service_account) }
               it { is_expected.to be_disallowed(:delete_service_account) }
             end
-
-            context 'for subgroup' do
-              let_it_be(:subgroup) { create(:group, :private, parent: group) }
-
-              subject { described_class.new(current_user, subgroup) }
-
-              it { is_expected.to be_allowed(:admin_service_accounts) }
-              it { is_expected.to be_allowed(:admin_service_account_member) }
-              it { is_expected.to be_disallowed(:create_service_account) }
-              it { is_expected.to be_disallowed(:delete_service_account) }
-
-              context 'when a trial is active' do
-                before do
-                  allow(subgroup.root_ancestor).to receive_messages(trial_active?: true)
-                end
-
-                it { is_expected.to be_disallowed(:admin_service_accounts) }
-                it { is_expected.to be_disallowed(:admin_service_account_member) }
-                it { is_expected.to be_disallowed(:create_service_account) }
-                it { is_expected.to be_disallowed(:delete_service_account) }
-              end
-            end
           end
 
-          context 'when admin mode is not enabled' do
+          context 'when a trial is active' do
+            before do
+              allow(group).to receive_messages(gitlab_subscription: nil)
+            end
+
+            it { is_expected.to be_allowed(:admin_service_accounts) }
+            it { is_expected.to be_allowed(:admin_service_account_member) }
+            it { is_expected.to be_allowed(:create_service_account) }
+            it { is_expected.to be_allowed(:delete_service_account) }
+          end
+
+          context 'for subgroup' do
+            let_it_be(:subgroup) { create(:group, :private, parent: group) }
+
+            subject { described_class.new(current_user, subgroup) }
+
+            it { is_expected.to be_allowed(:admin_service_accounts) }
+            it { is_expected.to be_allowed(:admin_service_account_member) }
+            it { is_expected.to be_disallowed(:create_service_account) }
+            it { is_expected.to be_disallowed(:delete_service_account) }
+          end
+        end
+
+        context 'for subgroup' do
+          let_it_be(:subgroup) { create(:group, :private, parent: group) }
+
+          subject { described_class.new(current_user, subgroup) }
+
+          it { is_expected.to be_allowed(:admin_service_accounts) }
+          it { is_expected.to be_allowed(:admin_service_account_member) }
+          it { is_expected.to be_disallowed(:create_service_account) }
+          it { is_expected.to be_disallowed(:delete_service_account) }
+
+          context 'when a trial is active in GitLab.com', :saas do
+            before do
+              allow(subgroup.root_ancestor).to receive_messages(trial_active?: true)
+            end
+
             it { is_expected.to be_disallowed(:admin_service_accounts) }
             it { is_expected.to be_disallowed(:admin_service_account_member) }
             it { is_expected.to be_disallowed(:create_service_account) }
             it { is_expected.to be_disallowed(:delete_service_account) }
           end
+        end
+      end
+
+      context 'when the user is an instance admin' do
+        let(:current_user) { admin }
+
+        context 'when admin mode is enabled', :enable_admin_mode do
+          it { is_expected.to be_allowed(:admin_service_accounts) }
+          it { is_expected.to be_allowed(:admin_service_account_member) }
+          it { is_expected.to be_allowed(:create_service_account) }
+          it { is_expected.to be_allowed(:delete_service_account) }
+
+          context 'when a trial is active' do
+            before do
+              allow(group).to receive_messages(gitlab_subscription: nil)
+            end
+
+            it { is_expected.to be_allowed(:admin_service_accounts) }
+            it { is_expected.to be_allowed(:admin_service_account_member) }
+            it { is_expected.to be_allowed(:create_service_account) }
+            it { is_expected.to be_allowed(:delete_service_account) }
+          end
+
+          context 'for subgroup' do
+            let_it_be(:subgroup) { create(:group, :private, parent: group) }
+
+            subject { described_class.new(current_user, subgroup) }
+
+            it { is_expected.to be_allowed(:admin_service_accounts) }
+            it { is_expected.to be_allowed(:admin_service_account_member) }
+            it { is_expected.to be_disallowed(:create_service_account) }
+            it { is_expected.to be_disallowed(:delete_service_account) }
+          end
+        end
+
+        context 'when admin mode is not enabled' do
+          it { is_expected.to be_disallowed(:admin_service_accounts) }
+          it { is_expected.to be_disallowed(:admin_service_account_member) }
+          it { is_expected.to be_disallowed(:create_service_account) }
+          it { is_expected.to be_disallowed(:delete_service_account) }
         end
       end
     end
@@ -3386,7 +3523,6 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
 
         context 'when user is a member of the group' do
           before do
-            stub_feature_flags(duo_chat_requires_licensed_seat: false)
             group.add_guest(current_user)
           end
 
@@ -3428,7 +3564,7 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
       let(:policy) { :access_duo_chat }
 
       context 'when not on .org or .com' do
-        where(:licensed, :duo_features_enabled, :cs_matcher) do
+        where(:enabled_for_user, :duo_features_enabled, :cs_matcher) do
           true  | false | be_disallowed(policy)
           true  | true  | be_allowed(policy)
           false | false | be_disallowed(policy)
@@ -3438,8 +3574,9 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
         with_them do
           before do
             allow(::Gitlab).to receive(:org_or_com?).and_return(false)
-            stub_ee_application_setting(duo_features_enabled: duo_features_enabled)
-            stub_licensed_features(ai_chat: licensed)
+            stub_ee_application_setting(duo_features_enabled: duo_features_enabled, lock_duo_features_enabled: true)
+            allow(Ability).to receive(:allowed?).and_call_original
+            allow(Ability).to receive(:allowed?).with(current_user, :access_duo_chat).and_return(enabled_for_user)
           end
 
           it { is_expected.to cs_matcher }
@@ -3470,6 +3607,27 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
       subject { described_class.new(admin, build(:group)) }
 
       it { is_expected.to be_disallowed(:access_duo_features) }
+    end
+  end
+
+  describe 'access to group for duo workflow' do
+    let_it_be_with_reload(:group) { create(:group, :public) }
+
+    where(:current_user, :token_info, :duo_features_enabled, :cs_matcher) do
+      ref(:guest)      | nil                               | true  | be_allowed(:read_group)
+      ref(:guest)      | { token_scopes: [:ai_workflows] } | true  | be_allowed(:read_group)
+      ref(:guest)      | { token_scopes: [:ai_workflows] } | false | be_disallowed(:read_group, :admin_group)
+      ref(:guest)      | { token_scopes: [:other_scope] }  | true  | be_allowed(:read_group)
+      ref(:maintainer) | { token_scopes: [:ai_workflows] } | false | be_disallowed(:read_group, :admin_group)
+    end
+
+    with_them do
+      before do
+        group.namespace_settings.update!(duo_features_enabled: duo_features_enabled)
+        ::Current.token_info = token_info
+      end
+
+      it { is_expected.to cs_matcher }
     end
   end
 
@@ -3733,7 +3891,7 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
     context 'for a member role with admin_compliance_framework true' do
       let(:member_role_abilities) { { admin_compliance_framework: true } }
       let(:allowed_abilities) do
-        [:admin_compliance_framework, :admin_compliance_pipeline_configuration, :read_group_compliance_dashboard]
+        [:admin_compliance_framework, :admin_compliance_pipeline_configuration, :read_compliance_dashboard]
       end
 
       context 'when compliance framework feature is available' do
@@ -3836,7 +3994,7 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
     end
 
     context 'for a custom role with the `manage_merge_request_settings` ability' do
-      let(:member_role_abilities) { { manage_merge_request_settings: true } }
+      let(:member_role_abilities) { { read_code: true, manage_merge_request_settings: true } }
       let(:allowed_abilities) { [:manage_merge_request_settings, :view_edit_page] }
 
       it_behaves_like 'custom roles abilities'
@@ -3932,16 +4090,38 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
 
       it { is_expected.to be_allowed(:read_saved_replies, :create_saved_replies, :update_saved_replies, :destroy_saved_replies) }
 
+      context 'when the user is a guest' do
+        let(:current_user) { guest }
+
+        it { is_expected.to be_allowed(:read_saved_replies) }
+
+        it { is_expected.to be_disallowed(:create_saved_replies, :update_saved_replies, :destroy_saved_replies) }
+      end
+
+      context 'when the user is a reporter' do
+        let(:current_user) { reporter }
+
+        it { is_expected.to be_allowed(:read_saved_replies) }
+
+        it { is_expected.to be_disallowed(:create_saved_replies, :update_saved_replies, :destroy_saved_replies) }
+      end
+
       context 'when the user is a developer' do
         let(:current_user) { developer }
 
         it { is_expected.to be_allowed(:read_saved_replies, :create_saved_replies, :update_saved_replies, :destroy_saved_replies) }
       end
 
+      context 'when the user is a planner' do
+        let(:current_user) { planner }
+
+        it { is_expected.to be_disallowed(:create_saved_replies, :update_saved_replies, :destroy_saved_replies) }
+      end
+
       context 'when the user is a guest member of the group' do
         let(:current_user) { guest }
 
-        it { is_expected.to be_disallowed(:read_saved_replies, :create_saved_replies, :update_saved_replies, :destroy_saved_replies) }
+        it { is_expected.to be_disallowed(:create_saved_replies, :update_saved_replies, :destroy_saved_replies) }
       end
     end
   end
@@ -3970,6 +4150,30 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
     end
   end
 
+  describe 'read_runner_gke_provisioning_info policy' do
+    let(:current_user) { maintainer }
+
+    it { is_expected.to be_disallowed(:read_runner_gke_provisioning_info) }
+
+    context 'when SaaS-only feature is available' do
+      before do
+        stub_saas_features(google_cloud_support: true)
+      end
+
+      context 'when the user is a maintainer' do
+        let(:current_user) { maintainer }
+
+        it { is_expected.to be_allowed(:read_runner_gke_provisioning_info) }
+      end
+
+      context 'the user is a guest' do
+        let(:current_user) { guest }
+
+        it { is_expected.to be_disallowed(:read_runner_gke_provisioning_info) }
+      end
+    end
+  end
+
   describe 'provision_cloud_runner policy' do
     let(:current_user) { maintainer }
 
@@ -3990,6 +4194,30 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
         let(:current_user) { guest }
 
         it { is_expected.to be_disallowed(:provision_cloud_runner) }
+      end
+    end
+  end
+
+  describe 'provision_gke_runner policy' do
+    let(:current_user) { maintainer }
+
+    it { is_expected.to be_disallowed(:provision_gke_runner) }
+
+    context 'when SaaS-only feature is available' do
+      before do
+        stub_saas_features(google_cloud_support: true)
+      end
+
+      context 'the user is a maintainer' do
+        let(:current_user) { maintainer }
+
+        it { is_expected.to be_allowed(:provision_gke_runner) }
+      end
+
+      context 'the user is a guest' do
+        let(:current_user) { guest }
+
+        it { is_expected.to be_disallowed(:provision_gke_runner) }
       end
     end
   end
@@ -4058,23 +4286,18 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
   describe 'enable_pre_receive_secret_detection' do
     using RSpec::Parameterized::TableSyntax
 
-    where(:dedicated_instance, :pre_receive_secret_detection_actor, :current_user, :match_expected_result) do
-      false | group | ref(:owner)      | be_allowed(:enable_pre_receive_secret_detection)
-      false | group | ref(:maintainer) | be_allowed(:enable_pre_receive_secret_detection)
-      false | group | ref(:developer)  | be_disallowed(:enable_pre_receive_secret_detection)
-      false | false | ref(:owner)      | be_disallowed(:enable_pre_receive_secret_detection)
-      false | false | ref(:maintainer) | be_disallowed(:enable_pre_receive_secret_detection)
-      false | false | ref(:developer)  | be_disallowed(:enable_pre_receive_secret_detection)
-      true  | false | ref(:owner)      | be_allowed(:enable_pre_receive_secret_detection)
-      true  | false | ref(:maintainer) | be_allowed(:enable_pre_receive_secret_detection)
-      true  | false | ref(:developer)  | be_disallowed(:enable_pre_receive_secret_detection)
+    where(:current_user, :licensed, :match_expected_result) do
+      ref(:owner)      | true  | be_allowed(:enable_pre_receive_secret_detection)
+      ref(:maintainer) | true  | be_allowed(:enable_pre_receive_secret_detection)
+      ref(:developer)  | true  | be_disallowed(:enable_pre_receive_secret_detection)
+      ref(:owner)      | false | be_disallowed(:enable_pre_receive_secret_detection)
+      ref(:maintainer) | false | be_disallowed(:enable_pre_receive_secret_detection)
+      ref(:developer)  | false | be_disallowed(:enable_pre_receive_secret_detection)
     end
 
     with_them do
       before do
-        stub_licensed_features(pre_receive_secret_detection: true)
-        stub_feature_flags(pre_receive_secret_detection_push_check: pre_receive_secret_detection_actor)
-        stub_application_setting(gitlab_dedicated_instance: dedicated_instance)
+        stub_licensed_features(pre_receive_secret_detection: licensed)
       end
 
       it { is_expected.to match_expected_result }
@@ -4103,33 +4326,41 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
 
   describe 'bulk_admin_epic' do
     context 'when bulk_edit_feature_available is true' do
-      let(:current_user) { reporter }
-
       before do
         stub_licensed_features(epics: true, group_bulk_edit: true)
       end
 
-      it { is_expected.to be_allowed(:bulk_admin_epic) }
+      context 'when user is planner or reporter' do
+        where(role: %w[planner reporter])
+
+        with_them do
+          let(:current_user) { public_send(role) }
+
+          it { is_expected.to be_allowed(:bulk_admin_epic) }
+        end
+      end
+
+      context 'when user is not reporter or better' do
+        let(:current_user) { guest }
+
+        it { is_expected.to be_disallowed(:bulk_admin_epic) }
+      end
     end
 
     context 'when bulk_edit_feature_available is false' do
-      let(:current_user) { reporter }
-
       before do
         stub_licensed_features(epics: true, group_bulk_edit: false)
       end
 
-      it { is_expected.to be_disallowed(:bulk_admin_epic) }
-    end
+      context 'when user is guest, planner or reporter' do
+        where(role: %w[guest planner reporter])
 
-    context 'when user is not reporter or better' do
-      let(:current_user) { guest }
+        with_them do
+          let(:current_user) { public_send(role) }
 
-      before do
-        stub_licensed_features(epics: true, group_bulk_edit: true)
+          it { is_expected.to be_disallowed(:bulk_admin_epic) }
+        end
       end
-
-      it { is_expected.to be_disallowed(:bulk_admin_epic) }
     end
   end
 end

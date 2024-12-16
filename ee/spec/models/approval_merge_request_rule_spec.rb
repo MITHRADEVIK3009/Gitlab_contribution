@@ -63,7 +63,7 @@ RSpec.describe ApprovalMergeRequestRule, factory_default: :keep, feature_categor
       subject { create(:approval_merge_request_rule, :scan_finding, merge_request: merge_request) }
 
       it 'is invalid when name not unique within scan result policy, rule type and merge request' do
-        is_expected.to validate_uniqueness_of(:name).scoped_to([:merge_request_id, :rule_type, :section, :security_orchestration_policy_configuration_id, :orchestration_policy_idx])
+        is_expected.to validate_uniqueness_of(:name).scoped_to([:merge_request_id, :rule_type, :section, :security_orchestration_policy_configuration_id, :orchestration_policy_idx, :approval_policy_action_idx])
       end
     end
 
@@ -127,6 +127,34 @@ RSpec.describe ApprovalMergeRequestRule, factory_default: :keep, feature_categor
         expect(dup_rule).not_to be_valid
         expect(dup_rule.errors.messages).to eq(rule_type: ['any-approver for the merge request already exists'])
         expect { dup_rule.save!(validate: false) }.to raise_error(ActiveRecord::RecordNotUnique)
+      end
+    end
+
+    context 'when role_approvers' do
+      context 'rule_type is :code_owner' do
+        it 'is not valid when not access value' do
+          rule = build(:approval_merge_request_rule, rule_type: :code_owner, role_approvers: [1])
+
+          expect(rule).not_to be_valid
+          expect(rule.errors.messages).to eq(role_approvers: ["is not included in the list"])
+        end
+
+        it 'is valid with an access value' do
+          expect(build(:approval_merge_request_rule, rule_type: :code_owner, role_approvers: [Gitlab::Access::DEVELOPER])).to be_valid
+        end
+
+        it 'is valid with two access values' do
+          expect(build(:approval_merge_request_rule, rule_type: :code_owner, role_approvers: [Gitlab::Access::DEVELOPER, Gitlab::Access::MAINTAINER])).to be_valid
+        end
+      end
+
+      context 'when rule_type is not :code_owner' do
+        it 'is not valid' do
+          rule = build(:approval_merge_request_rule, rule_type: :any_approver, role_approvers: [Gitlab::Access::DEVELOPER])
+
+          expect(rule).not_to be_valid
+          expect(rule.errors.messages).to eq(role_approvers: ["can only be added to codeowner type rules"])
+        end
       end
     end
   end
@@ -504,6 +532,37 @@ RSpec.describe ApprovalMergeRequestRule, factory_default: :keep, feature_categor
           expect(subject).to be_blank
         end
       end
+    end
+  end
+
+  describe '#hook_attrs' do
+    let(:rule) { create(:approval_merge_request_rule, merge_request: merge_request) }
+
+    subject(:hook_attrs) { rule.hook_attrs }
+
+    it 'returns the expected attributes' do
+      expect(hook_attrs).to eq({
+        id: rule.id,
+        approvals_required: rule.approvals_required,
+        name: rule.name,
+        rule_type: rule.rule_type,
+        report_type: rule.report_type,
+        merge_request_id: rule.merge_request_id,
+        section: rule.section,
+        modified_from_project_rule: rule.modified_from_project_rule,
+        orchestration_policy_idx: rule.orchestration_policy_idx,
+        vulnerabilities_allowed: rule.vulnerabilities_allowed,
+        scanners: rule.scanners,
+        severity_levels: rule.severity_levels,
+        vulnerability_states: rule.vulnerability_states,
+        security_orchestration_policy_configuration_id: rule.security_orchestration_policy_configuration_id,
+        scan_result_policy_id: rule.scan_result_policy_id,
+        applicable_post_merge: rule.applicable_post_merge,
+        project_id: rule.project_id,
+        approval_policy_rule_id: rule.approval_policy_rule_id,
+        updated_at: rule.updated_at,
+        created_at: rule.created_at
+      })
     end
   end
 

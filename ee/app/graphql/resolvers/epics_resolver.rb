@@ -56,6 +56,10 @@ module Resolvers
       required: false,
       description: 'Filter by reaction emoji applied by the current user.'
 
+    argument :subscribed, Types::Issuables::SubscriptionStatusEnum,
+      description: 'Epics the current user is subscribed to.',
+      required: false
+
     argument :created_after, Types::TimeType,
       required: false,
       description: 'Epics created after this date.'

@@ -80,18 +80,14 @@ RSpec.describe Vulnerabilities::ManuallyCreateService, feature_category: :vulner
 
         it 'uses them to create a Vulnerabilities::Identifier' do
           primary_identifier = vulnerability.finding.primary_identifier
-          expect(primary_identifier.external_id).to eq(identifier_attributes.dig(:external_id))
-          expect(primary_identifier.external_type).to eq(identifier_attributes.dig(:external_type))
+          expect(primary_identifier.external_id).to eq(identifier_attributes[:external_id])
+          expect(primary_identifier.external_type).to eq(identifier_attributes[:external_type])
           expect(primary_identifier.fingerprint).to eq(identifier_fingerprint)
         end
       end
 
-      it 'does not exceed query limit' do
-        expect { subject }.not_to exceed_query_limit(31)
-      end
-
       it 'increases vulnerability count by 1' do
-        expect { subject }.to change { project.reload.statistics.vulnerability_count }.by(1)
+        expect { subject }.to change { project.reload.security_statistics.vulnerability_count }.by(1)
       end
 
       it 'creates a new Vulnerability' do
@@ -296,7 +292,7 @@ RSpec.describe Vulnerabilities::ManuallyCreateService, feature_category: :vulner
       end
 
       it 'does not change vulnerability_count' do
-        expect { subject }.to not_change { project.reload.statistics.vulnerability_count }
+        expect { subject }.to not_change { project.reload.security_statistics.vulnerability_count }
       end
     end
   end

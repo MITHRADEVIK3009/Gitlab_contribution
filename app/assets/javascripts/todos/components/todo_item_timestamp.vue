@@ -1,5 +1,5 @@
 <script>
-import { isInPast, isToday, newDateAsLocaleTime } from '~/lib/utils/datetime_utility';
+import { isInPast, isToday, newDate } from '~/lib/utils/datetime_utility';
 import { formatDate } from '~/lib/utils/datetime/date_format_utility';
 import timeagoMixin from '~/vue_shared/mixins/timeago';
 import { s__, sprintf } from '~/locale';
@@ -18,15 +18,21 @@ export default {
     };
   },
   computed: {
+    dueDate() {
+      if (!this.todo?.targetEntity?.dueDate) {
+        return null;
+      }
+      return newDate(this.todo.targetEntity.dueDate);
+    },
     formattedCreatedAt() {
       return this.timeFormatted(this.todo.createdAt);
     },
     formattedDueDate() {
-      if (!this.todo?.targetEntity?.dueDate) {
+      if (!this.dueDate) {
         return null;
       }
 
-      if (isToday(newDateAsLocaleTime(this.todo.targetEntity.dueDate))) {
+      if (isToday(this.dueDate)) {
         return s__('Todos|Due today');
       }
 
@@ -35,10 +41,10 @@ export default {
       });
     },
     showDueDateAsError() {
-      return this.formattedDueDate && isInPast(newDateAsLocaleTime(this.todo.targetEntity.dueDate));
+      return this.dueDate && isInPast(this.dueDate);
     },
     showDueDateAsWarning() {
-      return this.formattedDueDate && isToday(newDateAsLocaleTime(this.todo.targetEntity.dueDate));
+      return this.dueDate && isToday(this.dueDate);
     },
   },
 };

@@ -10,9 +10,7 @@ instrumentation_class: CountUsersCreatingCiBuildsMetric
 options:
   secure_type: sast
 data_source: database
-distribution:
-- ee
-tier:
+tiers:
 - free
 - premium
 - ultimate

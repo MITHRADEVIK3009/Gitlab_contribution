@@ -1,27 +1,33 @@
 <script>
-import { GlEmptyState, GlButton } from '@gitlab/ui';
+import { GlEmptyState, GlButton, GlTooltipDirective } from '@gitlab/ui';
 import { setUrlFragment } from '~/lib/utils/url_utility';
-import { __, s__ } from '~/locale';
-import glFeatureFlagsMixin from '~/vue_shared/mixins/gl_feature_flags_mixin';
+import { __, s__, sprintf, n__ } from '~/locale';
+import glFeatureFlagMixin from '~/vue_shared/mixins/gl_feature_flags_mixin';
 import getGroupProjectsCount from 'ee/security_orchestration/graphql/queries/get_group_project_count.query.graphql';
 import {
   checkForPerformanceRisk,
   hasScheduledRule,
   isGroup,
+  extractPolicyContent,
 } from 'ee/security_orchestration/components/utils';
 import OverloadWarningModal from 'ee/security_orchestration/components/overload_warning_modal.vue';
+import { POLICY_TYPE_COMPONENT_OPTIONS } from 'ee/security_orchestration/components/constants';
+import {
+  policyBodyToYaml,
+  policyToYaml,
+} from 'ee/security_orchestration/components/policy_editor/utils';
 import {
   EDITOR_MODE_RULE,
   EDITOR_MODE_YAML,
-  GRAPHQL_ERROR_MESSAGE,
   PARSING_ERROR_MESSAGE,
   SECURITY_POLICY_ACTIONS,
   ACTIONS_LABEL,
   ADD_ACTION_LABEL,
+  ACTION_SECTION_DISABLE_ERROR,
+  CONDITION_SECTION_DISABLE_ERROR,
 } from '../constants';
 import EditorLayout from '../editor_layout.vue';
-import DimDisableContainer from '../dim_disable_container.vue';
-import { assignSecurityPolicyProject, goToPolicyMR, parseError } from '../utils';
+import DisabledSection from '../disabled_section.vue';
 import RuleSection from './rule/rule_section.vue';
 import ScanAction from './action/scan_action.vue';
 import {
@@ -30,8 +36,8 @@ import {
   createPolicyObject,
   DEFAULT_SCAN_EXECUTION_POLICY,
   DEFAULT_SCAN_EXECUTION_POLICY_WITH_SCOPE,
-  fromYaml,
-  policyToYaml,
+  DEFAULT_SCAN_EXECUTION_POLICY_NEW_FORMAT,
+  DEFAULT_SCAN_EXECUTION_POLICY_WITH_SCOPE_NEW_FORMAT,
 } from './lib';
 import {
   DEFAULT_SCANNER,
@@ -48,14 +54,19 @@ export default {
   SECURITY_POLICY_ACTIONS,
   i18n: {
     ACTIONS_LABEL,
+    ACTION_SECTION_DISABLE_ERROR,
     ADD_ACTION_LABEL,
     ADD_CONDITION_LABEL,
     CONDITIONS_LABEL,
+    CONDITION_SECTION_DISABLE_ERROR,
     PARSING_ERROR_MESSAGE,
     createMergeRequest: __('Configure with a merge request'),
     notOwnerButtonText: __('Learn more'),
     notOwnerDescription: s__(
       'SecurityOrchestration|Scan execution policies can only be created by project owners.',
+    ),
+    exceedingActionsMessage: s__(
+      'SecurityOrchestration|Policy has reached the maximum of %{actionsCount} %{actions}',
     ),
   },
   apollo: {
@@ -78,7 +89,7 @@ export default {
     },
   },
   components: {
-    DimDisableContainer,
+    DisabledSection,
     GlButton,
     GlEmptyState,
     ScanAction,
@@ -86,13 +97,17 @@ export default {
     OverloadWarningModal,
     RuleSection,
   },
-  mixins: [glFeatureFlagsMixin()],
+  directives: {
+    GlTooltip: GlTooltipDirective,
+  },
+  mixins: [glFeatureFlagMixin()],
   inject: [
     'disableScanPolicyUpdate',
     'policyEditorEmptyStateSvgPath',
     'namespacePath',
     'namespaceType',
     'scanPolicyDocumentationPath',
+    'maxScanExecutionPolicyActions',
   ],
   props: {
     assignedPolicyProject: {
@@ -122,73 +137,109 @@ export default {
     },
   },
   data() {
-    const newPolicyYaml = isGroup(this.namespaceType)
-      ? DEFAULT_SCAN_EXECUTION_POLICY_WITH_SCOPE
+    const { securityPoliciesNewYamlFormat } = this.glFeatures;
+
+    const defaultPolicy = securityPoliciesNewYamlFormat
+      ? DEFAULT_SCAN_EXECUTION_POLICY_NEW_FORMAT
       : DEFAULT_SCAN_EXECUTION_POLICY;
+    const defaultPolicyWithScope = securityPoliciesNewYamlFormat
+      ? DEFAULT_SCAN_EXECUTION_POLICY_WITH_SCOPE_NEW_FORMAT
+      : DEFAULT_SCAN_EXECUTION_POLICY_WITH_SCOPE;
 
-    const yamlEditorValue = this.existingPolicy ? policyToYaml(this.existingPolicy) : newPolicyYaml;
+    const newPolicyYaml = isGroup(this.namespaceType) ? defaultPolicyWithScope : defaultPolicy;
 
-    const { policy, hasParsingError } = createPolicyObject(yamlEditorValue);
+    const yamlEditorValue = this.existingPolicy
+      ? policyToYaml(this.existingPolicy, POLICY_TYPE_COMPONENT_OPTIONS.scanExecution.urlParameter)
+      : newPolicyYaml;
 
-    const parsingError = hasParsingError ? this.$options.i18n.PARSING_ERROR_MESSAGE : '';
+    const { policy, parsingError } = createPolicyObject(yamlEditorValue);
+    const { hasParsingError } = parsingError;
 
     return {
-      errorSourcesOld: [],
+      parsingError,
       projectsCount: 0,
       showPerformanceWarningModal: false,
       dismissPerformanceWarningModal: false,
-      isCreatingMR: false,
-      isRemovingPolicy: false,
-      newlyCreatedPolicyProject: null,
       policy,
       policyModificationAction: null,
       hasParsingError,
-      parsingError,
       yamlEditorValue,
       mode: EDITOR_MODE_RULE,
       documentationPath: setUrlFragment(
         this.scanPolicyDocumentationPath,
         'scan-execution-policy-editor',
       ),
+      specificActionSectionError: '',
     };
   },
   computed: {
-    errorSourcesTemp() {
-      return this.glFeatures.securityPoliciesProjectBackgroundWorker
-        ? this.errorSources
-        : this.errorSourcesOld;
+    actionSectionError() {
+      return this.specificActionSectionError || this.$options.i18n.ACTION_SECTION_DISABLE_ERROR;
     },
-    isCreatingMRTemp() {
-      return this.isCreatingMR || this.isCreating;
+    actions() {
+      /**
+       * Even though button to add new actions is disabled when limit is reached
+       * User can add unlimited number of actions in yaml mode
+       * 1000+ actions would hit browser performance and make page slow and unresponsive
+       * slicing it to allowed limit would prevent it
+       */
+      const { actions = [] } = this.policy || {};
+      if (this.scanExecutionActionsLimitEnabled) {
+        return actions.slice(0, this.maxScanExecutionPolicyActions);
+      }
+
+      return actions;
     },
-    isRemovingPolicyTemp() {
-      return this.isRemovingPolicy || this.isDeleting;
+    scanExecutionActionsLimitEnabled() {
+      return Boolean(
+        this.glFeatures.scanExecutionPolicyActionLimitGroup ||
+          this.glFeatures.scanExecutionPolicyActionLimit,
+      );
     },
-    originalName() {
-      return this.existingPolicy?.name;
+    addActionButtonDisabled() {
+      return (
+        this.scanExecutionActionsLimitEnabled &&
+        this.policy.actions?.length > this.maxScanExecutionPolicyActions
+      );
     },
-    policyActionName() {
-      return this.isEditing
-        ? this.$options.SECURITY_POLICY_ACTIONS.REPLACE
-        : this.$options.SECURITY_POLICY_ACTIONS.APPEND;
+    addActionButtonTitle() {
+      const actions = n__('action', 'actions', this.actions?.length);
+      return this.addActionButtonDisabled
+        ? sprintf(this.$options.i18n.exceedingActionsMessage, {
+            actionsCount: this.maxScanExecutionPolicyActions,
+            actions,
+          })
+        : '';
     },
   },
   methods: {
     addAction() {
+      if (!this.policy.actions?.length) {
+        this.policy = {
+          ...this.policy,
+          actions: [],
+        };
+      }
+
       this.policy.actions.push(buildScannerAction({ scanner: DEFAULT_SCANNER }));
       this.updateYamlEditorValue(this.policy);
     },
     addRule() {
+      if (!this.policy.rules?.length) {
+        this.policy.rules = [];
+      }
+
       this.policy.rules.push(buildDefaultPipeLineRule());
       this.updateYamlEditorValue(this.policy);
     },
     cancelPolicySubmit() {
+      this.policyModificationAction = null;
       this.showPerformanceWarningModal = false;
     },
     confirmPolicySubmit() {
       this.showPerformanceWarningModal = false;
       this.dismissPerformanceWarningModal = true;
-      this.handleModifyPolicy();
+      this.handleModifyPolicy(this.policyModificationAction);
     },
     removeActionOrRule(type, index) {
       this.policy[type].splice(index, 1);
@@ -201,20 +252,10 @@ export default {
     changeEditorMode(mode) {
       this.mode = mode;
     },
-    handleError(error) {
-      // Emit error for alert
-      if (error.message.toLowerCase().includes('graphql')) {
-        this.$emit('error', GRAPHQL_ERROR_MESSAGE);
-      } else {
-        this.$emit('error', error.message);
-      }
-
-      // Process error to pass to specific component
-      this.errorSourcesOld = parseError(error);
-    },
     handleActionBuilderParsingError(key) {
       this.hasParsingError = true;
-      this.parsingError = ERROR_MESSAGE_MAP[key] || PARSING_ERROR_MESSAGE;
+      this.parsingError = { ...this.parsingError, hasParsingError: true, actions: true };
+      this.specificActionSectionError = ERROR_MESSAGE_MAP[key] || '';
     },
     handleRemoveProperty(property) {
       const { [property]: removedProperty, ...updatedPolicy } = this.policy;
@@ -232,64 +273,41 @@ export default {
         projectsCount: this.projectsCount,
       });
     },
-    async getSecurityPolicyProject() {
-      if (!this.newlyCreatedPolicyProject && !this.assignedPolicyProject.fullPath) {
-        this.newlyCreatedPolicyProject = await assignSecurityPolicyProject(this.namespacePath);
-      }
-
-      return this.newlyCreatedPolicyProject || this.assignedPolicyProject;
-    },
-    async handleModifyPolicy(act) {
+    async handleModifyPolicy(action) {
       if (this.hasPerformanceRisk() && !this.dismissPerformanceWarningModal) {
+        this.policyModificationAction = action;
         this.showPerformanceWarningModal = true;
         return;
       }
 
-      this.policyModificationAction = act || this.policyActionName;
+      /**
+       * backend only accepts the old format
+       * policy body is extracted
+       * and policy type is added to a policy body
+       */
+      const type = POLICY_TYPE_COMPONENT_OPTIONS.scanExecution.urlParameter;
+      const policy = extractPolicyContent({ manifest: this.yamlEditorValue, type, withType: true });
 
-      if (this.glFeatures.securityPoliciesProjectBackgroundWorker) {
-        this.$emit('save', {
-          action: this.policyModificationAction,
-          policy: this.yamlEditorValue,
-        });
-        return;
-      }
+      const payload = this.glFeatures.securityPoliciesNewYamlFormat
+        ? policyBodyToYaml(policy)
+        : this.yamlEditorValue;
 
-      this.$emit('error', '');
-      this.setLoadingFlag(true);
-
-      try {
-        const assignedPolicyProject = await this.getSecurityPolicyProject();
-        await goToPolicyMR({
-          action: this.policyModificationAction,
-          assignedPolicyProject,
-          name: this.originalName || fromYaml({ manifest: this.yamlEditorValue })?.name,
-          namespacePath: this.namespacePath,
-          yamlEditorValue: this.yamlEditorValue,
-        });
-      } catch (e) {
-        this.handleError(e);
-        this.setLoadingFlag(false);
-        this.policyModificationAction = null;
-      }
-    },
-    setLoadingFlag(val) {
-      if (this.policyModificationAction === SECURITY_POLICY_ACTIONS.REMOVE) {
-        this.isRemovingPolicy = val;
-      } else {
-        this.isCreatingMR = val;
-      }
+      this.$emit('save', { action, policy: payload });
     },
     updateYaml(manifest) {
-      const { policy, hasParsingError } = createPolicyObject(manifest);
+      const { policy, parsingError } = createPolicyObject(manifest);
 
       this.yamlEditorValue = manifest;
-      this.hasParsingError = hasParsingError;
-      this.parsingError = hasParsingError ? this.$options.i18n.PARSING_ERROR_MESSAGE : '';
       this.policy = policy;
+      this.parsingError = parsingError;
+      this.hasParsingError = parsingError.hasParsingError;
+      this.specificActionSectionError = '';
     },
     updateYamlEditorValue(policy) {
-      this.yamlEditorValue = policyToYaml(policy);
+      this.yamlEditorValue = policyToYaml(
+        policy,
+        POLICY_TYPE_COMPONENT_OPTIONS.scanExecution.urlParameter,
+      );
     },
   },
 };
@@ -299,11 +317,9 @@ export default {
   <editor-layout
     v-if="!disableScanPolicyUpdate"
     :custom-save-button-text="$options.i18n.createMergeRequest"
-    :has-parsing-error="hasParsingError"
     :is-editing="isEditing"
-    :is-removing-policy="isRemovingPolicyTemp"
-    :is-updating-policy="isCreatingMRTemp"
-    :parsing-error="parsingError"
+    :is-removing-policy="isDeleting"
+    :is-updating-policy="isCreating"
     :policy="policy"
     :yaml-editor-value="yamlEditorValue"
     @remove-policy="handleModifyPolicy($options.SECURITY_POLICY_ACTIONS.REMOVE)"
@@ -314,13 +330,13 @@ export default {
     @update-editor-mode="changeEditorMode"
   >
     <template #rules>
-      <dim-disable-container :disabled="hasParsingError">
+      <disabled-section
+        :disabled="parsingError.rules"
+        :error="$options.i18n.CONDITION_SECTION_DISABLE_ERROR"
+        data-testid="disabled-rule"
+      >
         <template #title>
           <h4>{{ $options.i18n.CONDITIONS_LABEL }}</h4>
-        </template>
-
-        <template #disabled>
-          <div class="gl-rounded-base gl-bg-gray-10 gl-p-6"></div>
         </template>
 
         <rule-section
@@ -339,21 +355,21 @@ export default {
             {{ $options.i18n.ADD_CONDITION_LABEL }}
           </gl-button>
         </div>
-      </dim-disable-container>
+      </disabled-section>
     </template>
 
     <template #actions-first>
-      <dim-disable-container :disabled="hasParsingError">
+      <disabled-section
+        :disabled="parsingError.actions"
+        :error="actionSectionError"
+        data-testid="disabled-action"
+      >
         <template #title>
           <h4>{{ $options.i18n.ACTIONS_LABEL }}</h4>
         </template>
 
-        <template #disabled>
-          <div class="gl-rounded-base gl-bg-gray-10 gl-p-6"></div>
-        </template>
-
         <scan-action
-          v-for="(action, index) in policy.actions"
+          v-for="(action, index) in actions"
           :key="action.id"
           :data-testid="`action-${index}`"
           class="gl-mb-4"
@@ -366,11 +382,18 @@ export default {
         />
 
         <div class="gl-mb-5 gl-rounded-base gl-bg-gray-10 gl-p-5">
-          <gl-button variant="link" data-testid="add-action" icon="plus" @click="addAction">
-            {{ $options.i18n.ADD_ACTION_LABEL }}
-          </gl-button>
+          <span v-gl-tooltip :title="addActionButtonTitle" data-testid="add-action-wrapper">
+            <gl-button
+              :disabled="addActionButtonDisabled"
+              variant="link"
+              data-testid="add-action"
+              @click="addAction"
+            >
+              {{ $options.i18n.ADD_ACTION_LABEL }}
+            </gl-button>
+          </span>
         </div>
-      </dim-disable-container>
+      </disabled-section>
     </template>
 
     <template #modal>

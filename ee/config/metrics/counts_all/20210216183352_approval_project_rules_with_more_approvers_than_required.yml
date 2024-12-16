@@ -10,9 +10,7 @@ data_source: database
 instrumentation_class: ApprovalProjectRulesWithUserMetric
 options:
   count_type: more_approvers_than_required
-distribution:
-- ee
-tier:
+tiers:
 - premium
 - ultimate
 performance_indicator_type: []

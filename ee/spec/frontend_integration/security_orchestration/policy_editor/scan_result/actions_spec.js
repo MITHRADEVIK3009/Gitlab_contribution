@@ -33,7 +33,6 @@ describe('Scan result policy actions', () => {
       },
       provide: {
         ...DEFAULT_PROVIDE,
-        scanResultPolicyApprovers: {},
         ...provide,
       },
       stubs: {
@@ -47,10 +46,6 @@ describe('Scan result policy actions', () => {
     jest
       .spyOn(urlUtils, 'getParameterByName')
       .mockReturnValue(POLICY_TYPE_COMPONENT_OPTIONS.approval.urlParameter);
-  });
-
-  afterEach(() => {
-    window.gon = {};
   });
 
   const findApprovalsInput = () => wrapper.findByTestId('approvals-required-input');
@@ -121,7 +116,7 @@ describe('Scan result policy actions', () => {
 
   describe('groups', () => {
     beforeEach(() => {
-      createWrapper({ provide: { existingPolicy: null, namespaceType: 'group' } });
+      createWrapper({ provide: { namespaceType: 'group', actionApprovers: [] } });
     });
 
     it('selects group approvers', async () => {

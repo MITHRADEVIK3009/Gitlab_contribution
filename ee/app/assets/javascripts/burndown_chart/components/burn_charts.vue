@@ -1,14 +1,13 @@
 <script>
-import { GlAlert, GlButton, GlButtonGroup } from '@gitlab/ui';
+import { GlAlert, GlButton, GlButtonGroup, GlSegmentedControl } from '@gitlab/ui';
 import { cloneDeep } from 'lodash';
 import BurnupQueryIteration from 'shared_queries/burndown_chart/burnup.iteration.query.graphql';
 import BurnupQueryMilestone from 'shared_queries/burndown_chart/burnup.milestone.query.graphql';
-import SegmentedControlButtonGroup from '~/vue_shared/components/segmented_control_button_group.vue';
 import { createAlert } from '~/alert';
 import { STATUS_CLOSED, WORKSPACE_GROUP } from '~/issues/constants';
 import dateFormat from '~/lib/dateformat';
 import axios from '~/lib/utils/axios_utils';
-import { getDayDifference, nDaysAfter, newDateAsLocaleTime } from '~/lib/utils/datetime_utility';
+import { getDayDifference, nDaysAfter, newDate } from '~/lib/utils/datetime_utility';
 import { __ } from '~/locale';
 import glFeatureFlagsMixin from '~/vue_shared/mixins/gl_feature_flags_mixin';
 import BurndownChartData from '../burn_chart_data';
@@ -25,7 +24,7 @@ export default {
     GlAlert,
     GlButton,
     GlButtonGroup,
-    SegmentedControlButtonGroup,
+    GlSegmentedControl,
     BurndownChart,
     BurnupChart,
     OpenTimeboxSummary,
@@ -281,14 +280,14 @@ export default {
       if (date !== this.startDate) {
         const { date: prevDate, ...previousValues } = acc[acc.length - 1] || {};
 
-        const currentDateUTC = newDateAsLocaleTime(date);
-        const prevDateUTC = newDateAsLocaleTime(prevDate);
+        const currentDate = newDate(date);
+        const previousDate = newDate(prevDate);
 
-        const gap = getDayDifference(prevDateUTC, currentDateUTC);
+        const gap = getDayDifference(previousDate, currentDate);
 
         for (let i = 1; i < gap; i += 1) {
           acc.push({
-            date: dateFormat(nDaysAfter(prevDateUTC, i), 'yyyy-mm-dd'),
+            date: dateFormat(nDaysAfter(previousDate, i), 'yyyy-mm-dd'),
             ...previousValues,
           });
         }
@@ -317,7 +316,7 @@ export default {
   <div>
     <div class="burndown-header gl-flex gl-flex-wrap gl-items-center gl-gap-2">
       <strong ref="filterLabel">{{ __('Display by') }}</strong>
-      <segmented-control-button-group
+      <gl-segmented-control
         :value="filterBySelectedValue"
         :options="$options.filterByOptions"
         @input="handleFilterByChanged"

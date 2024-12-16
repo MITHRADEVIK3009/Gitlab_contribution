@@ -10,7 +10,7 @@ module EE
       def onboarding_first_step_path
         return unless ::Onboarding.enabled?
 
-        users_sign_up_welcome_path(onboarding_params)
+        users_sign_up_welcome_path
       end
 
       override :after_sign_up_path

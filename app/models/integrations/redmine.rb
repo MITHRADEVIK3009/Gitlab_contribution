@@ -1,7 +1,8 @@
 # frozen_string_literal: true
 
 module Integrations
-  class Redmine < BaseIssueTracker
+  class Redmine < Integration
+    include Base::IssueTracker
     include Integrations::HasIssueTrackerFields
 
     validates :project_url, :issues_url, :new_issue_url, presence: true, public_url: true, if: :activated?
@@ -15,7 +16,7 @@ module Integrations
     end
 
     def self.help
-      build_help_page_url('user/project/integrations/redmine', s_("IssueTracker|Use Redmine as the issue tracker."))
+      build_help_page_url('user/project/integrations/redmine.md', s_("IssueTracker|Use Redmine as the issue tracker."))
     end
 
     def self.to_param

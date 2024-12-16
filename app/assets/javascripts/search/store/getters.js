@@ -1,17 +1,24 @@
-import { findKey, intersection } from 'lodash';
-import { languageFilterData } from '~/search/sidebar/components/language_filter/data';
-import {
-  LABEL_FILTER_PARAM,
-  LABEL_AGREGATION_NAME,
-} from '~/search/sidebar/components/label_filter/data';
+import { intersection, difference } from 'lodash';
 import {
   formatSearchResultCount,
   addCountOverLimit,
   injectRegexSearch,
+  scopeCrawler,
 } from '~/search/store/utils';
 
-import { PROJECT_DATA, SCOPE_BLOB } from '~/search/sidebar/constants';
-import { GROUPS_LOCAL_STORAGE_KEY, PROJECTS_LOCAL_STORAGE_KEY, ICON_MAP } from './constants';
+import {
+  SCOPE_BLOB,
+  LABEL_FILTER_PARAM,
+  LABEL_AGREGATION_NAME,
+  LANGUAGE_FILTER_PARAM,
+} from '~/search/sidebar/constants';
+
+import {
+  GROUPS_LOCAL_STORAGE_KEY,
+  PROJECTS_LOCAL_STORAGE_KEY,
+  ICON_MAP,
+  SUBITEMS_FILTER,
+} from './constants';
 
 const queryLabelFilters = (state) => state?.query?.[LABEL_FILTER_PARAM] || [];
 const urlQueryLabelFilters = (state) => state?.urlQuery?.[LABEL_FILTER_PARAM] || [];
@@ -20,7 +27,7 @@ const appliedSelectedLabelsKeys = (state) =>
   intersection(urlQueryLabelFilters(state), queryLabelFilters(state));
 
 const unselectedLabelsKeys = (state) =>
-  urlQueryLabelFilters(state)?.filter((label) => !queryLabelFilters(state)?.includes(label));
+  difference(urlQueryLabelFilters(state), queryLabelFilters(state));
 
 const unappliedNewLabelKeys = (state) => {
   return state?.query?.[LABEL_FILTER_PARAM]?.filter(
@@ -28,7 +35,7 @@ const unappliedNewLabelKeys = (state) => {
   );
 };
 
-export const queryLanguageFilters = (state) => state.query[languageFilterData.filterParam] || [];
+export const queryLanguageFilters = (state) => state.query[LANGUAGE_FILTER_PARAM] || [];
 
 export const frequentGroups = (state) => {
   return state.frequentItems[GROUPS_LOCAL_STORAGE_KEY];
@@ -40,9 +47,8 @@ export const frequentProjects = (state) => {
 
 export const languageAggregationBuckets = (state) => {
   return (
-    state.aggregations.data.find(
-      (aggregation) => aggregation.name === languageFilterData.filterParam,
-    )?.buckets || []
+    state.aggregations.data.find((aggregation) => aggregation.name === LANGUAGE_FILTER_PARAM)
+      ?.buckets || []
   );
 };
 
@@ -65,11 +71,10 @@ export const filteredLabels = (state) => {
 export const filteredAppliedSelectedLabels = (state) =>
   filteredLabels(state)?.filter((label) => urlQueryLabelFilters(state)?.includes(label.title));
 
-export const appliedSelectedLabels = (state) => {
-  return labelAggregationBuckets(state)?.filter((label) =>
+export const appliedSelectedLabels = (state) =>
+  labelAggregationBuckets(state)?.filter((label) =>
     appliedSelectedLabelsKeys(state)?.includes(label.title),
   );
-};
 
 export const filteredUnselectedLabels = (state) =>
   filteredLabels(state)?.filter((label) => !urlQueryLabelFilters(state)?.includes(label.title));
@@ -84,16 +89,36 @@ export const unappliedNewLabels = (state) =>
     return unappliedNewLabelKeys(state)?.includes(label.title);
   });
 
-export const currentScope = (state) => findKey(state.navigation, { active: true });
+export const currentScope = (state) => {
+  return scopeCrawler(state.navigation);
+};
 
 export const navigationItems = (state) =>
-  Object.values(state.navigation).map((item) => ({
-    title: item.label,
-    icon: ICON_MAP[item.scope] || '',
-    link: item.scope === SCOPE_BLOB ? injectRegexSearch(item.link) : item.link,
-    is_active: Boolean(item?.active),
-    pill_count: `${formatSearchResultCount(item?.count)}${addCountOverLimit(item?.count)}` || '',
-    items: [],
-  }));
+  Object.values(state.navigation).map((item, index) => {
+    const navigation = {
+      id: `menu-${item.scope}-${index}`,
+      scope: item.scope,
+      title: item.label,
+      icon: ICON_MAP[item.scope] || '',
+      link: item.scope === SCOPE_BLOB ? injectRegexSearch(item.link) : item.link,
+      is_active: Boolean(item?.active),
+      pill_count: `${formatSearchResultCount(item?.count)}${addCountOverLimit(item?.count)}` || '',
+    };
 
-export const hasProjectContext = (state) => !state.query?.[PROJECT_DATA.queryParam];
+    if (item?.sub_items) {
+      navigation.items = Object.keys(item.sub_items)
+        .filter((subItem) => Boolean(SUBITEMS_FILTER[subItem]))
+        .map((subItem, subIndex) => {
+          return {
+            id: `menu-${subItem}-${subIndex}`,
+            title: item.sub_items[subItem].label,
+            link: item.sub_items[subItem].link,
+            is_active: Boolean(item.sub_items[subItem]?.active),
+          };
+        });
+    }
+
+    return navigation;
+  });
+
+export const hasMissingProjectContext = (state) => !state?.projectInitialJson?.id;

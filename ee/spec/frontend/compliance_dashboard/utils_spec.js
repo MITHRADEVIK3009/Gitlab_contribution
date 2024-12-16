@@ -1,8 +1,10 @@
 import timezoneMock from 'timezone-mock';
+import { ApolloError } from '@apollo/client/core';
 import * as utils from 'ee/compliance_dashboard/utils';
 import {
   FRAMEWORKS_FILTER_TYPE_FRAMEWORK,
   FRAMEWORKS_FILTER_TYPE_PROJECT,
+  FRAMEWORKS_FILTER_TYPE_GROUP,
 } from 'ee/compliance_dashboard/constants';
 
 jest.mock('ee/audit_events/constants', () => ({
@@ -122,14 +124,16 @@ describe('compliance report utils', () => {
       expect(utils.mapFiltersToUrlParams([])).toEqual({});
     });
 
-    it('maps project and framework filters to url params', () => {
+    it('maps filters to url params', () => {
       const filters = [
         { type: FRAMEWORKS_FILTER_TYPE_PROJECT, value: { data: 'my-project' } },
         { type: FRAMEWORKS_FILTER_TYPE_FRAMEWORK, value: { data: 'my-framework1' } },
         { type: FRAMEWORKS_FILTER_TYPE_FRAMEWORK, value: { data: 'my-framework2' } },
+        { type: FRAMEWORKS_FILTER_TYPE_GROUP, value: { data: 'my-group' } },
       ];
       expect(utils.mapFiltersToUrlParams(filters)).toEqual({
         project: 'my-project',
+        group: 'my-group',
         'framework[]': ['my-framework1', 'my-framework2'],
       });
     });
@@ -171,9 +175,10 @@ describe('compliance report utils', () => {
       expect(utils.mapQueryToFilters({})).toEqual([]);
     });
 
-    it('maps project and framework query params to filters', () => {
+    it('maps query params to filters', () => {
       const queryParams = {
         project: 'my-project',
+        group: 'my-group',
         'framework[]': ['my-framework1', 'my-framework2'],
       };
       expect(utils.mapQueryToFilters(queryParams)).toEqual([
@@ -183,6 +188,7 @@ describe('compliance report utils', () => {
           type: FRAMEWORKS_FILTER_TYPE_PROJECT,
           value: { data: 'my-project', operator: 'matches' },
         },
+        { type: FRAMEWORKS_FILTER_TYPE_GROUP, value: { data: 'my-group', operator: 'matches' } },
       ]);
     });
 
@@ -222,6 +228,15 @@ describe('compliance report utils', () => {
       expect(utils.checkFilterForChange({ currentFilters, newFilters })).toBe(true);
     });
 
+    it('returns true when group filter has changed', () => {
+      const currentFilters = { project: '', 'framework[]': ['old-framework'], group: 'old-group' };
+      const newFilters = {
+        ...currentFilters,
+        group: 'new-group',
+      };
+      expect(utils.checkFilterForChange({ currentFilters, newFilters })).toBe(true);
+    });
+
     it('returns true when frameworkExclude filter has changed', () => {
       const currentFilters = {
         project: '',
@@ -239,6 +254,27 @@ describe('compliance report utils', () => {
       };
       const newFilters = { project: '', framework: 'current-framework', frameworkExclude: false };
       expect(utils.checkFilterForChange({ currentFilters, newFilters })).toBe(false);
+    });
+  });
+
+  describe('isGraphqlFieldMissingError', () => {
+    const graphqlError = new ApolloError({
+      graphQLErrors: [
+        {
+          message: "Field 'foo' doesn't exist on type 'Project'",
+        },
+      ],
+    });
+
+    it('returns true when error looks like graphql one and references correct field', () => {
+      expect(utils.isGraphqlFieldMissingError(graphqlError, 'foo')).toBe(true);
+    });
+
+    it('returns false when error looks like graphql one but references other field', () => {
+      expect(utils.isGraphqlFieldMissingError(graphqlError, 'bar')).toBe(false);
+    });
+    it('returns false for other errors', () => {
+      expect(utils.isGraphqlFieldMissingError(new Error('test'), 'foo')).toBe(false);
     });
   });
 });

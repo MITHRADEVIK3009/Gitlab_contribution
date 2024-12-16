@@ -107,14 +107,8 @@ RSpec.describe ProjectsHelper, feature_category: :shared do
   end
 
   describe '#compliance_center_path' do
-    let(:group) { create(:group) }
-
-    before do
-      project.update!(namespace: group)
-    end
-
-    it 'returns the path to the group security compliance dashboard' do
-      expect(helper.compliance_center_path(project)).to eq(group_security_compliance_dashboard_path(group, vueroute: "frameworks"))
+    it 'returns the path to the project security compliance dashboard' do
+      expect(helper.compliance_center_path(project)).to eq(project_security_compliance_dashboard_path(project, vueroute: "frameworks"))
     end
   end
 
@@ -358,28 +352,11 @@ RSpec.describe ProjectsHelper, feature_category: :shared do
     end
 
     context 'project with third party offers hidden' do
-      let(:expected_value) do
-        {
-          has_vulnerabilities: 'false',
-          has_jira_vulnerabilities_integration_enabled: 'true',
-          empty_state_svg_path: start_with('/assets/illustrations/empty-state/empty-secure-md'),
-          operational_configuration_path: new_project_security_policy_path(project),
-          security_dashboard_empty_svg_path: start_with('/assets/illustrations/empty-state/empty-secure-md'),
-          project_full_path: project.full_path,
-          no_vulnerabilities_svg_path: start_with('/assets/illustrations/empty-state/empty-search-md-'),
-          security_configuration_path: end_with('/configuration'),
-          can_admin_vulnerability: 'true',
-          new_vulnerability_path: end_with('/security/vulnerabilities/new'),
-          dismissal_descriptions: dismissal_descriptions_json,
-          hide_third_party_offers: 'true'
-        }
-      end
-
       before do
         allow(::Gitlab::CurrentSettings.current_application_settings).to receive(:hide_third_party_offers?).and_return(true)
       end
 
-      it { is_expected.to match(expected_value) }
+      it { is_expected.to include(hide_third_party_offers: 'true') }
     end
 
     context 'project without vulnerabilities' do
@@ -390,6 +367,7 @@ RSpec.describe ProjectsHelper, feature_category: :shared do
           empty_state_svg_path: start_with('/assets/illustrations/empty-state/empty-secure-md'),
           operational_configuration_path: new_project_security_policy_path(project),
           security_dashboard_empty_svg_path: start_with('/assets/illustrations/empty-state/empty-secure-md'),
+          project: { id: project.id, name: project.name },
           project_full_path: project.full_path,
           no_vulnerabilities_svg_path: start_with('/assets/illustrations/empty-state/empty-search-md-'),
           security_configuration_path: end_with('/configuration'),
@@ -415,7 +393,7 @@ RSpec.describe ProjectsHelper, feature_category: :shared do
           project_full_path: project.full_path,
           vulnerabilities_export_endpoint: "/api/v4/security/projects/#{project.id}/vulnerability_exports",
           no_vulnerabilities_svg_path: start_with('/assets/illustrations/empty-state/empty-search-md-'),
-          empty_state_svg_path: start_with('/assets/illustrations/empty-state/empty-dashboard-md'),
+          empty_state_svg_path: start_with('/assets/illustrations/empty-state/empty-secure-md'),
           operational_configuration_path: new_project_security_policy_path(project),
           security_dashboard_empty_svg_path: start_with('/assets/illustrations/empty-state/empty-secure-md'),
           new_project_pipeline_path: "/#{project.full_path}/-/pipelines/new",
@@ -431,8 +409,17 @@ RSpec.describe ProjectsHelper, feature_category: :shared do
           security_configuration_path: kind_of(String),
           new_vulnerability_path: end_with('/security/vulnerabilities/new'),
           dismissal_descriptions: dismissal_descriptions_json,
-          hide_third_party_offers: 'false'
+          hide_third_party_offers: 'false',
+          vulnerability_quota: {
+            critical: 'true',
+            exceeded: 'false',
+            full: 'false'
+          }
         }
+      end
+
+      before do
+        allow(project.vulnerability_quota).to receive(:critical?).and_return(true)
       end
 
       context 'with related_url_root set' do
@@ -564,8 +551,8 @@ RSpec.describe ProjectsHelper, feature_category: :shared do
     end
   end
 
-  describe '#marked_for_removal_message' do
-    subject { helper.marked_for_removal_message(project) }
+  describe '#delete_delayed_message' do
+    subject { helper.delete_delayed_message(project) }
 
     before do
       allow(project).to receive(:feature_available?).with(:adjourned_deletion_for_projects_and_groups).and_return(feature_available)
@@ -703,6 +690,18 @@ RSpec.describe ProjectsHelper, feature_category: :shared do
         it { is_expected.to include(sppRepositoryPipelineAccessLocked: true) }
       end
     end
+
+    describe 'Secret Manager settings' do
+      it { is_expected.to include(canManageSecretManager: true) }
+
+      context 'returns false for canManageSecretManager when FF secrets_manager is disabled' do
+        before do
+          stub_feature_flags(secrets_manager: false)
+        end
+
+        it { is_expected.to include(canManageSecretManager: false) }
+      end
+    end
   end
 
   describe '#approvals_app_data' do
@@ -728,9 +727,9 @@ RSpec.describe ProjectsHelper, feature_category: :shared do
         project_path: expose_path(api_v4_projects_path(id: project.id)),
         rules_path: expose_path(api_v4_projects_approval_rules_path(id: project.id)),
         allow_multi_rule: project.multiple_approval_rules_available?.to_s,
-        eligible_approvers_docs_path: help_page_path('user/project/merge_requests/approvals/rules', anchor: 'eligible-approvers'),
+        eligible_approvers_docs_path: help_page_path('user/project/merge_requests/approvals/rules.md', anchor: 'eligible-approvers'),
         security_configuration_path: project_security_configuration_path(project),
-        coverage_check_help_page_path: help_page_path('ci/testing/code_coverage', anchor: 'coverage-check-approval-rule'),
+        coverage_check_help_page_path: help_page_path('ci/testing/code_coverage.md', anchor: 'add-a-coverage-check-approval-rule'),
         group_name: project.root_ancestor.name,
         full_path: project.full_path,
         new_policy_path: expose_path(new_project_security_policy_path(project))
@@ -1047,6 +1046,28 @@ RSpec.describe ProjectsHelper, feature_category: :shared do
       subject { helper.compliance_framework_data_attributes(project) }
 
       it { is_expected.to eq(expected) }
+    end
+  end
+
+  describe '#project_delete_delayed_button_data', time_travel_to: '2025-02-02' do
+    before do
+      stub_application_setting(deletion_adjourned_period: 7)
+    end
+
+    subject { helper.project_delete_delayed_button_data(project) }
+
+    it 'returns expected hash' do
+      expect(subject).to match({
+        restore_help_path: help_page_path('user/project/working_with_projects.md', anchor: 'restore-a-project'),
+        delayed_deletion_date: '2025-02-09',
+        form_path: project_path(project),
+        confirm_phrase: project.path_with_namespace,
+        is_fork: 'false',
+        issues_count: '0',
+        merge_requests_count: '0',
+        forks_count: '0',
+        stars_count: '0'
+      })
     end
   end
 end

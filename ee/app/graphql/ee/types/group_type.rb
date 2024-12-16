@@ -6,32 +6,31 @@ module EE
       extend ActiveSupport::Concern
 
       prepended do
-        %i[epics].each do |feature|
-          field "#{feature}_enabled", GraphQL::Types::Boolean,
-            null: true,
-            description: "Indicates if #{feature.to_s.humanize} are enabled for namespace"
-
-          define_method "#{feature}_enabled" do
-            object.feature_available?(feature)
-          end
-        end
+        field :epics_enabled, GraphQL::Types::Boolean,
+          null: true,
+          description: "Indicates if Epics are enabled for namespace.",
+          deprecated: { reason: 'Replaced by WorkItem type', milestone: '17.5' }
 
         field :epic, ::Types::EpicType,
           null: true, description: 'Find a single epic.',
-          resolver: ::Resolvers::EpicsResolver.single
+          resolver: ::Resolvers::EpicsResolver.single,
+          deprecated: { reason: 'Replaced by WorkItem type', milestone: '17.5' }
 
         field :epics, ::Types::EpicType.connection_type,
           null: true, description: 'Find epics.',
           extras: [:lookahead],
-          resolver: ::Resolvers::EpicsResolver
+          resolver: ::Resolvers::EpicsResolver,
+          deprecated: { reason: 'Replaced by WorkItem type', milestone: '17.5' }
 
         field :epic_board, ::Types::Boards::EpicBoardType,
           null: true, description: 'Find a single epic board.',
-          resolver: ::Resolvers::Boards::EpicBoardsResolver.single
+          resolver: ::Resolvers::Boards::EpicBoardsResolver.single,
+          deprecated: { reason: 'Replaced by WorkItem type', milestone: '17.5' }
 
         field :epic_boards, ::Types::Boards::EpicBoardType.connection_type,
           null: true,
-          description: 'Find epic boards.', resolver: ::Resolvers::Boards::EpicBoardsResolver
+          description: 'Find epic boards.', resolver: ::Resolvers::Boards::EpicBoardsResolver,
+          deprecated: { reason: 'Replaced by WorkItem type', milestone: '17.5' }
 
         field :iterations, ::Types::IterationType.connection_type,
           null: true, description: 'Find iterations.',
@@ -45,16 +44,17 @@ module EE
         field :ci_queueing_history,
           ::Types::Ci::QueueingHistoryType,
           null: true,
-          alpha: { milestone: '16.11' },
+          experiment: { milestone: '16.11' },
           description: "Time taken for CI jobs to be picked up by this group's runners by percentile. " \
-                       "Available to users with Maintainer role for the group.",
+            "Available to users with Maintainer role for the group. " \
+            'Enable the ClickHouse database backend to use this query.',
           resolver: ::Resolvers::Ci::GroupQueueingHistoryResolver,
           extras: [:lookahead]
 
         field :runner_cloud_provisioning,
           ::Types::Ci::RunnerCloudProvisioningType,
           null: true,
-          alpha: { milestone: '16.10' },
+          experiment: { milestone: '16.10' },
           description: 'Information used for provisioning the runner on a cloud provider. ' \
                        'Returns `null` if the GitLab instance is not a SaaS instance.' do
           argument :provider, ::Types::Ci::RunnerCloudProviderEnum, required: true,
@@ -131,7 +131,7 @@ module EE
           null: true,
           description: 'External destinations that receive audit events belonging to the group.',
           authorize: :admin_external_audit_events,
-          alpha: { milestone: '16.11' }
+          experiment: { milestone: '16.11' }
 
         field :google_cloud_logging_configurations,
           ::Types::AuditEvents::GoogleCloudLoggingConfigurationType.connection_type,
@@ -143,8 +143,8 @@ module EE
           ::Types::ComplianceManagement::MergeRequests::ComplianceViolationType.connection_type,
           null: true,
           description: 'Compliance violations reported on merge requests merged within the group.',
-          resolver: ::Resolvers::ComplianceManagement::MergeRequests::ComplianceViolationResolver,
-          authorize: :read_group_compliance_violations_report
+          resolver: ::Resolvers::ComplianceManagement::MergeRequests::GroupComplianceViolationResolver,
+          authorize: :read_compliance_violations_report
 
         field :allow_stale_runner_pruning,
           ::GraphQL::Types::Boolean,
@@ -187,7 +187,7 @@ module EE
           description: 'Flow metrics for value stream analytics.',
           method: :itself,
           authorize: :read_cycle_analytics,
-          alpha: { milestone: '15.10' }
+          experiment: { milestone: '15.10' }
 
         field :ai_metrics,
           ::Types::Analytics::AiMetrics::NamespaceMetricsType,
@@ -195,14 +195,27 @@ module EE
           description: 'AI-related metrics.',
           resolver: ::Resolvers::Analytics::AiMetrics::NamespaceMetricsResolver,
           extras: [:lookahead],
-          alpha: { milestone: '16.11' }
+          experiment: { milestone: '16.11' }
+
+        field :ai_usage_data,
+          ::Types::Analytics::AiUsage::AiUsageDataType,
+          description: 'AI-related data.',
+          resolver_method: :object,
+          experiment: { milestone: '17.5' }
+
+        field :ai_user_metrics,
+          ::Types::Analytics::AiMetrics::UserMetricsType.connection_type,
+          null: true,
+          description: 'AI-related user metrics.',
+          resolver: ::Resolvers::Analytics::AiMetrics::UserMetricsResolver,
+          experiment: { milestone: '17.5' }
 
         field :project_compliance_standards_adherence,
           ::Types::Projects::ComplianceStandards::AdherenceType.connection_type,
           null: true,
           description: 'Compliance standards adherence for the projects in a group and its subgroups.',
-          resolver: ::Resolvers::Projects::ComplianceStandards::AdherenceResolver,
-          authorize: :read_group_compliance_adherence_report
+          resolver: ::Resolvers::Projects::ComplianceStandards::GroupAdherenceResolver,
+          authorize: :read_compliance_adherence_report
 
         field :value_stream_dashboard_usage_overview,
           ::Types::Analytics::ValueStreamDashboard::CountType,
@@ -210,7 +223,7 @@ module EE
           resolver: ::Resolvers::Analytics::ValueStreamDashboard::CountResolver,
           description: 'Aggregated usage counts within the group',
           authorize: :read_group_analytics_dashboards,
-          alpha: { milestone: '16.4' }
+          experiment: { milestone: '16.4' }
 
         field :customizable_dashboards,
           ::Types::ProductAnalytics::DashboardType.connection_type,
@@ -232,21 +245,26 @@ module EE
           authorize: :admin_external_audit_events
 
         field :member_roles, ::Types::MemberRoles::MemberRoleType.connection_type,
-          null: true, description: 'Member roles available for the group.',
+          null: true, description: 'Custom roles available for the group.',
           resolver: ::Resolvers::MemberRoles::RolesResolver,
-          alpha: { milestone: '16.5' }
+          experiment: { milestone: '16.5' }
+
+        field :standard_role, ::Types::Members::StandardRoleType,
+          null: true, description: 'Finds a single default role for the group. Available only for SaaS.',
+          resolver: ::Resolvers::Members::StandardRolesResolver.single,
+          experiment: { milestone: '17.6' }
 
         field :standard_roles, ::Types::Members::StandardRoleType.connection_type,
-          null: true, description: 'Standard roles available for the instance, available only for self-managed.',
+          null: true, description: 'Default roles available for the group. Available only for SaaS.',
           resolver: ::Resolvers::Members::StandardRolesResolver,
-          alpha: { milestone: '17.4' }
+          experiment: { milestone: '17.4' }
 
         field :pending_members,
-          ::Types::PendingGroupMemberType.connection_type,
+          ::Types::Members::PendingMemberInterface.connection_type,
           null: true,
           description: 'A pending membership of a user within this group.',
           resolver: Resolvers::PendingGroupMembersResolver,
-          alpha: { milestone: '16.6' }
+          experiment: { milestone: '16.6' }
 
         field :value_streams,
           description: 'Value streams available to the group.',
@@ -261,14 +279,14 @@ module EE
           description: 'Saved replies available to the group. Available only when feature flag ' \
                        '`group_saved_replies_flag` is enabled. This field can only be resolved ' \
                        'for one group in any single request.',
-          alpha: { milestone: '16.10' }
+          experiment: { milestone: '16.10' }
 
         field :saved_reply,
           resolver: ::Resolvers::Groups::SavedReplyResolver,
           description: 'Saved reply in the group. Available only when feature flag ' \
                        '`group_saved_replies_flag` is enabled. This field can only ' \
                        'be resolved for one group in any single request.',
-          alpha: { milestone: '16.10' }
+          experiment: { milestone: '16.10' }
 
         field :value_stream_analytics,
           ::Types::Analytics::ValueStreamAnalyticsType,
@@ -283,33 +301,33 @@ module EE
           resolver: ::Resolvers::SecurityOrchestration::SecurityPolicyProjectSuggestionsResolver
 
         field :duo_features_enabled, GraphQL::Types::Boolean,
-          alpha: { milestone: '16.10' },
+          experiment: { milestone: '16.10' },
           description: 'Indicates whether GitLab Duo features are enabled for the group.'
 
         field :lock_duo_features_enabled, GraphQL::Types::Boolean,
-          alpha: { milestone: '16.10' },
+          experiment: { milestone: '16.10' },
           description: 'Indicates if the GitLab Duo features enabled setting is enforced for all subgroups.'
 
         field :marked_for_deletion_on, ::Types::TimeType,
           null: true,
           description: 'Date when group was scheduled to be deleted.',
-          alpha: { milestone: '16.11' }
+          experiment: { milestone: '16.11' }
 
         field :is_adjourned_deletion_enabled, GraphQL::Types::Boolean,
           null: false,
           description: 'Indicates if delayed group deletion is enabled.',
           method: :adjourned_deletion?,
-          alpha: { milestone: '16.11' }
+          experiment: { milestone: '16.11' }
 
         field :permanent_deletion_date, GraphQL::Types::String,
           null: true,
           description: 'Date when group will be deleted if delayed group deletion is enabled.',
-          alpha: { milestone: '16.11' }
+          experiment: { milestone: '16.11' }
 
         field :pending_member_approvals,
           EE::Types::GitlabSubscriptions::MemberManagement::MemberApprovalType.connection_type,
           null: true,
-          alpha: { milestone: '17.3' },
+          experiment: { milestone: '17.3' },
           resolver: ::Resolvers::GitlabSubscriptions::MemberManagement::MemberApprovalResolver,
           description: 'Pending member promotions of the group.'
 
@@ -317,6 +335,32 @@ module EE
           null: true,
           resolver: ::Resolvers::Sbom::DependenciesResolver,
           description: 'Software dependencies used by projects under this group.'
+
+        field :components,
+          [::Types::Sbom::ComponentType],
+          null: true,
+          authorize: :read_dependency,
+          description: 'Find software dependencies by name.',
+          resolver: ::Resolvers::Sbom::ComponentResolver,
+          experiment: { milestone: '17.5' }
+
+        field :custom_fields, ::Types::Issuables::CustomFieldType.connection_type,
+          null: true,
+          description: 'Custom fields configured for the group. ' \
+            'Available only when feature flag `custom_fields_feature` is enabled.',
+          resolver: ::Resolvers::Issuables::CustomFieldsResolver,
+          experiment: { milestone: '17.5' }
+
+        field :custom_field, ::Types::Issuables::CustomFieldType,
+          null: true,
+          description: 'A custom field configured for the group. ' \
+            'Available only when feature flag `custom_fields_feature` is enabled.',
+          resolver: ::Resolvers::Issuables::CustomFieldResolver,
+          experiment: { milestone: '17.6' }
+
+        def epics_enabled
+          object.licensed_feature_available?(:epics)
+        end
 
         def billable_members_count(requested_hosted_plan: nil)
           object.billable_members_count(requested_hosted_plan)

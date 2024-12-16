@@ -14,7 +14,6 @@ import { __, sprintf } from '~/locale';
 import delayedJobMixin from '~/ci/mixins/delayed_job_mixin';
 import Log from '~/ci/job_details/components/log/log.vue';
 import { MANUAL_STATUS } from '~/ci/constants';
-import { reportToSentry } from '~/ci/utils';
 import EmptyState from './components/empty_state.vue';
 import EnvironmentsBlock from './components/environments_block.vue';
 import ErasedBlock from './components/erased_block.vue';
@@ -137,13 +136,6 @@ export default {
     jobConfirmationMessage() {
       return this.job.status?.action?.confirmation_message;
     },
-    jobFailed() {
-      const { status } = this.job;
-
-      const failedGroups = ['failed', 'failed-with-warnings'];
-
-      return failedGroups.includes(status.group);
-    },
   },
   watch: {
     // Once the job log is loaded,
@@ -180,9 +172,6 @@ export default {
     this.stopPolling();
     window.removeEventListener('resize', this.onResize);
     window.removeEventListener('scroll', this.updateScroll);
-  },
-  errorCaptured(err, _vm, info) {
-    reportToSentry(this.$options.name, `error: ${err}, info: ${info}`);
   },
   methods: {
     ...mapActions([
@@ -241,16 +230,14 @@ export default {
       <div class="build-page" data-testid="job-content">
         <!-- Header Section -->
         <header>
-          <div class="build-header gl-flex">
-            <job-header
-              :status="job.status"
-              :time="headerTime"
-              :user="job.user"
-              :should-render-triggered-label="shouldRenderTriggeredLabel"
-              :name="jobName"
-              @clickedSidebarButton="toggleSidebar"
-            />
-          </div>
+          <job-header
+            :status="job.status"
+            :time="headerTime"
+            :user="job.user"
+            :should-render-triggered-label="shouldRenderTriggeredLabel"
+            :name="jobName"
+            @clickedSidebarButton="toggleSidebar"
+          />
           <gl-alert
             v-if="shouldRenderHeaderCallout"
             variant="danger"
@@ -328,8 +315,14 @@ export default {
             @enterFullscreen="enterFullscreen"
             @exitFullscreen="exitFullscreen"
           />
+
           <log :search-results="searchResults" />
-          <root-cause-analysis-button :job-failed="jobFailed" />
+
+          <root-cause-analysis-button
+            :job-id="job.id"
+            :job-status-group="job.status.group"
+            :can-troubleshoot-job="glAbilities.troubleshootJobWithAi"
+          />
         </div>
         <!-- EO job log -->
 

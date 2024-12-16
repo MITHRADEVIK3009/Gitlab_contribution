@@ -31,6 +31,7 @@ import OverloadWarningModal from '../overload_warning_modal.vue';
 import {
   POLICY_SOURCE_OPTIONS,
   POLICY_TYPE_FILTER_OPTIONS,
+  VULNERABILITY_MANAGEMENT_FILTER_OPTION,
   BREAKING_CHANGES_POPOVER_CONTENTS,
 } from './constants';
 import BreakingChangesIcon from './breaking_changes_icon.vue';
@@ -142,6 +143,14 @@ export default {
     };
   },
   computed: {
+    policyTypeFilterOptions() {
+      return this.glFeatures.vulnerabilityManagementPolicyType
+        ? {
+            ...POLICY_TYPE_FILTER_OPTIONS,
+            ...VULNERABILITY_MANAGEMENT_FILTER_OPTION,
+          }
+        : POLICY_TYPE_FILTER_OPTIONS;
+    },
     hasExceedLimitActions() {
       return Boolean(
         this.glFeatures.scanExecutionPolicyActionLimitGroup ||
@@ -161,7 +170,7 @@ export default {
           : [this.selectedPolicyType];
 
       const policies = policyTypes.map((type) =>
-        getPoliciesWithType(this.policiesByType[type], POLICY_TYPE_FILTER_OPTIONS[type].text),
+        getPoliciesWithType(this.policiesByType[type], this.policyTypeFilterOptions[type].text),
       );
 
       return policies.flat();
@@ -243,6 +252,9 @@ export default {
         {
           text: __('Delete'),
           action: () => this.handleDelete(policy),
+          extraAttrs: {
+            class: '!gl-text-danger',
+          },
         },
       ];
     },
@@ -440,10 +452,9 @@ export default {
         <div class="gl-flex gl-justify-end gl-gap-4 md:gl-justify-start">
           <gl-icon
             v-gl-tooltip-directive.left="tooltipContent(enabled)"
-            class="gl-text-gray-200"
             :aria-label="tooltipContent(enabled)"
-            :class="{ 'gl-text-green-700': enabled }"
             name="check-circle-filled"
+            :variant="enabled ? 'success' : 'disabled'"
           />
 
           <breaking-changes-icon
@@ -494,6 +505,7 @@ export default {
               category="tertiary"
               icon="ellipsis_v"
               placement="bottom-end"
+              class="-gl-my-3"
               :disabled="isPolicyInherited(item.source)"
             />
           </span>

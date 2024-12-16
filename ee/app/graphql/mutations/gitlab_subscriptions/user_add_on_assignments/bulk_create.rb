@@ -5,7 +5,7 @@ module Mutations
     module UserAddOnAssignments
       class BulkCreate < BaseMutation
         graphql_name 'UserAddOnAssignmentBulkCreate'
-        MAX_USER_ASSIGNMENT_LIMIT = 50
+        MAX_USER_ASSIGNMENT_LIMIT = 100
         MAX_USER_ASSIGNMENT_ERROR = "The number of users to be assigned in a single API call " \
                                     "should be less than #{MAX_USER_ASSIGNMENT_LIMIT}."
                                       .freeze
@@ -55,7 +55,7 @@ module Mutations
             raise Gitlab::Graphql::Errors::ArgumentError, MAX_USER_ASSIGNMENT_ERROR
           end
 
-          raise_resource_not_available_error! unless feature_enabled? && add_on_purchase&.active? && user_ids.any?
+          raise_resource_not_available_error! unless add_on_purchase&.active? && user_ids.any?
 
           super
         end
@@ -63,10 +63,6 @@ module Mutations
         private
 
         attr_reader :add_on_purchase
-
-        def feature_enabled?
-          duo_pro_bulk_user_assignment_available?(add_on_purchase&.namespace)
-        end
       end
     end
   end

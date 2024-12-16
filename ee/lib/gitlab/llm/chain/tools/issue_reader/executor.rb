@@ -40,8 +40,7 @@ module Gitlab
 
             PROVIDER_PROMPT_CLASSES = {
               ai_gateway: ::Gitlab::Llm::Chain::Tools::IssueReader::Prompts::Anthropic,
-              anthropic: ::Gitlab::Llm::Chain::Tools::IssueReader::Prompts::Anthropic,
-              vertex_ai: ::Gitlab::Llm::Chain::Tools::IssueReader::Prompts::VertexAi
+              anthropic: ::Gitlab::Llm::Chain::Tools::IssueReader::Prompts::Anthropic
             }.freeze
 
             PROJECT_REGEX = {
@@ -118,6 +117,14 @@ module Gitlab
               Utils::Prompt.as_user("Question: %<input>s")
             ].freeze
 
+            def use_ai_gateway_agent_prompt?
+              true
+            end
+
+            def unit_primitive
+              'issue_reader'
+            end
+
             private
 
             def reference_pattern_by_type
@@ -132,19 +139,12 @@ module Gitlab
               issues.first if issues.one?
             end
 
-            def extract_resource(text, type)
-              project = extract_project(text, type)
-              return unless project
-
-              extractor = Gitlab::ReferenceExtractor.new(project, context.current_user)
-              extractor.analyze(text, {})
-              issues = extractor.issues
-
-              issues.first if issues.one?
-            end
-
             def resource_name
               RESOURCE_NAME
+            end
+
+            def get_resources(extractor)
+              extractor.issues
             end
           end
         end

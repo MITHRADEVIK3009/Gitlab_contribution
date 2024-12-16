@@ -25,7 +25,11 @@ module QA
           invalid_user = build(:user, username: 'bad_user_name', password: 'bad_pasword')
 
           Page::Main::Login.perform do |login_page|
-            login_page.sign_in_using_credentials(user: invalid_user, skip_page_validation: true)
+            login_page.sign_in_using_credentials(
+              user: invalid_user,
+              skip_page_validation: true,
+              raise_on_invalid_login: false
+            )
           end
           sign_in
         end
@@ -50,6 +54,8 @@ module QA
           sign_in
           key = Resource::SSHKey.fabricate_via_browser_ui! do |resource|
             resource.title = "key for audit event test #{Time.now.to_f}"
+            # All tests are running as admin so in order for key to be deleted, it needs to have admin api client
+            resource.api_client = Runtime::User::Store.admin_api_client
           end
         end
 
@@ -121,10 +127,6 @@ module QA
           Page::Admin::Overview::Users::Show.perform(&:click_impersonate_user)
 
           Page::Main::Menu.perform(&:click_stop_impersonation_link)
-        end
-
-        after do
-          user_for_impersonation.remove_via_api!
         end
 
         it_behaves_like 'audit event', ["Started Impersonation", "Stopped Impersonation"]

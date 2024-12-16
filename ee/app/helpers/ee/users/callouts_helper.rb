@@ -14,6 +14,7 @@ module EE
       PERSONAL_ACCESS_TOKEN_EXPIRY = 'personal_access_token_expiry'
       PROFILE_PERSONAL_ACCESS_TOKEN_EXPIRY = 'profile_personal_access_token_expiry'
       JOINING_A_PROJECT_ALERT = 'joining_a_project_alert'
+      PIPL_COMPLIANCE_ALERT = 'pipl_compliance_alert'
 
       override :render_dashboard_ultimate_trial
       def render_dashboard_ultimate_trial(user)
@@ -22,7 +23,7 @@ module EE
           !user.owns_paid_namespace? &&
           user.owns_group_without_trial?
 
-        render 'shared/ultimate_trial_callout_content'
+        render 'shared/ultimate_with_enterprise_trial_callout_content'
       end
 
       def render_two_factor_auth_recovery_settings_check
@@ -34,12 +35,19 @@ module EE
         render 'shared/two_factor_auth_recovery_settings_check'
       end
 
+      def show_pipl_compliance_alert?
+        ::Gitlab::Saas.feature_available?(:pipl_compliance) &&
+          !user_dismissed?(PIPL_COMPLIANCE_ALERT) &&
+          ::ComplianceManagement::Pipl.user_subject_to_pipl?(current_user) &&
+          ::Feature.enabled?(:enforce_pipl_compliance, current_user)
+      end
+
       def show_new_user_signups_cap_reached?
         return false unless current_user&.can_admin_all_resources?
         return false if user_dismissed?(NEW_USER_SIGNUPS_CAP_REACHED)
+        return false unless ::Gitlab::CurrentSettings.seat_control_user_cap?
 
-        new_user_signups_cap = ::Gitlab::CurrentSettings.current_application_settings.new_user_signups_cap
-        return false if new_user_signups_cap.nil?
+        new_user_signups_cap = ::Gitlab::CurrentSettings.new_user_signups_cap
 
         new_user_signups_cap.to_i <= ::User.billable.count
       end
@@ -49,21 +57,6 @@ module EE
         ::Users::DismissCalloutService.new(
           container: nil, current_user: current_user, params: { feature_name: TWO_FACTOR_AUTH_RECOVERY_SETTINGS_CHECK }
         ).execute
-      end
-
-      def show_verification_reminder?
-        return false unless ::Gitlab.com?
-
-        return false unless current_user
-        return false if current_user.has_valid_credit_card?
-
-        failed_pipeline = current_user.pipelines.user_not_verified.last
-        return false unless failed_pipeline
-
-        project = failed_pipeline.project
-        feature_enabled = ::Feature.enabled?(:ci_require_credit_card_on_trial_plan, project)
-
-        feature_enabled && !user_dismissed?('verification_reminder', failed_pipeline.created_at)
       end
 
       def show_joining_a_project_alert?

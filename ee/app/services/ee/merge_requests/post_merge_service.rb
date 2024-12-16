@@ -27,9 +27,14 @@ module EE
         sync_security_scan_orchestration_policies(target_project)
         trigger_blocked_merge_requests_merge_status_updated(merge_request)
         track_policies_fallback_behavior(merge_request)
+        publish_event_store_event(merge_request)
       end
 
       private
+
+      def publish_event_store_event(merge_request)
+        ::Gitlab::EventStore.publish ::MergeRequests::MergedEvent.new(data: { merge_request_id: merge_request.id })
+      end
 
       def compliance_violations_enabled?(group)
         group.licensed_feature_available?(:group_level_compliance_dashboard)
@@ -89,13 +94,11 @@ module EE
         merge_request.blocked_merge_requests.find_each do |blocked_mr|
           ::GraphqlTriggers.merge_request_merge_status_updated(blocked_mr)
 
-          if ::Feature.enabled?(:merge_when_checks_pass, merge_request.project)
-            ::Gitlab::EventStore.publish(
-              ::MergeRequests::UnblockedStateEvent.new(
-                data: { current_user_id: current_user.id, merge_request_id: blocked_mr.id }
-              )
+          ::Gitlab::EventStore.publish(
+            ::MergeRequests::UnblockedStateEvent.new(
+              data: { current_user_id: current_user.id, merge_request_id: blocked_mr.id }
             )
-          end
+          )
         end
       end
     end

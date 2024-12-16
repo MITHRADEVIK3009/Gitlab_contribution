@@ -210,9 +210,9 @@ There is an [issue where support is being discussed](https://gitlab.com/gitlab-o
    `127.0.0.1`. For more information, see [issue 5258](https://gitlab.com/gitlab-org/omnibus-gitlab/-/issues/5258).
 
    Depending on your network configuration, the suggested addresses may
-   be incorrect. If your **primary** site and **secondary** sites connect over a local
-   area network, or a virtual network connecting availability zones like
-   [Amazon's VPC](https://aws.amazon.com/vpc/) or [Google's VPC](https://cloud.google.com/vpc/),
+   be incorrect. If your **primary** and **secondary** sites connect over a local
+   area network, or a virtual network connecting availability zones like the
+   [Amazon VPC](https://aws.amazon.com/vpc/) or the [Google VPC](https://cloud.google.com/vpc/),
    you should use the **secondary** site's private address for `postgresql['md5_auth_cidr_addresses']`.
 
    Edit `/etc/gitlab/gitlab.rb` and add the following, replacing the IP
@@ -537,6 +537,9 @@ data before running `pg_basebackup`.
 
 The replication process is now complete.
 
+NOTE:
+The replication process only copies the data from the primary site's database to the secondary site's database. To complete your secondary site configuration, [add the secondary site on your primary site](../replication/configuration.md#step-3-add-the-secondary-site).
+
 ### PgBouncer support (optional)
 
 [PgBouncer](https://www.pgbouncer.org/) may be used with GitLab Geo to pool
@@ -743,6 +746,25 @@ Leader instance**:
 
    ```shell
    sudo -i
+   ```
+
+1. Edit `/etc/gitlab/gitlab.rb` and add the following:
+
+   ```ruby
+   postgresql['max_wal_senders'] = 2 # Use 2 per secondary site (1 temporary slot for initial Patroni replication + 1 reserved slot for a Geo secondary)
+   postgresql['max_replication_slots'] = 2 # Use 2 per secondary site (1 temporary slot for initial Patroni replication + 1 reserved slot for a Geo secondary)
+   ```
+
+1. Reconfigure GitLab:
+
+   ```shell
+   gitlab-ctl reconfigure
+   ```
+
+1. Restart the PostgreSQL service so the new changes take effect:
+
+   ```shell
+   gitlab-ctl restart postgresql
    ```
 
 1. Start a Database console
@@ -974,8 +996,43 @@ For each node running a Patroni instance on the secondary site:
         rm -rf /var/opt/gitlab/postgresql/data
         /opt/gitlab/embedded/bin/patronictl -c /var/opt/gitlab/patroni/patroni.yaml remove postgresql-ha
         gitlab-ctl reconfigure
+        ```
+
+     1. Start Patroni on the leader Patroni node to initiate the replication process from the primary database:
+
+        ```shell
         gitlab-ctl start patroni
         ```
+
+     1. Check the status of the Patroni cluster:
+
+        ```shell
+        gitlab-ctl patroni members
+        ```
+
+        Verify that:
+
+        - The current Patroni node appears in the output.
+        - The role is `Standby Leader`. The role might initially show `Replica`.
+        - The state is `Running`. The state might initially show `Creating replica`.
+
+        Wait until the node's role stabilizes as `Standby Leader` and the state is `Running`. This might take a few minutes.
+
+     1. When the leader Patroni node is the `Standby Leader` and is `Running`, start Patroni on the other Patroni nodes in the standby cluster:
+
+        ```shell
+        gitlab-ctl start patroni
+        ```
+
+        The other Patroni nodes should join the new standby cluster as replicas and begin replicating from the leader Patroni node automatically.
+
+1. Verify the cluster status:
+
+   ```shell
+   gitlab-ctl patroni members
+   ```
+
+   Ensure all Patroni nodes are listed in the `Running` state. There should be one `Standby Leader` node and multiple `Replica` nodes.
 
 ### Migrating a single tracking database node to Patroni
 

@@ -20,10 +20,6 @@ module QA
         group_for_trial.visit!
       end
 
-      after do
-        user.remove_via_api!
-      end
-
       describe 'starts a free trial' do
         context 'when visiting trials page with multiple eligible namespaces' do
           let!(:group) do
@@ -37,10 +33,6 @@ module QA
             Runtime::Browser.visit(:gitlab, EE::Page::Trials::New)
           end
 
-          after do
-            group.remove_via_api!
-          end
-
           it(
             'registers for a new trial',
             testcase: 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/347671'
@@ -48,7 +40,7 @@ module QA
             EE::Flow::Trial.register_for_trial(group: group_for_trial)
 
             Page::Group::Show.perform do |group|
-              expect(group).to have_trial_activated_alert
+              expect(group).to have_notice('You have successfully started an Ultimate and GitLab Duo Enterprise trial')
             end
 
             Page::Group::Menu.perform(&:go_to_billing)
@@ -74,7 +66,7 @@ module QA
             EE::Flow::Trial.register_for_trial
 
             Page::Group::Show.perform do |group|
-              expect(group).to have_trial_activated_alert
+              expect(group).to have_notice('You have successfully started an Ultimate and GitLab Duo Enterprise trial')
             end
 
             Page::Group::Menu.perform(&:go_to_billing)

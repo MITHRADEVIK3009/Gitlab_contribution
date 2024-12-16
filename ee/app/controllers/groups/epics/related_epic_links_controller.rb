@@ -35,11 +35,11 @@ module Groups
       end
 
       def destroy_service
-        ::Epics::RelatedEpicLinks::DestroyService.new(link, epic, current_user)
+        ::WorkItems::LegacyEpics::RelatedEpicLinks::DestroyService.new(link, epic, current_user)
       end
 
       def create_service
-        ::Epics::RelatedEpicLinks::CreateService.new(epic, current_user, create_params)
+        ::WorkItems::LegacyEpics::RelatedEpicLinks::CreateService.new(epic, current_user, create_params)
       end
 
       def create_params

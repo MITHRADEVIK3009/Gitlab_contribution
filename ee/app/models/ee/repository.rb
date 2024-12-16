@@ -25,13 +25,17 @@ module EE
       expire_content_cache
     end
 
-    def fetch_upstream(url, forced: false, check_tags_changed: false)
+    def fetch_upstream(
+      url, forced: false, check_tags_changed: false, check_repo_changed: false,
+      lfs_sync_before_branch_updates: false)
       fetch_remote(
         url,
         refmap: ["+refs/heads/*:refs/remotes/#{MIRROR_REMOTE}/*"],
         ssh_auth: project&.import_data,
         forced: forced,
-        check_tags_changed: check_tags_changed
+        check_tags_changed: check_tags_changed,
+        check_repo_changed: check_repo_changed,
+        lfs_sync_before_branch_updates: lfs_sync_before_branch_updates
       )
     end
 
@@ -81,13 +85,6 @@ module EE
       super
     ensure
       log_geo_updated_event
-    end
-
-    override :after_create
-    def after_create
-      super
-
-      project&.run_after_commit_or_now { ::Onboarding::ProgressTrackingWorker.perform_async(namespace_id, 'git_write') }
     end
 
     # TODO: Refactor to avoid this case statement https://gitlab.com/gitlab-org/gitlab/-/issues/437929

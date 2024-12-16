@@ -29,6 +29,7 @@ module RemoteDevelopment
         def self.validate(context)
           Gitlab::Fp::Result.ok(context)
                 .and_then(method(:validate_projects))
+                .and_then(method(:validate_root_attributes))
                 .and_then(method(:validate_components))
                 .and_then(method(:validate_containers))
                 .and_then(method(:validate_endpoints))
@@ -50,6 +51,17 @@ module RemoteDevelopment
 
         # @param [Hash] context
         # @return [Gitlab::Fp::Result]
+        def self.validate_root_attributes(context)
+          context => { processed_devfile: Hash => processed_devfile }
+
+          return err(_("Attribute 'pod-overrides' is not yet supported")) if processed_devfile.dig('attributes',
+            'pod-overrides')
+
+          Gitlab::Fp::Result.ok(context)
+        end
+
+        # @param [Hash] context
+        # @return [Gitlab::Fp::Result]
         def self.validate_components(context)
           context => { processed_devfile: Hash => processed_devfile }
 
@@ -57,17 +69,17 @@ module RemoteDevelopment
 
           return err(_('No components present in devfile')) if components.blank?
 
-          injected_tools_components = components.select do |component|
+          injected_main_components = components.select do |component|
             component.dig('attributes', 'gl/inject-editor')
           end
 
-          return err(_("No component has 'gl/inject-editor' attribute")) if injected_tools_components.empty?
+          return err(_("No component has 'gl/inject-editor' attribute")) if injected_main_components.empty?
 
-          if injected_tools_components.length > 1
+          if injected_main_components.length > 1
             return err(
               format(
                 _("Multiple components '%{name}' have 'gl/inject-editor' attribute"),
-                name: injected_tools_components.pluck('name') # rubocop:disable CodeReuse/ActiveRecord -- this pluck isn't from ActiveRecord, it's from ActiveSupport
+                name: injected_main_components.pluck('name') # rubocop:disable CodeReuse/ActiveRecord -- this pluck isn't from ActiveRecord, it's from ActiveSupport
               )
             )
           end
@@ -91,6 +103,12 @@ module RemoteDevelopment
                 return err(format(_("Component type '%{type}' is not yet supported"), type: unsupported_component_type))
               end
             end
+
+            return err(_("Attribute 'container-overrides' is not yet supported")) if component.dig(
+              'attributes', 'container-overrides')
+
+            return err(_("Attribute 'pod-overrides' is not yet supported")) if component.dig('attributes',
+              'pod-overrides')
           end
 
           Gitlab::Fp::Result.ok(context)
@@ -264,7 +282,7 @@ module RemoteDevelopment
         end
         private_class_method :validate_projects, :validate_components, :validate_containers,
           :validate_endpoints, :validate_commands, :validate_events,
-          :validate_variables, :err
+          :validate_variables, :err, :validate_root_attributes
       end
     end
   end

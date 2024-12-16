@@ -1,10 +1,63 @@
 import {
+  getAbsoluteDateRange,
+  getTimeframe,
   createIssueUrlWithMetricDetails,
   viewTracesUrlWithMetric,
   isHistogram,
+  metricHasRelatedTraces,
 } from 'ee/metrics/details/utils';
 import setWindowLocation from 'helpers/set_window_location_helper';
 import { useFakeDate } from 'helpers/fake_date';
+import { METRIC_TYPE } from 'ee/metrics//constants';
+import {
+  mockSumMetricWithNoTracesResponse,
+  mockSumMetricWithTracesResponse,
+  mockHistogramMetricWithNoTracesResponse,
+  mockHistogramMetricWithTracesResponse,
+} from '../mock_data';
+
+describe('getAbsoluteDateRange', () => {
+  useFakeDate('2024-08-01 11:00:00');
+
+  it('returns the absolute date range for custom dates', () => {
+    const dateRange = {
+      value: 'custom',
+      startDate: new Date('2023-01-01'),
+      endDate: new Date('2023-01-31'),
+    };
+
+    expect(getAbsoluteDateRange(dateRange)).toStrictEqual({
+      endDate: new Date('2023-01-31'),
+      startDate: new Date('2023-01-01'),
+      value: 'custom',
+    });
+  });
+
+  it('returns the absolute date range for date periods', () => {
+    const dateRange = { value: '5m' };
+
+    expect(getAbsoluteDateRange(dateRange)).toStrictEqual({
+      endDate: new Date('2024-08-01 11:00:00'),
+      startDate: new Date('2024-08-01 10:55:00'),
+      value: 'custom',
+    });
+  });
+});
+
+describe('getTimeframe', () => {
+  it('returns the timeframe array', () => {
+    const dateRange = {
+      value: 'custom',
+      startDate: new Date('2023-01-01'),
+      endDate: new Date('2023-01-31'),
+    };
+
+    expect(getTimeframe(dateRange)).toStrictEqual([
+      'Sun, 01 Jan 2023 00:00:00 GMT',
+      'Tue, 31 Jan 2023 00:00:00 GMT',
+    ]);
+  });
+});
 
 describe('createIssueUrlWithMetricDetails', () => {
   useFakeDate('2024-08-01 11:00:00');
@@ -12,6 +65,7 @@ describe('createIssueUrlWithMetricDetails', () => {
   const metricName = 'Test Metric';
   const metricType = 'Sum';
   const createIssueUrl = 'https://example.com/issues/new';
+  const imageSnapshotUrl = 'https://example.com/image.png';
   const filters = {
     dateRange: {
       value: '5m',
@@ -34,11 +88,18 @@ describe('createIssueUrlWithMetricDetails', () => {
       name: metricName,
       type: metricType,
       timeframe: ['Thu, 01 Aug 2024 10:55:00 GMT', 'Thu, 01 Aug 2024 11:00:00 GMT'],
+      imageSnapshotUrl,
     };
     const expectedUrl = `https://example.com/issues/new?observability_metric_details=${encodeURIComponent(JSON.stringify(metricsDetails))}&${encodeURIComponent('issue[confidential]')}=true`;
 
     expect(
-      createIssueUrlWithMetricDetails({ metricName, metricType, filters, createIssueUrl }),
+      createIssueUrlWithMetricDetails({
+        metricName,
+        metricType,
+        filters,
+        createIssueUrl,
+        imageSnapshotUrl,
+      }),
     ).toBe(expectedUrl);
   });
 
@@ -109,5 +170,34 @@ describe('isHistogram', () => {
     ${'Gauge'}                | ${false}
   `('returns $expected when metric type is $metricType', ({ metricType, expected }) => {
     expect(isHistogram(metricType)).toBe(expected);
+  });
+});
+
+describe('metricHasRelatedTraces', () => {
+  it('returns true if non-histogram metric has traces', () => {
+    expect(metricHasRelatedTraces(mockSumMetricWithTracesResponse.results, METRIC_TYPE.Sum)).toBe(
+      true,
+    );
+  });
+
+  it('returns false if non-histogram metric data has no traces', () => {
+    expect(metricHasRelatedTraces(mockSumMetricWithNoTracesResponse.results, METRIC_TYPE.Sum)).toBe(
+      false,
+    );
+  });
+
+  it('returns true if histogram metric has traces', () => {
+    expect(
+      metricHasRelatedTraces(mockHistogramMetricWithTracesResponse.results, METRIC_TYPE.Histogram),
+    ).toBe(true);
+  });
+
+  it('returns false if histogram metric data has no traces', () => {
+    expect(
+      metricHasRelatedTraces(
+        mockHistogramMetricWithNoTracesResponse.results,
+        METRIC_TYPE.Histogram,
+      ),
+    ).toBe(false);
   });
 });

@@ -8,10 +8,6 @@ module EE
     prepended do
       include FilterableByTestReports
 
-      # we'd need to make sure these override the existing associations so we prepend this.
-      include ::WorkItems::EpicAsWorkItem
-
-      has_one :sync_object, class_name: 'Epic', foreign_key: 'issue_id', inverse_of: :sync_object
       has_one :progress, class_name: 'WorkItems::Progress', foreign_key: 'issue_id', inverse_of: :work_item
       has_one :color, class_name: 'WorkItems::Color', foreign_key: 'issue_id', inverse_of: :work_item
 
@@ -37,7 +33,10 @@ module EE
       scope :grouped_by_work_item, -> { group(:id) }
 
       scope :preload_indexing_data, -> do
-        includes(:namespace, :sync_object, :work_item_type, project: :project_feature)
+        includes(:namespace,
+          :sync_object,
+          ::Gitlab::Issues::TypeAssociationGetter.call, :notes,
+          project: :project_feature)
       end
     end
 
@@ -76,8 +75,6 @@ module EE
 
     override :use_elasticsearch?
     def use_elasticsearch?
-      return super unless ::Elastic::DataMigrationService.migration_has_finished?(:create_work_items_index)
-
       namespace.use_elasticsearch?
     end
 

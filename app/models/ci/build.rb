@@ -103,6 +103,11 @@ module Ci
       partition_foreign_key: :partition_id,
       inverse_of: :build
 
+    has_many :simple_tags,
+      class_name: 'Ci::Tag',
+      through: :tag_links,
+      source: :tag
+
     Ci::JobArtifact.file_types.each_key do |key|
       has_one :"job_artifacts_#{key}", ->(build) { in_partition(build).with_file_types([key]) },
         class_name: 'Ci::JobArtifact',
@@ -386,13 +391,15 @@ module Ci
       after_transition any => [:failed] do |build|
         next unless build.project
 
-        if build.auto_retry_allowed?
-          begin
-            # rubocop: disable CodeReuse/ServiceClass
-            Ci::RetryJobService.new(build.project, build.user).execute(build)
-            # rubocop: enable CodeReuse/ServiceClass
-          rescue Gitlab::Access::AccessDeniedError => e
-            Gitlab::AppLogger.error "Unable to auto-retry job #{build.id}: #{e}"
+        build.run_after_commit do
+          if build.auto_retry_allowed?
+            begin
+              # rubocop: disable CodeReuse/ServiceClass -- https://gitlab.com/gitlab-org/gitlab/-/issues/494865
+              Ci::RetryJobService.new(build.project, build.user).execute(build)
+              # rubocop: enable CodeReuse/ServiceClass
+            rescue Gitlab::Access::AccessDeniedError => e
+              Gitlab::AppLogger.error "Unable to auto-retry job #{build.id}: #{e}"
+            end
           end
         end
       end
@@ -418,6 +425,18 @@ module Ci
       in_merge_request(merge_request_id).pluck(:id)
     end
 
+    def self.arel_tag_names_array
+      ::Ci::BuildTag
+        .joins(:tag)
+        .where(::Ci::BuildTag.arel_table[:build_id].eq(arel_table[:id]))
+        .where(::Ci::BuildTag.arel_table[:partition_id].eq(arel_table[:partition_id]))
+        .select('COALESCE(array_agg(tags.name ORDER BY name), ARRAY[]::text[])')
+    end
+
+    def tags_ids_relation
+      simple_tags
+    end
+
     # A Ci::Bridge may transition to `canceling` as a result of strategy: :depend
     # but only a Ci::Build will transition to `canceling`` via `.cancel`
     def supports_canceling?
@@ -440,7 +459,9 @@ module Ci
     end
 
     def exit_code=(value)
-      ensure_metadata.exit_code = value
+      return unless value
+
+      ensure_metadata.exit_code = value.to_i.clamp(0, Gitlab::Database::MAX_SMALLINT_VALUE)
     end
 
     def auto_retry_expected?
@@ -458,12 +479,19 @@ module Ci
     end
 
     def pages_generator?
-      Gitlab.config.pages.enabled &&
-        name == 'pages'
+      return false unless Gitlab.config.pages.enabled
+      return true if options[:pages].is_a?(Hash) || options[:pages] == true
+
+      options[:pages] != false && name == 'pages' # Legacy behaviour
     end
 
     # Overriden on EE
-    def pages; end
+    # rubocop:disable Gitlab/NoCodeCoverageComment -- Fully tested in EE and tested in Foss through feature specs in spec/models/ci/build_spec.rb
+    # :nocov:
+    def pages
+      {}
+    end
+    # rubocop:enable Gitlab/NoCodeCoverageComment
 
     def runnable?
       true
@@ -509,9 +537,7 @@ module Ci
 
     # rubocop: disable CodeReuse/ServiceClass
     def play(current_user, job_variables_attributes = nil)
-      Ci::PlayBuildService
-        .new(project, current_user)
-        .execute(self, job_variables_attributes)
+      Ci::PlayBuildService.new(current_user: current_user, build: self, variables: job_variables_attributes).execute
     end
     # rubocop: enable CodeReuse/ServiceClass
 
@@ -550,6 +576,7 @@ module Ci
           .concat(dependency_proxy_variables)
           .concat(job_jwt_variables)
           .concat(scoped_variables)
+          .concat(pages_variables)
           .concat(job_variables)
           .concat(persisted_environment_variables)
       end
@@ -629,6 +656,18 @@ module Ci
       return [] unless diffblue_cover_integration.try(:activated?)
 
       Gitlab::Ci::Variables::Collection.new(diffblue_cover_integration.ci_variables)
+    end
+
+    def pages_variables
+      ::Gitlab::Ci::Variables::Collection.new.tap do |variables|
+        next variables unless pages_generator? && Feature.enabled?(:fix_pages_ci_variables, project)
+
+        pages_url_builder = ::Gitlab::Pages::UrlBuilder.new(project, pages)
+
+        variables
+          .append(key: 'CI_PAGES_HOSTNAME', value: pages_url_builder.hostname)
+          .append(key: 'CI_PAGES_URL', value: pages_url_builder.pages_url)
+      end
     end
 
     def features
@@ -734,7 +773,12 @@ module Ci
     end
 
     def valid_token?(token)
-      self.token && token.present? && ActiveSupport::SecurityUtils.secure_compare(token, self.token)
+      jwt = ::Ci::JobToken::Jwt.decode(token)
+      if jwt
+        jwt.job == self
+      else
+        self.token && token.present? && ActiveSupport::SecurityUtils.secure_compare(token, self.token)
+      end
     end
 
     def remove_token!
@@ -799,7 +843,9 @@ module Ci
       artifacts_public = options.dig(:artifacts, :public)
       artifacts_access = options.dig(:artifacts, :access)
 
-      raise ArgumentError, 'artifacts:public and artifacts:access are mutually exclusive' if !artifacts_public.nil? && !artifacts_access.nil?
+      if !artifacts_public.nil? && !artifacts_access.nil?
+        raise ArgumentError, 'artifacts:public and artifacts:access are mutually exclusive'
+      end
 
       return :public if artifacts_public == true || artifacts_access == 'all'
       return :private if artifacts_public == false || artifacts_access == 'developer'
@@ -838,9 +884,7 @@ module Ci
 
     def artifacts_expire_in=(value)
       self.artifacts_expire_at =
-        if value
-          ChronicDuration.parse(value)&.seconds&.from_now
-        end
+        (ChronicDuration.parse(value)&.seconds&.from_now if value)
     end
 
     def has_expired_locked_archive_artifacts?
@@ -958,7 +1002,7 @@ module Ci
     end
 
     def multi_build_steps?
-      options.dig(:release)&.any?
+      options[:release]&.any?
     end
 
     def hide_secrets(data, metrics = ::Gitlab::Ci::Trace::Metrics.new)
@@ -968,9 +1012,7 @@ module Ci
         Gitlab::Ci::MaskSecret.mask!(trace, project.runners_token) if project
         Gitlab::Ci::MaskSecret.mask!(trace, token) if token
 
-        if trace != data
-          metrics.increment_trace_operation(operation: :mutated)
-        end
+        metrics.increment_trace_operation(operation: :mutated) if trace != data
       end
     end
 
@@ -1126,6 +1168,8 @@ module Ci
 
     def each_report(report_types)
       job_artifacts_for_types(report_types).each do |report_artifact|
+        next if report_artifact&.artifact_report&.faulty?
+
         report_artifact.each_blob do |blob|
           yield report_artifact.file_type, blob, report_artifact
         end
@@ -1172,6 +1216,12 @@ module Ci
       'jobs/job'
     end
 
+    def token
+      return encoded_jwt if user&.has_composite_identity? || Feature.enabled?(:ci_job_token_jwt, user)
+
+      super
+    end
+
     protected
 
     def run_status_commit_hooks!
@@ -1181,6 +1231,11 @@ module Ci
     end
 
     private
+
+    def encoded_jwt
+      ::Ci::JobToken::Jwt.encode(self)
+    end
+    strong_memoize_attr :encoded_jwt
 
     def matrix_build?
       options.dig(:parallel, :matrix).present?

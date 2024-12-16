@@ -17,10 +17,7 @@ module QA
           :title,
           :description,
           :labels,
-          :start_date_is_fixed,
-          :start_date_fixed,
-          :due_date_is_fixed,
-          :due_date_fixed,
+          :is_fixed,
           :confidential,
           :author,
           :start_date,
@@ -30,8 +27,7 @@ module QA
           @title = "WI-Epic-#{SecureRandom.hex(8)}"
           @description = "This is a work item epic description."
           @confidential = false
-          @start_date_is_fixed = false
-          @due_date_is_fixed = false
+          @is_fixed = false
         end
 
         def fabricate!
@@ -76,15 +72,33 @@ module QA
             title
             webUrl
             widgets {
-              ... on WorkItemWidgetRolledupDates
+              ... on WorkItemWidgetStartAndDueDate
               {
                 type
                 dueDate
-                dueDateFixed
-                dueDateIsFixed
+                dueDateSourcingMilestone
+                  {
+                    id
+                    title
+                    dueDate
+                  }
+                isFixed
+                rollUp
                 startDate
-                startDateFixed
-                startDateIsFixed
+                startDateSourcingMilestone
+                  {
+                    id
+                    title
+                    startDate
+                  }
+              }
+              ... on WorkItemWidgetStartAndDueDate
+              {
+                type
+                rollUp
+                isFixed
+                dueDate
+                startDate
               }
               ... on WorkItemWidgetLabels
               {
@@ -102,6 +116,18 @@ module QA
                 type
                 upvotes
                 downvotes
+              }
+              ... on WorkItemWidgetHierarchy
+              {
+                type
+                children
+                {
+                  nodes
+                  {
+                    id
+                    name
+                  }
+                }
               }
               ... on WorkItemWidgetColor
               {
@@ -162,6 +188,11 @@ module QA
                   description: "#{@description}"
                 }
                 confidential: #{@confidential}
+                startAndDueDateWidget: {
+                  dueDate: "#{@due_date}"
+                  isFixed: #{@is_fixed}
+                  startDate: "#{@start_date}"
+                }
                 workItemTypeId: "#{get_work_item_type_id}"
                 }) {
                 workItem {
@@ -204,6 +235,112 @@ module QA
         def process_work_item_type_api_response(parsed_response)
           self.api_response = parsed_response
           self.api_resource = transform_api_resource(parsed_response.deep_dup)
+        end
+
+        # Graphql mutation for updating work item epic isFixed argument
+        #
+        # @param fixed [Boolean] what to set isFixed to. Defaults to true
+        # @return [String]
+        def set_is_fixed(fixed: true)
+          mutation = <<~GQL
+            mutation {
+              workItemUpdate(input: {
+                id: "#{gid}"
+                startAndDueDateWidget: {
+                  isFixed: #{fixed}
+                }
+
+              }) {
+              workItem {
+                #{gql_attributes}
+              }
+              errors
+              }
+            }
+          GQL
+          api_post_to(api_post_path, mutation)
+        end
+
+        # Graphql mutation for adding child items to work item epic
+        #
+        # @param item_id [String] id of work item to link
+        # @return [String]
+        def add_child_item(item_id)
+          mutation = <<~GQL
+            mutation {
+              workItemUpdate(input: {
+                id: "#{gid}"
+                hierarchyWidget: {
+                  childrenIds: "#{"gid://gitlab/WorkItem/#{item_id}"}"
+                }
+              }) {
+              workItem {
+                #{gql_attributes}
+              }
+              errors
+              }
+            }
+          GQL
+          api_post_to(api_post_path, mutation)
+        end
+
+        # Graphql mutation for removing child items from work item epic
+        #
+        # @param item_id [String] id of work item to link
+        # @return [String]
+        def remove_child_items(item_id)
+          mutation = <<~GQL
+            mutation {
+              workItemUpdate(input: {
+                id: "#{item_id}"
+                hierarchyWidget: {
+                  parentId: null
+                }
+              }) {
+              workItem {
+                #{gql_attributes}
+              }
+              errors
+              }
+            }
+          GQL
+          api_post_to(api_post_path, mutation)
+        end
+
+        def child_items
+          reload! if api_response.nil?
+
+          get_widget('HIERARCHY')&.dig(:children, :nodes)
+        end
+
+        def start_date
+          reload! if api_response.nil?
+
+          get_widget('START_AND_DUE_DATE')&.dig(:start_date)
+        end
+
+        def due_date
+          reload! if api_response.nil?
+
+          get_widget('START_AND_DUE_DATE')&.dig(:due_date)
+        end
+
+        def due_date_sourcing_milestone
+          reload! if api_response.nil?
+
+          get_widget('START_AND_DUE_DATE')&.dig(:due_date_sourcing_milestone)
+        end
+
+        def start_date_sourcing_milestone
+          reload! if api_response.nil?
+
+          get_widget('START_AND_DUE_DATE')&.dig(:start_date_sourcing_milestone)
+        end
+
+        def fixed?
+          reload! if api_response.nil?
+
+          get_widget('START_AND_DUE_DATE')&.dig(:is_fixed)
         end
 
         # Return subset of variable date fields for comparing work item epics with legacy epics
@@ -260,7 +397,6 @@ module QA
 
         protected
 
-        # rubocop:disable Metrics/AbcSize -- temp comparable for epic to work items migration
         # Return subset of fields for comparing work item epics to legacy epics
         #
         # @return [Hash]
@@ -271,12 +407,10 @@ module QA
           api_resource[:labels] = get_widget('LABELS')&.dig(:labels, :nodes)
           api_resource[:upvotes] = get_widget('AWARD_EMOJI')&.dig(:upvotes)
           api_resource[:downvotes] = get_widget('AWARD_EMOJI')&.dig(:downvotes)
-          api_resource[:start_date] = get_widget('ROLLEDUP_DATES')&.dig(:start_date)
-          api_resource[:due_date] = get_widget('ROLLEDUP_DATES')&.dig(:due_date)
-          api_resource[:start_date_is_fixed] = get_widget('ROLLEDUP_DATES')&.dig(:start_date_is_fixed)
-          api_resource[:start_date_fixed] = get_widget('ROLLEDUP_DATES')&.dig(:start_date_fixed)
-          api_resource[:due_date_is_fixed] = get_widget('ROLLEDUP_DATES')&.dig(:due_date_is_fixed)
-          api_resource[:due_date_fixed] = get_widget('ROLLEDUP_DATES')&.dig(:due_date_fixed)
+          api_resource[:is_fixed] = get_widget('START_AND_DUE_DATE')&.dig(:is_fixed)
+          api_resource[:roll_up] = get_widget('START_AND_DUE_DATE')&.dig(:roll_up)
+          api_resource[:start_date] = get_widget('START_AND_DUE_DATE')&.dig(:start_date)
+          api_resource[:due_date] = get_widget('START_AND_DUE_DATE')&.dig(:due_date)
           api_resource[:color] = get_widget('COLOR')&.dig(:color)
           api_resource[:text_color] = get_widget('COLOR')&.dig(:text_color)
 
@@ -284,12 +418,10 @@ module QA
             :title,
             :description,
             :state,
+            :is_fixed,
+            # :roll_up, uncomment when qa/specs/features/ee/api/2_plan/epics_to_work_items_sync_spec.rb is removed
             :start_date,
             :due_date,
-            :start_date_is_fixed,
-            :start_date_fixed,
-            :due_date_is_fixed,
-            :due_date_fixed,
             :confidential,
             :labels,
             :upvotes,
@@ -298,8 +430,8 @@ module QA
             :text_color
           )
         end
-        # rubocop:enable Metrics/AbcSize
 
+        # Remove when qa/specs/features/ee/api/2_plan/epics_to_work_items_sync_spec.rb is removed
         def convert_graphql_state_to_legacy_state(state)
           case state
           when 'OPEN'

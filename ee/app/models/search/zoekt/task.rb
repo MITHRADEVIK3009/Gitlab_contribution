@@ -4,8 +4,8 @@ module Search
   module Zoekt
     class Task < ApplicationRecord
       include PartitionedTable
-      include IgnorableColumns
       include EachBatch
+      include BulkInsertSafe
 
       PARTITION_DURATION = 1.day
       PARTITION_CLEANUP_THRESHOLD = 7.days
@@ -15,6 +15,7 @@ module Search
       self.primary_key = :id
 
       ignore_column :partition_id, remove_never: true
+      attribute :retries_left, default: 3
 
       belongs_to :node, foreign_key: :zoekt_node_id, inverse_of: :tasks, class_name: '::Search::Zoekt::Node'
       belongs_to :zoekt_repository, inverse_of: :tasks, class_name: '::Search::Zoekt::Repository'
@@ -23,6 +24,7 @@ module Search
 
       scope :for_partition, ->(partition) { where(partition_id: partition) }
       scope :with_project, -> { includes(zoekt_repository: :project) }
+      scope :join_nodes, -> { joins(:node) }
       scope :perform_now, -> { where(perform_at: (..Time.zone.now)) }
       scope :pending_or_processing, -> { where(state: %i[pending processing]) }
       scope :processing_queue, -> { perform_now.pending_or_processing }
@@ -31,6 +33,7 @@ module Search
         pending: 0,
         processing: 1,
         done: 10,
+        skipped: 250,
         failed: 255,
         orphaned: 256
       }
@@ -68,7 +71,7 @@ module Search
       end
 
       def self.no_pending_or_processing(partition)
-        !Task.for_partition(partition.value).pending_or_processing.exists?
+        !Task.for_partition(partition.value).join_nodes.pending_or_processing.exists?
       end
 
       def self.each_task_for_processing(limit:)
@@ -81,11 +84,19 @@ module Search
         processed_project_identifiers = Set.new
         iterator.each_batch(of: PROCESSING_BATCH_SIZE) do |tasks|
           orphaned_task_ids = []
+          skipped_task_ids = []
 
           tasks.each do |task|
-            unless task.delete_repo? || task.zoekt_repository&.project
-              orphaned_task_ids << task.id
-              next
+            unless task.delete_repo?
+              unless task.zoekt_repository&.project
+                orphaned_task_ids << task.id
+                next
+              end
+
+              if task.zoekt_repository.failed?
+                skipped_task_ids << task.id
+                next
+              end
             end
 
             next unless processed_project_identifiers.add?(task.project_identifier)
@@ -96,8 +107,8 @@ module Search
           end
 
           tasks.where(id: orphaned_task_ids).update_all(state: :orphaned) if orphaned_task_ids.any?
-
-          tasks.where.not(state: :orphaned).update_all(state: :processing)
+          tasks.where(id: skipped_task_ids).update_all(state: :skipped) if skipped_task_ids.any?
+          tasks.where.not(state: [:orphaned, :skipped]).update_all(state: :processing)
 
           break if count >= limit
         end

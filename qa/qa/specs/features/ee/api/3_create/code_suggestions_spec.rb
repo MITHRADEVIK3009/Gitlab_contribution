@@ -8,7 +8,21 @@ module QA
     # See https://docs.gitlab.com/ee/development/code_suggestions/#code-suggestions-development-setup
     # https://docs.gitlab.com/ee/api/code_suggestions.html
     describe 'Code Suggestions' do
-      let(:expected_response_data) do
+      let(:expected_v3_response_data) do
+        {
+          metadata: {
+            model: {
+              engine: anything,
+              name: anything,
+              lang: 'ruby'
+            },
+            timestamp: anything
+          },
+          choices: [anything]
+        }
+      end
+
+      let(:expected_v2_response_data) do
         {
           id: 'id',
           model: {
@@ -18,12 +32,14 @@ module QA
             tokens_consumption_metadata: anything
           },
           object: 'text_completion',
-          created: anything
+          created: anything,
+          choices: [anything]
         }
       end
 
-      let(:token) { Resource::PersonalAccessToken.fabricate!.token }
-      let(:direct_access) { fetch_direct_connection_details(token) }
+      let(:token) { Runtime::User::Store.user_api_client.personal_access_token }
+
+      let(:direct_access) { Resource::CodeSuggestions::DirectAccess.fetch_direct_connection_details(token) }
 
       let(:context) do
         [
@@ -32,35 +48,26 @@ module QA
         ]
       end
 
-      shared_examples 'code suggestions API' do |testcase|
+      shared_examples 'indirect code generation' do |testcase|
         it 'returns a suggestion', testcase: testcase do
-          response = get_suggestion(prompt_data)
-
+          response = get_indirect_suggestion(prompt_data)
           expect_status_code(200, response)
-          verify_suggestion(response, expected_response_data)
+          verify_suggestion(response, expected_v3_response_data)
         end
       end
 
-      shared_examples 'direct code completion' do |testcase|
-        it 'returns a completion directly from AI gateway', testcase: testcase do
-          response = get_direct_suggestion(prompt_data)
+      shared_examples 'indirect code completion' do |testcase|
+        it 'returns a suggestion', testcase: testcase do
+          response = get_indirect_suggestion(prompt_data)
 
           expect_status_code(200, response)
-          verify_suggestion(response, expected_response_data)
-        end
-      end
-
-      shared_examples 'direct code generation' do |testcase|
-        it 'refuses a code generation request directly from AI gateway', testcase: testcase do
-          response = get_direct_suggestion(prompt_data, 'generations')
-
-          expect_status_code(403, response)
+          verify_suggestion(response, expected_v2_response_data)
         end
       end
 
       shared_examples 'code suggestions API using streaming' do |testcase|
         it 'streams a suggestion', testcase: testcase do
-          response = get_suggestion(prompt_data)
+          response = get_indirect_suggestion(prompt_data)
 
           expect_status_code(200, response)
 
@@ -71,7 +78,7 @@ module QA
 
       shared_examples 'unauthorized' do |testcase|
         it 'returns no suggestion', testcase: testcase do
-          response = get_suggestion(prompt_data)
+          response = get_indirect_suggestion(prompt_data)
 
           expect_status_code(401, response)
         end
@@ -118,28 +125,26 @@ module QA
 
         context 'on SaaS', :smoke, :external_ai_provider,
           only: { pipeline: %w[staging-canary staging canary production] } do
-          it_behaves_like 'code suggestions API', 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/436992'
-          it_behaves_like 'direct code completion', 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/480822'
-          it_behaves_like 'direct code generation', 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/487950'
+          it_behaves_like 'indirect code completion', 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/436992'
           context 'with context' do
             let(:prompt_data) { super().merge(context: context) }
 
-            it_behaves_like 'direct code completion', 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/491518'
+            it_behaves_like 'indirect code completion', 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/500005'
           end
         end
 
         context 'on Self-managed', :orchestrated do
+          let(:token) { Runtime::User::Store.admin_api_client.personal_access_token }
+
           context 'with a valid license' do
-            context 'with a Duo Pro add-on' do
+            context 'with a Duo Enterprise add-on' do
               context 'when seat is assigned', :blocking, :ai_gateway do
-                it_behaves_like 'code suggestions API', 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/436993'
-                it_behaves_like 'direct code completion', 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/480823'
-                it_behaves_like 'direct code generation', 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/487951'
+                it_behaves_like 'indirect code completion', 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/436993'
 
                 context 'with context' do
                   let(:prompt_data) { super().merge(context: context) }
 
-                  it_behaves_like 'direct code completion', 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/491519'
+                  it_behaves_like 'indirect code completion', 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/500006'
                 end
               end
             end
@@ -167,14 +172,16 @@ module QA
 
         context 'on SaaS', :smoke, :external_ai_provider,
           only: { pipeline: %w[staging-canary staging canary production] } do
-          it_behaves_like 'code suggestions API', 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/420973'
+          it_behaves_like 'indirect code generation', 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/420973'
         end
 
         context 'on Self-managed', :orchestrated do
+          let(:token) { Runtime::User::Store.admin_api_client.personal_access_token }
+
           context 'with a valid license' do
-            context 'with a Duo Pro add-on' do
+            context 'with a Duo Enterprise add-on' do
               context 'when seat is assigned', :blocking, :ai_gateway do
-                it_behaves_like 'code suggestions API', 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/462967'
+                it_behaves_like 'indirect code generation', 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/462967'
               end
 
               context 'when seat is not assigned', :blocking, :ai_gateway_no_seat_assigned do
@@ -182,7 +189,7 @@ module QA
               end
             end
 
-            context 'with no Duo Pro add-on', :blocking, :ai_gateway_no_add_on do
+            context 'with no Duo Enterprise add-on', :blocking, :ai_gateway_no_add_on do
               it_behaves_like 'unauthorized', 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/452448'
             end
           end
@@ -201,8 +208,10 @@ module QA
           end
 
           context 'on Self-managed', :orchestrated do
+            let(:token) { Runtime::User::Store.admin_api_client.personal_access_token }
+
             context 'with a valid license' do
-              context 'with a Duo Pro add-on' do
+              context 'with a Duo Enterprise add-on' do
                 context 'when seat is assigned', :blocking, :ai_gateway do
                   it_behaves_like 'code suggestions API using streaming', 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/462968'
                 end
@@ -212,7 +221,103 @@ module QA
         end
       end
 
-      def get_suggestion(prompt_data)
+      context 'when direct access', feature_flag: { name: :incident_fail_over_completion_provider } do
+        shared_examples 'direct code completion' do |testcase|
+          it 'returns a completion directly from AI gateway', testcase: testcase do
+            failed_over = Runtime::Feature.enabled?("incident_fail_over_completion_provider")
+
+            if failed_over
+              expect { get_direct_suggestion(prompt_data) }.to raise_error(RuntimeError, "Unexpected status code 403")
+            else
+              response = get_direct_suggestion(prompt_data)
+              expect_status_code(200, response)
+              verify_suggestion(response, expected_v2_response_data)
+            end
+          end
+        end
+
+        shared_examples 'direct code generation' do |testcase|
+          it 'refuses a code generation request directly from AI gateway', testcase: testcase do
+            failed_over = Runtime::Feature.enabled?("incident_fail_over_completion_provider")
+
+            if failed_over
+              expect { get_direct_suggestion(prompt_data, 'generations') }
+                .to raise_error(RuntimeError, "Unexpected status code 403")
+            else
+              response = get_direct_suggestion(prompt_data, 'generations')
+              expect_status_code(403, response)
+            end
+          end
+        end
+
+        let(:prompt_data) do
+          {
+            prompt_version: 1,
+            telemetry: [],
+            current_file: {
+              file_name: '/test.rb',
+              content_above_cursor: content_above_cursor,
+              content_below_cursor: "\n\n\n\n\n",
+              language_identifier: 'ruby'
+            },
+            intent: 'completion'
+          }.compact
+        end
+
+        let(:content_above_cursor) do
+          <<-RUBY_PROMPT.chomp
+            class Vehicle
+              attr_accessor :make, :model, :year
+
+              def drive
+                puts "Driving the \#{make} \#{model} from \#{year}."
+              end
+
+              def reverse
+                puts "Reversing the \#{make} \#{model} from \#{year}."
+              end
+
+              def honk_horn(sound)
+                puts "Beep beep the \#{make} \#{model} from \#{year} is honking its horn. \#{sound}"
+              end
+            end
+
+            vehicle = Vehicle.new
+            vehicle.
+          RUBY_PROMPT
+        end
+
+        # When incident_fail_over_completion_provider is enabled, getting the
+        # connection details for a direct connection will return a 403
+        # Since we need to check the feature flag to determine this we require
+        # cannot run this spec on canary/production
+        context 'on SaaS when direct connection', :smoke, :external_ai_provider,
+          only: { pipeline: %w[staging-canary staging] } do
+          it_behaves_like 'direct code completion', 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/480822'
+          it_behaves_like 'direct code generation', 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/487950'
+        end
+
+        context 'on Self-managed', :orchestrated do
+          let(:token) { Runtime::User::Store.admin_api_client.personal_access_token }
+
+          context 'with a valid license' do
+            context 'with a Duo Enterprise add-on' do
+              context 'when seat is assigned', :blocking, :ai_gateway do
+                it_behaves_like 'direct code completion', 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/480823'
+                it_behaves_like 'direct code generation', 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/487951'
+
+                context 'with context' do
+                  let(:prompt_data) { super().merge(context: context) }
+
+                  it_behaves_like 'direct code completion', 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/491519'
+                end
+              end
+            end
+          end
+        end
+      end
+
+      def get_indirect_suggestion(prompt_data)
         request_code_suggestion(url: "#{Runtime::Scenario.gitlab_address}/api/v4/code_suggestions/completions",
           token: token, prompt_data: prompt_data)
       end
@@ -220,21 +325,6 @@ module QA
       def get_direct_suggestion(prompt_data, type = 'completions')
         request_code_suggestion(url: "#{direct_access[:base_url]}/v2/code/#{type}", token: direct_access[:token],
           headers: direct_access[:headers], prompt_data: prompt_data)
-      end
-
-      # https://docs.gitlab.com/ee/api/code_suggestions.html#fetch-direct-connection-information
-      def fetch_direct_connection_details(token)
-        response = Support::API.post("#{Runtime::Scenario.gitlab_address}/api/v4/code_suggestions/direct_access", nil,
-          headers: { Authorization: "Bearer #{token}", 'Content-Type': 'application/json' })
-        expect(response.code).to eq(Support::API::HTTP_STATUS_CREATED)
-
-        direct_connection_details = parse_body(response)
-
-        expect(direct_connection_details[:base_url]).not_to be_empty
-        expect(direct_connection_details[:token]).not_to be_empty
-        expect(direct_connection_details[:headers]).not_to be_empty
-
-        direct_connection_details
       end
 
       def request_code_suggestion(url:, token:, prompt_data:, headers: {})

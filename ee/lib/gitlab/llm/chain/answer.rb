@@ -80,12 +80,12 @@ module Gitlab
             "Please try a more specific request or enter /clear to start a new chat.")
         end
 
-        def self.error_answer(context:, error_code: nil, content: default_error_answer, error: nil, source: "unknown")
+        def self.error_answer(context:, error_code:, content: default_error_answer, error: nil, source: "unknown")
           log_error(message: error ? error.message : "Error",
             event_name: 'error_returned',
             ai_component: 'duo_chat',
             error: content,
-            error_code: error_code,
+            duo_chat_error_code: error_code,
             source: source)
 
           track_event(context, 'error_answer')

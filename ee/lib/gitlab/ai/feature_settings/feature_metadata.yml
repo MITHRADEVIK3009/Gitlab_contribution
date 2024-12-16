@@ -9,36 +9,65 @@ code_generations:
     - deepseekcoder
     - mistral
     - mixtral
-    - mixtral_8x22b
     - llama3
-    - llama3_text
-    - llama3_70b
-    - llama3_70b_text
+    - claude_3
+    - gpt
 code_completions:
   title: Code Completion
   release_state: GA
   main_feature: Code Suggestions
   compatible_llms:
-    - codegemma_2b
-    - codegemma_7b
-    - codellama_13b_code
+    - codegemma
+    - codellama
     - codestral
     - deepseekcoder
     - mistral
     - mixtral
-    - mixtral_8x22b
-    - mistral_text
-    - mixtral_text
-    - mixtral_8x22b_text
     - llama3
-    - llama3_text
-    - llama3_70b
-    - llama3_70b_text
+    - claude_3
+    - gpt
 duo_chat:
-  title: Duo Chat
+  title: General Chat
   release_state: BETA
-  main_feature: Duo Chat
+  main_feature: GitLab Duo Chat
   compatible_llms:
     - mistral
-    - mixtral_8x22b
     - mixtral
+    - claude_3
+    - gpt
+duo_chat_explain_code:
+  title: Explain Code
+  release_state: BETA
+  main_feature: GitLab Duo Chat
+  compatible_llms:
+    - mistral
+    - mixtral
+    - claude_3
+    - gpt
+duo_chat_write_tests:
+  title: Write Test
+  release_state: BETA
+  main_feature: GitLab Duo Chat
+  compatible_llms:
+    - mistral
+    - mixtral
+    - claude_3
+    - gpt
+duo_chat_refactor_code:
+  title: Refactor Code
+  release_state: BETA
+  main_feature: GitLab Duo Chat
+  compatible_llms:
+    - mistral
+    - mixtral
+    - claude_3
+    - gpt
+duo_chat_fix_code:
+  title: Fix Code
+  release_state: BETA
+  main_feature: GitLab Duo Chat
+  compatible_llms:
+    - mistral
+    - mixtral
+    - claude_3
+    - gpt

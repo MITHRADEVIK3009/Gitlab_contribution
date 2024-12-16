@@ -16,14 +16,13 @@ module Gitlab
         end
 
         def internal_event_exists?(event_name)
-          definitions
-            .any? { |event| event.attributes[:internal_events] && event.attributes[:action] == event_name } ||
+          internal_event_actions.include?(event_name) ||
             Gitlab::UsageDataCounters::HLLRedisCounter.legacy_event?(event_name)
         end
 
         def find(event_name)
           strong_memoize_with(:find, event_name) do
-            definitions.find { |definition| definition.attributes[:action] == event_name }
+            definitions.find { |definition| definition.action == event_name }
           end
         end
 
@@ -46,6 +45,12 @@ module Gitlab
         def load_all_from_path(glob_path)
           Dir.glob(glob_path).map { |path| load_from_file(path) }
         end
+
+        def internal_event_actions
+          @internal_event_actions ||= definitions
+            .filter_map { |event| event.action if event.attributes[:internal_events] }
+            .to_set
+        end
       end
 
       def initialize(path, opts = {})
@@ -66,20 +71,24 @@ module Gitlab
         @event_selection_rules ||= find_event_selection_rules
       end
 
+      def action
+        attributes[:action]
+      end
+
+      def extra_tracking_classes
+        attributes[:extra_tracking_classes]&.map(&:constantize) || []
+      end
+
       private
 
       def find_event_selection_rules
-        result = [
-          Gitlab::Usage::EventSelectionRule.new(name: attributes[:action], time_framed: false),
-          Gitlab::Usage::EventSelectionRule.new(name: attributes[:action], time_framed: true)
-        ]
-        Gitlab::Usage::MetricDefinition.definitions.each_value do |metric_definition|
-          matching_event_selection_rules = metric_definition.event_selection_rules.select do |event_selection_rule|
-            event_selection_rule.name == attributes[:action]
+        [
+          Gitlab::Usage::EventSelectionRule.new(name: action, time_framed: false),
+          Gitlab::Usage::EventSelectionRule.new(name: action, time_framed: true),
+          *Gitlab::Usage::MetricDefinition.all.flat_map do |metric_definition|
+            metric_definition.event_selection_rules.select { |rule| rule.name == action }
           end
-          result.concat(matching_event_selection_rules)
-        end
-        result.uniq
+        ].uniq
       end
     end
   end

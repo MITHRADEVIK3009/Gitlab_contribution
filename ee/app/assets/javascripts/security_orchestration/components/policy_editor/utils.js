@@ -1,14 +1,19 @@
-import { intersection, uniqBy, uniqueId } from 'lodash';
+import { intersection, isNumber, uniqBy, uniqueId, isEmpty } from 'lodash';
 import { isValidCron } from 'cron-validator';
+import { safeDump } from 'js-yaml';
 import { sprintf, s__ } from '~/locale';
 import { joinPaths, visitUrl } from '~/lib/utils/url_utility';
-import createPolicyProject from 'ee/security_orchestration/graphql/mutations/create_policy_project.mutation.graphql';
 import createPolicyProjectAsync from 'ee/security_orchestration/graphql/mutations/create_policy_project_async.mutation.graphql';
 import createPolicy from 'ee/security_orchestration/graphql/mutations/create_policy.mutation.graphql';
 import getFile from 'ee/security_orchestration/graphql/queries/get_file.query.graphql';
 import { gqClient } from 'ee/security_orchestration/utils';
 import createMergeRequestMutation from '~/graphql_shared/mutations/create_merge_request.mutation.graphql';
 
+import {
+  ALLOWED,
+  DENIED,
+} from 'ee/security_orchestration/components/policy_editor/scan_result/rule/scan_filters/constants';
+import { convertToGraphQLId } from '~/graphql_shared/utils';
 import {
   BRANCHES_KEY,
   BRANCH_TYPE_KEY,
@@ -167,28 +172,6 @@ export const goToPolicyMR = async ({
 };
 
 /**
- * Creates a new security policy project and assigns it to the current project
- * @param {String} fullPath
- * @returns {Object} contains the new security policy project and any errors
- */
-export const assignSecurityPolicyProject = async (fullPath) => {
-  const {
-    data: {
-      securityPolicyProjectCreate: { project, errors },
-    },
-  } = await gqClient.mutate({
-    mutation: createPolicyProject,
-    variables: {
-      fullPath,
-    },
-  });
-
-  checkForErrors({ errors });
-
-  return { ...project, branch: project?.branch?.rootRef, errors };
-};
-
-/**
  * Creates a new security policy project via background worker
  * @param {String} fullPath
  */
@@ -221,8 +204,16 @@ export const createHumanizedScanners = (scanners = []) =>
  * Rule can not have both keys simultaneously
  * @param rule
  */
-export const hasConflictingKeys = (rule) => {
+export const ruleHasConflictingKeys = (rule) => {
   return BRANCH_TYPE_KEY in rule && BRANCHES_KEY in rule;
+};
+
+/**
+ * Rule can not have both keys simultaneously
+ * @param rules
+ */
+export const hasConflictingKeys = (rules = []) => {
+  return rules.some((rule) => BRANCH_TYPE_KEY in rule && BRANCHES_KEY in rule);
 };
 
 /**
@@ -252,7 +243,7 @@ export const isValidPolicy = ({
   return !(
     hasInvalidKey(policy, primaryKeys) ||
     policy.rules?.some((rule) => hasInvalidKey(rule, [...rulesKeys, 'id'])) ||
-    policy.rules?.some(hasConflictingKeys) ||
+    policy.rules?.some(ruleHasConflictingKeys) ||
     policy.actions?.some((action) => hasInvalidKey(action, [...actionsKeys, 'id']))
   );
 };
@@ -289,13 +280,13 @@ export const slugifyToArray = (branches, separator = '-') =>
 
 /**
  * Validate cadence cron string if it exists in rule
- * @param policy
+ * @param rules policy rules
  * @returns {Boolean}
  */
-export const hasInvalidCron = (policy) => {
+export const hasInvalidCron = (rules = []) => {
   const hasInvalidCronString = (cronString) => (cronString ? !isValidCron(cronString) : false);
 
-  return (policy.rules || []).some((rule) => hasInvalidCronString(rule?.cadence));
+  return rules.some((rule) => hasInvalidCronString(rule?.cadence));
 };
 
 export const enforceIntValue = (value) => parseInt(value || '0', 10);
@@ -457,17 +448,21 @@ export const mapExceptionsListBoxItem = (item, index) => {
 /**
  * convert branch and full_path to branch
  * full format branch-name@fullPath
- * @param branches
+ * @param items
+ * @param itemKey select property of an objects that is applied before @
  * @returns {*}
  */
-export const mapBranchesToString = (branches = []) => {
-  return branches
+export const mapObjectsToString = (items = [], itemKey = 'name') => {
+  return items
     .filter(Boolean)
-    .map(({ name = '', fullPath = '', full_path = '' }) => {
+    .map((item) => {
+      const { fullPath = '', full_path = '' } = item;
+      const prependValue = item[itemKey] || '';
+
       // eslint-disable-next-line camelcase
       const path = fullPath || full_path;
 
-      return `${name}${path ? '@' : ''}${path}`;
+      return `${prependValue}${path ? '@' : ''}${path}`;
     })
     .filter(Boolean)
     .join(', ');
@@ -496,15 +491,17 @@ export const hasDuplicates = (branches = []) => {
 
 /**
  * Extract branches with wrong format
- * @param branches
+ * @param items
+ * @param key
+ * @param mapKey
  * @returns {*[]}
  */
-export const findBranchesWithErrors = (branches = []) => {
-  if (!branches) return [];
+export const findItemsWithErrors = (items = [], key = 'value', mapKey = 'name') => {
+  if (!items) return [];
 
-  return branches
-    ?.filter(({ value }) => !validateBranchProjectFormat(value))
-    ?.map(({ name }) => name);
+  return items
+    ?.filter((item) => !validateBranchProjectFormat(item[key]))
+    ?.map((item) => item[mapKey]);
 };
 
 /**
@@ -553,15 +550,10 @@ const enabledRadioButtonTooltipText = s__(
   "SecurityOrchestration|You've reached the maximum limit of %{max} %{type} policies allowed. Policies are disabled when added.",
 );
 
-const enabledSaveButtonTooltipText = s__(
-  "SecurityOrchestration|You've reached the maximum limit of %{max} %{type} policies allowed. To save this policy, set enabled: false.",
-);
-
 export const getPolicyLimitDetails = ({
   type,
-  policyLimitReached,
-  policyLimit,
-  hasPropertyChanged,
+  policyLimitReached = false,
+  policyLimit = 5,
   initialValue,
 }) => {
   const shouldBeDisabled = policyLimitReached && !initialValue;
@@ -571,10 +563,6 @@ export const getPolicyLimitDetails = ({
     radioButton: {
       disabled: shouldBeDisabled,
       text: sprintf(enabledRadioButtonTooltipText, sprintfParameters),
-    },
-    saveButton: {
-      disabled: shouldBeDisabled && hasPropertyChanged,
-      text: sprintf(enabledSaveButtonTooltipText, sprintfParameters),
     },
   };
 };
@@ -699,4 +687,118 @@ export const getMergeRequestConfig = (params = {}, context = {}) => {
     title,
     description: [migrationInfo, continueToOverwriteWarning, backLinkMessage].join('\n\n'),
   };
+};
+
+export const policyBodyToYaml = (policy) => {
+  return safeDump(removeIdsFromPolicy(policy));
+};
+
+/**
+ * Return yaml representation of a policy.
+ * @param policy
+ * @param type
+ * @returns {string}
+ */
+export const policyToYaml = (policy, type) => {
+  const { securityPoliciesNewYamlFormat } = window.gon?.features || {};
+
+  if (securityPoliciesNewYamlFormat) {
+    const policyWithoutIds = removeIdsFromPolicy(policy);
+    const hasLegacyTypeRootProperty = 'type' in policyWithoutIds;
+
+    if (hasLegacyTypeRootProperty) {
+      delete policyWithoutIds.type;
+    }
+
+    const payload = { [type]: [policyWithoutIds] };
+    return safeDump(payload);
+  }
+
+  return policyBodyToYaml(policy);
+};
+
+/**
+ * Parse licenses from rule
+ * @param rule
+ * @returns {{licenses: (*|*[]), isDenied: boolean}}
+ */
+export const parseAllowDenyLicenseList = (rule = {}) => {
+  const { licenses = {} } = rule || {};
+  const isDenied = DENIED in licenses;
+  const KEY = isDenied ? DENIED : ALLOWED;
+
+  return {
+    licenses: licenses?.[KEY] || [],
+    isDenied,
+  };
+};
+
+/**
+ * find intersection in two collections or return original item
+ * @param collectionOne
+ * @param collectionTwo
+ * @param mapperFn
+ * @param type
+ * @returns {(*)[]|*[]}
+ */
+export const findItemsIntersection = ({
+  collectionOne = [],
+  collectionTwo = [],
+  mapperFn,
+  type,
+}) => {
+  if (!mapperFn) {
+    return [];
+  }
+
+  return collectionOne
+    .map((approver) => {
+      if (isNumber(approver)) {
+        const mappedId = type ? convertToGraphQLId(type, approver) : approver;
+
+        const item = collectionTwo.find(({ id }) => id === mappedId) || {};
+        return mapperFn(item);
+      }
+
+      return mapperFn(approver);
+    })
+    .filter((item) => !isEmpty(item));
+};
+
+/**
+ * Map yaml format for actions into
+ * user group role component format
+ * @param actions
+ * @returns {{}[]|*[]}
+ */
+export const mapYamlApproversActionsFormatToEditorFormat = (actions = []) => {
+  if (!actions) return [];
+
+  return actions
+    .map(
+      ({
+        group_approvers_ids: groupApproversIds,
+        user_approvers_ids: userApproversIds,
+        role_approvers: roleApprovers,
+        user_approvers: userApprovers,
+        group_approvers: groupApprovers,
+      }) => {
+        const result = {};
+
+        if (groupApproversIds || groupApprovers) {
+          result.group = groupApproversIds || groupApprovers;
+        }
+
+        if (userApproversIds || userApprovers) {
+          result.user = userApproversIds || userApprovers;
+        }
+
+        if (roleApprovers) {
+          result.role = roleApprovers;
+        }
+
+        return result;
+      },
+    )
+    .filter((item) => !isEmpty(item));
 };

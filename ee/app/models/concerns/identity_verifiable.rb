@@ -19,7 +19,6 @@ module IdentityVerifiable
   LOW_RISK_USER_METHODS = %w[email].freeze
   ACTIVE_USER_METHODS = %w[phone].freeze
   IDENTITY_VERIFICATION_RELEASE_DATE = Date.new(2024, 5, 30)
-  UNVERIFIED_USER_CREATED_GROUP_LIMIT = 2
 
   def signup_identity_verification_enabled?
     return false unless ::Gitlab::Saas.feature_available?(:identity_verification)
@@ -44,10 +43,10 @@ module IdentityVerifiable
     # This prevents the scenario where a user has to verify their identity
     # multiple times. For example:
     #
-    # 1. identity_verification_credit_card FF is disabled
+    # 1. credit_card_verification_enabled application setting is false
     # 2. A user registers, is assigned High risk band, verifies their email as
     # prompted, and starts using GitLab
-    # 3. identity_verification_credit_card FF is enabled
+    # 3. credit_card_verification_enabled application setting is true
     # 4. User signs out and signs in again
     # 5. User is redirected to Identity Verification which requires them to
     # verify their credit card
@@ -58,7 +57,6 @@ module IdentityVerifiable
 
   def identity_verification_enabled?
     return false unless ::Gitlab::Saas.feature_available?(:identity_verification)
-    return false unless ::Feature.enabled?(:opt_in_identity_verification, self, type: :gitlab_com_derisk)
 
     # When no verification methods are available i.e. both phone number and
     # credit card verifications are disabled
@@ -70,7 +68,7 @@ module IdentityVerifiable
   def identity_verified?
     return bot_identity_verified? unless human?
     return true unless identity_verification_enabled?
-    return true unless created_after_require_identity_verification_release_day?
+    return true if created_at < IDENTITY_VERIFICATION_RELEASE_DATE
 
     # Allow an existing credit card validation to override the identity verification state if
     # credit_card is not a required verification method.
@@ -172,10 +170,10 @@ module IdentityVerifiable
   def verification_method_enabled?(method)
     case method
     when 'phone'
-      Feature.enabled?(:identity_verification_phone_number, self) &&
+      ::Gitlab::CurrentSettings.phone_verification_enabled &&
         !PhoneVerification::Users::RateLimitService.daily_transaction_hard_limit_exceeded?
     when 'credit_card'
-      Feature.enabled?(:identity_verification_credit_card, self)
+      ::Gitlab::CurrentSettings.credit_card_verification_enabled
     when 'email'
       !opt_in_flow?
     end
@@ -257,16 +255,9 @@ module IdentityVerifiable
   end
 
   def reached_top_level_group_limit?
-    return false unless ::Feature.enabled?(:unverified_account_group_creation_limit, self, type: :gitlab_com_derisk)
     return false if identity_verified?
 
-    created_top_level_group_count >= UNVERIFIED_USER_CREATED_GROUP_LIMIT
-  end
-
-  def created_after_require_identity_verification_release_day?
-    return true if ::Feature.enabled?(:require_identity_verification_for_old_users, self)
-
-    created_at >= IDENTITY_VERIFICATION_RELEASE_DATE
+    created_top_level_group_count >= ::Gitlab::CurrentSettings.unverified_account_group_creation_limit
   end
 
   def bot_identity_verified?

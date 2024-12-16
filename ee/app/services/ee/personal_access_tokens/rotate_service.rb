@@ -7,10 +7,8 @@ module EE
 
       private
 
-      override :expires_at
-      def expires_at
-        return params[:expires_at] if params[:expires_at].present?
-
+      override :enforced_expiration_date
+      def enforced_expiration_date
         return unless EE::Gitlab::PersonalAccessTokens::ServiceAccountTokenValidator.new(target_user).expiry_enforced?
 
         max_pat_lifetime_duration =

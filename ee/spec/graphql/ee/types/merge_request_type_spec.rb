@@ -111,7 +111,7 @@ RSpec.describe GitlabSchema.types['MergeRequest'], feature_category: :code_revie
       BatchLoader::Executor.clear_current
 
       # +2 as we do extra queries for:
-      # MergeRequests::Mergeability::CheckSecurityPolicyEvaluationService
+      # MergeRequests::Mergeability::CheckSecurityPolicyViolationService
       # MergeRequests::Mergeability::CheckPathLocksService
       expect { GitlabSchema.execute(query, context: { current_user: user }) }.not_to exceed_query_limit(control).with_threshold(2)
     end
@@ -394,6 +394,26 @@ RSpec.describe GitlabSchema.types['MergeRequest'], feature_category: :code_revie
             mergeRequests {
               nodes {
                 mergeable
+              }
+            }
+          }
+        }
+      )
+    end
+
+    it_behaves_like 'field with approval rules related check'
+  end
+
+  describe '#approved' do
+    let_it_be_with_reload(:project) { create(:project, :public) }
+
+    let(:query) do
+      %(
+        query {
+          project(fullPath: "#{project.full_path}") {
+            mergeRequests {
+              nodes {
+                approved
               }
             }
           }

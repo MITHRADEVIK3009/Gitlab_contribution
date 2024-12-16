@@ -1,7 +1,9 @@
 # frozen_string_literal: true
 
 module Integrations
-  class WebexTeams < BaseChatNotification
+  class WebexTeams < Integration
+    include Base::ChatNotification
+
     field :webhook,
       section: SECTION_TYPE_CONNECTION,
       help: 'https://api.ciscospark.com/v1/webhooks/incoming/...',
@@ -34,7 +36,7 @@ module Integrations
 
     def self.help
       build_help_page_url(
-        'user/project/integrations/webex_teams',
+        'user/project/integrations/webex_teams.md',
         s_("WebexTeamsService|Send notifications about project events to Webex Teams.")
       )
     end

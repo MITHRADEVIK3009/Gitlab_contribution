@@ -89,6 +89,39 @@ RSpec.describe Security::SecurityOrchestrationPolicies::ProcessScanResultPolicyS
       end
     end
 
+    context 'with multiple require_approval actions' do
+      let_it_be(:developer) { create(:user) }
+      let(:policy) do
+        build(:scan_result_policy, name: 'Test Policy',
+          actions: [
+            { type: 'require_approval', approvals_required: 1, user_approvers_ids: [approver.id] },
+            { type: 'require_approval', approvals_required: 1, role_approvers: ['developer'] }
+          ]
+        )
+      end
+
+      before_all do
+        group.add_developer(developer)
+      end
+
+      it 'creates multiple approval rules with approvers', :aggregate_failures do
+        expect { subject }.to change { project.approval_rules.count }.by(2)
+
+        first_approval_rule = project.approval_rules.first
+        second_approval_rule = project.approval_rules.last
+
+        expect(first_approval_rule.approvers).to contain_exactly(approver)
+        expect(second_approval_rule.approvers).to contain_exactly(developer)
+        expect(first_approval_rule.approval_policy_action_idx).to eq(0)
+        expect(second_approval_rule.approval_policy_action_idx).to eq(1)
+      end
+
+      it 'creates scan_result_policy_reads with action_idx' do
+        expect { subject }.to change { project.scan_result_policy_reads.count }.by(2)
+        expect(project.scan_result_policy_reads.map(&:action_idx)).to contain_exactly(0, 1)
+      end
+    end
+
     context 'without any rule of the scan_finding type' do
       let(:policy) { build(:scan_result_policy, name: 'Test Policy', rules: [{ type: 'another_one' }]) }
 
@@ -117,6 +150,8 @@ RSpec.describe Security::SecurityOrchestrationPolicies::ProcessScanResultPolicyS
     end
 
     context 'with role_approvers' do
+      let_it_be(:custom_role) { create(:member_role, namespace: project.group) }
+
       let(:policy) do
         build(:scan_result_policy,
           name: 'Test Policy',
@@ -124,7 +159,7 @@ RSpec.describe Security::SecurityOrchestrationPolicies::ProcessScanResultPolicyS
             type: 'require_approval',
             approvals_required: 1,
             user_approvers: [approver.username],
-            role_approvers: ['developer']
+            role_approvers: ['developer', custom_role.id]
           }]
         )
       end
@@ -142,7 +177,10 @@ RSpec.describe Security::SecurityOrchestrationPolicies::ProcessScanResultPolicyS
 
       it 'creates scan_result_policy_read' do
         expect { subject }.to change { Security::ScanResultPolicyRead.count }.by(1)
-        expect(project.approval_rules.first.scan_result_policy_read.role_approvers).to match_array([Gitlab::Access::DEVELOPER])
+
+        scan_result_policy_read = project.scan_result_policy_reads.first
+        expect(scan_result_policy_read.custom_roles).to match_array([custom_role.id])
+        expect(scan_result_policy_read.role_approvers).to match_array([Gitlab::Access::DEVELOPER])
       end
     end
 
@@ -555,40 +593,18 @@ RSpec.describe Security::SecurityOrchestrationPolicies::ProcessScanResultPolicyS
         stub_licensed_features(multiple_approval_rules: true)
       end
 
-      context 'when feature flag `group_protected_branches` enabled' do
+      context 'when setting protected_branch_ids from both project and group levels' do
         include_context 'with existing branch' do
           let(:name) { protected_branch_name }
         end
 
-        before do
-          stub_feature_flags(group_protected_branches: true)
-          stub_feature_flags(allow_protected_branches_for_group: true)
-        end
-
-        it 'set `protected_branch_ids` from the project and group level' do
+        it 'includes both project and group level protected branches' do
           subject
 
           expect(scan_finding_rule.protected_branch_ids).to match_array([
             project_protected_branch.id,
             group_protected_branch.id
           ])
-        end
-      end
-
-      context 'when feature flag `group_protected_branches` disabled' do
-        before do
-          stub_feature_flags(group_protected_branches: false)
-          stub_feature_flags(allow_protected_branches_for_group: false)
-        end
-
-        include_context 'with existing branch' do
-          let(:name) { protected_branch_name }
-        end
-
-        it 'set `protected_branch_ids` from only the project level' do
-          subject
-
-          expect(scan_finding_rule.protected_branch_ids).to match_array([project_protected_branch.id])
         end
       end
     end
@@ -639,34 +655,6 @@ RSpec.describe Security::SecurityOrchestrationPolicies::ProcessScanResultPolicyS
           ).and_call_original
 
           subject
-        end
-
-        context 'with security_policies_sync disabled' do
-          before do
-            stub_feature_flags(security_policies_sync: false)
-          end
-
-          it 'calls SoftwareLicensePolicies::BulkCreateScanResultPolicyService' do
-            expect(SoftwareLicensePolicies::BulkCreateScanResultPolicyService).to receive(:new).with(
-              project,
-              [
-                {
-                  name: 'BSD',
-                  approval_status: 'denied',
-                  scan_result_policy_read: instance_of(Security::ScanResultPolicyRead),
-                  approval_policy_rule_id: nil
-                },
-                {
-                  name: 'MIT',
-                  approval_status: 'denied',
-                  scan_result_policy_read: instance_of(Security::ScanResultPolicyRead),
-                  approval_policy_rule_id: nil
-                }
-              ]
-            ).and_call_original
-
-            subject
-          end
         end
 
         context 'with bulk_create_scan_result_policies feature flag disabled' do
@@ -734,6 +722,17 @@ RSpec.describe Security::SecurityOrchestrationPolicies::ProcessScanResultPolicyS
           expect { subject }.not_to change { project.approval_rules.count }
         end
       end
+
+      context 'when rule has only send_bot_message action' do
+        let(:policy) do
+          build(:scan_result_policy, :any_merge_request, commits: 'unsigned',
+            actions: [{ type: 'send_bot_message', enabled: false }])
+        end
+
+        it 'does not create approval rule' do
+          expect { subject }.not_to change { project.approval_rules.count }
+        end
+      end
     end
 
     it 'sets project approval rule based on policy', :aggregate_failures do
@@ -756,18 +755,6 @@ RSpec.describe Security::SecurityOrchestrationPolicies::ProcessScanResultPolicyS
       expect(scan_finding_rule.approval_policy_rule).to eq(approval_policy_rule)
     end
 
-    context 'with security_policies_sync disabled' do
-      before do
-        stub_feature_flags(security_policies_sync: false)
-      end
-
-      it 'does not set approval_policy_rule' do
-        subject
-
-        expect(project.approval_rules.first.approval_policy_rule).to be_nil
-      end
-    end
-
     context 'with fallback_behavior' do
       let(:policy) { build(:scan_result_policy, :fail_open) }
 
@@ -777,6 +764,18 @@ RSpec.describe Security::SecurityOrchestrationPolicies::ProcessScanResultPolicyS
         read = project.approval_rules.first.scan_result_policy_read
 
         expect(read.fallback_behavior).to eq("fail" => "open")
+      end
+    end
+
+    context 'with policy_tuning' do
+      let(:policy) { build(:scan_result_policy, policy_tuning: { unblock_rules_using_execution_policies: true }) }
+
+      it 'persists it on scan_result_policy_read' do
+        subject
+
+        read = project.approval_rules.first.scan_result_policy_read
+
+        expect(read.policy_tuning).to eq("unblock_rules_using_execution_policies" => true)
       end
     end
   end

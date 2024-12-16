@@ -15,6 +15,6 @@ options:
   parent_type: epic
 distribution:
   - ee
-tier:
+tiers:
   - premium
   - ultimate

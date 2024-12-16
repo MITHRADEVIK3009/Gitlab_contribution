@@ -6,21 +6,18 @@ RSpec.describe 'getting a collection of blobs with multiple matches in a single 
   include GraphqlHelpers
   let_it_be(:current_user) { create(:user) }
   let_it_be(:group) { create(:group) }
-  let_it_be(:project) { create(:project, :public, :repository, name: 'awesome project', group: group) }
+  let_it_be_with_reload(:project) { create(:project, :public, :repository, name: 'awesome project', group: group) }
   let(:fields) { all_graphql_fields_for(Types::Search::Blob::BlobSearchType, max_depth: 4) }
+  let(:arguments) { { search: 'test', group_id: "gid://gitlab/Group/#{group.id}" } }
 
-  let(:query) { graphql_query_for(:blobSearch, { search: 'test', group_id: "gid://gitlab/Group/#{group.id}" }, fields) }
+  let(:query) { graphql_query_for(:blobSearch, arguments, fields) }
 
   before do
     stub_licensed_features(zoekt_code_search: true)
-    # We just want to check the graphql response. So to make it simple, searching with replica is disabled.
-    # With true I need to create ready replicas meaning more setup for test
-    stub_feature_flags(zoekt_search_with_replica: false)
   end
 
   context 'when zoekt is enabled for a group', :zoekt_settings_enabled do
     before do
-      stub_ee_application_setting(elasticsearch_search: true, elasticsearch_indexing: true)
       zoekt_ensure_project_indexed!(project)
     end
 
@@ -93,6 +90,76 @@ RSpec.describe 'getting a collection of blobs with multiple matches in a single 
       expect(chunk).to include('lines', 'matchCountInChunk')
       line = chunk['lines'].first
       expect(line).to include('lineNumber', 'richText', 'text')
+    end
+
+    context 'when project is archived' do
+      before do
+        project.update!(archived: true)
+      end
+
+      it 'does not return archived projects by default' do
+        post_graphql(query, current_user: current_user)
+        expect(graphql_data_at(:blobSearch, :fileCount)).to eq(0)
+        expect(graphql_data_at(:blobSearch, :files)).to be_empty
+      end
+
+      context 'when include_archived is true' do
+        let(:arguments) { { search: 'test', group_id: "gid://gitlab/Group/#{group.id}", include_archived: true } }
+
+        it 'returns archived projects' do
+          post_graphql(query, current_user: current_user)
+          expect(graphql_data_at(:blobSearch, :fileCount)).to be > 0
+          expect(graphql_data_at(:blobSearch, :files)).not_to be_empty
+        end
+      end
+
+      context 'when include_archived is false' do
+        let(:arguments) { { search: 'test', group_id: "gid://gitlab/Group/#{group.id}", include_archived: false } }
+
+        it 'does not return archived projects' do
+          post_graphql(query, current_user: current_user)
+          expect(graphql_data_at(:blobSearch, :fileCount)).to eq(0)
+          expect(graphql_data_at(:blobSearch, :files)).to be_empty
+        end
+      end
+    end
+
+    context 'when project is a fork' do
+      include ProjectForksHelper
+
+      let_it_be(:group2) { create(:group, :public) }
+      let_it_be(:forked_project) { fork_project(project, nil, repository: true, namespace: group2) }
+      let(:arguments) { { search: 'test', group_id: "gid://gitlab/Group/#{group2.id}" } }
+
+      before do
+        zoekt_ensure_project_indexed!(forked_project)
+      end
+
+      it 'does not return forked projects by default' do
+        post_graphql(query, current_user: current_user)
+        expect(graphql_data_at(:blobSearch, :fileCount)).to eq(0)
+        expect(graphql_data_at(:blobSearch, :files)).to be_empty
+      end
+
+      context 'when include_forked is true' do
+        let(:arguments) { { search: 'test', group_id: "gid://gitlab/Group/#{group2.id}", include_forked: true } }
+
+        it 'returns forked projects' do
+          post_graphql(query, current_user: current_user)
+          expect(graphql_data_at(:blobSearch, :fileCount)).to be > 0
+          expect(graphql_data_at(:blobSearch, :files)).not_to be_empty
+        end
+      end
+
+      context 'when include_forked is false' do
+        let(:arguments) { { search: 'test', group_id: "gid://gitlab/Group/#{group2.id}", include_forked: false } }
+
+        it 'does not return forked projects' do
+          post_graphql(query, current_user: current_user)
+          expect(graphql_data_at(:blobSearch, :fileCount)).to eq(0)
+          expect(graphql_data_at(:blobSearch, :files)).to be_empty
+        end
+      end
     end
   end
 

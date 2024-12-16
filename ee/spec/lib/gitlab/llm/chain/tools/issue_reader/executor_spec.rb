@@ -69,12 +69,15 @@ RSpec.describe Gitlab::Llm::Chain::Tools::IssueReader::Executor, feature_categor
     context 'when issue is identified' do
       let_it_be(:issue1) { create(:issue, project: project) }
       let_it_be(:issue2) { create(:issue, project: project) }
+
+      let(:ai_request_double) { instance_double(Gitlab::Llm::Chain::Requests::AiGateway) }
+
       let(:context) do
         Gitlab::Llm::Chain::GitlabContext.new(
           container: project,
           resource: issue1,
           current_user: user,
-          ai_request: double
+          ai_request: ai_request_double
         )
       end
 
@@ -84,6 +87,8 @@ RSpec.describe Gitlab::Llm::Chain::Tools::IssueReader::Executor, feature_categor
       end
 
       context 'when user has permission to read resource' do
+        include_context 'with duo pro addon'
+
         before do
           stub_application_setting(check_namespace_plan: true)
           stub_licensed_features(ai_chat: true)

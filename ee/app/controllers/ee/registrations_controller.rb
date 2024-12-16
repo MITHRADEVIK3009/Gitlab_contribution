@@ -11,11 +11,10 @@ module EE
     prepended do
       include Arkose::ContentSecurityPolicy
       include Arkose::TokenVerifiable
-      include RegistrationsTracking
       include GoogleAnalyticsCSP
       include GoogleSyndicationCSP
 
-      skip_before_action :check_captcha, if: -> { arkose_labs_enabled? }
+      skip_before_action :check_captcha, if: -> { arkose_labs_enabled?(user: nil) }
       before_action :restrict_registration, only: [:new, :create]
       before_action :ensure_can_remove_self, only: [:destroy]
       before_action :verify_arkose_labs_challenge!, only: :create
@@ -108,17 +107,27 @@ module EE
       service.assume_user_high_risk_if_daily_limit_exceeded!(user)
 
       ::Onboarding::StatusCreateService
-        .new(onboarding_status_params, session, resource, onboarding_first_step_path).execute
-      clear_memoization(:onboarding_status) # clear since registration_type is now set
+        .new(onboarding_status_params, session['user_return_to'], resource, onboarding_first_step_path).execute
+      clear_memoization(:onboarding_status_presenter) # clear since registration_type is now set
 
       log_audit_event(user)
       # This must come after user has been onboarding to properly detect the label from the onboarded user.
       ::Gitlab::Tracking.event(
         self.class.name,
         'successfully_submitted_form',
-        label: onboarding_status.tracking_label,
+        label: onboarding_status_presenter.tracking_label,
         user: user
       )
+    end
+
+    override :onboarding_status_params
+    def onboarding_status_params
+      base_params = params.permit(:invite_email, *::Onboarding::StatusPresenter::GLM_PARAMS)
+
+      return base_params.to_h.deep_symbolize_keys unless params[:user].present? # rubocop:disable Rails/StrongParams -- false positive, we are really checking here just need to detect difference on get vs post
+
+      params.require(:user)
+            .permit(:onboarding_status_email_opt_in).merge(base_params).to_h.deep_symbolize_keys
     end
 
     override :set_resource_fields
@@ -171,11 +180,6 @@ module EE
       })
     end
 
-    override :registration_path_params
-    def registration_path_params
-      glm_tracking_params.to_h
-    end
-
     def record_arkose_data(user)
       return unless arkose_labs_enabled?(user: user)
       return unless arkose_labs_verify_response
@@ -189,19 +193,39 @@ module EE
     end
 
     override :arkose_labs_enabled?
-    def arkose_labs_enabled?(user: nil)
-      ::Arkose::Settings.enabled?(user: user, user_agent: request.user_agent)
+    def arkose_labs_enabled?(user:)
+      ::AntiAbuse::IdentityVerification::Settings.arkose_enabled?(user: user, user_agent: request.user_agent)
     end
 
     override :preregistration_tracking_label
     def preregistration_tracking_label
-      onboarding_status.preregistration_tracking_label
+      onboarding_status_presenter.preregistration_tracking_label
     end
 
     override :track_error
     def track_error(new_user)
       super
       track_invalid_user_error(new_user, preregistration_tracking_label)
+    end
+
+    override :sign_up_params
+    def sign_up_params
+      data = super
+
+      return super unless ::Onboarding.enabled? && data.key?(:onboarding_status_email_opt_in)
+
+      # We want to say that if for some reason the param is nil, then we can't
+      # be certain the user was ever shown this option so we should default to false to follow opt in guidelines.
+      data[:onboarding_status_email_opt_in] =
+        ::Gitlab::Utils.to_boolean(data[:onboarding_status_email_opt_in], default: false)
+      data
+    end
+
+    override :sign_up_params_attributes
+    def sign_up_params_attributes
+      return super unless ::Onboarding.enabled?
+
+      super + [:onboarding_status_email_opt_in]
     end
 
     def allow_account_deletion?

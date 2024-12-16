@@ -19,30 +19,24 @@ module CodeSuggestions
 
       def prompt
         if self_hosted?
-          # rubocop:disable Gitlab/FeatureFlagWithoutActor -- Global development flag for migrating the prompts
-          if ::Feature.enabled?(:ai_custom_models_prompts_migration)
-            return CodeSuggestions::Prompts::CodeCompletion::AiGatewayCodeCompletionMessage.new(
-              feature_setting: feature_setting, params: params)
-          end
-          # rubocop:enable Gitlab/FeatureFlagWithoutActor
+          self_hosted_prompt
+        else
+          saas_prompt
+        end
+      end
 
-          model_name = feature_setting&.self_hosted_model&.model&.to_sym
-          case model_name
-          when :codegemma_2b, :codegemma_7b
-            CodeSuggestions::Prompts::CodeCompletion::CodeGemmaMessages.new(
-              feature_setting: feature_setting, params: params)
-          when :codestral
-            CodeSuggestions::Prompts::CodeCompletion::CodestralMessages.new(
-              feature_setting: feature_setting, params: params)
-          when :codellama_13b_code
-            CodeSuggestions::Prompts::CodeCompletion::CodellamaMessages.new(
-              feature_setting: feature_setting, params: params)
-          else
-            raise "Unknown model: #{model_name}"
-          end
-        elsif Feature.enabled?(:use_codestral_for_code_completions, current_user, type: :beta)
-          # codestral hosted on vertex
-          CodeSuggestions::Prompts::CodeCompletion::VertexCodestral.new(params)
+      def self_hosted_prompt
+        CodeSuggestions::Prompts::CodeCompletion::AiGatewayCodeCompletionMessage.new(
+          feature_setting: feature_setting, params: params)
+      end
+
+      def saas_prompt
+        if Feature.enabled?(:incident_fail_over_completion_provider, current_user)
+          # claude hosted on anthropic
+          CodeSuggestions::Prompts::CodeCompletion::Anthropic.new(params)
+        elsif Feature.enabled?(:fireworks_qwen_code_completion, current_user, type: :beta)
+          # qwen 2.5 hosted on fireworks
+          CodeSuggestions::Prompts::CodeCompletion::FireworksQwen.new(params)
         else
           # codegecho hosted on vertex
           CodeSuggestions::Prompts::CodeCompletion::VertexAi.new(params)

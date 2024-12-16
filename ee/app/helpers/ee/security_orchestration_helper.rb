@@ -38,8 +38,8 @@ module EE::SecurityOrchestrationHelper
       policy_editor_empty_state_svg_path: image_path('illustrations/monitoring/unable_to_connect.svg'),
       policy_type: policy_type,
       role_approver_types: Security::ScanResultPolicy::ALLOWED_ROLES,
-      scan_policy_documentation_path: help_page_path('user/application_security/policies/index'),
-      scan_result_approvers: approvers&.to_json,
+      scan_policy_documentation_path: help_page_path('user/application_security/policies/index.md'),
+      action_approvers: approvers&.to_json,
       software_licenses: SoftwareLicense.all_license_names,
       global_group_approvers_enabled: Gitlab::CurrentSettings.security_policy_global_group_approvers_enabled.to_json,
       root_namespace_path: container.root_ancestor&.full_path,
@@ -61,7 +61,7 @@ module EE::SecurityOrchestrationHelper
 
     if container.is_a?(::Project)
       policy_data.merge(
-        create_agent_help_path: help_page_url('user/clusters/agent/install/index')
+        create_agent_help_path: help_page_url('user/clusters/agent/install/index.md')
       )
     else
       policy_data
@@ -133,5 +133,17 @@ module EE::SecurityOrchestrationHelper
 
   def max_scan_execution_policy_actions
     Gitlab::CurrentSettings.scan_execution_policies_action_limit
+  end
+
+  def breadcrumb_by_type(policy_type)
+    policy_types_map = {
+      "approval_policy" => s_("SecurityOrchestration|New merge request approval policy"),
+      "scan_result_policy" => s_("SecurityOrchestration|New merge request approval policy"),
+      "scan_execution_policy" => s_("SecurityOrchestration|New scan execution policy"),
+      "pipeline_execution_policy" => s_("SecurityOrchestration|New pipeline execution policy"),
+      "vulnerability_management_policy" => s_("SecurityOrchestration|New vulnerability management policy")
+    }
+
+    policy_types_map.fetch(policy_type.to_s, s_("SecurityOrchestration|New policy"))
   end
 end

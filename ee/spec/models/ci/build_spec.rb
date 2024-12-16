@@ -40,6 +40,29 @@ RSpec.describe Ci::Build, :saas, feature_category: :continuous_integration do
     let(:job) { job }
   end
 
+  describe '.with_security_reports_of_type' do
+    subject(:builds) { described_class.with_reports_of_type(report_to_filter) }
+
+    before_all do
+      EE::Enums::Ci::JobArtifact.security_report_file_types.each do |type|
+        create(:ee_ci_job_artifact, type.to_sym)
+      end
+    end
+
+    shared_examples 'it only includes builds of provided report type' do |report_type|
+      let(:report_to_filter) { report_type }
+      let(:result) { builds.flat_map { |b| b.job_artifacts.security_reports.flat_map(&:file_type) } }
+
+      it "filters by the given report type: #{report_type}" do
+        expect(result).to contain_exactly(report_type)
+      end
+    end
+
+    EE::Enums::Ci::JobArtifact.security_report_file_types.each do |type|
+      it_behaves_like 'it only includes builds of provided report type', type
+    end
+  end
+
   describe '.license_scan' do
     subject(:build) { described_class.license_scan.first }
 
@@ -83,7 +106,7 @@ RSpec.describe Ci::Build, :saas, feature_category: :continuous_integration do
 
     context 'with project runner' do
       before do
-        job.runner = create(:ci_runner, :project)
+        job.runner = create(:ci_runner, :project, projects: [job.project])
       end
 
       it { is_expected.to be_falsey }
@@ -296,6 +319,43 @@ RSpec.describe Ci::Build, :saas, feature_category: :continuous_integration do
           requirement_variable = subject.find { |var| var[:key] == 'CI_HAS_OPEN_REQUIREMENTS' }
 
           expect(requirement_variable).to be_nil
+        end
+      end
+    end
+
+    describe 'pages variables', feature_category: :pages do
+      before do
+        stub_pages_setting(enabled: true)
+      end
+
+      where(:options, :ci_pages_hostname_value, :ci_pages_url_value) do
+        { pages: {} }                     | 'group1.example.com' | 'http://group1.example.com/project-1'
+        { pages: { path_prefix: 'foo' } } | 'group1.example.com' | 'http://group1.example.com/project-1/foo'
+        { pages: { path_prefix: nil } }   | 'group1.example.com' | 'http://group1.example.com/project-1'
+        { pages: { path_prefix: '$CI_COMMIT_BRANCH' } } | 'group1.example.com' | 'http://group1.example.com/project-1/master'
+      end
+
+      with_them do
+        let(:job) do
+          create(:ci_build, pipeline: pipeline, options: options)
+        end
+
+        it "includes CI_PAGES_* variables" do
+          expect(subject.to_runner_variables).to include(
+            { key: 'CI_PAGES_HOSTNAME', value: ci_pages_hostname_value, public: true, masked: false },
+            { key: 'CI_PAGES_URL', value: ci_pages_url_value, public: true, masked: false }
+          )
+        end
+      end
+
+      context 'when it is not a pages job' do
+        let(:job) do
+          create(:ci_build, pipeline: pipeline, options: { pages: false })
+        end
+
+        it "does not include CI_PAGES_* variables" do
+          expect(subject.to_runner_variables).not_to include(a_hash_including(key: 'CI_PAGES_HOSTNAME'))
+          expect(subject.to_runner_variables).not_to include(a_hash_including(key: 'CI_PAGES_URL'))
         end
       end
     end
@@ -868,7 +928,7 @@ RSpec.describe Ci::Build, :saas, feature_category: :continuous_integration do
         stub_licensed_features(ci_secrets_management: false)
       end
 
-      (Gitlab::Ci::Config::Entry::Secret::SUPPORTED_PROVIDERS - [:akeyless]).each do |provider|
+      (Gitlab::Ci::Config::Entry::Secret::SUPPORTED_PROVIDERS - [:akeyless, :gitlab_secrets_manager]).each do |provider|
         context "when using #{provider}" do
           let(:valid_secret) { valid_secret_configs.fetch(provider) }
           let(:ci_build) { build(:ci_build, secrets: valid_secret, ci_stage: stage) }
@@ -884,7 +944,7 @@ RSpec.describe Ci::Build, :saas, feature_category: :continuous_integration do
       end
 
       context 'when there are secrets defined' do
-        (Gitlab::Ci::Config::Entry::Secret::SUPPORTED_PROVIDERS - [:akeyless]).each do |provider|
+        (Gitlab::Ci::Config::Entry::Secret::SUPPORTED_PROVIDERS - [:akeyless, :gitlab_secrets_manager]).each do |provider|
           context "when using #{provider}" do
             let(:valid_secret) { valid_secret_configs.fetch(provider) }
 
@@ -910,9 +970,10 @@ RSpec.describe Ci::Build, :saas, feature_category: :continuous_integration do
           let(:valid_secret) { valid_secret_configs.values.inject(:merge) }
 
           let(:ci_build) { build(:ci_build, secrets: valid_secret, user: user, ci_stage: stage) }
+          let(:supported_providers_with_tracking) { Gitlab::Ci::Config::Entry::Secret::SUPPORTED_PROVIDERS - [:akeyless, :gitlab_secrets_manager] }
 
           it 'tracks RedisHLL event with user_id on all providers' do
-            (Gitlab::Ci::Config::Entry::Secret::SUPPORTED_PROVIDERS - [:akeyless]).each do |provider|
+            supported_providers_with_tracking.each do |provider|
               expect(::Gitlab::UsageDataCounters::HLLRedisCounter).to receive(:track_event)
                 .with("i_ci_secrets_management_#{provider}_build_created", values: user.id)
             end
@@ -923,7 +984,7 @@ RSpec.describe Ci::Build, :saas, feature_category: :continuous_integration do
           it 'tracks Snowplow event with RedisHLL context on all providers' do
             ci_build.save!
 
-            (Gitlab::Ci::Config::Entry::Secret::SUPPORTED_PROVIDERS - [:akeyless]).each do |provider|
+            supported_providers_with_tracking.each do |provider|
               params = {
                 category: described_class.to_s,
                 action: "create_secrets_#{provider}",

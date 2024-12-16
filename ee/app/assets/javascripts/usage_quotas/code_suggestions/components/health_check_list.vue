@@ -1,8 +1,16 @@
 <script>
-import { GlCard, GlButton, GlIcon, GlLoadingIcon, GlCollapse, GlExperimentBadge } from '@gitlab/ui';
+import {
+  GlCard,
+  GlButton,
+  GlIcon,
+  GlLoadingIcon,
+  GlCollapse,
+  GlExperimentBadge,
+  GlTooltipDirective,
+} from '@gitlab/ui';
+import getCloudConnectorHealthStatus from 'ee/usage_quotas/add_on/graphql/cloud_connector_health_check.query.graphql';
 import { fetchPolicies } from '~/lib/graphql';
 import { __, s__ } from '~/locale';
-import getCloudConnectorHealthStatus from 'ee/usage_quotas/add_on/graphql/cloud_connector_health_check.query.graphql';
 import { probesByCategory } from '../utils';
 import HealthCheckListCategory from './health_check_list_category.vue';
 import HealthCheckListLoader from './health_check_list_loader.vue';
@@ -18,6 +26,9 @@ export default {
     GlCollapse,
     GlExperimentBadge,
     HealthCheckListCategory,
+  },
+  directives: {
+    GlTooltip: GlTooltipDirective,
   },
   data() {
     return {
@@ -103,6 +114,19 @@ export default {
         this.isLoading = false;
       }
     },
+    downloadReport() {
+      const cleanedProbes = this.probes.map(({ __typename, ...probe }) => probe);
+      const reportData = JSON.stringify(cleanedProbes, null, 2);
+      const blob = new Blob([reportData], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = 'health_check_report.json';
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      URL.revokeObjectURL(url);
+    },
   },
   i18n: {
     healthCheckSucceeded: s__('CodeSuggestions|GitLab Duo should be operational.'),
@@ -114,13 +138,14 @@ export default {
     updating: s__('CodeSuggestions|Updating...'),
     noHealthProblems: s__('CodeSuggestions|No health problems detected'),
     problemsWithSetup: s__('CodeSuggestions|Problems detected with setup'),
+    downloadReport: s__('CodeSuggestions|Download Report'),
   },
 };
 </script>
 <template>
   <gl-card
     class="gl-mb-5"
-    header-class="gl-flex gl-flex-col sm:gl-flex-row gl-items-center gl-gap-3 gl-px-5 gl-bg-default"
+    header-class="gl-flex gl-flex-col sm:gl-flex-row gl-items-center gl-gap-3 gl-px-5"
     body-class="gl-p-0"
   >
     <template #header>
@@ -145,6 +170,17 @@ export default {
         @click="onRunHealthCheckClick"
         >{{ $options.i18n.runHealthCheck }}</gl-button
       >
+
+      <gl-button
+        class="has-tooltip gl-w-full sm:gl-w-auto"
+        :disabled="isLoading"
+        category="secondary"
+        icon="download"
+        :aria-label="$options.i18n.downloadReport"
+        :title="$options.i18n.downloadReport"
+        data-testid="download-report-button"
+        @click="downloadReport"
+      />
     </template>
 
     <template #default>
@@ -160,7 +196,7 @@ export default {
         <p class="gl-mb-0" data-testid="health-check-expand-text">{{ expandText }}</p>
         <gl-experiment-badge type="beta" class="gl-ml-auto gl-mr-0" />
       </div>
-      <gl-collapse :visible="expanded" class="border-gray-100 gl-border-t">
+      <gl-collapse :visible="expanded" class="border-default gl-border-t">
         <div class="gl-p-5">
           <health-check-list-loader v-if="isLoading" />
           <div v-else class="gl-font-monospace" data-testid="health-check-results">

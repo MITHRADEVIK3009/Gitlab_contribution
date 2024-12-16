@@ -13,13 +13,17 @@ export const initAiSettings = (id, component) => {
     duoAvailability,
     areDuoSettingsLocked,
     experimentFeaturesEnabled,
-    areExperimentSettingsAllowed,
     redirectPath,
     updateId,
     duoProVisible,
     disabledDirectConnectionMethod,
     showEarlyAccessBanner,
     earlyAccessPath,
+    selfHostedModelsEnabled,
+    aiTermsAndConditionsPath,
+    onGeneralSettingsPage,
+    configurationSettingsPath,
+    areExperimentSettingsAllowed,
   } = el.dataset;
 
   let cascadingSettingsDataParsed;
@@ -36,12 +40,16 @@ export const initAiSettings = (id, component) => {
     provide: {
       cascadingSettingsData: cascadingSettingsDataParsed,
       areDuoSettingsLocked: parseBoolean(areDuoSettingsLocked),
-      areExperimentSettingsAllowed: parseBoolean(areExperimentSettingsAllowed),
       duoAvailability,
       experimentFeaturesEnabled: parseBoolean(experimentFeaturesEnabled),
       disabledDirectConnectionMethod: parseBoolean(disabledDirectConnectionMethod),
       showEarlyAccessBanner: parseBoolean(showEarlyAccessBanner),
+      selfHostedModelsEnabled: parseBoolean(selfHostedModelsEnabled),
+      aiTermsAndConditionsPath,
       earlyAccessPath,
+      onGeneralSettingsPage: parseBoolean(onGeneralSettingsPage),
+      configurationSettingsPath,
+      areExperimentSettingsAllowed: parseBoolean(areExperimentSettingsAllowed),
     },
     render: (createElement) =>
       createElement(component, {

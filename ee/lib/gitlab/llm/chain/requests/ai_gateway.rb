@@ -16,7 +16,6 @@ module Gitlab
           ENDPOINT = '/v1/chat/agent'
           BASE_ENDPOINT = '/v1/chat'
           BASE_PROMPTS_CHAT_ENDPOINT = '/v1/prompts/chat'
-          CHAT_V2_ENDPOINT = '/v2/chat/agent'
           DEFAULT_TYPE = 'prompt'
           DEFAULT_SOURCE = 'GitLab EE'
           TEMPERATURE = 0.1
@@ -34,18 +33,15 @@ module Gitlab
             options = default_options.merge(prompt.fetch(:options, {}))
             return unless model_provider_valid?(options)
 
-            v2_chat_schema = options.delete(:single_action_agent)
-
             response = ai_client.stream(
-              url: endpoint(unit_primitive, v2_chat_schema, options[:use_ai_gateway_agent_prompt]),
-              body: body(v2_chat_schema, prompt, options, unit_primitive: unit_primitive)
+              url: endpoint(unit_primitive, options[:use_ai_gateway_agent_prompt]),
+              body: body(prompt, options, unit_primitive: unit_primitive)
             ) do |data|
               yield data if block_given?
             end
 
             log_conditional_info(user,
               message: "Made request to AI Client",
-              klass: self.class.to_s,
               event_name: 'response_received',
               ai_component: 'duo_chat',
               prompt: prompt[:prompt],
@@ -71,9 +67,20 @@ module Gitlab
           end
 
           def model(options)
-            return options[:model] if options[:model].present?
+            return CLAUDE_3_5_SONNET unless options[:model].present?
 
-            CLAUDE_3_5_SONNET
+            case options[:model]
+            when ::Gitlab::Llm::Anthropic::Client::CLAUDE_3_HAIKU
+              if Feature.enabled?(:claude_3_5_haiku_rollout,
+                user)
+                ::Gitlab::Llm::Anthropic::Client::CLAUDE_3_5_HAIKU
+              else
+                ::Gitlab::Llm::Anthropic::Client::CLAUDE_3_HAIKU
+              end
+
+            else
+              options[:model]
+            end
           end
 
           def provider(options)
@@ -86,14 +93,12 @@ module Gitlab
             provider(options)
           end
 
-          def endpoint(unit_primitive, v2_chat_schema, use_ai_gateway_agent_prompt)
+          def endpoint(unit_primitive, use_ai_gateway_agent_prompt)
             path =
               if use_ai_gateway_agent_prompt
                 "#{BASE_PROMPTS_CHAT_ENDPOINT}/#{unit_primitive}"
               elsif unit_primitive.present?
                 "#{BASE_ENDPOINT}/#{unit_primitive}"
-              elsif v2_chat_schema
-                CHAT_V2_ENDPOINT
               else
                 ENDPOINT
               end
@@ -104,10 +109,8 @@ module Gitlab
             "#{base_url}#{path}"
           end
 
-          def body(v2_chat_schema, prompt, options, unit_primitive: nil)
-            if v2_chat_schema
-              request_body_chat_2(prompt: prompt[:prompt], options: options)
-            elsif options[:use_ai_gateway_agent_prompt]
+          def body(prompt, options, unit_primitive: nil)
+            if options[:use_ai_gateway_agent_prompt]
               request_body_agent(inputs: options[:inputs], unit_primitive: unit_primitive)
             else
               request_body(prompt: prompt[:prompt], options: options)
@@ -145,7 +148,8 @@ module Gitlab
                 provider: self_hosted_model.provider,
                 name: self_hosted_model.model,
                 endpoint: self_hosted_model.endpoint,
-                api_key: self_hosted_model.api_token
+                api_key: self_hosted_model.api_token,
+                identifier: self_hosted_model.identifier
               }
             end
 
@@ -160,7 +164,8 @@ module Gitlab
                 provider: :litellm,
                 model: self_hosted_model.model,
                 model_endpoint: self_hosted_model.endpoint,
-                model_api_key: self_hosted_model.api_token
+                model_api_key: self_hosted_model.api_token,
+                model_identifier: self_hosted_model.identifier
               }
             else
               {
@@ -168,31 +173,6 @@ module Gitlab
                 model: model(options)
               }
             end
-          end
-
-          def request_body_chat_2(prompt:, options: {})
-            option_params = {
-              chat_history: options[:conversation],
-              agent_scratchpad: {
-                agent_type: "react",
-                steps: options[:agent_scratchpad]
-              },
-              context: options[:current_resource_params],
-              current_file: options[:current_file_params],
-              additional_context: options[:additional_context]
-            }.compact
-
-            response = {
-              prompt: prompt,
-              options: option_params,
-              model_metadata: options[:model_metadata]
-            }
-
-            if Feature.enabled?(:ai_merge_request_reader_for_chat, user)
-              response[:unavailable_resources] = %w[Pipelines Vulnerabilities]
-            end
-
-            response.compact
           end
 
           def payload_params(options)
@@ -233,6 +213,10 @@ module Gitlab
             return service_name unless chat_feature_setting&.self_hosted?
 
             :self_hosted_models
+          end
+
+          def unavailable_resources
+            %w[Pipelines Vulnerabilities]
           end
         end
       end

@@ -164,7 +164,7 @@ RSpec.describe Ci::CreatePipelineService, '#execute', :saas, feature_category: :
     let_it_be_with_reload(:user) { project.first_owner }
 
     let(:ref_name) { 'refs/heads/master' }
-    let(:execution_policy_dry_run) { false }
+    let(:pipeline_policy_context) { nil }
 
     subject(:execute_service) do
       described_class.new(
@@ -178,17 +178,19 @@ RSpec.describe Ci::CreatePipelineService, '#execute', :saas, feature_category: :
       ).execute(
         :push,
         save_on_errors: true,
-        execution_policy_dry_run: execution_policy_dry_run
+        pipeline_policy_context: pipeline_policy_context
       )
     end
 
     it 'raises error' do
       expect { execute_service }
-        .to raise_error(ArgumentError, "Param `partition_id` is only allowed with `execution_policy_dry_run: true`")
+        .to raise_error(ArgumentError, "Param `partition_id` is only allowed with `pipeline_policy_context`")
     end
 
-    context 'when used with execution_policy_dry_run param' do
-      let(:execution_policy_dry_run) { true }
+    context 'when used with `pipeline_policy_context` param' do
+      let(:pipeline_policy_context) do
+        Gitlab::Ci::Pipeline::ExecutionPolicies::PipelineContext.new(project: project)
+      end
 
       it 'does not raise an error' do
         expect(execute_service)
@@ -198,18 +200,17 @@ RSpec.describe Ci::CreatePipelineService, '#execute', :saas, feature_category: :
   end
 
   context 'when pipeline is not created' do
-    it 'does not schedule an onboarding progress update' do
+    it 'does not invoke an async onboarding progress update' do
       stub_ci_pipeline_yaml_file(nil)
-      expect(Onboarding::ProgressTrackingWorker).not_to receive(:perform_async)
+      expect(Onboarding::ProgressService).not_to receive(:async)
 
       create_pipeline!
     end
   end
 
   context 'when pipeline is created' do
-    it 'schedules an onboarding progress update' do
-      expect(Onboarding::ProgressTrackingWorker)
-        .to receive(:perform_async).with(project.namespace_id, 'pipeline_created')
+    it 'invokes an async onboarding progress update' do
+      expect(Onboarding::ProgressService).to receive(:async).with(project.namespace_id, 'pipeline_created')
 
       create_pipeline!
     end

@@ -4,8 +4,8 @@ import VueApollo from 'vue-apollo';
 import { shallowMountExtended } from 'helpers/vue_test_utils_helper';
 import createMockApollo from 'helpers/mock_apollo_helper';
 import waitForPromises from 'helpers/wait_for_promises';
-import groupMemberRolesQuery from 'ee/roles_and_permissions/graphql/group_member_roles.query.graphql';
-import instanceMemberRolesQuery from 'ee/roles_and_permissions/graphql/instance_member_roles.query.graphql';
+import groupRolesQuery from 'ee/roles_and_permissions/graphql/group_roles.query.graphql';
+import instanceRolesQuery from 'ee/roles_and_permissions/graphql/instance_roles.query.graphql';
 import RolesApp from 'ee/roles_and_permissions/components/app.vue';
 import RolesTable from 'ee/roles_and_permissions/components/roles_table.vue';
 import DeleteRoleModal from 'ee/roles_and_permissions/components/delete_role_modal.vue';
@@ -13,8 +13,8 @@ import { createAlert } from '~/alert';
 import {
   standardRoles,
   memberRoles,
-  groupMemberRolesResponse,
-  instanceMemberRolesResponse,
+  groupRolesResponse,
+  instanceRolesResponse,
 } from '../mock_data';
 
 Vue.use(VueApollo);
@@ -25,20 +25,21 @@ describe('Roles app', () => {
   let wrapper;
 
   const mockToastShow = jest.fn();
-  const groupRolesSuccessQueryHandler = jest.fn().mockResolvedValue(groupMemberRolesResponse);
-  const instanceRolesSuccessQueryHandler = jest.fn().mockResolvedValue(instanceMemberRolesResponse);
+  const groupRolesSuccessQueryHandler = jest.fn().mockResolvedValue(groupRolesResponse);
+  const instanceRolesSuccessQueryHandler = jest.fn().mockResolvedValue(instanceRolesResponse);
 
   const createComponent = ({
     groupRolesQueryHandler = groupRolesSuccessQueryHandler,
     instanceRolesQueryHandler = instanceRolesSuccessQueryHandler,
     groupFullPath = 'test-group',
+    newRolePath = 'new/role/path',
   } = {}) => {
     wrapper = shallowMountExtended(RolesApp, {
       apolloProvider: createMockApollo([
-        [groupMemberRolesQuery, groupRolesQueryHandler],
-        [instanceMemberRolesQuery, instanceRolesQueryHandler],
+        [groupRolesQuery, groupRolesQueryHandler],
+        [instanceRolesQuery, instanceRolesQueryHandler],
       ]),
-      propsData: { groupFullPath, newRolePath: 'new/role/path' },
+      propsData: { groupFullPath, newRolePath },
       stubs: { GlSprintf },
       mocks: { $toast: { show: mockToastShow } },
     });
@@ -110,7 +111,7 @@ describe('Roles app', () => {
     });
 
     it('shows expected role counts', () => {
-      expect(findRoleCounts().text()).toBe('Roles: 2 Custom 5 Default');
+      expect(findRoleCounts().text()).toBe('Roles: 2 Custom 6 Default');
     });
 
     // Remove the Minimal Access role from standardRoles with slice(), it shouldn't be shown.
@@ -180,6 +181,18 @@ describe('Roles app', () => {
       it('refetches custom roles query', () => {
         expect(groupRolesSuccessQueryHandler).toHaveBeenCalledTimes(2);
       });
+    });
+  });
+
+  describe('when newRolePath is not set', () => {
+    beforeEach(() => {
+      createComponent({ newRolePath: null });
+    });
+
+    it('does not show the New role button', () => {
+      const button = wrapper.findComponent(GlButton);
+
+      expect(button.exists()).toBe(false);
     });
   });
 });

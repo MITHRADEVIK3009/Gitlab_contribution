@@ -25,15 +25,17 @@ RSpec.describe GitlabSchema.types['Project'] do
       vulnerability_severities_count packages compliance_frameworks vulnerabilities_count_by_day
       security_dashboard_path iterations iteration_cadences repository_size_excess actual_repository_size_limit
       code_coverage_summary api_fuzzing_ci_configuration corpuses path_locks incident_management_escalation_policies
-      incident_management_escalation_policy scan_execution_policies pipeline_execution_policies approval_policies
+      incident_management_escalation_policy vulnerability_management_policies
+      scan_execution_policies pipeline_execution_policies approval_policies
       security_policy_project security_training_urls vulnerability_images only_allow_merge_if_all_status_checks_passed
       security_policy_project_linked_projects security_policy_project_linked_namespaces
       dependencies merge_requests_disable_committers_approval has_jira_vulnerability_issue_creation_enabled
-      ci_subscriptions_projects ci_subscribed_projects ai_agents ai_agent duo_features_enabled
+      ci_upstream_project_subscriptions ci_downstream_project_subscriptions ci_subscriptions_projects ci_subscribed_projects ai_agents ai_agent duo_features_enabled
       runner_cloud_provisioning google_cloud_artifact_registry_repository marked_for_deletion_on
-      is_adjourned_deletion_enabled permanent_deletion_date ai_metrics saved_reply merge_trains
-      pending_member_approvals observability_logs_links observability_metrics_links
+      is_adjourned_deletion_enabled permanent_deletion_date ai_metrics ai_usage_data ai_user_metrics saved_reply
+      merge_trains pending_member_approvals observability_logs_links observability_metrics_links
       observability_traces_links dependencies security_exclusions security_exclusion
+      compliance_standards_adherence target_branch_rules duo_workflow_status_check component_usages
     ]
 
     expect(described_class).to include_graphql_fields(*expected_fields)
@@ -60,6 +62,7 @@ RSpec.describe GitlabSchema.types['Project'] do
 
           stub_application_setting(product_analytics_enabled: can_read_product_analytics)
           stub_licensed_features(product_analytics: can_read_product_analytics)
+          stub_feature_flags(product_analytics_features: can_read_product_analytics)
         end
 
         let(:query) do
@@ -77,6 +80,43 @@ RSpec.describe GitlabSchema.types['Project'] do
         it 'returns the expected tracking_key' do
           tracking_key = subject.dig('data', 'project', 'trackingKey')
           expect(tracking_key).to eq(expected)
+        end
+      end
+    end
+  end
+
+  describe 'secret push protection' do
+    let_it_be(:security_setting) { create(:project_security_setting, pre_receive_secret_detection_enabled: true) }
+    let_it_be(:project) { security_setting.project }
+
+    describe 'pre_receive_secret_detection_enabled' do
+      where(:user_role, :licensed_feature, :expected) do
+        :guest     | true  | nil
+        :developer | true  | true
+        :developer | false | nil
+      end
+
+      with_them do
+        before do
+          stub_licensed_features(pre_receive_secret_detection: licensed_feature)
+          project.add_role(user, user_role)
+        end
+
+        let(:query) do
+          %(
+            query {
+              project(fullPath: "#{project.full_path}") {
+                preReceiveSecretDetectionEnabled
+              }
+            }
+          )
+        end
+
+        subject(:response) { GitlabSchema.execute(query, context: { current_user: user }).as_json }
+
+        it 'returns the expected pre_receive_secret_detection_enabled value' do
+          pre_receive_secret_detection_enabled = response.dig('data', 'project', 'preReceiveSecretDetectionEnabled')
+          expect(pre_receive_secret_detection_enabled).to eq(expected)
         end
       end
     end
@@ -104,7 +144,7 @@ RSpec.describe GitlabSchema.types['Project'] do
     subject { GitlabSchema.execute(query, context: { current_user: user }).as_json }
 
     before do
-      create(:ci_build, :success, :sast, pipeline: pipeline)
+      create(:ci_build, :success, :sast, name: "semgrep-sast", pipeline: pipeline)
       create(:ci_build, :success, :dast, pipeline: pipeline)
       create(:ci_build, :success, :license_scanning, pipeline: pipeline)
       create(:ci_build, :pending, :secret_detection, pipeline: pipeline)
@@ -264,6 +304,86 @@ RSpec.describe GitlabSchema.types['Project'] do
     end
   end
 
+  describe 'compliance_standards_adherence' do
+    let_it_be(:group) { create(:group) }
+    let(:query) do
+      %(
+        query {
+          project(fullPath: "#{project.full_path}") {
+            id
+            name
+            complianceStandardsAdherence {
+              nodes {
+                id
+                status
+              }
+            }
+          }
+        }
+      )
+    end
+
+    let_it_be(:project) { create(:project, group: group) }
+    let_it_be(:adherence_1) do
+      create(:compliance_standards_adherence, project: project, check_name: :prevent_approval_by_merge_request_author)
+    end
+
+    let_it_be(:adherence_2) do
+      create(:compliance_standards_adherence, project: project, check_name: :prevent_approval_by_merge_request_committers)
+    end
+
+    before do
+      project.add_owner(user)
+      stub_licensed_features(project_level_compliance_adherence_report: true)
+    end
+
+    subject { GitlabSchema.execute(query, context: { current_user: user }).as_json }
+
+    it 'returns associated standard adherence statuses' do
+      adherence = subject.dig('data', 'project', 'complianceStandardsAdherence', 'nodes')
+
+      expect(adherence.count).to eq(2)
+    end
+  end
+
+  describe 'vulnerability_identifier_search' do
+    let_it_be(:identifier) { create(:vulnerabilities_identifier, project: project, external_type: 'cwe', name: 'CWE-23') }
+
+    let(:query) do
+      %(
+        query {
+          project(fullPath: "#{project.full_path}") {
+            vulnerabilityIdentifierSearch(name: "cwe") {
+            }
+          }
+        }
+      )
+    end
+
+    let(:current_user) { user }
+
+    subject(:search_results) do
+      GitlabSchema.execute(query, context: { current_user:
+        current_user }).as_json
+    end
+
+    context 'when the user has access' do
+      it 'returns the matching search result' do
+        results = search_results.dig('data', 'project', 'vulnerabilityIdentifierSearch')
+        expect(results).to contain_exactly(identifier.name)
+      end
+    end
+
+    context 'when user do not have access' do
+      let(:current_user) { create(:user) }
+
+      it 'returns nil' do
+        results = search_results.dig('data', 'project', 'vulnerabilityIdentifierSearch')
+        expect(results).to be_nil
+      end
+    end
+  end
+
   describe 'push rules field' do
     subject { described_class.fields['pushRules'] }
 
@@ -373,6 +493,7 @@ RSpec.describe GitlabSchema.types['Project'] do
   end
 
   describe 'pipeline_execution_policies', feature_category: :security_policy_management do
+    let_it_be(:ref_project) { create(:project, :repository) }
     let(:query) do
       %(
         query {
@@ -389,6 +510,10 @@ RSpec.describe GitlabSchema.types['Project'] do
           }
         }
       )
+    end
+
+    before do
+      allow(Project).to receive(:find_by_full_path).and_return(ref_project)
     end
 
     include_context 'is an orchestration policy'

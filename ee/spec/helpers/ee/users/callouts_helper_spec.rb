@@ -7,49 +7,63 @@ RSpec.describe EE::Users::CalloutsHelper do
   using RSpec::Parameterized::TableSyntax
 
   describe '#render_dashboard_ultimate_trial', :saas do
-    let_it_be(:namespace) { create(:namespace) }
-    let_it_be(:ultimate_plan) { create(:ultimate_plan) }
+    let_it_be(:namespace) { build_stubbed(:namespace) }
+    let_it_be(:user) { namespace.owner }
 
-    let(:user) { namespace.owner }
+    let(:show_ultimate_trial?) { true }
+    let(:user_default_dashboard?) { true }
+    let(:owns_paid_namespace?) { false }
+    let(:owns_group_without_trial?) { true }
 
-    where(:owns_group_without_trial?, :show_ultimate_trial?, :user_default_dashboard?, :has_no_trial_or_paid_plan?, :should_render?) do
-      true  | true  | true  | true  | true
-      true  | true  | true  | false | false
-      true  | true  | false | true  | false
-      true  | false | true  | true  | false
-      true  | true  | false | false | false
-      true  | false | false | true  | false
-      true  | false | true  | false | false
-      true  | false | false | false | false
-      false | true  | true  | true  | false
-      false | true  | true  | false | false
-      false | true  | false | true  | false
-      false | false | true  | true  | false
-      false | true  | false | false | false
-      false | false | false | true  | false
-      false | false | true  | false | false
-      false | false | false | false | false
+    let(:render) { helper.render_dashboard_ultimate_trial(user) }
+
+    before do
+      allow(helper).to receive(:show_ultimate_trial?).with(user, described_class::ULTIMATE_TRIAL).and_return(show_ultimate_trial?)
+      allow(helper).to receive(:user_default_dashboard?).with(user).and_return(user_default_dashboard?)
+      allow(user).to receive(:owns_paid_namespace?).and_return(owns_paid_namespace?)
+      allow(user).to receive(:owns_group_without_trial?).and_return(owns_group_without_trial?)
     end
 
-    with_them do
-      before do
-        allow(helper).to receive(:show_ultimate_trial?) { show_ultimate_trial? }
-        allow(helper).to receive(:user_default_dashboard?) { user_default_dashboard? }
-        allow(user).to receive(:owns_group_without_trial?) { owns_group_without_trial? }
-
-        unless has_no_trial_or_paid_plan?
-          create(:gitlab_subscription, hosted_plan: ultimate_plan, namespace: namespace)
-        end
+    context 'when all conditions are met' do
+      it 'renders the ultimate_with_enterprise_trial_callout_content' do
+        expect(helper).to receive(:render).with('shared/ultimate_with_enterprise_trial_callout_content')
+        render
       end
+    end
 
-      it do
-        if should_render?
-          expect(helper).to receive(:render).with('shared/ultimate_trial_callout_content')
-        else
-          expect(helper).not_to receive(:render)
-        end
+    context 'when show_ultimate_trial? is false' do
+      let(:show_ultimate_trial?) { false }
 
-        helper.render_dashboard_ultimate_trial(user)
+      it 'does not render any content' do
+        expect(helper).not_to receive(:render)
+        render
+      end
+    end
+
+    context 'when user_default_dashboard? is false' do
+      let(:user_default_dashboard?) { false }
+
+      it 'does not render any content' do
+        expect(helper).not_to receive(:render)
+        render
+      end
+    end
+
+    context 'when user owns a paid namespace' do
+      let(:owns_paid_namespace?) { true }
+
+      it 'does not render any content' do
+        expect(helper).not_to receive(:render)
+        render
+      end
+    end
+
+    context 'when user does not own a group without trial' do
+      let(:owns_group_without_trial?) { false }
+
+      it 'does not render any content' do
+        expect(helper).not_to receive(:render)
+        render
       end
     end
   end
@@ -113,11 +127,11 @@ RSpec.describe EE::Users::CalloutsHelper do
     end
 
     context 'when feature flag is enabled', :do_not_mock_admin_mode_setting do
-      where(:new_user_signups_cap, :active_user_count, :result) do
-        nil | 10 | false
-        10  | 9  | false
-        0   | 10 | true
-        1   | 1  | true
+      where(:seat_control_user_cap, :new_user_signups_cap, :active_user_count, :result) do
+        false | nil | 10 | false
+        true  | 10  | 9  | false
+        true  | 1   | 10 | true
+        true  | 1   | 1  | true
       end
 
       with_them do
@@ -126,9 +140,67 @@ RSpec.describe EE::Users::CalloutsHelper do
           allow(User.billable).to receive(:count).and_return(active_user_count)
           allow(Gitlab::CurrentSettings.current_application_settings)
             .to receive(:new_user_signups_cap).and_return(new_user_signups_cap)
+          allow(Gitlab::CurrentSettings.current_application_settings)
+            .to receive(:seat_control_user_cap?).and_return(seat_control_user_cap)
         end
 
         it { is_expected.to eq(result) }
+      end
+    end
+  end
+
+  describe '#show_pipl_compliance_alert?' do
+    let_it_be(:pipl_user) { create(:pipl_user, :notified) }
+    let_it_be(:user) { pipl_user.user }
+
+    subject(:show_pipl_compliance_alert?) { helper.show_pipl_compliance_alert? }
+
+    before do
+      allow(helper).to receive(:current_user).and_return(user)
+      allow(ComplianceManagement::Pipl).to receive(:user_subject_to_pipl?).and_return(true)
+    end
+
+    it 'does not allow the alert to be displayed' do
+      expect(show_pipl_compliance_alert?).to be(false)
+    end
+
+    context 'when on saas feature is available' do
+      before do
+        stub_saas_features(pipl_compliance: true)
+      end
+
+      it 'allows the alert to be displayed' do
+        expect(show_pipl_compliance_alert?).to be(true)
+      end
+
+      context 'when the callout is dismissed' do
+        before do
+          allow(helper).to receive(:user_dismissed?).and_return(true)
+        end
+
+        it 'does not show the alert' do
+          expect(show_pipl_compliance_alert?).to be(false)
+        end
+      end
+
+      context 'when enforce_pipl_compliance is disabled' do
+        before do
+          stub_feature_flags(enforce_pipl_compliance: false)
+        end
+
+        it 'does not show the alert' do
+          expect(show_pipl_compliance_alert?).to be(false)
+        end
+      end
+
+      context 'when the user is not subject to pipl' do
+        before do
+          allow(ComplianceManagement::Pipl).to receive(:user_subject_to_pipl?).and_return(false)
+        end
+
+        it 'does not show the alert' do
+          expect(show_pipl_compliance_alert?).to be(false)
+        end
       end
     end
   end
@@ -151,67 +223,6 @@ RSpec.describe EE::Users::CalloutsHelper do
         .and_call_original
 
       helper.dismiss_two_factor_auth_recovery_settings_check
-    end
-  end
-
-  describe '#show_verification_reminder?' do
-    subject { helper.show_verification_reminder? }
-
-    let_it_be(:user) { create(:user) }
-    let_it_be(:pipeline) { create(:ci_pipeline, user: user, failure_reason: :user_not_verified) }
-
-    where(:on_gitlab_com?, :logged_in?, :unverified?, :failed_pipeline?, :not_dismissed_callout?, :result) do
-      true  | true  | true  | true  | true  | true
-      false | true  | true  | true  | true  | false
-      true  | false | true  | true  | true  | false
-      true  | true  | false | true  | true  | false
-      true  | true  | true  | false | true  | false
-      true  | true  | true  | true  | false | false
-    end
-
-    with_them do
-      before do
-        allow(Gitlab).to receive(:com?).and_return(on_gitlab_com?)
-        allow(helper).to receive(:current_user).and_return(logged_in? ? user : nil)
-        allow(user).to receive(:has_valid_credit_card?).and_return(!unverified?)
-        pipeline.update!(failure_reason: nil) unless failed_pipeline?
-        allow(user).to receive(:dismissed_callout?).and_return(!not_dismissed_callout?)
-      end
-
-      it { is_expected.to eq(result) }
-    end
-
-    describe 'dismissing the alert timing' do
-      before do
-        allow(Gitlab).to receive(:com?).and_return(true)
-        allow(helper).to receive(:current_user).and_return(user)
-        create(:callout, user: user, feature_name: :verification_reminder, dismissed_at: Time.current)
-        create(:ci_pipeline, user: user, failure_reason: :user_not_verified, created_at: pipeline_created_at)
-      end
-
-      context 'when failing a pipeline after dismissing the alert' do
-        let(:pipeline_created_at) { 2.days.from_now }
-
-        it { is_expected.to eq(true) }
-      end
-
-      context 'when dismissing the alert after failing a pipeline' do
-        let(:pipeline_created_at) { 2.days.ago }
-
-        it { is_expected.to eq(false) }
-      end
-    end
-
-    context 'when ci_require_credit_card_on_trial_plan is disabled' do
-      before do
-        stub_feature_flags(ci_require_credit_card_on_trial_plan: false)
-
-        allow(Gitlab).to receive(:com?).and_return(true)
-        allow(helper).to receive(:current_user).and_return(user)
-        create(:ci_pipeline, user: user, failure_reason: :user_not_verified)
-      end
-
-      it { is_expected.to eq(false) }
     end
   end
 

@@ -7,11 +7,7 @@ import { removeFlash } from '~/analytics/shared/utils';
 import { createAlert, VARIANT_INFO } from '~/alert';
 import { __, s__, n__, sprintf } from '~/locale';
 import { getGroupLabels } from 'ee/api/analytics_api';
-import {
-  TASKS_BY_TYPE_FILTERS,
-  TASKS_BY_TYPE_SUBJECT_FILTER_OPTIONS,
-  TASKS_BY_TYPE_MAX_LABELS,
-} from '../../constants';
+import { TASKS_BY_TYPE_SUBJECT_FILTER_OPTIONS, TASKS_BY_TYPE_MAX_LABELS } from '../../constants';
 import { DATA_REFETCH_DELAY } from '../../../shared/constants';
 
 export default {
@@ -130,10 +126,7 @@ export default {
         return;
       }
 
-      this.$emit('update-filter', {
-        filter: TASKS_BY_TYPE_FILTERS.LABEL,
-        value: this.findLabel(title),
-      });
+      this.$emit('toggle-label', this.findLabel(title));
     },
     createMaxLabelsSelectedAlert() {
       const { maxLabels } = this;
@@ -147,7 +140,6 @@ export default {
       this.searchTerm = value;
     },
   },
-  TASKS_BY_TYPE_FILTERS,
 };
 </script>
 <template>
@@ -174,22 +166,20 @@ export default {
         <small
           v-if="selected.length > 0"
           data-testid="selected-labels-count"
-          class="text-center gl-border-t-1 gl-border-t-gray-200 !gl-p-2 gl-text-gray-500 gl-border-t-solid"
+          class="text-center gl-border-t-1 gl-border-t-dropdown !gl-p-2 gl-text-subtle gl-border-t-solid"
         >
           {{ labelsSelectedText }}
         </small>
         <div
-          class="gl-flex gl-flex-col gl-border-t-1 gl-border-t-gray-200 !gl-p-4 !gl-pt-3 gl-border-t-solid"
+          class="gl-flex gl-flex-col gl-border-t-1 gl-border-t-dropdown !gl-p-4 !gl-pt-3 gl-border-t-solid"
         >
           <p class="font-weight-bold text-left mb-2">{{ s__('CycleAnalytics|Show') }}</p>
+
           <gl-segmented-control
-            data-testid="type-of-work-filters-subject"
-            :checked="subjectFilter"
+            :value="subjectFilter"
             :options="subjectFilterOptions"
-            @input="
-              (value) =>
-                $emit('update-filter', { filter: $options.TASKS_BY_TYPE_FILTERS.SUBJECT, value })
-            "
+            data-testid="type-of-work-filters-subject"
+            @input="(value) => $emit('set-subject', value)"
           />
         </div>
       </template>

@@ -9,7 +9,7 @@ import groupRunnerWaitTimeHistoryQuery from 'ee/ci/runner/graphql/performance/gr
 import RunnerWaitTimes from '../components/runner_wait_times.vue';
 
 export default {
-  name: 'AdminRunnerWaitTimes',
+  name: 'GroupRunnerWaitTimes',
   components: {
     RunnerWaitTimes,
   },
@@ -24,8 +24,13 @@ export default {
       required: true,
     },
   },
+  data() {
+    return {
+      waitTimes: null,
+      waitTimeHistory: [],
+    };
+  },
   apollo: {
-    // eslint-disable-next-line @gitlab/vue-no-undef-apollo-properties
     waitTimes: {
       query: groupRunnerWaitTimesQuery,
       update({ group }) {
@@ -40,7 +45,6 @@ export default {
         this.handlerError(error);
       },
     },
-    // eslint-disable-next-line @gitlab/vue-no-undef-apollo-properties
     waitTimeHistory: {
       query: groupRunnerWaitTimeHistoryQuery,
       skip() {

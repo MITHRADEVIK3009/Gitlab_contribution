@@ -48,6 +48,14 @@ RSpec.describe 'registrations/groups/new', feature_category: :onboarding do
     end
   end
 
+  context 'for form action path' do
+    subject { render && rendered }
+
+    it do
+      is_expected.to have_css('form[action="/users/sign_up/groups"]')
+    end
+  end
+
   context 'with expected DOM elements' do
     it 'contains js-groups-projects-form class' do
       render

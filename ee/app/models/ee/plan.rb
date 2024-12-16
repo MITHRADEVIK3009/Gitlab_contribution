@@ -31,11 +31,13 @@ module EE
       ].freeze
       FREE_TRIAL_PLANS = [ULTIMATE_TRIAL, PREMIUM_TRIAL].freeze
       EE_ALL_PLANS = (EE_DEFAULT_PLANS + PAID_HOSTED_PLANS).freeze
-      PLANS_ELIGIBLE_FOR_TRIAL = EE_DEFAULT_PLANS
+      PLANS_ELIGIBLE_FOR_TRIAL = (EE_DEFAULT_PLANS | [PREMIUM]).freeze
       TOP_PLANS = [GOLD, ULTIMATE, OPEN_SOURCE].freeze
       CURRENT_ACTIVE_PLANS = [FREE, PREMIUM, ULTIMATE].freeze
 
       has_many :hosted_subscriptions, class_name: 'GitlabSubscription', foreign_key: 'hosted_plan_id'
+      has_many :gitlab_subscription_histories, inverse_of: :hosted_plan,
+        class_name: 'GitlabSubscriptions::SubscriptionHistory', foreign_key: 'hosted_plan_id'
 
       EE::Plan.private_constant :EE_ALL_PLANS, :EE_DEFAULT_PLANS
 

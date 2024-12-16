@@ -4,6 +4,9 @@ module Vulnerabilities
   class Export
     class Part < Gitlab::Database::SecApplicationRecord
       include FileStoreMounter
+      include SafelyChangeColumnDefault
+
+      columns_changing_default :organization_id
 
       self.table_name = "vulnerability_export_parts"
 
@@ -17,6 +20,10 @@ module Vulnerabilities
 
       def retrieve_upload(_identifier, paths)
         Upload.find_by(model: self, path: paths)
+      end
+
+      def uploads_sharding_key
+        { organization_id: organization_id }
       end
     end
   end

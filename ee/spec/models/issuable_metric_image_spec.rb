@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe IssuableMetricImage, feature_category: :metrics do
+RSpec.describe IssuableMetricImage, feature_category: :observability do
   subject { build(:issuable_metric_image) }
 
   describe 'associations' do
@@ -82,6 +82,16 @@ RSpec.describe IssuableMetricImage, feature_category: :metrics do
         base_url = Gitlab.config.gitlab.base_url
         expect(file_path).to eq("#{base_url}#{expected_path}")
       end
+    end
+  end
+
+  describe '#uploads_sharding_key' do
+    it 'returns namespace_id' do
+      namespace = build_stubbed(:namespace)
+      issue = build_stubbed(:issue, namespace: namespace)
+      issuable_metric_image = build_stubbed(:issuable_metric_image, issue: issue)
+
+      expect(issuable_metric_image.uploads_sharding_key).to eq(namespace_id: namespace.id)
     end
   end
 end

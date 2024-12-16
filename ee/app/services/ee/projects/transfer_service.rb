@@ -11,7 +11,7 @@ module EE
       def execute_system_hooks
         super
 
-        Audit::ProjectChangesAuditor.new(current_user, project).execute
+        ::Projects::ProjectChangesAuditor.new(current_user, project).execute
       end
 
       override :transfer_missing_group_resources
@@ -54,16 +54,24 @@ module EE
       def delete_scan_result_policies(old_group)
         project.all_security_orchestration_policy_configurations.each do |configuration|
           configuration.delete_scan_finding_rules_for_project(project.id)
+          configuration.delete_merge_request_rules_for_project(project.id)
         end
         return unless old_group
 
         old_group.all_security_orchestration_policy_configurations.each do |configuration|
           configuration.delete_scan_finding_rules_for_project(project.id)
+          configuration.delete_merge_request_rules_for_project(project.id)
         end
       end
 
       def sync_new_group_policies
+        return unless project.licensed_feature_available?(:security_orchestration_policies)
+
         ::Security::ScanResultPolicies::SyncProjectWorker.perform_async(project.id)
+
+        project.all_security_orchestration_policy_configurations.each do |configuration|
+          ::Security::SyncProjectPoliciesWorker.perform_async(project.id, configuration.id)
+        end
       end
 
       def delete_compliance_framework_setting(old_group)
@@ -72,7 +80,7 @@ module EE
         deleted_framework_settings = project.compliance_framework_settings.each(&:delete)
 
         deleted_framework_settings.each do |framework_setting|
-          Audit::ComplianceFrameworkChangesAuditor.new(current_user, framework_setting, project).execute
+          ComplianceManagement::ComplianceFrameworkChangesAuditor.new(current_user, framework_setting, project).execute
         end
       end
 

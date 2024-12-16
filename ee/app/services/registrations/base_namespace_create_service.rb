@@ -5,22 +5,21 @@ module Registrations
     include BaseServiceUtility
     include Gitlab::Experiment::Dsl
 
-    def initialize(user, glm_params:, group_params:)
+    def initialize(user, group_params:)
       @user = user
-      @glm_params = glm_params.dup
       @group_params = group_params.dup
     end
 
     private
 
-    attr_reader :user, :glm_params, :project, :group, :group_params
+    attr_reader :user, :project, :group, :group_params
 
     def after_successful_group_creation(group_track_action:)
-      ::Groups::CreateEventWorker.perform_async(group.id, user.id, :created)
+      ::Groups::CreateEventWorker.perform_async(group.id, user.id, 'created')
       Gitlab::Tracking.event(self.class.name, group_track_action, namespace: group, user: user)
       ::Onboarding::Progress.onboard(group)
 
-      apply_trial if onboarding_status.apply_trial?
+      apply_trial if onboarding_user_status.apply_trial?
     end
 
     def modified_group_params
@@ -34,14 +33,20 @@ module Registrations
     end
 
     def apply_trial
-      trial_user_information = glm_params.merge(namespace_id: group.id, gitlab_com_trial: true, sync_to_gl: true)
-      trial_user_information[:namespace] = group.slice(:id, :name, :path, :kind, :trial_ends_on)
+      trial_user_information = {
+        namespace: group.slice(:id, :name, :path, :kind, :trial_ends_on),
+        namespace_id: group.id,
+        gitlab_com_trial: true,
+        sync_to_gl: true,
+        **glm_params
+      }
 
-      if Feature.enabled?(:duo_enterprise_trials, user)
-        trial_user_information.merge!(with_add_on: true, add_on: 'duo_enterprise')
-      end
+      # deep_stringify_keys to ensure fully compliant with the worker's contract on the exact hash type.
+      GitlabSubscriptions::Trials::ApplyTrialWorker.perform_async(user.id, trial_user_information.deep_stringify_keys)
+    end
 
-      GitlabSubscriptions::Trials::ApplyTrialWorker.perform_async(user.id, trial_user_information.to_h)
+    def glm_params
+      { glm_content: user.onboarding_status_glm_content, glm_source: user.onboarding_status_glm_source }.compact
     end
 
     def group_needs_path_added?
@@ -56,8 +61,8 @@ module Registrations
       group_params[:path]
     end
 
-    def onboarding_status
-      @onboarding_status ||= ::Onboarding::Status.new({}, nil, user)
+    def onboarding_user_status
+      @onboarding_user_status ||= ::Onboarding::UserStatus.new(user)
     end
   end
 end

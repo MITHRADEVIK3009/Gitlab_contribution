@@ -16,6 +16,7 @@ module GitlabSubscriptions
     has_many :users, through: :assigned_users
 
     validates :add_on, :expires_on, presence: true
+    validates :add_on, :started_at, presence: true
     validate :valid_namespace, if: :gitlab_com?
     validates :subscription_add_on_id, uniqueness: { scope: :namespace_id }
     validates :quantity,
@@ -52,6 +53,8 @@ module GitlabSubscriptions
         .limit(limit)
     end
 
+    delegate :name, to: :add_on, prefix: true, allow_nil: true
+
     def self.find_by_namespace_and_add_on(namespace, add_on)
       find_by(namespace: namespace, add_on: add_on)
     end
@@ -72,8 +75,10 @@ module GitlabSubscriptions
       pluck(:namespace_id).compact.uniq
     end
 
-    def self.maximum_duo_seat_count
-      active.for_duo_pro_or_duo_enterprise.pluck(:quantity).max || 0
+    def self.maximum_duo_seat_count(namespace_ids: [])
+      scope = active.for_duo_pro_or_duo_enterprise
+      scope = scope.by_namespace(namespace_ids) if namespace_ids.any?
+      scope.pluck(:quantity).max || 0
     end
 
     def already_assigned?(user)
@@ -96,6 +101,7 @@ module GitlabSubscriptions
       assigned_users.each_batch(of: batch_size) do |batch|
         ineligible_user_ids = filter_ineligible_assigned_user_ids(batch.pluck_user_ids.to_set)
 
+        log_ineligible_users_add_on_assignments_deletion(ineligible_user_ids) if ineligible_user_ids.present?
         deleted_assignments_count += batch.for_user_ids(ineligible_user_ids).delete_all
 
         cache_keys = ineligible_user_ids.map do |user_id|
@@ -110,7 +116,21 @@ module GitlabSubscriptions
       deleted_assignments_count
     end
 
+    def lock_key_for_refreshing_user_assignments
+      "#{self.class.name.underscore}:user_refresh:#{id}"
+    end
+
     private
+
+    def log_ineligible_users_add_on_assignments_deletion(user_ids)
+      Gitlab::AppLogger.info(
+        message: 'Ineligible UserAddOnAssignments destroyed',
+        user_ids: user_ids.to_a,
+        add_on: add_on.name,
+        add_on_purchase: id,
+        namespace: namespace&.path
+      )
+    end
 
     def filter_ineligible_assigned_user_ids(assigned_user_ids)
       return assigned_user_ids - saas_eligible_user_ids if namespace
@@ -124,12 +144,8 @@ module GitlabSubscriptions
 
     def self_managed_eligible_users_relation
       @self_managed_eligible_users_relation ||= GitlabSubscriptions::SelfManaged::AddOnEligibleUsersFinder.new(
-        add_on_type: add_on_type
+        add_on_type: add_on_name.to_sym
       ).execute
-    end
-
-    def add_on_type
-      add_on.name.to_sym
     end
 
     def gitlab_com?

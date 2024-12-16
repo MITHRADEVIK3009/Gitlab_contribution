@@ -1,7 +1,7 @@
 <script>
 import { GlAlert, GlFormGroup, GlFormSelect } from '@gitlab/ui';
-import glFeatureFlagsMixin from '~/vue_shared/mixins/gl_feature_flags_mixin';
 import getSecurityPolicyProjectSub from 'ee/security_orchestration/graphql/queries/security_policy_project_created.subscription.graphql';
+import glFeatureFlagsMixin from '~/vue_shared/mixins/gl_feature_flags_mixin';
 import { NAMESPACE_TYPES } from '../../constants';
 import { POLICY_TYPE_COMPONENT_OPTIONS } from '../constants';
 import { fromYaml } from '../utils';
@@ -26,11 +26,10 @@ export default {
         result({ data: { securityPolicyProjectCreated } }) {
           if (!securityPolicyProjectCreated) return;
 
-          const project = securityPolicyProjectCreated?.project;
-          const e = securityPolicyProjectCreated?.errorMessage;
+          const { project, errors } = securityPolicyProjectCreated;
 
-          if (e) {
-            this.setError(e);
+          if (errors.length) {
+            this.setError(errors.join('\n'));
             this.setLoadingFlag(false);
           }
 
@@ -42,11 +41,8 @@ export default {
           }
         },
         error(e) {
-          this.setError(e);
+          this.setError(e.message);
           this.setLoadingFlag(false);
-        },
-        skip() {
-          return !this.glFeatures.securityPoliciesProjectBackgroundWorker;
         },
       },
     },
@@ -81,6 +77,7 @@ export default {
       error: '',
       errorMessages: [],
       errorSources: [],
+      extraMergeRequestInput: null,
       isCreating: false,
       isDeleting: false,
       policy: null,
@@ -88,6 +85,9 @@ export default {
     };
   },
   computed: {
+    hasMultipleApproversActionsEnabled() {
+      return this.glFeatures.multipleApprovalActions;
+    },
     isEditing() {
       return Boolean(this.existingPolicy);
     },
@@ -122,7 +122,9 @@ export default {
       const newErrorSources = [];
       // Emit error for alert
       if (this.isActiveRuleMode && error.cause?.length) {
-        const ACTION_ERROR_FIELD = 'approvers_ids';
+        const ACTION_ERROR_FIELD = this.hasMultipleApproversActionsEnabled
+          ? 'actions'
+          : 'approvers_ids';
         const actionErrors = error.cause.filter((cause) => ACTION_ERROR_FIELD === cause.field);
 
         if (error.cause.length > actionErrors.length) {
@@ -132,7 +134,7 @@ export default {
         // Errors due to the approvers ids do not show up at the top level, so we do not
         // call setError
         if (actionErrors.length) {
-          newErrorSources.push(['action', '0', 'approvers_ids', actionErrors]);
+          newErrorSources.push(['action', '0', ACTION_ERROR_FIELD, actionErrors]);
         }
       } else if (error.message.toLowerCase().includes('graphql')) {
         this.setError(GRAPHQL_ERROR_MESSAGE);
@@ -143,7 +145,8 @@ export default {
       // Process error to pass to specific component
       this.errorSources = [...newErrorSources, ...parseError(error)];
     },
-    async handleSave({ action, policy, isActiveRuleMode = false }) {
+    async handleSave({ action, extraMergeRequestInput = null, policy, isActiveRuleMode = false }) {
+      this.extraMergeRequestInput = extraMergeRequestInput;
       this.policyModificationAction = action || this.policyActionName;
       this.policy = policy;
       this.isActiveRuleMode = isActiveRuleMode;
@@ -172,6 +175,7 @@ export default {
         await goToPolicyMR({
           action: this.policyModificationAction,
           assignedPolicyProject,
+          extraMergeRequestInput: this.extraMergeRequestInput,
           name: this.originalName || fromYaml({ manifest: this.policy })?.name,
           namespacePath: this.namespacePath,
           yamlEditorValue: this.policy,

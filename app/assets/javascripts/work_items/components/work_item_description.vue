@@ -124,6 +124,9 @@ export default {
         if (this.isEditing && !this.createFlow) {
           this.checkForConflicts();
         }
+        if (this.isEditing && this.createFlow) {
+          this.startEditing();
+        }
       },
       error() {
         this.$emit('error', i18n.fetchError);
@@ -207,7 +210,7 @@ export default {
     },
     formGroupClass() {
       return {
-        'gl-mb-5 common-note-form': true,
+        'common-note-form': true,
       };
     },
     showEditedAt() {
@@ -227,7 +230,7 @@ export default {
   },
   methods: {
     checkForConflicts() {
-      if (this.initialDescriptionText.trim() !== this.workItemDescription?.description) {
+      if (this.initialDescriptionText.trim() !== this.workItemDescription?.description.trim()) {
         this.conflictedDescription = this.workItemDescription?.description;
       }
     },
@@ -235,7 +238,9 @@ export default {
       this.isEditing = true;
       this.disableTruncation = true;
 
-      this.descriptionText = getDraft(this.autosaveKey) || this.workItemDescription?.description;
+      this.descriptionText = this.createFlow
+        ? this.workItemDescription?.description
+        : getDraft(this.autosaveKey) || this.workItemDescription?.description;
       this.initialDescriptionText = this.descriptionText;
 
       await this.$nextTick();
@@ -278,7 +283,7 @@ export default {
         this.isSubmittingWithKeydown = true;
       }
 
-      this.$emit('updateWorkItem');
+      this.$emit('updateWorkItem', { clearDraft: () => clearDraft(this.autosaveKey) });
 
       this.conflictedDescription = '';
       this.initialDescriptionText = this.descriptionText;
@@ -299,7 +304,7 @@ export default {
 </script>
 
 <template>
-  <div>
+  <div data-testid="work-item-description-wrapper">
     <gl-form v-if="isEditing" @submit.prevent="updateWorkItem" @reset.prevent="cancelEditing">
       <gl-form-group
         :class="formGroupClass"
@@ -308,7 +313,6 @@ export default {
         label-for="work-item-description"
       >
         <markdown-editor
-          class="gl-mb-5"
           :value="descriptionText"
           :render-markdown-path="markdownPreviewPath"
           :markdown-docs-path="$options.markdownDocsPath"
@@ -323,7 +327,12 @@ export default {
           @keydown.ctrl.enter="updateWorkItem"
         />
         <div class="gl-flex">
-          <gl-alert v-if="hasConflicts" :dismissible="false" variant="danger" class="gl-w-full">
+          <gl-alert
+            v-if="hasConflicts"
+            :dismissible="false"
+            variant="danger"
+            class="gl-mt-5 gl-w-full"
+          >
             <p>
               {{
                 s__(
@@ -359,7 +368,7 @@ export default {
               </gl-button>
             </template>
           </gl-alert>
-          <template v-else-if="showButtonsBelowField">
+          <div v-else-if="showButtonsBelowField" class="gl-mt-5 gl-flex gl-gap-3">
             <gl-button
               category="primary"
               variant="confirm"
@@ -368,10 +377,10 @@ export default {
               type="submit"
               >{{ saveButtonText }}
             </gl-button>
-            <gl-button category="secondary" class="gl-ml-3" data-testid="cancel" type="reset"
+            <gl-button category="secondary" data-testid="cancel" type="reset"
               >{{ __('Cancel') }}
             </gl-button>
-          </template>
+          </div>
         </div>
       </gl-form-group>
     </gl-form>

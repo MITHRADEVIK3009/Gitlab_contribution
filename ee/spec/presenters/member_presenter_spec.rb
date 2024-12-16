@@ -47,6 +47,29 @@ RSpec.describe MemberPresenter, feature_category: :groups_and_projects do
     end
   end
 
+  describe '#member_role_description' do
+    context 'when user has static role' do
+      it 'returns member role description for the access level' do
+        Gitlab::Access.option_descriptions.each do |access_level, description|
+          member_root.access_level = access_level
+
+          expect(presenter.member_role_description).to eq(description)
+        end
+      end
+    end
+
+    context 'when user has a custom role' do
+      let(:description) { 'Custom description' }
+
+      it 'returns custom role description' do
+        member_role = create(:member_role, :guest, namespace: root_group, description: description)
+        member_root.member_role = member_role
+
+        expect(presenter.member_role_description).to eq(description)
+      end
+    end
+  end
+
   describe '#access_level_for_export' do
     context 'when a member has static role assigned' do
       it 'returns correct label for default role' do
@@ -94,12 +117,16 @@ RSpec.describe MemberPresenter, feature_category: :groups_and_projects do
       create(:member_role, :reporter, :instance, name: 'reporter plus (instance-level)')
     end
 
+    let_it_be(:member_role_admin) do
+      create(:member_role, :admin, name: 'admin member role')
+    end
+
     before do
       stub_saas_features(gitlab_com_subscriptions: true)
       stub_licensed_features(custom_roles: true)
     end
 
-    shared_examples 'returning all custom roles' do
+    shared_examples 'returning all non-admin custom roles' do
       it 'returns all roles for the root group' do
         expect(presenter.valid_member_roles).to match_array(
           [
@@ -144,7 +171,7 @@ RSpec.describe MemberPresenter, feature_category: :groups_and_projects do
         root_group.add_guest(user)
       end
 
-      it_behaves_like 'returning all custom roles'
+      it_behaves_like 'returning all non-admin custom roles'
     end
 
     context 'when the user is a member of subgroup group' do
@@ -152,7 +179,7 @@ RSpec.describe MemberPresenter, feature_category: :groups_and_projects do
         subgroup.add_guest(user)
       end
 
-      it_behaves_like 'returning all custom roles'
+      it_behaves_like 'returning all non-admin custom roles'
     end
 
     context 'when on self-managed', :enable_admin_mode do

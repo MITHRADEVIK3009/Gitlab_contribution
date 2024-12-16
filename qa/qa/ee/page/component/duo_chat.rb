@@ -20,7 +20,7 @@ module QA
           end
 
           def clear_chat_history
-            send_duo_chat_prompt('/clean')
+            send_duo_chat_prompt('/clear')
           end
 
           def empty_state?
@@ -43,6 +43,10 @@ module QA
 
           def response
             find_element('chat-history').text
+          end
+
+          def duo_chat_open?
+            has_element?('chat-prompt-input') && has_element?('chat-component')
           end
 
           def wait_for_response

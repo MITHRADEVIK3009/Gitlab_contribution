@@ -3,6 +3,8 @@
 module GitlabSubscriptions
   class CreateLeadService
     def execute(company_params)
+      company_params.merge!(with_add_on: true, add_on_name: 'duo_enterprise')
+
       response = client.generate_trial(company_params)
 
       if response[:success]

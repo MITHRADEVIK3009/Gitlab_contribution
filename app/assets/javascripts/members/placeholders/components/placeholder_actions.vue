@@ -50,7 +50,7 @@ export default {
       isLoadingMore: false,
       isValidated: false,
       search: '',
-      selectedUser: null,
+      selectedUserToReassign: null,
     };
   },
 
@@ -91,7 +91,7 @@ export default {
     },
 
     userSelectInvalid() {
-      return this.isValidated && !this.selectedUser;
+      return this.isValidated && !this.selectedUserToReassign;
     },
 
     userItems() {
@@ -99,23 +99,23 @@ export default {
     },
 
     dontReassignSelected() {
-      return !isNull(this.selectedUser) && isEmpty(this.selectedUser);
+      return !isNull(this.selectedUserToReassign) && isEmpty(this.selectedUserToReassign);
     },
 
     toggleText() {
       if (this.dontReassignSelected) {
-        return s__("UserMapping|Don't reassign");
+        return s__('UserMapping|Do not reassign');
       }
 
-      if (this.selectedUser) {
-        return `@${this.selectedUser.username}`;
+      if (this.selectedUserToReassign) {
+        return `@${this.selectedUserToReassign.username}`;
       }
 
       return s__('UserMapping|Select user');
     },
 
     selectedUserValue() {
-      return this.selectedUser?.value;
+      return this.selectedUserToReassign?.value;
     },
 
     confirmText() {
@@ -132,7 +132,7 @@ export default {
 
   created() {
     if (this.statusIsAwaitingApproval || this.statusIsReassigning) {
-      this.selectedUser = this.sourceUser.reassignToUser;
+      this.selectedUserToReassign = this.sourceUser.reassignToUser;
     }
 
     this.debouncedSetSearch = debounce(this.setSearch, DEFAULT_DEBOUNCE_AND_THROTTLE_MS);
@@ -175,14 +175,14 @@ export default {
 
     onSelect(value) {
       if (value === '') {
-        this.selectedUser = {};
+        this.selectedUserToReassign = {};
         try {
           this.$refs.userSelect.closeAndFocus();
         } catch {
           // ignore when we can't close listbox
         }
       } else {
-        this.selectedUser = this.userItems.find((user) => user.value === value);
+        this.selectedUserToReassign = this.userItems.find((user) => user.value === value);
       }
     },
 
@@ -206,8 +206,7 @@ export default {
         .catch((error) => {
           createAlert({
             message:
-              error?.message ||
-              s__('UserMapping|There was a problem resending notification email.'),
+              error?.message || s__('UserMapping|Notification email could not be sent again.'),
           });
         })
         .finally(() => {
@@ -231,9 +230,7 @@ export default {
         })
         .catch(() => {
           createAlert({
-            message: s__(
-              'UserMapping|There was a problem cancelling placeholder user reassignment.',
-            ),
+            message: s__('UserMapping|Reassigning placeholder user could not be canceled.'),
           });
         })
         .finally(() => {
@@ -243,31 +240,30 @@ export default {
     onConfirm() {
       this.isValidated = true;
       if (!this.userSelectInvalid) {
-        const hasSelectedUser = Boolean(this.selectedUser.id);
+        const hasSelectedUserToReassign = Boolean(this.selectedUserToReassign.id);
         this.isConfirmLoading = true;
         this.$apollo
           .mutate({
-            mutation: hasSelectedUser
+            mutation: hasSelectedUserToReassign
               ? importSourceUserReassignMutation
               : importSourceUserKeepAsPlaceholderMutation,
             variables: {
               id: this.sourceUser.id,
-              ...(hasSelectedUser ? { userId: this.selectedUser.id } : {}),
+              ...(hasSelectedUserToReassign ? { userId: this.selectedUserToReassign.id } : {}),
             },
-            // importSourceUsersQuery used in placeholders_table.vue
-            refetchQueries: [hasSelectedUser ? {} : importSourceUsersQuery],
+            refetchQueries: [hasSelectedUserToReassign ? {} : importSourceUsersQuery],
           })
           .then(({ data }) => {
             const { errors } = getFirstPropertyValue(data);
             if (errors?.length) {
               createAlert({ message: errors.join() });
-            } else if (!hasSelectedUser) {
+            } else if (!hasSelectedUserToReassign) {
               this.$emit('confirm');
             }
           })
           .catch(() => {
             createAlert({
-              message: s__('UserMapping|There was a problem reassigning placeholder user.'),
+              message: s__('UserMapping|Placeholder user could not be reassigned.'),
             });
           })
           .finally(() => {
@@ -281,14 +277,14 @@ export default {
 
 <template>
   <div class="gl-flex gl-items-start gl-gap-3">
-    <div>
+    <div class="gl-w-28">
       <gl-collapsible-listbox
         ref="userSelect"
         block
         is-check-centered
-        toggle-class="gl-w-28"
-        :class="{ 'is-invalid': userSelectInvalid }"
-        :header-text="s__('UserMapping|Re-assign to')"
+        toggle-class="!gl-w-28"
+        :class="{ 'is-invalid': userSelectInvalid || sourceUser.reassignmentError }"
+        :header-text="s__('UserMapping|Reassign to')"
         :toggle-text="toggleText"
         :disabled="statusIsAwaitingApproval || statusIsReassigning"
         :loading="isLoadingInitial"
@@ -314,7 +310,7 @@ export default {
 
         <template #footer>
           <div
-            class="gl-flex gl-flex-col gl-border-t-1 gl-border-t-gray-200 !gl-p-2 !gl-pt-0 gl-border-t-solid"
+            class="gl-flex gl-flex-col gl-border-t-1 gl-border-t-dropdown !gl-p-2 !gl-pt-0 gl-border-t-solid"
           >
             <gl-button
               category="tertiary"
@@ -322,7 +318,7 @@ export default {
               data-testid="dont-reassign-button"
               @click="onSelect('')"
             >
-              {{ s__("UserMapping|Don't reassign") }}
+              {{ s__('UserMapping|Do not reassign') }}
             </gl-button>
           </div>
         </template>
@@ -330,6 +326,9 @@ export default {
 
       <span v-if="userSelectInvalid" class="invalid-feedback">
         {{ __('This field is required.') }}
+      </span>
+      <span v-if="sourceUser.reassignmentError" class="invalid-feedback">
+        {{ sourceUser.reassignmentError }}
       </span>
     </div>
 

@@ -1,5 +1,6 @@
-export default ({ pagination }) => ({
+export default ({ enabled = false, totalItems = 0 }) => ({
+  enabled,
   pagination: {
-    totalItems: pagination?.totalItems ?? 0,
+    totalItems,
   },
 });

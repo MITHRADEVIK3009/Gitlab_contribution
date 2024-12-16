@@ -1,5 +1,6 @@
 <script>
-import { GlTable, GlKeysetPagination, GlAlert } from '@gitlab/ui';
+import { GlLink, GlSprintf, GlTable, GlKeysetPagination, GlAlert } from '@gitlab/ui';
+import { helpPagePath } from '~/helpers/help_page_helper';
 import { __, s__ } from '~/locale';
 import UserDate from '~/vue_shared/components/user_date.vue';
 import { CONTEXT_TYPE } from '~/members/constants';
@@ -7,7 +8,7 @@ import { DEFAULT_PER_PAGE } from '~/api';
 import * as Sentry from '~/sentry/sentry_browser_wrapper';
 import ProjectPendingMemberApprovalsQuery from '../graphql/project_pending_member_approvals.query.graphql';
 import GroupPendingMemberApprovalsQuery from '../graphql/group_pending_member_approvals.query.graphql';
-import { subscribe } from '../services/promotion_request_list_invalidation_service';
+import UserAvatar from './user_avatar.vue';
 
 const FIELDS = [
   {
@@ -37,7 +38,10 @@ export default {
     GlTable,
     GlKeysetPagination,
     GlAlert,
+    UserAvatar,
     UserDate,
+    GlLink,
+    GlSprintf,
   },
   inject: ['context', 'group', 'project'],
   data() {
@@ -53,18 +57,6 @@ export default {
         before: null,
       },
     };
-  },
-  mounted() {
-    this.unsubscribe = subscribe(() => {
-      this.first = DEFAULT_PER_PAGE;
-      this.last = null;
-      this.after = null;
-      this.before = null;
-      this.$apollo.queries.pendingMemberApprovals.refetch();
-    });
-  },
-  destroyed() {
-    this.unsubscribe?.();
   },
   apollo: {
     // NOTE: Promotion requests may exist in two different contexts: group and project member
@@ -118,6 +110,12 @@ export default {
       };
     },
   },
+  helpDocsPath: helpPagePath('/administration/settings/sign_up_restrictions', {
+    anchor: 'turn-on-administrator-approval-for-role-promotions',
+  }),
+  description: s__(
+    'Members|Role promotions must be approved by an administrator. This setting can be changed in the Admin area. %{linkStart}Learn more%{linkEnd}.',
+  ),
   FIELDS,
 };
 </script>
@@ -131,10 +129,23 @@ export default {
       class="gl-top-10 gl-z-1 gl-my-4"
       >{{ error }}</gl-alert
     >
-    <gl-table :busy="isLoading" :items="pendingMemberApprovals.nodes" :fields="$options.FIELDS">
+    <gl-table
+      :busy="isLoading"
+      :items="pendingMemberApprovals.nodes"
+      :fields="$options.FIELDS"
+      caption-top
+    >
+      <template #table-caption>
+        <div class="gl-mt-3" data-testid="description">
+          <gl-sprintf :message="$options.description">
+            <template #link="{ content }">
+              <gl-link :href="$options.helpDocsPath" target="_blank">{{ content }}</gl-link>
+            </template>
+          </gl-sprintf>
+        </div>
+      </template>
       <template #cell(user)="{ item }">
-        <span v-if="item.user">{{ item.user.name }}</span>
-        <span v-else>{{ __('Orphaned member') }}</span>
+        <user-avatar :user="item.user" />
       </template>
       <template #cell(requested_role)="{ item }">
         {{ item.newAccessLevel.stringValue }}

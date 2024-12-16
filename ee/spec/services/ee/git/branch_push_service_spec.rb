@@ -28,16 +28,6 @@ RSpec.describe Git::BranchPushService, feature_category: :source_code_management
       allow(project.repository).to receive(:commit).with("master").and_return(nil)
     end
 
-    context 'deleted branch' do
-      let(:newrev) { blankrev }
-
-      it 'handles when remote branch exists' do
-        expect(project.repository).to receive(:commit).with("refs/remotes/upstream/master").and_return(sample_commit)
-
-        subject.execute
-      end
-    end
-
     context 'ElasticSearch indexing', :elastic, :clean_gitlab_redis_shared_state, feature_category: :global_search do
       before do
         stub_ee_application_setting(elasticsearch_indexing?: true)
@@ -190,14 +180,15 @@ RSpec.describe Git::BranchPushService, feature_category: :source_code_management
 
       let(:group) { create(:group) }
 
-      where(:default_branch, :licence_available, :called) do
-        'master' | true  | true
-        'master' | false | false
-        'other'  | true  | false
-        'other'  | false | false
-        'master' | false | false
-        'other'  | true  | false
-        'other'  | false | false
+      where(:feature_flag_enabled, :default_branch, :licence_available, :called) do
+        true  | 'master' | true  | true
+        true  | 'master' | false | false
+        true  | 'other'  | true  | false
+        true  | 'other'  | false | false
+        false | 'master' | true  | false
+        false | 'master' | false | false
+        false | 'other'  | true  | false
+        false | 'other'  | false | false
       end
 
       before do
@@ -208,6 +199,7 @@ RSpec.describe Git::BranchPushService, feature_category: :source_code_management
           product_analytics_enabled: true
         )
         stub_licensed_features(product_analytics: licence_available)
+        stub_feature_flags(product_analytics_features: feature_flag_enabled)
         allow(project).to receive(:default_branch).and_return(default_branch)
       end
 
@@ -247,14 +239,6 @@ RSpec.describe Git::BranchPushService, feature_category: :source_code_management
         context 'when the project does not have Duo features enabled' do
           before do
             project.update!(duo_features_enabled: false)
-          end
-
-          it_behaves_like 'does not enqueue the X-Ray worker'
-        end
-
-        context 'when the FF `ai_enable_internal_repository_xray_service` is disabled' do
-          before do
-            stub_feature_flags(ai_enable_internal_repository_xray_service: false)
           end
 
           it_behaves_like 'does not enqueue the X-Ray worker'

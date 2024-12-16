@@ -13,6 +13,7 @@ module EE
 
         super
 
+        remove_requested_changes
         update_approvers_for_source_branch_merge_requests
         update_approvers_for_target_branch_merge_requests
 
@@ -20,7 +21,8 @@ module EE
 
         trigger_suggested_reviewers_fetch
         sync_any_merge_request_approval_rules
-        sync_preexiting_states_approval_rules
+        sync_preexisting_states_approval_rules
+        sync_unenforceable_approval_rules
       end
 
       def trigger_suggested_reviewers_fetch
@@ -66,17 +68,25 @@ module EE
       end
 
       def sync_any_merge_request_approval_rules
+        return if project.scan_result_policy_reads.targeting_commits.none?
+
         merge_requests_for_source_branch.each do |merge_request|
-          if merge_request.approval_rules.any_merge_request.any?
-            ::Security::ScanResultPolicies::SyncAnyMergeRequestApprovalRulesWorker.perform_async(merge_request.id)
+          ::Security::ScanResultPolicies::SyncAnyMergeRequestApprovalRulesWorker.perform_async(merge_request.id)
+        end
+      end
+
+      def sync_preexisting_states_approval_rules
+        merge_requests_for_source_branch.each do |merge_request|
+          if merge_request.approval_rules.by_report_types([:scan_finding, :license_scanning]).any?
+            ::Security::ScanResultPolicies::SyncPreexistingStatesApprovalRulesWorker.perform_async(merge_request.id)
           end
         end
       end
 
-      def sync_preexiting_states_approval_rules
+      def sync_unenforceable_approval_rules
         merge_requests_for_source_branch.each do |merge_request|
-          if merge_request.approval_rules.by_report_types([:scan_finding, :license_scanning]).any?
-            ::Security::ScanResultPolicies::SyncPreexistingStatesApprovalRulesWorker.perform_async(merge_request.id)
+          unless merge_request.head_pipeline_id
+            ::Security::UnenforceablePolicyRulesNotificationWorker.perform_async(merge_request.id)
           end
         end
       end
@@ -118,6 +128,20 @@ module EE
           .including_merge_train
       end
       # rubocop:enable Gitlab/ModuleWithInstanceVariables
+
+      def remove_requested_changes
+        return unless project.feature_available?(:requested_changes_block_merge_request)
+
+        update_reviewer_service = ::MergeRequests::UpdateReviewerStateService
+          .new(project: project, current_user: current_user)
+
+        merge_requests_for_source_branch
+          .select(&:merge_requests_disable_committers_approval?)
+          .each do |merge_request|
+            merge_request.destroy_requested_changes(current_user)
+            update_reviewer_service.execute(merge_request, 'unreviewed')
+          end
+      end
     end
   end
 end

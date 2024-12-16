@@ -67,24 +67,8 @@ RSpec.describe Projects::UpdateService, '#execute', feature_category: :groups_an
         end
       end
 
-      context 'when user does not have valid credit card' do
-        before do
-          allow(user).to receive(:requires_identity_verification_to_enable_shared_runners?).and_return(false)
-        end
-
-        it 'does not enable shared runners', :aggregate_failures do
-          result = update_project(project, user, opts)
-
-          project.reload
-
-          expect(result).to eq(status: :error, message: 'Shared runners enabled cannot be enabled until a valid credit card is on file')
-          expect(project.shared_runners_enabled).to eq(false)
-        end
-      end
-
       context 'when user has not completed identity verification' do
         before do
-          allow(user).to receive(:has_required_credit_card_to_enable_shared_runners?).and_return(true)
           allow_next_instance_of(::Users::IdentityVerification::AuthorizeCi) do |instance|
             allow(instance).to receive(:user_can_enable_shared_runners?).and_return(false)
           end
@@ -843,74 +827,6 @@ RSpec.describe Projects::UpdateService, '#execute', feature_category: :groups_an
       expect(worker).to receive(:perform_async).with(project.id)
 
       update_project(project, admin, default_branch: 'feature')
-    end
-  end
-
-  describe 'when updating pages_multiple_versions_enabled setting', feature_category: :pages do
-    let(:params) { { project_setting_attributes: { pages_multiple_versions_enabled: true } } }
-
-    let_it_be(:maintainer) { create(:user) }
-    let_it_be(:developer) { create(:user) }
-
-    before do
-      stub_licensed_features(pages_multiple_versions: true)
-      project.add_maintainer(maintainer)
-      project.add_developer(developer)
-    end
-
-    context 'when feature flag is disabled' do
-      before do
-        stub_feature_flags(pages_multiple_versions_setting: false)
-      end
-
-      context 'when user is not project maintainer' do
-        it 'updates project pages_multiple_versions_enabled setting' do
-          expect { update_project(project, developer, params) }
-            .not_to change { project.project_setting.pages_multiple_versions_enabled }
-        end
-      end
-
-      context 'when user is project maintainer' do
-        it 'updates project pages_multiple_versions_enabled setting' do
-          expect { update_project(project, maintainer, params) }
-            .not_to change { project.project_setting.pages_multiple_versions_enabled }
-        end
-      end
-    end
-
-    context 'when licensed feature is disabled' do
-      before do
-        stub_licensed_features(pages_multiple_versions: false)
-      end
-
-      context 'when user is not project maintainer' do
-        it 'updates project pages_multiple_versions_enabled setting' do
-          expect { update_project(project, developer, params) }
-            .not_to change { project.project_setting.pages_multiple_versions_enabled }
-        end
-      end
-
-      context 'when user is project maintainer' do
-        it 'updates project pages_multiple_versions_enabled setting' do
-          expect { update_project(project, maintainer, params) }
-            .not_to change { project.project_setting.pages_multiple_versions_enabled }
-        end
-      end
-    end
-
-    context 'when user is not project maintainer' do
-      it 'updates project pages_multiple_versions_enabled setting' do
-        expect { update_project(project, developer, params) }
-          .not_to change { project.project_setting.pages_multiple_versions_enabled }
-      end
-    end
-
-    context 'when user is project maintainer' do
-      it 'updates project pages_multiple_versions_enabled setting' do
-        expect { update_project(project, maintainer, params) }
-          .to change { project.project_setting.pages_multiple_versions_enabled }
-          .from(false).to(true)
-      end
     end
   end
 

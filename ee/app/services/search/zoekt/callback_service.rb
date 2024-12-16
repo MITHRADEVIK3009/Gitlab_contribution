@@ -60,8 +60,11 @@ module Search
       end
 
       def publish_task_failed_event_for(task)
-        event = TaskFailedEvent.new(data: { zoekt_repository_id: task.zoekt_repository_id })
-        Gitlab::EventStore.publish(event)
+        publish_event(TaskFailedEvent, data: { zoekt_repository_id: task.zoekt_repository_id })
+      end
+
+      def publish_event(event, data:)
+        Gitlab::EventStore.publish(event.new(data: data))
       end
     end
   end

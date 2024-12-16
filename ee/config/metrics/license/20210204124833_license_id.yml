@@ -2,6 +2,8 @@
 key_path: license_id
 description: The ID of the license
 product_group: provision
+product_categories:
+- plan_provisioning
 value_type: number
 status: active
 time_frame: none
@@ -10,9 +12,7 @@ data_category: subscription
 instrumentation_class: LicenseMetric
 options:
   attribute: license_id
-distribution:
-- ee
-tier:
+tiers:
 - premium
 - ultimate
 performance_indicator_type: []

@@ -2,6 +2,8 @@
 key_path: license_subscription_id
 description: Licese zuora_subscription_id
 product_group: provision
+product_categories:
+- plan_provisioning
 value_type: string
 status: active
 time_frame: none
@@ -10,9 +12,7 @@ instrumentation_class: LicenseMetric
 options:
   attribute: subscription_id
 data_category: standard
-distribution:
-- ee
-tier:
+tiers:
 - premium
 - ultimate
 performance_indicator_type: []

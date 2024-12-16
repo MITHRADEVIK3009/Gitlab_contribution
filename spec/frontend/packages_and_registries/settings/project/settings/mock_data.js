@@ -1,5 +1,5 @@
-export const containerExpirationPolicyData = () => ({
-  __typename: 'ContainerExpirationPolicy',
+export const containerTagsExpirationPolicyData = () => ({
+  __typename: 'ContainerTagsExpirationPolicy',
   cadence: 'EVERY_DAY',
   enabled: true,
   keepN: 'TEN_TAGS',
@@ -13,8 +13,8 @@ export const expirationPolicyPayload = (override) => ({
   data: {
     project: {
       id: '1',
-      containerExpirationPolicy: {
-        ...containerExpirationPolicyData(),
+      containerTagsExpirationPolicy: {
+        ...containerTagsExpirationPolicyData(),
         ...override,
       },
     },
@@ -24,7 +24,7 @@ export const expirationPolicyPayload = (override) => ({
 export const emptyExpirationPolicyPayload = () => ({
   data: {
     project: {
-      containerExpirationPolicy: {},
+      containerTagsExpirationPolicy: {},
     },
   },
 });
@@ -33,7 +33,7 @@ export const nullExpirationPolicyPayload = () => ({
   data: {
     project: {
       id: '1',
-      containerExpirationPolicy: null,
+      containerTagsExpirationPolicy: null,
     },
   },
 });
@@ -41,8 +41,8 @@ export const nullExpirationPolicyPayload = () => ({
 export const expirationPolicyMutationPayload = ({ override, errors = [] } = {}) => ({
   data: {
     updateContainerExpirationPolicy: {
-      containerExpirationPolicy: {
-        ...containerExpirationPolicyData(),
+      containerTagsExpirationPolicy: {
+        ...containerTagsExpirationPolicyData(),
         ...override,
       },
       errors,
@@ -171,13 +171,11 @@ export const containerProtectionRulesData = [
     id: `gid://gitlab/ContainerRegistry::Protection::Rule/${i}`,
     repositoryPathPattern: `@flight/flight/maintainer-${i}-*`,
     minimumAccessLevelForPush: 'MAINTAINER',
-    minimumAccessLevelForDelete: 'MAINTAINER',
   })),
   {
     id: 'gid://gitlab/ContainerRegistry::Protection::Rule/16',
     repositoryPathPattern: '@flight/flight/owner-16-*',
     minimumAccessLevelForPush: 'OWNER',
-    minimumAccessLevelForDelete: 'OWNER',
   },
 ];
 
@@ -194,7 +192,7 @@ export const containerProtectionRuleQueryPayload = ({
   data: {
     project: {
       id: '1',
-      containerRegistryProtectionRules: {
+      containerProtectionRepositoryRules: {
         nodes,
         pageInfo: { __typename: 'PageInfo', ...pageInfo },
       },
@@ -205,8 +203,8 @@ export const containerProtectionRuleQueryPayload = ({
 
 export const createContainerProtectionRuleMutationPayload = ({ override, errors = [] } = {}) => ({
   data: {
-    createContainerRegistryProtectionRule: {
-      containerRegistryProtectionRule: {
+    createContainerProtectionRepositoryRule: {
+      containerProtectionRepositoryRule: {
         ...containerProtectionRulesData[0],
         ...override,
       },
@@ -218,7 +216,6 @@ export const createContainerProtectionRuleMutationPayload = ({ override, errors 
 export const createContainerProtectionRuleMutationInput = {
   repositoryPathPattern: `@flight/flight-maintainer-14-*`,
   minimumAccessLevelForPush: 'MAINTAINER',
-  minimumAccessLevelForDelete: 'MAINTAINER',
 };
 
 export const createContainerProtectionRuleMutationPayloadErrors = [
@@ -227,27 +224,27 @@ export const createContainerProtectionRuleMutationPayloadErrors = [
 ];
 
 export const deleteContainerProtectionRuleMutationPayload = ({
-  containerRegistryProtectionRule = { ...containerProtectionRulesData[0] },
+  containerProtectionRepositoryRule = { ...containerProtectionRulesData[0] },
   errors = [],
 } = {}) => ({
   data: {
-    deleteContainerRegistryProtectionRule: {
-      containerRegistryProtectionRule,
+    deleteContainerProtectionRepositoryRule: {
+      containerProtectionRepositoryRule,
       errors,
     },
   },
 });
 
 export const updateContainerProtectionRuleMutationPayload = ({
-  containerRegistryProtectionRule = {
+  containerProtectionRepositoryRule = {
     ...containerProtectionRulesData[0],
     minimumAccessLevelForPush: 'OWNER',
   },
   errors = [],
 } = {}) => ({
   data: {
-    updateContainerRegistryProtectionRule: {
-      containerRegistryProtectionRule,
+    updateContainerProtectionRepositoryRule: {
+      containerProtectionRepositoryRule,
       errors,
     },
   },

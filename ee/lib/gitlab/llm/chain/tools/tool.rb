@@ -57,7 +57,7 @@ module Gitlab
 
           def current_resource?(resource_identifier_type, resource_name)
             resource_identifier_type == 'current' &&
-              context.resource.class.name.underscore == resource_name.tr(' ', '_')
+              context.resource.class.name.underscore.tr('/', '_') == resource_name.tr(' ', '_')
           end
 
           def projects_from_context
@@ -100,8 +100,8 @@ module Gitlab
             Answer.error_answer(context: context, content: content, error_code: "M3003")
           end
 
-          def error_with_message(content)
-            Answer.error_answer(context: context, content: content)
+          def error_with_message(content, error_code:, source: "tool")
+            Answer.error_answer(context: context, content: content, error_code: error_code, source: source)
           end
 
           def already_used_answer
@@ -146,7 +146,7 @@ module Gitlab
             content = <<~MESSAGE
               I'm sorry, this question is not supported in your Duo Pro subscription. You might consider upgrading to Duo Enterprise. Selected tool: #{self.class.name}
 
-              [View a list of questions and the related subscriptions](#{::Gitlab::Routing.url_helpers.help_page_url('ee/user/gitlab_duo_chat_examples')}).
+              [View a list of questions and the related subscriptions](#{::Gitlab::Routing.url_helpers.help_page_url('user/gitlab_duo_chat/examples.md')}).
             MESSAGE
 
             Answer.error_answer(context: context, content: content, error_code: "M3005")

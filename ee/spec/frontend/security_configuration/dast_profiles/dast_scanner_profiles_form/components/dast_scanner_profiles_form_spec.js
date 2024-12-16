@@ -1,6 +1,7 @@
 import { GlForm } from '@gitlab/ui';
 import { within } from '@testing-library/dom';
 import merge from 'lodash/merge';
+import DastVariablesFormGroup from 'ee/security_configuration/dast_profiles/components/dast_variables_form_group.vue';
 import BaseDastProfileForm from 'ee/security_configuration/dast_profiles/components/base_dast_profile_form.vue';
 import DastScannerProfileForm from 'ee/security_configuration/dast_profiles/dast_scanner_profiles/components/dast_scanner_profile_form.vue';
 import { SCAN_TYPE } from 'ee/security_configuration/dast_profiles/dast_scanner_profiles/constants';
@@ -39,9 +40,10 @@ describe('DastScannerProfileForm', () => {
   const findSpiderTimeoutInput = () => wrapper.findByTestId('spider-timeout-input');
   const findTargetTimeoutInput = () => wrapper.findByTestId('target-timeout-input');
   const findScanType = () => wrapper.findByTestId('scan-type-option');
+  const findDastVariablesFormGroup = () => wrapper.findComponent(DastVariablesFormGroup);
 
   const setFieldValue = async (field, value) => {
-    await field.find('input').setValue(value);
+    await field.setValue(value);
     field.trigger('blur');
   };
 
@@ -97,17 +99,17 @@ describe('DastScannerProfileForm', () => {
     });
 
     it.each(invalidValues)('is marked as invalid provided an invalid value', async (value) => {
-      await setFieldValue(finder().find('input'), value);
+      await setFieldValue(finder(), value);
       expect(wrapper.text()).toContain(errorMessage);
     });
 
     it('is marked as valid provided a valid value', async () => {
-      await setFieldValue(finder().find('input'), validValue);
+      await setFieldValue(finder(), validValue);
       expect(wrapper.text()).not.toContain(errorMessage);
     });
 
     it('should allow only numbers', () => {
-      expect(finder().find('input').props('type')).toBe('number');
+      expect(finder().props('type')).toBe('number');
     });
   });
 
@@ -131,22 +133,23 @@ describe('DastScannerProfileForm', () => {
     it('populates the fields with the data passed in via the profile prop or default values', () => {
       expect(findProfileNameInput().element.value).toBe(profile?.profileName ?? '');
       expect(findScanType().vm.$attrs.checked).toBe(profile?.scanType ?? SCAN_TYPE.PASSIVE);
-      expect(findSpiderTimeoutInput().props('value')).toBe(profile?.spiderTimeout ?? 1);
-      expect(findTargetTimeoutInput().props('value')).toBe(profile?.targetTimeout ?? 60);
+
+      expect(findSpiderTimeoutInput().element.value).toBe(String(profile?.spiderTimeout ?? 1));
+      expect(findTargetTimeoutInput().element.value).toBe(String(profile?.targetTimeout ?? 60));
     });
 
     it('passes correct props to base component', async () => {
       await findProfileNameInput().vm.$emit('input', profileName);
-      await findSpiderTimeoutInput().vm.$emit('input', spiderTimeout);
-      await findTargetTimeoutInput().vm.$emit('input', targetTimeout);
+      await setFieldValue(findSpiderTimeoutInput(), 20);
+      await setFieldValue(findTargetTimeoutInput(), 20);
 
       const baseDastProfileForm = findBaseDastProfileForm();
       expect(baseDastProfileForm.props('mutation')).toBe(mutation);
       expect(baseDastProfileForm.props('mutationType')).toBe(mutationKind);
       expect(baseDastProfileForm.props('mutationVariables')).toEqual({
         profileName,
-        spiderTimeout,
-        targetTimeout,
+        spiderTimeout: 20,
+        targetTimeout: 20,
         scanType,
         useAjaxSpider,
         showDebugMessages,
@@ -194,6 +197,27 @@ describe('DastScannerProfileForm', () => {
 
     it('should disable the profile name field', () => {
       expect(findProfileNameInput().attributes('disabled')).toBeDefined();
+    });
+  });
+
+  it('does not render DastVariablesFormGroup', () => {
+    createShallowComponent();
+    expect(findDastVariablesFormGroup().exists()).toBe(false);
+  });
+
+  describe('DastVariablesFormGroup', () => {
+    beforeEach(() => {
+      createShallowComponent({
+        provide: {
+          glFeatures: {
+            dastUiAdditionalVariables: true,
+          },
+        },
+      });
+    });
+
+    it('renders DastVariablesFormGroup when feature flag is enabled', () => {
+      expect(findDastVariablesFormGroup().exists()).toBe(true);
     });
   });
 });

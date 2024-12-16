@@ -172,7 +172,7 @@ export default {
 
 <template>
   <div
-    class="gl-border-b-1 gl-border-t-1 gl-border-gray-100 gl-bg-gray-10 gl-px-3 gl-py-5 gl-border-b-solid gl-border-t-solid"
+    class="gl-border-b-1 gl-border-t-1 gl-border-default gl-bg-gray-10 gl-px-3 gl-py-5 gl-border-b-solid gl-border-t-solid"
   >
     <filtered-search
       recent-searches-storage-key="recent-tracing-filter-search"
@@ -200,11 +200,12 @@ export default {
         @onDateRangeSelected="onDateRangeSelected"
       />
 
-      <div class="gl-self-center gl-text-secondary">
+      <div class="gl-self-center">
         <gl-icon
           v-tooltip="$options.i18n.dateRangeLimitInfoMessage"
           name="information-o"
           :size="16"
+          variant="subtle"
         />
       </div>
     </div>

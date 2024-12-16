@@ -17,16 +17,7 @@ module Vulnerabilities
       ensure_authorized_projects!
 
       vulnerability_ids.each_slice(MAX_BATCH).each do |ids|
-        Gitlab::Database::QueryAnalyzers::PreventCrossDatabaseModification.temporary_ignore_tables_in_transaction(
-          %w[
-            notes
-            vulnerability_state_transitions
-            vulnerability_reads
-            vulnerabilities
-          ], url: 'https://gitlab.com/gitlab-org/gitlab/-/issues/486990'
-        ) do
-          dismiss(Vulnerability.id_in(ids))
-        end
+        dismiss(Vulnerability.id_in(ids))
       end
       refresh_statistics
 
@@ -46,8 +37,9 @@ module Vulnerabilities
     end
 
     def authorized_and_ff_enabled?
-      Vulnerability.id_in(vulnerability_ids)
-        .projects
+      project_ids = Vulnerability.id_in(vulnerability_ids).pluck(:project_id).uniq # rubocop: disable CodeReuse/ActiveRecord -- Vulnerabilities are unlikely to have many linked issues.
+
+      Project.id_in(project_ids)
         .with_group
         .with_namespace
         .include_project_feature
@@ -57,29 +49,33 @@ module Vulnerabilities
     end
 
     def dismiss(vulnerabilities)
-      vulnerability_attrs = vulnerabilities.with_projects.pluck(:id, :state, :project_id, 'projects.project_namespace_id') # rubocop:disable CodeReuse/ActiveRecord
+      vulnerability_attrs = vulnerabilities
+        .select(:id, :state, :project_id).with_projects
+        .map { |v| [v.id, v.state, v.project_id, v.project.project_namespace_id] }
+
       return if vulnerability_attrs.empty?
 
       state_transitions = transition_attributes_for(vulnerability_attrs)
       system_notes = system_note_attributes_for(vulnerability_attrs)
 
-      ApplicationRecord.transaction do
-        Note.insert_all!(system_notes)
+      Gitlab::Database::SecApplicationRecord.transaction do
         Vulnerabilities::StateTransition.insert_all!(state_transitions)
         # The `insert_or_update_vulnerability_reads` database trigger does not
         # update the dismissal_reason and we are moving away from using
         # database triggers to keep tables up to date.
         Vulnerabilities::Read
           .by_vulnerabilities(vulnerabilities)
-          .update_all(dismissal_reason: dismissal_reason)
+          .update_all(dismissal_reason: dismissal_reason, auto_resolved: false)
 
         vulnerabilities.update_all(
           state: :dismissed,
+          auto_resolved: false,
           dismissed_by_id: user.id,
           dismissed_at: now,
           updated_at: now
         )
       end
+      Note.insert_all!(system_notes)
     end
 
     def transition_attributes_for(attrs)

@@ -26,10 +26,12 @@ module Mutations
           required: true,
           description: 'Desired state of the created workspace.'
 
+        # TODO: https://gitlab.com/gitlab-org/gitlab/-/issues/498322 - Remove in 18.0
         argument :editor,
           GraphQL::Types::String,
-          required: true,
-          description: 'Editor to inject into the created workspace. Must match a configured template.'
+          required: false,
+          description: 'Editor to inject into the created workspace. Must match a configured template.',
+          deprecated: { reason: 'Argument is not used', milestone: '17.5' }
 
         argument :max_hours_before_termination,
           GraphQL::Types::Int,
@@ -57,6 +59,7 @@ module Mutations
           replace_null_with_default: true,
           description: 'Variables to inject into the workspace.'
 
+        # @param [Hash] args
         def resolve(args)
           unless License.feature_available?(:remote_development)
             raise_resource_not_available_error!("'remote_development' licensed feature is not available")
@@ -103,16 +106,29 @@ module Mutations
             variables: variables
           )
 
+          WebIde::Settings.get(
+            [:vscode_extensions_gallery_metadata, :vscode_extensions_gallery],
+            user: current_user,
+            vscode_extensions_marketplace_feature_flag_enabled: true
+          ) =>
+            {
+              vscode_extensions_gallery_metadata: Hash => vscode_extensions_gallery_metadata,
+              vscode_extensions_gallery: Hash => vscode_extensions_gallery
+            }
+
           domain_main_class_args = {
-            current_user: current_user,
+            user: current_user,
             params: params,
-            vscode_extensions_gallery:
-              WebIde::Settings.get_single_setting(:vscode_extensions_gallery, user: current_user)
+            vscode_extensions_gallery_metadata: vscode_extensions_gallery_metadata,
+            vscode_extensions_gallery: vscode_extensions_gallery
           }
 
           response = ::RemoteDevelopment::CommonService.execute(
             domain_main_class: ::RemoteDevelopment::WorkspaceOperations::Create::Main,
-            domain_main_class_args: domain_main_class_args
+            domain_main_class_args: domain_main_class_args,
+            auth_ability: :create_workspace,
+            auth_subject: project,
+            current_user: current_user
           )
 
           response_object = response.success? ? response.payload[:workspace] : nil

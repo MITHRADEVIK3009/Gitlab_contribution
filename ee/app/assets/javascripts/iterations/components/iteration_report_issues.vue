@@ -46,7 +46,7 @@ export default {
       key: 'status',
       label: __('Status'),
       class: '!gl-bg-transparent gl-truncate',
-      thClass: 'gl-w-1/8 sm:max-xl:gl-w-1/6',
+      thClass: 'gl-w-1/8 sm:gl-w-1/6 xl:gl-w-1/8',
     },
   ],
   components: {
@@ -276,7 +276,7 @@ export default {
         <div>
           <work-item-type-icon :work-item-type="type" show-tooltip-on-hover />
           <gl-link
-            class="gl-font-bold gl-text-gray-900"
+            class="gl-font-bold gl-text-default"
             :href="webUrl"
             :title="title"
             data-testid="iteration-issue-link"

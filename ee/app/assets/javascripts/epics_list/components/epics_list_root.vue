@@ -11,11 +11,12 @@ import IssuableList from '~/vue_shared/issuable/list/components/issuable_list_ro
 import glFeatureFlagsMixin from '~/vue_shared/mixins/gl_feature_flags_mixin';
 
 import { issuableListTabs, DEFAULT_PAGE_SIZE } from '~/vue_shared/issuable/list/constants';
-import { humanTimeframe } from '~/lib/utils/datetime_utility';
-import { s__ } from '~/locale';
+import { humanTimeframe, isInPast, newDate } from '~/lib/utils/datetime_utility';
+import { s__, __ } from '~/locale';
 
 import CreateWorkItemModal from '~/work_items/components/create_work_item_modal.vue';
-import { WORK_ITEM_TYPE_ENUM_EPIC } from '~/work_items/constants';
+import { WORK_ITEM_TYPE_ENUM_EPIC, STATE_CLOSED } from '~/work_items/constants';
+import { STATUS_CLOSED } from '~/issues/constants';
 
 import { transformFetchEpicFilterParams } from '../../roadmap/utils/epic_utils';
 import { epicsSortOptions } from '../constants';
@@ -189,7 +190,7 @@ export default {
       return reference;
     },
     epicTimeframe({ startDate, dueDate }) {
-      return humanTimeframe(startDate, dueDate);
+      return humanTimeframe(newDate(startDate), newDate(dueDate));
     },
     fetchEpicsBy(propsName, propValue) {
       if (propsName === 'currentPage') {
@@ -238,6 +239,18 @@ export default {
     hasDateSet({ startDate, dueDate }) {
       return Boolean(startDate || dueDate);
     },
+    isOverdue({ dueDate, state }) {
+      if (!dueDate || state === STATUS_CLOSED || state === STATE_CLOSED) {
+        return false;
+      }
+      return isInPast(newDate(dueDate));
+    },
+    dateIcon(epic) {
+      return this.isOverdue(epic) ? 'calendar-overdue' : 'calendar';
+    },
+    datesTitle(epic) {
+      return this.isOverdue(epic) ? `${__('Dates')} (${__('overdue')})` : __('Dates');
+    },
   },
 };
 </script>
@@ -282,6 +295,7 @@ export default {
         <create-work-item-modal
           v-if="canCreateEpic && glFeatures.namespaceLevelWorkItems"
           class="gl-grow"
+          is-group
           :work-item-type-name="$options.WORK_ITEM_TYPE_ENUM_EPIC"
           @workItemCreated="handleWorkItemCreated"
         />
@@ -323,8 +337,10 @@ export default {
       }}</span>
     </template>
     <template #timeframe="{ issuable }">
-      <gl-icon v-if="hasDateSet(issuable)" name="calendar" />
-      {{ epicTimeframe(issuable) }}
+      <span v-if="hasDateSet(issuable)" v-gl-tooltip :title="datesTitle(issuable)">
+        <gl-icon :name="dateIcon(issuable)" :variant="isOverdue(issuable) ? 'danger' : 'current'" />
+        {{ epicTimeframe(issuable) }}
+      </span>
     </template>
     <template #statistics="{ issuable = {} }">
       <li
@@ -334,7 +350,7 @@ export default {
         :title="__('Blocking epics')"
         data-testid="issuable-blocking-count"
       >
-        <gl-icon name="entity-blocking" class="gl-text-orange-500" />
+        <gl-icon name="entity-blocking" variant="warning" />
         {{ issuable.blockingCount }}
       </li>
       <li

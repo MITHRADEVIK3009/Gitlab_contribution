@@ -78,30 +78,6 @@ RSpec.describe Members::DestroyService, feature_category: :groups_and_projects d
       include_examples 'sends streaming audit event'
     end
 
-    context 'group deletion schedule' do
-      context 'when member user has a scheduled deletion for the group' do
-        let!(:group_deletion_schedule) { create(:group_deletion_schedule, group: group, user_id: member_user.id, marked_for_deletion_on: 2.days.ago) }
-
-        it 'deletes the group deletion schedule' do
-          expect(group.reload.deletion_schedule).to eq(group_deletion_schedule)
-
-          destroy_service.execute(member)
-
-          expect(group.reload.deletion_schedule).to be nil
-        end
-      end
-
-      context 'when scheduled deletion for the group belongs to different user' do
-        let!(:group_deletion_schedule) { create(:group_deletion_schedule, group: group, user_id: current_user.id, marked_for_deletion_on: 2.days.ago) }
-
-        it 'does not delete the group deletion schedule' do
-          destroy_service.execute(member)
-
-          expect(group.reload.deletion_schedule).to eq(group_deletion_schedule)
-        end
-      end
-    end
-
     context 'on-call rotations' do
       let!(:project) { create(:project, group: group) }
 
@@ -124,12 +100,6 @@ RSpec.describe Members::DestroyService, feature_category: :groups_and_projects d
             expect(project_1_participant.reload.is_removed).to eq(true)
             expect(project_2_participant.reload.is_removed).to eq(true)
           end
-
-          it 'calls the reset callout service for the namespace' do
-            expect(::Groups::ResetSeatCalloutsWorker).to receive(:perform_async).with(group)
-
-            destroy_service.execute(member)
-          end
         end
 
         context 'when project member is removed' do
@@ -142,12 +112,6 @@ RSpec.describe Members::DestroyService, feature_category: :groups_and_projects d
 
             expect(project_1_participant.reload.is_removed).to eq(true)
             expect(project_2_participant.reload.is_removed).to eq(false)
-          end
-
-          it 'calls the reset callout service for the namespace' do
-            expect(::Groups::ResetSeatCalloutsWorker).to receive(:perform_async).with(group)
-
-            destroy_service.execute(project_member)
           end
         end
       end
@@ -337,6 +301,16 @@ RSpec.describe Members::DestroyService, feature_category: :groups_and_projects d
         it 'removes the service account member' do
           expect { subject }.to change { member.source.members_and_requesters.count }.by(-1)
         end
+      end
+    end
+
+    context 'with block seat overages' do
+      it 'resets the all seats used banner callout', :sidekiq_inline do
+        Users::GroupCallout.create!(group: group, user_id: current_user.id, feature_name: ::EE::Users::GroupCalloutsHelper::ALL_SEATS_USED_ALERT)
+
+        destroy_service.execute(member)
+
+        expect(::Users::GroupCallout.count).to eq(0)
       end
     end
   end

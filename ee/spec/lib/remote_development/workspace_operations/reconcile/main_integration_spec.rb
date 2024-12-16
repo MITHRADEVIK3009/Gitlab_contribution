@@ -6,13 +6,13 @@ require 'spec_helper'
 RSpec.describe RemoteDevelopment::WorkspaceOperations::Reconcile::Main, "Integration", :freeze_time, feature_category: :workspaces do
   include_context 'with remote development shared fixtures'
 
-  shared_examples 'max_hours_before_termination handling' do
-    it 'sets desired_state to Terminated' do
+  shared_examples 'workspace lifecycle management expectations' do |expected_desired_state:|
+    it "sets desired_state to #{expected_desired_state}" do
       response = subject
       expect(response[:message]).to be_nil
       expect(response.dig(:payload, :workspace_rails_infos)).not_to be_nil
 
-      expect(workspace.reload.desired_state).to eq(RemoteDevelopment::WorkspaceOperations::States::TERMINATED)
+      expect(workspace.reload.desired_state).to eq(expected_desired_state)
     end
   end
 
@@ -26,12 +26,38 @@ RSpec.describe RemoteDevelopment::WorkspaceOperations::Reconcile::Main, "Integra
     end
   end
 
+  shared_examples 'versioned workspaces_agent_configs behavior' do
+    let(:new_dns_zone) { 'new.dns.zone.me' }
+
+    before do
+      workspaces_agent_config.update!(dns_zone: new_dns_zone)
+    end
+
+    it 'uses versioned config values' do
+      config_to_apply =
+        YAML.load_stream(response.dig(:payload, :workspace_rails_infos, 0, :config_to_apply))
+
+      service = config_to_apply.find { |config| config["kind"] == "Service" }
+      host_template_annotation = service.dig("metadata", "annotations", "workspaces.gitlab.com/host-template")
+
+      expect(host_template_annotation).to include(dns_zone)
+      expect(host_template_annotation).not_to include(new_dns_zone)
+    end
+  end
+
+  let_it_be(:image_pull_secrets) { [{ name: "secret-name", namespace: "secret-namespace" }] }
+  let_it_be(:dns_zone) { 'workspaces.localdev.me' }
   let_it_be(:user) { create(:user) }
-  let_it_be(:agent) { create(:ee_cluster_agent, :with_existing_workspaces_agent_config) }
-  let(:egress_ip_rules) { agent.workspaces_agent_config.network_policy_egress }
-  let(:max_resources_per_workspace) { agent.workspaces_agent_config.max_resources_per_workspace }
+  let_it_be(:agent, refind: true) { create(:cluster_agent) }
+  let_it_be(:workspaces_agent_config, refind: true) do
+    create(:workspaces_agent_config, dns_zone: dns_zone, agent: agent, image_pull_secrets: image_pull_secrets)
+  end
+
+  let(:unversioned_latest_workspaces_agent_config) { agent.unversioned_latest_workspaces_agent_config }
+  let(:egress_ip_rules) { unversioned_latest_workspaces_agent_config.network_policy_egress }
+  let(:max_resources_per_workspace) { unversioned_latest_workspaces_agent_config.max_resources_per_workspace }
   let(:default_resources_per_workspace_container) do
-    agent.workspaces_agent_config.default_resources_per_workspace_container
+    unversioned_latest_workspaces_agent_config.default_resources_per_workspace_container
   end
 
   let(:full_reconciliation_interval_seconds) { 3600 }
@@ -43,7 +69,7 @@ RSpec.describe RemoteDevelopment::WorkspaceOperations::Reconcile::Main, "Integra
 
   subject(:response) do
     described_class.main(
-      agent: agent,
+      agent: agent.reload,
       logger: logger,
       original_params: {
         workspace_agent_infos: workspace_agent_infos,
@@ -58,6 +84,7 @@ RSpec.describe RemoteDevelopment::WorkspaceOperations::Reconcile::Main, "Integra
 
   before do
     allow(logger).to receive(:debug)
+    agent.reload
   end
 
   context 'when update_type is full' do
@@ -68,19 +95,27 @@ RSpec.describe RemoteDevelopment::WorkspaceOperations::Reconcile::Main, "Integra
       expect(response.fetch(:payload).keys).to contain_exactly(:settings, :workspace_rails_infos)
     end
 
-    it 'updates workspace record and returns proper response_payload' do
-      create(:workspace, agent: agent, user: user, force_include_all_resources: false)
-      expect(response[:message]).to be_nil
-      workspace_rails_infos = response.fetch(:payload).fetch(:workspace_rails_infos)
-      expect(workspace_rails_infos.length).to eq(1)
-      workspace_rails_info = workspace_rails_infos.first
-
-      # NOTE: We don't care about any specific expectations, just that the existing workspace
-      #       still has a config returned in the rails_info response even though it was not sent by the agent.
-      expect(workspace_rails_info[:config_to_apply]).not_to be_nil
-    end
-
     it_behaves_like 'includes settings in payload'
+
+    context 'when new unprovisioned workspace exists in database"' do
+      before do
+        create(:workspace, agent: agent, user: user, force_include_all_resources: false)
+      end
+
+      it 'updates workspace record and returns proper response_payload' do
+        expect(response[:message]).to be_nil
+        workspace_rails_infos = response.fetch(:payload).fetch(:workspace_rails_infos)
+        expect(workspace_rails_infos.length).to eq(1)
+        workspace_rails_info = workspace_rails_infos.first
+
+        # NOTE: We don't care about any specific expectations, just that the existing workspace
+        #       still has a config returned in the rails_info response even though it was not sent by the agent.
+        expect(workspace_rails_info[:config_to_apply]).not_to be_nil
+        expect(workspace_rails_info[:image_pull_secrets]).to eq(image_pull_secrets)
+      end
+
+      it_behaves_like 'versioned workspaces_agent_configs behavior'
+    end
   end
 
   context 'when update_type is partial' do
@@ -101,7 +136,7 @@ RSpec.describe RemoteDevelopment::WorkspaceOperations::Reconcile::Main, "Integra
 
       let(:workspace_agent_info) do
         create_workspace_agent_info_hash(
-          workspace: workspace,
+          workspace: workspace.reload,
           previous_actual_state: previous_actual_state,
           current_actual_state: current_actual_state,
           workspace_exists: workspace_exists,
@@ -119,7 +154,8 @@ RSpec.describe RemoteDevelopment::WorkspaceOperations::Reconcile::Main, "Integra
           desired_state: expected_desired_state,
           actual_state: expected_actual_state,
           deployment_resource_version: expected_deployment_resource_version,
-          config_to_apply: expected_config_to_apply
+          config_to_apply: expected_config_to_apply,
+          image_pull_secrets: image_pull_secrets
         }
       end
 
@@ -136,33 +172,46 @@ RSpec.describe RemoteDevelopment::WorkspaceOperations::Reconcile::Main, "Integra
         )
       end
 
-      context 'with max_hours_before_termination expired' do
+      describe 'workspace lifecycle management' do
+        let(:max_hours_before_termination) do
+          RemoteDevelopment::WorkspaceOperations::MaxHoursBeforeTermination::MAX_HOURS_BEFORE_TERMINATION
+        end
+
         let(:workspace) do
-          create(
+          workspace = create(
             :workspace,
             :without_realistic_after_create_timestamp_updates,
-            agent: agent,
+            agent: agent.reload,
             user: user,
             desired_state: desired_state,
             actual_state: actual_state,
-            max_hours_before_termination: 24,
-            created_at: 25.hours.ago,
+            created_at: created_at,
             force_include_all_resources: false
           )
+          workspace.update!(desired_state_updated_at: desired_state_updated_at)
+          workspace
         end
 
-        context 'when state would otherwise be sent' do
-          let(:desired_state) { RemoteDevelopment::WorkspaceOperations::States::STOPPED }
+        context 'when max_active_hours_before_stop has passed' do
+          let(:desired_state) { RemoteDevelopment::WorkspaceOperations::States::RUNNING }
           let(:actual_state) { RemoteDevelopment::WorkspaceOperations::States::RUNNING }
+          let(:created_at) { max_hours_before_termination.hours.ago + 1.minute }
+          let(:desired_state_updated_at) { workspaces_agent_config.max_active_hours_before_stop.hours.ago - 1.minute }
 
-          it_behaves_like 'max_hours_before_termination handling'
+          it_behaves_like 'workspace lifecycle management expectations',
+            expected_desired_state: RemoteDevelopment::WorkspaceOperations::States::STOPPED
         end
 
-        context 'when desired_state is RestartRequested and actual_state is Stopped' do
-          let(:desired_state) { RemoteDevelopment::WorkspaceOperations::States::RESTART_REQUESTED }
+        context 'when max_stopped_hours_before_termination has passed' do
+          let(:desired_state) { RemoteDevelopment::WorkspaceOperations::States::STOPPED }
           let(:actual_state) { RemoteDevelopment::WorkspaceOperations::States::STOPPED }
+          let(:created_at) { max_hours_before_termination.hours.ago + 1.minute }
+          let(:desired_state_updated_at) do
+            workspaces_agent_config.max_stopped_hours_before_termination.hours.ago - 1.minute
+          end
 
-          it_behaves_like 'max_hours_before_termination handling'
+          it_behaves_like 'workspace lifecycle management expectations',
+            expected_desired_state: RemoteDevelopment::WorkspaceOperations::States::TERMINATED
         end
       end
 
@@ -250,7 +299,8 @@ RSpec.describe RemoteDevelopment::WorkspaceOperations::Reconcile::Main, "Integra
             desired_state: expected_desired_state,
             actual_state: expected_actual_state,
             deployment_resource_version: expected_deployment_resource_version,
-            config_to_apply: nil
+            config_to_apply: nil,
+            image_pull_secrets: image_pull_secrets
           }
         end
 
@@ -366,7 +416,8 @@ RSpec.describe RemoteDevelopment::WorkspaceOperations::Reconcile::Main, "Integra
               started: expected_value_for_started,
               egress_ip_rules: egress_ip_rules,
               max_resources_per_workspace: max_resources_per_workspace,
-              default_resources_per_workspace_container: default_resources_per_workspace_container
+              default_resources_per_workspace_container: default_resources_per_workspace_container,
+              image_pull_secrets: image_pull_secrets
             )
           end
 
@@ -475,7 +526,8 @@ RSpec.describe RemoteDevelopment::WorkspaceOperations::Reconcile::Main, "Integra
                 started: expected_value_for_started,
                 egress_ip_rules: egress_ip_rules,
                 max_resources_per_workspace: max_resources_per_workspace,
-                default_resources_per_workspace_container: default_resources_per_workspace_container
+                default_resources_per_workspace_container: default_resources_per_workspace_container,
+                image_pull_secrets: image_pull_secrets
               )
             end
 
@@ -504,7 +556,12 @@ RSpec.describe RemoteDevelopment::WorkspaceOperations::Reconcile::Main, "Integra
 
     context 'when receiving agent updates for a workspace which does not exist in the db' do
       let(:nonexistent_workspace) do
-        instance_double(RemoteDevelopment::Workspace, id: 1, name: 'x', namespace: 'x', agent: agent)
+        instance_double(
+          "RemoteDevelopment::Workspace", # rubocop:disable RSpec/VerifiedDoubleReference -- We're using the quoted version so we can use fast_spec_helper
+          id: 1, name: 'x', namespace: 'x', agent: agent,
+          desired_config_generator_version:
+            ::RemoteDevelopment::WorkspaceOperations::DesiredConfigGeneratorVersion::LATEST_VERSION
+        )
       end
 
       let(:workspace_agent_info) do
@@ -555,7 +612,8 @@ RSpec.describe RemoteDevelopment::WorkspaceOperations::Reconcile::Main, "Integra
           include_all_resources: true,
           egress_ip_rules: egress_ip_rules,
           max_resources_per_workspace: max_resources_per_workspace,
-          default_resources_per_workspace_container: default_resources_per_workspace_container
+          default_resources_per_workspace_container: default_resources_per_workspace_container,
+          image_pull_secrets: unprovisioned_workspace.workspaces_agent_config.image_pull_secrets
         )
       end
 
@@ -566,7 +624,8 @@ RSpec.describe RemoteDevelopment::WorkspaceOperations::Reconcile::Main, "Integra
           desired_state: desired_state,
           actual_state: actual_state,
           deployment_resource_version: nil,
-          config_to_apply: expected_config_to_apply
+          config_to_apply: expected_config_to_apply,
+          image_pull_secrets: image_pull_secrets
         }
       end
 
@@ -592,6 +651,7 @@ RSpec.describe RemoteDevelopment::WorkspaceOperations::Reconcile::Main, "Integra
       end
 
       it_behaves_like 'includes settings in payload'
+      it_behaves_like 'versioned workspaces_agent_configs behavior'
     end
   end
 end

@@ -1,8 +1,10 @@
 # frozen_string_literal: true
 
 module Integrations
-  class Telegram < BaseChatNotification
+  class Telegram < Integration
     include HasAvatar
+    include Base::ChatNotification
+
     TELEGRAM_HOSTNAME = "%{hostname}/bot%{token}/sendMessage"
 
     field :hostname,
@@ -77,7 +79,7 @@ module Integrations
 
     def self.help
       build_help_page_url(
-        'user/project/integrations/telegram',
+        'user/project/integrations/telegram.md',
         s_("TelegramIntegration|Send notifications about project events to Telegram.")
       )
     end

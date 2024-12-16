@@ -141,6 +141,16 @@ module Types
       extras: [:lookahead],
       description: 'Comment for the state of the security report finding.'
 
+    field :ai_resolution_available, GraphQL::Types::Boolean,
+      null: true,
+      description: 'Indicates whether the type of finding can be resolved with AI.',
+      method: :ai_resolution_available?
+
+    field :ai_resolution_enabled, GraphQL::Types::Boolean,
+      null: true,
+      description: 'Indicates whether the specific finding can be resolved with AI.',
+      method: :ai_resolution_enabled?
+
     markdown_field :description_html, null: true
 
     markdown_field :solution_html, null: true
@@ -235,19 +245,15 @@ module Types
     end
 
     def merge_request_via_links(uuids, loader)
-      ::Gitlab::Database.allow_cross_joins_across_databases(
-        url: 'https://gitlab.com/gitlab-org/gitlab/-/issues/480552'
-      ) do
-        ::Vulnerabilities::MergeRequestLink
-          .by_finding_uuids(uuids)
-          .with_vulnerability_findings
-          .with_merge_request
-          .each do |link|
-            link.vulnerability.findings.each do |finding|
-              loader.call(finding.uuid, link.merge_request)
-            end
+      ::Vulnerabilities::MergeRequestLink
+        .by_finding_uuids(uuids)
+        .with_vulnerability_findings
+        .with_merge_request
+        .each do |link|
+          link.vulnerability.findings.each do |finding|
+            loader.call(finding.uuid, link.merge_request)
           end
-      end
+        end
     end
   end
 end

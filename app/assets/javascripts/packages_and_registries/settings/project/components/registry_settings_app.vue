@@ -1,5 +1,6 @@
 <script>
 import { GlAlert } from '@gitlab/ui';
+import DependencyProxyPackagesSettings from 'ee_component/packages_and_registries/settings/project/components/dependency_proxy_packages_settings.vue';
 import { historyReplaceState } from '~/lib/utils/common_utils';
 import { getParameterByName } from '~/lib/utils/url_utility';
 import {
@@ -9,22 +10,23 @@ import {
 import ContainerExpirationPolicy from '~/packages_and_registries/settings/project/components/container_expiration_policy.vue';
 import ContainerProtectionRules from '~/packages_and_registries/settings/project/components/container_protection_rules.vue';
 import PackagesCleanupPolicy from '~/packages_and_registries/settings/project/components/packages_cleanup_policy.vue';
+import PackagesProtectionRules from '~/packages_and_registries/settings/project/components/packages_protection_rules.vue';
 import MetadataDatabaseAlert from '~/packages_and_registries/shared/components/container_registry_metadata_database_alert.vue';
 import glFeatureFlagsMixin from '~/vue_shared/mixins/gl_feature_flags_mixin';
+import PackageRegistrySection from '~/packages_and_registries/settings/project/components/package_registry_section.vue';
+import ContainerRegistrySection from '~/packages_and_registries/settings/project/components/container_registry_section.vue';
 
 export default {
   components: {
     ContainerExpirationPolicy,
     ContainerProtectionRules,
-    DependencyProxyPackagesSettings: () =>
-      import(
-        'ee_component/packages_and_registries/settings/project/components/dependency_proxy_packages_settings.vue'
-      ),
+    ContainerRegistrySection,
+    DependencyProxyPackagesSettings,
     GlAlert,
     MetadataDatabaseAlert,
+    PackageRegistrySection,
     PackagesCleanupPolicy,
-    PackagesProtectionRules: () =>
-      import('~/packages_and_registries/settings/project/components/packages_protection_rules.vue'),
+    PackagesProtectionRules,
   },
   mixins: [glFeatureFlagsMixin()],
   inject: [
@@ -42,13 +44,13 @@ export default {
     };
   },
   computed: {
-    showProtectedPackagesSettings() {
-      return this.showPackageRegistrySettings && this.glFeatures.packagesProtectedPackages;
-    },
     showProtectedContainersSettings() {
       return (
         this.glFeatures.containerRegistryProtectedContainers && this.showContainerRegistrySettings
       );
+    },
+    showReorganizedSettings() {
+      return this.glFeatures.reorganizeProjectLevelRegistrySettings;
     },
   },
   mounted() {
@@ -73,7 +75,6 @@ export default {
     data-testid="packages-and-registries-project-settings"
     class="js-hide-when-nothing-matches-search"
   >
-    <metadata-database-alert v-if="!isContainerRegistryMetadataDatabaseEnabled" class="gl-mt-5" />
     <gl-alert
       v-if="showAlert"
       variant="success"
@@ -83,10 +84,19 @@ export default {
     >
       {{ $options.i18n.UPDATE_SETTINGS_SUCCESS_MESSAGE }}
     </gl-alert>
-    <packages-protection-rules v-if="showProtectedPackagesSettings" />
-    <packages-cleanup-policy v-if="showPackageRegistrySettings" />
-    <container-protection-rules v-if="showProtectedContainersSettings" />
-    <container-expiration-policy v-if="showContainerRegistrySettings" />
-    <dependency-proxy-packages-settings v-if="showDependencyProxySettings" />
+    <metadata-database-alert v-if="!isContainerRegistryMetadataDatabaseEnabled" class="gl-mt-5" />
+    <template v-if="showReorganizedSettings">
+      <package-registry-section v-if="showPackageRegistrySettings" />
+      <container-registry-section v-if="showContainerRegistrySettings" />
+    </template>
+    <template v-else>
+      <template v-if="showPackageRegistrySettings">
+        <packages-protection-rules />
+        <packages-cleanup-policy />
+      </template>
+      <container-protection-rules v-if="showProtectedContainersSettings" />
+      <container-expiration-policy v-if="showContainerRegistrySettings" />
+      <dependency-proxy-packages-settings v-if="showDependencyProxySettings" />
+    </template>
   </div>
 </template>

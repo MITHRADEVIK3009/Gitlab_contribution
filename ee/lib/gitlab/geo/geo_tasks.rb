@@ -31,9 +31,19 @@ module Gitlab
             primary_node.destroy
             current_node.update!(primary: true, enabled: true)
 
+            initialize_cron_jobs
+
             puts Rainbow("#{current_node.url} is now the primary Geo site").green
           end
         end
+      end
+
+      # On secondary nodes, most jobs are disabled. When we promote, we aim to use the default job configuration.
+      # To achieve this, we first need to enable all jobs, as many of them lack a defined `status` and cannot override
+      # the `status` `disabled`. Once all jobs are enabled, we can apply the configuration and proceed with the setup.
+      def initialize_cron_jobs
+        Gitlab::Geo::CronManager.new.enable_all_jobs!
+        Gitlab::SidekiqConfig::CronJobInitializer.execute
       end
 
       def update_primary_geo_node_url
@@ -66,6 +76,8 @@ module Gitlab
       # Note that since some non-Geo cron jobs are enabled, empty queues will be a transient state.
       # It is a sufficient check when the site is in Maintenance Mode.
       def drain_non_geo_queues
+        validate_geo_queues_exist!
+
         puts 'Sidekiq Queues: Disabling all non-Geo cron jobs'
 
         disable_non_geo_cron_jobs
@@ -81,16 +93,12 @@ module Gitlab
 
       def disable_non_geo_cron_jobs
         # Apply Sidekiq Cron modification to all shards
-        # rubocop:disable Cop/RedisQueueUsage -- valid usage
-        Gitlab::Redis::Queues.instances.each_value do |inst|
-          Sidekiq::Client.via(inst.sidekiq_redis) do # scope all Sidekiq operations to use shard's redis pool
-            Sidekiq::Cron::Job.all.each(&:disable!) # rubocop:disable Rails/FindEach -- not an ActiveRecord::Relation
+        Gitlab::SidekiqSharding::Router.with_routed_client do
+          Sidekiq::Cron::Job.all.each(&:disable!) # rubocop:disable Rails/FindEach -- not an ActiveRecord::Relation
 
-            # Do not enable `geo_sidekiq_cron_config_worker`, due to https://gitlab.com/gitlab-org/gitlab/-/issues/37135
-            geo_primary_jobs.filter_map { |name| Sidekiq::Cron::Job.find(name) }.map(&:enable!)
-          end
+          # Do not enable `geo_sidekiq_cron_config_worker`, due to https://gitlab.com/gitlab-org/gitlab/-/issues/37135
+          geo_primary_jobs.filter_map { |name| Sidekiq::Cron::Job.find(name) }.map(&:enable!)
         end
-        # rubocop:enable Cop/RedisQueueUsage
       end
 
       def wait_until_replicated_and_verified
@@ -106,6 +114,8 @@ module Gitlab
       #
       # Note that we need this check because e.g. Geo update events may be enqueued in Redis.
       def drain_geo_secondary_queues
+        validate_geo_queues_exist!
+
         puts "Sidekiq Queues: Waiting for all Geo queues to be empty"
 
         poll_selected_queues_until_empty do |queue|
@@ -118,8 +128,14 @@ module Gitlab
       # With no user activity on the primary site, we expect no new Geo update events to arrive after waiting
       # for the current DB replication lag
       def wait_for_database_replication
+        lag = Gitlab::Geo::HealthCheck.new.db_replication_lag_seconds
+        if lag.nil?
+          puts "Database replication: Replication method unknown. Skipping wait for DB replication."
+          return
+        end
+
         puts "Database replication: Waiting for database replication to catch up"
-        sleep(Gitlab::Geo::HealthCheck.new.db_replication_lag_seconds)
+        sleep(lag)
         puts Rainbow("Database replication: Caught up").green
       end
 
@@ -177,22 +193,36 @@ module Gitlab
       # true, poll its size until empty.
       def poll_selected_queues_until_empty
         # Watch Sidekiq Queues on all shards
-        # rubocop:disable Cop/RedisQueueUsage -- valid usage
-        Gitlab::Redis::Queues.instances.each_value do |inst|
-          Sidekiq::Client.via(inst.sidekiq_redis) do # scope all Sidekiq operations to use shard's redis pool
-            # rubocop:disable Cop/SidekiqApiUsage -- valid usage
-            selected_queues = Sidekiq::Queue.all.select { |queue| yield(queue) }
+        Gitlab::SidekiqSharding::Router.with_routed_client do
+          # rubocop:disable Cop/SidekiqApiUsage -- valid usage
+          selected_queues = Sidekiq::Queue.all.select { |queue| yield(queue) }
 
-            loop do
-              selected_queues = selected_queues.select { |queue| queue_has_jobs?(queue) }
-              break if selected_queues.empty?
+          loop do
+            selected_queues = selected_queues.select { |queue| queue_has_jobs?(queue) }
+            break if selected_queues.empty?
 
-              sleep(1)
-            end
-            # rubocop:enable Cop/SidekiqApiUsage
+            sleep(1)
           end
+          # rubocop:enable Cop/SidekiqApiUsage
         end
-        # rubocop:enable Cop/RedisQueueUsage
+      end
+
+      # It's possible to configure GitLab Sidekiq queues and their names. If there are no queues
+      # with Geo in the name, then raise, because this code assumes that it can easily know if Geo
+      # or non-Geo jobs are drained, based on queue name.
+      def validate_geo_queues_exist!
+        any_geo_queues = false
+
+        # Watch Sidekiq Queues on all shards
+        Gitlab::SidekiqSharding::Router.with_routed_client do
+          # rubocop:disable Cop/SidekiqApiUsage -- valid usage
+          any_geo_queues ||= Sidekiq::Queue.all.any? { |queue| geo_queue?(queue) }
+          # rubocop:enable Cop/SidekiqApiUsage
+
+          break if any_geo_queues
+        end
+
+        raise "No Geo queues detected. Unable to check if Geo or non-Geo jobs are drained" unless any_geo_queues
       end
 
       def geo_queue?(queue)

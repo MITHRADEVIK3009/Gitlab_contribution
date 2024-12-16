@@ -183,6 +183,70 @@ RSpec.describe 'Create a work item', feature_category: :team_planning do
       end
     end
 
+    shared_examples 'creates work item with weight widget' do
+      let(:fields) do
+        <<~FIELDS
+          workItem {
+            workItemType {
+              name
+            }
+            widgets {
+              type
+              ... on WorkItemWidgetWeight {
+                weight
+              }
+            }
+          }
+          errors
+        FIELDS
+      end
+
+      let(:input) do
+        {
+          title: 'new title',
+          workItemTypeId: WorkItems::Type.default_by_type(:issue).to_global_id.to_s,
+          weightWidget: { 'weight' => 5 }
+        }
+      end
+
+      before do
+        stub_licensed_features(issue_weights: true)
+      end
+
+      it "sets the work item's weight", :aggregate_failures do
+        expect do
+          post_graphql_mutation(mutation, current_user: current_user)
+        end.to change { WorkItem.count }.by(1)
+
+        expect(response).to have_gitlab_http_status(:success)
+        expect(type_response).to include({ 'name' => 'Issue' })
+        expect(widgets_response).to include(
+          {
+            'type' => 'WEIGHT',
+            'weight' => 5
+          }
+        )
+      end
+
+      context 'when feature is not available' do
+        before do
+          stub_licensed_features(issue_weights: false)
+        end
+
+        it 'returns an error', :aggregate_failures do
+          expect do
+            post_graphql_mutation(mutation, current_user: current_user)
+          end.to not_change { WorkItem.count }
+
+          expect(json_response['errors']).to include(
+            a_hash_including(
+              'message' => 'Following widget keys are not supported by Issue type: [:weight_widget]'
+            )
+          )
+        end
+      end
+    end
+
     context 'when creating work items in a project' do
       context 'with projectPath' do
         let_it_be(:container_params) { { project: project } }
@@ -190,6 +254,7 @@ RSpec.describe 'Create a work item', feature_category: :team_planning do
         let(:work_item_type) { :task }
 
         it_behaves_like 'creates work item with iteration widget'
+        it_behaves_like 'creates work item with weight widget'
       end
 
       context 'with namespacePath' do
@@ -198,6 +263,7 @@ RSpec.describe 'Create a work item', feature_category: :team_planning do
         let(:work_item_type) { :task }
 
         it_behaves_like 'creates work item with iteration widget'
+        it_behaves_like 'creates work item with weight widget'
       end
     end
 
@@ -221,10 +287,10 @@ RSpec.describe 'Create a work item', feature_category: :team_planning do
               }
               widgets {
                 type
-                  ... on WorkItemWidgetRolledupDates {
+                  ... on WorkItemWidgetStartAndDueDate {
+                    isFixed
+                    rollUp
                     startDate
-                    startDateFixed
-                    startDateIsFixed
                     startDateSourcingWorkItem {
                       id
                     }
@@ -232,9 +298,7 @@ RSpec.describe 'Create a work item', feature_category: :team_planning do
                       id
                     }
                     dueDate
-                    dueDateFixed
-                    dueDateIsFixed
-                    startDateSourcingWorkItem {
+                    dueDateSourcingWorkItem {
                       id
                     }
                     dueDateSourcingMilestone {
@@ -247,46 +311,6 @@ RSpec.describe 'Create a work item', feature_category: :team_planning do
           FIELDS
         end
 
-        context "when the work_items_rolledup_dates feature flag is disabled" do
-          before do
-            stub_feature_flags(work_items_rolledup_dates: false)
-          end
-
-          let(:start_date) { 5.days.ago.to_date }
-          let(:due_date) { 5.days.from_now.to_date }
-
-          let(:input) do
-            {
-              title: "some WI",
-              workItemTypeId: WorkItems::Type.default_by_type(work_item_type).to_gid.to_s,
-              rolledupDatesWidget: {
-                startDateFixed: start_date.to_s,
-                dueDateFixed: due_date.to_s
-              }
-            }
-          end
-
-          it "does not set the work item's start and due date" do
-            expect { post_graphql_mutation(mutation, current_user: current_user) }
-              .to change { WorkItem.count }.by(1)
-
-            expect(response).to have_gitlab_http_status(:success)
-            expect(type_response).to include({ 'name' => work_item_type.to_s.capitalize })
-            expect(widgets_response).to include(
-              "type" => "ROLLEDUP_DATES",
-              "dueDate" => nil,
-              "dueDateFixed" => nil,
-              "dueDateIsFixed" => nil,
-              "dueDateSourcingMilestone" => nil,
-              "startDate" => nil,
-              "startDateFixed" => nil,
-              "startDateIsFixed" => nil,
-              "startDateSourcingMilestone" => nil,
-              "startDateSourcingWorkItem" => nil
-            )
-          end
-        end
-
         context "with fixed dates" do
           let(:start_date) { 5.days.ago.to_date }
           let(:due_date) { 5.days.from_now.to_date }
@@ -295,16 +319,15 @@ RSpec.describe 'Create a work item', feature_category: :team_planning do
             {
               title: "some WI",
               workItemTypeId: WorkItems::Type.default_by_type(work_item_type).to_gid.to_s,
-              rolledupDatesWidget: {
-                startDateIsFixed: true,
-                startDateFixed: start_date.to_s,
-                dueDateIsFixed: true,
-                dueDateFixed: due_date.to_s
+              startAndDueDateWidget: {
+                isFixed: true,
+                startDate: start_date.to_s,
+                dueDate: due_date.to_s
               }
             }
           end
 
-          it "sets the work item's start and due date" do
+          it "sets the work item's start and due date", :aggregate_failures do
             expect { post_graphql_mutation(mutation, current_user: current_user) }
               .to change { WorkItem.count }
               .by(1)
@@ -312,14 +335,13 @@ RSpec.describe 'Create a work item', feature_category: :team_planning do
             expect(response).to have_gitlab_http_status(:success)
             expect(type_response).to include({ 'name' => work_item_type.to_s.capitalize })
             expect(widgets_response).to include(
-              "type" => "ROLLEDUP_DATES",
+              "type" => "START_AND_DUE_DATE",
+              "isFixed" => true,
+              "rollUp" => true,
               "dueDate" => due_date.to_s,
-              "dueDateFixed" => due_date.to_s,
-              "dueDateIsFixed" => true,
               "dueDateSourcingMilestone" => nil,
+              "dueDateSourcingWorkItem" => nil,
               "startDate" => start_date.to_s,
-              "startDateFixed" => start_date.to_s,
-              "startDateIsFixed" => true,
               "startDateSourcingMilestone" => nil,
               "startDateSourcingWorkItem" => nil
             )
@@ -456,7 +478,12 @@ RSpec.describe 'Create a work item', feature_category: :team_planning do
       end
 
       context 'with assignees widget input containing multiple assignees' do
-        let_it_be(:assignees) { create_list(:user, 2, developer_of: project) }
+        let_it_be(:assignees) do
+          [
+            create(:user, developer_of: project, name: 'BBB'),
+            create(:user, developer_of: project, name: 'AAA')
+          ]
+        end
 
         let(:fields) do
           <<~FIELDS
@@ -470,6 +497,7 @@ RSpec.describe 'Create a work item', feature_category: :team_planning do
                   assignees {
                     nodes {
                       id
+                      name
                       username
                     }
                   }
@@ -503,8 +531,16 @@ RSpec.describe 'Create a work item', feature_category: :team_planning do
             expect(widgets_response).to include(
               {
                 'assignees' => { 'nodes' => [
-                  { 'id' => assignees[0].to_gid.to_s, 'username' => assignees[0].username },
-                  { 'id' => assignees[1].to_gid.to_s, 'username' => assignees[1].username }
+                  {
+                    'id' => assignees[1].to_gid.to_s,
+                    'username' => assignees[1].username,
+                    'name' => assignees[1].name
+                  },
+                  {
+                    'id' => assignees[0].to_gid.to_s,
+                    'username' => assignees[0].username,
+                    'name' => assignees[0].name
+                  }
                 ] },
                 'type' => 'ASSIGNEES'
               }
@@ -527,7 +563,7 @@ RSpec.describe 'Create a work item', feature_category: :team_planning do
             expect(widgets_response).to include(
               {
                 'assignees' => { 'nodes' => [
-                  { 'id' => assignees[0].to_gid.to_s, 'username' => assignees[0].username }
+                  { 'id' => assignees[0].to_gid.to_s, 'username' => assignees[0].username, 'name' => assignees[0].name }
                 ] },
                 'type' => 'ASSIGNEES'
               }

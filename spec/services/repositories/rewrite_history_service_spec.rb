@@ -88,7 +88,7 @@ RSpec.describe Repositories::RewriteHistoryService, feature_category: :source_co
       end
     end
 
-    context 'when repostory is already read only' do
+    context 'when repository is already read only' do
       before do
         project.set_repository_read_only!
       end
@@ -117,6 +117,22 @@ RSpec.describe Repositories::RewriteHistoryService, feature_category: :source_co
         expect(execute.message).to eq('Boom')
 
         expect(project.reload.repository_read_only).to eq(false)
+      end
+    end
+
+    context 'when Gitaly RPC returns an error' do
+      let(:error_message) { 'error message' }
+
+      it 'returns a generic error message' do
+        expect_next_instance_of(Gitaly::CleanupService::Stub) do |instance|
+          blobs_removal = array_including(gitaly_request_with_params(blobs: blob_oids))
+          generic_error = GRPC::BadStatus.new(GRPC::Core::StatusCodes::FAILED_PRECONDITION, error_message)
+          expect(instance).to receive(:rewrite_history).with(blobs_removal, kind_of(Hash)).and_raise(generic_error)
+        end
+
+        execute
+
+        expect(execute.message).to eq("9:#{error_message}")
       end
     end
 

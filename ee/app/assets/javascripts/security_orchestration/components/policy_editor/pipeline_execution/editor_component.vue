@@ -5,26 +5,26 @@ import { setUrlFragment, queryToObject } from '~/lib/utils/url_utility';
 import { s__, __ } from '~/locale';
 import glFeatureFlagsMixin from '~/vue_shared/mixins/gl_feature_flags_mixin';
 import { DEFAULT_DEBOUNCE_AND_THROTTLE_MS } from '~/lib/utils/constants';
+import { POLICY_TYPE_COMPONENT_OPTIONS } from 'ee/security_orchestration/components/constants';
+import { extractPolicyContent } from 'ee/security_orchestration/components/utils';
 import {
   ACTIONS_LABEL,
   EDITOR_MODE_RULE,
   EDITOR_MODE_YAML,
-  GRAPHQL_ERROR_MESSAGE,
   PARSING_ERROR_MESSAGE,
   SECURITY_POLICY_ACTIONS,
 } from '../constants';
-import {
-  assignSecurityPolicyProject,
-  doesFileExist,
-  getMergeRequestConfig,
-  goToPolicyMR,
-} from '../utils';
+import { doesFileExist, getMergeRequestConfig, policyBodyToYaml, policyToYaml } from '../utils';
 import EditorLayout from '../editor_layout.vue';
 import DimDisableContainer from '../dim_disable_container.vue';
 import ActionSection from './action/action_section.vue';
 import RuleSection from './rule/rule_section.vue';
-import { createPolicyObject, fromYaml, policyToYaml, getInitialPolicy } from './utils';
-import { CONDITIONS_LABEL, DEFAULT_PIPELINE_EXECUTION_POLICY } from './constants';
+import { createPolicyObject, getInitialPolicy } from './utils';
+import {
+  CONDITIONS_LABEL,
+  DEFAULT_PIPELINE_EXECUTION_POLICY,
+  DEFAULT_PIPELINE_EXECUTION_POLICY_NEW_FORMAT,
+} from './constants';
 
 export default {
   ACTION: 'actions',
@@ -48,8 +48,8 @@ export default {
   mixins: [glFeatureFlagsMixin()],
   inject: [
     'disableScanPolicyUpdate',
-    'policyEditorEmptyStateSvgPath',
     'namespacePath',
+    'policyEditorEmptyStateSvgPath',
     'scanPolicyDocumentationPath',
   ],
   props: {
@@ -79,12 +79,16 @@ export default {
     let yamlEditorValue;
 
     if (this.existingPolicy) {
-      yamlEditorValue = policyToYaml(this.existingPolicy);
-    } else {
-      yamlEditorValue = getInitialPolicy(
-        DEFAULT_PIPELINE_EXECUTION_POLICY,
-        queryToObject(window.location.search),
+      yamlEditorValue = policyToYaml(
+        this.existingPolicy,
+        POLICY_TYPE_COMPONENT_OPTIONS.pipelineExecution.urlParameter,
       );
+    } else {
+      const manifest = this.glFeatures.securityPoliciesNewYamlFormat
+        ? DEFAULT_PIPELINE_EXECUTION_POLICY_NEW_FORMAT
+        : DEFAULT_PIPELINE_EXECUTION_POLICY;
+
+      yamlEditorValue = getInitialPolicy(manifest, queryToObject(window.location.search));
     }
 
     const { policy, hasParsingError } = createPolicyObject(yamlEditorValue);
@@ -97,23 +101,13 @@ export default {
       ),
       hasParsingError,
       disableSubmit: false,
-      isCreatingMR: false,
-      isRemovingPolicy: false,
       mode: EDITOR_MODE_RULE,
-      newlyCreatedPolicyProject: null,
       parsingError,
       policy,
-      policyModificationAction: null,
       yamlEditorValue,
     };
   },
   computed: {
-    isCreatingMRTemp() {
-      return this.isCreatingMR || this.isCreating;
-    },
-    isRemovingPolicyTemp() {
-      return this.isRemovingPolicy || this.isDeleting;
-    },
     originalName() {
       return this.existingPolicy?.name;
     },
@@ -122,11 +116,6 @@ export default {
     },
     content() {
       return this.policy?.content;
-    },
-    policyActionName() {
-      return this.isEditing
-        ? this.$options.SECURITY_POLICY_ACTIONS.REPLACE
-        : this.$options.SECURITY_POLICY_ACTIONS.APPEND;
     },
   },
   watch: {
@@ -149,55 +138,24 @@ export default {
     changeEditorMode(mode) {
       this.mode = mode;
     },
-    async getSecurityPolicyProject() {
-      if (!this.newlyCreatedPolicyProject && !this.assignedPolicyProject.fullPath) {
-        this.newlyCreatedPolicyProject = await assignSecurityPolicyProject(this.namespacePath);
-      }
+    async handleModifyPolicy(action) {
+      const extraMergeRequestInput = getMergeRequestConfig(queryToObject(window.location.search), {
+        namespacePath: this.namespacePath,
+      });
 
-      return this.newlyCreatedPolicyProject || this.assignedPolicyProject;
-    },
-    handleError(error) {
-      if (error.message.toLowerCase().includes('graphql')) {
-        this.$emit('error', GRAPHQL_ERROR_MESSAGE);
-      } else {
-        this.$emit('error', error.message);
-      }
-    },
-    async handleModifyPolicy(act) {
-      this.policyModificationAction = act || this.policyActionName;
+      /**
+       * backend only accepts the old format
+       * policy body is extracted
+       * and policy type is added to a policy body
+       */
+      const type = POLICY_TYPE_COMPONENT_OPTIONS.pipelineExecution.urlParameter;
+      const policy = extractPolicyContent({ manifest: this.yamlEditorValue, type, withType: true });
 
-      if (this.glFeatures.securityPoliciesProjectBackgroundWorker) {
-        this.$emit('save', {
-          action: this.policyModificationAction,
-          policy: this.yamlEditorValue,
-        });
-        return;
-      }
+      const payload = this.glFeatures.securityPoliciesNewYamlFormat
+        ? policyBodyToYaml(policy)
+        : this.yamlEditorValue;
 
-      this.$emit('error', '');
-      this.setLoadingFlag(true);
-
-      try {
-        const assignedPolicyProject = await this.getSecurityPolicyProject();
-        const extraMergeRequestInput = getMergeRequestConfig(
-          queryToObject(window.location.search),
-          {
-            namespacePath: this.namespacePath,
-          },
-        );
-        await goToPolicyMR({
-          action: this.policyModificationAction,
-          assignedPolicyProject,
-          name: this.originalName || fromYaml({ manifest: this.yamlEditorValue })?.name,
-          namespacePath: this.namespacePath,
-          yamlEditorValue: this.yamlEditorValue,
-          extraMergeRequestInput,
-        });
-      } catch (e) {
-        this.handleError(e);
-        this.setLoadingFlag(false);
-        this.policyModificationAction = null;
-      }
+      this.$emit('save', { action, extraMergeRequestInput, policy: payload });
     },
     async doesFileExist(value) {
       const { project, ref = null, file } = value?.include?.[0] || {};
@@ -226,15 +184,11 @@ export default {
       this.parsingError = hasParsingError ? this.$options.i18n.PARSING_ERROR_MESSAGE : '';
       this.policy = policy;
     },
-    setLoadingFlag(val) {
-      if (this.policyModificationAction === SECURITY_POLICY_ACTIONS.REMOVE) {
-        this.isRemovingPolicy = val;
-      } else {
-        this.isCreatingMR = val;
-      }
-    },
     updateYamlEditorValue(policy) {
-      this.yamlEditorValue = policyToYaml(policy);
+      this.yamlEditorValue = policyToYaml(
+        policy,
+        POLICY_TYPE_COMPONENT_OPTIONS.pipelineExecution.urlParameter,
+      );
     },
   },
 };
@@ -246,8 +200,8 @@ export default {
     :custom-save-button-text="$options.i18n.createMergeRequest"
     :has-parsing-error="hasParsingError"
     :is-editing="isEditing"
-    :is-removing-policy="isRemovingPolicyTemp"
-    :is-updating-policy="isCreatingMRTemp"
+    :is-removing-policy="isDeleting"
+    :is-updating-policy="isCreating"
     :parsing-error="parsingError"
     :policy="policy"
     :yaml-editor-value="yamlEditorValue"
@@ -272,7 +226,7 @@ export default {
     </template>
 
     <template #actions-first>
-      <dim-disable-container :disabled="hasParsingError">
+      <dim-disable-container data-testid="actions-section" :disabled="hasParsingError">
         <template #title>
           <h4>{{ $options.i18n.ACTIONS_LABEL }}</h4>
         </template>
@@ -282,10 +236,11 @@ export default {
         </template>
 
         <action-section
-          class="security-policies-bg-gray-10 gl-mb-4 gl-rounded-base gl-p-5"
+          class="security-policies-bg-subtle gl-mb-4 gl-rounded-base gl-p-5"
           :action="policy.content"
           :does-file-exist="!disableSubmit"
           :strategy="strategy"
+          :suffix="policy.suffix"
           @changed="handleUpdateProperty"
         />
       </dim-disable-container>

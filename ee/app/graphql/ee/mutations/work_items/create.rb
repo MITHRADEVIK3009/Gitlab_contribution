@@ -8,6 +8,11 @@ module EE
         extend ::Gitlab::Utils::Override
 
         prepended do
+          argument :weight_widget,
+            ::Types::WorkItems::Widgets::WeightInputType,
+            required: false,
+            description: 'Input for weight widget.'
+
           argument :health_status_widget,
             ::Types::WorkItems::Widgets::HealthStatusInputType,
             required: false,
@@ -17,12 +22,6 @@ module EE
             ::Types::WorkItems::Widgets::IterationInputType,
             required: false,
             description: 'Iteration widget of the work item.'
-
-          argument :rolledup_dates_widget,
-            ::Types::WorkItems::Widgets::RolledupDatesInputType,
-            required: false,
-            description: 'Input for rolledup dates widget.',
-            alpha: { milestone: '16.9' }
 
           argument :color_widget, ::Types::WorkItems::Widgets::ColorInputType,
             required: false,

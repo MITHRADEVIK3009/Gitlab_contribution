@@ -37,7 +37,7 @@ module GitlabSubscriptions
       attr_accessor :failed_member_approvals, :successful_promotion_count
 
       def authorized?
-        return false unless promotion_management_applicable?
+        return false unless member_promotion_management_enabled?
 
         (current_user.present? &&
           current_user.can_admin_all_resources?) || skip_authorization
@@ -68,11 +68,11 @@ module GitlabSubscriptions
         source = get_source_from_member_namespace(member_approval.member_namespace)
         params = member_approval_params(member_approval, source)
 
-        Members::CreateService.new(current_user, params).execute
+        ::Members::CreateService.new(current_user, params).execute
       end
 
       def pending_approvals
-        Members::MemberApproval.pending_member_approvals_for_user(user.id)
+        ::Members::MemberApproval.pending_member_approvals_for_user(user.id)
       end
 
       def all_promotions_failed?

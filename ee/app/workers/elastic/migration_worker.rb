@@ -3,6 +3,7 @@
 module Elastic
   class MigrationWorker
     include ApplicationWorker
+    include Search::Worker
     include Gitlab::ExclusiveLeaseHelpers
     # There is no onward scheduling and this cron handles work from across the
     # application, so there's no useful context to add.
@@ -12,7 +13,6 @@ module Elastic
 
     data_consistency :sticky
 
-    feature_category :global_search
     idempotent!
     urgency :low
 
@@ -103,7 +103,7 @@ module Elastic
       return false if Feature.disabled?(:elastic_migration_worker, type: :ops) # rubocop:disable Gitlab/ FeatureFlagWithoutActor -- this is an ops flag that should be on or off
       return false unless Gitlab::CurrentSettings.elasticsearch_indexing?
       return false unless helper.alias_exists?
-      return false if Elastic::ReindexingTask.current
+      return false if Search::Elastic::ReindexingTask.current
 
       if helper.unsupported_version?
         msg = <<~MSG.strip_heredoc.tr("\n", ' ')

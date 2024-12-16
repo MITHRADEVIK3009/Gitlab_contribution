@@ -9,6 +9,7 @@ module Elastic
     included do
       prepend ::Geo::SkipSecondary
       include ApplicationWorker
+      include Search::Worker
       include Gitlab::ExclusiveLeaseHelpers
       # There is no onward scheduling and this cron handles work from across the
       # application, so there's no useful context to add.
@@ -70,16 +71,11 @@ module Elastic
     end
 
     def should_requeue?(records_count:, failures_count:)
-      return false unless re_enqueue_enabled?
       return false unless records_count
       return false if failures_count > 0
       return false unless Gitlab::CurrentSettings.elasticsearch_requeue_workers?
 
       records_count > 0
-    end
-
-    def re_enqueue_enabled?
-      true
     end
 
     def logger

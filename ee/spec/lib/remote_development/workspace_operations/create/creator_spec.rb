@@ -26,11 +26,11 @@ RSpec.describe ::RemoteDevelopment::WorkspaceOperations::Create::Creator, featur
   let(:initial_value) do
     {
       params: params,
-      current_user: user
+      user: user
     }
   end
 
-  let(:workspace) { instance_double("RemoteDevelopment::Workspace") }
+  let(:workspace) { instance_double("RemoteDevelopment::Workspace") } # rubocop:disable RSpec/VerifiedDoubleReference -- We're using the quoted version so we can use fast_spec_helper
 
   let(:updated_value) do
     initial_value.merge(

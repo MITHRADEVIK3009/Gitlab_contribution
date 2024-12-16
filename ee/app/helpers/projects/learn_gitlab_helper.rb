@@ -82,7 +82,7 @@ module Projects
       urls = {
         pipeline_created: project_pipelines_path(project),
         issue_created: project_issues_path(project),
-        git_write: project_path(project),
+        created: project_path(project),
         merge_request_created: project_merge_requests_path(project),
         user_added: '#',
         code_added: CGI.unescape(ide_project_edit_path(project.full_path)),
@@ -91,9 +91,9 @@ module Projects
 
       trial_items = {
         trial_started: project_project_members_path(project),
-        required_mr_approvals_enabled: help_page_path('ci/testing/code_coverage',
-          anchor: 'coverage-check-approval-rule'),
-        code_owners_enabled: help_page_path('user/project/codeowners/index', anchor: 'set-up-code-owners')
+        required_mr_approvals_enabled: help_page_path('ci/testing/code_coverage.md',
+          anchor: 'add-a-coverage-check-approval-rule'),
+        code_owners_enabled: help_page_path('user/project/codeowners/index.md', anchor: 'set-up-code-owners')
       }
 
       if can_start_trial?(project)

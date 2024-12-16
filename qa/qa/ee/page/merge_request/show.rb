@@ -43,10 +43,6 @@ module QA
                 element 'approvals-summary-content'
               end
 
-              view 'ee/app/assets/javascripts/vue_merge_request_widget/components/merge_immediately_confirmation_dialog.vue' do
-                element 'merge-immediately-confirmation-button'
-              end
-
               view 'ee/app/assets/javascripts/security_dashboard/components/pipeline/vulnerability_finding_modal.vue' do
                 element 'vulnerability-modal-content'
                 element 'dismiss-button'
@@ -65,6 +61,12 @@ module QA
 
               view 'ee/app/assets/javascripts/vue_shared/security_reports/components/event_item.vue' do
                 element 'event-item-content'
+              end
+
+              view 'ee/app/assets/javascripts/vue_merge_request_widget/components/ai_commit_message.vue' do
+                element 'generate-commit-message'
+                element 'insert-commit-message'
+                element 'ai-commit-message-row'
               end
             end
           end
@@ -127,10 +129,20 @@ module QA
             end
           end
 
-          def dismiss_vulnerability_with_reason(name, reason)
+          def click_resolve_with_ai
+            click_element('resolve-with-ai')
+            wait_for_requests
+          end
+
+          def click_finding_resolution_mr_link
+            click_element('merge-request-link')
+            wait_for_requests
+          end
+
+          def dismiss_vulnerability_with_comment(name, comment)
             expand_vulnerability_report
             click_vulnerability(name)
-            add_comment_and_dismiss(reason)
+            add_comment_and_dismiss(comment)
           end
 
           def add_comment_and_dismiss(comment)
@@ -207,10 +219,10 @@ module QA
             find_element('dast-scan-report').has_content?(/DAST detected \d*( new)?( potential)? vulnerabilit/)
           end
 
-          def has_security_finding_dismissed_on_mr_widget?(reason)
+          def has_security_finding_dismissed_on_mr_widget?(comment)
             within_element('vulnerability-modal-content') do
               has_element?('event-item-content', text: /Dismissed.*/) &&
-                has_element?('event-item-content', text: reason)
+                has_element?('event-item-content', text: comment)
             end
           end
 
@@ -225,26 +237,26 @@ module QA
             approvals_content.match(/Requires (\d+) approvals/)[1].to_i
           end
 
-          def skip_merge_train_and_merge_immediately
-            click_element 'merge-immediately-dropdown'
-            click_element 'merge-immediately-button'
-
-            # Wait for the warning modal dialog to appear
-            wait_for_animated_element 'merge-immediately-confirmation-button'
-
-            click_element 'merge-immediately-confirmation-button'
-
-            finished_loading?
-          end
-
           def merge_via_merge_train
-            try_to_merge!
+            try_to_merge!(wait_for_no_auto_merge: false)
 
             finished_loading?
           end
 
           def verify_approved
             find_element('approve-button', text: "Revoke approval")
+          end
+
+          def generate_commit
+            click_element('generate-commit-message')
+          end
+
+          def insert_commit
+            click_element('insert-commit-message')
+          end
+
+          def ai_commit_message
+            find_element('ai-commit-message-row').text
           end
 
           private

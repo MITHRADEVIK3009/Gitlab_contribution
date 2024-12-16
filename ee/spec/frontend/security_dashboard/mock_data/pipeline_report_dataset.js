@@ -1,15 +1,12 @@
 export const dataset = {
-  commitPathTemplate: 'commitPathTemplate',
   projectFullPath: '/projectFullPath',
   emptyStateSvgPath: '/emptyStateSvgPath',
-  vulnerabilitiesEndpoint: 'vulnerabilitiesEndpoint',
-  projectId: '123',
   canAdminVulnerability: 'true',
   pipelineId: '500',
   pipelineIid: '43',
   pipelineJobsPath: '/pipelineJobsPath',
   sourceBranch: 'main',
-  emptyStateUnauthorizedSvgPath: '/emptyStateUnauthorizedSvgPath',
-  emptyStateForbiddenSvgPath: '/emptyStateForbiddenSvgPath',
   canViewFalsePositive: 'true',
+  hasVulnerabilities: 'true',
+  noVulnerabilitiesSvgPath: '/noVulnerabilitiesSvgPath',
 };

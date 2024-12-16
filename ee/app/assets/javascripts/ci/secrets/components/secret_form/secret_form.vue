@@ -18,12 +18,11 @@ import { getDateInFuture } from '~/lib/utils/datetime_utility';
 import CiEnvironmentsDropdown from '~/ci/common/private/ci_environments_dropdown';
 import {
   INDEX_ROUTE_NAME,
-  DETAILS_ROUTE_NAME,
   ROTATION_PERIOD_OPTIONS,
   SECRET_DESCRIPTION_MAX_LENGTH,
 } from '../../constants';
 import { convertRotationPeriod } from '../../utils';
-import CreateSecretMutation from '../../graphql/mutations/client/create_secret.mutation.graphql';
+import CreateSecretMutation from '../../graphql/mutations/create_secret.mutation.graphql';
 import SecretBranchesField from './secret_branches_field.vue';
 
 export default {
@@ -68,10 +67,10 @@ export default {
       secret: {
         branch: '',
         createdAt: undefined,
+        description: '',
         environment: '',
         expiration: undefined,
-        description: '',
-        key: undefined,
+        name: undefined,
         rotationPeriod: '',
         value: undefined,
       },
@@ -82,7 +81,7 @@ export default {
       return (
         this.isBranchValid &&
         this.isExpirationValid &&
-        this.isKeyValid &&
+        this.isNameValid &&
         this.isValueValid &&
         this.isDescriptionValid &&
         this.isEnvironmentScopeValid
@@ -103,8 +102,8 @@ export default {
     isExpirationValid() {
       return isDate(this.secret.expiration);
     },
-    isKeyValid() {
-      return this.secret.key.length > 0;
+    isNameValid() {
+      return this.secret.name.length > 0;
     },
     isValueValid() {
       return this.secret.value.length > 0;
@@ -133,22 +132,19 @@ export default {
         const { data } = await this.$apollo.mutate({
           mutation: CreateSecretMutation,
           variables: {
-            fullPath: this.fullPath,
-            secret: {
-              ...this.secret,
-              description: this.secret.description,
-            },
+            projectPath: this.fullPath,
+            ...this.secret,
+            name: this.secret.name,
           },
         });
 
         this.isSubmitting = false;
 
-        const { errors } = data.createSecret || [];
-        if (errors.length > 0) {
-          createAlert({ message: errors[0] });
+        const error = data.projectSecretCreate.errors[0];
+        if (error) {
+          createAlert({ message: error });
         } else {
-          const { secret } = data.createSecret;
-          this.$router.push({ name: DETAILS_ROUTE_NAME, params: { id: secret.id } });
+          // TODO: redirect to secret details page when query for fetching details is available
         }
       } catch (e) {
         this.isSubmitting = false;
@@ -188,18 +184,18 @@ export default {
   <div>
     <gl-form @submit.prevent="submitSecret">
       <gl-form-group
-        data-testid="secret-key-field-group"
-        label-for="secret-key"
+        data-testid="secret-name-field-group"
+        label-for="secret-name"
         :label="__('Name')"
         :description="s__('Secrets|The name should be unique within this project.')"
         :invalid-feedback="$options.i18n.fieldRequired"
-        :state="secret.key === undefined || isKeyValid"
+        :state="secret.name === undefined || isNameValid"
       >
         <gl-form-input
-          id="secret-key"
-          v-model="secret.key"
+          id="secret-name"
+          v-model="secret.name"
           :placeholder="__('Enter a name')"
-          :state="secret.key === undefined || isKeyValid"
+          :state="secret.name === undefined || isNameValid"
         />
       </gl-form-group>
       <gl-form-group
@@ -294,7 +290,7 @@ export default {
               <gl-dropdown-divider />
               <div class="gl-mx-3 gl-mb-4 gl-mt-3">
                 <p class="gl-my-0 gl-py-0">{{ s__('Secrets|Add custom interval.') }}</p>
-                <p class="gl-my-0 gl-py-0 gl-text-sm gl-text-secondary">
+                <p class="gl-my-0 gl-py-0 gl-text-sm gl-text-subtle">
                   <gl-sprintf :message="__('Use CRON syntax. %{linkStart}Learn more.%{linkEnd}')">
                     <template #link="{ content }">
                       <gl-link href="https://crontab.guru/" target="_blank">{{ content }}</gl-link>

@@ -10,9 +10,7 @@ time_frame: all
 data_source: database
 data_category: optional
 performance_indicator_type: []
-distribution:
-- ee
-tier:
+tiers:
 - free
 - premium
 - ultimate

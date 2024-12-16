@@ -5,7 +5,7 @@ module EE
     module UpdateService
       extend ::Gitlab::Utils::Override
       include ::Gitlab::Utils::StrongMemoize
-      include ::Audit::Changes
+      include ::AuditEvents::Changes
 
       attr_reader :group_id_for_saml, :ldap_sync
 
@@ -30,6 +30,9 @@ module EE
 
         audit_changes(:username, as: 'username',
                                  event_type: 'user_username_updated')
+
+        audit_changes(:name, as: 'name',
+                                 event_type: 'user_name_updated')
 
         audit_changes(:admin, as: 'admin status',
                               event_type: 'user_admin_status_updated')
@@ -103,7 +106,7 @@ module EE
       end
 
       def log_audit_events
-        Audit::UserSettingChangesAuditor.new(current_user).execute
+        ::Users::UserSettingChangesAuditor.new(current_user).execute
       end
 
       def discard_private_profile

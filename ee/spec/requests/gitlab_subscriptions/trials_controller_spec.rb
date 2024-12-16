@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe GitlabSubscriptions::TrialsController, feature_category: :plan_provisioning do
+RSpec.describe GitlabSubscriptions::TrialsController, :saas, feature_category: :plan_provisioning do
   let_it_be(:user, reload: true) { create(:user) }
   let(:glm_params) { { glm_source: '_glm_source_', glm_content: '_glm_content_' } }
   let(:subscriptions_trials_enabled) { true }
@@ -11,8 +11,64 @@ RSpec.describe GitlabSubscriptions::TrialsController, feature_category: :plan_pr
     stub_saas_features(subscriptions_trials: subscriptions_trials_enabled, marketing_google_tag_manager: false)
   end
 
+  shared_examples 'namespace_id is passed' do
+    context 'when namespace_id is 0' do
+      let(:namespace_id) { { namespace_id: 0 } }
+
+      it { is_expected.to have_gitlab_http_status(:ok) }
+    end
+
+    context 'for an ineligible group due to subscription level' do
+      let(:namespace_id) { { namespace_id: create(:group_with_plan, plan: :ultimate_plan, owners: user) } }
+
+      it { is_expected.to have_gitlab_http_status(:forbidden) }
+    end
+
+    context 'for an ineligible group due to user permissions' do
+      let(:namespace_id) { { namespace_id: create(:group) } }
+
+      it { is_expected.to have_gitlab_http_status(:forbidden) }
+    end
+  end
+
+  shared_examples 'group_name assignment' do
+    context 'when there is only one eligible namespace' do
+      it 'assigns the group_name to the eligible group name' do
+        request
+
+        expect(assigns(:group_name)).to eq(group_for_trial.name)
+      end
+    end
+
+    context 'when there are multiple eligible namespaces' do
+      before_all do
+        create(:group_with_plan, plan: :free_plan, owners: user)
+      end
+
+      context 'when namespace_id is provided' do
+        it 'assigns the group_name provided from params' do
+          request
+
+          expect(assigns(:group_name)).to eq(group_for_trial.name)
+        end
+      end
+
+      context 'when namespace_id is not provided' do
+        let(:namespace_id) { {} }
+
+        it 'assigns the group_name to nil' do
+          request
+
+          expect(assigns(:group_name)).to be_nil
+        end
+      end
+    end
+  end
+
   describe 'GET new' do
-    let(:base_params) { glm_params }
+    let_it_be(:group_for_trial) { create(:group_with_plan, plan: :free_plan) }
+    let(:namespace_id) { {} }
+    let(:base_params) { glm_params.merge(namespace_id) }
 
     subject(:get_new) do
       get new_trial_path, params: base_params
@@ -29,6 +85,25 @@ RSpec.describe GitlabSubscriptions::TrialsController, feature_category: :plan_pr
       end
 
       it { is_expected.to have_gitlab_http_status(:ok) }
+
+      it_behaves_like 'group_name assignment' do
+        let(:namespace_id) { { namespace_id: group_for_trial.id } }
+        let(:request) { get_new }
+
+        before_all do
+          group_for_trial.add_owner(user)
+        end
+      end
+
+      it_behaves_like 'namespace_id is passed'
+
+      context 'when there are no eligible namespaces' do
+        it 'is empty' do
+          get_new
+
+          expect(assigns(:eligible_namespaces)).to be_empty
+        end
+      end
 
       context 'when subscriptions_trials is not available' do
         let(:subscriptions_trials_enabled) { false }
@@ -49,13 +124,19 @@ RSpec.describe GitlabSubscriptions::TrialsController, feature_category: :plan_pr
       context 'when on the trial step' do
         let(:base_params) { { step: 'trial' } }
 
+        before_all do
+          create(:group, owners: user)
+        end
+
         it { is_expected.to render_select_namespace }
       end
     end
   end
 
   describe 'POST create' do
+    let_it_be(:group_for_trial, reload: true) { create(:group_with_plan, plan: :free_plan, owners: user) }
     let(:step) { 'lead' }
+    let(:namespace_id) { { namespace_id: group_for_trial.id.to_s } }
     let(:lead_params) do
       {
         company_name: '_company_name_',
@@ -69,14 +150,7 @@ RSpec.describe GitlabSubscriptions::TrialsController, feature_category: :plan_pr
       }.with_indifferent_access
     end
 
-    let(:trial_params) do
-      {
-        namespace_id: non_existing_record_id.to_s,
-        trial_entity: '_trial_entity_',
-        organization_id: nil
-      }.with_indifferent_access
-    end
-
+    let(:trial_params) { { organization_id: anything }.merge(namespace_id).with_indifferent_access }
     let(:base_params) { lead_params.merge(trial_params).merge(glm_params).merge(step: step) }
 
     subject(:post_create) do
@@ -109,6 +183,15 @@ RSpec.describe GitlabSubscriptions::TrialsController, feature_category: :plan_pr
         login_as(user)
       end
 
+      it_behaves_like 'namespace_id is passed' do
+        before do
+          allow_next_instance_of(GitlabSubscriptions::Trials::CreateService) do |instance|
+            response = ServiceResponse.error(message: '_message_', payload: { namespace: group_for_trial })
+            allow(instance).to receive(:execute).and_return(response)
+          end
+        end
+      end
+
       context 'when user is then banned' do
         before do
           user.ban!
@@ -123,40 +206,54 @@ RSpec.describe GitlabSubscriptions::TrialsController, feature_category: :plan_pr
       end
 
       context 'when successful' do
-        let(:namespace) { build_stubbed(:namespace) }
+        let_it_be(:add_on) { create(:gitlab_subscription_add_on, :duo_enterprise) }
+        let_it_be(:ultimate_trial_plan) { create(:ultimate_trial_plan) }
 
-        it 'redirects to group path' do
-          expect_create_success(namespace)
-
-          expect(post_create).to redirect_to(group_path(namespace, { trial: true }))
+        let(:add_on_purchase) do
+          build(:gitlab_subscription_add_on_purchase, expires_on: 60.days.from_now)
         end
 
-        context 'with stored location concerns on redirection' do
+        context 'for basic success cases' do
           before do
-            user.update!(setup_for_company: true)
+            expect_create_success(group_for_trial)
           end
 
-          context 'when the user is setup for company' do
-            context 'when there is a stored location for the user' do
-              before do
-                allow_next_instance_of(described_class) do |controller|
-                  allow(controller).to receive(:stored_location_for).with(:user).and_return(root_path)
-                end
-              end
+          it { is_expected.to redirect_to(group_settings_gitlab_duo_path(group_for_trial)) }
 
-              it 'redirects to the stored location' do
-                expect_create_success(namespace)
+          it 'shows valid flash message', :freeze_time do
+            post_create
 
-                expect(post_create).to redirect_to(root_path)
-              end
+            message = format(
+              s_(
+                'BillingPlans|You have successfully started an Ultimate and GitLab Duo Enterprise trial that will ' \
+                  'expire on %{exp_date}.'
+              ),
+              exp_date: I18n.l(60.days.from_now.to_date, format: :long)
+            )
+            expect(flash[:success]).to have_content(message)
+          end
+        end
+
+        context 'when the namespace applying is on the premium plan' do
+          let_it_be(:group_for_trial) { create(:group_with_plan, plan: :premium_plan, owners: user) }
+          let_it_be(:ultimate_trial_paid_customer_plan) { create(:ultimate_trial_paid_customer_plan) }
+
+          context 'when add_on_purchase exists' do
+            before do
+              expect_create_with_premium_success(group_for_trial)
             end
 
-            context 'without a stored location set for the user' do
-              it 'redirects to the group path' do
-                expect_create_success(namespace)
+            it 'shows valid flash message', :freeze_time do
+              post_create
 
-                expect(post_create).to redirect_to(group_path(namespace, { trial: true }))
-              end
+              message = format(
+                s_(
+                  'BillingPlans|You have successfully started an Ultimate and GitLab Duo Enterprise trial that will ' \
+                    'expire on %{exp_date}.'
+                ),
+                exp_date: I18n.l(60.days.from_now.to_date, format: :long)
+              )
+              expect(flash[:success]).to have_content(message)
             end
           end
         end
@@ -170,10 +267,61 @@ RSpec.describe GitlabSubscriptions::TrialsController, feature_category: :plan_pr
           let(:glm_params) { { glm_source: '_glm_source_', glm_content: glm_content } }
 
           it 'redirects to the group security dashboard' do
-            expect_create_success(namespace)
+            expect_create_success(group_for_trial)
 
-            expect(post_create).to redirect_to(group_security_dashboard_path(namespace, { trial: true }))
+            expect(post_create).to redirect_to(group_security_dashboard_path(group_for_trial))
           end
+
+          it 'shows valid flash message' do
+            expect_create_success(group_for_trial)
+
+            post_create
+
+            expect(flash[:success]).to eq(s_("BillingPlans|Congratulations, your free trial is activated."))
+          end
+        end
+
+        def expect_create_with_premium_success(namespace)
+          service_params = {
+            step: step,
+            lead_params: lead_params.merge(glm_params),
+            trial_params: trial_params.merge(glm_params),
+            user: user
+          }
+
+          expect_next_instance_of(GitlabSubscriptions::Trials::CreateService, service_params) do |instance|
+            expect(instance).to receive(:execute) do
+              namespace.gitlab_subscription.update!(hosted_plan: ultimate_trial_paid_customer_plan)
+            end.and_return(
+              ServiceResponse.success(payload: { namespace: namespace, add_on_purchase: add_on_purchase })
+            )
+          end
+        end
+
+        def expect_create_success(namespace)
+          service_params = {
+            step: step,
+            lead_params: lead_params.merge(glm_params),
+            trial_params: trial_params.merge(glm_params),
+            user: user
+          }
+
+          expect_next_instance_of(GitlabSubscriptions::Trials::CreateService, service_params) do |instance|
+            expect(instance).to receive(:execute) do
+              update_with_applied_trials(namespace)
+            end.and_return(
+              ServiceResponse.success(payload: { namespace: namespace, add_on_purchase: add_on_purchase })
+            )
+          end
+        end
+
+        def update_with_applied_trials(namespace)
+          namespace.gitlab_subscription.update!(
+            hosted_plan: ultimate_trial_plan,
+            trial: true,
+            trial_starts_on: Time.current,
+            trial_ends_on: Time.current + 60.days
+          )
         end
       end
 
@@ -197,10 +345,17 @@ RSpec.describe GitlabSubscriptions::TrialsController, feature_category: :plan_pr
             expect(post_create).to have_gitlab_http_status(:ok)
 
             expect(response.body).to include(_('your trial could not be created'))
-            expect(response.body).to include(_('Start your Free Ultimate Trial'))
-            expect(response.body).to include(s_('Trial|Your GitLab Ultimate trial lasts for 30 days, ' \
-                                                'but you can keep your free GitLab account forever. ' \
-                                                'We just need some additional information to activate your trial.'))
+            expect(response.body).to include(s_('Trial|Start your free Ultimate and GitLab Duo Enterprise trial'))
+            text = s_(
+              'Trial|Your combined Ultimate and GitLab Duo Enterprise trial ' \
+                'lasts for 60 days. We just need some additional information ' \
+                'to activate it.'
+            )
+            expect(response.body).to include(text)
+          end
+
+          it_behaves_like 'group_name assignment' do
+            let(:request) { post_create }
           end
         end
 
@@ -225,8 +380,7 @@ RSpec.describe GitlabSubscriptions::TrialsController, feature_category: :plan_pr
 
         context 'with namespace creation failure' do
           let(:failure_reason) { :namespace_create_failed }
-          let(:namespace) { build_stubbed(:namespace) }
-          let(:payload) { { namespace_id: namespace.id } }
+          let(:payload) { { namespace_id: group_for_trial.id } }
 
           it 'renders the select namespace form again with namespace creation errors only' do
             expect(post_create).to render_select_namespace
@@ -238,8 +392,7 @@ RSpec.describe GitlabSubscriptions::TrialsController, feature_category: :plan_pr
 
         context 'with trial failure' do
           let(:failure_reason) { :trial_failed }
-          let(:namespace) { build_stubbed(:namespace) }
-          let(:payload) { { namespace_id: namespace.id } }
+          let(:payload) { { namespace_id: group_for_trial.id } }
 
           it 'renders the select namespace form again with trial creation errors only' do
             expect(post_create).to render_select_namespace
@@ -250,10 +403,17 @@ RSpec.describe GitlabSubscriptions::TrialsController, feature_category: :plan_pr
 
         context 'with random failure' do
           let(:failure_reason) { :random_error }
-          let(:namespace) { build_stubbed(:namespace) }
-          let(:payload) { { namespace_id: namespace.id } }
+          let(:payload) { { namespace_id: group_for_trial.id } }
 
           it { is_expected.to render_select_namespace }
+        end
+
+        def expect_create_failure(reason, payload = {})
+          # validate params passed/called here perhaps
+          expect_next_instance_of(GitlabSubscriptions::Trials::CreateService) do |instance|
+            response = ServiceResponse.error(message: '_error_', reason: reason, payload: payload)
+            expect(instance).to receive(:execute).and_return(response)
+          end
         end
       end
 
@@ -265,32 +425,11 @@ RSpec.describe GitlabSubscriptions::TrialsController, feature_category: :plan_pr
     end
   end
 
-  def expect_create_success(namespace)
-    service_params = {
-      step: step,
-      lead_params: lead_params.merge(glm_params),
-      trial_params: trial_params.merge(glm_params),
-      user: user
-    }
-
-    expect_next_instance_of(GitlabSubscriptions::Trials::CreateService, service_params) do |instance|
-      expect(instance).to receive(:execute).and_return(ServiceResponse.success(payload: { namespace: namespace }))
-    end
-  end
-
-  def expect_create_failure(reason, payload = {})
-    # validate params passed/called here perhaps
-    expect_next_instance_of(GitlabSubscriptions::Trials::CreateService) do |instance|
-      response = ServiceResponse.error(message: '_error_', reason: reason, payload: payload)
-      expect(instance).to receive(:execute).and_return(response)
-    end
-  end
-
   RSpec::Matchers.define :render_select_namespace do
     match do |response|
       expect(response).to have_gitlab_http_status(:ok)
-      expect(response.body).to include(_('Almost there'))
-      expect(response.body).to include(_('Start your free trial'))
+      expect(response.body).to include(_('Apply your trial to a new or existing group'))
+      expect(response.body).to include(_('Activate my trial'))
     end
   end
 

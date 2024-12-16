@@ -54,7 +54,7 @@ RSpec.describe 'Update MemberApproval User Status', feature_category: :seat_cost
     include_examples 'returns an error'
   end
 
-  context 'when promotion_management_applicable? returns false' do
+  context 'when member_promotion_management_enabled? returns false' do
     let(:promotion_feature) { false }
 
     include_examples 'returns an error'
@@ -204,7 +204,7 @@ RSpec.describe 'Update MemberApproval User Status', feature_category: :seat_cost
 
     context 'when update! fails' do
       before do
-        allow(Members::MemberApproval).to receive_message_chain(:pending_member_approvals_for_user, :find_each)
+        allow(::Members::MemberApproval).to receive_message_chain(:pending_member_approvals_for_user, :find_each)
                                             .and_yield(member_approval)
         allow(member_approval).to receive(:update!).and_raise(ActiveRecord::RecordInvalid)
       end

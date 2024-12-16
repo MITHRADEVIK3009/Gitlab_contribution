@@ -7,9 +7,6 @@ module Vulnerabilities
     include Presentable
     include ::VulnerabilityFindingHelpers
     include EachBatch
-    include IgnorableColumns
-
-    ignore_columns :confidence, remove_with: '17.4', remove_after: '2024-09-22'
 
     # https://gitlab.com/groups/gitlab-org/-/epics/3148
     # https://gitlab.com/gitlab-org/gitlab/-/issues/214563#note_370782508 is why the table names are not renamed
@@ -87,16 +84,12 @@ module Vulnerabilities
     has_many :merge_request_links, through: :vulnerability
 
     has_many :finding_identifiers, class_name: 'Vulnerabilities::FindingIdentifier', inverse_of: :finding, foreign_key: 'occurrence_id'
-    has_many :identifiers, -> {
-      allow_cross_joins_across_databases(url: 'https://gitlab.com/gitlab-org/gitlab/-/issues/474747')
-    }, through: :finding_identifiers, class_name: 'Vulnerabilities::Identifier'
+    has_many :identifiers, through: :finding_identifiers, class_name: 'Vulnerabilities::Identifier'
 
     has_many :finding_links, class_name: 'Vulnerabilities::FindingLink', inverse_of: :finding, foreign_key: 'vulnerability_occurrence_id'
 
     has_many :finding_remediations, class_name: 'Vulnerabilities::FindingRemediation', inverse_of: :finding, foreign_key: 'vulnerability_occurrence_id'
     has_many :remediations, through: :finding_remediations
-
-    has_many :finding_pipelines, class_name: 'Vulnerabilities::FindingPipeline', inverse_of: :finding, foreign_key: 'occurrence_id'
 
     # rubocop: disable Rails/InverseOf -- these relations are not present on Ci::Pipeline
     belongs_to :initial_finding_pipeline, class_name: '::Ci::Pipeline', foreign_key: 'initial_pipeline_id'
@@ -117,7 +110,7 @@ module Vulnerabilities
       foreign_key: :uuid,
       inverse_of: :vulnerability_finding
 
-    attribute :config_options, :ind_jsonb
+    attribute :config_options, ::Gitlab::Database::Type::IndifferentJsonb.new
 
     attr_writer :sha
     attr_accessor :scan, :found_by_pipeline
@@ -181,7 +174,7 @@ module Vulnerabilities
       where(
         false_positive ? 'EXISTS (?)' : 'NOT EXISTS (?)',
         ::Vulnerabilities::Flag.select(1).false_positive.where(flags[:vulnerability_occurrence_id].eq(arel_table[:id]))
-      ).allow_cross_joins_across_databases(url: "https://gitlab.com/gitlab-org/gitlab/-/issues/474747")
+      )
     end
 
     scope :with_fix_available, ->(fix_available) do
@@ -229,12 +222,10 @@ module Vulnerabilities
       # which is defined in the `secrets` analyzer:
       # https://gitlab.com/gitlab-org/security-products/analyzers/secrets/-/blob/7e1e03209495a209308f3e9e96c5a4a0d32e1d55/secret.go#L13-13
       commit_sha = location.dig("commit", "sha")
-      # rubocop:disable Style/IfUnlessModifier
       if !commit_sha || commit_sha == SECRET_DETECTION_DEFAULT_COMMIT_SHA
         # Two layers of fallbacks.
         commit_sha = @sha || pipeline_branch
       end
-      # rubocop:enable Style/IfUnlessModifier
 
       commit_sha
     end
@@ -297,10 +288,8 @@ module Vulnerabilities
     end
 
     def issue_feedback
-      Gitlab::Database.allow_cross_joins_across_databases(url: 'https://gitlab.com/gitlab-org/gitlab/-/issues/474747') do
-        related_issues = vulnerability&.related_issues
-        related_issues.blank? ? feedback(feedback_type: 'issue') : Vulnerabilities::Feedback.find_by(issue: related_issues)
-      end
+      related_issues = vulnerability&.related_issues
+      related_issues.blank? ? feedback(feedback_type: 'issue') : Vulnerabilities::Feedback.find_by(issue: related_issues.first.id)
     end
 
     def merge_request_feedback
@@ -320,11 +309,11 @@ module Vulnerabilities
     end
 
     def description
-      super.presence || metadata.dig('description')
+      super.presence || metadata['description']
     end
 
     def solution
-      super.presence || metadata.dig('solution') || remediations&.first&.dig('summary')
+      super.presence || metadata['solution'] || remediations&.first&.dig('summary')
     end
 
     def location
@@ -332,11 +321,11 @@ module Vulnerabilities
     end
 
     def file
-      location.dig('file')
+      location['file']
     end
 
     def image
-      location.dig('image')
+      location['image']
     end
 
     def links
@@ -346,11 +335,9 @@ module Vulnerabilities
     end
 
     def remediations
-      rems = super.allow_cross_joins_across_databases(url: 'https://gitlab.com/gitlab-org/gitlab/-/issues/474747')
+      return metadata['remediations'] unless super.present?
 
-      return metadata.dig('remediations') unless rems.present?
-
-      rems.as_json(only: [:summary], methods: [:diff])
+      super.as_json(only: [:summary], methods: [:diff])
     end
 
     def build_evidence_request(data)
@@ -408,7 +395,7 @@ module Vulnerabilities
     end
 
     def evidence
-      evidence_data = finding_evidence.present? ? finding_evidence.data : metadata.dig('evidence')
+      evidence_data = finding_evidence.present? ? finding_evidence.data : metadata['evidence']
 
       return if evidence_data.nil?
 

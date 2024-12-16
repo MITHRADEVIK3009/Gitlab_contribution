@@ -14,16 +14,19 @@ module AppSec
       def handle_event(event)
         ScanImageService.new(
           image: event.data.fetch(:image),
-          project_id: event.data.fetch(:project_id),
-          user_id: event.data.fetch(:user_id)
+          project_id: event.data.fetch(:project_id)
         ).execute
       end
 
       def self.dispatch?(event)
-        !!(event.project&.licensed_feature_available?(:container_scanning_for_registry) &&
-          event.project&.security_setting&.container_scanning_for_registry_enabled? &&
-          !event.project&.repository&.empty? &&
-          event.data.fetch(:image).ends_with?(':latest'))
+        project = event.project
+
+        return false unless project
+        return false unless project.licensed_feature_available?(:container_scanning_for_registry)
+        return false unless project.security_setting&.container_scanning_for_registry_enabled?
+        return false unless project.repository.present?
+
+        event.data[:image].end_with?(':latest')
       end
     end
   end

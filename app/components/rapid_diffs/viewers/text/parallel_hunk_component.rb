@@ -3,16 +3,25 @@
 module RapidDiffs
   module Viewers
     module Text
-      class ParallelHunkComponent < DiffHunkComponent
-        def line_count_between
-          prev = @diff_hunk[:prev]
-          return 0 if !prev || @diff_hunk[:lines].empty? || prev[:lines].empty?
+      class ParallelHunkComponent < ViewComponent::Base
+        def initialize(diff_hunk:, diff_file:)
+          @diff_hunk = diff_hunk
+          @diff_file = diff_file
+        end
 
-          first_pair = @diff_hunk[:lines].first
-          first_line = first_pair[:left] || first_pair[:right]
-          prev_pair = prev[:lines].last
-          prev_line = prev_pair[:left] || prev_pair[:right]
-          first_line.old_pos - prev_line.old_pos
+        def sides(line_pair)
+          [
+            {
+              line: line_pair[:left],
+              position: :old,
+              border: :right
+            },
+            {
+              line: line_pair[:right],
+              position: :new,
+              border: :both
+            }
+          ]
         end
       end
     end

@@ -4,7 +4,7 @@ import { v4 as uuidv4 } from 'uuid';
 import { GlIcon, GlBadge, GlLink, GlTruncateText, GlDisclosureDropdown } from '@gitlab/ui';
 import { visitUrl, joinPaths } from '~/lib/utils/url_utility';
 import { __ } from '~/locale';
-import { DASHBOARD_STATUS_BETA } from '../../constants';
+import { DASHBOARD_STATUS_BETA } from '~/vue_shared/components/customizable_dashboard/constants';
 
 const TRUNCATE_BUTTON_ID = `desc-truncate-btn-${uuidv4()}`;
 
@@ -85,7 +85,7 @@ export default {
     @click="routeToDashboard"
   >
     <div class="gl-float-left gl-mr-4 gl-flex gl-items-center">
-      <gl-icon name="dashboard" class="gl-mr-3 gl-text-gray-200" :size="16" />
+      <gl-icon name="dashboard" class="gl-mr-3" :size="16" variant="disabled" />
     </div>
     <div class="gl-flex gl-grow gl-items-center gl-justify-between">
       <div class="gl-flex gl-flex-col">
@@ -119,7 +119,7 @@ export default {
           </gl-badge>
         </div>
         <gl-truncate-text
-          class="gl-leading-normal gl-text-gray-500"
+          class="gl-leading-normal gl-text-subtle"
           :toggle-button-props="$options.truncateTextToggleButtonProps"
         >
           {{ dashboard.description }}
@@ -148,7 +148,7 @@ export default {
         >
           <template #list-item="{ item }">
             <span class="gl-flex gl-items-center gl-gap-3">
-              <gl-icon class="gl-text-secondary" :name="item.icon" />
+              <gl-icon :name="item.icon" variant="subtle" />
               {{ item.text }}
             </span>
           </template>

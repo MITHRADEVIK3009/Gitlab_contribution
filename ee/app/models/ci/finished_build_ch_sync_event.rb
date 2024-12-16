@@ -4,7 +4,6 @@ module Ci
   class FinishedBuildChSyncEvent < Ci::ApplicationRecord
     include EachBatch
     include PartitionedTable
-    include IgnorableColumns
 
     PARTITION_DURATION = 1.day
     PARTITION_CLEANUP_THRESHOLD = 30.days
@@ -18,10 +17,9 @@ module Ci
       next_partition_if: ->(active_partition) { any_older_partitions_exist?(active_partition, PARTITION_DURATION) },
       detach_partition_if: ->(partition) { detach_partition?(partition) }
 
-    belongs_to :build, # rubocop: disable Rails/InverseOf -- this relation is not present on build
-      class_name: 'Ci::Build'
+    belongs_to :build, class_name: 'Ci::Build'
 
-    validates :project_id, presence: true, on: :create
+    validates :project_id, presence: true
     validates :build_id, presence: true
     validates :build_finished_at, presence: true
 

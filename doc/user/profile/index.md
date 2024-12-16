@@ -1,5 +1,5 @@
 ---
-stage: Govern
+stage: Software Supply Chain Security
 group: Authentication
 info: To determine the technical writer assigned to the Stage/Group associated with this page, see https://handbook.gitlab.com/handbook/product/ux/technical-writing/#assignments
 ---
@@ -101,7 +101,7 @@ To delete an email address from your account:
 1. On the left sidebar, select **Emails**.
 1. Select **Delete** (**{remove}**) and confirm you want to **Remove**.
 
-You can also [use the API to delete a secondary email address](../../api/users.md#delete-an-email-address-for-the-current-user).
+You can also [use the API to delete a secondary email address](../../api/user_email_addresses.md#delete-an-email-address).
 
 ## Make your user profile page private
 
@@ -244,7 +244,7 @@ To set your current status:
 1. Select a value from the **Clear status after** dropdown list.
 1. Select **Set status**. Alternatively, you can select **Remove status** to remove your user status entirely.
 
-You can also set your current status from [your user settings](#access-your-user-settings) or by [using the API](../../api/users.md#get-user-status).
+You can also set your current status from [your user settings](#access-your-user-settings) or by [using the API](../../api/users.md#set-your-user-status).
 
 If you select the **Busy** checkbox, remember to clear it when you become available again.
 
@@ -475,7 +475,7 @@ a session if the browser is closed or the existing session expires.
   - [Sign-ins from unknown IP addresses or devices](notifications.md#notifications-for-unknown-sign-ins)
   - [Attempted sign-ins using incorrect verification codes](notifications.md#notifications-for-attempted-sign-ins-using-incorrect-verification-codes)
 - Manage applications that can [use GitLab as an OAuth provider](../../integration/oauth_provider.md)
-- Manage [personal access tokens](personal_access_tokens.md) to access your account via API and authorized applications
-- Manage [SSH keys](../ssh.md) to access your account via SSH
+- Manage [personal access tokens](personal_access_tokens.md) to access your account through the API and authorized applications
+- Manage [SSH keys](../ssh.md) to access your account by using SSH
 - [Change the syntax highlighting theme](preferences.md#change-the-syntax-highlighting-theme)
 - [View your active sessions](active_sessions.md) and revoke any of them if necessary

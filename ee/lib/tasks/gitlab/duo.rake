@@ -3,7 +3,12 @@
 namespace :gitlab do
   namespace :duo do
     desc 'GitLab | Duo | Enable GitLab Duo features on the specified group'
-    task :setup, [:root_group_path] => :environment do |_, args|
+    task :setup, [:root_group_path, :add_on] => :environment do |_, args|
+      Gitlab::Duo::Developments::Setup.new(args).execute
+    end
+
+    desc 'GitLab | Duo | Enable GitLab Duo features for the instance'
+    task :setup_instance, [:add_on] => :environment do |_, args|
       Gitlab::Duo::Developments::Setup.new(args).execute
     end
 
@@ -19,8 +24,8 @@ namespace :gitlab do
     end
 
     desc 'GitLab | Duo | Verify self-hosted Duo setup'
-    task verify_self_hosted_setup: :gitlab_environment do
-      Gitlab::Duo::Administration::VerifySelfHostedSetup.new.execute
+    task :verify_self_hosted_setup, [:username] => :gitlab_environment do |_, args|
+      Gitlab::Duo::Administration::VerifySelfHostedSetup.new(args[:username]).execute
     end
   end
 end

@@ -74,7 +74,8 @@ export default {
     },
     groupPath: {
       type: String,
-      required: true,
+      required: false,
+      default: null,
     },
     rootAncestor: {
       type: Object,
@@ -84,6 +85,15 @@ export default {
   computed: {
     isTopLevelGroup() {
       return isTopLevelGroup(this.groupPath, this.rootAncestor.path);
+    },
+    hasAtLeastOneExportAvailable() {
+      return (
+        this.projectFrameworksCsvExportPath ||
+        this.mergeCommitsCsvExportPath ||
+        this.violationsCsvExportPath ||
+        this.adherencesCsvExportPath ||
+        this.frameworksCsvExportPath
+      );
     },
     tabs() {
       return this.availableTabs.map((tabName) => {
@@ -105,6 +115,7 @@ export default {
     goTo(name) {
       if (this.$route.name !== name) {
         this.$router.push({ name });
+
         this.track('click_report_tab', { label: name });
       }
     },
@@ -129,6 +140,7 @@ export default {
     >
       <template #actions>
         <reports-export
+          v-if="hasAtLeastOneExportAvailable"
           class="gl-mb-3 gl-mr-2"
           :project-frameworks-csv-export-path="projectFrameworksCsvExportPath"
           :merge-commits-csv-export-path="mergeCommitsCsvExportPath"

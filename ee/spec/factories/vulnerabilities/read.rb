@@ -9,6 +9,7 @@ FactoryBot.define do
     severity { :high }
     state { :detected }
     uuid { SecureRandom.uuid }
+    owasp_top_10 { 'undefined' }
     traits_for_enum :dismissal_reason, Vulnerabilities::DismissalReasonEnum.values.keys
 
     after(:build) do |vulnerability_read, _|
@@ -28,6 +29,16 @@ FactoryBot.define do
 
     after(:build) do |vulnerability_read, evaluator|
       vulnerability_read.owasp_top_10 = evaluator.owasp_top_10
+    end
+  end
+
+  trait :with_identifer_name do
+    transient do
+      identifier_names { ["CVE-2018-1234"] }
+    end
+
+    after(:build) do |vulnerability_read, evaluator|
+      vulnerability_read.identifier_names = evaluator.identifier_names
     end
   end
 end

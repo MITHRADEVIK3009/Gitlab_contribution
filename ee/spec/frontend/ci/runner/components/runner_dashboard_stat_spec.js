@@ -1,4 +1,4 @@
-import { stubComponent } from 'helpers/stub_component';
+import { GlSingleStat } from '@gitlab/ui/dist/charts';
 import { shallowMountExtended } from 'helpers/vue_test_utils_helper';
 
 import { INSTANCE_TYPE, GROUP_TYPE } from '~/ci/runner/constants';
@@ -16,28 +16,32 @@ describe('RunnerDashboardStat', () => {
       propsData: {
         scope: INSTANCE_TYPE,
         variables: {},
+        title: '',
         ...props,
       },
       stubs: {
         RunnerCount: {
-          ...stubComponent(RunnerCount),
-          render() {
-            return this.$scopedSlots.default({ count });
+          ...RunnerCount,
+          data() {
+            return {
+              count,
+            };
           },
         },
+        GlSingleStat,
       },
       ...options,
     });
   };
 
-  it('shows title in slot', () => {
+  it('shows title', () => {
     createComponent({
-      scopedSlots: {
-        title: () => 'My title',
+      props: {
+        title: 'My title',
       },
     });
 
-    expect(wrapper.find('h2').text()).toBe('My title');
+    expect(wrapper.findByTestId('title-text').text()).toBe('My title');
   });
 
   it('shows formatted runner count', () => {

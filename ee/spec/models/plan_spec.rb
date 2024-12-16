@@ -3,6 +3,15 @@
 require 'spec_helper'
 
 RSpec.describe Plan, feature_category: :subscription_management do
+  it 'has subscription history relation' do
+    is_expected
+      .to(
+        have_many(:gitlab_subscription_histories)
+          .class_name('GitlabSubscriptions::SubscriptionHistory')
+          .with_foreign_key(:hosted_plan_id).inverse_of(:hosted_plan)
+      )
+  end
+
   describe '#paid?' do
     subject { plan.paid? }
 
@@ -24,9 +33,9 @@ RSpec.describe Plan, feature_category: :subscription_management do
   end
 
   describe '::PLANS_ELIGIBLE_FOR_TRIAL' do
-    subject { ::Plan::PLANS_ELIGIBLE_FOR_TRIAL }
+    subject { described_class::PLANS_ELIGIBLE_FOR_TRIAL }
 
-    it { is_expected.to eq(%w[default free]) }
+    it { is_expected.to match_array(%w[default free premium]) }
   end
 
   describe '.with_subscriptions' do

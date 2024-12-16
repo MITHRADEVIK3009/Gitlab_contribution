@@ -14,6 +14,15 @@ RSpec.describe MergeRequests::PostMergeService, feature_category: :code_review_w
   subject { service.execute(merge_request) }
 
   describe '#execute' do
+    context 'merged event' do
+      it 'publishes to the MergedEvent' do
+        expect(::Gitlab::EventStore).to receive(:publish)
+        expect(MergeRequests::MergedEvent).to receive(:new)
+
+        subject
+      end
+    end
+
     context 'finalize approvals' do
       let(:finalize_service) { double(:finalize_service) }
 
@@ -234,23 +243,11 @@ RSpec.describe MergeRequests::PostMergeService, feature_category: :code_review_w
           })
         end
 
-        it 'does sends any additional unblocked events' do
-          expect(::Gitlab::EventStore).to receive(:publish).twice
+        it 'does send any additional unblocked events' do
+          expect(::Gitlab::EventStore).to receive(:publish).exactly(3).times
 
           subject
         end
-      end
-    end
-
-    context 'when merge_when_checks_pass is disabled' do
-      before do
-        stub_feature_flags(merge_when_checks_pass: false)
-      end
-
-      it 'does sends an unblocked events' do
-        expect(::Gitlab::EventStore).not_to receive(:publish)
-
-        subject
       end
     end
 

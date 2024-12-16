@@ -8,8 +8,8 @@ import { visitUrl } from '~/lib/utils/url_utility';
 import { ON_CELEBRATION_TRACK_LABEL } from '~/invite_members/constants';
 import eventHubNav from '~/super_sidebar/event_hub';
 import { InternalEvents } from '~/tracking';
-import CircularProgressBar from 'ee/vue_shared/components/circular_progress_bar/circular_progress_bar.vue';
 import { ACTION_LABELS, INVITE_MODAL_OPEN_COOKIE } from '../constants';
+import CircularProgressBar from './circular_progress_bar/circular_progress_bar.vue';
 import LearnGitlabSectionCard from './learn_gitlab_section_card.vue';
 
 const trackingMixin = InternalEvents.mixin();
@@ -174,7 +174,7 @@ export default {
     <div class="row">
       <div class="col-sm-12 col-mb-9 col-lg-9">
         <h1 class="gl-text-size-h1">{{ $options.i18n.title }}</h1>
-        <p class="gl-mb-0 gl-text-gray-700">{{ $options.i18n.description }}</p>
+        <p class="gl-mb-0 gl-text-subtle">{{ $options.i18n.description }}</p>
       </div>
 
       <div :class="progressBarBlockClasses" data-testid="progress-bar-block">

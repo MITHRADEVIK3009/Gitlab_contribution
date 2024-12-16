@@ -21,6 +21,7 @@ import { getIdFromGraphQLId } from '~/graphql_shared/utils';
 import { logError } from '~/lib/logger';
 import { helpPagePath } from '~/helpers/help_page_helper';
 import RefSelector from '~/ref/components/ref_selector.vue';
+import HelpIcon from '~/vue_shared/components/help_icon/help_icon.vue';
 import GetProjectDetailsQuery from '../../common/components/get_project_details_query.vue';
 import WorkspaceVariables from '../components/workspace_variables.vue';
 import SearchProjectsListbox from '../components/search_projects_listbox.vue';
@@ -29,7 +30,6 @@ import { addWorkspace } from '../services/apollo_cache_mutators';
 import {
   DEFAULT_DESIRED_STATE,
   DEFAULT_DEVFILE_PATH,
-  DEFAULT_EDITOR,
   ROUTES,
   PROJECT_VISIBILITY,
 } from '../constants';
@@ -100,6 +100,7 @@ export default {
     SearchProjectsListbox,
     GetProjectDetailsQuery,
     WorkspaceVariables,
+    HelpIcon,
   },
   directives: {
     GlTooltip: GlTooltipDirective,
@@ -218,7 +219,6 @@ export default {
             input: {
               projectId: this.projectId,
               clusterAgentId: this.selectedAgent,
-              editor: DEFAULT_EDITOR,
               desiredState: DEFAULT_DESIRED_STATE,
               devfileRef: this.devfileRef,
               devfilePath: this.devfilePath,
@@ -362,12 +362,7 @@ export default {
               <label class="gl-mb-0 gl-flex" for="workspace-devfile-path">
                 {{ $options.i18n.form.devfileLocation.label }}
               </label>
-              <gl-icon
-                id="devfile-location-popover"
-                class="gl-text-blue-600"
-                name="question-o"
-                :size="14"
-              />
+              <help-icon id="devfile-location-popover" />
               <gl-popover
                 triggers="hover focus"
                 :title="$options.i18n.form.devfileLocation.title"
@@ -392,27 +387,6 @@ export default {
                 v-model="devfilePath"
                 :placeholder="$options.i18n.form.pathToDevfile"
               />
-            </gl-form-input-group>
-          </gl-form-group>
-          <gl-form-group
-            data-testid="max-hours-before-termination"
-            :label="$options.i18n.form.maxHoursBeforeTermination"
-            label-for="workspace-max-hours-before-termination"
-          >
-            <gl-form-input-group>
-              <gl-form-input
-                id="workspace-max-hours-before-termination"
-                v-model="maxHoursBeforeTermination"
-                type="number"
-                required
-                autocomplete="off"
-                width="xs"
-              />
-              <template #append>
-                <div class="input-group-text">
-                  {{ $options.i18n.form.maxHoursSuffix }}
-                </div>
-              </template>
             </gl-form-input-group>
           </gl-form-group>
           <workspace-variables

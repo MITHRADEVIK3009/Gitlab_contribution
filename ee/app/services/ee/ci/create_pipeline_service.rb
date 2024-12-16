@@ -16,14 +16,14 @@ module EE
       def after_successful_creation_hook
         super
 
-        ::Onboarding::ProgressTrackingWorker.perform_async(project.namespace_id, 'pipeline_created')
+        ::Onboarding::ProgressService.async(project.namespace_id, 'pipeline_created')
       end
 
       override :validate_options!
       def validate_options!(options)
-        return unless params[:partition_id] && !options[:execution_policy_dry_run]
+        return unless params[:partition_id] && !options[:pipeline_policy_context]
 
-        raise ArgumentError, "Param `partition_id` is only allowed with `execution_policy_dry_run: true`"
+        raise ArgumentError, "Param `partition_id` is only allowed with `pipeline_policy_context`"
       end
     end
   end

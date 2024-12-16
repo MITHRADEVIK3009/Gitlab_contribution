@@ -68,13 +68,6 @@ compile-production-assets as-if-foss:
     - .as-if-foss
     - .qa:rules:test-on-omnibus-ce:follow-up
 
-follow-up:compile-production-assets:
-  extends:
-    - compile-production-assets
-    - .qa:rules:follow-up-e2e
-  needs:
-    - manual:e2e-test-pipeline-generate
-
 compile-test-assets:
   extends:
     - .compile-assets-base
@@ -286,16 +279,18 @@ jest-build-cache:
     NODE_OPTIONS: --max-old-space-size=7680
   allow_failure: true
 
-.with-jest-build-cache-vue3-needs:
+.with-jest-build-cache-vue3-ensure-compilable-sfcs-needs:
   needs:
-    - job: jest-build-cache-vue3
+    - job: jest-build-cache-vue3-ensure-compilable-sfcs
       optional: true
 
-jest-build-cache-vue3:
+jest-build-cache-vue3-ensure-compilable-sfcs:
   extends:
+    - .vue3
+    # Make sure allow_failure is set by jest-build-cache rather than .vue3.
+    # Failures should not be allowed in merge requests.
     - jest-build-cache
     - .frontend:rules:jest
-    - .vue3
 
 jest:
   extends:
@@ -316,7 +311,8 @@ jest:
       junit: junit_jest.xml
   parallel: 11
   script:
-    - run_timed_command "yarn jest:ci:without-fixtures"
+    - if [[ -z "${CI_MERGE_REQUEST_IID}" ]] && ! [[ "$CI_COMMIT_BRANCH" =~ ^as-if-foss/ ]]; then export JEST_COVERAGE="--coverage"; fi
+    - run_timed_command "yarn jest:ci:without-fixtures $JEST_COVERAGE"
 
 jest-with-fixtures:
   extends:
@@ -330,7 +326,8 @@ jest-with-fixtures:
     - !reference [.with-fixtures-needs, needs]
   parallel: 2
   script:
-    - run_timed_command "yarn jest:ci:with-fixtures"
+    - if [[ -z "${CI_MERGE_REQUEST_IID}" ]] && ! [[ "$CI_COMMIT_BRANCH" =~ ^as-if-foss/ ]]; then export JEST_COVERAGE="--coverage"; fi
+    - run_timed_command "yarn jest:ci:with-fixtures $JEST_COVERAGE"
 
 jest vue3:
   extends:
@@ -338,7 +335,7 @@ jest vue3:
     - .frontend:rules:jest-vue3-nightly
     - .vue3
   needs:
-    - !reference [.with-jest-build-cache-vue3-needs, needs]
+    - !reference [.with-jest-build-cache-vue3-ensure-compilable-sfcs-needs, needs]
 
 jest-with-fixtures vue3:
   extends:
@@ -357,7 +354,7 @@ jest vue3 mr:
     - .frontend:rules:jest
     - .vue3
   needs:
-    - !reference [.with-jest-build-cache-vue3-needs, needs]
+    - !reference [.with-jest-build-cache-vue3-ensure-compilable-sfcs-needs, needs]
   artifacts:
     name: vue3-mr-junit
     expire_in: 31d
@@ -367,14 +364,14 @@ jest vue3 mr:
   parallel: 6
   script:
     - run_timed_command "yarn jest:ci:vue3-mr:without-fixtures"
-  allow_failure: true
+  allow_failure: false
 
 jest-with-fixtures vue3 mr:
   extends:
     - jest vue3 mr
     - .repo-from-artifacts
   needs:
-    - !reference [.with-jest-build-cache-vue3-needs, needs]
+    - !reference [.with-jest-build-cache-vue3-ensure-compilable-sfcs-needs, needs]
     # it's ok to wait for the repo artifact as we're waiting for the fixtures (which wait for the repo artifact) anyway
     - !reference [.repo-from-artifacts, needs]
     - !reference [.with-fixtures-needs, needs]
@@ -428,6 +425,47 @@ jest-with-fixtures vue3 predictive:
     - "detect-tests"
   script:
     - if [[ -s "$RSPEC_CHANGED_FILES_PATH" ]] || [[ -s "$RSPEC_MATCHING_JS_FILES_PATH" ]]; then run_timed_command "yarn jest:ci:vue3-mr:predictive-with-fixtures"; fi
+  allow_failure: false
+
+jest vue3 check quarantined predictive:
+  extends:
+    - jest vue3 mr
+    - .frontend:rules:jest:predictive
+  needs:
+    - !reference [jest vue3 mr, needs]
+    - "detect-tests"
+  script:
+    - if [[ -s "$RSPEC_CHANGED_FILES_PATH" ]] || [[ -s "$RSPEC_MATCHING_JS_FILES_PATH" ]]; then run_timed_command "./scripts/frontend/check_jest_vue3_quarantine.js"; fi
+  parallel: 1
+  artifacts:
+    name: quarantined_tests_output
+    expire_in: 31d
+    when: always
+    paths:
+      - tmp/tests/frontend/jest_stdout
+      - tmp/tests/frontend/jest_stderr
+      - tmp/tests/frontend/jest_results.json
+
+jest-with-fixtures vue3 check quarantined predictive:
+  extends:
+    - jest vue3 check quarantined predictive
+  variables:
+    JEST_FIXTURE_JOBS_ONLY: 1
+
+jest vue3 check quarantined:
+  extends:
+    - jest vue3 check quarantined predictive
+    - .frontend:rules:jest-vue3-check-quarantined
+  parallel: 4
+  script:
+    - if [[ -s "$RSPEC_CHANGED_FILES_PATH" ]] || [[ -s "$RSPEC_MATCHING_JS_FILES_PATH" ]]; then run_timed_command "./scripts/frontend/check_jest_vue3_quarantine.js --all"; fi
+
+jest-with-fixtures vue3 check quarantined:
+  extends:
+    - jest vue3 check quarantined
+  parallel: 1
+  variables:
+    JEST_FIXTURE_JOBS_ONLY: 1
 
 jest-integration:
   extends:

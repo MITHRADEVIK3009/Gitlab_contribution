@@ -10,7 +10,9 @@ RSpec.describe Gitlab::Elastic::ProjectSearchResults, :elastic, feature_category
   let(:repository_ref) { nil }
   let(:filters) { {} }
 
-  subject(:results) { described_class.new(user, query, project: project, repository_ref: repository_ref, filters: filters) }
+  subject(:results) do
+    described_class.new(user, query, project: project, repository_ref: repository_ref, filters: filters)
+  end
 
   before do
     stub_ee_application_setting(elasticsearch_search: true, elasticsearch_indexing: true)
@@ -33,8 +35,8 @@ RSpec.describe Gitlab::Elastic::ProjectSearchResults, :elastic, feature_category
   end
 
   describe "search", :sidekiq_inline do
-    let(:project) { create(:project, :public, :repository, :wiki_repo) }
-    let(:private_project) { create(:project, :repository, :wiki_repo) }
+    let_it_be(:project) { create(:project, :public, :repository, :wiki_repo) }
+    let_it_be(:private_project) { create(:project, :repository, :wiki_repo) }
 
     before do
       [project, private_project].each do |p|
@@ -57,10 +59,10 @@ RSpec.describe Gitlab::Elastic::ProjectSearchResults, :elastic, feature_category
       expect(result.commits_count).to eq(1)
     end
 
-    context 'visibility checks' do
+    context 'for visibility checks' do
       let(:query) { 'term' }
 
-      before do
+      before_all do
         project.add_guest(user)
       end
 
@@ -82,78 +84,65 @@ RSpec.describe Gitlab::Elastic::ProjectSearchResults, :elastic, feature_category
       context 'for issues' do
         let(:scope) { 'issues' }
 
-        [:work_item, :issue].each do |document_type|
-          context "when we have document_type as #{document_type}" do
-            let_it_be(:closed_result) { create(:issue, :closed, project: project, title: 'foo closed') }
-            let_it_be(:opened_result) { create(:issue, :opened, project: project, title: 'foo opened') }
-            let_it_be(:confidential_result) { create(:issue, :confidential, project: project, title: 'foo confidential') }
+        let_it_be(:closed_result) { create(:issue, :closed, project: project, title: 'foo closed') }
+        let_it_be(:opened_result) { create(:issue, :opened, project: project, title: 'foo opened') }
+        let_it_be(:confidential_result) { create(:issue, :confidential, project: project, title: 'foo confidential') }
 
-            before do
-              ::Elastic::ProcessInitialBookkeepingService.track!(opened_result)
-              ::Elastic::ProcessInitialBookkeepingService.track!(closed_result)
-              ::Elastic::ProcessInitialBookkeepingService.track!(confidential_result)
-              stub_feature_flags(search_issues_uses_work_items_index: (document_type == :work_item))
-              ensure_elasticsearch_index!
-            end
-
-            context 'when advanced search query syntax is used' do
-              let(:query) { 'foo -banner' }
-
-              include_examples 'search results filtered by state'
-              include_examples 'search results filtered by confidential'
-              include_examples 'search results filtered by labels'
-            end
-
-            context 'when search_uses_match_queries flag is false' do
-              before do
-                stub_feature_flags(search_uses_match_queries: false)
-              end
-
-              include_examples 'search results filtered by state'
-              include_examples 'search results filtered by confidential'
-              include_examples 'search results filtered by labels'
-            end
-
-            include_examples 'search results filtered by state'
-            include_examples 'search results filtered by confidential'
-            include_examples 'search results filtered by labels'
-          end
-
-          context 'for merge_requests' do
-            let(:scope) { 'merge_requests' }
-
-            let_it_be(:opened_result) { create(:merge_request, :opened, source_project: project, title: 'foo opened') }
-            let_it_be(:closed_result) { create(:merge_request, :closed, source_project: project, title: 'foo closed') }
-
-            before do
-              ::Elastic::ProcessInitialBookkeepingService.track!(opened_result)
-              ::Elastic::ProcessInitialBookkeepingService.track!(closed_result)
-              ensure_elasticsearch_index!
-            end
-
-            include_examples 'search results filtered by state'
-          end
-
-          context 'for blobs' do
-            it_behaves_like 'search results filtered by language'
-          end
+        before do
+          ::Elastic::ProcessInitialBookkeepingService.track!(opened_result)
+          ::Elastic::ProcessInitialBookkeepingService.track!(closed_result)
+          ::Elastic::ProcessInitialBookkeepingService.track!(confidential_result)
+          ensure_elasticsearch_index!
         end
+
+        context 'when advanced search query syntax is used' do
+          let(:query) { 'foo -banner' }
+
+          include_examples 'search results filtered by state'
+          include_examples 'search results filtered by confidential'
+          include_examples 'search results filtered by labels'
+        end
+
+        context 'when search_uses_match_queries flag is false' do
+          before do
+            stub_feature_flags(search_uses_match_queries: false)
+          end
+
+          include_examples 'search results filtered by state'
+          include_examples 'search results filtered by confidential'
+          include_examples 'search results filtered by labels'
+        end
+
+        include_examples 'search results filtered by state'
+        include_examples 'search results filtered by confidential'
+        include_examples 'search results filtered by labels'
+      end
+
+      context 'for merge_requests' do
+        let(:scope) { 'merge_requests' }
+
+        let_it_be(:opened_result) { create(:merge_request, :opened, source_project: project, title: 'foo opened') }
+        let_it_be(:closed_result) { create(:merge_request, :closed, source_project: project, title: 'foo closed') }
+
+        before do
+          ::Elastic::ProcessInitialBookkeepingService.track!(opened_result)
+          ::Elastic::ProcessInitialBookkeepingService.track!(closed_result)
+          ensure_elasticsearch_index!
+        end
+
+        include_examples 'search results filtered by state'
+      end
+
+      context 'for blobs' do
+        it_behaves_like 'search results filtered by language'
       end
     end
   end
 
   describe 'confidential issues', :sidekiq_might_not_need_inline do
-    [:work_item, :issue].each do |document_type|
-      context "when we have document_type as #{document_type}" do
-        before do
-          stub_feature_flags(search_issues_uses_work_items_index: (document_type == :work_item))
-        end
-
-        include_examples 'access restricted confidential issues' do
-          before do
-            ensure_elasticsearch_index!
-          end
-        end
+    include_examples 'access restricted confidential issues' do
+      before do
+        ensure_elasticsearch_index!
       end
     end
   end
@@ -242,18 +231,19 @@ RSpec.describe Gitlab::Elastic::ProjectSearchResults, :elastic, feature_category
     end
   end
 
-  context 'query performance' do
-    let(:project) { create(:project, :public, :repository, :wiki_repo) }
+  context 'for query performance' do
+    let_it_be(:project) { create(:project, :public, :repository, :wiki_repo) }
     let(:query) { '*' }
 
     before do
-      # wiki_blobs method checks to see if there is a wiki page before doing
-      # the search
+      # wiki_blobs method checks to see if there is a wiki page before doing the search
       create(:wiki_page, wiki: project.wiki)
     end
 
-    include_examples 'does not hit Elasticsearch twice for objects and counts', %w[notes blobs wiki_blobs commits issues merge_requests milestones users]
-    include_examples 'does not load results for count only queries', %w[notes blobs wiki_blobs commits issues merge_requests milestones users]
+    include_examples 'does not hit Elasticsearch twice for objects and counts',
+      %w[notes blobs wiki_blobs commits issues merge_requests milestones users]
+    include_examples 'does not load results for count only queries',
+      %w[notes blobs wiki_blobs commits issues merge_requests milestones users]
   end
 
   describe '#aggregations' do
@@ -267,7 +257,7 @@ RSpec.describe Gitlab::Elastic::ProjectSearchResults, :elastic, feature_category
       'milestones'     | nil        | false
       'notes'          | nil        | false
       'issues'         | 'labels'   | false
-      'merge_requests' | 'labels'   | :search_mr_filter_label_ids
+      'merge_requests' | 'labels'   | false
       'wiki_blobs'     | nil        | false
       'commits'        | nil        | false
       'users'          | nil        | false
@@ -297,14 +287,14 @@ RSpec.describe Gitlab::Elastic::ProjectSearchResults, :elastic, feature_category
       end
     end
 
-    context 'project search specific gates for blob scope' do
+    context 'for project search specific gates for blob scope' do
       let(:scope) { 'blobs' }
 
       context 'when query is blank' do
         let(:query) { nil }
 
         it 'returns the an empty array' do
-          expect(subject).to match_array([])
+          expect(aggregations).to be_empty
         end
       end
 
@@ -312,7 +302,7 @@ RSpec.describe Gitlab::Elastic::ProjectSearchResults, :elastic, feature_category
         it 'returns an empty array' do
           allow(project).to receive(:empty_repo?).and_return(true)
 
-          expect(subject).to match_array([])
+          expect(aggregations).to be_empty
         end
       end
 
@@ -320,7 +310,7 @@ RSpec.describe Gitlab::Elastic::ProjectSearchResults, :elastic, feature_category
         it 'returns an empty array' do
           allow(Ability).to receive(:allowed?).with(user, :read_code, project).and_return(false)
 
-          expect(subject).to match_array([])
+          expect(aggregations).to be_empty
         end
       end
     end

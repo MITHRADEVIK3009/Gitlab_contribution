@@ -3,6 +3,7 @@ import { GlLink, GlSprintf, GlForm, GlAlert, GlButton } from '@gitlab/ui';
 import { helpPagePath } from '~/helpers/help_page_helper';
 import { s__, __ } from '~/locale';
 import SettingsBlock from '~/vue_shared/components/settings/settings_block.vue';
+import PageHeading from '~/vue_shared/components/page_heading.vue';
 import { AVAILABILITY_OPTIONS } from '../constants';
 import DuoAvailability from './duo_availability_form.vue';
 import DuoExperimentBetaFeatures from './duo_experiment_beta_features_form.vue';
@@ -18,6 +19,7 @@ export default {
     SettingsBlock,
     DuoAvailability,
     DuoExperimentBetaFeatures,
+    PageHeading,
   },
   i18n: {
     confirmButtonText: __('Save changes'),
@@ -31,10 +33,26 @@ export default {
     settingsBlockDescription: s__(
       'AiPowered|Configure AI-powered GitLab Duo features. %{linkStart}Which features?%{linkEnd}',
     ),
+    configurationPageTitle: s__('AiPowered|Configuration'),
+    movedAlertTitle: s__('AiPowered|GitLab Duo settings have moved'),
+    movedAlertDescriptionText: s__(
+      'AiPowered|To make it easier to configure GitLab Duo, the settings have moved to a more visible location. To access them, go to ',
+    ),
+    movedAlertButton: s__('AiPowered|View GitLab Duo settings'),
   },
-  inject: ['duoAvailability', 'experimentFeaturesEnabled'],
+  inject: [
+    'duoAvailability',
+    'experimentFeaturesEnabled',
+    'onGeneralSettingsPage',
+    'configurationSettingsPath',
+  ],
   props: {
     hasParentFormChanged: {
+      type: Boolean,
+      required: false,
+      default: false,
+    },
+    isGroup: {
       type: Boolean,
       required: false,
       default: false,
@@ -86,6 +104,10 @@ export default {
     disableExperimentCheckbox() {
       return this.availability === AVAILABILITY_OPTIONS.NEVER_ON;
     },
+    movedAlertDescription() {
+      const path = this.isGroup ? 'Settings > GitLab Duo' : 'Admin Area > GitLab Duo';
+      return `${this.$options.i18n.movedAlertDescriptionText}%{linkStart}${path}%{linkEnd}.`;
+    },
   },
   methods: {
     submitForm() {
@@ -105,15 +127,40 @@ export default {
 };
 </script>
 <template>
-  <settings-block :title="$options.i18n.settingsBlockTitle">
-    <template #description>
-      <gl-sprintf :message="$options.i18n.settingsBlockDescription">
-        <template #link="{ content }">
-          <gl-link :href="$options.aiFeaturesHelpPath">{{ content }} </gl-link>
+  <div>
+    <template v-if="onGeneralSettingsPage">
+      <settings-block class="gl-mb-5 !gl-pt-5" :title="$options.i18n.settingsBlockTitle">
+        <template #default>
+          <gl-alert
+            variant="info"
+            :title="$options.i18n.movedAlertTitle"
+            :dismissible="false"
+            class="gl-mb-5"
+            data-testid="duo-moved-settings-alert"
+          >
+            <gl-sprintf :message="movedAlertDescription">
+              <template #link="{ content }">
+                <gl-link class="!gl-no-underline" :href="configurationSettingsPath">{{
+                  content
+                }}</gl-link>
+              </template>
+            </gl-sprintf>
+          </gl-alert>
         </template>
-      </gl-sprintf>
+      </settings-block>
     </template>
-    <template #default>
+    <template v-else>
+      <page-heading :heading="$options.i18n.configurationPageTitle">
+        <template #description>
+          <span data-testid="configuration-page-subtitle">
+            <gl-sprintf :message="$options.i18n.settingsBlockDescription">
+              <template #link="{ content }">
+                <gl-link :href="$options.aiFeaturesHelpPath">{{ content }}</gl-link>
+              </template>
+            </gl-sprintf>
+          </span>
+        </template>
+      </page-heading>
       <gl-form @submit.prevent="submitForm">
         <slot name="ai-common-settings-top"></slot>
         <duo-availability :duo-availability="availability" @change="onRadioChanged" />
@@ -123,9 +170,13 @@ export default {
           @change="onCheckboxChanged"
         />
         <slot name="ai-common-settings-bottom"></slot>
-        <gl-alert v-if="showWarning" :dismissible="false" variant="warning">{{
-          warningMessage
-        }}</gl-alert>
+        <gl-alert
+          v-if="showWarning"
+          :dismissible="false"
+          variant="warning"
+          data-testid="duo-settings-show-warning-alert"
+          >{{ warningMessage }}</gl-alert
+        >
         <div class="gl-mt-6">
           <gl-button type="submit" variant="confirm" :disabled="!hasFormChanged">
             {{ $options.i18n.confirmButtonText }}
@@ -133,5 +184,5 @@ export default {
         </div>
       </gl-form>
     </template>
-  </settings-block>
+  </div>
 </template>

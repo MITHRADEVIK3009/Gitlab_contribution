@@ -1,4 +1,5 @@
 import { sprintf, s__, n__, __ } from '~/locale';
+
 import {
   ANY_COMMIT,
   ANY_UNSIGNED_COMMIT,
@@ -233,20 +234,6 @@ const humanizeLicenseDetection = (licenseStates) => {
   });
 };
 
-const humanizeLicenses = (originalLicenses) => {
-  const licenses = [...originalLicenses];
-
-  if (licenses.length === 1) {
-    return licenses[0];
-  }
-
-  const lastLicense = licenses.pop();
-  return sprintf(s__('SecurityOrchestration|%{licenses} and %{lastLicense}'), {
-    licenses: licenses.join(', '),
-    lastLicense,
-  });
-};
-
 /**
  * Validate commits type
  * @param type commit type
@@ -295,6 +282,8 @@ const humanizeRule = (rule) => {
   const branchExceptionsString = buildBranchExceptionsString(rule.branch_exceptions);
 
   if (rule.type === LICENSE_FINDING) {
+    const { excludeLicensePackages = false } = window.gon?.features || {};
+
     const summaryText = rule[MATCH_ON_INCLUSION_LICENSE]
       ? s__(
           'SecurityOrchestration|When license scanner finds any license matching %{licenses}%{detection} in an open merge request %{targeting}%{branches}%{branchExceptionsString}',
@@ -305,13 +294,14 @@ const humanizeRule = (rule) => {
 
     return {
       summary: sprintf(summaryText, {
-        licenses: humanizeLicenses(rule.license_types),
         detection: humanizeLicenseDetection(rule.license_states),
         branches: humanizedValue,
         targeting: targetingValue,
         branchExceptionsString: branchExceptions.length ? branchExceptionsString : '.',
       }),
       branchExceptions,
+      licenses: rule.license_types,
+      ...(excludeLicensePackages ? { denyAllowList: rule.licenses || [] } : {}),
     };
   }
 
@@ -393,12 +383,41 @@ const humanizeRule = (rule) => {
 
 /**
  * Create a human-readable version of the rules
- * @param {Array} rules [{type: 'scan_finding', branches: ['master'], scanners: ['container_scanning'], vulnerabilities_allowed: 1, severity_levels: ['critical']}]
+ * @param rules {Array} [{type: 'scan_finding', branches: ['master'], scanners: ['container_scanning'], vulnerabilities_allowed: 1, severity_levels: ['critical']}]
  * @returns {Array} [{summary: '', criteriaList: []}]
  */
-export const humanizeRules = (rules) => {
+export const humanizeRules = (rules = []) => {
   const humanizedRules = rules.reduce((acc, curr) => {
     return [...acc, humanizeRule(curr)];
   }, []);
   return humanizedRules.length ? humanizedRules : [{ summary: NO_RULE_MESSAGE }];
+};
+
+/**
+ * Map approver object to flat array
+ * @param approvers
+ * @returns {*[]}
+ */
+export const mapApproversToArray = (approvers) => {
+  if (approvers === undefined) {
+    return [];
+  }
+
+  const { allGroups = [], roles = [], users = [] } = approvers || {};
+
+  return [
+    ...allGroups,
+    ...roles
+      .map((role) => {
+        return {
+          GUEST: __('Guest'),
+          REPORTER: __('Reporter'),
+          DEVELOPER: __('Developer'),
+          MAINTAINER: __('Maintainer'),
+          OWNER: __('Owner'),
+        }[role];
+      })
+      .filter(Boolean),
+    ...users,
+  ];
 };

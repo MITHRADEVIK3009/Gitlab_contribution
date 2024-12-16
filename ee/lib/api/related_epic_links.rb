@@ -149,7 +149,7 @@ module API
 
         create_params = { target_issuable: target_epic, link_type: declared_params[:link_type] }
 
-        result = ::Epics::RelatedEpicLinks::CreateService
+        result = ::WorkItems::LegacyEpics::RelatedEpicLinks::CreateService
                    .new(source_epic, current_user, create_params)
                    .execute
 
@@ -182,7 +182,7 @@ module API
           .for_source_or_target(epic)
           .find(declared_params[:related_epic_link_id])
 
-        result = ::Epics::RelatedEpicLinks::DestroyService
+        result = ::WorkItems::LegacyEpics::RelatedEpicLinks::DestroyService
           .new(epic_link, epic, current_user)
           .execute
 

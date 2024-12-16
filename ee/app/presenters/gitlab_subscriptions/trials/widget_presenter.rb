@@ -8,7 +8,8 @@ module GitlabSubscriptions
       def initialize(namespace, user:)
         super
 
-        @widget_presenter = GitlabSubscriptions::Trials::StatusWidgetPresenter.new(namespace) # rubocop:disable CodeReuse/Presenter -- we use it in this coordinator class
+        @widget_presenter = GitlabSubscriptions::Trials::StatusWidgetPresenter.new(namespace, user: user) # rubocop:disable CodeReuse/Presenter -- we use it in this coordinator class
+        @duo_enterprise_presenter = DuoEnterpriseStatusWidgetPresenter.new(namespace, user: user) # rubocop:disable CodeReuse/Presenter -- we use it in this coordinator class
       end
 
       def attributes
@@ -19,7 +20,7 @@ module GitlabSubscriptions
 
       private
 
-      attr_reader :widget_presenter
+      attr_reader :widget_presenter, :duo_enterprise_presenter
 
       def eligible?
         eligible_for_widget? && presenter.eligible_for_widget?
@@ -27,8 +28,10 @@ module GitlabSubscriptions
 
       def presenter
         @presenter ||=
-          if widget_presenter.eligible_for_widget?
+          if widget_presenter.eligible_for_widget? && !namespace.premium_trial_plan?
             widget_presenter
+          elsif namespace.ultimate_plan? && duo_enterprise_presenter.eligible_for_widget?
+            duo_enterprise_presenter
           else
             DuoProStatusWidgetPresenter.new(namespace, user: user) # rubocop:disable CodeReuse/Presenter -- we use it in this coordinator class
           end
@@ -42,3 +45,7 @@ module GitlabSubscriptions
     end
   end
 end
+
+# Added for JiHu
+# Used in https://jihulab.com/gitlab-cn/gitlab/-/blob/main-jh/jh/app/presenters/jh/gitlab_subscriptions/trials/widget_presenter.rb
+GitlabSubscriptions::Trials::WidgetPresenter.prepend_mod

@@ -3,24 +3,20 @@
 module QA
   # This test requires several feature flags, user settings, and instance configuration.
   # See https://docs.gitlab.com/ee/development/code_suggestions/#code-suggestions-development-setup
-  RSpec.describe 'Create', product_group: :remote_development do
+  RSpec.describe 'Create', product_group: :code_creation do
     describe 'Code Suggestions in Web IDE' do
-      let(:project) { create(:project, :with_readme, name: 'webide-code-suggestions-project') }
+      include_context "Web IDE test prep"
+
+      let(:api_client) { Runtime::User::Store.default_api_client }
+      let(:project) { create(:project, :with_readme, name: 'webide-code-suggestions-project', api_client: api_client) }
       let(:file_name) { 'new_file.rb' }
       let(:prompt_data) { 'def reverse_string' }
 
       before do
-        Flow::Login.sign_in
-
-        create(:commit, project: project, actions: [
+        create(:commit, project: project, api_client: api_client, actions: [
           { action: 'create', file_path: file_name, content: '# test' }
         ])
-
-        project.visit!
-        Page::Project::Show.perform(&:open_web_ide!)
-        Page::Project::WebIDE::VSCode.perform do |ide|
-          ide.wait_for_ide_to_load(file_name)
-        end
+        load_web_ide(file_name)
       end
 
       shared_examples 'a code generation suggestion' do |testcase|
@@ -86,19 +82,22 @@ module QA
       end
 
       context 'on Self-managed', :orchestrated do
+        let(:api_client) { Runtime::User::Store.admin_api_client }
+        let(:user) { Runtime::User::Store.admin_user }
+
         context 'with a valid license' do
-          context 'with a Duo Pro add-on' do
-            context 'when seat is assigned', :ai_gateway do
+          context 'with a Duo Enterprise add-on' do
+            context 'when seat is assigned', :blocking, :ai_gateway do
               it_behaves_like 'a code completion suggestion',
                 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/439625'
             end
 
-            context 'when seat is not assigned', :ai_gateway_no_seat_assigned do
+            context 'when seat is not assigned', :blocking, :ai_gateway_no_seat_assigned do
               it_behaves_like 'unauthorized', 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/451486'
             end
           end
 
-          context 'with no Duo Pro add-on', :blocking, :ai_gateway_no_add_on do
+          context 'with no Duo Enterprise add-on', :blocking, :ai_gateway_no_add_on do
             it_behaves_like 'unauthorized', 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/452450'
           end
         end

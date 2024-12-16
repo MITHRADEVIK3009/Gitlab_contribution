@@ -28,11 +28,10 @@ module Gitlab
 
               unless authorizer.allowed?
                 log_error(message: "Error finding #{resource_name}",
-                  klass: self.class.to_s,
                   event_name: 'incorrect_response_received',
                   ai_component: 'duo_chat',
                   error_message: authorizer.message)
-                return error_with_message(authorizer.message)
+                return error_with_message(authorizer.message, error_code: "M3003", source: "identifier")
               end
 
               # now the resource in context is being referenced in user input.
@@ -44,7 +43,7 @@ module Gitlab
                 message: "Answer received from LLM",
                 event_name: 'response_received',
                 ai_component: 'duo_chat',
-                content_of_response: content)
+                response_from_llm: content)
 
               return Answer.new(status: :ok, context: context, content: content, tool: nil)
             rescue JSON::ParserError
@@ -74,15 +73,15 @@ module Gitlab
             raise NotImplementedError
           end
 
+          def get_resources(extractor)
+            raise NotImplementedError
+          end
+
           def reference_pattern_by_type
             raise NotImplementedError
           end
 
           def by_iid
-            raise NotImplementedError
-          end
-
-          def extract_resource
             raise NotImplementedError
           end
 
@@ -103,9 +102,12 @@ module Gitlab
           traceable :identify_resource, name: 'Identify resource', run_type: 'parser'
 
           def extract_json(response)
-            response = "```json
-                  \{
-                    \"ResourceIdentifierType\": \"" + response
+            unless response.include?("ResourceIdentifierType")
+              response = "```json
+                    \{
+                      \"ResourceIdentifierType\": \"" + response
+            end
+
             response = (Utils::TextProcessing.text_before_stop_word(response, /Question:/) || response).to_s.strip
             content_after_ticks = response.split(/```json/, 2).last
             content_between_ticks = content_after_ticks&.split(/```/, 2)&.first
@@ -125,6 +127,17 @@ module Gitlab
             ::Gitlab::Llm::Chain::Answer.new(
               status: :not_executed, context: context, content: content, tool: nil, is_final: false
             )
+          end
+
+          def extract_resource(text, type)
+            project = extract_project(text, type)
+            return unless project
+
+            extractor = Gitlab::ReferenceExtractor.new(project, context.current_user)
+            extractor.analyze(text, {})
+            resources = get_resources(extractor)
+
+            resources.first if resources.one?
           end
 
           def extract_project(text, type)

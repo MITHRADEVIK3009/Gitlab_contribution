@@ -279,11 +279,18 @@ RSpec.describe Sbom::Ingestion::Tasks::IngestOccurrences, feature_category: :dep
         ]
       end
 
-      let_it_be(:report_licenses) { [{ "name" => "custom license", "spdx_identifier" => nil, "url" => nil }] }
+      let_it_be(:report_licenses) do
+        [{ "name" => "DOC License", "spdx_identifier" => 'DOC', "url" => 'https://spdx.org/licenses/DOC.html' }]
+      end
 
       let_it_be(:component_without_license) { create(:ci_reports_sbom_component, licenses: []) }
       let_it_be(:component_with_license) do
-        create(:ci_reports_sbom_component, licenses: [build(:ci_reports_sbom_license, name: 'custom license')])
+        create(:ci_reports_sbom_component,
+          licenses: [build(:ci_reports_sbom_license, name: 'DOC License', spdx_identifier: 'DOC')])
+      end
+
+      let_it_be(:component_with_license_nil_spdx) do
+        create(:ci_reports_sbom_component, licenses: [build(:ci_reports_sbom_license, spdx_identifier: nil)])
       end
 
       let_it_be(:occurrence_map_without_license) do
@@ -292,6 +299,10 @@ RSpec.describe Sbom::Ingestion::Tasks::IngestOccurrences, feature_category: :dep
 
       let_it_be(:occurrence_map_with_license) do
         create(:sbom_occurrence_map, :for_occurrence_ingestion, report_component: component_with_license)
+      end
+
+      let_it_be(:occurrence_map_with_license_nil_spdx) do
+        create(:sbom_occurrence_map, :for_occurrence_ingestion, report_component: component_with_license_nil_spdx)
       end
 
       before do
@@ -341,31 +352,37 @@ RSpec.describe Sbom::Ingestion::Tasks::IngestOccurrences, feature_category: :dep
           expect(occurrences[1].licenses).to match_array(default_licenses)
         end
       end
+
+      context 'when the SBOM provides licenses with missing spdx_identifier field' do
+        let_it_be(:occurrence_maps) { [occurrence_map_with_license_nil_spdx] }
+
+        it 'does not set a license' do
+          task
+
+          expect(Sbom::Occurrence.last&.licenses).to be_empty
+        end
+      end
     end
   end
 
   def expected_attributes_for(occurrence_map)
-    Gitlab::Database.allow_cross_joins_across_databases(
-      url: 'https://gitlab.com/gitlab-org/gitlab/-/issues/480165'
-    ) do
-      {
-        ancestors: occurrence_map.ancestors,
-        archived: project.archived,
-        commit_sha: pipeline.sha,
-        component_id: occurrence_map.component_id,
-        component_name: occurrence_map.name,
-        component_version_id: occurrence_map.component_version_id,
-        input_file_path: occurrence_map.input_file_path,
-        licenses: default_licenses,
-        package_manager: occurrence_map.packager,
-        pipeline_id: pipeline.id,
-        project_id: project.id,
-        reachability: occurrence_map.reachability,
-        source_id: occurrence_map.source_id,
-        source_package_id: occurrence_map.source_package_id,
-        traversal_ids: project.namespace.traversal_ids
-      }.deep_stringify_keys!
-    end
+    {
+      ancestors: occurrence_map.ancestors,
+      archived: project.archived,
+      commit_sha: pipeline.sha,
+      component_id: occurrence_map.component_id,
+      component_name: occurrence_map.name,
+      component_version_id: occurrence_map.component_version_id,
+      input_file_path: occurrence_map.input_file_path,
+      licenses: default_licenses,
+      package_manager: occurrence_map.packager,
+      pipeline_id: pipeline.id,
+      project_id: project.id,
+      reachability: occurrence_map.reachability,
+      source_id: occurrence_map.source_id,
+      source_package_id: occurrence_map.source_package_id,
+      traversal_ids: project.namespace.traversal_ids
+    }.deep_stringify_keys!
   end
 
   def create_pm_packages

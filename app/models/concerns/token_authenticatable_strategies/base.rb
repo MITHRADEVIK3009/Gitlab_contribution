@@ -2,6 +2,8 @@
 
 module TokenAuthenticatableStrategies
   class Base
+    TRUE_PROC = ->(_) { true }
+
     attr_reader :klass, :token_field, :expires_at_field, :options
 
     def initialize(klass, token_field, options)
@@ -11,15 +13,15 @@ module TokenAuthenticatableStrategies
       @options = options
     end
 
-    def find_token_authenticatable(instance, unscoped = false)
+    def find_token_authenticatable(token_owner_record, unscoped = false)
       raise NotImplementedError
     end
 
-    def get_token(instance)
+    def get_token(token_owner_record)
       raise NotImplementedError
     end
 
-    def set_token(instance, token)
+    def set_token(token_owner_record, token)
       raise NotImplementedError
     end
 
@@ -36,40 +38,31 @@ module TokenAuthenticatableStrategies
       token_fields - [@expires_at_field]
     end
 
-    # If a `format_with_prefix` option is provided, it applies and returns the formatted token.
-    # Otherwise, default implementation returns the token as-is
-    def format_token(instance, token)
-      prefix = prefix_for(instance)
-      prefixed_token = prefix ? "#{prefix}#{token}" : token
-
-      instance.send("format_#{@token_field}", prefixed_token) # rubocop:disable GitlabSecurity/PublicSend
-    end
-
-    def ensure_token(instance)
-      write_new_token(instance) unless token_set?(instance)
-      get_token(instance)
+    def ensure_token(token_owner_record)
+      write_new_token(token_owner_record) unless token_set?(token_owner_record)
+      get_token(token_owner_record)
     end
 
     # Returns a token, but only saves when the database is in read & write mode
-    def ensure_token!(instance)
-      reset_token!(instance) unless token_set?(instance)
-      get_token(instance)
+    def ensure_token!(token_owner_record)
+      reset_token!(token_owner_record) unless token_set?(token_owner_record)
+      get_token(token_owner_record)
     end
 
     # Resets the token, but only saves when the database is in read & write mode
-    def reset_token!(instance)
-      write_new_token(instance)
-      instance.save! if Gitlab::Database.read_write?
+    def reset_token!(token_owner_record)
+      write_new_token(token_owner_record)
+      token_owner_record.save! if Gitlab::Database.read_write?
     end
 
-    def expires_at(instance)
-      instance.read_attribute(@expires_at_field)
+    def expires_at(token_owner_record)
+      token_owner_record.read_attribute(@expires_at_field)
     end
 
-    def expired?(instance)
+    def expired?(token_owner_record)
       return false unless expirable? && token_expiration_enforced?
 
-      exp = expires_at(instance)
+      exp = expires_at(token_owner_record)
       !!exp && exp.past?
     end
 
@@ -77,8 +70,8 @@ module TokenAuthenticatableStrategies
       !!@options[:expires_at]
     end
 
-    def token_with_expiration(instance)
-      API::Support::TokenWithExpiration.new(self, instance)
+    def token_with_expiration(token_owner_record)
+      API::Support::TokenWithExpiration.new(self, token_owner_record)
     end
 
     def self.fabricate(model, field, options)
@@ -95,26 +88,27 @@ module TokenAuthenticatableStrategies
       end
     end
 
-    protected
+    private
 
-    def prefix_for(instance)
+    # If a `format_with_prefix` option is provided, it applies and returns the formatted token.
+    # Otherwise, default implementation returns the token as-is
+    def prefix_for(token_owner_record)
       case prefix_option = options[:format_with_prefix]
       when nil
         nil
       when Symbol
-        instance.send(prefix_option) # rubocop:disable GitlabSecurity/PublicSend
+        token_owner_record.send(prefix_option) # rubocop:disable GitlabSecurity/PublicSend
       else
         raise NotImplementedError
       end
     end
 
-    def write_new_token(instance)
-      new_token = generate_available_token
-      formatted_token = format_token(instance, new_token)
-      set_token(instance, formatted_token)
+    def write_new_token(token_owner_record)
+      new_token = generate_available_token(token_owner_record)
+      set_token(token_owner_record, new_token)
 
       if expirable?
-        instance[@expires_at_field] = @options[:expires_at].to_proc.call(instance)
+        token_owner_record[@expires_at_field] = @options[:expires_at].to_proc.call(token_owner_record)
       end
     end
 
@@ -122,22 +116,45 @@ module TokenAuthenticatableStrategies
       @options.fetch(:unique, true)
     end
 
-    def generate_available_token
+    def generate_available_token(token_owner_record)
       loop do
-        token = generate_token
+        token = generate_token(token_owner_record)
         break token unless unique && find_token_authenticatable(token, true)
       end
     end
 
-    def generate_token
-      @options[:token_generator] ? @options[:token_generator].call : Devise.friendly_token
+    def generate_token(token_owner_record)
+      if token_generator_proc
+        "#{prefix_for(token_owner_record)}#{token_generator_proc.call}"
+      # TODO: Make all tokens routable by default: https://gitlab.com/gitlab-org/gitlab/-/issues/500016
+      elsif generate_routable_token?(token_owner_record)
+        RoutableTokenGenerator.new(
+          token_owner_record,
+          routing_payload: options.dig(:routable_token, :payload),
+          prefix: prefix_for(token_owner_record)
+        ).generate_token
+      else
+        "#{prefix_for(token_owner_record)}#{Devise.friendly_token}"
+      end
+    end
+
+    def generate_routable_token?(token_owner_record)
+      @options.dig(:routable_token, :payload) && routing_condition_proc.call(token_owner_record)
+    end
+
+    def token_generator_proc
+      @options[:token_generator]
+    end
+
+    def routing_condition_proc
+      @options.dig(:routable_token, :if) || TRUE_PROC
     end
 
     def relation(unscoped)
       unscoped ? @klass.unscoped : @klass.where(not_expired)
     end
 
-    def token_set?(instance)
+    def token_set?(token_owner_record)
       raise NotImplementedError
     end
 

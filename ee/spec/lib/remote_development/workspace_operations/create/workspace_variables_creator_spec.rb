@@ -32,7 +32,7 @@ RSpec.describe ::RemoteDevelopment::WorkspaceOperations::Create::WorkspaceVariab
   let(:workspace_variables_params) do
     {
       name: workspace.name,
-      dns_zone: workspace.dns_zone,
+      dns_zone: workspace.workspaces_agent_config.dns_zone,
       personal_access_token_value: personal_access_token.token,
       user_name: user.name,
       user_email: user.email,
@@ -46,7 +46,7 @@ RSpec.describe ::RemoteDevelopment::WorkspaceOperations::Create::WorkspaceVariab
     {
       workspace: workspace,
       personal_access_token: personal_access_token,
-      current_user: user,
+      user: user,
       vscode_extensions_gallery: vscode_extensions_gallery,
       params: {
         variables: user_provided_variables

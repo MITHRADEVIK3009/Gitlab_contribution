@@ -98,7 +98,10 @@ module API
             next if incr == 0
 
             event = COUNTERS_EVENTS_MAPPING[counter]
-            incr.times { Gitlab::InternalEvents.track_event(event) }
+
+            Gitlab::InternalEvents.with_batched_redis_writes do
+              incr.times { Gitlab::InternalEvents.track_event(event) }
+            end
           end
         end
 

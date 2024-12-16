@@ -5,10 +5,11 @@ import {
   DORA_METRICS,
   VULNERABILITY_METRICS,
   AI_METRICS,
+  UNITS,
 } from '~/analytics/shared/constants';
 
 import { helpPagePath } from '~/helpers/help_page_helper';
-import { UNITS, TABLE_METRICS as VSD_TABLE_METRICS } from '../constants';
+import { TABLE_METRICS as VSD_TABLE_METRICS } from '../constants';
 
 export const SUPPORTED_FLOW_METRICS = [FLOW_METRICS.CYCLE_TIME, FLOW_METRICS.LEAD_TIME];
 
@@ -34,6 +35,10 @@ export const AI_IMPACT_OVER_TIME_METRICS = {
   },
   [AI_METRICS.DUO_CHAT_USAGE_RATE]: {
     label: s__('AiImpactAnalytics|Duo Chat: Unique users'),
+    units: UNITS.PERCENT,
+  },
+  [AI_METRICS.DUO_USAGE_RATE]: {
+    label: s__('AiImpactAnalytics|Duo seats: Assigned and used'),
     units: UNITS.PERCENT,
   },
 };
@@ -66,10 +71,18 @@ export const AI_IMPACT_OVER_TIME_METRICS_TOOLTIPS = {
   },
   [AI_METRICS.DUO_CHAT_USAGE_RATE]: {
     description: s__(
-      'AiImpactAnalytics|%{duoChatContributorsCount} out of %{duoProAssignedUsersCount} GitLab Duo users interacted with Duo Chat in the last 30 days. %{linkStart}Learn more%{linkEnd}.',
+      'AiImpactAnalytics|%{duoChatContributorsCount} out of %{duoAssignedUsersCount} GitLab Duo users interacted with Duo Chat in the last 30 days. %{linkStart}Learn more%{linkEnd}.',
     ),
     descriptionLink: helpPagePath('user/gitlab_duo/index', {
       anchor: 'gitlab-duo-chat',
+    }),
+  },
+  [AI_METRICS.DUO_USAGE_RATE]: {
+    description: s__(
+      'AiImpactAnalytics|%{duoUsedCount} out of %{duoAssignedUsersCount} GitLab Duo assigned seats used at least one AI feature in the last 30 days. %{linkStart}Learn more%{linkEnd}.',
+    ),
+    descriptionLink: helpPagePath('subscriptions/subscription-add-ons', {
+      anchor: 'assign-gitlab-duo-seats',
     }),
   },
 };

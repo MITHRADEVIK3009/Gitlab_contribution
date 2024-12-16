@@ -25,6 +25,14 @@ export const PARSING_ERROR_MESSAGE = s__(
   'SecurityOrchestration|Rule mode is unavailable for this policy. In some cases, we cannot parse the YAML file back into the rules editor.',
 );
 
+export const ACTION_SECTION_DISABLE_ERROR = s__(
+  'SecurityOrchestration|The current YAML syntax is invalid so you cannot edit the actions in rule mode. To resolve the issue, switch to YAML mode and fix the syntax.',
+);
+
+export const CONDITION_SECTION_DISABLE_ERROR = s__(
+  'SecurityOrchestration|The current YAML syntax is invalid so you cannot edit the conditions in rule mode. To resolve the issue, switch to YAML mode and fix the syntax.',
+);
+
 export const EDITOR_MODES = [
   { value: EDITOR_MODE_RULE, text: s__('SecurityOrchestration|Rule mode') },
   { value: EDITOR_MODE_YAML, text: s__('SecurityOrchestration|.yaml mode') },
@@ -80,7 +88,7 @@ export const INVALID_PROTECTED_BRANCHES = s__(
 export const ADD_RULE_LABEL = s__('SecurityOrchestration|Add new rule');
 export const RULES_LABEL = s__('SecurityOrchestration|Rules');
 
-export const ADD_ACTION_LABEL = s__('SecurityOrchestration|Add action');
+export const ADD_ACTION_LABEL = s__('SecurityOrchestration|Add new action');
 export const ACTIONS_LABEL = s__('SecurityOrchestration|Actions');
 
 export const RULE_IF_LABEL = __('if');
@@ -98,6 +106,7 @@ export const RULE_MODE_SCANNERS = {
 };
 
 export const MAX_ALLOWED_RULES_LENGTH = 5;
+export const MAX_ALLOWED_APPROVER_ACTION_LENGTH = 5;
 
 export const PRIMARY_POLICY_KEYS = [
   'type',

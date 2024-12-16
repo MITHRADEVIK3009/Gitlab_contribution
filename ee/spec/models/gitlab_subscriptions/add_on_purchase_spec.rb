@@ -25,6 +25,7 @@ RSpec.describe GitlabSubscriptions::AddOnPurchase, feature_category: :plan_provi
   describe 'validations' do
     it { is_expected.to validate_presence_of(:add_on) }
     it { is_expected.to validate_presence_of(:expires_on) }
+    it { is_expected.to validate_presence_of(:started_at) }
 
     context 'when validating namespace' do
       context 'when on .com', :saas do
@@ -518,6 +519,10 @@ RSpec.describe GitlabSubscriptions::AddOnPurchase, feature_category: :plan_provi
     end
   end
 
+  describe 'delegations' do
+    it { is_expected.to delegate_method(:name).to(:add_on).with_prefix.allow_nil }
+  end
+
   describe '.uniq_add_on_names' do
     let_it_be(:add_on) { create(:gitlab_subscription_add_on) }
 
@@ -593,60 +598,94 @@ RSpec.describe GitlabSubscriptions::AddOnPurchase, feature_category: :plan_provi
   end
 
   describe '.maximum_duo_seat_count' do
-    context 'when there is no duo add-on' do
-      let(:expected_maximum_duo_seat_count) { 0 }
+    shared_examples 'seat count calculation' do
+      subject(:seat_count) { described_class.maximum_duo_seat_count(namespace_ids: namespace_ids) }
 
-      it 'returns the default of 0' do
-        expect(described_class.maximum_duo_seat_count).to eq(expected_maximum_duo_seat_count)
+      context 'when there is no duo add-on' do
+        let(:expected_maximum_duo_seat_count) { 0 }
+
+        it 'returns the default of 0' do
+          expect(seat_count).to eq(expected_maximum_duo_seat_count)
+        end
+      end
+
+      context 'when there is a duo pro add-on' do
+        let(:expected_maximum_duo_seat_count) { 10 }
+
+        it 'returns the number of seats purchased' do
+          create(:gitlab_subscription_add_on_purchase, :active, :gitlab_duo_pro,
+            options.merge(quantity: expected_maximum_duo_seat_count))
+
+          expect(seat_count).to eq(expected_maximum_duo_seat_count)
+        end
+      end
+
+      context 'when there is a duo enterprise add-on' do
+        let(:expected_maximum_duo_seat_count) { 20 }
+
+        it 'returns the number of seats purchased' do
+          create(:gitlab_subscription_add_on_purchase, :active, :duo_enterprise,
+            options.merge(quantity: expected_maximum_duo_seat_count))
+
+          expect(seat_count).to eq(expected_maximum_duo_seat_count)
+        end
+      end
+
+      context 'when there is both a duo pro add-on and a duo enterprise trial add-on' do
+        let(:expected_duo_enterprise_seat_count) { 15 }
+        let(:expected_duo_pro_seat_count) { 5 }
+
+        it 'returns the maximum number of seats purchased for the add-on with the most seats' do
+          create(:gitlab_subscription_add_on_purchase, :active, :duo_enterprise, :trial,
+            options.merge(quantity: expected_duo_enterprise_seat_count))
+          create(:gitlab_subscription_add_on_purchase, :active, :gitlab_duo_pro,
+            options.merge(quantity: expected_duo_pro_seat_count))
+
+          expect(seat_count).to eq(expected_duo_enterprise_seat_count)
+        end
+      end
+
+      context 'when there is both a duo pro trial add-on and a duo enterprise add-on' do
+        let(:expected_duo_enterprise_seat_count) { 10 }
+        let(:expected_duo_pro_seat_count) { 40 }
+
+        it 'returns the maximum number of seats purchased for the add-on with the most seats' do
+          create(:gitlab_subscription_add_on_purchase, :active, :duo_enterprise,
+            options.merge(quantity: expected_duo_enterprise_seat_count))
+          create(:gitlab_subscription_add_on_purchase, :active, :gitlab_duo_pro, :trial,
+            options.merge(quantity: expected_duo_pro_seat_count))
+
+          expect(seat_count).to eq(expected_duo_pro_seat_count)
+        end
       end
     end
 
-    context 'when there is a duo pro add-on' do
-      let(:expected_maximum_duo_seat_count) { 10 }
+    context 'when no namespace IDs are given' do
+      let(:namespace_ids) { [] }
+      let(:options) { { namespace: nil } }
 
-      it 'returns the number of seats purchased' do
-        create(:gitlab_subscription_add_on_purchase, :active, :gitlab_duo_pro,
-          quantity: expected_maximum_duo_seat_count)
-
-        expect(described_class.maximum_duo_seat_count).to eq(expected_maximum_duo_seat_count)
-      end
+      include_examples 'seat count calculation'
     end
 
-    context 'when there is a duo enterprise add-on' do
-      let(:expected_maximum_duo_seat_count) { 20 }
+    context 'when namespace IDs are given' do
+      let_it_be(:group) { create(:group) }
 
-      it 'returns the number of seats purchased' do
-        create(:gitlab_subscription_add_on_purchase, :active, :duo_enterprise,
-          quantity: expected_maximum_duo_seat_count)
+      let(:namespace_ids) { [group.id] }
+      let(:options) { { namespace: group } }
 
-        expect(described_class.maximum_duo_seat_count).to eq(expected_maximum_duo_seat_count)
-      end
-    end
+      include_examples 'seat count calculation'
 
-    context 'when there is both a duo pro add-on and a duo enterprise trial add-on' do
-      let(:expected_duo_enterprise_seat_count) { 15 }
-      let(:expected_duo_pro_seat_count) { 5 }
+      context 'with more than one group namespace' do
+        let_it_be(:other_group) { create(:group) }
 
-      it 'returns the maximum number of seats purchased for the add-on with the most seats' do
-        create(:gitlab_subscription_add_on_purchase, :active, :duo_enterprise, :trial,
-          quantity: expected_duo_enterprise_seat_count)
-        create(:gitlab_subscription_add_on_purchase, :active, :gitlab_duo_pro, quantity: expected_duo_pro_seat_count)
+        it 'returns the highest seat count of both' do
+          create(:gitlab_subscription_add_on_purchase, :active, :duo_enterprise,
+            quantity: 20, namespace: group)
+          create(:gitlab_subscription_add_on_purchase, :active, :gitlab_duo_pro,
+            quantity: 10, namespace: other_group)
 
-        expect(described_class.maximum_duo_seat_count).to eq(expected_duo_enterprise_seat_count)
-      end
-    end
-
-    context 'when there is both a duo pro trial add-on and a duo enterprise add-on' do
-      let(:expected_duo_enterprise_seat_count) { 10 }
-      let(:expected_duo_pro_seat_count) { 40 }
-
-      it 'returns the maximum number of seats purchased for the add-on with the most seats' do
-        create(:gitlab_subscription_add_on_purchase, :active, :duo_enterprise,
-          quantity: expected_duo_enterprise_seat_count)
-        create(:gitlab_subscription_add_on_purchase, :active, :gitlab_duo_pro, :trial,
-          quantity: expected_duo_pro_seat_count)
-
-        expect(described_class.maximum_duo_seat_count).to eq(expected_duo_pro_seat_count)
+          expect(described_class.maximum_duo_seat_count(namespace_ids: [group.id, other_group.id])).to eq(20)
+        end
       end
     end
   end
@@ -681,18 +720,6 @@ RSpec.describe GitlabSubscriptions::AddOnPurchase, feature_category: :plan_provi
     context 'when subscription has expired' do
       it { travel_to(add_on_purchase.expires_on + 1.day) { is_expected.to eq(false) } }
     end
-
-    context 'when subscription has not started yet' do
-      context 'when started_at is nil' do
-        before do
-          add_on_purchase.update!(started_at: nil)
-        end
-
-        it { is_expected.to eq(true) }
-      end
-
-      it { travel_to(add_on_purchase.started_at - 1.day) { is_expected.to eq(false) } }
-    end
   end
 
   describe '#expired?' do
@@ -708,10 +735,20 @@ RSpec.describe GitlabSubscriptions::AddOnPurchase, feature_category: :plan_provi
   end
 
   describe '#delete_ineligible_user_assignments_in_batches!' do
-    let(:add_on_purchase) { create(:gitlab_subscription_add_on_purchase) }
+    let(:add_on_purchase) { create(:gitlab_subscription_add_on_purchase, :gitlab_duo_pro) }
 
     let_it_be(:eligible_user) { create(:user) }
     let_it_be(:ineligible_user) { create(:user) }
+
+    let(:expected_log) do
+      {
+        message: 'Ineligible UserAddOnAssignments destroyed',
+        user_ids: [ineligible_user.id],
+        add_on: 'code_suggestions',
+        add_on_purchase: add_on_purchase.id,
+        namespace: add_on_purchase.namespace.path
+      }
+    end
 
     subject(:result) { add_on_purchase.delete_ineligible_user_assignments_in_batches! }
 
@@ -721,16 +758,32 @@ RSpec.describe GitlabSubscriptions::AddOnPurchase, feature_category: :plan_provi
         add_on_purchase.assigned_users.create!(user: ineligible_user)
       end
 
-      it 'removes only ineligible user assignments' do
-        add_on_purchase.namespace.add_guest(eligible_user)
+      it 'does not log' do
+        expect(Gitlab::AppLogger).not_to receive(:info).with(expected_log)
 
-        expect(add_on_purchase.reload.assigned_users.count).to eq(2)
+        result
+      end
 
-        expect do
-          expect(result).to eq(1)
-        end.to change { add_on_purchase.reload.assigned_users.count }.by(-1)
+      context 'with ineligible user' do
+        before do
+          add_on_purchase.namespace.add_guest(eligible_user)
+        end
 
-        expect(add_on_purchase.reload.assigned_users.where(user: eligible_user).count).to eq(1)
+        it 'removes only ineligible user assignments' do
+          expect(add_on_purchase.reload.assigned_users.count).to eq(2)
+
+          expect do
+            expect(result).to eq(1)
+          end.to change { add_on_purchase.reload.assigned_users.count }.by(-1)
+
+          expect(add_on_purchase.reload.assigned_users.where(user: eligible_user).count).to eq(1)
+        end
+
+        it 'logs deleted user add-on assignements' do
+          expect(Gitlab::AppLogger).to receive(:info).with(expected_log)
+
+          result
+        end
       end
 
       it 'accepts batch_size and deletes the assignments in batch' do
@@ -796,6 +849,16 @@ RSpec.describe GitlabSubscriptions::AddOnPurchase, feature_category: :plan_provi
 
         it { is_expected.to eq(0) }
       end
+    end
+  end
+
+  describe "#lock_key_for_refreshing_user_assignments" do
+    let(:add_on_purchase) { create(:gitlab_subscription_add_on_purchase) }
+
+    it 'returns lock key based on class name and id' do
+      lock_key = "gitlab_subscriptions/add_on_purchase:user_refresh:#{add_on_purchase.id}"
+
+      expect(add_on_purchase.lock_key_for_refreshing_user_assignments).to eq(lock_key)
     end
   end
 end

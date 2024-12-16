@@ -40,12 +40,10 @@ module EE
         # rubocop:disable Gitlab/ModuleWithInstanceVariables
         @banned = presented_banned_members
         @memberships_with_custom_role = present_group_members(group_memberships_with_custom_role)
-        @pending_promotion_members = pending_promotion_members
+        @pending_promotion_members_count = pending_promotion_members_count
         # rubocop:enable Gitlab/ModuleWithInstanceVariables
       end
 
-      # rubocop:disable Gitlab/ModuleWithInstanceVariables
-      # rubocop: disable CodeReuse/ActiveRecord
       def override
         member = membershipable_members.find(params[:id])
 
@@ -61,8 +59,6 @@ module EE
           end
         end
       end
-      # rubocop: enable CodeReuse/ActiveRecord
-      # rubocop:enable Gitlab/ModuleWithInstanceVariables
 
       def export_csv
         return render_404 unless current_user.can?(:export_group_memberships, group)
@@ -141,7 +137,7 @@ module EE
       end
 
       def override_params
-        params.require(:group_member).permit(:override)
+        params.require(:group_member).permit(:override).merge({ source: source })
       end
 
       override :membershipable_members
@@ -162,20 +158,19 @@ module EE
         # User bans are enforced at the top-level group. Here, we return all
         # members of the group hierarchy that are banned from the top-level
         # group
-        @banned_members ||= ::GroupMembersFinder # rubocop:disable Gitlab/ModuleWithInstanceVariables
+        @banned_members ||= ::GroupMembersFinder
           .new(group, current_user, params: params)
           .execute(include_relations: %i[direct descendants])
           .banned_from(group)
       end
 
-      def pending_promotion_members
+      def pending_promotion_members_count
         return unless can?(current_user, :admin_group_member, group)
 
         GitlabSubscriptions::MemberManagement::MemberApprovalFinder
           .new(current_user: current_user, params: params, source: group)
           .execute
-          .page(params[:promotion_requests_page])
-          .per(MEMBER_PER_PAGE_LIMIT)
+          .count
       end
     end
   end

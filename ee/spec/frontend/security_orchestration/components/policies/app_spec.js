@@ -2,6 +2,7 @@ import { nextTick } from 'vue';
 import { shallowMountExtended } from 'helpers/vue_test_utils_helper';
 import createMockApollo from 'helpers/mock_apollo_helper';
 import waitForPromises from 'helpers/wait_for_promises';
+import { createAlert } from '~/alert';
 import ListHeader from 'ee/security_orchestration/components/policies/list_header.vue';
 import ListComponent from 'ee/security_orchestration/components/policies/list_component.vue';
 import App from 'ee/security_orchestration/components/policies/app.vue';
@@ -14,14 +15,16 @@ import {
   POLICY_SOURCE_OPTIONS,
   POLICY_TYPE_FILTER_OPTIONS,
 } from 'ee/security_orchestration/components/policies/constants';
-import getSppLinkedProjectsNamespaces from 'ee/security_orchestration/graphql/queries/get_spp_linked_projects_namespaces.graphql';
+import getSppLinkedProjectsGroups from 'ee/security_orchestration/graphql/queries/get_spp_linked_projects_groups.graphql';
 import projectScanExecutionPoliciesQuery from 'ee/security_orchestration/graphql/queries/project_scan_execution_policies.query.graphql';
 import groupScanExecutionPoliciesQuery from 'ee/security_orchestration/graphql/queries/group_scan_execution_policies.query.graphql';
 import projectScanResultPoliciesQuery from 'ee/security_orchestration/graphql/queries/project_scan_result_policies.query.graphql';
 import groupScanResultPoliciesQuery from 'ee/security_orchestration/graphql/queries/group_scan_result_policies.query.graphql';
 import projectPipelineExecutionPoliciesQuery from 'ee/security_orchestration/graphql/queries/project_pipeline_execution_policies.query.graphql';
 import groupPipelineExecutionPoliciesQuery from 'ee/security_orchestration/graphql/queries/group_pipeline_execution_policies.query.graphql';
+import projectVulnerabilityManagementPoliciesQuery from 'ee/security_orchestration/graphql/queries/project_vulnerability_management_policies.query.graphql';
 import { mockPipelineExecutionPoliciesResponse } from '../../mocks/mock_pipeline_execution_policy_data';
+import { mockVulnerabilityManagementPoliciesResponse } from '../../mocks/mock_vulnerability_management_policy_data';
 import {
   projectScanExecutionPolicies,
   groupScanExecutionPolicies,
@@ -29,6 +32,7 @@ import {
   groupScanResultPolicies,
   groupPipelineResultPolicies,
   projectPipelineResultPolicies,
+  projectVulnerabilityManagementPolicies,
   mockLinkedSppItemsResponse,
 } from '../../mocks/mock_apollo';
 import {
@@ -39,6 +43,8 @@ import {
   mockScanResultPoliciesResponse,
   mockProjectScanResultPolicy,
 } from '../../mocks/mock_scan_result_policy_data';
+
+jest.mock('~/alert');
 
 const projectScanExecutionPoliciesSpy = projectScanExecutionPolicies(
   mockScanExecutionPoliciesResponse,
@@ -52,6 +58,9 @@ const projectPipelineExecutionPoliciesSpy = projectPipelineResultPolicies(
 const groupPipelineExecutionPoliciesSpy = groupPipelineResultPolicies(
   mockPipelineExecutionPoliciesResponse,
 );
+const projectVulnerabilityManagementPoliciesSpy = projectVulnerabilityManagementPolicies(
+  mockVulnerabilityManagementPoliciesResponse,
+);
 
 const linkedSppItemsResponseSpy = mockLinkedSppItemsResponse();
 const defaultRequestHandlers = {
@@ -61,6 +70,7 @@ const defaultRequestHandlers = {
   groupScanResultPolicies: groupScanResultPoliciesSpy,
   projectPipelineExecutionPolicies: projectPipelineExecutionPoliciesSpy,
   groupPipelineExecutionPolicies: groupPipelineExecutionPoliciesSpy,
+  projectVulnerabilityManagementPolicies: projectVulnerabilityManagementPoliciesSpy,
   linkedSppItemsResponse: linkedSppItemsResponseSpy,
 };
 
@@ -88,9 +98,13 @@ describe('App', () => {
         [groupScanExecutionPoliciesQuery, requestHandlers.groupScanExecutionPolicies],
         [projectScanResultPoliciesQuery, requestHandlers.projectScanResultPolicies],
         [groupScanResultPoliciesQuery, requestHandlers.groupScanResultPolicies],
-        [getSppLinkedProjectsNamespaces, requestHandlers.linkedSppItemsResponse],
+        [getSppLinkedProjectsGroups, requestHandlers.linkedSppItemsResponse],
         [projectPipelineExecutionPoliciesQuery, requestHandlers.projectPipelineExecutionPolicies],
         [groupPipelineExecutionPoliciesQuery, requestHandlers.groupPipelineExecutionPolicies],
+        [
+          projectVulnerabilityManagementPoliciesQuery,
+          requestHandlers.projectVulnerabilityManagementPolicies,
+        ],
       ]),
     });
   };
@@ -103,8 +117,13 @@ describe('App', () => {
   });
 
   describe('loading', () => {
-    it('renders the policies list correctly', () => {
+    it('renders the policies list correctly when vulnerabilityManagementPolicyType is false', () => {
       createWrapper();
+      expect(findPoliciesList().props('isLoadingPolicies')).toBe(true);
+    });
+
+    it('renders the policies list correctly when vulnerabilityManagementPolicyType is true', () => {
+      createWrapper({ provide: { glFeatures: { vulnerabilityManagementPolicyType: true } } });
       expect(findPoliciesList().props('isLoadingPolicies')).toBe(true);
     });
   });
@@ -129,6 +148,36 @@ describe('App', () => {
         [POLICY_TYPE_FILTER_OPTIONS.APPROVAL.value]: mockScanResultPoliciesResponse,
         [POLICY_TYPE_FILTER_OPTIONS.PIPELINE_EXECUTION.value]:
           mockPipelineExecutionPoliciesResponse,
+      });
+    });
+
+    describe('when vulnerabilityManagementPolicyType is false', () => {
+      it.each`
+        type                          | projectHandler
+        ${'vulnerability management'} | ${'projectVulnerabilityManagementPolicies'}
+      `('does not fetch project-level $type policies', ({ projectHandler }) => {
+        expect(requestHandlers[projectHandler]).not.toHaveBeenCalled();
+      });
+    });
+
+    describe('when vulnerabilityManagementPolicyType is true', () => {
+      beforeEach(async () => {
+        gon.features = { vulnerabilityManagementPolicyType: true };
+
+        createWrapper({
+          provide: { glFeatures: { vulnerabilityManagementPolicyType: true } },
+        });
+        await waitForPromises();
+      });
+
+      it.each`
+        type                          | projectHandler
+        ${'vulnerability management'} | ${'projectVulnerabilityManagementPolicies'}
+      `('fetches project-level $type policies', ({ projectHandler }) => {
+        expect(requestHandlers[projectHandler]).toHaveBeenCalledWith({
+          fullPath: namespacePath,
+          relationship: POLICY_SOURCE_OPTIONS.ALL.value,
+        });
       });
     });
 
@@ -176,6 +225,33 @@ describe('App', () => {
     await nextTick();
 
     expect(findPoliciesList().props('hasPolicyProject')).toBe(true);
+  });
+
+  describe('network errors', () => {
+    beforeEach(async () => {
+      const errorHandlers = Object.keys(defaultRequestHandlers).reduce((acc, curr) => {
+        acc[curr] = jest.fn().mockRejectedValue();
+        return acc;
+      }, {});
+      createWrapper({ handlers: errorHandlers });
+      await waitForPromises();
+    });
+
+    it('shows an alert', () => {
+      expect(createAlert).toHaveBeenCalledTimes(4);
+      expect(createAlert).toHaveBeenCalledWith({
+        message: 'Something went wrong, unable to fetch policies',
+      });
+    });
+
+    it('uses an empty array as the default value', () => {
+      expect(findPoliciesList().props()).toEqual(
+        expect.objectContaining({
+          linkedSppItems: [],
+          policiesByType: { APPROVAL: [], PIPELINE_EXECUTION: [], SCAN_EXECUTION: [] },
+        }),
+      );
+    });
   });
 
   describe('group-level policies', () => {

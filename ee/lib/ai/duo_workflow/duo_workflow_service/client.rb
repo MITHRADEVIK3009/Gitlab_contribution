@@ -42,17 +42,13 @@ module Ai
             "authorization" => "Bearer #{token}",
             "x-gitlab-authentication-type" => "oidc",
             'x-gitlab-instance-id' => ::Gitlab::GlobalAnonymousId.instance_id,
-            'x-gitlab-realm' => ::Gitlab::CloudConnector.gitlab_realm,
+            'x-gitlab-realm' => ::CloudConnector.gitlab_realm,
             'x-gitlab-global-user-id' => ::Gitlab::GlobalAnonymousId.user_id(current_user)
           }
         end
 
         def token
-          ::Gitlab::CloudConnector::SelfIssuedToken.new(
-            audience: "gitlab-duo-workflow-service",
-            subject: ::Gitlab::CurrentSettings.uuid,
-            scopes: ["duo_workflow_generate_token"]
-          ).encoded
+          CloudConnector::AvailableServices.find_by_name(:duo_workflow).access_token
         end
 
         def channel_credentials

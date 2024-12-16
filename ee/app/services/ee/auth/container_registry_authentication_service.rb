@@ -18,7 +18,7 @@ module EE
             _("Your action has been rejected because the namespace storage limit has been reached. " \
             "For more information, " \
             "visit %{doc_url}."),
-            doc_url: Rails.application.routes.url_helpers.help_page_url('user/usage_quotas')
+            doc_url: Rails.application.routes.url_helpers.help_page_url('user/storage_usage_quotas.md')
           )
         )
       end
@@ -45,6 +45,29 @@ module EE
           message: 'Write access denied in maintenance mode',
           write_access_denied_in_maintenance_mode: true
         })
+      end
+
+      override :find_or_create_repository_from_path
+      def find_or_create_repository_from_path(path)
+        new_record = !::ContainerRepository.find_by_path(path)
+
+        repository = super(path)
+        audit_repository_created(repository) if new_record
+
+        repository
+      end
+
+      def audit_repository_created(repository)
+        audit_context = {
+          name: "container_repository_created",
+          author: current_user || deploy_token&.user || ::Gitlab::Audit::DeployTokenAuthor.new,
+          scope: repository.project,
+          target: repository,
+          target_details: repository.path,
+          message: "Container repository #{repository.path} created"
+        }
+
+        ::Gitlab::Audit::Auditor.audit(audit_context)
       end
 
       def access_denied_in_maintenance_mode?

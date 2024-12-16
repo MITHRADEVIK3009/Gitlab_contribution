@@ -1,28 +1,24 @@
+import { GlLink, GlAlert, GlKeysetPagination, GlTable } from '@gitlab/ui';
 import Vue, { nextTick } from 'vue';
 import VueApollo from 'vue-apollo';
-import { GlAlert, GlKeysetPagination, GlTable } from '@gitlab/ui';
-import PromotionRequestsApp from 'ee/members/promotion_requests/components/app.vue';
+import projectPendingMemberApprovalsQueryMockData from 'test_fixtures/graphql/members/promotion_requests/project_pending_member_approvals.json';
+import groupPendingMemberApprovalsQueryMockData from 'test_fixtures/graphql/members/promotion_requests/group_pending_member_approvals.json';
 import GroupPendingMemberApprovalsQuery from 'ee/members/promotion_requests/graphql/group_pending_member_approvals.query.graphql';
 import ProjectPendingMemberApprovalsQuery from 'ee/members/promotion_requests/graphql/project_pending_member_approvals.query.graphql';
 import { CONTEXT_TYPE } from 'ee/members/constants';
+import PromotionRequestsApp from 'ee/members/promotion_requests/components/app.vue';
+import UserAvatar from 'ee/members/promotion_requests/components/user_avatar.vue';
 import createMockApollo from 'helpers/mock_apollo_helper';
 import { mountExtended } from 'helpers/vue_test_utils_helper';
 import waitForPromises from 'helpers/wait_for_promises';
 import { DEFAULT_PER_PAGE } from '~/api';
 import * as Sentry from '~/sentry/sentry_browser_wrapper';
 import UserDate from '~/vue_shared/components/user_date.vue';
-import * as PromotionRequestListInvalidationService from 'ee/members/promotion_requests/services/promotion_request_list_invalidation_service';
-import {
-  groupDefaultProvide,
-  groupPendingMemberApprovalsQueryMockData,
-  projectDefaultProvide,
-  projectPendingMemberApprovalsQueryMockData,
-} from '../mock_data';
+import { groupDefaultProvide, projectDefaultProvide } from '../mock_data';
 
 Vue.use(VueApollo);
 
 jest.mock('~/sentry/sentry_browser_wrapper');
-jest.mock('ee/members/promotion_requests/services/promotion_request_list_invalidation_service');
 
 describe('PromotionRequestsApp', () => {
   /** @type {import('helpers/vue_test_utils_helper').ExtendedWrapper} */
@@ -55,24 +51,16 @@ describe('PromotionRequestsApp', () => {
   });
 
   describe('mounted', () => {
-    jest.spyOn(PromotionRequestListInvalidationService, 'subscribe');
-
-    it('will subscribe to the invalidation service', async () => {
+    it('renders a description paragraph with a link to the feature documentation', async () => {
       await createComponent({ provide: groupDefaultProvide });
-      expect(PromotionRequestListInvalidationService.subscribe).toHaveBeenCalledTimes(1);
-    });
-
-    it('will invalidate the pagination and refetch the store', async () => {
-      pendingMemberApprovalsQueryHandler.mockResolvedValue(
-        groupPendingMemberApprovalsQueryMockData,
+      const descriptionElement = wrapper.findByTestId('description');
+      expect(descriptionElement.text()).toBe(
+        'Role promotions must be approved by an administrator. This setting can be changed in the Admin area. Learn more.',
       );
 
-      await createComponent({ provide: groupDefaultProvide });
-      await waitForPromises();
-
-      expect(pendingMemberApprovalsQueryHandler).toHaveBeenCalledTimes(1);
-      PromotionRequestListInvalidationService.subscribe.mock.calls[0][0]();
-      expect(pendingMemberApprovalsQueryHandler).toHaveBeenCalledTimes(2);
+      expect(descriptionElement.findComponent(GlLink).attributes('href')).toBe(
+        '/help/administration/settings/sign_up_restrictions#turn-on-administrator-approval-for-role-promotions',
+      );
     });
   });
 
@@ -105,7 +93,8 @@ describe('PromotionRequestsApp', () => {
 
       it('renders the mocked data properly inside a row', () => {
         const firstRowCells = findTable().findAll('tbody > tr').at(0).findAll('td');
-        expect(firstRowCells.at(0).text()).toContain(result.nodes[0].user.name);
+        const userAvatar = firstRowCells.at(0).findComponent(UserAvatar);
+        expect(userAvatar.props('user')).toEqual(result.nodes[0].user);
         expect(firstRowCells.at(1).text()).toBe(result.nodes[0].newAccessLevel.stringValue);
         expect(firstRowCells.at(2).text()).toBe(result.nodes[0].requestedBy.name);
         expect(firstRowCells.at(3).findComponent(UserDate).exists()).toBe(true);

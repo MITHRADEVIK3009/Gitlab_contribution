@@ -55,35 +55,17 @@ RSpec.describe Repository, feature_category: :source_code_management do
         expect { repository.after_create }.not_to raise_error
       end
     end
-
-    context 'when namespace is onboarded', :sidekiq_inline do
-      before do
-        ::Onboarding::Progress.onboard(project.namespace)
-      end
-
-      it 'records the onboarding progress' do
-        repository.after_create
-
-        expect(::Onboarding::Progress.completed?(project.namespace, :git_write)).to eq(true)
-      end
-    end
-
-    context 'when namespace is not onboarded', :sidekiq_inline do
-      it 'does not record the onboarding progress' do
-        repository.after_create
-
-        expect(::Onboarding::Progress.completed?(project.namespace, :git_write)).to eq(false)
-      end
-    end
   end
 
   describe '#fetch_upstream' do
     let(:url) { "http://example.com" }
 
     it 'fetches the URL without creating a remote' do
+      stub_feature_flags(lfs_sync_before_branch_updates: false)
+
       expect(repository)
         .to receive(:fetch_remote)
-        .with(url, refmap: ['+refs/heads/*:refs/remotes/upstream/*'], ssh_auth: nil, forced: true, check_tags_changed: true)
+        .with(url, refmap: ['+refs/heads/*:refs/remotes/upstream/*'], ssh_auth: nil, forced: true, check_tags_changed: true, check_repo_changed: false, lfs_sync_before_branch_updates: false)
         .and_return(nil)
 
       repository.fetch_upstream(url, forced: true, check_tags_changed: true)

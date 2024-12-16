@@ -14,7 +14,7 @@ RSpec.describe 'shared/billings/_trial_status.html.haml', :saas do
   before do
     allow(group).to receive(:eligible_for_trial?).and_return(false)
 
-    create(:gitlab_subscription, namespace: group, hosted_plan: plan, trial_ends_on: trial_ends_on, trial: trial)
+    create(:gitlab_subscription, namespace: group, hosted_plan: plan, trial_starts_on: Time.current, trial_ends_on: trial_ends_on, trial: trial)
   end
 
   context 'when not eligible for trial' do
@@ -66,18 +66,6 @@ RSpec.describe 'shared/billings/_trial_status.html.haml', :saas do
 
         expect(rendered).to have_content("Your GitLab.com Premium trial will expire after #{trial_ends_on}. You can retain access to the Premium features by upgrading below.")
       end
-    end
-  end
-
-  context 'when eligible for trial' do
-    before do
-      allow(group).to receive(:eligible_for_trial?).and_return(true)
-    end
-
-    it 'offers a trial' do
-      render 'shared/billings/trial_status', namespace: group
-
-      expect(rendered).to have_content("start a free 30-day trial of GitLab.com Ultimate")
     end
   end
 end

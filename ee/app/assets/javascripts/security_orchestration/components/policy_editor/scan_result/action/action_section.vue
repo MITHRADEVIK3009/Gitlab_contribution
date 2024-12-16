@@ -1,16 +1,14 @@
 <script>
+import { GlButton } from '@gitlab/ui';
 import { ACTION_AND_LABEL } from '../../constants';
-import { REQUIRE_APPROVAL_TYPE, DISABLED_BOT_MESSAGE_ACTION } from '../lib';
 import ApproverAction from './approver_action.vue';
-import BotMessageAction from './bot_message_action.vue';
 
 export default {
   ACTION_AND_LABEL,
-  DISABLED_BOT_MESSAGE_ACTION,
   name: 'ActionSection',
   components: {
+    GlButton,
     ApproverAction,
-    BotMessageAction,
   },
   props: {
     actionIndex: {
@@ -32,11 +30,13 @@ export default {
     },
   },
   computed: {
-    isApproverAction() {
-      return this.initAction.type === REQUIRE_APPROVAL_TYPE;
-    },
     isFirstAction() {
       return this.actionIndex === 0;
+    },
+  },
+  methods: {
+    remove() {
+      this.$emit('remove');
     },
   },
 };
@@ -46,25 +46,33 @@ export default {
   <div>
     <div
       v-if="!isFirstAction"
-      class="gl-mb-4 gl-ml-5 gl-text-gray-500"
+      class="gl-mb-4 gl-ml-5 gl-text-subtle"
       data-testid="action-and-label"
     >
       {{ $options.ACTION_AND_LABEL }}
     </div>
-    <approver-action
-      v-if="isApproverAction"
-      :init-action="initAction"
-      :errors="errors"
-      :existing-approvers="existingApprovers"
-      @error="$emit('error')"
-      @updateApprovers="$emit('updateApprovers', $event)"
-      @changed="$emit('changed', $event)"
-      @remove="$emit('remove')"
-    />
-    <bot-message-action
-      v-else
-      :init-action="initAction"
-      @remove="$emit('changed', $options.DISABLED_BOT_MESSAGE_ACTION)"
-    />
+
+    <div class="gl-flex gl-w-full">
+      <div class="gl-flex-1">
+        <approver-action
+          :action-index="actionIndex"
+          :init-action="initAction"
+          :errors="errors"
+          :existing-approvers="existingApprovers"
+          @error="$emit('error')"
+          @updateApprovers="$emit('updateApprovers', $event)"
+          @changed="$emit('changed', $event)"
+        />
+      </div>
+      <div class="security-policies-bg-subtle">
+        <gl-button
+          icon="remove"
+          category="tertiary"
+          :aria-label="__('Remove')"
+          data-testid="remove-action"
+          @click="remove"
+        />
+      </div>
+    </div>
   </div>
 </template>

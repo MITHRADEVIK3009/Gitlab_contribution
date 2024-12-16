@@ -9,12 +9,6 @@
     .icon {
       vertical-align: 1px;
     }
-
-    .home-panel-topic-list {
-      .icon {
-        top: 3px;
-      }
-    }
   }
 
   .home-panel-description {
@@ -116,13 +110,13 @@
       background-color: transparent;
       font-size: $gl-font-size;
       line-height: $gl-btn-line-height;
-      color: var(--gray-500, $gl-text-color-secondary);
+      @apply gl-text-subtle;
       white-space: pre-wrap;
     }
 
     .stat-link {
       border-bottom: 0;
-      color: var(--black, $black);
+      @apply gl-text-default;
 
       &:hover,
       &:focus {
@@ -130,11 +124,11 @@
       }
 
       .project-stat-value {
-        color: var(--gl-text-color-default);
+        @apply gl-text-default;
       }
 
       .icon {
-        color: var(--gray-500, $gl-text-color-secondary);
+        @apply gl-fill-icon-subtle;
       }
     }
 
@@ -153,7 +147,7 @@
   margin-bottom: 7px;
 
   h5 {
-    color: var(--gl-text-color-heading);
+    @apply gl-text-heading;
   }
 }
 

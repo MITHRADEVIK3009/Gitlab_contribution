@@ -8,18 +8,24 @@ import {
   GlSprintf,
   GlTooltipDirective,
 } from '@gitlab/ui';
-import { escapeRegExp } from 'lodash';
 import { getIdFromGraphQLId } from '~/graphql_shared/utils';
 import { STATUS_OPEN, STATUS_CLOSED } from '~/issues/constants';
 import { isScopedLabel } from '~/lib/utils/common_utils';
 import { isExternal, setUrlFragment, visitUrl } from '~/lib/utils/url_utility';
 import { __, n__, sprintf } from '~/locale';
 import IssuableAssignees from '~/issuable/components/issue_assignees.vue';
+
 import timeagoMixin from '~/vue_shared/mixins/timeago';
+import glFeatureFlagMixin from '~/vue_shared/mixins/gl_feature_flags_mixin';
 import WorkItemTypeIcon from '~/work_items/components/work_item_type_icon.vue';
 import WorkItemPrefetch from '~/work_items/components/work_item_prefetch.vue';
-import { STATE_OPEN, STATE_CLOSED } from '~/work_items/constants';
-import { isAssigneesWidget, isLabelsWidget } from '~/work_items/utils';
+import { STATE_OPEN, STATE_CLOSED, LINKED_CATEGORIES_MAP } from '~/work_items/constants';
+import {
+  isAssigneesWidget,
+  isLabelsWidget,
+  findLinkedItemsWidget,
+  canRouterNav,
+} from '~/work_items/utils';
 
 export default {
   components: {
@@ -32,11 +38,18 @@ export default {
     IssuableAssignees,
     WorkItemTypeIcon,
     WorkItemPrefetch,
+    WorkItemRelationshipIcons: () =>
+      import('~/work_items/components/shared/work_item_relationship_icons.vue'),
   },
   directives: {
     GlTooltip: GlTooltipDirective,
   },
-  mixins: [timeagoMixin],
+  mixins: [timeagoMixin, glFeatureFlagMixin()],
+  inject: {
+    isGroup: {
+      default: false,
+    },
+  },
   props: {
     hasScopedLabelsFeature: {
       type: Boolean,
@@ -94,7 +107,9 @@ export default {
       return this.issuable.iid;
     },
     workItemFullPath() {
-      return this.issuable.namespace?.fullPath;
+      return (
+        this.issuable.namespace?.fullPath || this.issuable.reference?.split(this.issuableSymbol)[0]
+      );
     },
     author() {
       return this.issuable.author || {};
@@ -136,11 +151,17 @@ export default {
         []
       );
     },
+    filteredLinkedItems() {
+      const linkedItems = findLinkedItemsWidget(this.issuable)?.linkedItems?.nodes || [];
+      return linkedItems.filter((item) => {
+        return item.linkType !== LINKED_CATEGORIES_MAP.RELATES_TO;
+      });
+    },
     createdAt() {
       return this.timeFormatted(this.issuable.createdAt);
     },
-    isNotOpen() {
-      return ![STATUS_OPEN, STATE_OPEN].includes(this.issuable.state);
+    isOpen() {
+      return [STATUS_OPEN, STATE_OPEN].includes(this.issuable.state);
     },
     isClosed() {
       return [STATUS_CLOSED, STATE_CLOSED].includes(this.issuable.state);
@@ -214,6 +235,20 @@ export default {
       // eslint-disable-next-line no-underscore-dangle
       return this.issuable.__typename === 'MergeRequest';
     },
+    issueAsWorkItem() {
+      return (
+        !this.isGroup &&
+        this.glFeatures.workItemsViewPreference &&
+        gon.current_user_use_work_items_view
+      );
+    },
+    hiddenIssuableTitle() {
+      if (this.isMergeRequest) {
+        return __('This merge request is hidden because its author has been banned.');
+      }
+
+      return __('This issue is hidden because its author has been banned.');
+    },
   },
   methods: {
     hasSlotContents(slotName) {
@@ -254,6 +289,7 @@ export default {
         return;
       }
       this.$emit('select-issuable', {
+        id: this.issuable.id,
         iid: this.issuableIid,
         webUrl: this.issuable.webUrl,
         fullPath: this.workItemFullPath,
@@ -264,12 +300,14 @@ export default {
       if (!this.fullPath) {
         visitUrl(this.issuableLinkHref);
       }
-      const escapedFullPath = escapeRegExp(this.fullPath);
-      // eslint-disable-next-line no-useless-escape
-      const regex = new RegExp(`groups\/${escapedFullPath}\/-\/(work_items|epics)\/\\d+`);
-      const isWorkItemPath = regex.test(this.issuableLinkHref);
+      const shouldRouterNav = canRouterNav({
+        fullPath: this.fullPath,
+        webUrl: this.issuableLinkHref,
+        isGroup: this.isGroup,
+        issueAsWorkItem: this.issueAsWorkItem,
+      });
 
-      if (isWorkItemPath) {
+      if (shouldRouterNav) {
         this.$router.push({
           name: 'workItem',
           params: {
@@ -306,6 +344,7 @@ export default {
   >
     <gl-form-checkbox
       v-if="showCheckbox"
+      class="gl-pr-3 gl-pt-2"
       :checked="checked"
       :data-id="issuableId"
       :data-iid="issuableIid"
@@ -334,7 +373,7 @@ export default {
           v-if="issuable.hidden"
           v-gl-tooltip
           name="spam"
-          :title="__('This issue is hidden because its author has been banned.')"
+          :title="hiddenIssuableTitle"
           :aria-label="__('Hidden')"
         />
         <work-item-prefetch
@@ -411,7 +450,7 @@ export default {
                   :data-avatar-url="author.avatarUrl"
                   :href="author.webPath"
                   data-testid="issuable-author"
-                  class="author-link js-user-link gl-text-sm !gl-text-gray-500"
+                  class="author-link js-user-link gl-text-sm !gl-text-subtle"
                   @click.stop
                 >
                   <span class="author">{{ author.name }}</span>
@@ -431,6 +470,7 @@ export default {
             </gl-sprintf>
           </span>
           <slot name="timeframe"></slot>
+          <slot name="target-branch"></slot>
         </span>
         <p
           v-if="labels.length"
@@ -455,12 +495,11 @@ export default {
       <ul v-if="showIssuableMeta" class="controls gl-gap-3">
         <!-- eslint-disable-next-line @gitlab/vue-prefer-dollar-scopedslots -->
         <li v-if="$slots.status" data-testid="issuable-status" class="!gl-mr-0">
-          <gl-badge v-if="isNotOpen" :variant="statusBadgeVariant">
+          <gl-badge v-if="!isOpen" :variant="statusBadgeVariant">
             <slot name="status"></slot>
           </gl-badge>
           <slot v-else name="status"></slot>
         </li>
-        <slot name="approval-status"></slot>
         <slot name="pipeline-status"></slot>
         <li v-if="assignees.length" class="!gl-mr-0">
           <issuable-assignees
@@ -470,25 +509,37 @@ export default {
             class="gl-flex gl-items-center"
           />
         </li>
-        <li
-          v-if="showDiscussions && notesCount"
-          class="!gl-mr-0 gl-hidden sm:gl-block"
-          data-testid="issuable-comments"
-        >
-          <div
-            v-gl-tooltip.top
-            :title="__('Comments')"
-            class="gl-flex gl-items-center !gl-text-inherit"
+        <slot name="reviewers"></slot>
+        <slot name="approval-status"></slot>
+        <slot name="discussions">
+          <li
+            v-if="showDiscussions && notesCount"
+            class="!gl-mr-0 gl-hidden sm:gl-inline-flex"
+            data-testid="issuable-comments"
           >
-            <gl-icon name="comments" class="gl-mr-2" />
-            {{ notesCount }}
-          </div>
-        </li>
+            <div
+              v-gl-tooltip.top
+              :title="__('Comments')"
+              class="gl-flex gl-items-center !gl-text-inherit"
+            >
+              <gl-icon name="comments" class="gl-mr-2" />
+              {{ notesCount }}
+            </div>
+          </li>
+        </slot>
         <slot name="statistics"></slot>
+        <work-item-relationship-icons
+          v-if="isOpen && filteredLinkedItems.length > 0"
+          :work-item-type="type"
+          :linked-work-items="filteredLinkedItems"
+          :work-item-full-path="workItemFullPath"
+          :work-item-iid="issuableIid"
+          :work-item-web-url="issuableLinkHref"
+        />
       </ul>
       <div
         v-gl-tooltip.bottom
-        class="gl-hidden gl-text-gray-500 sm:gl-inline-block"
+        class="gl-hidden gl-text-subtle sm:gl-inline-block"
         :title="tooltipTitle(timestamp)"
         data-testid="issuable-timestamp"
       >

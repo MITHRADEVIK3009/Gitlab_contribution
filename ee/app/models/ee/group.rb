@@ -57,7 +57,7 @@ module EE
         foreign_key: 'namespace_id',
         inverse_of: :group
 
-      has_many :ldap_group_links, foreign_key: 'group_id', dependent: :destroy # rubocop:disable Cop/ActiveRecordDependent
+      has_many :ldap_group_links, foreign_key: 'group_id', dependent: :destroy
       has_many :saml_group_links, foreign_key: 'group_id'
       has_many :hooks, class_name: 'GroupHook'
 
@@ -96,6 +96,7 @@ module EE
       delegate :deleting_user, :marked_for_deletion_on, to: :deletion_schedule, allow_nil: true
 
       delegate :repository_read_only,
+        :default_compliance_framework,
         :default_compliance_framework_id,
         to: :namespace_settings, allow_nil: true
 
@@ -118,7 +119,7 @@ module EE
 
       validates :max_personal_access_token_lifetime,
         allow_blank: true,
-        numericality: { only_integer: true, greater_than: 0, less_than_or_equal_to: 365 }
+        numericality: { only_integer: true, greater_than: 0, less_than_or_equal_to: :max_auth_lifetime }
 
       validate :custom_project_templates_group_allowed, if: :custom_project_templates_group_id_changed?
 
@@ -247,6 +248,17 @@ module EE
         end
       end
 
+      def max_auth_lifetime
+        # See https://gitlab.com/gitlab-org/gitlab/-/merge_requests/153876#note_2099583889 for no actor discussion
+        # rubocop:disable Gitlab/FeatureFlagWithoutActor -- Unable to reliably find actor from Group or PAT usages
+        if ::Feature.enabled?(:buffered_token_expiration_limit)
+          400
+        else
+          365
+        end
+        # rubocop:enable Gitlab/FeatureFlagWithoutActor
+      end
+
       def enforced_group_managed_accounts?
         !!saml_provider&.enforced_group_managed_accounts?
       end
@@ -280,12 +292,8 @@ module EE
       actors << self if root_ancestor != self
 
       actors.any? do |actor|
-        ::Feature.enabled?(:epic_and_work_item_associations_unification, actor, type: :wip)
+        ::Feature.enabled?(:epic_and_work_item_associations_unification, actor, type: :beta)
       end
-    end
-
-    def work_items_rolledup_dates_feature_flag_enabled?
-      feature_flag_enabled_for_self_or_ancestor?(:work_items_rolledup_dates)
     end
 
     override :supports_saved_replies?
@@ -305,6 +313,10 @@ module EE
     def work_item_epics_enabled?
       ::Feature.enabled?(:work_item_epics, root_ancestor) &&
         licensed_feature_available?(:epics)
+    end
+
+    def work_item_epics_ssot_enabled?
+      ::Feature.enabled?(:work_item_epics_ssot, root_ancestor)
     end
 
     class_methods do
@@ -378,7 +390,7 @@ module EE
 
         access_level =
           if action == :read_confidential_epic
-            ::Gitlab::Access::REPORTER
+            ::Gitlab::Access::PLANNER
           else
             ::Gitlab::Access::GUEST
           end
@@ -711,7 +723,11 @@ module EE
     end
 
     def vulnerability_historical_statistics
-      ::Vulnerabilities::HistoricalStatistic.for_project(projects_for_group_and_its_subgroups_without_deleted)
+      if ::Feature.enabled?(:use_namespace_historical_statistics_for_group_security_dashboard, self)
+        ::Vulnerabilities::NamespaceHistoricalStatistic.for_namespace_and_descendants(self)
+      else
+        ::Vulnerabilities::HistoricalStatistic.for_project(projects_for_group_and_its_subgroups_without_deleted)
+      end
     end
 
     def max_personal_access_token_lifetime_from_now
@@ -745,11 +761,7 @@ module EE
     end
 
     def owners_emails
-      emails = []
-      self.all_owner_members.non_invite.each_batch do |relation|
-        emails.concat(::User.id_in(relation.pluck_user_ids).pluck(:email))
-      end
-      emails
+      self.pluck_member_user(:email, filters: { access_level: ::GroupMember::OWNER })
     end
 
     # this method will be delegated to namespace_settings, but as we need to wait till
@@ -920,18 +932,29 @@ module EE
 
     # Members belonging directly to Projects within Group or Projects within subgroups
     def billed_project_users(exclude_guests: false)
-      members = billed_project_members(exclude_guests: exclude_guests)
+      members = billed_project_members(exclude_guests: exclude_guests, select: [:user_id])
       billed_users_from_members(members, merge_condition: ::User.with_state(:active))
         .allow_cross_joins_across_databases(url: 'https://gitlab.com/gitlab-org/gitlab/-/issues/417464')
     end
 
-    def billed_project_members(exclude_guests: false)
+    def billed_project_members(exclude_guests: false, select: [])
       members = ::ProjectMember.without_invites_and_requests
+        .where(source_id: ::Project.joins(:group).where(namespace: self_and_descendants))
+        .not_banned_in(root_ancestor)
 
-      members = members.with_elevated_guests if exclude_guests
+      if exclude_guests
+        billed_elevated_guest_custom_roles_in_group_hierarchy = ::MemberRole.occupies_seat
+          .by_namespace(self_and_descendants)
+          .select(:id)
 
-      members.where(source_id: ::Project.joins(:group).where(namespace: self_and_descendants))
-             .not_banned_in(root_ancestor)
+        billed_custom_role_members = ::ProjectMember.without_invites_and_requests
+          .with_member_role_id(billed_elevated_guest_custom_roles_in_group_hierarchy)
+          .not_banned_in(root_ancestor)
+
+        ::Member.from_union([members.non_guests.select(select), billed_custom_role_members.select(select)])
+      else
+        members
+      end
     end
 
     # Members belonging to Groups invited to collaborate with Groups and Subgroups
@@ -1083,6 +1106,13 @@ module EE
         namespace_settings.disable_personal_access_tokens?
     end
 
+    def active_compliance_frameworks?
+      # test default framework first since it is most likely to have projects assigned
+      [[default_compliance_framework] + compliance_management_frameworks].flatten.compact.uniq.any? do |framework|
+        framework.projects.any?
+      end
+    end
+
     def enable_auto_assign_gitlab_duo_pro_seats?
       return false unless ::Feature.enabled?(:auto_assign_gitlab_duo_pro_seats, self) && root?
 
@@ -1125,7 +1155,7 @@ module EE
         # When this subgroup is removed, there is no point in this subgroup's webhook itself being notified
         # that `self` was removed. Rather, we should only care about notifying its ancestors
         # and hence we need to trigger the hooks starting only from its `parent` group.
-        parent.execute_hooks(data, :subgroup_hooks)
+        parent&.execute_hooks(data, :subgroup_hooks) # remove safe navigation with https://gitlab.com/gitlab-org/gitlab/-/issues/508611
       end
     end
 

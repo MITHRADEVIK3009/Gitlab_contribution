@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe 'Project > Settings > Analytics -> Instrumentation instructions', :js, feature_category: :product_analytics_visualization do
+RSpec.describe 'Project > Settings > Analytics -> Instrumentation instructions', :js, feature_category: :product_analytics do
   using RSpec::Parameterized::TableSyntax
 
   let_it_be(:user) { create(:user) }
@@ -16,6 +16,19 @@ RSpec.describe 'Project > Settings > Analytics -> Instrumentation instructions',
   context 'without correct license' do
     before do
       stub_licensed_features(product_analytics: false)
+
+      visit project_settings_analytics_path(project)
+    end
+
+    it 'does not show instrumentation instructions' do
+      expect(page).not_to have_content s_('View instrumentation instructions')
+    end
+  end
+
+  context 'when the feature flag is disabled' do
+    before do
+      stub_licensed_features(product_analytics: true)
+      stub_feature_flags(product_analytics_features: false)
 
       visit project_settings_analytics_path(project)
     end
@@ -44,6 +57,7 @@ RSpec.describe 'Project > Settings > Analytics -> Instrumentation instructions',
     before do
       allow(Gitlab::CurrentSettings).to receive(:product_analytics_enabled?).and_return(false)
       stub_licensed_features(product_analytics: true)
+      stub_feature_flags(product_analytics_features: true)
     end
 
     it 'does not show instrumentation instructions' do
@@ -55,6 +69,7 @@ RSpec.describe 'Project > Settings > Analytics -> Instrumentation instructions',
     before do
       allow(Gitlab::CurrentSettings).to receive(:product_analytics_enabled?).and_return(true)
       stub_licensed_features(product_analytics: true)
+      stub_feature_flags(product_analytics_features: true)
     end
 
     context 'when project is not yet onboarded' do

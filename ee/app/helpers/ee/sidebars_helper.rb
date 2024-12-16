@@ -37,7 +37,6 @@ module EE
 
       context.merge!(
         GitlabSubscriptions::Trials::WidgetPresenter.new(root_namespace, user: current_user).attributes,
-        # GitlabSubscriptions::Trials::WidgetBuilder.new(current_user, root_namespace).attributes,
         show_tanuki_bot: ::Gitlab::Llm::TanukiBot.enabled_for?(user: current_user, container: nil)
       )
 
@@ -75,6 +74,15 @@ module EE
     end
 
     private
+
+    override :display_admin_area_link?
+    def display_admin_area_link?
+      return true if super
+
+      return false unless ::Feature.enabled?(:custom_ability_read_admin_dashboard, current_user)
+
+      current_user&.can?(:access_admin_area)
+    end
 
     def super_sidebar_default_pins(panel_type)
       case panel_type

@@ -61,6 +61,7 @@ constraints(::Constraints::ProjectUrlConstrainer.new) do
         namespace :security do
           resources :dashboard, only: [:index], controller: :dashboard
           resources :vulnerability_report, only: [:index], controller: :vulnerability_report
+          resource :compliance_dashboard, path: 'compliance_dashboard(/*vueroute)', only: [:show]
           resources :policies, only: [:index, :new, :edit], constraints: { id: %r{[^/]+} } do
             collection do
               get :schema
@@ -113,7 +114,11 @@ constraints(::Constraints::ProjectUrlConstrainer.new) do
         namespace :vulnerability_feedback do
           get :count
         end
-        resources :dependencies, only: [:index]
+        resources :dependencies, only: [:index] do
+          collection do
+            get :licenses, format: :json
+          end
+        end
 
         resources :feature_flags, param: :iid do
           resources :feature_flag_issues, only: [:index, :create, :destroy], as: 'issues', path: 'issues'

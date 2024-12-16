@@ -11,7 +11,7 @@ RSpec.describe ::SystemNotes::IssuablesService, feature_category: :team_planning
   let_it_be(:issue2) { create(:issue, project: project) }
   let_it_be_with_reload(:noteable) { create(:issue, project: project, health_status: 'on_track') }
 
-  let(:service) { described_class.new(noteable: noteable, project: project, author: author) }
+  let(:service) { described_class.new(noteable: noteable, container: project, author: author) }
 
   describe '#change_health_status_note' do
     subject { service.change_health_status_note(noteable.health_status_before_last_save) }
@@ -272,6 +272,31 @@ RSpec.describe ::SystemNotes::IssuablesService, feature_category: :team_planning
         allow(noteable.color).to receive(:destroyed?).and_return(true)
 
         expect(system_note.note).to eq "removed color `#{new_color.color}`"
+      end
+    end
+  end
+
+  describe '#cross_reference_disallowed?' do
+    context 'when noteable is an Epic' do
+      let_it_be(:group) { create(:group) }
+      let_it_be(:project) { create(:project, group: group) }
+      let_it_be(:noteable) { create(:epic, group: group) }
+
+      context 'when mentioned_in is relevant work item' do
+        let_it_be(:mentioned_in) { noteable.work_item }
+
+        it 'is true' do
+          expect(service.cross_reference_disallowed?(mentioned_in)).to be_truthy
+        end
+      end
+
+      context 'when mentioned_in is a different epic work item' do
+        let_it_be(:epic) { create(:epic, group: group) }
+        let_it_be(:mentioned_in) { epic.work_item }
+
+        it 'is false' do
+          expect(service.cross_reference_disallowed?(mentioned_in)).to be_falsey
+        end
       end
     end
   end

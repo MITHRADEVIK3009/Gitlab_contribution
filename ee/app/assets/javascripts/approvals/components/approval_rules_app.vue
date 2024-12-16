@@ -99,7 +99,6 @@ export default {
   >
     <template v-if="canAddApprovalRule" #actions>
       <gl-button
-        :class="{ 'gl-mr-3': targetBranch, 'gl-mr-0': !targetBranch }"
         :disabled="isLoading"
         category="secondary"
         size="small"
@@ -108,6 +107,10 @@ export default {
       >
         {{ __('Add approval rule') }}
       </gl-button>
+    </template>
+
+    <template #description>
+      <slot name="description"></slot>
     </template>
 
     <gl-loading-icon v-if="!hasLoaded" size="sm" class="gl-m-5" />

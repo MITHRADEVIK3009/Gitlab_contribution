@@ -1,7 +1,8 @@
-import { GlFilteredSearchToken, GlBadge } from '@gitlab/ui';
+import { GlFilteredSearchToken, GlDropdownSectionHeader, GlBadge } from '@gitlab/ui';
 import Vue, { nextTick } from 'vue';
 import VueRouter from 'vue-router';
 import ActivityToken from 'ee/security_dashboard/components/shared/filtered_search/tokens/activity_token.vue';
+import SearchSuggestion from 'ee/security_dashboard/components/shared/filtered_search/components/search_suggestion.vue';
 import QuerystringSync from 'ee/security_dashboard/components/shared/filters/querystring_sync.vue';
 import eventHub from 'ee/security_dashboard/components/shared/filtered_search/event_hub';
 import { OPERATORS_OR } from '~/vue_shared/components/filtered_search_bar/constants';
@@ -25,6 +26,7 @@ describe('ActivityToken', () => {
     active = false,
     stubs,
     mountFn = shallowMountExtended,
+    provide,
   } = {}) => {
     router = new VueRouter({ mode: 'history' });
 
@@ -39,9 +41,11 @@ describe('ActivityToken', () => {
         portalName: 'fake target',
         alignSuggestions: jest.fn(),
         termsAsTokens: () => false,
+        ...provide,
       },
       stubs: {
         QuerystringSync: true,
+        SearchSuggestion,
         ...stubs,
       },
     });
@@ -49,8 +53,7 @@ describe('ActivityToken', () => {
 
   const findQuerystringSync = () => wrapper.findComponent(QuerystringSync);
   const findFilteredSearchToken = () => wrapper.findComponent(GlFilteredSearchToken);
-  const findCheckedIcon = (value) => wrapper.findByTestId(`status-icon-${value}`);
-  const isOptionChecked = (v) => !findCheckedIcon(v).classes('gl-invisible');
+  const isOptionChecked = (v) => wrapper.findByTestId(`suggestion-${v}`).props('selected') === true;
 
   const clickDropdownItem = async (...ids) => {
     await Promise.all(
@@ -73,66 +76,96 @@ describe('ActivityToken', () => {
   };
 
   describe('default view', () => {
-    const findViewSlot = () => wrapper.findByTestId('slot-view');
     const findAllBadges = () => wrapper.findAllComponents(GlBadge);
-
-    beforeEach(() => {
+    const createWrapperWithAbility = ({ resolveVulnerabilityWithAi } = {}) => {
       createWrapper({
-        stubs: {
-          GlFilteredSearchToken: stubComponent(GlFilteredSearchToken, {
-            template: `
-            <div>
-                <div data-testid="slot-view">
-                    <slot name="view"></slot>
-                </div>
-                <div data-testid="slot-suggestions">
-                    <slot name="suggestions"></slot>
-                </div>
-            </div>`,
-          }),
+        provide: {
+          glFeatures: {
+            vulnerabilityReportVrFilter: true,
+          },
+          glAbilities: {
+            resolveVulnerabilityWithAi,
+          },
         },
       });
-    });
+    };
 
     it('shows the label', () => {
-      expect(findViewSlot().text()).toBe('Still detected');
+      createWrapperWithAbility();
+      expect(findFilteredSearchToken().props('value')).toEqual({
+        data: ['STILL_DETECTED'],
+        operator: '||',
+      });
+      expect(wrapper.findByTestId('activity-token-placeholder').text()).toBe('Still detected');
     });
 
-    it('shows the dropdown with correct options', () => {
-      // All options are rendered in the #suggestions slot of GlFilteredSearchToken
-      const findDropdownOptions = () => wrapper.findByTestId('slot-suggestions');
+    const baseOptions = [
+      'All activity',
+      'Still detected',
+      'No longer detected',
+      'Has issue',
+      'Does not have issue',
+      'Has merge request',
+      'Does not have merge request',
+      'Has a solution',
+      'Does not have a solution',
+    ];
 
-      expect(
-        findDropdownOptions()
-          .text()
-          .split('\n')
-          .map((s) => s.trim())
-          .filter((i) => i),
-      ).toEqual([
-        'All activity',
-        'Detection', // group header
-        'Still detected',
-        'No longer detected',
-        'Issue', // group header
-        'Has issue',
-        'Does not have issue',
-        'Merge Request', // group header
-        'Has merge request',
-        'Does not have merge request',
-        'Solution available', // group header
-        'Has a solution',
-        'Does not have a solution',
-      ]);
-    });
+    const aiOptions = [
+      'Vulnerability Resolution available',
+      'Vulnerability Resolution unavailable',
+    ];
 
-    it('shows the group headers with correct badges', () => {
-      expect(findAllBadges().wrappers.map((component) => component.props('icon'))).toEqual([
-        'check-circle-dashed',
-        'issues',
-        'merge-request',
-        'bulb',
-      ]);
-    });
+    const baseGroupHeaders = ['Detection', 'Issue', 'Merge Request', 'Solution available'];
+
+    const aiGroupHeaders = ['GitLab Duo (AI)'];
+
+    it.each`
+      resolveVulnerabilityWithAi | expectedOptions
+      ${true}                    | ${[...baseOptions, ...aiOptions]}
+      ${false}                   | ${baseOptions}
+    `(
+      'shows the dropdown with correct options when resolveVulnerabilityWithAi=$resolveVulnerabilityWithAi',
+      ({ resolveVulnerabilityWithAi, expectedOptions }) => {
+        createWrapperWithAbility({ resolveVulnerabilityWithAi });
+
+        const findDropdownOptions = () =>
+          wrapper.findAllComponents(SearchSuggestion).wrappers.map((c) => c.text());
+
+        expect(findDropdownOptions()).toEqual(expectedOptions);
+      },
+    );
+
+    it.each`
+      resolveVulnerabilityWithAi | expectedGroups
+      ${true}                    | ${[...baseGroupHeaders, ...aiGroupHeaders]}
+      ${false}                   | ${baseGroupHeaders}
+    `(
+      'shows the group headers correctly resolveVulnerabilityWithAi=$resolveVulnerabilityWithAi',
+      ({ resolveVulnerabilityWithAi, expectedGroups }) => {
+        createWrapperWithAbility({ resolveVulnerabilityWithAi });
+
+        const findDropdownGroupHeaders = () =>
+          wrapper.findAllComponents(GlDropdownSectionHeader).wrappers.map((c) => c.text());
+
+        expect(findDropdownGroupHeaders()).toEqual(expectedGroups);
+      },
+    );
+
+    it.each`
+      resolveVulnerabilityWithAi | expectedBadges
+      ${true}                    | ${['check-circle-dashed', 'issues', 'merge-request', 'bulb', 'tanuki-ai']}
+      ${false}                   | ${['check-circle-dashed', 'issues', 'merge-request', 'bulb']}
+    `(
+      'shows the correct badges when resolveVulnerabilityWithAi=$resolveVulnerabilityWithAi',
+      ({ resolveVulnerabilityWithAi, expectedBadges }) => {
+        createWrapperWithAbility({ resolveVulnerabilityWithAi });
+
+        expect(findAllBadges().wrappers.map((component) => component.props('icon'))).toEqual(
+          expectedBadges,
+        );
+      },
+    );
   });
 
   describe('item selection', () => {
@@ -277,6 +310,8 @@ describe('ActivityToken', () => {
           'DOES_NOT_HAVE_MERGE_REQUEST',
           'HAS_SOLUTION',
           'DOES_NOT_HAVE_SOLUTION',
+          'AI_RESOLUTION_AVAILABLE',
+          'AI_RESOLUTION_UNAVAILABLE',
         ],
       });
     });
@@ -302,6 +337,54 @@ describe('ActivityToken', () => {
       allOptionsExcept(expected).forEach((item) => {
         expect(isOptionChecked(item)).toBe(false);
       });
+    });
+  });
+
+  describe('when FF vulnerabilityReportVrFilter is off', () => {
+    beforeEach(() => {
+      createWrapper({
+        provide: {
+          glFeatures: { vulnerabilityReportVrFilter: false },
+        },
+        stubs: {
+          GlFilteredSearchToken: stubComponent(GlFilteredSearchToken, {
+            template: `
+            <div>
+                <div data-testid="slot-view">
+                    <slot name="view"></slot>
+                </div>
+                <div data-testid="slot-suggestions">
+                    <slot name="suggestions"></slot>
+                </div>
+            </div>`,
+          }),
+        },
+      });
+    });
+
+    it('does not show the "GitLab Duo" options in the dropdown', () => {
+      // All options are rendered in the #suggestions slot of GlFilteredSearchToken
+      const findDropdownOptions = () => wrapper.findByTestId('slot-suggestions');
+      const dropdownOptions = findDropdownOptions()
+        .text()
+        .split('\n')
+        .map((s) => s.trim())
+        .filter((i) => i);
+
+      expect(dropdownOptions).not.toEqual(
+        expect.arrayContaining([
+          'GitLab Duo (AI)', // group header
+          'Vulnerability Resolution available',
+          'Vulnerability Resolution unavailable',
+        ]),
+      );
+    });
+
+    it('does not show the "tanuki ai" badge in the group header', () => {
+      const findAllBadges = () => wrapper.findAllComponents(GlBadge);
+      const icons = findAllBadges().wrappers.map((component) => component.props('icon'));
+
+      expect(icons).not.toContain('tanuki-ai');
     });
   });
 });

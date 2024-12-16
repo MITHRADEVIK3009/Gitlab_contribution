@@ -2,18 +2,21 @@
 
 RSpec.shared_context 'with pipeline policy context' do
   let(:pipeline_policy_context) do
-    Gitlab::Ci::Pipeline::PipelineExecutionPolicies::PipelineContext.new(project: project, command: command)
+    Gitlab::Ci::Pipeline::ExecutionPolicies::PipelineContext.new(project: project, command: command)
   end
 
   let(:command) do
-    Gitlab::Ci::Pipeline::Chain::Command.new(
-      project: project,
-      execution_policy_dry_run: execution_policy_dry_run,
-      execution_policy_pipelines: execution_policy_pipelines
-    )
+    Gitlab::Ci::Pipeline::Chain::Command.new(project: project)
   end
 
   let_it_be(:project) { create(:project, :repository) }
-  let(:execution_policy_dry_run) { false }
+  let(:creating_policy_pipeline) { false }
   let(:execution_policy_pipelines) { [] }
+
+  before do
+    allow(pipeline_policy_context.pipeline_execution_context).to receive_messages(
+      creating_policy_pipeline?: creating_policy_pipeline,
+      policy_pipelines: execution_policy_pipelines
+    )
+  end
 end

@@ -1,12 +1,14 @@
 <script>
-import { GlBadge, GlButton } from '@gitlab/ui';
-import { SEVERITY_LEVELS } from 'ee/security_dashboard/store/constants';
+import { GlBadge, GlButton, GlIcon, GlLink, GlPopover } from '@gitlab/ui';
+import { SEVERITY_LEVELS } from 'ee/security_dashboard/constants';
+import { historyPushState } from '~/lib/utils/common_utils';
 import MrWidget from '~/vue_merge_request_widget/components/widget/widget.vue';
 import MrWidgetRow from '~/vue_merge_request_widget/components/widget/widget_content_row.vue';
 import axios from '~/lib/utils/axios_utils';
 import { s__ } from '~/locale';
 import SummaryHighlights from 'ee/vue_shared/security_reports/components/summary_highlights.vue';
 import glFeatureFlagMixin from '~/vue_shared/mixins/gl_feature_flags_mixin';
+import glAbilitiesMixin from '~/vue_shared/mixins/gl_abilities_mixin';
 import { EXTENSION_ICONS } from '~/vue_merge_request_widget/constants';
 import { capitalizeFirstCharacter, convertToCamelCase } from '~/lib/utils/text_utility';
 import { helpPagePath } from '~/helpers/help_page_helper';
@@ -28,10 +30,13 @@ export default {
     SecurityTrainingPromoWidget,
     GlBadge,
     GlButton,
+    GlIcon,
+    GlLink,
+    GlPopover,
     DynamicScroller,
     DynamicScrollerItem,
   },
-  mixins: [glFeatureFlagMixin()],
+  mixins: [glAbilitiesMixin(), glFeatureFlagMixin()],
   i18n,
   props: {
     mr: {
@@ -182,12 +187,28 @@ export default {
     pipelineIid() {
       return this.modalData.vulnerability.found_by_pipeline?.iid;
     },
+    branchRef() {
+      return this.mr.sourceBranch;
+    },
 
     shouldRenderMrWidget() {
       return !this.mr.isPipelineActive && this.endpoints.length > 0;
     },
   },
   methods: {
+    handleResolveWithAiSuccess(commentUrl) {
+      this.clearModalData();
+
+      const [, resultHash] = commentUrl.split('#');
+      if (resultHash && document.getElementById(resultHash)) {
+        window.location.assign(commentUrl);
+      } else {
+        // the comment has not been added to the DOM yet, so we need to hard-reload the page
+        historyPushState(commentUrl);
+        window.location.reload();
+      }
+    },
+
     updateFindingState(state) {
       this.modalData.vulnerability.state = state;
     },
@@ -317,6 +338,18 @@ export default {
     clearModalData() {
       this.modalData = null;
     },
+
+    isAiResolvable(vuln) {
+      return (
+        vuln.ai_resolution_enabled &&
+        this.glFeatures.resolveVulnerabilityInMr &&
+        this.glAbilities.resolveVulnerabilityWithAi
+      );
+    },
+
+    getAiResolvableBadgeId(uuid) {
+      return `ai-resolvable-badge-${uuid}`;
+    },
   },
   SEVERITY_LEVELS,
   widgetHelpPopover: {
@@ -327,6 +360,14 @@ export default {
         anchor: 'ultimate',
       }),
     },
+  },
+  aiResolutionHelpPopOver: {
+    text: s__(
+      'ciReport|GitLab Duo Vulnerability Resolution, an AI feature, can suggest a possible fix.',
+    ),
+    learnMorePath: helpPagePath('user/application_security/vulnerabilities/index', {
+      anchor: 'vulnerability-resolution-in-a-merge-request',
+    }),
   },
   testId: {
     SAST: 'sast-scan-report',
@@ -371,12 +412,16 @@ export default {
         v-if="modalData"
         :finding-uuid="modalData.vulnerability.uuid"
         :pipeline-iid="pipelineIid"
+        :branch-ref="branchRef"
         :project-full-path="mr.targetProjectFullPath"
+        :source-project-full-path="mr.sourceProjectFullPath"
         :show-ai-resolution="glFeatures.resolveVulnerabilityInMr"
+        :merge-request-id="mr.id"
         data-testid="vulnerability-finding-modal"
         @hidden="clearModalData"
         @dismissed="updateFindingState('dismissed')"
         @detected="updateFindingState('detected')"
+        @resolveWithAiSuccess="handleResolveWithAiSuccess"
       />
       <security-training-promo-widget
         :security-configuration-path="mr.securityConfigurationPath"
@@ -452,6 +497,28 @@ export default {
                       <gl-badge v-if="isDismissed(vuln)" class="gl-ml-3">{{
                         $options.i18n.dismissed
                       }}</gl-badge>
+                      <template v-if="isAiResolvable(vuln)">
+                        <gl-badge
+                          :id="getAiResolvableBadgeId(vuln.uuid)"
+                          variant="info"
+                          class="gl-ml-3"
+                          data-testid="ai-resolvable-badge"
+                        >
+                          <gl-icon :size="12" name="tanuki-ai" />
+                        </gl-badge>
+                        <gl-popover
+                          trigger="hover focus"
+                          placement="top"
+                          boundary="viewport"
+                          :target="getAiResolvableBadgeId(vuln.uuid)"
+                          :data-testid="`ai-resolvable-badge-popover-${vuln.uuid}`"
+                        >
+                          {{ $options.aiResolutionHelpPopOver.text }}
+                          <gl-link :href="$options.aiResolutionHelpPopOver.learnMorePath">{{
+                            __('Learn more')
+                          }}</gl-link>
+                        </gl-popover>
+                      </template>
                     </template>
                   </mr-widget-row>
                 </dynamic-scroller-item>

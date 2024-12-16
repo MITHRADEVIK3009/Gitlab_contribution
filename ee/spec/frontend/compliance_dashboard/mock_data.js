@@ -70,11 +70,11 @@ export const createComplianceAdherencesResponse = ({
   complianceFrameworksNodes = complianceFrameworksNodesMock,
 } = {}) => ({
   data: {
-    group: {
+    container: {
       id: 'gid://gitlab/Group/1',
       __typename: 'Group',
       projectComplianceStandardsAdherence: {
-        __typename: 'ComplianceAdherenceConnection',
+        __typename: 'ComplianceStandardsAdherenceConnection',
         nodes: Array(count)
           .fill(null)
           .map((_, id) => createComplianceAdherence(id, checkName, complianceFrameworksNodes)),
@@ -147,7 +147,7 @@ export const createComplianceViolation = (id) => ({
 
 export const createComplianceViolationsResponse = ({ count = 1, pageInfo = {} } = {}) => ({
   data: {
-    group: {
+    container: {
       id: 'gid://gitlab/Group/1',
       __typename: 'Group',
       mergeRequestViolations: {
@@ -195,9 +195,13 @@ const createProject = ({ id, groupPath } = {}) => ({
   id: `gid://gitlab/Project/${id}`,
   name: `Project ${id}`,
   description: `Project description ${id}`,
-  fullPath: `${groupPath}/project${id}`,
   webUrl: `${groupPath}/project${id}`,
   visibility: 'public',
+  fullPath: `${groupPath}/project${id}`,
+  namespace: {
+    webUrl: `${groupPath}`,
+    fullName: `Project ${id} group`,
+  },
   complianceFrameworks: {
     nodes: [
       {
@@ -267,12 +271,16 @@ export const createFramework = ({
   isDefault = false,
   projects = 0,
   groupPath = 'foo',
+  options,
 } = {}) => ({
   id: `gid://gitlab/ComplianceManagement::Framework/${id}`,
   name: `Some framework ${id}`,
   default: isDefault,
   description: `This is a framework ${id}`,
   color: `#3cb37${id}`,
+  complianceRequirements: {
+    nodes: [],
+  },
   projects: {
     nodes: Array(projects)
       .fill(null)
@@ -287,6 +295,7 @@ export const createFramework = ({
           namespace: {
             id: `gid://gitlab/Group/${id}`,
             name: 'foo',
+            fullPath: 'foo',
           },
         },
       },
@@ -297,6 +306,7 @@ export const createFramework = ({
           namespace: {
             id: `gid://gitlab/Group/${id}`,
             name: 'bar',
+            fullPath: 'bar',
           },
         },
       },
@@ -311,8 +321,15 @@ export const createFramework = ({
       startCursor: null,
     },
   },
+  pipelineExecutionPolicies: {
+    nodes: [],
+    pageInfo: {
+      startCursor: null,
+    },
+  },
   pipelineConfigurationFullPath: null,
   __typename: 'ComplianceFramework',
+  ...options,
 });
 
 export const createComplianceFrameworksTokenResponse = () => {
@@ -418,3 +435,70 @@ export const createDeleteFrameworkResponse = (errors = []) => ({
     },
   },
 });
+
+export const mockRequirements = [
+  {
+    id: 'gid://gitlab/ComplianceManagement::Requirement/1',
+    name: 'SOC2',
+    description: 'Controls for SOC2',
+    controlExpression: null,
+    __typename: 'ComplianceManagement::Requirement',
+  },
+  {
+    id: 'gid://gitlab/ComplianceManagement::Requirement/2',
+    name: 'GitLab',
+    description: 'Controls used by GitLab',
+    controlExpression: JSON.stringify({
+      operator: 'AND',
+      conditions: [{ id: 'minimum_approvals_required' }, { id: 'scanner_sast_running' }],
+    }),
+    __typename: 'ComplianceManagement::Requirement',
+  },
+];
+
+export const mockRequirementControls = [
+  {
+    id: 'scanner_sast_running',
+    name: 'SAST Running',
+    expression: {
+      field: 'scanner_sast_running',
+      operator: '=',
+      value: true,
+      __typename: 'BooleanExpression',
+    },
+    __typename: 'ControlExpression',
+  },
+  {
+    id: 'minimum_approvals_required',
+    name: 'Minimum approvals required',
+    expression: {
+      field: 'minimum_approvals_required',
+      operator: '=',
+      value: 1,
+      __typename: 'IntegerExpression',
+    },
+    __typename: 'ControlExpression',
+  },
+  {
+    id: 'minimum_approvals_required_2',
+    name: 'At least two approvals',
+    expression: {
+      field: 'minimum_approvals_required',
+      operator: '=',
+      value: 2,
+      __typename: 'IntegerExpression',
+    },
+    __typename: 'ControlExpression',
+  },
+  {
+    id: 'default_branch_protected',
+    name: 'Default branch protected',
+    expression: {
+      field: 'default_branch_protected',
+      operator: '=',
+      value: true,
+      __typename: 'BooleanExpression',
+    },
+    __typename: 'ControlExpression',
+  },
+];

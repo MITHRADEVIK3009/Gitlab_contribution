@@ -10,7 +10,7 @@ import GroupsToggleList from 'ee/security_orchestration/components/policy_drawer
 import ScopeDefaultLabel from 'ee/security_orchestration/components/scope_default_label.vue';
 import { NAMESPACE_TYPES } from 'ee/security_orchestration/constants';
 import createMockApollo from 'helpers/mock_apollo_helper';
-import getSppLinkedProjectsNamespaces from 'ee/security_orchestration/graphql/queries/get_spp_linked_projects_namespaces.graphql';
+import getSppLinkedProjectsGroups from 'ee/security_orchestration/graphql/queries/get_spp_linked_projects_groups.graphql';
 import { mockLinkedSppItemsResponse } from 'ee_jest/security_orchestration/mocks/mock_apollo';
 
 describe('ScopeInfoRow', () => {
@@ -23,7 +23,7 @@ describe('ScopeInfoRow', () => {
     Vue.use(VueApollo);
     requestHandler = handler;
 
-    return createMockApollo([[getSppLinkedProjectsNamespaces, requestHandler]]);
+    return createMockApollo([[getSppLinkedProjectsGroups, requestHandler]]);
   };
 
   const createComponent = ({
@@ -132,20 +132,6 @@ describe('ScopeInfoRow', () => {
     });
 
     describe('group scope', () => {
-      it('does not render group scope when ff is off', () => {
-        createComponent({
-          propsData: {
-            policyScope: {
-              includingGroups: {
-                nodes: items,
-              },
-            },
-          },
-        });
-
-        expect(findGroupsToggleList().exists()).toBe(false);
-      });
-
       it('renders group scope when groups are provided', () => {
         createComponent({
           propsData: {
@@ -153,11 +139,6 @@ describe('ScopeInfoRow', () => {
               includingGroups: {
                 nodes: items,
               },
-            },
-          },
-          provide: {
-            glFeatures: {
-              policyGroupScope: true,
             },
           },
         });
@@ -180,11 +161,6 @@ describe('ScopeInfoRow', () => {
               },
             },
           },
-          provide: {
-            glFeatures: {
-              policyGroupScope: true,
-            },
-          },
         });
 
         expect(findGroupsToggleList().exists()).toBe(true);
@@ -202,11 +178,6 @@ describe('ScopeInfoRow', () => {
               excludingProjects: {
                 nodes: items,
               },
-            },
-          },
-          provide: {
-            glFeatures: {
-              policyGroupScope: true,
             },
           },
         });
@@ -254,7 +225,7 @@ describe('ScopeInfoRow', () => {
       );
     });
 
-    it('renders group scope when groups and project exceptions are provided on project level', () => {
+    it('does not render group scope when groups and project exceptions are provided on project level', () => {
       createComponent({
         propsData: {
           policyScope: {
@@ -267,13 +238,41 @@ describe('ScopeInfoRow', () => {
           },
         },
         provide: {
-          namaspaceType: NAMESPACE_TYPES.PROJECT,
-          glFeatures: {
-            policyGroupScope: true,
-          },
+          namespaceType: NAMESPACE_TYPES.PROJECT,
         },
       });
 
+      expect(findGroupsToggleList().exists()).toBe(false);
+    });
+
+    it('renders group scope when groups and project exceptions are provided on project level', async () => {
+      createComponent({
+        handler: mockLinkedSppItemsResponse({
+          projects: [
+            { id: '1', name: 'name1', fullPath: 'fullPath1' },
+            { id: '2', name: 'name2', fullPath: 'fullPath2' },
+          ],
+          groups: [
+            { id: '1', name: 'name1', fullPath: 'fullPath1' },
+            { id: '2', name: 'name2', fullPath: 'fullPath2' },
+          ],
+        }),
+        propsData: {
+          policyScope: {
+            includingGroups: {
+              nodes: items,
+            },
+            excludingProjects: {
+              nodes: items,
+            },
+          },
+        },
+        provide: {
+          namespaceType: NAMESPACE_TYPES.PROJECT,
+        },
+      });
+
+      await waitForPromises();
       expect(findGroupsToggleList().exists()).toBe(true);
       expect(findGroupsToggleList().props('groups')).toEqual(items);
       expect(findGroupsToggleList().props('projects')).toEqual(items);

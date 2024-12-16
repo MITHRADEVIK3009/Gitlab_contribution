@@ -8,24 +8,25 @@ RSpec.describe CodeSuggestions::Tasks::CodeCompletion, feature_category: :code_s
   let(:current_file) do
     {
       'file_name' => 'test.py',
-      'content_above_cursor' => 'some prefix',
-      'content_below_cursor' => 'some suffix'
+      'content_above_cursor' => 'some content_above_cursor',
+      'content_below_cursor' => 'some content_below_cursor'
     }.with_indifferent_access
   end
 
   let(:expected_current_file) do
-    { current_file: { file_name: 'test.py', content_above_cursor: 'fix', content_below_cursor: 'som' } }
+    { current_file: { file_name: 'test.py', content_above_cursor: 'sor', content_below_cursor: 'som' } }
   end
 
   before do
     stub_const('CodeSuggestions::Tasks::Base::AI_GATEWAY_CONTENT_SIZE', 3)
+    stub_feature_flags(fireworks_qwen_code_completion: false)
   end
 
   context 'when using saas model Vertex' do
     let(:unsafe_params) do
       {
         'current_file' => current_file,
-        'telemetry' => [{ 'model_engine' => 'vertex-ai' }]
+        'telemetry' => [{ 'model_engine' => model_engine }]
       }.with_indifferent_access
     end
 
@@ -36,25 +37,71 @@ RSpec.describe CodeSuggestions::Tasks::CodeCompletion, feature_category: :code_s
       }
     end
 
-    let(:model_family) { :vertex_ai }
     let(:task) do
       described_class.new(
         params: params,
         unsafe_passthrough_params: unsafe_params
       )
+    end
+
+    context "when using anthropic for code suggestion task" do
+      before do
+        stub_feature_flags(incident_fail_over_completion_provider: true)
+      end
+
+      it_behaves_like 'code suggestion task' do
+        let(:model_family) { :anthropic }
+        let(:model_engine) { :anthropic }
+        let(:expected_body) do
+          {
+            'model_name' => 'claude-3-5-sonnet-20240620',
+            'model_provider' => 'anthropic',
+            'current_file' => {
+              'file_name' => 'test.py',
+              'content_above_cursor' => 'sor',
+              'content_below_cursor' => 'som'
+            },
+            'telemetry' => [{ 'model_engine' => 'anthropic' }],
+            'prompt_version' => 3,
+            'prompt' => [
+              {
+                "content" => "You are a code completion tool that performs Fill-in-the-middle. Your task is to " \
+                  "complete the Python code between the given prefix and suffix inside the file 'test.py'.\nYour " \
+                  "task is to provide valid code without any additional explanations, comments, or feedback." \
+                  "\n\nImportant:\n- You MUST NOT output any additional human text or explanation.\n- You MUST " \
+                  "output code exclusively.\n- The suggested code MUST work by simply concatenating to the provided " \
+                  "code.\n- You MUST not include any sort of markdown markup.\n- You MUST NOT repeat or modify any " \
+                  "part of the prefix or suffix.\n- You MUST only provide the missing code that fits between " \
+                  "them.\n\nIf you are not able to complete code based on the given instructions, return an " \
+                  "empty result.",
+                "role" => "system"
+              },
+              {
+                "content" => "<SUFFIX>\nsome content_above_cursor\n</SUFFIX>\n" \
+                  "<PREFIX>\nsome content_below_cursor\n</PREFIX>",
+                "role" => "user"
+              }
+            ]
+          }
+        end
+
+        let(:expected_feature_name) { :code_suggestions }
+      end
     end
 
     context "when using codegecko for code suggestion task" do
       before do
-        stub_feature_flags(use_codestral_for_code_completions: false)
+        stub_feature_flags(incident_fail_over_completion_provider: false)
       end
 
       it_behaves_like 'code suggestion task' do
+        let(:model_family) { :vertex_ai }
+        let(:model_engine) { 'vertex-ai' }
         let(:expected_body) do
           {
             "current_file" => {
               "file_name" => "test.py",
-              "content_above_cursor" => "fix",
+              "content_above_cursor" => "sor",
               "content_below_cursor" => "som"
             },
             "telemetry" => [{ "model_engine" => "vertex-ai" }],
@@ -65,23 +112,48 @@ RSpec.describe CodeSuggestions::Tasks::CodeCompletion, feature_category: :code_s
         let(:expected_feature_name) { :code_suggestions }
       end
     end
+  end
 
-    context "when using codestral for code suggestion task" do
+  context 'when using saas model fireworks' do
+    let(:unsafe_params) do
+      {
+        'current_file' => current_file,
+        'telemetry' => [{ 'model_engine' => 'fireworks-ai' }]
+      }.with_indifferent_access
+    end
+
+    let(:params) do
+      {
+        current_file: current_file,
+        code_completion_model_family: model_family
+      }
+    end
+
+    let(:model_family) { :fireworks_ai }
+    let(:task) do
+      described_class.new(
+        params: params,
+        unsafe_passthrough_params: unsafe_params
+      )
+    end
+
+    context "when using fireworks qwen for code suggestion task" do
       before do
-        stub_feature_flags(use_codestral_for_code_completions: true)
+        stub_feature_flags(incident_fail_over_completion_provider: false)
+        stub_feature_flags(fireworks_qwen_code_completion: true)
       end
 
       it_behaves_like 'code suggestion task' do
         let(:expected_body) do
           {
-            "model_name" => "codestral@2405",
-            "model_provider" => "vertex-ai",
+            "model_name" => "qwen2p5-coder-7b",
+            "model_provider" => "fireworks_ai",
             "current_file" => {
               "file_name" => "test.py",
-              "content_above_cursor" => "fix",
+              "content_above_cursor" => "sor",
               "content_below_cursor" => "som"
             },
-            "telemetry" => [{ "model_engine" => "vertex-ai" }],
+            "telemetry" => [{ "model_engine" => "fireworks-ai" }],
             "prompt_version" => 1
           }
         end
@@ -91,11 +163,7 @@ RSpec.describe CodeSuggestions::Tasks::CodeCompletion, feature_category: :code_s
     end
   end
 
-  context 'when using self-hosted model codegemma_7b' do
-    before do
-      stub_feature_flags(ai_custom_models_prompts_migration: false)
-    end
-
+  context 'when using self-hosted model' do
     let(:unsafe_params) do
       {
         'current_file' => current_file,
@@ -117,252 +185,57 @@ RSpec.describe CodeSuggestions::Tasks::CodeCompletion, feature_category: :code_s
       )
     end
 
-    it_behaves_like 'code suggestion task' do
-      let_it_be(:ai_self_hosted_model) { create(:ai_self_hosted_model, model: :codegemma_7b, name: 'whatever') }
+    let_it_be(:ai_self_hosted_model) do
+      create(:ai_self_hosted_model, model: :codellama, name: 'whatever')
+    end
+
+    context 'on setting the provider as `self_hosted`' do
       let_it_be(:ai_feature_setting) do
         create(
           :ai_feature_setting,
           feature: :code_completions,
-          self_hosted_model: ai_self_hosted_model
+          self_hosted_model: ai_self_hosted_model,
+          provider: :self_hosted
         )
       end
 
-      let(:expected_body) do
-        {
-          "current_file" => {
-            "file_name" => "test.py",
-            "content_above_cursor" => "fix",
-            "content_below_cursor" => "som"
-          },
-          "telemetry" => [],
-          "stream" => false,
-          "model_provider" => "litellm",
-          "prompt_version" => 2,
-          "prompt" => "<|fim_prefix|>some prefix<|fim_suffix|>some suffix<|fim_middle|>",
-          "model_endpoint" => "http://localhost:11434/v1",
-          "model_name" => "codegemma_7b",
-          "model_api_key" => "token"
-        }
+      it_behaves_like 'code suggestion task' do
+        let(:expected_body) do
+          {
+            "current_file" => {
+              "file_name" => "test.py",
+              "content_above_cursor" => "sor",
+              "content_below_cursor" => "som"
+            },
+            "telemetry" => [],
+            "stream" => false,
+            "model_provider" => "litellm",
+            "prompt_version" => 2,
+            "prompt" => nil,
+            "model_endpoint" => "http://localhost:11434/v1",
+            "model_identifier" => "provider/some-model",
+            "model_name" => "codellama",
+            "model_api_key" => "token"
+          }
+        end
+
+        let(:expected_feature_name) { :self_hosted_models }
       end
-
-      let(:expected_feature_name) { :self_hosted_models }
-    end
-  end
-
-  context 'when using self-hosted model codestral' do
-    before do
-      stub_feature_flags(ai_custom_models_prompts_migration: false)
     end
 
-    let(:unsafe_params) do
-      {
-        'current_file' => current_file,
-        'telemetry' => [],
-        'stream' => false
-      }.with_indifferent_access
-    end
-
-    let(:params) do
-      {
-        current_file: current_file
-      }
-    end
-
-    let(:task) do
-      described_class.new(
-        params: params,
-        unsafe_passthrough_params: unsafe_params
-      )
-    end
-
-    it_behaves_like 'code suggestion task' do
-      let_it_be(:ai_self_hosted_model) { create(:ai_self_hosted_model, model: :codestral, name: 'whatever') }
+    context 'on setting the provider as `disabled`' do
       let_it_be(:ai_feature_setting) do
         create(
           :ai_feature_setting,
           feature: :code_completions,
-          self_hosted_model: ai_self_hosted_model
+          self_hosted_model: ai_self_hosted_model,
+          provider: :disabled
         )
       end
 
-      let(:expected_body) do
-        {
-          "current_file" => {
-            "file_name" => "test.py",
-            "content_above_cursor" => "fix",
-            "content_below_cursor" => "som"
-          },
-          "telemetry" => [],
-          "stream" => false,
-          "model_provider" => "litellm",
-          "prompt_version" => 2,
-          "prompt" => "<s>[SUFFIX]some suffix[PREFIX]some prefix",
-          "model_endpoint" => "http://localhost:11434/v1",
-          "model_name" => "codestral",
-          "model_api_key" => "token"
-        }
+      it 'is a disabled task' do
+        expect(task.feature_disabled?).to eq(true)
       end
-
-      let(:expected_feature_name) { :self_hosted_models }
-    end
-  end
-
-  context 'when using self-hosted model codellama' do
-    before do
-      stub_feature_flags(ai_custom_models_prompts_migration: false)
-    end
-
-    let(:unsafe_params) do
-      {
-        'current_file' => current_file,
-        'telemetry' => [],
-        'stream' => false
-      }.with_indifferent_access
-    end
-
-    let(:params) do
-      {
-        current_file: current_file
-      }
-    end
-
-    let(:task) do
-      described_class.new(
-        params: params,
-        unsafe_passthrough_params: unsafe_params
-      )
-    end
-
-    it_behaves_like 'code suggestion task' do
-      let_it_be(:ai_self_hosted_model) do
-        create(:ai_self_hosted_model, model: :codellama_13b_code, name: 'whatever')
-      end
-
-      let_it_be(:ai_feature_setting) do
-        create(
-          :ai_feature_setting,
-          feature: :code_completions,
-          self_hosted_model: ai_self_hosted_model
-        )
-      end
-
-      let(:expected_body) do
-        {
-          "current_file" => {
-            "file_name" => "test.py",
-            "content_above_cursor" => "fix",
-            "content_below_cursor" => "som"
-          },
-          "telemetry" => [],
-          "stream" => false,
-          "model_provider" => "litellm",
-          "prompt_version" => 2,
-          "prompt" => "<PRE> some prefix <SUF>some suffix <MID>",
-          "model_endpoint" => "http://localhost:11434/v1",
-          "model_name" => "codellama_13b_code",
-          "model_api_key" => "token"
-        }
-      end
-
-      let(:expected_feature_name) { :self_hosted_models }
-    end
-  end
-
-  context 'when model name is unknown' do
-    before do
-      stub_feature_flags(ai_custom_models_prompts_migration: false)
-      allow(Ai::FeatureSetting).to receive(:find_by_feature).with(:code_completions).and_return(ai_feature_setting)
-      allow(ai_feature_setting).to receive_message_chain(:self_hosted_model, :model, :to_sym).and_return("unknown")
-    end
-
-    let(:unsafe_params) do
-      {
-        'current_file' => current_file,
-        'telemetry' => [],
-        'stream' => false
-      }.with_indifferent_access
-    end
-
-    let(:params) do
-      {
-        current_file: current_file
-      }
-    end
-
-    let(:task) do
-      described_class.new(
-        params: params,
-        unsafe_passthrough_params: unsafe_params
-      )
-    end
-
-    let(:ai_feature_setting) do
-      instance_double(Ai::FeatureSetting, self_hosted?: true)
-    end
-
-    it 'raises an error' do
-      expect { task.body }.to raise_error("Unknown model: unknown")
-    end
-  end
-
-  context 'when using self-hosted model enable ai_custom_models_prompts_migration' do
-    before do
-      stub_feature_flags(ai_custom_models_prompts_migration: true)
-    end
-
-    let(:unsafe_params) do
-      {
-        'current_file' => current_file,
-        'telemetry' => [],
-        'stream' => false
-      }.with_indifferent_access
-    end
-
-    let(:params) do
-      {
-        current_file: current_file
-      }
-    end
-
-    let(:task) do
-      described_class.new(
-        params: params,
-        unsafe_passthrough_params: unsafe_params
-      )
-    end
-
-    it_behaves_like 'code suggestion task' do
-      let_it_be(:ai_self_hosted_model) do
-        create(:ai_self_hosted_model, model: :codellama_13b_code, name: 'whatever')
-      end
-
-      let_it_be(:ai_feature_setting) do
-        create(
-          :ai_feature_setting,
-          feature: :code_completions,
-          self_hosted_model: ai_self_hosted_model
-        )
-      end
-
-      let(:expected_body) do
-        {
-          "current_file" => {
-            "file_name" => "test.py",
-            "content_above_cursor" => "fix",
-            "content_below_cursor" => "som"
-          },
-          "telemetry" => [],
-          "stream" => false,
-          "model_provider" => "litellm",
-          "prompt_version" => 2,
-          "prompt" => nil,
-          "model_endpoint" => "http://localhost:11434/v1",
-          "model_name" => "codellama_13b_code",
-          "model_api_key" => "token"
-        }
-      end
-
-      let(:expected_feature_name) { :self_hosted_models }
     end
   end
 end

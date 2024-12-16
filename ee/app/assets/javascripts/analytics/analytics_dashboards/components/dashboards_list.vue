@@ -5,16 +5,14 @@ import { helpPagePath } from '~/helpers/help_page_helper';
 import { createAlert } from '~/alert';
 import glFeatureFlagsMixin from '~/vue_shared/mixins/gl_feature_flags_mixin';
 import PageHeading from '~/vue_shared/components/page_heading.vue';
-import {
-  getDashboardConfig,
-  updateApolloCache,
-} from 'ee/vue_shared/components/customizable_dashboard/utils';
+import { getDashboardConfig } from '~/vue_shared/components/customizable_dashboard/utils';
 import { HTTP_STATUS_CREATED } from '~/lib/utils/http_status';
 import { s__, __ } from '~/locale';
 import { uniquifyString } from '~/lib/utils/text_utility';
 import getAllCustomizableDashboardsQuery from '../graphql/queries/get_all_customizable_dashboards.query.graphql';
 import getCustomizableDashboardQuery from '../graphql/queries/get_customizable_dashboard.query.graphql';
 import { saveCustomDashboard } from '../api/dashboards_api';
+import { updateApolloCache } from '../utils';
 import DashboardListItem from './list/dashboard_list_item.vue';
 
 const productAnalyticsOnboardingType = 'productAnalytics';
@@ -260,10 +258,10 @@ export default {
       <template v-if="showVizDesignerButton || showNewDashboardButton" #actions>
         <gl-button
           v-if="showVizDesignerButton"
-          to="visualization-designer"
-          data-testid="visualization-designer-button"
+          to="data-explorer"
+          data-testid="data-explorer-button"
         >
-          {{ s__('Analytics|Visualization designer') }}
+          {{ s__('Analytics|Data explorer') }}
         </gl-button>
         <router-link
           v-if="showNewDashboardButton"
@@ -289,7 +287,7 @@ export default {
         )
       }}</gl-alert
     >
-    <ul class="content-list gl-border-t gl-border-gray-50">
+    <ul class="content-list gl-border-t gl-border-subtle">
       <component
         :is="setupComponent"
         v-for="(setupComponent, feature) in activeOnboardingComponents"

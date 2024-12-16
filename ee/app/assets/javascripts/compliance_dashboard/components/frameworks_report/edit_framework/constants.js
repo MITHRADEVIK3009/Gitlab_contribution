@@ -1,7 +1,25 @@
 import { __, s__, sprintf } from '~/locale';
 import { helpPagePath } from '~/helpers/help_page_helper';
+import { DOCS_URL_IN_EE_DIR } from 'jh_else_ce/lib/utils/url_utility';
 
 export const maxNameLength = 255;
+export const maxControlsNumber = 5;
+export const requirementsDocsUrl = `${DOCS_URL_IN_EE_DIR}/user/compliance/compliance_center/compliance_standards_adherence_dashboard.html`;
+
+export const requirementEvents = Object.freeze({
+  create: 'create',
+  update: 'update',
+  delete: 'delete',
+});
+
+export const emptyRequirement = {
+  name: '',
+  description: '',
+};
+export const requirementDefaultValidationState = {
+  name: null,
+  description: null,
+};
 export const i18n = {
   basicInformation: s__('ComplianceFrameworks|Basic information'),
   basicInformationDescription: s__(
@@ -23,7 +41,7 @@ export const i18n = {
     'ComplianceFrameworks|Go to the %{linkStart}policy management page%{linkEnd} to scope policies for this framework.',
   ),
   policiesTableFields: {
-    linked: s__('ComplianceFrameworks|Linked'),
+    action: s__('ComplianceFrameworks|Action'),
     name: s__('ComplianceFrameworks|Policy name'),
     description: s__('ComplianceFrameworks|Summary'),
   },
@@ -31,7 +49,7 @@ export const i18n = {
     `ComplianceFrameworks|To unlink this policy and framework, edit the policy's scope.`,
   ),
   policiesUnlinkedTooltip: s__(
-    `ComplianceFrameworks|To link this policy and framework,  edit  the policy's scope.`,
+    `ComplianceFrameworks|To link this policy and framework, edit the policy's scope.`,
   ),
 
   addFrameworkTitle: s__('ComplianceFrameworks|New compliance framework'),
@@ -40,8 +58,11 @@ export const i18n = {
   submitButtonText: s__('ComplianceFrameworks|Create framework'),
 
   deleteButtonText: s__('ComplianceFrameworks|Delete framework'),
-  deleteButtonDisabledTooltip: s__(
-    `ComplianceFrameworks|Compliance frameworks that are linked to an active policy can't be deleted`,
+  deleteButtonLinkedPoliciesDisabledTooltip: s__(
+    "ComplianceFrameworks|Compliance frameworks that have a scoped policy can't be deleted",
+  ),
+  deleteButtonDefaultFrameworkDisabledTooltip: s__(
+    "ComplianceFrameworks|The default framework can't be deleted",
   ),
   deleteModalTitle: s__('ComplianceFrameworks|Delete compliance framework %{framework}'),
   deleteModalMessage: s__(
@@ -111,12 +132,16 @@ continue to take precedence over the new pipeline execution policy.`),
   projectsTableFields: {
     name: s__('ComplianceFrameworks|Project name'),
     description: s__('ComplianceFrameworks|Description'),
-    path: s__('ComplianceFrameworks|Project path'),
+    subgroup: s__('ComplianceFrameworks|Subgroup'),
   },
   projectsDescription: s__(
     'ComplianceFrameworks|All selected projects will be covered by the framework’s selected requirements and the policies.',
   ),
   projectsInfoText: s__(
     'ComplianceFrameworks|Go to the %{linkStart}compliance center / project page%{linkEnd} to apply projects for this framework.',
+  ),
+  requirementRemovedMessage: s__('ComplianceFrameworks|Requirement removed.'),
+  requirementDeleteError: s__(
+    'ComplianceFrameworks|An error occurred while deleting the requirement.',
   ),
 };

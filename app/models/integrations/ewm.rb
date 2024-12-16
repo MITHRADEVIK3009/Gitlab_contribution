@@ -1,7 +1,8 @@
 # frozen_string_literal: true
 
 module Integrations
-  class Ewm < BaseIssueTracker
+  class Ewm < Integration
+    include Base::IssueTracker
     include HasIssueTrackerFields
 
     validates :project_url, :issues_url, :new_issue_url, presence: true, public_url: true, if: :activated?
@@ -20,7 +21,7 @@ module Integrations
 
     def self.help
       build_help_page_url(
-        'user/project/integrations/ewm',
+        'user/project/integrations/ewm.md',
         s_("IssueTracker|Use IBM Engineering Workflow Management as this project's issue tracker.")
       )
     end

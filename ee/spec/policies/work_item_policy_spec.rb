@@ -4,11 +4,13 @@ require 'spec_helper'
 
 RSpec.describe WorkItemPolicy, feature_category: :team_planning do
   let_it_be(:guest) { create(:user) }
+  let_it_be(:planner) { create(:user) }
   let_it_be(:reporter) { create(:user) }
   let_it_be(:owner) { create(:user) }
   let_it_be(:group) do
     create(:group, :public).tap do |g|
       g.add_guest(guest)
+      g.add_planner(planner)
       g.add_reporter(reporter)
       g.add_owner(owner)
     end
@@ -23,94 +25,61 @@ RSpec.describe WorkItemPolicy, feature_category: :team_planning do
 
     before do
       stub_licensed_features(issuable_resource_links: true, epics: true)
-      stub_feature_flags(work_item_epics: false)
     end
 
     it 'does allow' do
-      # allows read permissions
-      expect(permissions(reporter, work_item)).to be_allowed(
+      # allows read permissions for guest users
+      expect(permissions(guest, work_item)).to be_allowed(
         :read_cross_project, :read_issue, :read_incident_management_timeline_event, :read_issuable,
-        :read_issuable_participables, :read_issuable_metric_image, :read_note, :read_internal_note,
-        :read_work_item, :read_crm_contacts
+        :read_issuable_participables, :read_issuable_metric_image, :read_note, :read_work_item
+      )
+
+      # allows read permissions
+      expect(permissions(reporter, work_item)).to be_allowed(:read_internal_note, :read_crm_contacts, :reopen_issue)
+      expect(permissions(planner, work_item)).to be_allowed(:read_internal_note, :read_crm_contacts, :reopen_issue)
+
+      # allows some permissions that modify the issue
+      expect(permissions(owner, work_item)).to be_allowed(
+        :admin_issue, :update_issue, :set_issue_metadata, :create_note, :admin_issue_relation, :award_emoji,
+        :create_todo, :update_subscription, :set_confidentiality, :set_issue_crm_contacts, :set_note_created_at,
+        :mark_note_as_internal, :create_timelog, :destroy_issue, :resolve_note, :admin_note
       )
     end
 
     it 'does not allow' do
-      # these read permissions are not yet allowed on group level issues
-      expect(permissions(owner, work_item)).to be_disallowed(
-        :read_issuable_resource_link, :read_issue_iid, :read_design
+      expect(permissions(owner, work_item)).to be_allowed(
+        :upload_issuable_metric_image, :update_issuable_metric_image, :destroy_issuable_metric_image
       )
-
-      # does not allow permissions that modify the issue
+      # these permissions are either not yet defined for group level issues or not allowed
       expect(permissions(owner, work_item)).to be_disallowed(
-        :admin_issue, :update_issue, :set_issue_metadata, :create_note, :admin_issue_relation, :admin_issue_link,
-        :award_emoji, :create_todo, :update_subscription, :create_requirement_test_report,
-        :reopen_issue, :set_confidentiality, :set_issue_crm_contacts, :resolve_note, :admin_note,
-        :set_note_created_at, :reposition_note, :mark_note_as_internal, :create_design, :update_design,
-        :destroy_design, :move_design, :upload_issuable_metric_image, :update_issuable_metric_image,
-        :destroy_issuable_metric_image, :admin_issuable_resource_link, :create_timelog, :admin_timelog,
-        :destroy_issue, :admin_issue_metrics, :admin_issue_metrics_list
+        :read_issuable_resource_link, :read_issue_iid, :read_design,
+        :create_requirement_test_report,
+        :reposition_note, :create_design, :update_design, :destroy_design, :move_design,
+        :admin_issuable_resource_link, :admin_timelog, :admin_issue_metrics, :admin_issue_metrics_list
       )
     end
 
-    context 'when work_item_epics is enabled' do
+    context 'when related_epics feature is available' do
       before do
-        stub_feature_flags(work_item_epics: true)
+        stub_licensed_features(related_epics: true, epics: true)
       end
 
-      it 'does allow' do
-        # allows read permissions for guest users
+      it 'allow linking of epic work items' do
         expect(permissions(guest, work_item)).to be_allowed(
-          :read_cross_project, :read_issue, :read_incident_management_timeline_event, :read_issuable,
-          :read_issuable_participables, :read_issuable_metric_image, :read_note, :read_work_item
-        )
-
-        # allows read permissions
-        expect(permissions(reporter, work_item)).to be_allowed(:read_internal_note, :read_crm_contacts, :reopen_issue)
-
-        # allows some permissions that modify the issue
-        expect(permissions(owner, work_item)).to be_allowed(
-          :admin_issue, :update_issue, :set_issue_metadata, :create_note, :admin_issue_relation, :award_emoji,
-          :create_todo, :update_subscription, :set_confidentiality, :set_issue_crm_contacts, :set_note_created_at,
-          :mark_note_as_internal, :create_timelog, :destroy_issue
+          :admin_work_item_link
         )
       end
+    end
 
-      it 'does not allow' do
-        expect(permissions(owner, work_item)).to be_allowed(
-          :upload_issuable_metric_image, :update_issuable_metric_image, :destroy_issuable_metric_image
-        )
-        # these permissions are either not yet defined for group level issues or not allowed
-        expect(permissions(owner, work_item)).to be_disallowed(
-          :read_issuable_resource_link, :read_issue_iid, :read_design,
-          :create_requirement_test_report, :resolve_note, :admin_note,
-          :reposition_note, :create_design, :update_design, :destroy_design, :move_design,
-          :admin_issuable_resource_link, :admin_timelog, :admin_issue_metrics, :admin_issue_metrics_list
-        )
+    context 'when related_epics feature is not available' do
+      before do
+        stub_licensed_features(related_epics: false, epics: true)
       end
 
-      context 'when related_epics feature is available' do
-        before do
-          stub_licensed_features(related_epics: true, epics: true)
-        end
-
-        it 'allow linking of epic work items' do
-          expect(permissions(guest, work_item)).to be_allowed(
-            :admin_work_item_link
-          )
-        end
-      end
-
-      context 'when related_epics feature is not available' do
-        before do
-          stub_licensed_features(related_epics: false, epics: true)
-        end
-
-        it 'does not allow linking of epic work items' do
-          expect(permissions(guest, work_item)).to be_disallowed(
-            :admin_work_item_link
-          )
-        end
+      it 'does not allow linking of epic work items' do
+        expect(permissions(guest, work_item)).to be_disallowed(
+          :admin_work_item_link
+        )
       end
     end
   end

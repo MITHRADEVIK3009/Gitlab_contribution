@@ -5,19 +5,23 @@ require 'spec_helper'
 RSpec.describe 'Trial lead submission, group and trial creation', :with_current_organization, :saas_trial, :js, feature_category: :acquisition do
   let_it_be(:user) { create(:user, organizations: [current_organization]) } # rubocop:disable Gitlab/RSpec/AvoidSetup -- We need to ensure user is member of current organization
 
+  before_all do
+    create(:gitlab_subscription_add_on, :duo_enterprise)
+  end
+
   context 'when creating lead, group and applying trial is successful' do
-    it 'fills out form, testing validations, submits and lands on the group page' do
+    it 'fills out form, testing validations, submits and lands on the duo page' do
       sign_in(user)
 
       visit new_trial_path
 
       fill_in_company_information
 
-      submit_company_information_form(button_text: 'Start free GitLab Ultimate trial')
+      submit_company_information_form
 
       expect_to_be_on_namespace_creation
 
-      click_button 'Start your free trial'
+      click_button 'Activate my trial'
 
       # required field check
       expect(page).to have_native_text_validation_message('new_group_name')
@@ -25,7 +29,7 @@ RSpec.describe 'Trial lead submission, group and trial creation', :with_current_
       # namespace invalid check
       fill_in_trial_form_for_new_group(name: '_invalid group name_')
 
-      click_button 'Start your free trial'
+      click_button 'Activate my trial'
 
       expect_to_be_on_namespace_creation
       expect_to_have_namespace_creation_errors
@@ -33,7 +37,7 @@ RSpec.describe 'Trial lead submission, group and trial creation', :with_current_
       # namespace filled out with blank spaces
       fill_in_trial_form_for_new_group(name: '  ')
 
-      click_button 'Start your free trial'
+      click_button 'Activate my trial'
 
       expect_to_be_on_namespace_creation
       expect_to_have_namespace_creation_errors(group_name: '  ', error_message: "Name can't be blank")
@@ -43,7 +47,7 @@ RSpec.describe 'Trial lead submission, group and trial creation', :with_current_
 
       submit_new_group_trial_selection_form(extra_params: new_group_attrs)
 
-      expect_to_be_on_group_page
+      expect_to_be_on_gitlab_duo_page
     end
 
     context 'when part of the discover security flow' do
@@ -54,9 +58,7 @@ RSpec.describe 'Trial lead submission, group and trial creation', :with_current_
 
         fill_in_company_information
 
-        submit_company_information_form(
-          button_text: 'Start free GitLab Ultimate trial', extra_params: { glm_content: 'discover-group-security' }
-        )
+        submit_company_information_form(extra_params: { glm_content: 'discover-group-security' })
 
         expect_to_be_on_namespace_creation
 
@@ -71,7 +73,7 @@ RSpec.describe 'Trial lead submission, group and trial creation', :with_current_
     end
 
     context 'when source of the trial initiation is about.gitlab.com' do
-      it 'fills out form without the company question, submits and lands on the group page' do
+      it 'fills out form without the company question, submits and lands on the duo page' do
         glm_source = 'about.gitlab.com'
 
         sign_in(user)
@@ -80,22 +82,20 @@ RSpec.describe 'Trial lead submission, group and trial creation', :with_current_
 
         fill_in_company_information
 
-        submit_company_information_form(
-          button_text: 'Start free GitLab Ultimate trial', extra_params: { glm_source: glm_source }
-        )
+        submit_company_information_form(extra_params: { glm_source: glm_source })
 
         expect_to_be_on_namespace_creation_without_company_question
 
-        fill_in_trial_form_for_new_group(glm_source: glm_source)
+        fill_in_trial_form_for_new_group
 
         submit_new_group_trial_selection_form(extra_params: { glm_source: glm_source, **new_group_attrs })
 
-        expect_to_be_on_group_page
+        expect_to_be_on_gitlab_duo_page
       end
     end
 
     context 'when source of the trial initiation is not a gitlab domain' do
-      it 'fills out form, submits and lands on the group page' do
+      it 'fills out form, submits and lands on the duo page' do
         glm_source = '_some_other_source_'
 
         sign_in(user)
@@ -104,17 +104,15 @@ RSpec.describe 'Trial lead submission, group and trial creation', :with_current_
 
         fill_in_company_information
 
-        submit_company_information_form(
-          button_text: 'Start free GitLab Ultimate trial', extra_params: { glm_source: glm_source }
-        )
+        submit_company_information_form(extra_params: { glm_source: glm_source })
 
         expect_to_be_on_namespace_creation
 
-        fill_in_trial_form_for_new_group(glm_source: glm_source)
+        fill_in_trial_form_for_new_group
 
         submit_new_group_trial_selection_form(extra_params: { glm_source: glm_source, **new_group_attrs })
 
-        expect_to_be_on_group_page
+        expect_to_be_on_gitlab_duo_page
       end
     end
   end
@@ -129,12 +127,12 @@ RSpec.describe 'Trial lead submission, group and trial creation', :with_current_
       fill_in_company_information
 
       # lead failure
-      submit_company_information_form(lead_result: lead_failure, button_text: 'Start free GitLab Ultimate trial')
+      submit_company_information_form(lead_result: lead_failure)
 
       expect_to_be_on_lead_form_with_errors
 
       # success
-      submit_company_information_form(button_text: 'Start free GitLab Ultimate trial')
+      submit_company_information_form
 
       expect_to_be_on_namespace_creation
 
@@ -142,7 +140,7 @@ RSpec.describe 'Trial lead submission, group and trial creation', :with_current_
 
       submit_new_group_trial_selection_form(extra_params: new_group_attrs)
 
-      expect_to_be_on_group_page
+      expect_to_be_on_gitlab_duo_page
     end
   end
 
@@ -154,7 +152,7 @@ RSpec.describe 'Trial lead submission, group and trial creation', :with_current_
 
       fill_in_company_information
 
-      submit_company_information_form(button_text: 'Start free GitLab Ultimate trial')
+      submit_company_information_form
 
       expect_to_be_on_namespace_creation
 
@@ -168,7 +166,7 @@ RSpec.describe 'Trial lead submission, group and trial creation', :with_current_
       # success
       submit_new_group_trial_selection_form(extra_params: new_group_attrs)
 
-      expect_to_be_on_group_page
+      expect_to_be_on_gitlab_duo_page
     end
   end
 
@@ -182,13 +180,13 @@ RSpec.describe 'Trial lead submission, group and trial creation', :with_current_
 
       fill_in_company_information
 
-      submit_company_information_form(button_text: 'Start free GitLab Ultimate trial')
+      submit_company_information_form
 
       expect_to_be_on_namespace_creation
 
       fill_in_trial_form_for_new_group
 
-      click_button 'Start your free trial'
+      click_button 'Activate my trial'
 
       expect(page).to have_content('Page not found')
     end
@@ -196,13 +194,11 @@ RSpec.describe 'Trial lead submission, group and trial creation', :with_current_
 
   def expect_to_be_on_namespace_creation
     expect(page).to have_content('New group name')
-    expect(page).to have_content('Who will be using GitLab?')
     expect(page).not_to have_content('This trial is for')
   end
 
   def expect_to_be_on_namespace_creation_without_company_question
     expect(page).to have_content('New group name')
-    expect(page).not_to have_content('Who will be using GitLab?')
     expect(page).not_to have_content('This trial is for')
   end
 end

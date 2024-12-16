@@ -70,7 +70,7 @@ export default {
       v-if="showDetailedCount"
       ref="info"
       tabindex="0"
-      class="gl-flex gl-gap-3 gl-text-sm"
+      class="gl-flex gl-gap-3 gl-text-nowrap gl-text-sm"
       data-testid="work-item-rolled-up-detailed-count"
     >
       <span
@@ -113,11 +113,17 @@ export default {
         :filtered-roll-up-counts-by-type="filteredRollUpCountsByType"
       />
       <div
-        class="gl-text-secondary"
+        class="gl-text-subtle"
         :class="{ 'gl-mt-3': totalCountAllByType > 0 }"
         data-testid="badge-warning"
       >
-        <gl-icon v-if="totalCountAllByType > 0" name="information-o" class="gl-mr-2" :size="16" />{{
+        <gl-icon
+          v-if="totalCountAllByType > 0"
+          name="information-o"
+          class="gl-mr-2"
+          :size="16"
+          variant="subtle"
+        />{{
           totalCountAllByType > 0
             ? $options.i18n.countPermissionText
             : $options.i18n.noChildItemsText

@@ -4,7 +4,6 @@ import {
   GlCollapse,
   GlAvatar,
   GlButton,
-  GlIcon,
   GlLink,
   GlFormInput,
   GlSprintf,
@@ -19,7 +18,13 @@ import { getUser } from '~/rest_api';
 import { s__ } from '~/locale';
 import AccessDropdown from '~/projects/settings/components/access_dropdown.vue';
 import GroupsAccessDropdown from '~/groups/settings/components/access_dropdown.vue';
-import { ACCESS_LEVELS, INHERITED_GROUPS, NON_INHERITED_GROUPS } from './constants';
+import HelpIcon from '~/vue_shared/components/help_icon/help_icon.vue';
+import {
+  ACCESS_LEVELS,
+  INHERITED_GROUPS,
+  NON_INHERITED_GROUPS,
+  APPROVER_FIELDS,
+} from './constants';
 
 const mapUserToApprover = (user) => ({
   name: user.name,
@@ -55,6 +60,8 @@ const MIN_APPROVALS_COUNT = 1;
 
 const MAX_APPROVALS_COUNT = 5;
 
+const USERS = 'users';
+
 export default {
   ACCESS_LEVELS,
   components: {
@@ -62,7 +69,6 @@ export default {
     GlCollapse,
     GlAvatar,
     GlButton,
-    GlIcon,
     GlLink,
     GlFormInput,
     GlSprintf,
@@ -70,6 +76,7 @@ export default {
     AccessDropdown,
     GroupsAccessDropdown,
     GlTableLite,
+    HelpIcon,
   },
   directives: { GlTooltip },
   inject: {
@@ -239,25 +246,7 @@ export default {
     ),
     invalidFeedback: s__('ProtectedEnvironments|This rule already exists.'),
   },
-  fields: [
-    {
-      key: 'approvers',
-      label: s__('ProtectedEnvironments|Approvers'),
-    },
-    {
-      key: 'approvals',
-      label: s__('ProtectedEnvironments|Approvals required'),
-    },
-    {
-      key: 'inheritance',
-      label: s__('ProtectedEnvironments|Enable group inheritance'),
-    },
-    {
-      key: 'remove',
-      label: '',
-      tdClass: 'gl-text-right',
-    },
-  ],
+  approverFields: APPROVER_FIELDS.filter(({ key }) => key !== USERS),
 };
 </script>
 <template>
@@ -304,7 +293,7 @@ export default {
     <gl-collapse :visible="hasSelectedApprovers">
       <div class="gl-mb-5 gl-font-bold">{{ $options.i18n.approvalRulesLabel }}</div>
       <gl-table-lite
-        :fields="$options.fields"
+        :fields="$options.approverFields"
         :items="approverInfo"
         data-testid="approval-rules"
         stacked="md"
@@ -358,11 +347,10 @@ export default {
 
         <template #head(inheritance)="data">
           <span>{{ data.label }}</span>
-          <gl-icon
+          <help-icon
             v-gl-tooltip
             :title="$options.i18n.inheritanceTooltip"
             :aria-label="$options.i18n.inheritanceTooltip"
-            name="question-o"
           />
         </template>
         <template #cell(inheritance)="{ item: approver, index }">
@@ -374,13 +362,12 @@ export default {
             :name="`approval-inheritance-${approver.name}`"
             :value="approver.groupInheritanceType"
             label-position="hidden"
-            class="gl-items-center"
             @change="updateApproverInheritance(approver, $event)"
           />
           <span v-else :key="`${index}-inheritance`"></span>
         </template>
 
-        <template #cell(remove)="{ item: approver, index }">
+        <template #cell(actions)="{ item: approver, index }">
           <gl-button
             :key="`${index}-remove`"
             v-gl-tooltip

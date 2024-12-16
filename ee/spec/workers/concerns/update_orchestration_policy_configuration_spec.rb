@@ -72,16 +72,6 @@ RSpec.describe UpdateOrchestrationPolicyConfiguration, feature_category: :securi
         expect { execute }.to change { configuration.configured_at }.from(nil).to(Time.current)
       end
 
-      it 'executes SyncScanResultPoliciesService' do
-        expect_next_instance_of(
-          Security::SecurityOrchestrationPolicies::SyncScanResultPoliciesService, configuration
-        ) do |service|
-          expect(service).to receive(:execute).with(no_args)
-        end
-
-        execute
-      end
-
       it 'executes ComplianceFrameworks::SyncService' do
         expect_next_instance_of(
           Security::SecurityOrchestrationPolicies::ComplianceFrameworks::SyncService, configuration
@@ -116,27 +106,42 @@ RSpec.describe UpdateOrchestrationPolicyConfiguration, feature_category: :securi
         let(:persistence_worker) { Security::PersistSecurityPoliciesWorker }
 
         shared_examples "persist policies" do
-          it "persists policies" do
-            expect(persistence_worker).to receive(:perform_async).with(configuration.id)
+          context 'when policies_changed? is false' do
+            before do
+              allow(configuration).to receive(:policies_changed?).and_return(false)
+            end
 
-            execute
+            it 'does not persist policies' do
+              expect(persistence_worker).not_to receive(:perform_async).with(configuration.id)
+
+              execute
+            end
+
+            it 'does not process policy' do
+              expect(Security::SecurityOrchestrationPolicies::ProcessRuleService).not_to receive(:new)
+              expect(Security::SecurityOrchestrationPolicies::ComplianceFrameworks::SyncService).not_to receive(:new)
+
+              expect { execute }
+                .to not_change(Security::OrchestrationPolicyRuleSchedule, :count)
+                .and not_change { configuration.reload.configured_at }
+            end
+          end
+
+          context 'when policies_changed? is true' do
+            before do
+              allow(configuration).to receive(:policies_changed?).and_return(true)
+            end
+
+            it 'persists policies' do
+              expect(persistence_worker).to receive(:perform_async).with(configuration.id)
+
+              execute
+            end
           end
         end
 
         context "with project-level configuration" do
           include_examples "persist policies"
-
-          context "with feature disabled" do
-            before do
-              stub_feature_flags(security_policies_sync: false)
-            end
-
-            it "does not persist policies" do
-              expect(persistence_worker).not_to receive(:perform_async)
-
-              execute
-            end
-          end
         end
 
         context "with group-level configuration" do
@@ -147,18 +152,6 @@ RSpec.describe UpdateOrchestrationPolicyConfiguration, feature_category: :securi
           end
 
           include_examples "persist policies"
-
-          context "with feature disabled" do
-            before do
-              stub_feature_flags(security_policies_sync_group: false)
-            end
-
-            it "does not persist policies" do
-              expect(persistence_worker).not_to receive(:perform_async)
-
-              execute
-            end
-          end
         end
       end
 
@@ -206,8 +199,6 @@ RSpec.describe UpdateOrchestrationPolicyConfiguration, feature_category: :securi
 
       it 'does not execute process for any policy' do
         expect(Security::SecurityOrchestrationPolicies::ProcessRuleService).not_to receive(:new)
-        expect(Security::SecurityOrchestrationPolicies::SyncScanResultPoliciesService).not_to receive(:new)
-        expect(Security::SecurityOrchestrationPolicies::SyncScanResultPoliciesProjectService).not_to receive(:new)
         expect(Security::SecurityOrchestrationPolicies::ComplianceFrameworks::SyncService).not_to receive(:new)
 
         expect { execute }.to change(Security::OrchestrationPolicyRuleSchedule, :count).by(-1)

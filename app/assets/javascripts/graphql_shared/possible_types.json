@@ -23,7 +23,12 @@
     "AbuseReportNote",
     "Note"
   ],
+  "CiJobTokenScopeTarget": [
+    "Group",
+    "Project"
+  ],
   "CiRunnerCloudProvisioning": [
+    "CiRunnerGkeProvisioning",
     "CiRunnerGoogleCloudProvisioning"
   ],
   "CiVariable": [
@@ -63,6 +68,16 @@
     "BoardEpic",
     "Epic"
   ],
+  "ExpressionInterface": [
+    "BooleanExpression",
+    "IntegerExpression",
+    "StringExpression"
+  ],
+  "ExpressionValue": [
+    "BooleanExpression",
+    "IntegerExpression",
+    "StringExpression"
+  ],
   "ExternalAuditEventDestinationInterface": [
     "ExternalAuditEventDestination",
     "InstanceExternalAuditEventDestination"
@@ -87,9 +102,14 @@
     "CiBuildNeed",
     "CiJob"
   ],
+  "LabelInterface": [
+    "AbuseReportLabel",
+    "Label"
+  ],
   "MemberInterface": [
     "GroupMember",
     "PendingGroupMember",
+    "PendingProjectMember",
     "ProjectMember"
   ],
   "NoteableInterface": [
@@ -101,7 +121,8 @@
     "Issue",
     "MergeRequest",
     "Snippet",
-    "Vulnerability"
+    "Vulnerability",
+    "WikiPage"
   ],
   "NoteableType": [
     "Design",
@@ -112,7 +133,8 @@
     "ApprovalPolicy",
     "PipelineExecutionPolicy",
     "ScanExecutionPolicy",
-    "ScanResultPolicy"
+    "ScanResultPolicy",
+    "VulnerabilityManagementPolicy"
   ],
   "PackageFileMetadata": [
     "ConanFileMetadata",
@@ -125,6 +147,10 @@
     "NugetMetadata",
     "PypiMetadata",
     "TerraformModuleMetadata"
+  ],
+  "PendingMemberInterface": [
+    "PendingGroupMember",
+    "PendingProjectMember"
   ],
   "Registrable": [
     "CiSecureFileRegistry",
@@ -149,6 +175,11 @@
     "AbuseReportNote",
     "Discussion",
     "Note"
+  ],
+  "RoleInterface": [
+    "AdminMemberRole",
+    "MemberRole",
+    "StandardRole"
   ],
   "SecurityPolicySource": [
     "GroupSecurityPolicySource",
@@ -176,9 +207,11 @@
     "EpicIssue",
     "Group",
     "Issue",
+    "Key",
     "MergeRequest",
     "Namespace",
     "Project",
+    "Vulnerability",
     "WorkItem"
   ],
   "User": [
@@ -239,7 +272,6 @@
     "WorkItemWidgetParticipants",
     "WorkItemWidgetProgress",
     "WorkItemWidgetRequirementLegacy",
-    "WorkItemWidgetRolledupDates",
     "WorkItemWidgetStartAndDueDate",
     "WorkItemWidgetStatus",
     "WorkItemWidgetTestReports",

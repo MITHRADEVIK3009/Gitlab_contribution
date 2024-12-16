@@ -24,16 +24,30 @@ RSpec.describe ApplicationSetting, feature_category: :shared, type: :model do
     it { expect(setting.receptive_cluster_agents_enabled).to eq(false) }
     it { expect(setting.security_approval_policies_limit).to eq(5) }
     it { expect(setting.use_clickhouse_for_analytics).to eq(false) }
+    it { expect(setting.zoekt_auto_delete_lost_nodes).to eq(true) }
     it { expect(setting.zoekt_auto_index_root_namespace).to eq(false) }
     it { expect(setting.zoekt_cpu_to_tasks_ratio).to eq(1.0) }
     it { expect(setting.zoekt_indexing_enabled).to eq(false) }
     it { expect(setting.zoekt_indexing_paused).to eq(false) }
     it { expect(setting.zoekt_search_enabled).to eq(false) }
     it { expect(setting.scan_execution_policies_action_limit).to be(10) }
+    it { expect(setting.allow_all_integrations).to eq(true) }
+    it { expect(setting.allowed_integrations).to eq([]) }
+    it { expect(setting.seat_control).to eq(0) }
+    it { expect(setting.soft_phone_verification_transactions_daily_limit).to eq(16000) }
+    it { expect(setting.phone_verification_enabled).to eq(true) }
+    it { expect(setting.credit_card_verification_enabled).to eq(true) }
+    it { expect(setting.ci_requires_identity_verification_on_free_plan).to eq(true) }
+    it { expect(setting.secret_detection_service_url).to eq('') }
+    it { expect(setting.secret_detection_service_auth_token).to eq(nil) }
+    it { expect(setting.unverified_account_group_creation_limit).to eq(2) }
+    it { expect(setting.hard_phone_verification_transactions_daily_limit).to eq(20000) }
+    it { expect(setting.telesign_intelligence_enabled).to eq(true) }
   end
 
   describe 'validations' do
     it { expect(described_class).to validate_jsonb_schema(['application_setting_cluster_agents']) }
+    it { expect(described_class).to validate_jsonb_schema(['identity_verification_settings']) }
 
     describe 'mirror', feature_category: :source_code_management do
       it { is_expected.to validate_numericality_of(:mirror_max_delay).only_integer }
@@ -89,6 +103,11 @@ RSpec.describe ApplicationSetting, feature_category: :shared, type: :model do
       it { is_expected.to allow_value(0).for(:elasticsearch_client_request_timeout) }
       it { is_expected.not_to allow_value(nil).for(:elasticsearch_client_request_timeout) }
 
+      it { is_expected.to allow_value(30).for(:elasticsearch_retry_on_failure) }
+      it { is_expected.to allow_value(0).for(:elasticsearch_retry_on_failure) }
+      it { is_expected.not_to allow_value(-1).for(:elasticsearch_retry_on_failure) }
+      it { is_expected.not_to allow_value(nil).for(:elasticsearch_retry_on_failure) }
+
       it { is_expected.to allow_value('').for(:elasticsearch_username) }
       it { is_expected.to allow_value('a' * 255).for(:elasticsearch_username) }
       it { is_expected.not_to allow_value('a' * 256).for(:elasticsearch_username) }
@@ -125,20 +144,145 @@ RSpec.describe ApplicationSetting, feature_category: :shared, type: :model do
     end
 
     describe 'max_personal_access_token', feature_category: :user_management do
-      it { is_expected.to validate_numericality_of(:max_personal_access_token_lifetime).only_integer.is_greater_than(0).is_less_than_or_equal_to(365).allow_nil }
+      context 'extended lifetime is not selected' do
+        before do
+          stub_feature_flags(buffered_token_expiration_limit: false)
+        end
+
+        it { is_expected.to validate_numericality_of(:max_personal_access_token_lifetime).only_integer.is_greater_than(0).is_less_than_or_equal_to(365).allow_nil }
+      end
+
+      context 'extended lifetime is selected' do
+        it { is_expected.to validate_numericality_of(:max_personal_access_token_lifetime).only_integer.is_greater_than(0).is_less_than_or_equal_to(400).allow_nil }
+      end
     end
 
     describe 'new_user_signups', feature_category: :onboarding do
-      it { is_expected.to validate_numericality_of(:new_user_signups_cap).only_integer.is_greater_than(0).allow_nil }
-      it { is_expected.to allow_value("").for(:new_user_signups_cap) }
+      let(:seat_control_user_cap) { 1 }
+      let(:seat_control_off) { 0 }
+
+      it 'is valid when new_user_signups_cap is set to nil' do
+        setting.update!(seat_control: seat_control_user_cap, new_user_signups_cap: 20)
+
+        setting.new_user_signups_cap = nil
+
+        expect(setting).to be_valid
+        expect(setting.seat_control).to eq(seat_control_off)
+      end
+
+      it 'is valid when new_user_signups_cap is set to a number' do
+        setting.update!(seat_control: seat_control_off, new_user_signups_cap: nil)
+
+        setting.new_user_signups_cap = 20
+
+        expect(setting).to be_valid
+        expect(setting.seat_control).to eq(seat_control_user_cap)
+      end
+
+      context 'when seat_control is user cap' do
+        before do
+          setting.update!(seat_control: seat_control_user_cap, new_user_signups_cap: 1)
+        end
+
+        it 'must be an integer' do
+          setting.new_user_signups_cap = 1.5
+          expect(setting).to be_invalid
+          expect(setting.errors[:new_user_signups_cap]).to include('must be an integer')
+        end
+
+        it 'must be greater than 0' do
+          setting.new_user_signups_cap = 0
+          expect(setting).to be_invalid
+          expect(setting.errors[:new_user_signups_cap]).to include('must be greater than 0')
+        end
+      end
+
+      context 'when seat_control is off' do
+        before do
+          setting.update!(seat_control: seat_control_off)
+        end
+
+        it 'can be nil' do
+          setting.new_user_signups_cap = nil
+          expect(setting).to be_valid
+        end
+
+        it 'can be an empty string' do
+          setting.new_user_signups_cap = ""
+          expect(setting).to be_valid
+        end
+      end
+
+      context 'sync seat_control', feature_category: :seat_cost_management do
+        let(:user_cap) { nil }
+
+        before do
+          setting.update!(new_user_signups_cap: user_cap)
+        end
+
+        context 'when setting a user cap' do
+          it 'sets seat control to user cap' do
+            expect(setting.seat_control).to eq(seat_control_off)
+
+            setting.update!(new_user_signups_cap: 10)
+
+            expect(setting.seat_control).to eq(seat_control_user_cap)
+          end
+        end
+
+        context 'when removing a user cap' do
+          let(:user_cap) { 10 }
+
+          it 'sets seat_control to off' do
+            expect(setting.seat_control).to eq(seat_control_user_cap)
+
+            setting.update!(new_user_signups_cap: nil)
+
+            expect(setting.seat_control).to eq(seat_control_off)
+          end
+        end
+
+        context 'when the user cap is set and seat control is set to off' do
+          let(:user_cap) { 10 }
+
+          before do
+            setting.update_columns(user_seat_management: { seat_control: seat_control_off })
+          end
+
+          it 'updates the seat control to user cap when another setting is changed' do
+            expect(setting.reload.new_user_signups_cap).to eq(user_cap)
+            expect(setting.reload.seat_control).to eq(seat_control_off)
+
+            setting.update!(enable_member_promotion_management: true)
+
+            expect(setting.seat_control).to eq(seat_control_user_cap)
+          end
+        end
+      end
+    end
+
+    describe 'user_seat_management', feature_category: :seat_cost_management do
+      it { expect(described_class).to validate_jsonb_schema(['application_setting_user_seat_management']) }
     end
 
     describe 'git_two_factor', feature_category: :system_access do
       it { is_expected.to validate_numericality_of(:git_two_factor_session_expiry).only_integer.is_greater_than_or_equal_to(1).is_less_than_or_equal_to(10080) }
       it { is_expected.not_to allow_value(nil).for(:git_two_factor_session_expiry) }
 
-      it { is_expected.to validate_numericality_of(:max_ssh_key_lifetime).is_greater_than(0).is_less_than_or_equal_to(365).allow_nil }
-      it { is_expected.to validate_numericality_of(:deletion_adjourned_period).is_greater_than(0).is_less_than_or_equal_to(90) }
+      # TODO: test feature flag
+      context 'extended lifetime is selected' do
+        it { is_expected.to validate_numericality_of(:max_ssh_key_lifetime).is_greater_than(0).is_less_than_or_equal_to(400).allow_nil }
+        it { is_expected.to validate_numericality_of(:deletion_adjourned_period).is_greater_than(0).is_less_than_or_equal_to(90) }
+      end
+
+      context 'extended lifetime is not selected' do
+        before do
+          stub_feature_flags(buffered_token_expiration_limit: false)
+        end
+
+        it { is_expected.to validate_numericality_of(:max_ssh_key_lifetime).is_greater_than(0).is_less_than_or_equal_to(365).allow_nil }
+        it { is_expected.to validate_numericality_of(:deletion_adjourned_period).is_greater_than(0).is_less_than_or_equal_to(90) }
+      end
     end
 
     describe 'namespace_storage_forks_cost_factor' do
@@ -149,7 +293,7 @@ RSpec.describe ApplicationSetting, feature_category: :shared, type: :model do
       end
     end
 
-    describe 'dashboard', feature_category: :metrics do
+    describe 'dashboard', feature_category: :observability do
       it { is_expected.to validate_numericality_of(:dashboard_limit).only_integer.is_greater_than_or_equal_to(0) }
     end
 
@@ -199,7 +343,7 @@ RSpec.describe ApplicationSetting, feature_category: :shared, type: :model do
       where(:duo_availability, :duo_features_enabled_expectation, :lock_duo_features_enabled_expectation) do
         "default_on"  | true  | false
         "default_off" | false | false
-        "never_on"    | false | true
+        "never_on" | false | true
       end
 
       with_them do
@@ -291,7 +435,7 @@ RSpec.describe ApplicationSetting, feature_category: :shared, type: :model do
       end
     end
 
-    context 'Sentry validations', feature_category: :error_tracking do
+    context 'Sentry validations', feature_category: :observability do
       context 'when Sentry is enabled' do
         before do
           setting.sentry_enabled = true
@@ -445,7 +589,7 @@ RSpec.describe ApplicationSetting, feature_category: :shared, type: :model do
       end
     end
 
-    describe 'when validating product analytics settings', feature_category: :product_analytics_data_management do
+    describe 'when validating product analytics settings', feature_category: :product_analytics do
       context 'when product analytics is enabled' do
         before do
           setting.product_analytics_enabled = true
@@ -538,6 +682,37 @@ RSpec.describe ApplicationSetting, feature_category: :shared, type: :model do
     describe 'zoekt settings', feature_category: :global_search do
       it { expect(described_class).to validate_jsonb_schema(['application_setting_zoekt_settings']) }
     end
+
+    describe 'integrations settings', feature_category: :integrations do
+      it { expect(described_class).to validate_jsonb_schema(['application_setting_integrations']) }
+      it { is_expected.to allow_values(%w[jira jenkins beyond_identity]).for(:allowed_integrations) }
+      it { is_expected.not_to allow_values(['unknown_integration']).for(:allowed_integrations) }
+
+      context 'when allowed_integrations has not changed' do
+        before do
+          setting.allowed_integrations = ['unknown_integration']
+          setting.save!(validate: false)
+          setting.reset
+        end
+
+        it 'allows unknown integrations' do
+          is_expected.to be_valid
+          expect(setting.allowed_integrations).to eq(['unknown_integration'])
+        end
+      end
+
+      context 'when application settings do not allow all integrations' do
+        before do
+          stub_application_setting(allow_all_integrations: false)
+          stub_licensed_features(integrations_allow_list: true)
+        end
+
+        it 'allows setting a new allowed integration' do
+          setting.allowed_integrations = ['asana']
+          expect(setting).to be_valid
+        end
+      end
+    end
   end
 
   describe 'search curation settings after .create_from_defaults', feature_category: :global_search do
@@ -553,6 +728,38 @@ RSpec.describe ApplicationSetting, feature_category: :shared, type: :model do
       it { expect(setting.search_max_shard_size_gb).to eq(50) }
       it { expect(setting.search_max_docs_denominator).to eq(5_000_000) }
       it { expect(setting.search_min_docs_before_rollover).to eq(100_000) }
+    end
+  end
+
+  describe '#allowed_integrations_raw=' do
+    before do
+      setting.allowed_integrations_raw = '["asana","jira"]'
+    end
+
+    it 'sets allowed_integrations' do
+      expect(setting.allowed_integrations).to contain_exactly('asana', 'jira')
+    end
+  end
+
+  describe '#seat_control_user_cap?' do
+    context 'when seat_control is set to user cap' do
+      before do
+        setting.seat_control = described_class::SEAT_CONTROL_USER_CAP
+      end
+
+      it 'returns true' do
+        expect(setting.seat_control_user_cap?).to be true
+      end
+    end
+
+    context 'when seat_control is off' do
+      before do
+        setting.seat_control = described_class::SEAT_CONTROL_OFF
+      end
+
+      it 'returns false' do
+        expect(setting.seat_control_user_cap?).to be false
+      end
     end
   end
 

@@ -4,7 +4,7 @@ import { groupBy } from 'lodash';
 import {
   REPORT_TYPES_DEFAULT,
   REPORT_TYPES_WITH_MANUALLY_ADDED,
-} from 'ee/security_dashboard/store/constants';
+} from 'ee/security_dashboard/constants';
 import { s__ } from '~/locale';
 import { getSelectedOptionsText } from '~/lib/utils/listbox_helpers';
 import SearchSuggestion from '../components/search_suggestion.vue';
@@ -228,7 +228,7 @@ export default {
             :text="tool.text"
             :value="tool.value"
             :selected="isToolSelected(tool.value)"
-            name="tool"
+            :data-testid="`suggestion-${tool.value}`"
           />
         </template>
         <template v-for="(group, index) in items" v-else>
@@ -242,7 +242,7 @@ export default {
             :text="tool.text"
             :value="tool.value"
             :selected="isToolSelected(tool.value)"
-            name="tool"
+            :data-testid="`suggestion-${tool.value}`"
           />
         </template>
       </template>

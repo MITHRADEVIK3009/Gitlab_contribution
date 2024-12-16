@@ -13,7 +13,6 @@ instrumentation_class: CountApprovalProjectRulesMetric
 performance_indicator_type: []
 distribution:
   - ee
-tier:
+tiers:
   - premium
   - ultimate
-

@@ -15,5 +15,5 @@ events:
     label: delete_epic
 distribution:
   - ee
-tier:
+tiers:
   - ultimate

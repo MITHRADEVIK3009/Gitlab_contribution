@@ -4,17 +4,18 @@ module Ai
   module Context
     module Dependencies
       module ConfigFiles
-        # This class represents a dependency manager config file. It contains logic
-        # to parse and extract libraries from the file content. To support a new
-        # config file type/language, create a new class that inherits from this Base.
-        # Then append the new class name to ConfigFiles::Constants::CONFIG_FILE_CLASSES.
+        # This class represents a dependency manager config file. It contains
+        # logic to parse and extract libraries from the file content.
+        #
+        # To support a new config file type/language:
+        # 1. Create a new child class that inherits from this Base. The file name should be in
+        #    the format: `<lang>_<dependency_manager_name>(_<additional_file_identifier>)`
+        #    The additional file identifier should be "lock" when applicable.
+        # 2. Add the new class to `ConfigFiles::Constants::CONFIG_FILE_CLASSES` and update
+        #    the corresponding documentation (see comments in ConfigFiles::Constants.)
+        #
         class Base
-          include Gitlab::Utils::StrongMemoize
-
-          # This value is supposed to indicate the version of Repository X-Ray we are using;
-          # however, it's not applicable here so we just set it to a placeholder value.
-          # It may be removed entirely in https://gitlab.com/gitlab-org/gitlab/-/issues/479185.
-          SCANNER_VERSION = '0.0.0'
+          VALID_LIB_VERSION_TYPES = [String, Integer, Float, NilClass].freeze
 
           ParsingError = Class.new(StandardError)
 
@@ -36,9 +37,18 @@ module Ai
             File.fnmatch?("**/#{file_name_glob}", path, File::FNM_PATHNAME | File::FNM_DOTMATCH)
           end
 
+          # Set to `true` if the dependency manager supports more than one config file
+          def self.supports_multiple_files?
+            false
+          end
+
+          def self.matching_paths(paths)
+            supports_multiple_files? ? paths.select { |p| matches?(p) } : Array.wrap(paths.find { |p| matches?(p) })
+          end
+
           def initialize(blob)
             @blob = blob
-            @content = blob.data
+            @content = sanitize_content(blob.data)
             @path = blob.path
             @errors = []
           end
@@ -46,15 +56,12 @@ module Ai
           def parse!
             return error('file empty') if content.blank?
 
-            @libs = extract_libs
-            sanitize_libs!
+            @libs = sanitize_libs(extract_libs)
 
             # Default error message if there are no other errors
             error('format not recognized or dependencies not present') if libs.blank? && errors.empty?
           rescue ParsingError => e
             error(e)
-          ensure
-            track_error unless valid?
           end
 
           # This hash matches the current XrayReport payload schema
@@ -63,9 +70,7 @@ module Ai
 
             {
               libs: formatted_libs,
-              checksum: checksum,
-              fileName: path,
-              scannerVersion: SCANNER_VERSION
+              file_path: path
             }
           end
 
@@ -88,17 +93,18 @@ module Ai
             raise NotImplementedError
           end
 
-          def sanitize_libs!
-            @libs = Array.wrap(libs).filter_map do |lib|
+          def sanitize_libs(libs)
+            Array.wrap(libs).filter_map do |lib|
               next if lib.name.blank?
 
+              unless lib.name.is_a?(String) && lib.version.class.in?(VALID_LIB_VERSION_TYPES)
+                raise ParsingError, 'dependency name or version is an invalid type'
+              end
+
               lib.name = lib.name.strip
-              lib.version = lib.version&.strip
+              lib.version = lib.version.to_s.strip
               lib
             end
-          rescue NoMethodError
-            # Raised when `.strip` is called on a non-string
-            raise ParsingError, 'dependency name or version is an invalid type'
           end
 
           def formatted_libs
@@ -109,14 +115,15 @@ module Ai
             end
           end
 
+          def sanitize_content(content)
+            content
+              .encode('UTF-8', invalid: :replace, undef: :replace, replace: '')
+              .delete("\u0000") # NULL byte is not permitted in JSON nor in PostgreSQL text-based columns
+          end
+
           def error(message)
             @errors << message
           end
-
-          def checksum
-            Digest::SHA256.hexdigest(content)
-          end
-          strong_memoize_attr :checksum
 
           # dig() throws a generic error in certain cases, e.g. when accessing an array with
           # a string key or calling it on an integer or nil. This method wraps dig() so that
@@ -125,18 +132,6 @@ module Ai
             obj.dig(*keys)
           rescue NoMethodError, TypeError
             raise ParsingError, 'encountered invalid node'
-          end
-
-          def track_error
-            message = "#{self.class.name.demodulize} parsing error(s): #{errors.join(', ')}. If this error " \
-              "occurs in multiple projects, we may need to update the parsing logic in `#{self.class.name}`."
-
-            Gitlab::ErrorTracking.track_exception(
-              ParsingError.new(message),
-              class: self.class.name,
-              file_path: path,
-              project_id: blob.project.id
-            )
           end
         end
       end

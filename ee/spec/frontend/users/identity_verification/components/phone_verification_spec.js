@@ -12,6 +12,7 @@ import Poll from '~/lib/utils/poll';
 import { createAlert, VARIANT_INFO } from '~/alert';
 
 jest.mock('~/lib/utils/datetime_utility', () => ({
+  ...jest.requireActual('~/lib/utils/datetime_utility'),
   calculateRemainingMilliseconds: jest.fn(),
 }));
 jest.mock('~/alert');
@@ -34,7 +35,7 @@ describe('Phone Verification component', () => {
 
   const findInternationalPhoneInput = () => wrapper.findComponent(InternationalPhoneInput);
   const findVerifyCodeInput = () => wrapper.findComponent(VerifyPhoneVerificationCode);
-  const findPhoneExemptionLink = () => wrapper.findByText('Verify with a credit card instead?');
+  const findPhoneExemptionLink = () => wrapper.findByTestId('verify-with-card-btn');
 
   const findCaptcha = () => findInternationalPhoneInput().findComponent(Captcha);
 

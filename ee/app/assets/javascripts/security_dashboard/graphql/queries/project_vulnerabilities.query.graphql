@@ -18,6 +18,8 @@ query projectVulnerabilities(
   $hasResolution: Boolean
   $hasMergeRequest: Boolean
   $hasRemediations: Boolean
+  $hasAiResolution: Boolean
+  $identifierName: String
   $includeExternalIssueLinks: Boolean = false
   $vetEnabled: Boolean = false
   $clusterAgentId: [ClustersAgentID!]
@@ -42,9 +44,11 @@ query projectVulnerabilities(
       hasResolution: $hasResolution
       hasMergeRequest: $hasMergeRequest
       hasRemediations: $hasRemediations
+      hasAiResolution: $hasAiResolution
       clusterAgentId: $clusterAgentId
       owaspTopTen: $owaspTopTen
       image: $image
+      identifierName: $identifierName
     ) {
       nodes {
         ...VulnerabilityFragment

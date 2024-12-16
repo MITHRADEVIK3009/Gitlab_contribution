@@ -246,6 +246,97 @@ RSpec.describe API::Internal::Base, feature_category: :source_code_management do
       end
     end
 
+    context 'with a service account', :request_store do
+      let_it_be(:project) { create(:project, :repository) }
+      let_it_be(:other_user) { create(:user) }
+
+      let(:service_account_user) { create(:user, :service_account, composite_identity_enforced: true) }
+      let(:actor) { service_account_user }
+      let(:gitaly_context) do
+        {
+          'scoped-user-id' => user.id.to_s
+        }.to_json
+      end
+
+      before do
+        project.add_developer(service_account_user)
+        project.add_developer(user)
+      end
+
+      def request
+        post(
+          api("/internal/allowed"),
+          params: {
+            user_id: service_account_user.id,
+            project: full_path_for(project),
+            gl_repository: gl_repository_for(project),
+            action: 'git-upload-pack',
+            protocol: 'ssh',
+            gitaly_client_context_bin: Base64.encode64(gitaly_context)
+          },
+          headers: gitlab_shell_internal_api_request_header
+        )
+      end
+
+      it 'returns 200 and links the composite identity' do
+        expect(::Gitlab::Auth::Identity).to receive(:link_from_scoped_user_id).with(service_account_user, user.id).and_call_original
+
+        request
+
+        expect(response).to have_gitlab_http_status(:ok)
+      end
+
+      context 'with a scoped user with no access' do
+        let(:gitaly_context) do
+          {
+            'scoped-user-id' => other_user.id.to_s
+          }.to_json
+        end
+
+        it 'returns 404' do
+          expect(::Gitlab::Auth::Identity).to receive(:link_from_scoped_user_id).with(service_account_user, other_user.id).and_call_original
+
+          request
+
+          expect(response).to have_gitlab_http_status(:not_found)
+        end
+      end
+
+      context 'with an unknown scoped user ID' do
+        let(:gitaly_context) do
+          {
+            'scoped-user-id' => '0'
+          }.to_json
+        end
+
+        it 'returns a 404' do
+          request
+
+          expect(response).to have_gitlab_http_status(:not_found)
+        end
+      end
+
+      context 'with an invalid gitaly_context' do
+        let(:gitaly_context) { "[]" }
+
+        it 'returns 400' do
+          request
+
+          expect(response).to have_gitlab_http_status(:bad_request)
+        end
+      end
+
+      context 'with malformed gitaly_context' do
+        let(:gitaly_context) { "\x00" }
+
+        it 'returns 400' do
+          request
+
+          expect(response).to have_gitlab_http_status(:bad_request)
+        end
+      end
+    end
+
     context 'maintenance mode enabled' do
       let_it_be(:project) { create(:project, :repository) }
 
@@ -415,8 +506,8 @@ RSpec.describe API::Internal::Base, feature_category: :source_code_management do
 
           it 'rejects git push when the push size would exceed the limit' do
             set_used_storage(group, megabytes: 3)
-            usage_guide = ::Gitlab::Routing.url_helpers.help_page_url('user/usage_quotas', anchor: 'manage-storage-usage')
-            read_only_guide = ::Gitlab::Routing.url_helpers.help_page_url('user/read_only_namespaces', anchor: 'restricted-actions')
+            usage_guide = ::Gitlab::Routing.url_helpers.help_page_url('user/storage_usage_quotas.md', anchor: 'manage-storage-usage')
+            read_only_guide = ::Gitlab::Routing.url_helpers.help_page_url('user/read_only_namespaces.md', anchor: 'restricted-actions')
 
             push(key, project, changes: "#{Gitlab::Git::SHA1_BLANK_SHA} #{sha_with_2_mb_file} refs/heads/my_branch_2")
 
@@ -593,18 +684,6 @@ RSpec.describe API::Internal::Base, feature_category: :source_code_management do
             end
           end
 
-          context 'when enforce_ssh_certificates_via_settings feature flag is disabled' do
-            before do
-              stub_feature_flags(enforce_ssh_certificates_via_settings: false)
-            end
-
-            it 'returns success response' do
-              check_allowed
-
-              expect(response).to have_gitlab_http_status(:ok)
-            end
-          end
-
           context 'when service account is used' do
             let(:params) do
               super().merge({
@@ -743,7 +822,6 @@ RSpec.describe API::Internal::Base, feature_category: :source_code_management do
 
       it 'returns a valid token when the expiry date does not exceed the max token lifetime' do
         expires_at = instance_level_max_personal_access_token_lifetime.days.from_now.to_date.to_s
-        token_size = (PersonalAccessToken.token_prefix || '').size + 20
 
         post api('/internal/personal_access_token'),
           params: {
@@ -756,7 +834,7 @@ RSpec.describe API::Internal::Base, feature_category: :source_code_management do
 
         aggregate_failures do
           expect(json_response['success']).to eq(true)
-          expect(json_response['token']).to match(/\A\S{#{token_size}}\z/)
+          expect(json_response['token']).to start_with(PersonalAccessToken.token_prefix)
           expect(json_response['scopes']).to match_array(%w[read_api read_repository])
           expect(json_response['expires_at']).to eq(expires_at)
         end
@@ -849,6 +927,8 @@ RSpec.describe API::Internal::Base, feature_category: :source_code_management do
         end
 
         it "logs the failure" do
+          allow(Gitlab::AppLogger).to receive(:info)
+
           expect(::Gitlab::AppLogger).to receive(:info).with(
             hash_including(
               message: 'Failed OTP login',
@@ -979,7 +1059,7 @@ RSpec.describe API::Internal::Base, feature_category: :source_code_management do
 
     context 'when the two factor is disabled' do
       before do
-        allow_any_instance_of(User).to receive(:two_factor_enabled?).and_return(false)  # rubocop:disable RSpec/AnyInstanceOf
+        allow_any_instance_of(User).to receive(:two_factor_enabled?).and_return(false) # rubocop:disable RSpec/AnyInstanceOf
       end
 
       it 'returns an error message' do

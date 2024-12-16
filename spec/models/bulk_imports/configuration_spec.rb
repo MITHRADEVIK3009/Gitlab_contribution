@@ -15,11 +15,26 @@ RSpec.describe BulkImports::Configuration, type: :model, feature_category: :impo
     it { is_expected.to validate_presence_of(:access_token) }
   end
 
-  describe '#source_hostname' do
-    let(:configuration) { described_class.new(url: 'http://example.com/subdir') }
+  describe '#safe_url' do
+    subject { configuration.safe_url }
 
-    it 'returns the hostname of the URL' do
-      expect(configuration.source_hostname).to eq('example.com')
+    let(:configuration) { build(:bulk_import_configuration, url: url) }
+    let(:url) { 'http://user:secret@example.com' }
+
+    it 'returns a masked url' do
+      is_expected.to eq 'http://*****:*****@example.com'
+    end
+
+    context 'when url is not set' do
+      let(:url) { nil }
+
+      it { is_expected.to eq '' }
+    end
+
+    context 'when url does not include credentials' do
+      let(:url) { 'http://example.com' }
+
+      it { is_expected.to eq url }
     end
   end
 end

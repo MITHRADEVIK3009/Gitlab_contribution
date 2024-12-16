@@ -22,6 +22,15 @@ module Security
       end
       strong_memoize_attr :diff
 
+      def event_payload
+        diff_hash = diff.to_h
+        {
+          security_policy_id: db_policy.id,
+          diff: diff_hash[:diff],
+          rules_diff: diff_hash[:rules_diff]
+        }
+      end
+
       private
 
       def db_policy_hash
@@ -30,7 +39,8 @@ module Security
       strong_memoize_attr :db_policy_hash
 
       def compare_policy_fields(diff)
-        all_keys = (Array.wrap(db_policy_hash.keys) + Array.wrap(yaml_policy.keys)).uniq - [:rules]
+        # policy type cannot be updated, so it can be ignored
+        all_keys = (Array.wrap(db_policy_hash.keys) + Array.wrap(yaml_policy.keys)).uniq - [:rules, :type]
         all_keys.each do |key|
           db_value = db_policy_hash[key]
           yaml_value = yaml_policy[key]

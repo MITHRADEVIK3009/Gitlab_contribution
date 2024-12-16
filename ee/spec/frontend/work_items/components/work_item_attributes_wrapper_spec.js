@@ -12,7 +12,6 @@ import createMockApollo from 'helpers/mock_apollo_helper';
 import {
   workItemResponseFactory,
   epicType,
-  issueType,
   mockParticipantWidget,
 } from 'jest/work_items/mock_data';
 import WorkItemParent from '~/work_items/components/work_item_parent.vue';
@@ -64,7 +63,7 @@ describe('EE WorkItemAttributesWrapper component', () => {
     workItem = workItemQueryResponse.data.workItem,
     handler = successHandler,
     confidentialityMock = [updateWorkItemMutation, jest.fn()],
-    featureFlags = { workItemsRolledupDates: true },
+    featureFlags = {},
     hasSubepicsFeature = true,
     workItemParticipantsQueryHandler = workItemParticipantsQuerySuccessHandler,
   } = {}) => {
@@ -109,52 +108,34 @@ describe('EE WorkItemAttributesWrapper component', () => {
 
     it('emits an error event to the wrapper', async () => {
       createComponent();
+      await waitForPromises();
       const updateError = 'Failed to update';
 
       findWorkItemIteration().vm.$emit('error', updateError);
       await nextTick();
 
-      expect(wrapper.emitted('error')).toEqual([[updateError]]);
+      expect(wrapper.emitted('error')).toEqual(expect.arrayContaining([[updateError]]));
     });
   });
 
   describe('weight widget', () => {
-    describe.each`
-      description                               | editableWeightWidget | weightWidgetPresent | exists
-      ${'when widget is returned from API'}     | ${true}              | ${true}             | ${true}
-      ${'when widget is not returned from API'} | ${true}              | ${false}            | ${false}
-      ${'when widget is returned from API'}     | ${false}             | ${true}             | ${false}
-      ${'when widget is not returned from API'} | ${false}             | ${false}            | ${false}
-    `('$description', ({ weightWidgetPresent, exists, editableWeightWidget }) => {
-      it(`when the weight widget is ${editableWeightWidget ? 'editable' : 'not editable'} ${weightWidgetPresent && editableWeightWidget ? 'renders' : 'does not render'} weight component`, async () => {
-        const response = workItemResponseFactory({ weightWidgetPresent, editableWeightWidget });
-        createComponent({ workItem: response.data.workItem });
+    it('allows widget to render if it exists', async () => {
+      const response = workItemResponseFactory({ weightWidgetPresent: true });
+      createComponent({ workItem: response.data.workItem });
 
-        await waitForPromises();
+      await waitForPromises();
 
-        expect(findWorkItemWeight().exists()).toBe(exists);
-      });
+      expect(findWorkItemWeight().exists()).toBe(true);
     });
 
-    it.each`
-      workItemType | typeName   | description          | expected | editableWeightWidget
-      ${epicType}  | ${`Epic`}  | ${'does not render'} | ${false} | ${false}
-      ${issueType} | ${`Issue`} | ${'renders'}         | ${true}  | ${true}
-    `(
-      '$description WorkItemWeight when workItemType is $typeName',
-      async ({ workItemType, expected, editableWeightWidget }) => {
-        const response = workItemResponseFactory({
-          weightWidgetPresent: true,
-          workItemType,
-          editableWeightWidget,
-        });
-        createComponent({ workItem: response.data.workItem });
+    it('hides widget if data doesn"t exist', async () => {
+      const response = workItemResponseFactory({ weightWidgetPresent: false });
+      createComponent({ workItem: response.data.workItem });
 
-        await waitForPromises();
+      await waitForPromises();
 
-        expect(findWorkItemWeight().exists()).toBe(expected);
-      },
-    );
+      expect(findWorkItemWeight().exists()).toBe(false);
+    });
 
     it('emits an error event to the wrapper', async () => {
       const response = workItemResponseFactory({ weightWidgetPresent: true });
@@ -180,9 +161,10 @@ describe('EE WorkItemAttributesWrapper component', () => {
     `('$description', ({ healthStatusWidgetPresent, exists }) => {
       it(`${
         healthStatusWidgetPresent ? 'renders' : 'does not render'
-      } healthStatus component`, () => {
+      } healthStatus component`, async () => {
         const response = workItemResponseFactory({ healthStatusWidgetPresent });
         createComponent({ workItem: response.data.workItem });
+        await waitForPromises();
 
         expect(findWorkItemHealthStatus().exists()).toBe(exists);
       });
@@ -190,7 +172,6 @@ describe('EE WorkItemAttributesWrapper component', () => {
 
     it('renders WorkItemHealthStatus', async () => {
       createComponent();
-
       await waitForPromises();
 
       expect(findWorkItemHealthStatus().exists()).toBe(true);
@@ -199,12 +180,13 @@ describe('EE WorkItemAttributesWrapper component', () => {
     it('emits an error event to the wrapper', async () => {
       const response = workItemResponseFactory({ healthStatusWidgetPresent: true });
       createComponent({ workItem: response.data.workItem });
+      await waitForPromises();
       const updateError = 'Failed to update';
 
       findWorkItemHealthStatus().vm.$emit('error', updateError);
       await nextTick();
 
-      expect(wrapper.emitted('error')).toEqual([[updateError]]);
+      expect(wrapper.emitted('error')).toEqual(expect.arrayContaining([[updateError]]));
     });
   });
 
@@ -214,9 +196,10 @@ describe('EE WorkItemAttributesWrapper component', () => {
       ${'when widget is returned from API'}     | ${true}               | ${true}
       ${'when widget is not returned from API'} | ${false}              | ${false}
     `('$description', ({ progressWidgetPresent, exists }) => {
-      it(`${progressWidgetPresent ? 'renders' : 'does not render'} progress component`, () => {
+      it(`${progressWidgetPresent ? 'renders' : 'does not render'} progress component`, async () => {
         const response = workItemResponseFactory({ progressWidgetPresent });
         createComponent({ workItem: response.data.workItem });
+        await waitForPromises();
 
         expect(findWorkItemProgress().exists()).toBe(exists);
       });
@@ -233,12 +216,13 @@ describe('EE WorkItemAttributesWrapper component', () => {
     it('emits an error event to the wrapper', async () => {
       const response = workItemResponseFactory({ progressWidgetPresent: true });
       createComponent({ workItem: response.data.workItem });
+      await waitForPromises();
       const updateError = 'Failed to update';
 
       findWorkItemProgress().vm.$emit('error', updateError);
       await nextTick();
 
-      expect(wrapper.emitted('error')).toEqual([[updateError]]);
+      expect(wrapper.emitted('error')).toEqual(expect.arrayContaining([[updateError]]));
     });
   });
 
@@ -248,10 +232,11 @@ describe('EE WorkItemAttributesWrapper component', () => {
       ${'when widget is returned from API'}     | ${true}            | ${true}
       ${'when widget is not returned from API'} | ${false}           | ${false}
     `('$description', ({ colorWidgetPresent, exists }) => {
-      it(`${colorWidgetPresent ? 'renders' : 'does not render'} color component`, () => {
+      it(`${colorWidgetPresent ? 'renders' : 'does not render'} color component`, async () => {
         const response = workItemResponseFactory({ colorWidgetPresent });
 
         createComponent({ workItem: response.data.workItem });
+        await waitForPromises();
 
         expect(findWorkItemColor().exists()).toBe(exists);
       });
@@ -268,12 +253,13 @@ describe('EE WorkItemAttributesWrapper component', () => {
     it('emits an error event to the wrapper', async () => {
       const response = workItemResponseFactory({ colorWidgetPresent: true });
       createComponent({ workItem: response.data.workItem });
+      await waitForPromises();
       const updateError = 'Failed to update';
 
       findWorkItemColor().vm.$emit('error', updateError);
       await nextTick();
 
-      expect(wrapper.emitted('error')).toEqual([[updateError]]);
+      expect(wrapper.emitted('error')).toEqual(expect.arrayContaining([[updateError]]));
     });
   });
 
@@ -291,30 +277,25 @@ describe('EE WorkItemAttributesWrapper component', () => {
   });
 
   describe('rolledup dates widget', () => {
-    const createComponentWithRolledupDates = async ({ featureFlag = true } = {}) => {
+    const createComponentWithRolledupDates = async () => {
       const response = workItemResponseFactory({
-        rolledupDatesWidgetPresent: true,
-        datesWidgetPresent: false,
+        datesWidgetPresent: true,
         workItemType: epicType,
       });
 
       createComponent({
         workItem: response.data.workItem,
         handler: jest.fn().mockResolvedValue(workItemQueryResponse),
-        featureFlags: { workItemsRolledupDates: featureFlag },
+        featureFlags: {},
       });
 
       await waitForPromises();
     };
 
-    it.each`
-      description                                                              | featureFlag | exists
-      ${'renders rolledup dates widget when feature flag is enabled'}          | ${true}     | ${true}
-      ${'does not render rolledup dates widget when feature flag is disabled'} | ${false}    | ${false}
-    `('$description', async ({ featureFlag, exists }) => {
-      await createComponentWithRolledupDates({ featureFlag });
+    it('renders rolledup dates widget', async () => {
+      await createComponentWithRolledupDates();
 
-      expect(findWorkItemRolledupDates().exists()).toBe(exists);
+      expect(findWorkItemRolledupDates().exists()).toBe(true);
     });
   });
 });

@@ -44,7 +44,6 @@ module EE
       end
 
       scope :with_custom_role, -> { where.not(member_role_id: nil) }
-
       scope :with_member_role_id, ->(member_role_id) { where(member_role_id: member_role_id) }
 
       scope :elevated_guests, -> do
@@ -58,11 +57,8 @@ module EE
         ).left_outer_joins(:member_role)
       end
 
-      scope :count_by_role, -> do
-        select('access_level', 'COUNT(*) as members_count')
-          .where(member_role_id: nil)
-          .group(:access_level)
-      end
+      scope :count_members_by_role, -> { count_by_access_level }
+      scope :count_users_by_role, -> { count_by_access_level('DISTINCT(user_id)') }
 
       before_create :set_membership_activation
 
@@ -133,29 +129,10 @@ module EE
       ::Elastic::ProcessBookkeepingService.track!(user)
     end
 
-    def queue_for_approval(new_access_level, requested_by, member_role_id = nil)
-      member_approvals.find_or_create_by(
-        member_namespace: member_namespace,
-        new_access_level: new_access_level,
-        member_role_id: member_role_id,
-        status: ::Members::MemberApproval.statuses[:pending]
-      ) do |new_approval|
-        new_approval.old_access_level = access_level
-        new_approval.requested_by = requested_by
-        new_approval.user_id = user_id
-      end
-    rescue ActiveRecord::RecordNotUnique
-      member_approvals.find_by(
-        member_namespace: member_namespace,
-        new_access_level: new_access_level,
-        member_role_id: member_role_id,
-        status: ::Members::MemberApproval.statuses[:pending]
-      )
-    end
-
     def sso_enforcement
       unless ::Gitlab::Auth::GroupSaml::MembershipEnforcer.new(group).can_add_user?(user)
-        troubleshoot_link_url = ::Gitlab::Routing.url_helpers.help_page_path('user/group/saml_sso/troubleshooting_scim')
+        troubleshoot_link_url = ::Gitlab::Routing.url_helpers.help_page_path(
+          'user/group/saml_sso/troubleshooting_scim.md')
         troubleshoot_link = ActionController::Base.helpers.link_to('', troubleshoot_link_url, target: '_blank',
           rel: 'noopener noreferrer')
         msg = safe_format(
@@ -314,8 +291,6 @@ module EE
     override :post_create_access_request_hook
     def post_create_access_request_hook
       super
-
-      return if ::Feature.disabled?(:group_access_request_webhooks, source)
 
       execute_hooks_for(:request)
     end

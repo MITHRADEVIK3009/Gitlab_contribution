@@ -2,7 +2,7 @@
 
 module CloudConnector
   class BaseAvailableServiceData
-    attr_accessor :name, :cut_off_date
+    attr_reader :name, :cut_off_date, :add_on_names
 
     def initialize(name, cut_off_date, add_on_names)
       @name = name
@@ -32,13 +32,6 @@ module CloudConnector
       results = results.by_namespace(namespace.self_and_ancestor_ids) if namespace
 
       results
-    end
-
-    # Returns the list of namespaces that allow the user access to the service, if any
-    #
-    # user - User
-    def enabled_by_namespace_ids(user)
-      add_on_purchases_assigned_to(user).uniq_namespace_ids
     end
 
     # Returns true if service is purchased.

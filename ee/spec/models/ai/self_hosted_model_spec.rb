@@ -10,6 +10,7 @@ RSpec.describe Ai::SelfHostedModel, feature_category: :"self-hosted_models" do
     it { is_expected.to validate_presence_of(:model) }
     it { is_expected.to validate_presence_of(:name) }
     it { is_expected.to validate_uniqueness_of(:name) }
+    it { is_expected.to validate_length_of(:identifier).is_at_most(255) }
     it { is_expected.to allow_value('http://gitlab.com/s').for(:endpoint) }
     it { is_expected.not_to allow_value('javascript:alert(1)').for(:endpoint) }
 
@@ -29,6 +30,14 @@ RSpec.describe Ai::SelfHostedModel, feature_category: :"self-hosted_models" do
     describe '#provider' do
       it 'returns openai symbol' do
         expect(self_hosted_model.provider).to eq(:openai)
+      end
+    end
+
+    describe '#identifier' do
+      subject(:self_hosted_model) { build(:ai_self_hosted_model, identifier: nil) }
+
+      it 'coerces null values to empty string' do
+        expect(self_hosted_model.identifier).to eq('')
       end
     end
   end

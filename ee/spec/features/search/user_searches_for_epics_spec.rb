@@ -2,11 +2,9 @@
 
 require 'spec_helper'
 
-RSpec.describe 'User searches for epics', :elastic, :sidekiq_inline, :js, :disable_rate_limiter, feature_category: :global_search do
+RSpec.describe 'User searches for epics', :js, :disable_rate_limiter, feature_category: :global_search do
   let_it_be(:user) { create(:user) }
   let_it_be(:group) { create(:group) }
-  let_it_be(:epic1) { create(:epic, title: 'Foo', group: group, updated_at: 6.days.ago) }
-  let_it_be(:epic2) { create(:epic, :closed, :confidential, title: 'Bar', group: group) }
 
   before do
     stub_licensed_features(epics: true)
@@ -74,10 +72,19 @@ RSpec.describe 'User searches for epics', :elastic, :sidekiq_inline, :js, :disab
     end
   end
 
-  context 'when advanced_search is enabled' do
+  context 'when advanced_search is enabled', :elastic do
+    let_it_be(:epic1) do
+      create(:work_item, :group_level, :epic_with_legacy_epic, title: 'Foo', namespace: group,
+        updated_at: 6.days.ago)
+    end
+
+    let_it_be(:epic2) do
+      create(:work_item, :group_level, :epic_with_legacy_epic, :closed, :confidential, title: 'Bar',
+        namespace: group)
+    end
+
     before do
       stub_ee_application_setting(elasticsearch_search: true, elasticsearch_indexing: true)
-
       Elastic::ProcessBookkeepingService.track!(*[epic1, epic2])
       ensure_elasticsearch_index!
     end
@@ -86,6 +93,9 @@ RSpec.describe 'User searches for epics', :elastic, :sidekiq_inline, :js, :disab
   end
 
   context 'when advanced_search is disabled' do
+    let_it_be(:epic1) { create(:epic, title: 'Foo', group: group, updated_at: 6.days.ago) }
+    let_it_be(:epic2) { create(:epic, :closed, :confidential, title: 'Bar', group: group) }
+
     before do
       stub_ee_application_setting(elasticsearch_search: false, elasticsearch_indexing: false)
     end

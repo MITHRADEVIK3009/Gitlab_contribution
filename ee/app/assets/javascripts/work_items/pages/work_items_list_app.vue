@@ -6,7 +6,8 @@ import { s__ } from '~/locale';
 import { convertToGraphQLId } from '~/graphql_shared/utils';
 import { TYPENAME_LABEL } from '~/graphql_shared/constants';
 import EmptyStateWithAnyIssues from '~/issues/list/components/empty_state_with_any_issues.vue';
-import { WORK_ITEM_TYPE_ENUM_EPIC } from '~/work_items/constants';
+import EmptyStateWithoutAnyIssues from '~/issues/list/components/empty_state_without_any_issues.vue';
+import { WORK_ITEM_TYPE_ENUM_EPIC, WORK_ITEM_TYPE_ENUM_ISSUE } from '~/work_items/constants';
 import WorkItemsListApp from '~/work_items/pages/work_items_list_app.vue';
 import CreateWorkItemModal from '~/work_items/components/create_work_item_modal.vue';
 import EpicsListBulkEditSidebar from 'ee/epics_list/components/epics_list_bulk_edit_sidebar.vue';
@@ -21,6 +22,7 @@ export default {
   components: {
     CreateWorkItemModal,
     EmptyStateWithAnyIssues,
+    EmptyStateWithoutAnyIssues,
     GlEmptyState,
     GlButton,
     WorkItemsListApp,
@@ -34,6 +36,7 @@ export default {
     'groupIssuesPath',
     'workItemType',
     'fullPath',
+    'isGroup',
   ],
   data() {
     return {
@@ -64,6 +67,14 @@ export default {
         this.workItemType === WORK_ITEM_TYPE_ENUM_EPIC &&
         this.glFeatures.bulkUpdateWorkItemsMutation
       );
+    },
+    workItemTypeName() {
+      return this.workItemType === WORK_ITEM_TYPE_ENUM_EPIC
+        ? WORK_ITEM_TYPE_ENUM_EPIC
+        : WORK_ITEM_TYPE_ENUM_ISSUE;
+    },
+    isEpic() {
+      return this.workItemType === WORK_ITEM_TYPE_ENUM_EPIC;
     },
   },
   methods: {
@@ -134,24 +145,30 @@ export default {
           >{{ __('Bulk edit') }}</gl-button
         >
         <create-work-item-modal
+          :is-group="isGroup"
           class="gl-grow"
-          :work-item-type-name="$options.WORK_ITEM_TYPE_ENUM_EPIC"
+          :work-item-type-name="workItemTypeName"
           @workItemCreated="incrementUpdateCount"
         />
       </div>
     </template>
     <template v-if="hasEpicsFeature" #list-empty-state="{ hasSearch, isOpenTab }">
-      <empty-state-with-any-issues :has-search="hasSearch" is-epic :is-open-tab="isOpenTab">
+      <empty-state-with-any-issues
+        :has-search="hasSearch"
+        :is-epic="isEpic"
+        :is-open-tab="isOpenTab"
+      >
         <template v-if="showNewIssueLink" #new-issue-button>
           <create-work-item-modal
             class="gl-grow"
-            :work-item-type-name="$options.WORK_ITEM_TYPE_ENUM_EPIC"
+            :is-group="isGroup"
+            :work-item-type-name="workItemTypeName"
             @workItemCreated="incrementUpdateCount"
           />
         </template>
       </empty-state-with-any-issues>
     </template>
-    <template v-if="hasEpicsFeature" #page-empty-state>
+    <template v-if="hasEpicsFeature && isEpic" #page-empty-state>
       <gl-empty-state
         :description="
           __('Track groups of issues that share a theme, across projects and milestones')
@@ -166,11 +183,23 @@ export default {
         <template v-if="showNewIssueLink" #actions>
           <create-work-item-modal
             class="gl-grow"
+            :is-group="isGroup"
             :work-item-type-name="$options.WORK_ITEM_TYPE_ENUM_EPIC"
             @workItemCreated="incrementUpdateCount"
           />
         </template>
       </gl-empty-state>
+    </template>
+    <template v-else #page-empty-state>
+      <empty-state-without-any-issues>
+        <template #new-issue-button>
+          <create-work-item-modal
+            :is-group="isGroup"
+            :work-item-type-name="workItemTypeName"
+            @workItemCreated="incrementUpdateCount"
+          />
+        </template>
+      </empty-state-without-any-issues>
     </template>
     <template v-if="allowEpicBulkEditing" #bulk-edit-actions="{ checkedIssuables }">
       <gl-button

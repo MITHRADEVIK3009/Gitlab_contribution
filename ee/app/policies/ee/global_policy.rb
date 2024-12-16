@@ -61,56 +61,30 @@ module EE
 
       condition(:code_suggestions_enabled_for_user) do
         next false unless @user
-        next true if CloudConnector::AvailableServices.find_by_name(:code_suggestions).allowed_for?(@user)
+        next true if @user.allowed_to_use?(:code_suggestions)
 
         next false unless ::Ai::FeatureSetting.code_suggestions_self_hosted?
 
-        self_hosted_models_available_for?(@user)
+        @user.allowed_to_use?(:code_suggestions, service_name: :self_hosted_models)
       end
 
-      condition(:glab_ask_git_command_licensed) do
-        if ::Gitlab::Saas.feature_available?(:duo_chat_on_saas) # check if we are on SaaS
-          next @user.any_group_with_ga_ai_available?(:glab_ask_git_command)
-        end
-
-        next false unless ::Gitlab::CurrentSettings.duo_features_enabled?
-
-        ::License.feature_available?(:glab_ask_git_command)
+      condition(:ai_features_enabled) do
+        ::Gitlab::CurrentSettings.duo_features_enabled?
       end
 
       condition(:user_allowed_to_use_glab_ask_git_command) do
-        next true if glab_ask_git_command_data.free_access?
-
-        glab_ask_git_command_data.allowed_for?(@user)
+        @user.allowed_to_use?(:glab_ask_git_command, licensed_feature: :glab_ask_git_command)
       end
 
-      rule { glab_ask_git_command_licensed & user_allowed_to_use_glab_ask_git_command }.policy do
+      rule { ai_features_enabled & user_allowed_to_use_glab_ask_git_command }.policy do
         enable :access_glab_ask_git_command
       end
 
-      condition(:duo_chat_enabled) do
-        next true if ::Gitlab::Saas.feature_available?(:duo_chat_on_saas)
-        next false unless ::License.feature_available?(:ai_chat)
-
+      condition(:duo_chat_enabled_for_user) do
         if duo_chat_self_hosted?
           self_hosted_models_available_for?(@user)
-        elsif duo_chat_free_access_was_cut_off?
-          duo_chat.allowed_for?(@user)
-        else # Before service start date
-          ::Gitlab::CurrentSettings.duo_features_enabled?
-        end
-      end
-
-      condition(:user_allowed_to_use_chat) do
-        next false unless @user
-        next true unless ::Gitlab::Saas.feature_available?(:duo_chat_on_saas)
-
-        if duo_chat_self_hosted?
-          self_hosted_models_available_for?(@user)
-        elsif duo_chat_free_access_was_cut_off?
-          duo_chat.allowed_for?(@user)
         else
-          @user.any_group_with_ai_chat_available?
+          duo_chat.allowed_for?(@user)
         end
       end
 
@@ -124,8 +98,13 @@ module EE
         ::License.feature_available?(:custom_roles)
       end
 
+      condition(:default_roles_assignees_allowed) do
+        ::License.feature_available?(:default_roles_assignees)
+      end
+
       condition(:user_allowed_to_manage_ai_settings) do
-        next false if ::Gitlab::Saas.feature_available?(:gitlab_com_subscriptions)
+        next false if ::Feature.disabled?(:allow_self_hosted_features_for_com) &&
+          ::Gitlab::Saas.feature_available?(:gitlab_com_subscriptions)
 
         ::License.current&.paid? # Replace with license :ai_self_hosted_model for GA
       end
@@ -142,6 +121,10 @@ module EE
 
       condition(:remote_development_feature_licensed) do
         License.feature_available?(:remote_development)
+      end
+
+      condition(:custom_role_enables_read_admin_dashboard) do
+        ::Authz::CustomAbility.allowed?(@user, :read_admin_dashboard)
       end
 
       rule { ~anonymous & remote_development_feature_licensed }.policy do
@@ -170,6 +153,12 @@ module EE
 
       rule { admin & custom_roles_allowed }.policy do
         enable :admin_member_role
+        enable :view_member_roles
+        enable :read_admin_member_role
+      end
+
+      rule { admin & default_roles_assignees_allowed }.policy do
+        enable :view_member_roles
       end
 
       rule { ~anonymous & custom_roles_allowed }.policy do
@@ -208,36 +197,22 @@ module EE
         enable :admin_instance_external_audit_events
       end
 
-      rule { code_suggestions_licensed & code_suggestions_enabled_for_user }.enable :access_code_suggestions
+      rule do
+        code_suggestions_licensed & ai_features_enabled & code_suggestions_enabled_for_user
+      end.enable :access_code_suggestions
 
-      rule { user_allowed_to_use_chat & duo_chat_enabled }.enable :access_duo_chat
+      rule { ai_features_enabled & duo_chat_enabled_for_user }.enable :access_duo_chat
 
       rule { runner_upgrade_management_available | user_belongs_to_paid_namespace }.enable :read_runner_upgrade_status
 
       rule { security_policy_bot }.policy do
         enable :access_git
       end
-    end
 
-    def glab_ask_git_command_data
-      CloudConnector::AvailableServices.find_by_name(:glab_ask_git_command)
-    end
-
-    def duo_chat_free_access_was_cut_off?
-      if ::Gitlab::Saas.feature_available?(:duo_chat_on_saas)
-        duo_chat_free_access_was_cut_off_for_gitlab_com?
-      else
-        duo_chat_free_access_was_cut_off_for_sm?
+      rule { custom_role_enables_read_admin_dashboard }.policy do
+        enable :access_admin_area
+        enable :read_admin_dashboard
       end
-    end
-
-    def duo_chat_free_access_was_cut_off_for_gitlab_com?
-      !duo_chat.free_access? || user.belongs_to_group_requires_licensed_seat_for_chat?
-    end
-
-    def duo_chat_free_access_was_cut_off_for_sm?
-      ::Feature.enabled?(:duo_chat_requires_licensed_seat_sm) ||
-        !duo_chat.free_access?
     end
 
     def duo_chat

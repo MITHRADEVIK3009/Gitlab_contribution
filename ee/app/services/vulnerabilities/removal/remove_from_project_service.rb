@@ -42,9 +42,9 @@ module Vulnerabilities
             delete_resources_by_vulnerabilities
             delete_vulnerabilities
             delete_findings
-          end
 
-          update_project_vulnerabilities_count if update_counts
+            update_project_vulnerabilities_count if update_counts
+          end
 
           true
         end
@@ -70,7 +70,7 @@ module Vulnerabilities
         end
 
         def update_project_vulnerabilities_count
-          project.statistics.decrease_vulnerability_counter!(batch_size)
+          project.security_statistics.decrease_vulnerability_counter!(batch_size)
         end
 
         def batch_size
@@ -92,37 +92,23 @@ module Vulnerabilities
 
       BATCH_SIZE = 100
 
-      def initialize(project)
+      def initialize(project, params)
         @project = project
+        @resolved_on_default_branch = params[:resolved_on_default_branch]
       end
 
       def execute
-        ::Gitlab::Database::QueryAnalyzers::PreventCrossDatabaseModification.temporary_ignore_tables_in_transaction(
-          %i[
-            vulnerabilities
-            vulnerability_feedback
-            vulnerability_finding_links
-            vulnerability_findings_remediations
-            vulnerability_occurrences
-            vulnerability_occurrence_pipelines
-            vulnerability_historical_statistics
-            vulnerability_reads
-            vulnerability_identifiers
-            vulnerability_merge_request_links
-          ],
-          url: 'https://gitlab.com/gitlab-org/gitlab/-/issues/474140'
-        ) do
-          delete_vulnerabilities_on_default_branch
-          delete_vulnerabilities_not_present_on_default_branch
-          update_vulnerability_statistics
-          delete_feedback_records
-          delete_historical_statistics
-        end
+        delete_vulnerabilities_on_default_branch
+        delete_vulnerabilities_not_present_on_default_branch
+        update_vulnerability_statistics
+        delete_feedback_records
+        delete_historical_statistics
+        reset_has_vulnerabilities
       end
 
       private
 
-      attr_reader :project
+      attr_reader :project, :resolved_on_default_branch
 
       # Vulnerabilities with `present_on_default_branch` attribute as `true` are associated
       # with `vulnerability_reads`, therefore, iterating over `vulnerability_reads` table
@@ -139,6 +125,8 @@ module Vulnerabilities
 
       # This makes sure that we delete vulnerabilities that are not `present_on_default_branch`.
       def delete_vulnerabilities_not_present_on_default_branch
+        return unless full_cleanup?
+
         loop do
           batch = vulnerabilities.limit(BATCH_SIZE)
           batch_removal = BatchRemoval.new(project, batch, update_counts: false)
@@ -148,7 +136,9 @@ module Vulnerabilities
       end
 
       def vulnerability_reads
-        Vulnerabilities::Read.by_projects(project)
+        return Vulnerabilities::Read.by_projects(project) if full_cleanup?
+
+        Vulnerabilities::Read.by_projects(project).with_resolution(resolved_on_default_branch)
       end
 
       def vulnerabilities
@@ -156,17 +146,29 @@ module Vulnerabilities
       end
 
       def update_vulnerability_statistics
-        Vulnerabilities::Statistics::AdjustmentWorker.perform_async(project.id)
+        Vulnerabilities::Statistics::AdjustmentWorker.perform_async([project.id])
       end
 
       # Do we really need to delete these records? The feedback model has already been
       # deprecated and the model will be removed soon.
       def delete_feedback_records
+        return unless full_cleanup?
+
         loop { break if project.vulnerability_feedback.limit(BATCH_SIZE).delete_all == 0 }
       end
 
       def delete_historical_statistics
+        return unless full_cleanup?
+
         loop { break if project.vulnerability_historical_statistics.limit(BATCH_SIZE).delete_all == 0 }
+      end
+
+      def full_cleanup?
+        resolved_on_default_branch.nil?
+      end
+
+      def reset_has_vulnerabilities
+        project.project_setting.update!(has_vulnerabilities: vulnerabilities.exists?)
       end
     end
   end

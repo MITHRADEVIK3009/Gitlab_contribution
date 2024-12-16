@@ -18,7 +18,10 @@ module RemoteDevelopment
             env_secret_names = [env_secret_name]
             file_secret_names = [file_secret_name]
             replicas = get_workspace_replicas(desired_state: workspace.desired_state)
-            domain_template = get_domain_template_annotation(name: workspace.name, dns_zone: workspace.dns_zone)
+            domain_template = get_domain_template_annotation(
+              name: workspace.name,
+              dns_zone: workspace.workspaces_agent_config.dns_zone
+            )
             inventory_name = "#{workspace.name}-workspace-inventory"
             labels, annotations = get_labels_and_annotations(
               agent_id: workspace.agent.id,
@@ -54,7 +57,7 @@ module RemoteDevelopment
 
             desired_config.append(k8s_inventory_for_workspace_core, *k8s_resources_for_workspace_core)
 
-            workspaces_agent_config = workspace.agent.workspaces_agent_config
+            workspaces_agent_config = workspace.workspaces_agent_config
             if workspaces_agent_config.network_policy_enabled
               gitlab_workspaces_proxy_namespace = workspaces_agent_config.gitlab_workspaces_proxy_namespace
               network_policy = get_network_policy(
@@ -88,7 +91,10 @@ module RemoteDevelopment
           # @return [Array<(Hash)>]
           def self.get_k8s_resources_for_secrets(workspace:, env_secret_name:, file_secret_name:)
             inventory_name = "#{workspace.name}-secrets-inventory"
-            domain_template = get_domain_template_annotation(name: workspace.name, dns_zone: workspace.dns_zone)
+            domain_template = get_domain_template_annotation(
+              name: workspace.name,
+              dns_zone: workspace.workspaces_agent_config.dns_zone
+            )
             labels, annotations = get_labels_and_annotations(
               agent_id: workspace.agent.id,
               domain_template: domain_template,

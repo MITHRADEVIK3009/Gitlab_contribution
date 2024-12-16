@@ -3,13 +3,13 @@
 FactoryBot.define do
   # noinspection RubyResolve - https://handbook.gitlab.com/handbook/tools-and-tips/editors-and-ides/jetbrains-ides/tracked-jetbrains-issues/#ruby-31542
   factory :workspace, class: 'RemoteDevelopment::Workspace' do
+    # noinspection RailsParamDefResolve -- RubyMine flags this as requiring a hash, but a symbol is a valid option
     association :project, :in_group
     user
     agent factory: [:ee_cluster_agent, :with_existing_workspaces_agent_config]
     personal_access_token
 
     name { "workspace-#{agent.id}-#{user.id}-#{random_string}" }
-    config_version { RemoteDevelopment::WorkspaceOperations::ConfigVersion::LATEST_VERSION }
     force_include_all_resources { true }
 
     add_attribute(:namespace) { "gl-rd-ns-#{agent.id}-#{user.id}-#{random_string}" }
@@ -17,7 +17,6 @@ FactoryBot.define do
     desired_state { RemoteDevelopment::WorkspaceOperations::States::STOPPED }
     actual_state { RemoteDevelopment::WorkspaceOperations::States::STOPPED }
     deployment_resource_version { 2 }
-    editor { 'webide' }
     max_hours_before_termination { 24 }
 
     devfile_ref { 'main' }
@@ -57,7 +56,6 @@ FactoryBot.define do
       user = workspace.user
       workspace.project.add_developer(user)
       workspace.agent.project.add_developer(user)
-      workspace.dns_zone ||= workspace.agent.workspaces_agent_config&.dns_zone || 'example.com'
       workspace.url_prefix ||= "60001-#{workspace.name}"
       workspace.url_query_string ||= "folder=dir%2Ffile"
     end
@@ -78,7 +76,7 @@ FactoryBot.define do
         unless evaluator.without_workspace_variables
           workspace_variables = RemoteDevelopment::WorkspaceOperations::Create::WorkspaceVariables.variables(
             name: workspace.name,
-            dns_zone: workspace.dns_zone,
+            dns_zone: workspace.workspaces_agent_config.dns_zone,
             personal_access_token_value: workspace.personal_access_token.token,
             user_name: workspace.user.name,
             user_email: workspace.user.email,

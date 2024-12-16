@@ -6,13 +6,13 @@
 # Intended for full site indexing.
 class ElasticFullIndexWorker # rubocop:disable Scalability/IdempotentWorker
   include ApplicationWorker
-  prepend Elastic::IndexingControl
+  include Search::Worker
   prepend ::Geo::SkipSecondary
 
   data_consistency :always
+  pause_control :advanced_search
 
   sidekiq_options retry: 2
-  feature_category :global_search
 
   def perform(start_id, end_id)
     return true unless Gitlab::CurrentSettings.elasticsearch_indexing?

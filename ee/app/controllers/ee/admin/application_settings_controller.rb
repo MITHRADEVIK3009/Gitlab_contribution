@@ -33,12 +33,12 @@ module EE
         feature_category :global_search, [:advanced_search]
         feature_category :software_composition_analysis, [:security_and_compliance]
         feature_category :consumables_cost_management, [:namespace_storage]
-        feature_category :product_analytics_data_management, [:analytics]
+        feature_category :product_analytics, [:analytics]
         urgency :low, [:advanced_search, :seat_link_payload]
 
         def elasticsearch_reindexing_task
-          @last_elasticsearch_reindexing_task = Elastic::ReindexingTask.last
-          @elasticsearch_reindexing_task = Elastic::ReindexingTask.new
+          @last_elasticsearch_reindexing_task = ::Search::Elastic::ReindexingTask.last
+          @elasticsearch_reindexing_task = ::Search::Elastic::ReindexingTask.new
         end
 
         def elasticsearch_index_settings
@@ -132,8 +132,10 @@ module EE
                                :lock_maven_package_requests_forwarding],
           default_branch_protection_restriction_in_groups: :group_owners_can_manage_default_branch_protection,
           group_ip_restriction: :globally_allowed_ips,
-          service_accounts: :service_access_tokens_expiration_enforced,
-          disable_personal_access_tokens: :disable_personal_access_tokens
+          service_accounts: [:service_access_tokens_expiration_enforced,
+                             :allow_top_level_group_owners_to_create_service_accounts],
+          disable_personal_access_tokens: :disable_personal_access_tokens,
+          integrations_allow_list: :allowed_integrations_raw
         }.each do |license_feature, attribute_names|
           if License.feature_available?(license_feature)
             attrs += Array.wrap(attribute_names)
@@ -175,11 +177,8 @@ module EE
           attrs << :make_profile_private
         end
 
-        if promotion_management_available?
-          attrs << :enable_member_promotion_management
-        end
-
         attrs << :new_user_signups_cap
+        attrs << :auto_approve_pending_users
         attrs << :namespace_storage_forks_cost_factor
 
         if License.feature_available?(:code_owner_approval_required)
@@ -213,7 +212,8 @@ module EE
       end
 
       def analytics
-        not_found unless ::License.feature_available?(:product_analytics)
+        not_found if !::License.feature_available?(:product_analytics) ||
+          ::Feature.disabled?(:product_analytics_admin_settings, :instance)
       end
 
       def push_disable_private_profiles_feature
@@ -232,7 +232,7 @@ module EE
       end
 
       def new_license
-        @new_license ||= License.new(data: params[:trial_key]) # rubocop:disable Gitlab/ModuleWithInstanceVariables
+        @new_license ||= License.new(data: params[:trial_key])
       end
 
       def sync_cloud_connector_access_data

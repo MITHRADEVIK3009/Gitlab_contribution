@@ -289,9 +289,7 @@ RSpec.describe Projects::CreateService, '#execute', feature_category: :groups_an
       it 'creates push rule from sample' do
         expect(created_project.push_rule).to(
           have_attributes(
-            force_push_regex: sample.force_push_regex,
             deny_delete_tag: sample.deny_delete_tag,
-            delete_branch_regex: sample.delete_branch_regex,
             commit_message_regex: sample.commit_message_regex
           )
         )
@@ -339,7 +337,7 @@ RSpec.describe Projects::CreateService, '#execute', feature_category: :groups_an
       end
 
       context 'when group has push rule defined' do
-        let(:group_push_rule) { create(:push_rule_without_project, force_push_regex: 'testing me') }
+        let(:group_push_rule) { create(:push_rule_without_project, commit_message_regex: 'testing me') }
 
         before do
           group.update!(push_rule: group_push_rule)
@@ -356,9 +354,7 @@ RSpec.describe Projects::CreateService, '#execute', feature_category: :groups_an
 
           expect(project_push_rule).to(
             have_attributes(
-              force_push_regex: group_push_rule.force_push_regex,
               deny_delete_tag: group_push_rule.deny_delete_tag,
-              delete_branch_regex: group_push_rule.delete_branch_regex,
               commit_message_regex: group_push_rule.commit_message_regex,
               is_sample: false
             )
@@ -376,9 +372,7 @@ RSpec.describe Projects::CreateService, '#execute', feature_category: :groups_an
 
             expect(project_push_rule).to(
               have_attributes(
-                force_push_regex: group_push_rule.force_push_regex,
                 deny_delete_tag: group_push_rule.deny_delete_tag,
-                delete_branch_regex: group_push_rule.delete_branch_regex,
                 commit_message_regex: group_push_rule.commit_message_regex,
                 is_sample: false
               )
@@ -394,9 +388,7 @@ RSpec.describe Projects::CreateService, '#execute', feature_category: :groups_an
         it 'creates push rule from sample' do
           expect(created_project.push_rule).to(
             have_attributes(
-              force_push_regex: sample.force_push_regex,
               deny_delete_tag: sample.deny_delete_tag,
-              delete_branch_regex: sample.delete_branch_regex,
               commit_message_regex: sample.commit_message_regex
             )
           )
@@ -410,9 +402,7 @@ RSpec.describe Projects::CreateService, '#execute', feature_category: :groups_an
           it 'creates push rule from sample in sub-group' do
             expect(created_project.push_rule).to(
               have_attributes(
-                force_push_regex: sample.force_push_regex,
                 deny_delete_tag: sample.deny_delete_tag,
-                delete_branch_regex: sample.delete_branch_regex,
                 commit_message_regex: sample.commit_message_regex
               )
             )
@@ -642,10 +632,13 @@ RSpec.describe Projects::CreateService, '#execute', feature_category: :groups_an
           allow_next_instance_of(Repository) do |repository|
             allow(repository).to receive(:blob_data_at).and_return({ scan_result_policy: [policy] }.to_yaml)
           end
+
+          stub_feature_flags(use_approval_policy_rules_for_approval_rules: false)
         end
 
-        it 'invokes ProcessScanResultPolicyWorker', :sidekiq_inline do
+        it 'invokes workers', :sidekiq_inline do
           expect(::Security::ProcessScanResultPolicyWorker).to receive(:perform_async).twice.and_call_original
+          expect(::Security::SyncProjectPoliciesWorker).to receive(:perform_async).twice.and_call_original
 
           expect(created_project.approval_rules.count).to eq(2)
           expect(created_project.approval_rules.map(&:security_orchestration_policy_configuration_id)).to match_array([
@@ -655,8 +648,9 @@ RSpec.describe Projects::CreateService, '#execute', feature_category: :groups_an
       end
 
       context 'when group does not have security_orchestration_policy_configuration' do
-        it 'does not invoke ProcessScanResultPolicyWorker' do
+        it 'does not invoke workers' do
           expect(::Security::ProcessScanResultPolicyWorker).not_to receive(:perform_async)
+          expect(::Security::SyncProjectPoliciesWorker).not_to receive(:perform_async)
 
           response
         end
@@ -710,6 +704,46 @@ RSpec.describe Projects::CreateService, '#execute', feature_category: :groups_an
 
         it 'does not invoke OrchestrationConfigurationCreateBotWorker' do
           expect(::Security::OrchestrationConfigurationCreateBotWorker).not_to receive(:perform_async)
+
+          response
+        end
+      end
+    end
+
+    context 'with execute hooks' do
+      let_it_be(:group, reload: true) { create(:group) }
+      let(:extra_params) { { namespace_id: group.id } }
+
+      before_all do
+        group.add_owner(user)
+      end
+
+      before do
+        stub_licensed_features(group_webhooks: true)
+      end
+
+      context 'with no active group hooks configured' do
+        it 'does not call the hooks' do
+          expect(WebHookService).not_to receive(:new)
+
+          response
+        end
+      end
+
+      context 'with active group hooks configured' do
+        let!(:hook) { create(:group_hook, group: group, project_events: true) }
+        let(:hook_data) { { mock_data: true } }
+
+        before do
+          allow_next_instance_of(::Gitlab::HookData::ProjectBuilder) do |builder|
+            allow(builder).to receive(:build).and_return(hook_data)
+          end
+        end
+
+        it 'calls the hooks' do
+          expect_next_instance_of(WebHookService, hook, hook_data, 'project_hooks', anything) do |service|
+            expect(service).to receive(:async_execute)
+          end
 
           response
         end

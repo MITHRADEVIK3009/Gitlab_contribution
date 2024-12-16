@@ -38,6 +38,7 @@ module EE
           store.subscribe ::MergeRequests::ProcessAutoMergeFromEventWorker,
             to: ::MergeRequests::OverrideRequestedChangesStateEvent
           store.subscribe ::MergeRequests::ProcessAutoMergeFromEventWorker, to: ::MergeRequests::ApprovedEvent
+          store.subscribe ::MergeRequests::ProcessAutoMergeFromEventWorker, to: ::MergeRequests::ViolationsUpdatedEvent
           store.subscribe ::Search::ElasticDefaultBranchChangedWorker,
             to: ::Repositories::DefaultBranchChangedEvent,
             if: ->(_) { ::Gitlab::CurrentSettings.elasticsearch_indexing? }
@@ -51,7 +52,6 @@ module EE
           store.subscribe ::PackageMetadata::GlobalAdvisoryScanWorker, to: ::PackageMetadata::IngestedAdvisoryEvent
           store.subscribe ::Sbom::ProcessVulnerabilitiesWorker, to: ::Sbom::SbomIngestedEvent
           store.subscribe ::Llm::NamespaceAccessCacheResetWorker, to: ::NamespaceSettings::AiRelatedSettingsChangedEvent
-          store.subscribe ::Llm::NamespaceAccessCacheResetWorker, to: ::Members::MembersAddedEvent
           store.subscribe ::Security::RefreshProjectPoliciesWorker,
             to: ::ProjectAuthorizations::AuthorizationsChangedEvent,
             delay: 1.minute
@@ -70,7 +70,7 @@ module EE
             to: ::Members::MembershipModifiedByAdminEvent,
             if: ->(_) {
               ::Gitlab::CurrentSettings.enable_member_promotion_management? &&
-                ::Feature.enabled?(:member_promotion_management, :instance, type: :wip)
+                ::Feature.enabled?(:member_promotion_management, :instance, type: :beta)
             }
 
           register_threat_insights_subscribers(store)
@@ -81,10 +81,24 @@ module EE
           subscribe_to_work_item_events(store)
           subscribe_to_milestone_events(store)
           subscribe_to_zoekt_events(store)
+          subscribe_to_members_added_event(store)
+          subscribe_to_users_activity_events(store)
+          subscribe_to_member_destroyed_events(store)
+          subscribe_to_merge_events(store)
+        end
+
+        def subscribe_to_member_destroyed_events(store)
+          store.subscribe ::GitlabSubscriptions::Members::DestroyedWorker, to: ::Members::DestroyedEvent,
+            if: ->(event) {
+              actor = event.data[:source_type].constantize.actor_from_id(event.data[:source_id])
+              ::Feature.enabled?(:track_member_activity, actor)
+            }
         end
 
         def register_security_policy_subscribers(store)
+          store.subscribe ::Security::SyncPolicyWorker, to: ::Security::PolicyCreatedEvent
           store.subscribe ::Security::SyncPolicyWorker, to: ::Security::PolicyDeletedEvent
+          store.subscribe ::Security::SyncPolicyWorker, to: ::Security::PolicyUpdatedEvent
         end
 
         def register_threat_insights_subscribers(store)
@@ -95,6 +109,9 @@ module EE
           store.subscribe ::Vulnerabilities::ProcessTransferEventsWorker, to: ::Projects::ProjectTransferedEvent
           store.subscribe ::Vulnerabilities::ProcessTransferEventsWorker, to: ::Groups::GroupTransferedEvent
           store.subscribe ::Vulnerabilities::ProcessArchivedEventsWorker, to: ::Projects::ProjectArchivedEvent
+
+          store.subscribe ::Vulnerabilities::NamespaceHistoricalStatistics::ProcessTransferEventsWorker,
+            to: ::Groups::GroupTransferedEvent
         end
 
         def subscribe_to_epic_events(store)
@@ -175,8 +192,50 @@ module EE
           store.subscribe ::Search::Zoekt::RepoMarkedAsToDeleteEventWorker,
             to: ::Search::Zoekt::RepoMarkedAsToDeleteEvent
 
+          store.subscribe ::Search::Zoekt::IndexWatermarkChangedEventWorker,
+            to: ::Search::Zoekt::IndexWatermarkChangedEvent
+
           store.subscribe ::Search::Zoekt::InitialIndexingEventWorker,
             to: ::Search::Zoekt::InitialIndexingEvent
+
+          store.subscribe ::Search::Zoekt::LostNodeEventWorker,
+            to: ::Search::Zoekt::LostNodeEvent
+
+          store.subscribe ::Search::Zoekt::RepoToIndexEventWorker,
+            to: ::Search::Zoekt::RepoToIndexEvent
+
+          store.subscribe ::Search::Zoekt::IndexToEvictEventWorker,
+            to: ::Search::Zoekt::IndexToEvictEvent
+
+          store.subscribe ::Search::Zoekt::AdjustIndicesReservedStorageBytesEventWorker,
+            to: ::Search::Zoekt::AdjustIndicesReservedStorageBytesEvent
+        end
+
+        def subscribe_to_members_added_event(store)
+          store.subscribe ::Llm::NamespaceAccessCacheResetWorker, to: ::Members::MembersAddedEvent
+
+          store.subscribe ::GitlabSubscriptions::Members::AddedWorker, to: ::Members::MembersAddedEvent,
+            if: ->(event) {
+              actor = event.data[:source_type].constantize.actor_from_id(event.data[:source_id])
+              ::Feature.enabled?(:track_member_activity, actor)
+            }
+        end
+
+        def subscribe_to_users_activity_events(store)
+          store.subscribe ::GitlabSubscriptions::Members::RecordLastActivityWorker,
+            to: ::Users::ActivityEvent,
+            if: ->(event) {
+              namespace_id = event.data[:namespace_id]
+              actor = ::Namespace.actor_from_id(namespace_id)
+              ::Feature.enabled?(:track_member_activity, actor) &&
+                !GitlabSubscriptions::Members::ActivityService.lease_taken?(
+                  namespace_id, event.data[:user_id]
+                )
+            }
+        end
+
+        def subscribe_to_merge_events(store)
+          store.subscribe ::MergeRequests::ProcessMergeAuditEventWorker, to: ::MergeRequests::MergedEvent
         end
       end
     end

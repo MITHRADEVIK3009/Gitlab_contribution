@@ -10,6 +10,7 @@ import {
 } from 'ee/vue_shared/leads/constants';
 import csrf from '~/lib/utils/csrf';
 import { __ } from '~/locale';
+import FormErrorTracker from '~/pages/shared/form_error_tracker';
 import CountryOrRegionSelector from 'ee/trials/components/country_or_region_selector.vue';
 import {
   TRIAL_COMPANY_SIZE_PROMPT,
@@ -40,9 +41,12 @@ export default {
       type: String,
       default: '',
     },
-    initialTrial: {
-      type: Boolean,
-      default: false,
+    formType: {
+      type: String,
+    },
+    trackActionForErrors: {
+      type: String,
+      required: false,
     },
   },
   data() {
@@ -66,23 +70,13 @@ export default {
         ...companySizes,
       ];
     },
-    descriptionText() {
-      return this.initialTrial
-        ? this.$options.i18n.description.trial
-        : this.$options.i18n.description.registration;
-    },
-    submitButtonText() {
-      return this.initialTrial
-        ? this.$options.i18n.formSubmitText.trial
-        : this.$options.i18n.formSubmitText.registration;
-    },
-    footerText() {
-      return this.initialTrial ? '' : this.$options.i18n.footerDescriptionRegistration;
-    },
+  },
+  mounted() {
+    new FormErrorTracker(); // eslint-disable-line no-new
   },
   methods: {
     trackCompanyForm() {
-      trackCompanyForm('ultimate_trial');
+      trackCompanyForm('ultimate_trial', this.user.emailDomain);
     },
   },
   i18n: {
@@ -103,7 +97,10 @@ export default {
       trial: GENERIC_TRIAL_FORM_SUBMIT_TEXT,
       registration: ULTIMATE_TRIAL_FORM_SUBMIT_TEXT,
     },
-    footerDescriptionRegistration: ULTIMATE_TRIAL_FOOTER_DESCRIPTION,
+    footerDescriptionRegistration: {
+      trial: '',
+      registration: ULTIMATE_TRIAL_FOOTER_DESCRIPTION,
+    },
   },
 };
 </script>
@@ -111,7 +108,7 @@ export default {
 <template>
   <gl-form :action="submitPath" method="post" @submit="trackCompanyForm">
     <input :value="$options.csrf.token" type="hidden" name="authenticity_token" />
-    <p data-testid="description" class="gl-mt-2">{{ descriptionText }}</p>
+    <p data-testid="description" class="gl-mt-2">{{ $options.i18n.description[formType] }}</p>
     <div class="gl-mt-6 gl-flex gl-flex-col sm:gl-flex-row">
       <gl-form-group
         :label="$options.i18n.firstNameLabel"
@@ -123,7 +120,9 @@ export default {
           id="first_name"
           :value="firstName"
           name="first_name"
+          class="js-track-error"
           data-testid="first_name"
+          :data-track-action-for-errors="trackActionForErrors"
           required
         />
       </gl-form-group>
@@ -137,7 +136,9 @@ export default {
           id="last_name"
           :value="lastName"
           name="last_name"
+          class="js-track-error"
           data-testid="last_name"
+          :data-track-action-for-errors="trackActionForErrors"
           required
         />
       </gl-form-group>
@@ -147,7 +148,9 @@ export default {
         id="company_name"
         :value="companyName"
         name="company_name"
+        class="js-track-error"
         data-testid="company_name"
+        :data-track-action-for-errors="trackActionForErrors"
         required
       />
     </gl-form-group>
@@ -156,14 +159,24 @@ export default {
         id="company_size"
         :value="companySize"
         name="company_size"
+        select-class="js-track-error"
         :options="companySizeOptionsWithDefault"
         value-field="id"
         text-field="name"
         data-testid="company_size"
+        :data-track-action-for-errors="trackActionForErrors"
         required
       />
     </gl-form-group>
-    <country-or-region-selector :country="country" :state="state" data-testid="country" required />
+
+    <country-or-region-selector
+      :country="country"
+      :state="state"
+      data-testid="country"
+      :track-action-for-errors="trackActionForErrors"
+      required
+    />
+
     <gl-form-group
       :label="$options.i18n.phoneNumberLabel"
       :optional-text="$options.i18n.optional"
@@ -196,10 +209,10 @@ export default {
       />
     </gl-form-group>
     <gl-button type="submit" variant="confirm" class="gl-w-full">
-      {{ submitButtonText }}
+      {{ $options.i18n.formSubmitText[formType] }}
     </gl-button>
     <p data-testid="footer_description_text" class="gl-mt-3 gl-text-sm gl-text-subtle">
-      {{ footerText }}
+      {{ $options.i18n.footerDescriptionRegistration[formType] }}
     </p>
   </gl-form>
 </template>

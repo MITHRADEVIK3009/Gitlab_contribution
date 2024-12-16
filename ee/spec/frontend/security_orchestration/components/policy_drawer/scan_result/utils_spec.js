@@ -1,4 +1,7 @@
-import { humanizeRules } from 'ee/security_orchestration/components/policy_drawer/scan_result/utils';
+import {
+  humanizeRules,
+  mapApproversToArray,
+} from 'ee/security_orchestration/components/policy_drawer/scan_result/utils';
 import {
   anyMergeRequestBuildRule,
   securityScanBuildRule,
@@ -219,10 +222,44 @@ const singleValuedLicenseScanRule = {
   },
   humanized: {
     branchExceptions: [],
+    licenses: ['MIT License'],
     summary:
-      'When license scanner finds any license matching MIT License that is pre-existing and is in an open merge request targeting the main branch.',
+      'When license scanner finds any license matching %{licenses} that is pre-existing and is in an open merge request targeting the main branch.',
   },
 };
+
+const singleValuedLicenseScanRuleWithAllowDenyList = (type = 'allowed') => ({
+  rule: {
+    ...licenseScanBuildRuleWithoutBranchType,
+    branches: ['main'],
+    license_types: ['MIT License'],
+    license_states: ['detected'],
+    licenses: {
+      [type]: [
+        { license: { text: 'MIT', value: 'mit' } },
+        {
+          license: { text: 'NPM', value: 'npm' },
+          exceptions: ['pkg:npm40angular/animation@12.3.1', 'pkg:npm/foobar@12.3.1'],
+        },
+      ],
+    },
+  },
+  humanized: {
+    branchExceptions: [],
+    licenses: ['MIT License'],
+    denyAllowList: {
+      [type]: [
+        { license: { text: 'MIT', value: 'mit' } },
+        {
+          license: { text: 'NPM', value: 'npm' },
+          exceptions: ['pkg:npm40angular/animation@12.3.1', 'pkg:npm/foobar@12.3.1'],
+        },
+      ],
+    },
+    summary:
+      'When license scanner finds any license matching %{licenses} that is pre-existing and is in an open merge request targeting the main branch.',
+  },
+});
 
 const multipleValuedLicenseScanRule = {
   rule: {
@@ -234,8 +271,9 @@ const multipleValuedLicenseScanRule = {
   },
   humanized: {
     branchExceptions: [],
+    licenses: ['CMU License', 'CNRI Jython License', 'CNRI Python License'],
     summary:
-      'When license scanner finds any license except CMU License, CNRI Jython License and CNRI Python License in an open merge request targeting the staging or main branches.',
+      'When license scanner finds any license except %{licenses} in an open merge request targeting the staging or main branches.',
   },
 };
 
@@ -249,7 +287,8 @@ const branchTypeLicenseScanRule = (branchType = PROJECT_DEFAULT_BRANCH.value) =>
   },
   humanized: {
     branchExceptions: [],
-    summary: `When license scanner finds any license except CMU License, CNRI Jython License and CNRI Python License in an open merge request targeting ${HUMANIZED_BRANCH_TYPE_TEXT_DICT[branchType]}.`,
+    summary: `When license scanner finds any license except %{licenses} in an open merge request targeting ${HUMANIZED_BRANCH_TYPE_TEXT_DICT[branchType]}.`,
+    licenses: ['CMU License', 'CNRI Jython License', 'CNRI Python License'],
   },
 });
 
@@ -263,10 +302,11 @@ const branchExceptionLicenseScanRule = (branchExceptions = []) => ({
     license_states: ['detected', 'newly_detected'],
   },
   humanized: {
-    summary: `When license scanner finds any license except CMU License, CNRI Jython License and CNRI Python License in an open merge request targeting ${
+    summary: `When license scanner finds any license except %{licenses} in an open merge request targeting ${
       HUMANIZED_BRANCH_TYPE_TEXT_DICT[PROJECT_DEFAULT_BRANCH.value]
     } except branches:`,
     branchExceptions: ['test', 'test1'],
+    licenses: ['CMU License', 'CNRI Jython License', 'CNRI Python License'],
   },
 });
 
@@ -339,6 +379,17 @@ describe('humanizeRules', () => {
       ]);
     });
 
+    it.each(['allowed', 'denied'])(
+      'returns a single rule as a human-readable string with allow deny list',
+      (type) => {
+        window.gon = { features: { excludeLicensePackages: true } };
+
+        expect(
+          humanizeRules([singleValuedLicenseScanRuleWithAllowDenyList(type).rule]),
+        ).toStrictEqual([singleValuedLicenseScanRuleWithAllowDenyList(type).humanized]);
+      },
+    );
+
     it('returns multiple rules with different number of branches/scanners as human-readable strings', () => {
       expect(
         humanizeRules([singleValuedLicenseScanRule.rule, multipleValuedLicenseScanRule.rule]),
@@ -375,5 +426,19 @@ describe('humanizeRules', () => {
         expect(humanizeRules([expectedRule.rule])).toStrictEqual([expectedRule.humanized]);
       },
     );
+  });
+
+  describe('mapApproversToArray', () => {
+    it.each`
+      approvers                                                        | expectedResult
+      ${undefined}                                                     | ${[]}
+      ${{}}                                                            | ${[]}
+      ${{ allGroups: [{ id: 1, name: 'group-1' }] }}                   | ${[{ id: 1, name: 'group-1' }]}
+      ${{ roles: ['invalid-role'] }}                                   | ${[]}
+      ${{ roles: ['MAINTAINER'], users: [{ id: 1, name: 'user-1' }] }} | ${['Maintainer', { id: 1, name: 'user-1' }]}
+      ${{ roles: undefined, users: undefined, allGroups: undefined }}  | ${[]}
+    `('returns flat array of approvers', ({ approvers, expectedResult }) => {
+      expect(mapApproversToArray(approvers)).toEqual(expectedResult);
+    });
   });
 });

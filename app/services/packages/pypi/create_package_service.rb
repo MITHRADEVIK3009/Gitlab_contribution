@@ -5,9 +5,18 @@ module Packages
     class CreatePackageService < ::Packages::CreatePackageService
       include ::Gitlab::Utils::StrongMemoize
 
+      ERROR_REASON_INVALID_PARAMETER = :invalid_parameter
+      ERROR_RESPONSE_PACKAGE_PROTECTED =
+        ServiceResponse.error(message: 'Package protected.', reason: :package_protected)
+      ERROR_RESPONSE_UNAUTHORIZED = ServiceResponse.error(message: 'Unauthorized', reason: :unauthorized)
+
       def execute
+        return ERROR_RESPONSE_UNAUTHORIZED unless can_create_package?
+        return ERROR_RESPONSE_PACKAGE_PROTECTED if package_protected?
+
         ::Packages::Package.transaction do
           meta = Packages::Pypi::Metadatum.new(
+            package: created_package,
             required_python: params[:requires_python] || '',
             metadata_version: params[:metadata_version],
             author_email: params[:author_email],
@@ -16,12 +25,6 @@ module Packages
             summary: params[:summary],
             keywords: params[:keywords]
           )
-
-          if Feature.enabled?(:pypi_extract_pypi_package_model, Feature.current_request)
-            meta.package = created_package
-          else
-            meta.legacy_package = created_package
-          end
 
           truncate_fields(meta)
 
@@ -35,11 +38,17 @@ module Packages
 
           ServiceResponse.success(payload: { package: created_package })
         end
-      rescue ActiveRecord::RecordInvalid => e
-        ServiceResponse.error(message: e.message, reason: :invalid_parameter)
+      rescue ActiveRecord::RecordInvalid, ArgumentError => e
+        ServiceResponse.error(message: e.message, reason: ERROR_REASON_INVALID_PARAMETER)
       end
 
       private
+
+      def package_protected?
+        return false if Feature.disabled?(:packages_protected_packages_pypi, project)
+
+        super(package_name: params[:name], package_type: :pypi)
+      end
 
       def created_package
         find_or_create_package!(:pypi)

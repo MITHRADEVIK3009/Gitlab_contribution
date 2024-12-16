@@ -13,6 +13,7 @@ module EE
           push_frontend_feature_flag(:merge_trains_skip_train, @project)
           push_frontend_feature_flag(:resolve_vulnerability_in_mr, @project)
           push_frontend_ability(ability: :resolve_vulnerability_with_ai, resource: @project, user: current_user)
+          push_frontend_feature_flag(:mr_reports_tab, @project)
         end
 
         before_action :authorize_read_pipeline!, only: [:metrics_reports]
@@ -30,7 +31,7 @@ module EE
                                                      :sast_reports, :secret_detection_reports, :dast_reports,
                                                      :coverage_fuzzing_reports, :api_fuzzing_reports,
                                                      :security_reports]
-        feature_category :metrics, [:metrics_reports]
+        feature_category :observability, [:metrics_reports]
         feature_category :software_composition_analysis,
           [:license_scanning_reports, :license_scanning_reports_collapsed]
         feature_category :code_review_workflow, [:delete_description_version, :description_diff, :reports]

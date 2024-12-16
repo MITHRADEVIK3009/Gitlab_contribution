@@ -31,14 +31,14 @@ module Gitlab
         )
         Rack::Response.new(e.message, 403).finish
       rescue Gitlab::Auth::MissingPersonalAccessTokenError
-        Rack::Response.new('', 401).finish
+        not_found_response
       end
 
       private
 
       # not_found_response returns a message that the go cli toolchain displays directly.
       def not_found_response
-        go_help_page_url = Rails.application.routes.url_helpers.help_page_url('user/project/use_project_as_go_package')
+        go_help_page_url = Rails.application.routes.url_helpers.help_page_url('user/project/use_project_as_go_package.md')
         not_found_message = "Go package not found or access denied. If you are trying to access a private project, ensure your ~/.netrc file has credentials so the go toolchain can authenticate. See #{go_help_page_url} for details."
 
         [404, { 'Content-Type' => 'text/plain' }, [not_found_message]]
@@ -130,6 +130,7 @@ module Gitlab
       # can_read_project? checks if the request's credentials have read access to the project
       def can_read_project?(request, project)
         return true if project.public?
+        return false unless has_basic_credentials?(request)
 
         login, password = user_name_and_password(request)
         auth_result = Gitlab::Auth.find_for_git_client(login, password, project: project, request: request)

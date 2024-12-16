@@ -48,30 +48,19 @@ RSpec.describe Security::SecurityOrchestrationPolicies::GroupProtectedBranchesDe
     nil  | { enabled: true }  | true
     nil  | { enabled: false } | false
 
-    true  | { enabled: true, exceptions: [lazy { group.full_path }] }  | false
-    true  | { enabled: false, exceptions: [lazy { group.full_path }] } | false
-    false | { enabled: true, exceptions: [lazy { group.full_path }] }  | false
-    false | { enabled: false, exceptions: [lazy { group.full_path }] } | false
+    true  | { enabled: true, exceptions: [{ id: lazy { group.id } }] }  | false
+    true  | { enabled: false, exceptions: [{ id: lazy { group.id } }] } | false
+    false | { enabled: true, exceptions: [{ id: lazy { group.id } }] }  | false
+    false | { enabled: false, exceptions: [{ id: lazy { group.id } }] } | false
 
-    true  | { enabled: true, exceptions: [lazy { group.full_path.reverse }] }  | true
-    true  | { enabled: false, exceptions: [lazy { group.full_path.reverse }] } | false
-    false | { enabled: true, exceptions: [lazy { group.full_path.reverse }] }  | true
-    false | { enabled: false, exceptions: [lazy { group.full_path.reverse }] } | false
+    true  | { enabled: true, exceptions: [{ id: lazy { non_existing_record_id } }] }  | true
+    true  | { enabled: false, exceptions: [{ id: lazy { non_existing_record_id } }] } | false
+    false | { enabled: true, exceptions: [{ id: lazy { non_existing_record_id } }] }  | true
+    false | { enabled: false, exceptions: [{ id: lazy { non_existing_record_id } }] } | false
   end
 
   with_them do
     it { is_expected.to be(expectation) }
-  end
-
-  context 'with feature disabled' do
-    before do
-      stub_feature_flags(scan_result_policy_block_group_branch_modification: false)
-    end
-
-    let(:block_branch_modification) { true }
-    let(:block_group_branch_modification) { true }
-
-    it { is_expected.to be(false) }
   end
 
   context 'without approval_settings' do

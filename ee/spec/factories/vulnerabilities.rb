@@ -106,6 +106,26 @@ FactoryBot.define do
       end
     end
 
+    trait :with_scanner do
+      transient do
+        scanner { nil }
+      end
+
+      after(:build) do |vulnerability, evaluator|
+        finding = build(
+          :vulnerabilities_finding,
+          :identifier,
+          description: vulnerability.description,
+          vulnerability: vulnerability,
+          report_type: vulnerability.report_type,
+          project: vulnerability.project,
+          scanner: evaluator.scanner
+        )
+
+        vulnerability.findings = [finding]
+      end
+    end
+
     trait :with_notes do
       transient do
         notes_count { 3 }
@@ -211,6 +231,17 @@ FactoryBot.define do
         create_list(:issue, 2, project: vulnerability.project).each do |issue|
           create(:vulnerabilities_issue_link, vulnerability: vulnerability, issue: issue)
         end
+      end
+    end
+
+    trait :with_representation_information do
+      after(:create) do |vulnerability|
+        create(
+          :vulnerability_representation_information,
+          vulnerability: vulnerability,
+          project: vulnerability.project,
+          resolved_in_commit_sha: 'a692c30b357d792384734f44415448e0'
+        )
       end
     end
 

@@ -1,2 +1,3 @@
-%button
-  = helpers.sprite_icon(icon_name)
+- @directions.each do |direction|
+  %button.rd-expand-lines-button{ type: "button", data: { click: 'expandLines' } }
+    = helpers.sprite_icon(icon_name(direction))

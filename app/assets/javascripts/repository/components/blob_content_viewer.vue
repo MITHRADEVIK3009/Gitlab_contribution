@@ -8,6 +8,7 @@ import { createAlert } from '~/alert';
 import axios from '~/lib/utils/axios_utils';
 import { isLoggedIn, handleLocationHash } from '~/lib/utils/common_utils';
 import { __ } from '~/locale';
+import glFeatureFlagMixin from '~/vue_shared/mixins/gl_feature_flags_mixin';
 import { visitUrl, getLocationHash } from '~/lib/utils/url_utility';
 import CodeIntelligence from '~/code_navigation/components/app.vue';
 import LineHighlighter from '~/blob/line_highlighter';
@@ -15,6 +16,7 @@ import blobInfoQuery from 'shared_queries/repository/blob_info.query.graphql';
 import highlightMixin from '~/repository/mixins/highlight_mixin';
 import projectInfoQuery from '../queries/project_info.query.graphql';
 import getRefMixin from '../mixins/get_ref';
+import { getRefType } from '../utils/ref_type';
 import { DEFAULT_BLOB_INFO, TEXT_FILE_TYPE, LFS_STORAGE, LEGACY_FILE_TYPES } from '../constants';
 import BlobButtonGroup from './blob_button_group.vue';
 import ForkSuggestion from './fork_suggestion.vue';
@@ -31,7 +33,7 @@ export default {
     CodeIntelligence,
     AiGenie: () => import('ee_component/ai/components/ai_genie.vue'),
   },
-  mixins: [getRefMixin, highlightMixin],
+  mixins: [getRefMixin, highlightMixin, glFeatureFlagMixin()],
   inject: {
     originalBranch: {
       default: '',
@@ -62,7 +64,7 @@ export default {
           projectPath: this.projectPath,
           filePath: [this.path],
           ref: this.currentRef,
-          refType: this.refType?.toUpperCase() || null,
+          refType: getRefType(this.refType),
           shouldFetchRawText: true,
         };
 
@@ -333,7 +335,7 @@ export default {
         :override-copy="true"
         :show-fork-suggestion="showSingleFileEditorForkSuggestion"
         :show-web-ide-fork-suggestion="showWebIdeForkSuggestion"
-        :show-blame-toggle="true"
+        :show-blame-toggle="glFeatures.inlineBlame"
         :project-path="projectPath"
         :project-id="projectId"
         @viewer-changed="handleViewerChanged"
@@ -374,7 +376,7 @@ export default {
         :content="legacySimpleViewer"
         :is-raw-content="true"
         :active-viewer="viewer"
-        :show-blame="showBlame"
+        :show-blame="showBlame && glFeatures.inlineBlame"
         :current-ref="currentRef"
         :loading="isLoadingLegacyViewer"
         :project-path="projectPath"
@@ -385,7 +387,7 @@ export default {
         v-else
         :blob="blobInfo"
         :chunks="chunks"
-        :show-blame="showBlame"
+        :show-blame="showBlame && glFeatures.inlineBlame"
         :project-path="projectPath"
         :current-ref="currentRef"
         class="blob-viewer"
@@ -400,7 +402,7 @@ export default {
       />
     </div>
     <ai-genie
-      v-if="explainCodeAvailable"
+      v-if="explainCodeAvailable && activeViewerType === 'simple'"
       container-selector=".file-content"
       :file-path="path"
       class="gl-ml-7"

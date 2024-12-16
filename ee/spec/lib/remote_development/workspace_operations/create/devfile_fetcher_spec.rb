@@ -19,14 +19,12 @@ RSpec.describe ::RemoteDevelopment::WorkspaceOperations::Create::DevfileFetcher,
   let(:devfile_path) { '.devfile.yaml' }
   let(:devfile_fixture_name) { 'example.devfile.yaml' }
   let(:devfile_yaml) { read_devfile(devfile_fixture_name) }
-  let(:editor) { 'webide' }
   let(:workspace_root) { '/projects' }
   let(:params) do
     {
       agent: agent,
       user: user,
       project: project,
-      editor: editor,
       max_hours_before_termination: 24,
       desired_state: RemoteDevelopment::WorkspaceOperations::States::RUNNING,
       devfile_ref: devfile_ref,
@@ -60,7 +58,7 @@ RSpec.describe ::RemoteDevelopment::WorkspaceOperations::Create::DevfileFetcher,
 
       it 'returns an err Result containing error details' do
         # sanity check on fixture
-        expect(agent.workspaces_agent_config).to be_nil
+        expect(agent.unversioned_latest_workspaces_agent_config).to be_nil
 
         expect(result).to be_err_result do |message|
           expect(message).to be_a(RemoteDevelopment::Messages::WorkspaceCreateParamsValidationFailed)

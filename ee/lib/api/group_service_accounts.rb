@@ -9,6 +9,7 @@ module API
     before do
       authenticate!
       authorize! :admin_service_accounts, user_group
+      set_current_organization
     end
 
     helpers do
@@ -53,7 +54,7 @@ module API
                        .execute
 
           if response.status == :success
-            present response.payload, with: Entities::UserSafe, current_user: current_user
+            present response.payload[:user], with: Entities::UserSafe, current_user: current_user
           else
             bad_request!(response.message)
           end

@@ -179,7 +179,7 @@ module PhoneVerification
       end
 
       def query_intelligence_api?
-        return false unless Feature.enabled?(:telesign_intelligence, type: :ops)
+        return false unless ::Gitlab::CurrentSettings.telesign_intelligence_enabled
         return true if record.phone_number_changed?
 
         record.risk_score == 0
@@ -204,7 +204,6 @@ module PhoneVerification
       end
 
       def duplicate_phone_number_allowed?
-        return true unless Feature.enabled?(:duplicate_phone_number_assume_high_risk, type: :gitlab_com_derisk)
         return true if user.assumed_high_risk?
 
         last_used = record.duplicate_records.last

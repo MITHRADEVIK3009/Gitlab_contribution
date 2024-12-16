@@ -17,6 +17,7 @@ module EE
               attrs[:projects] = group_projects(project_ids) if group.present? && project_ids.present?
               attrs[:enable_tasks_by_type_chart] = 'true' if group.present?
               attrs[:enable_customizable_stages] = 'true' if licensed?
+              attrs[:can_read_cycle_analytics] = 'true' if can_read_cycle_analytics?
               attrs[:enable_projects_filter] = 'true' if group.present? || namespace.is_a?(Group)
               attrs[:enable_vsd_link] = 'true' if render_value_stream_dashboard_link?
               attrs[:can_edit] = 'true' if licensed? && ::Gitlab::Analytics::CycleAnalytics.allowed_to_edit?(
@@ -36,20 +37,39 @@ module EE
           override :resource_paths
           def resource_paths
             paths = super
-            return paths unless group.present?
 
-            paths.merge({
-              milestones_path: url_helpers.group_milestones_path(group, format: :json),
-              labels_path: url_helpers.group_labels_path(group, format: :json),
-              new_value_stream_path: url_helpers.new_group_analytics_cycle_analytics_value_stream_path(group),
-              edit_value_stream_path: url_helpers.edit_group_analytics_cycle_analytics_value_stream_path(
-                group,
-                ':id'
-              )
-            })
+            if group.present?
+              paths.merge({
+                milestones_path: url_helpers.group_milestones_path(group, format: :json),
+                labels_path: url_helpers.group_labels_path(group, format: :json),
+                new_value_stream_path: url_helpers.new_group_analytics_cycle_analytics_value_stream_path(group),
+                edit_value_stream_path: url_helpers.edit_group_analytics_cycle_analytics_value_stream_path(
+                  group,
+                  ':id'
+                )
+              })
+            elsif project.present?
+              paths.merge({
+                new_value_stream_path: url_helpers.new_namespace_project_analytics_cycle_analytics_value_stream_path(
+                  project.namespace.full_path,
+                  project.path
+                ),
+                edit_value_stream_path: url_helpers.edit_namespace_project_analytics_cycle_analytics_value_stream_path(
+                  project.namespace.full_path,
+                  project.path,
+                  ':id'
+                )
+              })
+            else
+              paths
+            end
           end
 
           private
+
+          def can_read_cycle_analytics?
+            licensed? && can?(current_user, :read_cycle_analytics, namespace)
+          end
 
           def render_value_stream_dashboard_link?
             (licensed? && group.present?) ||
@@ -78,6 +98,7 @@ module EE
             {
               name: group.name,
               full_path: "groups/#{group.full_path}",
+              path: group.full_path,
               type: namespace.type
             }
           end
@@ -129,6 +150,7 @@ module EE
               namespace_id: namespace.id,
               name: namespace.name,
               full_path: namespace.full_path,
+              path: group&.path || nil,
               avatar_url: namespace.avatar_url
             }
           end

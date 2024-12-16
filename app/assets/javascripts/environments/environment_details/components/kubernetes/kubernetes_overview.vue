@@ -8,7 +8,7 @@ import {
   GlDisclosureDropdownItem,
   GlModalDirective,
 } from '@gitlab/ui';
-import CLUSTER_EMPTY_SVG from '@gitlab/svgs/dist/illustrations/empty-state/empty-state-clusters.svg?url';
+import CLUSTER_EMPTY_SVG from '@gitlab/svgs/dist/illustrations/empty-state/empty-environment-md.svg';
 import { isEmpty } from 'lodash';
 import { s__, __ } from '~/locale';
 import { createAlert } from '~/alert';
@@ -158,7 +158,15 @@ export default {
       return Object.values(this.failedState).some((item) => item);
     },
     fluxResourceStatus() {
-      return this.fluxKustomization.conditions || this.fluxHelmRelease.conditions;
+      const conditions = this.fluxKustomization.conditions || this.fluxHelmRelease.conditions || [];
+      const spec = this.fluxKustomization.spec || this.fluxHelmRelease.spec || false;
+
+      return { conditions, suspend: spec?.suspend };
+    },
+    fluxNamespace() {
+      return (
+        this.fluxKustomization?.metadata?.namespace || this.fluxHelmRelease?.metadata?.namespace
+      );
     },
   },
   methods: {
@@ -180,7 +188,7 @@ export default {
       return {
         name: item.metadata.name,
         namespace: item.metadata.namespace,
-        status: fluxSyncStatus(item.status.conditions).status,
+        status: fluxSyncStatus({ conditions: item.status.conditions }).status,
         labels: item.metadata.labels,
         annotations: item.metadata.annotations,
         kind: item.kind,
@@ -192,16 +200,16 @@ export default {
         ],
       };
     },
-    showFluxResourceDetails() {
+    showFluxResourceDetails(section) {
       const fluxResource = !isEmpty(this.fluxKustomization)
         ? this.fluxKustomization
         : this.fluxHelmRelease;
       const fluxResourceTransformed = this.transformFluxResourceData(fluxResource);
 
-      this.toggleDetailsDrawer(fluxResourceTransformed);
+      this.toggleDetailsDrawer(fluxResourceTransformed, section);
     },
-    toggleDetailsDrawer(item) {
-      this.$refs.detailsDrawer?.toggle(item);
+    toggleDetailsDrawer(item, section) {
+      this.$refs.detailsDrawer?.toggle(item, section);
     },
     closeDetailsDrawer() {
       this.$refs.detailsDrawer?.close();
@@ -287,6 +295,7 @@ export default {
         :flux-resource-path="fluxResourcePath"
         :resource-type="activeTab"
         :flux-resource-status="fluxResourceStatus"
+        :flux-namespace="fluxNamespace"
         :flux-api-error="fluxApiError"
         @error="handleError"
         @show-flux-resource-details="showFluxResourceDetails"

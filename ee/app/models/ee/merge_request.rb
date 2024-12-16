@@ -27,9 +27,9 @@ module EE
 
       belongs_to :iteration, foreign_key: 'sprint_id', inverse_of: :merge_requests
 
-      has_many :approvers, as: :target, dependent: :delete_all # rubocop:disable Cop/ActiveRecordDependent
+      has_many :approvers, as: :target, dependent: :delete_all
       has_many :approver_users, through: :approvers, source: :user
-      has_many :approver_groups, as: :target, dependent: :delete_all # rubocop:disable Cop/ActiveRecordDependent
+      has_many :approver_groups, as: :target, dependent: :delete_all
       has_many :status_check_responses, class_name: 'MergeRequests::StatusCheckResponse', inverse_of: :merge_request
       has_many :approval_rules, class_name: 'ApprovalMergeRequestRule', inverse_of: :merge_request do
         def applicable_to_branch(branch)
@@ -52,7 +52,7 @@ module EE
         inverse_of: :merge_request
       has_many :approval_merge_request_rule_sources, through: :approval_rules
       has_many :approval_project_rules, through: :approval_merge_request_rule_sources
-      has_one :merge_train_car, class_name: 'MergeTrains::Car', inverse_of: :merge_request, dependent: :destroy # rubocop:disable Cop/ActiveRecordDependent
+      has_one :merge_train_car, class_name: 'MergeTrains::Car', inverse_of: :merge_request, dependent: :destroy
 
       has_many :blocks_as_blocker,
         class_name: 'MergeRequestBlock',
@@ -84,6 +84,9 @@ module EE
         class_name: 'Security::ScanResultPolicyRead'
 
       has_many :running_scan_result_policy_violations, -> { running }, class_name:
+        'Security::ScanResultPolicyViolation', inverse_of: :merge_request
+
+      has_many :failed_scan_result_policy_violations, -> { failed }, class_name:
         'Security::ScanResultPolicyViolation', inverse_of: :merge_request
 
       has_many :merge_request_stage_events, class_name: 'Analytics::CycleAnalytics::MergeRequestStageEvent'
@@ -118,7 +121,7 @@ module EE
       end
 
       scope :with_applied_scan_result_policies, -> do
-        joins(:approval_rules).merge(ApprovalMergeRequestRule.scan_finding)
+        joins(:approval_rules).merge(ApprovalMergeRequestRule.from_scan_result_policy)
       end
 
       after_create_commit :create_pending_status_check_responses, if: :allow_external_status_checks?
@@ -129,6 +132,8 @@ module EE
       end
 
       def create_pending_status_check_responses
+        return unless diff_head_sha.present?
+
         ::ComplianceManagement::PendingStatusCheckWorker.perform_async(id, project.id, diff_head_sha)
       end
 
@@ -211,7 +216,7 @@ module EE
           ::MergeRequests::Mergeability::CheckApprovedService,
           ::MergeRequests::Mergeability::CheckBlockedByOtherMrsService,
           ::MergeRequests::Mergeability::CheckJiraStatusService,
-          ::MergeRequests::Mergeability::CheckSecurityPolicyEvaluationService,
+          ::MergeRequests::Mergeability::CheckSecurityPolicyViolationsService,
           ::MergeRequests::Mergeability::CheckExternalStatusChecksPassedService,
           ::MergeRequests::Mergeability::CheckPathLocksService
         ] + super
@@ -400,6 +405,7 @@ module EE
       end
     end
 
+    # TODO: Will be removed with https://gitlab.com/gitlab-org/gitlab/-/issues/504296
     def sync_project_approval_rules_for_policy_configuration(configuration_id)
       return if merged?
 
@@ -412,6 +418,26 @@ module EE
       project_rules.find_each do |project_rule|
         project_rule.apply_report_approver_rules_to(self)
       end
+    end
+
+    def sync_project_approval_rules_for_approval_policy_rules(policy_rules)
+      return if merged?
+
+      project_rules = target_project
+        .approval_rules
+        .report_approver
+        .for_approval_policy_rules(policy_rules)
+        .includes(:users, :groups)
+
+      project_rules.find_each do |project_rule|
+        project_rule.apply_report_approver_rules_to(self)
+      end
+    end
+
+    def delete_approval_rules_for_policy_configuration(configuration_id)
+      return if merged?
+
+      approval_rules.for_policy_configuration(configuration_id).delete_all
     end
 
     def finalize_rules
@@ -454,6 +480,10 @@ module EE
 
     def latest_scan_finding_comparison_pipeline
       find_common_ancestor_pipeline_with_security_reports
+    end
+
+    def find_pipeline_with_dependency_scanning_reports(pipelines)
+      find_pipeline_with_reports(pipelines, :has_dependency_scanning_reports?)
     end
 
     def diff_head_pipeline?(pipeline)
@@ -545,13 +575,7 @@ module EE
     end
 
     def ai_review_merge_request_allowed?(user)
-      ::Feature.enabled?(:ai_review_merge_request, user) &&
-        project.licensed_feature_available?(:ai_review_mr) &&
-        ::Gitlab::Llm::FeatureAuthorizer.new(
-          container: project,
-          feature_name: :review_merge_request
-        ).allowed? &&
-        Ability.allowed?(user, :create_note, self)
+      project.ai_review_merge_request_allowed?(user) && Ability.allowed?(user, :create_note, self)
     end
 
     def ai_reviewable_diff_files

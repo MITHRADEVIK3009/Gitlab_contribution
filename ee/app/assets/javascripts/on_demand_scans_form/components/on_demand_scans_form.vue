@@ -3,7 +3,6 @@ import {
   GlAlert,
   GlButton,
   GlForm,
-  GlIcon,
   GlFormGroup,
   GlFormInput,
   GlFormTextarea,
@@ -22,6 +21,7 @@ import { s__, __ } from '~/locale';
 import RefSelector from '~/ref/components/ref_selector.vue';
 import { REF_TYPE_BRANCHES } from '~/ref/constants';
 import glFeatureFlagMixin from '~/vue_shared/mixins/gl_feature_flags_mixin';
+import HelpIcon from '~/vue_shared/components/help_icon/help_icon.vue';
 import validation from '~/vue_shared/directives/validation';
 import {
   DAST_PROFILES_DRAWER,
@@ -60,7 +60,7 @@ export default {
   i18n: {
     newOnDemandScanHeader: s__('OnDemandScans|New on-demand scan'),
     newOnDemandScanHeaderDescription: s__(
-      'OnDemandScans|On-demand scans run outside the DevOps cycle and find vulnerabilities in your projects. %{learnMoreLinkStart}Learn more%{learnMoreLinkEnd}',
+      'OnDemandScans|On-demand scans run outside the DevOps cycle and find vulnerabilities in your projects. %{learnMoreLinkStart}Learn more%{learnMoreLinkEnd}.',
     ),
     editOnDemandScanHeader: s__('OnDemandScans|Edit on-demand scan'),
     branchSelectorHelpText: s__(
@@ -68,7 +68,7 @@ export default {
     ),
     dastConfigurationHeader: s__('OnDemandScans|DAST configuration'),
     dastConfigurationDescription: s__(
-      "OnDemandScans|DAST scans for vulnerabilities in your project's running application, website, or API.  For details of all configuration options, see the %{linkStart}GitLab DAST documentation%{linkEnd}.",
+      "OnDemandScans|DAST scans for vulnerabilities in your project's running application, website, or API. For details of all configuration options, see the %{linkStart}GitLab DAST documentation%{linkEnd}.",
     ),
     runnerTagsLabel: s__('OnDemandScans|Runner tags'),
     runnerTagsDescription: s__(
@@ -114,7 +114,6 @@ export default {
     GlAlert,
     GlButton,
     GlForm,
-    GlIcon,
     GlFormGroup,
     GlFormInput,
     GlFormTextarea,
@@ -126,6 +125,7 @@ export default {
     PreScanVerificationConfigurator,
     RunnerTags,
     GlPopover,
+    HelpIcon,
   },
   directives: {
     SafeHtml,
@@ -332,9 +332,9 @@ export default {
     <template #description>
       <gl-sprintf :message="$options.i18n.newOnDemandScanHeaderDescription">
         <template #learnMoreLink="{ content }">
-          <gl-link :href="$options.helpPagePath" data-testid="help-page-link">
-            {{ content }}
-          </gl-link>
+          <gl-link :href="$options.helpPagePath" data-testid="help-page-link">{{
+            content
+          }}</gl-link>
         </template>
       </gl-sprintf>
     </template>
@@ -391,18 +391,14 @@ export default {
 
           <gl-form-group class="gl-mb-6" :label="$options.i18n.scanTypeHeader">
             <span>{{ $options.i18n.scanTypeText }}</span>
-            <gl-icon
-              id="scan-type-info"
-              name="question-o"
-              class="gl-link gl-ml-2 gl-cursor-pointer"
-            />
+            <help-icon id="scan-type-info" class="gl-ml-2" />
             <gl-popover target="scan-type-info" placement="top" triggers="focus hover">
               <span>{{ $options.i18n.scanTypeTooltip }}</span>
             </gl-popover>
           </gl-form-group>
 
           <gl-form-group class="gl-mb-3" :label="__('Branch')">
-            <small class="form-text gl-mb-5 gl-mt-0 gl-text-secondary">
+            <small class="form-text gl-mb-5 gl-mt-0 gl-text-subtle">
               {{ $options.i18n.branchSelectorHelpText }}
             </small>
             <ref-selector
@@ -468,7 +464,7 @@ export default {
           data-testid="on-demand-scans-profiles-conflict-alert"
         />
 
-        <div class="gl-pt-6">
+        <div class="gl-flex gl-gap-3 gl-pt-6">
           <gl-button
             type="submit"
             variant="confirm"

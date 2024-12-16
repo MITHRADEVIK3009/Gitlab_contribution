@@ -77,14 +77,15 @@ module EE
       has_many :compliance_management_frameworks, through: :compliance_framework_settings, source: 'compliance_management_framework'
       has_one :security_setting, class_name: 'ProjectSecuritySetting'
       has_one :vulnerability_statistic, class_name: 'Vulnerabilities::Statistic'
+      has_one :security_statistics, class_name: 'Security::ProjectStatistics'
 
       has_one :dependency_proxy_packages_setting, class_name: '::DependencyProxy::Packages::Setting', inverse_of: :project
-      has_one :zoekt_repository, class_name: '::Search::Zoekt::Repository', inverse_of: :project
+      has_many :zoekt_repositories, class_name: '::Search::Zoekt::Repository', inverse_of: :project
       has_one :secrets_manager, class_name: '::SecretsManagement::ProjectSecretsManager'
 
-      has_many :approvers, as: :target, dependent: :destroy # rubocop:disable Cop/ActiveRecordDependent
+      has_many :approvers, as: :target, dependent: :destroy
       has_many :approver_users, through: :approvers, source: :user
-      has_many :approver_groups, as: :target, dependent: :destroy # rubocop:disable Cop/ActiveRecordDependent
+      has_many :approver_groups, as: :target, dependent: :destroy
       has_many :approval_rules, class_name: 'ApprovalProjectRule', extend: FilterByBranch
       # NOTE: This was added to avoid N+1 queries when we load list of MergeRequests
       has_many :regular_or_any_approver_approval_rules, -> { regular_or_any_approver.order(rule_type: :desc, id: :asc) }, class_name: 'ApprovalProjectRule', extend: FilterByBranch
@@ -98,14 +99,14 @@ module EE
 
       # the rationale behind vulnerabilities and vulnerability_findings can be found here:
       # https://gitlab.com/gitlab-org/gitlab/issues/10252#terminology
-      has_many :vulnerabilities, dependent: :destroy # rubocop:disable Cop/ActiveRecordDependent
+      has_many :vulnerabilities, dependent: :destroy
       has_many :vulnerability_reads, class_name: 'Vulnerabilities::Read'
       has_many :vulnerability_feedback, class_name: 'Vulnerabilities::Feedback'
       has_many :vulnerability_historical_statistics, class_name: 'Vulnerabilities::HistoricalStatistic'
       has_many :vulnerability_findings,
         class_name: 'Vulnerabilities::Finding',
         inverse_of: :project,
-        dependent: :destroy do # rubocop:disable Cop/ActiveRecordDependent
+        dependent: :destroy do
           def lock_for_confirmation!(id)
             where(vulnerability_id: nil).lock.find(id)
           end
@@ -142,6 +143,8 @@ module EE
 
       has_many :security_policy_project_links, class_name: 'Security::PolicyProjectLink', inverse_of: :project
       has_many :security_policies, class_name: 'Security::Policy', through: :security_policy_project_links
+      has_many :vulnerability_management_policies, -> { type_vulnerability_management_policy },
+        class_name: 'Security::Policy', through: :security_policy_project_links, source: :security_policy
 
       has_many :approval_policy_rule_project_links,
         class_name: 'Security::ApprovalPolicyRuleProjectLink',
@@ -176,11 +179,7 @@ module EE
 
       has_many :vulnerability_hooks_integrations, -> { vulnerability_hooks }, class_name: 'Integration'
 
-      has_many :sbom_occurrences,
-        -> {
-          allow_cross_joins_across_databases(url: 'https://gitlab.com/gitlab-org/gitlab/-/issues/472113')
-        },
-        inverse_of: :project, class_name: 'Sbom::Occurrence'
+      has_many :sbom_occurrences, inverse_of: :project, class_name: 'Sbom::Occurrence'
 
       has_one :analytics_dashboards_pointer, class_name: 'Analytics::DashboardsPointer', foreign_key: :project_id
       accepts_nested_attributes_for :analytics_dashboards_pointer, allow_destroy: true
@@ -211,6 +210,7 @@ module EE
 
       elastic_index_dependant_association :issues, on_change: :visibility_level
       elastic_index_dependant_association :issues, on_change: :archived
+      elastic_index_dependant_association :work_items, on_change: :visibility_level
       elastic_index_dependant_association :work_items, on_change: :archived
       elastic_index_dependant_association :merge_requests, on_change: :visibility_level
       elastic_index_dependant_association :merge_requests, on_change: :archived
@@ -219,14 +219,31 @@ module EE
       elastic_index_dependant_association :milestones, on_change: :visibility_level
       elastic_index_dependant_association :milestones, on_change: :archived
 
+      scope :with_namespaces, -> { includes(:namespace) }
+      scope :by_ids, ->(ids) { where(id: ids) }
       scope :mirror, -> { where(mirror: true) }
 
-      scope :mirrors_to_sync, ->(freeze_at, limit: nil) do
+      scope :mirrors_to_sync, ->(freeze_at, limit: nil, offset_at: nil) do
         mirror
+          .non_archived
+          .without_deleted
           .joins_import_state
-          .where.not(import_state: { status: [:scheduled, :started] })
+          .where.not(import_state: { status: %i[scheduled started] })
           .where("import_state.next_execution_timestamp <= ?", freeze_at)
           .where("import_state.retry_count <= ?", ::Gitlab::Mirror::MAX_RETRY)
+          .limit(limit)
+          .reorder('import_state.next_execution_timestamp')
+          .then do |scope|
+            scope = scope.where('import_state.next_execution_timestamp > ?', offset_at) if offset_at
+            scope
+          end
+      end
+
+      scope :stuck_mirrors, ->(time_threshold, limit = nil) do
+        mirror
+          .joins_import_state
+          .where(import_state: { status: [:scheduled] })
+          .where("import_state.last_update_scheduled_at <= ?", time_threshold)
           .limit(limit)
       end
 
@@ -269,7 +286,7 @@ module EE
       scope :with_repositories_enabled, -> { joins(:project_feature).where(project_features: { repository_access_level: ::ProjectFeature::ENABLED }) }
 
       scope :with_security_reports_stored, -> { where('EXISTS (?)', ::Vulnerabilities::Finding.scoped_project.select(1)) }
-      scope :with_security_scans, -> { where('EXISTS (?)', Security::Scan.scoped_project.select(1)) }
+      scope :with_security_scans, -> { where(id: Security::Scan.projects_with_scans(pluck_primary_key)) }
       scope :with_github_integration_pipeline_events, -> { joins(:github_integration).merge(::Integrations::Github.pipeline_hooks) }
       scope :with_active_prometheus_integration, -> { joins(:prometheus_integration).merge(::Integrations::Prometheus.active) }
       scope :mirrored_with_enabled_pipelines, -> do
@@ -286,13 +303,14 @@ module EE
       scope :with_compliance_framework_settings, -> { preload(:compliance_framework_settings) }
       scope :with_compliance_management_frameworks, -> { preload(:compliance_management_frameworks) }
       scope :has_vulnerabilities, -> { joins(:project_setting).merge(::ProjectSetting.has_vulnerabilities) }
-      scope :has_vulnerability_statistics, -> { joins(:vulnerability_statistic) }
       scope :with_vulnerability_statistics, -> { includes(:vulnerability_statistic) }
 
       scope :with_group_saml_provider, -> { preload(group: :saml_provider) }
       scope :with_invited_groups, -> { preload(:invited_groups) }
 
       scope :with_security_setting, -> { preload(:security_setting) }
+      scope :without_security_setting, -> { left_outer_joins(:security_setting).where(project_security_settings: { project_id: nil }) }
+      scope :with_scan_result_policy_reads, -> { preload(:scan_result_policy_reads) }
 
       scope :by_marked_for_deletion_on, ->(marked_for_deletion_on) do
         where(marked_for_deletion_at: marked_for_deletion_on)
@@ -349,7 +367,7 @@ module EE
 
       scope :missing_compliance_framework, -> { where.missing(:compliance_framework_settings) }
 
-      scope :any_compliance_framework, -> { joins(:compliance_framework_settings) }
+      scope :any_compliance_framework, -> { joins(:compliance_framework_settings).distinct }
 
       scope :available_verifiables, -> { joins(:project_state) }
 
@@ -365,11 +383,6 @@ module EE
         joins(:project_state)
           .where(project_states: { verification_state: verification_state_value(state) })
       }
-
-      scope :with_sbom_component_version, ->(id) do
-        where(id: Sbom::Occurrence.select(:project_id).where(component_version_id: id))
-          .allow_cross_joins_across_databases(url: 'https://gitlab.com/gitlab-org/gitlab/-/issues/472113')
-      end
 
       scope :not_indexed_in_elasticsearch, -> {
         joins('LEFT JOIN index_statuses ON projects.id = index_statuses.project_id')
@@ -394,6 +407,11 @@ module EE
                       .where(Arel.sql("project_id = projects.id"))
 
         where(condition.arel.exists.not)
+      end
+
+      scope :preload_for_indexing, -> do
+        includes(:mirror_user, :project_feature, :route, :catalog_resource, :fork_network,
+          :repository_languages, :group, namespace: :owner)
       end
 
       delegate :shared_runners_seconds, to: :statistics, allow_nil: true
@@ -463,8 +481,16 @@ module EE
 
       with_replicator Geo::ProjectRepositoryReplicator
 
+      def security_statistics
+        super || (self.security_statistics = Security::ProjectStatistics.create_for(self))
+      end
+
       def pipeline_configuration_full_path
-        compliance_management_frameworks.first&.pipeline_configuration_full_path
+        compliance_framework_settings
+          .joins(:compliance_management_framework)
+          .where.not(compliance_management_framework: { pipeline_configuration_full_path: nil })
+          .order(created_at: :asc)
+          .pick(:pipeline_configuration_full_path)
       end
 
       def verification_state_object
@@ -495,7 +521,8 @@ module EE
 
       def suggested_reviewers_available?
         strong_memoize(:suggested_reviewers_available) do
-          ::Gitlab.com? &&
+          ::Feature.disabled?(:hide_suggested_reviewers, self, type: :beta) &&
+            ::Gitlab.com? &&
             licensed_feature_available?(:suggested_reviewers)
         end
       end
@@ -525,11 +552,11 @@ module EE
 
         return super() unless licensed_feature_available?(:group_level_merge_checks_setting)
 
-        if inherit_group_setting
-          result = self.public_send(attribute) || public_send("#{attribute}_of_parent_group") # rubocop:disable GitlabSecurity/PublicSend
-        else
-          result = self.public_send(attribute) # rubocop:disable GitlabSecurity/PublicSend
-        end
+        result = if inherit_group_setting
+                   self.public_send(attribute) || public_send("#{attribute}_of_parent_group")
+                 else
+                   self.public_send(attribute)
+                 end
 
         !!result
       end
@@ -537,7 +564,7 @@ module EE
       define_method("#{attribute}_locked?") do
         return super() unless licensed_feature_available?(:group_level_merge_checks_setting)
 
-        public_send("#{attribute}_of_parent_group") # rubocop:disable GitlabSecurity/PublicSend
+        public_send("#{attribute}_of_parent_group")
       end
     end
 
@@ -690,7 +717,7 @@ module EE
       mirror? && !empty_repo?
     end
 
-    def fetch_mirror(forced: false, check_tags_changed: false)
+    def fetch_mirror(forced: false, check_tags_changed: false, check_repo_changed: false)
       return unless mirror?
 
       # Only send the password if it's needed
@@ -701,7 +728,12 @@ module EE
           username_only_import_url
         end
 
-      repository.fetch_upstream(url, forced: forced, check_tags_changed: check_tags_changed)
+      repository.fetch_upstream(url,
+        forced: forced,
+        check_tags_changed: check_tags_changed,
+        check_repo_changed: check_repo_changed,
+        lfs_sync_before_branch_updates: ::Feature.enabled?(:lfs_sync_before_branch_updates, self)
+      )
     end
 
     def can_override_approvers?
@@ -723,10 +755,6 @@ module EE
 
     def shared_runners_minutes_limit_enabled?
       shared_runners_enabled? && shared_runners_limit_namespace.shared_runners_minutes_limit_enabled?
-    end
-
-    def work_items_rolledup_dates_feature_flag_enabled?
-      group&.work_items_rolledup_dates_feature_flag_enabled?
     end
 
     override :feature_available?
@@ -754,6 +782,10 @@ module EE
       mirror? &&
         feature_available?(:ci_cd_projects) &&
         feature_available?(:github_integration)
+    end
+
+    def ai_review_merge_request_allowed?(user)
+      ::Projects::AiFeatures.new(self).review_merge_request_allowed?(user)
     end
 
     override :add_import_job
@@ -849,7 +881,7 @@ module EE
     def visible_approval_rules(target_branch: nil)
       rules = strong_memoize(:visible_approval_rules) do
         Hash.new do |h, key|
-          h[key] = visible_user_defined_rules(branch: key) + approval_rules.report_approver_without_scan_finding
+          h[key] = visible_user_defined_rules(branch: key) + approval_rules.report_approver_without_policy_report_types
         end
       end
 
@@ -1403,6 +1435,11 @@ module EE
       @vulnerability_quota ||= Vulnerabilities::Quota.new(self)
     end
 
+    override :jira_subscription_exists?
+    def jira_subscription_exists?
+      !::Integrations::JiraCloudApp.blocked_by_settings? && super
+    end
+
     private
 
     def path_locks_changed_epoch_cache_key
@@ -1472,7 +1509,7 @@ module EE
 
       if ::Gitlab::CurrentSettings.should_check_namespace_plan? && namespace
         globally_available &&
-          (open_source_license_granted? || namespace.feature_available_in_plan?(feature))
+          (namespace.feature_available_in_plan?(feature) || open_source_license_granted?)
       else
         globally_available
       end

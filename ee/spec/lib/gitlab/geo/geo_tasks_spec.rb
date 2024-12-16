@@ -23,13 +23,18 @@ RSpec.describe Gitlab::Geo::GeoTasks, feature_category: :geo_replication do
   end
 
   describe '.set_secondary_as_primary' do
-    let_it_be(:primary) { create(:geo_node, :primary) }
+    let_it_be(:primary) { create(:geo_node, :primary, name: Gitlab.config.geo.node_name) }
 
-    let(:secondary) { create(:geo_node) }
+    let!(:secondary) { create(:geo_node) }
+
+    let(:execute) do
+      Gitlab::SidekiqSharding::Validator.allow_unrouted_sidekiq_calls do
+        subject.set_secondary_as_primary
+      end
+    end
 
     before do
-      stub_current_geo_node(secondary)
-      stub_current_node_name(secondary.name)
+      allow(GeoNode).to receive(:current_node).and_return(secondary)
     end
 
     it 'aborts if the primary node is not set' do
@@ -37,15 +42,17 @@ RSpec.describe Gitlab::Geo::GeoTasks, feature_category: :geo_replication do
 
       expect(subject).to receive(:abort).with('The primary Geo site is not set').and_raise('aborted')
 
-      expect { subject.set_secondary_as_primary }.to raise_error('aborted')
+      expect { execute }.to raise_error('aborted')
     end
 
-    it 'aborts if current node is not identified' do
-      secondary.destroy!
+    context 'without secondary geo node' do
+      let(:secondary) { nil }
 
-      expect(subject).to receive(:abort).with('Current node is not identified').and_raise('aborted')
+      it 'aborts if current node is not identified' do
+        expect(subject).to receive(:abort).with('Current node is not identified').and_raise('aborted')
 
-      expect { subject.set_secondary_as_primary }.to raise_error('aborted')
+        expect { execute }.to raise_error('aborted')
+      end
     end
 
     it 'does nothing if run on a node that is not a secondary' do
@@ -54,7 +61,7 @@ RSpec.describe Gitlab::Geo::GeoTasks, feature_category: :geo_replication do
 
       expect(subject).not_to receive(:abort)
 
-      expect { subject.set_secondary_as_primary }.to output(/#{secondary.url} is already the primary Geo site/).to_stdout
+      expect { execute }.to output(/#{secondary.url} is already the primary Geo site/).to_stdout
       expect(secondary.reload).to be_primary
       expect(primary.reload).to be_secondary
     end
@@ -62,7 +69,7 @@ RSpec.describe Gitlab::Geo::GeoTasks, feature_category: :geo_replication do
     it 'sets the secondary as the primary node' do
       expect(subject).not_to receive(:abort)
 
-      expect { subject.set_secondary_as_primary }.to output(/#{secondary.url} is now the primary Geo site/).to_stdout
+      expect { execute }.to output(/#{secondary.url} is now the primary Geo site/).to_stdout
       expect(secondary.reload).to be_primary
     end
 
@@ -71,9 +78,48 @@ RSpec.describe Gitlab::Geo::GeoTasks, feature_category: :geo_replication do
 
       expect(subject).not_to receive(:abort)
 
-      expect { subject.set_secondary_as_primary }.to output(/#{secondary.url} is now the primary Geo site/).to_stdout
+      expect { execute }.to output(/#{secondary.url} is now the primary Geo site/).to_stdout
       expect(secondary.reload).to be_primary
       expect(secondary.reload).to be_enabled
+    end
+
+    it 'loads configuration for all cron jobs' do
+      expect(Sidekiq::Cron::Job).to receive(:load_from_hash!).and_call_original
+
+      execute
+    end
+
+    it 'enables all cron jobs' do
+      cronjob1 = instance_double(Sidekiq::Cron::Job, enabled?: false, name: 'laser', disabled?: true)
+      cronjob2 = instance_double(Sidekiq::Cron::Job, enabled?: false, name: 'void', disabled?: true)
+      allow(Sidekiq::Cron::Job).to receive(:all).and_return([cronjob1, cronjob2])
+      allow(Sidekiq::Cron::Job).to receive(:load_from_hash!)
+      expect(cronjob1).to receive(:enable!)
+      expect(cronjob2).to receive(:enable!)
+
+      execute
+    end
+
+    context 'when EE files are available', if: Gitlab.ee? do
+      it 'configures mirror and geo cron jobs' do
+        expect(Gitlab::Mirror).to receive(:configure_cron_job!)
+        expect(Gitlab::Geo).to receive(:configure_cron_jobs!)
+
+        execute
+      end
+
+      context 'for FOSS' do
+        before do
+          allow(GitlabEdition).to receive(:ee?).and_return(false)
+        end
+
+        it 'does not configure mirror and geo cron jobs' do
+          expect(Gitlab::Mirror).not_to receive(:configure_cron_job!)
+          expect(Gitlab::Geo).not_to receive(:configure_cron_jobs!)
+
+          execute
+        end
+      end
     end
   end
 
@@ -124,6 +170,10 @@ RSpec.describe Gitlab::Geo::GeoTasks, feature_category: :geo_replication do
   end
 
   describe '.drain_non_geo_queues' do
+    before do
+      allow(described_class).to receive(:validate_geo_queues_exist!)
+    end
+
     it 'disables all non-Geo Sidekiq cron jobs' do
       cronjob1 = instance_double(Sidekiq::Cron::Job)
       cronjob2 = instance_double(Sidekiq::Cron::Job)
@@ -189,6 +239,7 @@ RSpec.describe Gitlab::Geo::GeoTasks, feature_category: :geo_replication do
 
   describe '.drain_geo_secondary_queues' do
     it 'waits until all Geo queues are empty' do
+      allow(described_class).to receive(:validate_geo_queues_exist!)
       queue1 = instance_double(Sidekiq::Queue, name: 'geo_foo')
       queue2 = instance_double(Sidekiq::Queue, name: 'bar')
       queue3 = instance_double(Sidekiq::Queue, name: 'geo_baz')
@@ -206,6 +257,7 @@ RSpec.describe Gitlab::Geo::GeoTasks, feature_category: :geo_replication do
     end
 
     it 'outputs what it is doing' do
+      allow(described_class).to receive(:validate_geo_queues_exist!)
       expected_output = <<~MSG
         Sidekiq Queues: Waiting for all Geo queues to be empty
         Sidekiq Queues: Geo queues empty
@@ -218,23 +270,43 @@ RSpec.describe Gitlab::Geo::GeoTasks, feature_category: :geo_replication do
   end
 
   describe '.wait_for_database_replication' do
-    it 'waits until database replication has caught up' do
-      health_check = instance_double(Gitlab::Geo::HealthCheck, db_replication_lag_seconds: 1.34)
-      expect(Gitlab::Geo::HealthCheck).to receive(:new).and_return(health_check)
-      expect(described_class).to receive(:sleep).with(1.34).once
+    let(:health_check) { instance_double(Gitlab::Geo::HealthCheck) }
 
-      described_class.wait_for_database_replication
+    before do
+      allow(Gitlab::Geo::HealthCheck).to receive(:new).and_return(health_check)
     end
 
-    it 'outputs what it is doing' do
-      expected_output = <<~MSG
-        Database replication: Waiting for database replication to catch up
-        Database replication: Caught up
-      MSG
+    context 'when db_replication_lag_seconds is nil' do
+      before do
+        allow(health_check).to receive(:db_replication_lag_seconds).and_return(nil)
+      end
 
-      expect do
-        described_class.wait_for_database_replication
-      end.to output(expected_output).to_stdout
+      it 'returns immediately without sleeping' do
+        expect(described_class).not_to receive(:sleep)
+        expected_output = "Database replication: Replication method unknown. Skipping wait for DB replication.\n"
+        expect { described_class.wait_for_database_replication }.to output(expected_output).to_stdout
+      end
+    end
+
+    context 'when db_replication_lag_seconds is not nil' do
+      let(:lag) { 1.34 }
+
+      before do
+        allow(health_check).to receive(:db_replication_lag_seconds).and_return(lag)
+      end
+
+      it 'waits until database replication has caught up' do
+        expect(described_class).to receive(:sleep).with(lag).once
+
+        expected_output = <<~MSG
+          Database replication: Waiting for database replication to catch up
+          Database replication: Caught up
+        MSG
+
+        expect do
+          described_class.wait_for_database_replication
+        end.to output(expected_output).to_stdout
+      end
     end
   end
 
@@ -312,6 +384,68 @@ RSpec.describe Gitlab::Geo::GeoTasks, feature_category: :geo_replication do
     context 'when a status is not cached' do
       it 'returns nil' do
         expect(described_class.do_status_check).to be_nil
+      end
+    end
+  end
+
+  describe '.validate_geo_queues_exist!' do
+    let(:geo_queue) { instance_double(Sidekiq::Queue, name: 'geo:sync') }
+    let(:non_geo_queue) { instance_double(Sidekiq::Queue, name: 'default') }
+
+    before do
+      allow(Gitlab::Redis::Queues).to receive(:instances)
+                                        .and_return({ main: Gitlab::Redis::Queues })
+      allow(Gitlab::Redis::Queues).to receive(:sidekiq_redis)
+      allow(Sidekiq::Client).to receive(:via).and_yield
+    end
+
+    context 'when Geo queues exist' do
+      before do
+        allow(Sidekiq::Queue).to receive(:all).and_return([geo_queue, non_geo_queue])
+      end
+
+      it 'does not raise an error' do
+        expect { described_class.validate_geo_queues_exist! }.not_to raise_error
+      end
+    end
+
+    context 'when no Geo queues exist' do
+      before do
+        allow(Sidekiq::Queue).to receive(:all).and_return([non_geo_queue])
+      end
+
+      it 'raises an error' do
+        expect { described_class.validate_geo_queues_exist! }.to raise_error(
+          RuntimeError, "No Geo queues detected. Unable to check if Geo or non-Geo jobs are drained")
+      end
+    end
+
+    context 'when multiple Redis instances are present' do
+      before do
+        allow(Gitlab::Redis::Queues).to receive(:instances)
+          .and_return({ foo: Gitlab::Redis::Queues, bar: Gitlab::Redis::Queues })
+        allow(Gitlab::Redis::Queues).to receive(:sidekiq_redis)
+      end
+
+      it 'checks all instances and stops when a Geo queue is found' do
+        expect(Sidekiq::Client).to receive(:via).ordered.and_yield
+        expect(Sidekiq::Queue).to receive(:all).and_return([non_geo_queue])
+
+        expect(Sidekiq::Client).to receive(:via).ordered.and_yield
+        expect(Sidekiq::Queue).to receive(:all).and_return([geo_queue])
+
+        expect { described_class.validate_geo_queues_exist! }.not_to raise_error
+      end
+    end
+
+    context 'when no Redis instances are present' do
+      before do
+        allow(Gitlab::Redis::Queues).to receive(:instances).and_return({})
+      end
+
+      it 'raises an error' do
+        expect { described_class.validate_geo_queues_exist! }.to raise_error(
+          RuntimeError, "No Geo queues detected. Unable to check if Geo or non-Geo jobs are drained")
       end
     end
   end

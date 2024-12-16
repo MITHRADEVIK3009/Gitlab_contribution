@@ -118,8 +118,8 @@ RSpec.describe Members::CreateService, feature_category: :groups_and_projects do
 
   context 'with onboarding progress' do
     context 'when member creation is successful' do
-      it 'schedules an onboarding progress update' do
-        expect(Onboarding::ProgressTrackingWorker).to receive(:perform_async).with(project.namespace_id, 'user_added')
+      it 'invokes an async onboarding progress update' do
+        expect(Onboarding::ProgressService).to receive(:async).with(project.namespace_id, 'user_added')
 
         execute_service
       end
@@ -128,10 +128,75 @@ RSpec.describe Members::CreateService, feature_category: :groups_and_projects do
     context 'when member creation fails' do
       let(:invites) { '' }
 
-      it 'does not schedule an onboarding progress update' do
-        expect(Onboarding::ProgressTrackingWorker).not_to receive(:perform_async)
+      it 'does not invoke an async onboarding progress update' do
+        expect(Onboarding::ProgressService).not_to receive(:async)
 
         execute_service
+      end
+    end
+  end
+
+  context 'for onboarding concerns' do
+    let(:onboarding_user) { project_users.first }
+    let(:onboarding_enabled?) { true }
+
+    before do
+      stub_saas_features(onboarding: onboarding_enabled?)
+    end
+
+    context 'when user qualifies for being in onboarding' do
+      it 'converts the user to an invite registration' do
+        onboarding_user.update!(onboarding_in_progress: true, onboarding_status_registration_type: 'free')
+
+        expect do
+          execute_service
+        end.to change { onboarding_user.reset.onboarding_status_registration_type }.from('free').to('invite')
+      end
+
+      context 'when user has finished the welcome step' do
+        before do
+          onboarding_user.update!(onboarding_in_progress: true)
+        end
+
+        it 'finishes onboarding' do
+          expect do
+            execute_service
+          end.to change { onboarding_user.reset.onboarding_in_progress }.from(true).to(false)
+        end
+      end
+
+      context 'when user has not finished the welcome step' do
+        before do
+          onboarding_user.update!(role: nil, onboarding_in_progress: true)
+        end
+
+        it 'does not finish onboarding' do
+          expect do
+            execute_service
+          end.not_to change { onboarding_user.reset.onboarding_in_progress }
+        end
+      end
+    end
+
+    context 'when user does not qualify for onboarding' do
+      let(:onboarding_enabled?) { false }
+
+      it 'does not convert the user to an invite registration' do
+        expect do
+          execute_service
+        end.not_to change { user.reset.onboarding_status_registration_type }
+      end
+
+      context 'when user has finished the welcome step' do
+        before do
+          user.update!(onboarding_in_progress: true)
+        end
+
+        it 'does not finish onboarding' do
+          expect do
+            execute_service
+          end.not_to change { user.reset.onboarding_in_progress }
+        end
       end
     end
   end
@@ -368,9 +433,9 @@ RSpec.describe Members::CreateService, feature_category: :groups_and_projects do
       subject(:execute_service) { described_class.new(user, params.merge({ source: invited_group })).execute }
 
       it 'triggers an email notification to owners' do
-        root_ancestor.all_owner_members.preload_users.find_each do |member|
+        root_ancestor.each_member_user(access_level: GroupMember::OWNER) do |owner|
           expect(::Namespaces::FreeUserCapMailer)
-            .to receive(:over_limit_email).with(member.user, root_ancestor).once.and_call_original
+            .to receive(:over_limit_email).with(owner, root_ancestor).once.and_call_original
         end
 
         execute_service

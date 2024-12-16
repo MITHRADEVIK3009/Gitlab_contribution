@@ -7,7 +7,6 @@ module Gitlab
         module ExplainCode
           class Executor < SlashCommandTool
             extend ::Gitlab::Utils::Override
-            prepend Concerns::UseAiGatewayAgentPrompt
 
             NAME = 'ExplainCode'
             HUMAN_NAME = 'Explain Code'
@@ -21,8 +20,7 @@ module Gitlab
                       'can process this question.'
             PROVIDER_PROMPT_CLASSES = {
               ai_gateway: ::Gitlab::Llm::Chain::Tools::ExplainCode::Prompts::Anthropic,
-              anthropic: ::Gitlab::Llm::Chain::Tools::ExplainCode::Prompts::Anthropic,
-              vertex_ai: ::Gitlab::Llm::Chain::Tools::ExplainCode::Prompts::VertexAi
+              anthropic: ::Gitlab::Llm::Chain::Tools::ExplainCode::Prompts::Anthropic
             }.freeze
 
             PROMPT_TEMPLATE = [
@@ -60,6 +58,14 @@ module Gitlab
 
             def self.slash_commands
               SLASH_COMMANDS
+            end
+
+            def use_ai_gateway_agent_prompt?
+              true
+            end
+
+            def unit_primitive
+              'explain_code'
             end
 
             private

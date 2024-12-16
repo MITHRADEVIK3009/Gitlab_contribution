@@ -3,7 +3,7 @@ import { GlButton, GlDatepicker, GlFormGroup, GlOutsideDirective as Outside } fr
 import * as Sentry from '~/sentry/sentry_browser_wrapper';
 import { s__ } from '~/locale';
 import Tracking from '~/tracking';
-import { formatDate, newDate, pikadayToString } from '~/lib/utils/datetime_utility';
+import { formatDate, newDate, toISODateFormat } from '~/lib/utils/datetime_utility';
 import { Mousetrap } from '~/lib/mousetrap';
 import { keysFor, SIDEBAR_CLOSE_WIDGET } from '~/behaviors/shortcuts/keybindings';
 import {
@@ -124,8 +124,8 @@ export default {
               ),
               {
                 ...workItemDatesWidget,
-                dueDate: this.dirtyDueDate ? pikadayToString(this.dirtyDueDate) : null,
-                startDate: this.dirtyStartDate ? pikadayToString(this.dirtyStartDate) : null,
+                dueDate: this.dirtyDueDate ? toISODateFormat(this.dirtyDueDate) : null,
+                startDate: this.dirtyStartDate ? toISODateFormat(this.dirtyStartDate) : null,
               },
             ],
           },
@@ -181,8 +181,8 @@ export default {
             input: {
               id: this.workItemId,
               startAndDueDateWidget: {
-                dueDate: this.dirtyDueDate ? pikadayToString(this.dirtyDueDate) : null,
-                startDate: this.dirtyStartDate ? pikadayToString(this.dirtyStartDate) : null,
+                dueDate: this.dirtyDueDate ? toISODateFormat(this.dirtyDueDate) : null,
+                startDate: this.dirtyStartDate ? toISODateFormat(this.dirtyStartDate) : null,
               },
             },
           },
@@ -202,10 +202,8 @@ export default {
           this.isUpdating = false;
         });
     },
-    async expandWidget() {
+    expandWidget() {
       this.isEditing = true;
-      await this.$nextTick();
-      this.$refs.startDatePicker.show();
     },
     collapseWidget(event = {}) {
       // This prevents outside directive from treating
@@ -254,13 +252,13 @@ export default {
       </div>
       <div
         v-outside="collapseWidget"
-        class="gl-flex gl-flex-wrap gl-gap-2 gl-pt-2 md:gl-flex-nowrap"
+        class="gl-flex gl-flex-col gl-flex-wrap gl-gap-x-5 gl-gap-y-3 gl-pt-2 sm:gl-flex-row md:gl-flex-col"
       >
         <gl-form-group
-          class="gl-m-0"
+          class="gl-m-0 gl-flex gl-items-center gl-gap-3"
           :label="$options.i18n.startDate"
           :label-for="$options.startDateInputId"
-          label-class="!gl-font-normal !gl-pb-2"
+          label-class="!gl-font-normal !gl-pb-0 gl-min-w-7 sm:gl-min-w-fit md:gl-min-w-7 gl-break-words"
         >
           <gl-datepicker
             ref="startDatePicker"
@@ -270,17 +268,17 @@ export default {
             :input-id="$options.startDateInputId"
             :target="null"
             show-clear-button
-            class="work-item-date-picker"
+            class="work-item-date-picker gl-max-w-20"
             @clear="clearStartDatePicker"
             @close="handleStartDateInput"
             @keydown.esc.native="collapseWidget"
           />
         </gl-form-group>
         <gl-form-group
-          class="gl-m-0"
+          class="gl-m-0 gl-flex gl-items-center gl-gap-3"
           :label="$options.i18n.dueDate"
           :label-for="$options.dueDateInputId"
-          label-class="!gl-font-normal !gl-pb-2"
+          label-class="!gl-font-normal !gl-pb-0 gl-min-w-7 sm:gl-min-w-fit md:gl-min-w-7 gl-break-words"
         >
           <gl-datepicker
             v-model="dirtyDueDate"
@@ -290,7 +288,7 @@ export default {
             :min-date="dirtyStartDate"
             :target="null"
             show-clear-button
-            class="work-item-date-picker"
+            class="work-item-date-picker gl-max-w-20"
             data-testid="due-date-picker"
             @clear="clearDueDatePicker"
             @keydown.esc.native="collapseWidget"
@@ -300,14 +298,14 @@ export default {
     </fieldset>
     <template v-else>
       <p class="gl-m-0 gl-pb-1">
-        {{ $options.i18n.startDate }}:
-        <span data-testid="start-date-value" :class="{ 'gl-text-secondary': !startDate }">
+        <span class="gl-inline-block gl-min-w-8">{{ $options.i18n.startDate }}:</span>
+        <span data-testid="start-date-value" :class="{ 'gl-text-subtle': !startDate }">
           {{ startDateValue }}
         </span>
       </p>
-      <p class="gl-m-0 gl-pb-3 gl-pt-1">
-        {{ $options.i18n.dueDate }}:
-        <span data-testid="due-date-value" :class="{ 'gl-text-secondary': !dueDate }">
+      <p class="gl-m-0 gl-pt-1">
+        <span class="gl-inline-block gl-min-w-8">{{ $options.i18n.dueDate }}:</span>
+        <span data-testid="due-date-value" :class="{ 'gl-text-subtle': !dueDate }">
           {{ dueDateValue }}
         </span>
       </p>

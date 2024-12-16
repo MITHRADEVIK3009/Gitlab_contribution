@@ -23,7 +23,9 @@ RSpec.describe GitlabSubscriptions::CreateLeadService, feature_category: :subscr
         skip_email_confirmation: true,
         gitlab_com_trial: true,
         provider: 'gitlab',
-        opt_in: true
+        opt_in: true,
+        with_add_on: true,
+        add_on_name: 'duo_enterprise'
       }
     end
 

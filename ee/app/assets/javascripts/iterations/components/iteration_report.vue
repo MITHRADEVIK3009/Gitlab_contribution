@@ -171,7 +171,7 @@ export default {
     <template v-else>
       <div
         ref="topbar"
-        class="gl-flex gl-items-center gl-justify-items-center gl-border-1 gl-border-gray-100 gl-py-3 gl-border-b-solid"
+        class="gl-flex gl-items-center gl-justify-items-center gl-border-1 gl-border-default gl-py-3 gl-border-b-solid"
       >
         <timebox-status-badge :state="iteration.state" />
         <span class="gl-ml-4">{{ iterationPeriod }}</span>
@@ -206,7 +206,7 @@ export default {
       </div>
       <div ref="heading">
         <h3 class="page-title gl-mb-1" data-testid="">{{ iterationPeriod }}</h3>
-        <iteration-title v-if="iteration.title" :title="iteration.title" class="text-secondary" />
+        <iteration-title v-if="iteration.title" :title="iteration.title" class="gl-text-subtle" />
       </div>
       <div
         ref="description"

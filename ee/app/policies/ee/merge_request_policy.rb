@@ -15,7 +15,8 @@ module EE
         ::Feature.enabled?(:summarize_my_code_review, @user) &&
           ::Gitlab::Llm::FeatureAuthorizer.new(
             container: @subject.project,
-            feature_name: :summarize_review
+            feature_name: :summarize_review,
+            user: @user
           ).allowed?
       end
 
@@ -59,22 +60,11 @@ module EE
       end
 
       condition(:generate_commit_message_enabled) do
-        ::Feature.enabled?(:generate_commit_message_flag, @user) &&
-          subject.project.project_setting.duo_features_enabled?
-      end
-
-      condition(:generate_commit_message_licensed) do
-        if ::Gitlab::Saas.feature_available?(:duo_chat_on_saas) # check if we are on SaaS
-          next @user.any_group_with_ga_ai_available?(:generate_commit_message)
-        end
-
-        ::License.feature_available?(:generate_commit_message)
+        subject.project.project_setting.duo_features_enabled?
       end
 
       condition(:user_allowed_to_use_generate_commit_message) do
-        next true if generate_commit_message_data.free_access?
-
-        generate_commit_message_data.allowed_for?(@user)
+        @user.allowed_to_use?(:generate_commit_message, licensed_feature: :generate_commit_message)
       end
 
       def read_only?
@@ -120,7 +110,6 @@ module EE
 
       rule do
         generate_commit_message_enabled &
-          generate_commit_message_licensed &
           user_allowed_to_use_generate_commit_message
       end.enable :access_generate_commit_message
     end

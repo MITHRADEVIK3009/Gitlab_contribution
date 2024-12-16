@@ -11,9 +11,7 @@ instrumentation_class: RedisHLLMetric
 options:
   events:
   - g_compliance_audit_events
-distribution:
-- ee
-tier:
+tiers:
 - premium
 - ultimate
 performance_indicator_type: [customer_health_score]

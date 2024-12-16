@@ -89,6 +89,33 @@ RSpec.describe VulnerabilitiesHelper, feature_category: :vulnerability_managemen
     end
   end
 
+  describe '#vulnerability_details_app_data' do
+    subject { helper.vulnerability_details_app_data(vulnerability, pipeline, project) }
+
+    let(:jira_integration) do
+      create(:jira_integration, project: project, issues_enabled: true, project_key: 'FE', project_keys: %w[FE BE],
+        vulnerabilities_enabled: true, vulnerabilities_issuetype: '10001', customize_jira_issue_enabled: false)
+    end
+
+    before do
+      allow(helper).to receive(:can?).and_return(true)
+      allow(vulnerability.project).to receive(:jira_integration).and_return(jira_integration)
+      allow(jira_integration).to receive(:new_issue_url_with_predefined_fields).and_return('https://jira.example.com/new')
+    end
+
+    it 'returns details app data' do
+      expect(subject).to match(
+        a_hash_including(
+          project_full_path: %r{namespace\d+\/project-\d+},
+          commit_path_template: %r{\/namespace\d+\/project-\d+\/\-\/commit\/\$COMMIT_SHA},
+          can_view_false_positive: 'false',
+          customize_jira_issue_enabled: 'false'
+        )
+      )
+      expect(Gitlab::Json.parse(subject[:vulnerability])['severity']).to eq('high')
+    end
+  end
+
   describe '#vulnerability_details' do
     before do
       allow(helper).to receive(:can?).and_return(true)
@@ -314,6 +341,10 @@ RSpec.describe VulnerabilitiesHelper, feature_category: :vulnerability_managemen
 
             * Severity: critical
 
+            h3. Identifiers:
+
+            * find_sec_bugs_type-PREDICTABLE_RANDOM
+            * [CWE-259|https://cwe.mitre.org/data/definitions/259.html]
 
             h3. Links:
 
@@ -378,7 +409,8 @@ RSpec.describe VulnerabilitiesHelper, feature_category: :vulnerability_managemen
         merge_request_links: kind_of(Array),
         ai_explanation_available: finding.ai_explanation_available?,
         ai_resolution_available: finding.ai_resolution_available?,
-        ai_resolution_enabled: finding.ai_resolution_enabled?
+        ai_resolution_enabled: finding.ai_resolution_enabled?,
+        belongs_to_public_project: vulnerability.project.public?
       )
 
       expect(subject[:location]['blob_path']).to match(kind_of(String))
@@ -471,6 +503,40 @@ RSpec.describe VulnerabilitiesHelper, feature_category: :vulnerability_managemen
       end
 
       it { is_expected.to be_falsey }
+    end
+  end
+
+  describe '#vulnerability_representation_information' do
+    subject { helper.format_vulnerability_representation_information(vulnerability.representation_information) }
+
+    context 'when there is no vulnerability representation information' do
+      before do
+        vulnerability.representation_information = nil
+      end
+
+      it { is_expected.to be_nil }
+    end
+
+    context 'when the vulnerability has representation information' do
+      before do
+        vulnerability.representation_information = create(:vulnerability_representation_information, vulnerability: vulnerability, project: project, resolved_in_commit_sha: 'abc123def456')
+      end
+
+      it 'returns and formats the representation information' do
+        expect(subject[:resolved_in_commit_sha]).to eq('abc123def456')
+        expect(subject[:resolved_in_commit_sha_link]).to match(%r{\/namespace\d+\/project-\d+\/\-\/commit\/abc123def456})
+      end
+    end
+
+    context 'when the vulnerability has representation information but resolved_in_commit_sha is nil' do
+      before do
+        vulnerability.representation_information = create(:vulnerability_representation_information, vulnerability: vulnerability, project: project, resolved_in_commit_sha: nil)
+      end
+
+      it 'returns the representation information with nil values' do
+        expect(subject[:resolved_in_commit_sha]).to be_nil
+        expect(subject[:resolved_in_commit_sha_link]).to be_nil
+      end
     end
   end
 end

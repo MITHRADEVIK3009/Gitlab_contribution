@@ -56,11 +56,8 @@ class Note < ApplicationRecord
   # Attribute used to store the attributes that have been changed by quick actions.
   attr_writer :commands_changes
 
-  # Attribute used to store the quick action command names.
-  attr_accessor :command_names
-
-  # Attribute used to determine whether keep_around_commits will be skipped for diff notes.
-  attr_accessor :skip_keep_around_commits
+  # Attribute used to store the status of quick actions.
+  attr_accessor :quick_actions_status
 
   attribute :system, default: false
 
@@ -188,7 +185,7 @@ class Note < ApplicationRecord
   # Syncs `confidential` with `internal` as we rename the column.
   # https://gitlab.com/gitlab-org/gitlab/-/issues/367923
   before_create :set_internal_flag
-  after_save :keep_around_commit, if: :for_project_noteable?, unless: -> { importing? || skip_keep_around_commits }
+  after_save :keep_around_commit, if: :needs_keep_around_ref?
   after_save :touch_noteable, unless: :importing?
   after_commit :notify_after_create, on: :create
   after_commit :notify_after_destroy, on: :destroy
@@ -361,6 +358,10 @@ class Note < ApplicationRecord
     noteable.is_a?(PersonalSnippet)
   end
 
+  def for_wiki_page?
+    noteable_type == "WikiPage::Meta"
+  end
+
   def for_project_noteable?
     !(for_personal_snippet? || for_abuse_report? || group_level_issue?)
   end
@@ -480,6 +481,8 @@ class Note < ApplicationRecord
       'alert_management_alert'
     elsif for_vulnerability?
       'security_resource'
+    elsif for_wiki_page?
+      'wiki_page'
     else
       noteable_type.demodulize.underscore
     end
@@ -538,31 +541,25 @@ class Note < ApplicationRecord
   # overkill for just updating the timestamps. To work around this we manually
   # touch the data so we can SELECT only the columns we need.
   def touch_noteable
-    Gitlab::Database::QueryAnalyzers::PreventCrossDatabaseModification.temporary_ignore_tables_in_transaction(
-      %w[
-        vulnerabilities
-        notes
-      ], url: 'https://gitlab.com/gitlab-org/gitlab/-/issues/486472'
-    ) do
-      # Commits are not stored in the DB so we can't touch them.
-      return if for_commit? # rubocop:disable Cop/AvoidReturnFromBlocks -- Temporary for cross join allowance
+    # Commits are not stored in the DB so we can't touch them.
+    # Vulnerabilities should not be touched as they are tracked in the same manner as other issuable types
+    return if for_vulnerability? || for_commit?
 
-      assoc = association(:noteable)
+    assoc = association(:noteable)
 
-      noteable_object =
-        if assoc.loaded?
-          noteable
-        else
-          # If the object is not loaded (e.g. when notes are loaded async) we
-          # _only_ want the data we actually need.
-          assoc.scope.select(:id, :updated_at).take
-        end
+    noteable_object =
+      if assoc.loaded?
+        noteable
+      else
+        # If the object is not loaded (e.g. when notes are loaded async) we
+        # _only_ want the data we actually need.
+        assoc.scope.select(:id, :updated_at).take
+      end
 
-      noteable_object&.touch
+    noteable_object&.touch
 
-      # We return the noteable object so we can re-use it in EE for Elasticsearch.
-      noteable_object
-    end
+    # We return the noteable object so we can re-use it in EE for Elasticsearch.
+    noteable_object
   end
 
   def notify_after_create
@@ -723,6 +720,10 @@ class Note < ApplicationRecord
     attributes.keys
   end
 
+  def uploads_sharding_key
+    { namespace_id: namespace_id }
+  end
+
   private
 
   def trigger_note_subscription?
@@ -745,8 +746,12 @@ class Note < ApplicationRecord
     !group_restriction || Ability.allowed?(user, group_restriction, project&.group)
   end
 
+  def needs_keep_around_ref?
+    for_project_noteable? && !for_merge_request? && !importing?
+  end
+
   def keep_around_commit
-    project.repository.keep_around(self.commit_id, source: self.class.name)
+    project.repository.keep_around(self.commit_id, source: "#{noteable_type}/#{self.class.name}")
   end
 
   def ensure_namespace_id
@@ -776,13 +781,11 @@ class Note < ApplicationRecord
 
     if user_visible_reference_count.present? && total_reference_count.present?
       # if they are not equal, then there are private/confidential references as well
-      total_reference_count == 0 ||
-        (user_visible_reference_count > 0 && user_visible_reference_count == total_reference_count)
+      user_visible_reference_count > 0 && user_visible_reference_count == total_reference_count
     else
       refs = all_references(user)
-      refs.all
 
-      refs.all_visible?
+      refs.all.present? && refs.all_visible?
     end
   end
 

@@ -40,7 +40,7 @@ module QA
         set_up_jira_integration
       end
 
-      it 'can successfully create a JIRA issue from vulnerability details page',
+      it 'can successfully create a JIRA issue from vulnerability details page', :blocking,
         testcase: 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/381386' do
         Page::Project::Menu.perform(&:go_to_vulnerability_report)
 
@@ -80,7 +80,7 @@ module QA
         end
 
         expect(page).not_to have_text("Url is blocked")
-        expect(page).to have_text("Jira settings saved and active.")
+        expect(page).to have_text("Jira issues settings saved and active.")
       end
     end
   end

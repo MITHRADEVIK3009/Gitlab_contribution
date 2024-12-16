@@ -7,16 +7,16 @@ module Security
       include Gitlab::Loggable
       include Gitlab::Utils::StrongMemoize
 
+      POLICY_TYPE_ALIAS = {
+        scan_result_policy: :approval_policy
+      }.freeze
+
       def initialize(policy_configuration:, policies:, policy_type:)
         @policy_configuration = policy_configuration
         @policies = policies
-        @policy_type = case policy_type
-                       when :approval_policy, :scan_result_policy then :approval_policy
-                       when :scan_execution_policy then :scan_execution_policy
-                       when :pipeline_execution_policy then :pipeline_execution_policy
-                       when :vulnerability_management_policy then :vulnerability_management_policy
-                       else raise ArgumentError, "unrecognized policy_type"
-                       end
+        @policy_type = POLICY_TYPE_ALIAS[policy_type] || policy_type
+
+        raise ArgumentError, "unrecognized policy_type" unless Security::Policy.types.symbolize_keys.key?(@policy_type)
       end
 
       def execute
@@ -27,13 +27,24 @@ module Security
           )
         )
 
-        new_policies, deleted_policies, policies_changes, rearranged_policies = categorize_policies
+        new_policies, deleted_policies, policies_changes, rearranged_policies = policy_configuration.policy_changes(
+          db_policies, policies
+        )
+        created_policies = []
 
         ApplicationRecord.transaction do
           mark_policies_for_deletion(deleted_policies)
           update_rearranged_policies(rearranged_policies)
-          create_policies(new_policies)
+          created_policies = create_policies(new_policies)
           update_policies(policies_changes)
+        end
+
+        if created_policies.any? || policies_changes.any? || deleted_policies.any?
+          Security::SecurityOrchestrationPolicies::EventPublisher.new(
+            created_policies: created_policies,
+            policies_changes: policies_changes,
+            deleted_policies: deleted_policies
+          ).publish
         end
 
         success
@@ -51,35 +62,6 @@ module Security
         policy_configuration.security_policies.undeleted.merge(relation_scope)
       end
       strong_memoize_attr :db_policies
-
-      def categorize_policies
-        db_policies_with_checksums = db_policies.index_by(&:checksum)
-        db_policies_with_names = db_policies.index_by(&:name)
-
-        deleted_policies = db_policies_with_checksums.values
-        new_policies = []
-        policies_changes = []
-        rearranged_policies = []
-
-        policies.each_with_index do |policy_hash, index|
-          checksum = Security::Policy.checksum(policy_hash)
-          db_policy = db_policies_with_checksums[checksum] || db_policies_with_names[policy_hash[:name]]
-
-          next new_policies << [policy_hash, index] unless db_policy
-
-          deleted_policies.delete(db_policy)
-
-          if db_policy.checksum != checksum
-            policies_changes << Security::SecurityOrchestrationPolicies::PolicyComparer.new(
-              db_policy: db_policy, yaml_policy: policy_hash, policy_index: index
-            )
-          end
-
-          rearranged_policies << [db_policy, index] if db_policy.policy_index != index
-        end
-
-        [new_policies, deleted_policies, policies_changes, rearranged_policies]
-      end
 
       def create_policies(new_policies)
         new_policies.map do |policy_hash, index|
@@ -122,6 +104,7 @@ module Security
         when :scan_execution_policy then Security::Policy.type_scan_execution_policy
         when :pipeline_execution_policy then Security::Policy.type_pipeline_execution_policy
         when :vulnerability_management_policy then Security::Policy.type_vulnerability_management_policy
+        when :pipeline_execution_schedule_policy then Security::Policy.type_pipeline_execution_schedule_policy
         end
       end
     end

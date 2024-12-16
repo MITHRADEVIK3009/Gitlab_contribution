@@ -53,7 +53,7 @@ module GitlabSubscriptions
           # trigger new creation for next step...
           trial_selection_params = {
             step: TRIAL
-          }.merge(lead_params.slice(:glm_content, :glm_source))
+          }.merge(lead_params.slice(*::Onboarding::StatusPresenter::GLM_PARAMS))
            .merge(trial_params.slice(:namespace_id))
 
           ServiceResponse.error(
@@ -92,27 +92,25 @@ module GitlabSubscriptions
       def apply_trial_flow
         trial_params[:namespace_id] = namespace.id
 
-        result = apply_trial_service_class.new(**apply_trial_params).execute
+        result = apply_trial_service_class.new(
+          uid: user.id,
+          trial_user_information: trial_user_information_params
+        ).execute
 
         if result.success?
-          after_trial_success_hook
+          after_trial_success_hook(result)
         else
           after_trial_error_hook(result)
         end
       end
 
-      # TODO: revert to call directly with duo_enterprise_trials cleanup
-      def apply_trial_params
-        {
-          uid: user.id,
-          trial_user_information: trial_user_information_params
-        }
-      end
-
-      def after_trial_success_hook
+      def after_trial_success_hook(result)
         Gitlab::Tracking.event(self.class.name, 'create_trial', namespace: namespace, user: user)
 
-        ServiceResponse.success(message: 'Trial applied', payload: { namespace: namespace })
+        ServiceResponse.success(
+          message: 'Trial applied',
+          payload: { namespace: namespace, add_on_purchase: result.payload[:add_on_purchase] }
+        )
       end
 
       def after_trial_error_hook(result)

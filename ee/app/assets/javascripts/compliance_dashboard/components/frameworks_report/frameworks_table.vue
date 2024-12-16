@@ -6,9 +6,9 @@ import {
   GlTable,
   GlToast,
   GlLink,
+  GlButton,
   GlAlert,
   GlDisclosureDropdown,
-  GlDisclosureDropdownItem,
   GlTooltipDirective,
 } from '@gitlab/ui';
 import { __, s__ } from '~/locale';
@@ -24,16 +24,16 @@ Vue.use(GlToast);
 export default {
   name: 'FrameworksTable',
   components: {
+    DeleteModal,
+    FrameworkInfoDrawer,
+    FrameworkBadge,
     GlLoadingIcon,
     GlSearchBoxByClick,
     GlTable,
     GlLink,
     GlAlert,
-    FrameworkInfoDrawer,
-    FrameworkBadge,
     GlDisclosureDropdown,
-    GlDisclosureDropdownItem,
-    DeleteModal,
+    GlButton,
   },
   directives: {
     GlTooltip: GlTooltipDirective,
@@ -41,7 +41,13 @@ export default {
   props: {
     groupPath: {
       type: String,
-      required: true,
+      required: false,
+      default: null,
+    },
+    projectPath: {
+      type: String,
+      required: false,
+      default: null,
     },
     rootAncestor: {
       type: Object,
@@ -59,17 +65,21 @@ export default {
   data() {
     return {
       frameworkToDeleteName: null,
-      frameworkToDeleteID: null,
+      frameworkToDeleteId: null,
     };
   },
   computed: {
     isTopLevelGroup() {
       return isTopLevelGroup(this.groupPath, this.rootAncestor.path);
     },
+    hasSearch() {
+      // Search is not supported for project frameworks
+      return !this.projectPath;
+    },
 
     selectedFramework() {
       return this.$route.query.id
-        ? this.frameworks.find(
+        ? this.frameworksWithFilteredProjects.find(
             (framework) => framework.id === convertFrameworkIdToGraphQl(this.$route.query.id),
           )
         : null;
@@ -79,6 +89,29 @@ export default {
     },
     showNoFrameworksAlert() {
       return !this.frameworks.length && !this.isLoading && !this.isTopLevelGroup;
+    },
+    tableFields() {
+      return this.projectPath
+        ? this.$options.fields.filter((f) => f.key !== 'associatedProjects')
+        : this.$options.fields;
+    },
+    frameworksWithFilteredProjects() {
+      return this.frameworks.map((framework) => {
+        const filteredProjects =
+          this.groupPath && framework.projects
+            ? {
+                ...framework.projects,
+                nodes: framework.projects.nodes.filter((p) =>
+                  p.fullPath.startsWith(this.groupPath),
+                ),
+              }
+            : framework.projects;
+
+        return {
+          ...framework,
+          projects: filteredProjects,
+        };
+      });
     },
   },
   methods: {
@@ -112,13 +145,25 @@ export default {
       this.$router.push({ name: ROUTE_EDIT_FRAMEWORK, params: { id: getIdFromGraphQLId(id) } });
     },
     getPoliciesList(item) {
-      const { scanExecutionPolicies, scanResultPolicies } = item;
-      return [...scanExecutionPolicies.nodes, ...scanResultPolicies.nodes]
+      const { scanExecutionPolicies, scanResultPolicies, pipelineExecutionPolicies } = item;
+      return [
+        ...scanExecutionPolicies.nodes,
+        ...scanResultPolicies.nodes,
+        ...pipelineExecutionPolicies.nodes,
+      ]
         .map((x) => x.name)
         .join(',');
     },
-    filterProjects(projects) {
-      return projects.filter((p) => p.fullPath.startsWith(this.groupPath));
+    shouldDisableDeleteAction(framework) {
+      return framework.default || Boolean(this.getPoliciesList(framework).length);
+    },
+    getDeleteActionTooltipTitle(framework) {
+      if (this.shouldDisableDeleteAction(framework)) {
+        return framework.default
+          ? this.$options.i18n.deleteButtonDefaultFrameworkDisabledTooltip
+          : this.$options.i18n.deleteButtonLinkedPoliciesDisabledTooltip;
+      }
+      return '';
     },
   },
   fields: [
@@ -166,13 +211,19 @@ export default {
     actionEdit: __('Edit'),
     actionDelete: __('Delete'),
     toggleText: __('Actions for'),
+    deleteButtonLinkedPoliciesDisabledTooltip: s__(
+      "ComplianceFrameworks|Compliance frameworks that are linked to an active policy can't be deleted",
+    ),
+    deleteButtonDefaultFrameworkDisabledTooltip: s__(
+      "ComplianceFrameworks|The default framework can't be deleted",
+    ),
   },
   CREATE_FRAMEWORKS_DOCS_URL,
 };
 </script>
 <template>
   <section>
-    <div class="gl-flex gl-gap-4 gl-bg-gray-10 gl-p-4">
+    <div v-if="hasSearch" class="gl-flex gl-gap-4 gl-bg-gray-10 gl-p-4">
       <gl-search-box-by-click
         class="gl-grow"
         @submit="$emit('search', $event)"
@@ -195,9 +246,9 @@ export default {
       </div>
     </gl-alert>
     <gl-table
-      :fields="$options.fields"
+      :fields="tableFields"
       :busy="isLoading"
-      :items="frameworks"
+      :items="frameworksWithFilteredProjects"
       no-local-sorting
       show-empty
       stacked="md"
@@ -215,7 +266,7 @@ export default {
         }"
       >
         <div
-          v-for="(associatedProject, index) in filterProjects(associatedProjects)"
+          v-for="(associatedProject, index) in associatedProjects"
           :key="associatedProject.id"
           class="gl-inline-block"
         >
@@ -239,33 +290,48 @@ export default {
           no-caret
         >
           <template v-if="isTopLevelGroup">
-            <gl-disclosure-dropdown-item
-              data-testid="edit-action"
-              @action="editFramework({ id: item.id })"
-            >
-              <template #list-item>
+            <div class="gl-mx-2">
+              <gl-button
+                data-testid="action-edit"
+                class="!gl-justify-start"
+                category="tertiary"
+                :block="true"
+                @click="editFramework({ id: item.id })"
+              >
                 {{ $options.i18n.actionEdit }}
-              </template>
-            </gl-disclosure-dropdown-item>
-            <gl-disclosure-dropdown-item
-              data-testid="delete-action"
-              @action="showDeleteModal(item)"
+              </gl-button>
+            </div>
+            <div
+              v-gl-tooltip.left.viewport
+              class="gl-mx-2"
+              data-testid="delete-tooltip"
+              :title="getDeleteActionTooltipTitle(item)"
             >
-              <template #list-item>
+              <gl-button
+                data-testid="action-delete"
+                class="!gl-justify-start"
+                category="tertiary"
+                :block="true"
+                :disabled="shouldDisableDeleteAction(item)"
+                @click="showDeleteModal(item)"
+              >
                 {{ $options.i18n.actionDelete }}
-              </template>
-            </gl-disclosure-dropdown-item>
+              </gl-button>
+            </div>
           </template>
-          <gl-disclosure-dropdown-item
-            v-gl-tooltip.left.viewport
-            data-testid="copy-id-action"
-            :title="$options.i18n.copyIdExplanation"
-            @action="copyFrameworkId(item.id)"
-          >
-            <template #list-item>
+          <div class="gl-mx-2">
+            <gl-button
+              v-gl-tooltip.left.viewport
+              data-testid="action-copy-id"
+              :title="$options.i18n.copyIdExplanation"
+              class="!gl-justify-start"
+              category="tertiary"
+              :block="true"
+              @click="copyFrameworkId(item.id)"
+            >
               {{ $options.i18n.actionCopyId }}: {{ getIdFromGraphQLId(item.id) }}
-            </template>
-          </gl-disclosure-dropdown-item>
+            </gl-button>
+          </div>
         </gl-disclosure-dropdown>
       </template>
       <template #empty>
@@ -276,6 +342,7 @@ export default {
     </gl-table>
     <framework-info-drawer
       :group-path="groupPath"
+      :project-path="projectPath"
       :root-ancestor="rootAncestor"
       :framework="selectedFramework"
       @close="closeDrawer"

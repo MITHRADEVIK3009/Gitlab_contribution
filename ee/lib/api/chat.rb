@@ -8,11 +8,13 @@ module API
 
     allow_access_with_scope :ai_features
 
-    AVAILABLE_RESOURCES = %w[issue epic group project merge_request commit].freeze
+    AVAILABLE_RESOURCES = %w[issue epic group project merge_request commit build work_item].freeze
+    RESOURCE_TYPE_MAPPING = { 'build' => 'Ci::Build' }.freeze
 
     before do
       authenticate!
 
+      Feature.enabled?(:duo_evaluation_ready, :instance) # no-op
       not_found! unless Feature.enabled?(:access_rest_chat, current_user)
     end
 
@@ -26,7 +28,8 @@ module API
         return current_user unless parameters[:resource_type] && parameters[:resource_id]
         return commit_object(parameters) if parameters[:resource_type] == 'commit'
 
-        object = parameters[:resource_type].camelize.safe_constantize
+        resource_type = RESOURCE_TYPE_MAPPING[parameters[:resource_type]] || parameters[:resource_type]
+        object = resource_type.camelize.safe_constantize
         object.find(parameters[:resource_id])
       end
 
@@ -62,19 +65,19 @@ module API
           optional :additional_context, type: Array, allow_blank: true,
             desc: 'List of additional context to be passed for the chat' do
             requires :category, type: String,
-              values: ::CodeSuggestions::Prompts::CodeGeneration::AnthropicMessages::CONTENT_TYPES.values,
+              values: ::Ai::AdditionalContext::DUO_CHAT_CONTEXT_CATEGORIES.values,
               desc: 'Category of the additional context.'
             requires :id, type: String,
-              limit: ::API::CodeSuggestions::MAX_CONTEXT_NAME_SIZE, allow_blank: false,
+              limit: ::Ai::AdditionalContext::MAX_CONTEXT_TYPE_SIZE, allow_blank: false,
               desc: 'ID of the additional context.'
             requires :content, type: String,
-              limit: ::API::CodeSuggestions::MAX_BODY_SIZE, allow_blank: false,
+              limit: ::Ai::AdditionalContext::MAX_BODY_SIZE, allow_blank: false,
               desc: 'Content of the additional context.'
             optional :metadata, type: Hash, allow_blank: true,
               desc: 'Metadata of the additional context.'
           end
         end
-        post do
+        post urgency: :low do # internal use only
           safe_params = declared_params(include_missing: false)
 
           if safe_params[:additional_context].present?

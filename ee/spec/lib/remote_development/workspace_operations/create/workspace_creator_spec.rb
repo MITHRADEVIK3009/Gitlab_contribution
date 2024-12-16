@@ -18,14 +18,12 @@ RSpec.describe ::RemoteDevelopment::WorkspaceOperations::Create::WorkspaceCreato
   let(:desired_state) { RemoteDevelopment::WorkspaceOperations::States::RUNNING }
   let(:processed_devfile_yaml) { YAML.safe_load(example_processed_devfile) }
 
-  let(:editor) { 'webide' }
   let(:workspace_root) { '/projects' }
   let(:params) do
     {
       agent: agent,
       user: user,
       project: project,
-      editor: editor,
       max_hours_before_termination: 24,
       desired_state: desired_state,
       devfile_ref: 'main',
@@ -36,7 +34,7 @@ RSpec.describe ::RemoteDevelopment::WorkspaceOperations::Create::WorkspaceCreato
   let(:context) do
     {
       params: params,
-      current_user: user,
+      user: user,
       devfile_yaml: devfile_yaml,
       processed_devfile: processed_devfile,
       personal_access_token: personal_access_token,
@@ -68,7 +66,7 @@ RSpec.describe ::RemoteDevelopment::WorkspaceOperations::Create::WorkspaceCreato
     it 'creates the workspace with the right url components' do
       expect(result).to be_ok_result do |message|
         message => { workspace: RemoteDevelopment::Workspace => workspace }
-        expected_url = "https://60001-#{workspace.name}.#{agent.workspaces_agent_config.dns_zone}" \
+        expected_url = "https://60001-#{workspace.name}.#{agent.unversioned_latest_workspaces_agent_config.dns_zone}/" \
           "?folder=%2Fprojects%2F#{project.path}"
         expect(workspace.url).to eq(expected_url)
       end

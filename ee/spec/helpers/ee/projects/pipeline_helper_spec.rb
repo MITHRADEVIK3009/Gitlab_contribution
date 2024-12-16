@@ -8,7 +8,7 @@ RSpec.describe Projects::PipelineHelper, feature_category: :pipeline_composition
 
   let_it_be(:user) { create(:user) }
   let_it_be(:project) { create(:project, :repository) }
-  let_it_be(:raw_pipeline) { create(:ci_pipeline, project: project, ref: 'master', sha: project.commit.id) }
+  let_it_be(:raw_pipeline) { create(:ee_ci_pipeline, :with_cyclonedx_report, project: project, ref: 'master', sha: project.commit.id) }
   let_it_be(:pipeline) { Ci::PipelinePresenter.new(raw_pipeline, current_user: user) }
 
   describe '#js_pipeline_tabs_data' do
@@ -45,15 +45,10 @@ RSpec.describe Projects::PipelineHelper, feature_category: :pipeline_composition
         "empty_state_svg_path" => match_asset_path("illustrations/user-not-logged-in.svg"),
         "pipeline_id" => pipeline.id,
         "pipeline_iid" => pipeline.iid,
-        "project_id" => project.id,
         "source_branch" => pipeline.source_ref,
         "pipeline_jobs_path" => "/api/v4/projects/#{project.id}/pipelines/#{pipeline.id}/jobs",
-        "vulnerabilities_endpoint" => "/api/v4/projects/#{project.id}/vulnerability_findings?pipeline_id=#{pipeline.id}",
         "vulnerability_exports_endpoint" => "/api/v4/security/projects/#{project.id}/vulnerability_exports",
-        "empty_state_unauthorized_svg_path" => match_asset_path("illustrations/user-not-logged-in.svg"),
-        "empty_state_forbidden_svg_path" => match_asset_path("illustrations/lock_promotion.svg"),
         "project_full_path" => project.path_with_namespace,
-        "commit_path_template" => "/#{project.path_with_namespace}/-/commit/$COMMIT_SHA",
         "can_admin_vulnerability" => 'false',
         "can_view_false_positive" => 'false'
       })
@@ -230,6 +225,34 @@ RSpec.describe Projects::PipelineHelper, feature_category: :pipeline_composition
     end
   end
 
+  describe 'expose_license_scanning_data?' do
+    before do
+      project.add_developer(user)
+    end
+
+    subject(:expose_license_scanning_data?) { helper.expose_license_scanning_data?(project, pipeline) }
+
+    describe 'when `license_scanning` feature is not available' do
+      before do
+        stub_licensed_features(license_scanning: false)
+      end
+
+      it 'returns false' do
+        is_expected.to be(false)
+      end
+    end
+
+    describe 'when `license_scanning` feature is available' do
+      before do
+        stub_licensed_features(license_scanning: true)
+      end
+
+      it 'returns true' do
+        is_expected.to be(true)
+      end
+    end
+  end
+
   describe 'vulnerability_report_data' do
     before do
       project.add_developer(user)
@@ -242,15 +265,10 @@ RSpec.describe Projects::PipelineHelper, feature_category: :pipeline_composition
         empty_state_svg_path: match_asset_path("illustrations/user-not-logged-in.svg"),
         pipeline_id: pipeline.id,
         pipeline_iid: pipeline.iid,
-        project_id: project.id,
         source_branch: pipeline.source_ref,
         pipeline_jobs_path: "/api/v4/projects/#{project.id}/pipelines/#{pipeline.id}/jobs",
-        vulnerabilities_endpoint: "/api/v4/projects/#{project.id}/vulnerability_findings?pipeline_id=#{pipeline.id}",
         vulnerability_exports_endpoint: "/api/v4/security/projects/#{project.id}/vulnerability_exports",
-        empty_state_unauthorized_svg_path: match_asset_path("illustrations/user-not-logged-in.svg"),
-        empty_state_forbidden_svg_path: match_asset_path("illustrations/lock_promotion.svg"),
         project_full_path: project.path_with_namespace,
-        commit_path_template: "/#{project.path_with_namespace}/-/commit/$COMMIT_SHA",
         can_admin_vulnerability: 'false',
         can_view_false_positive: 'false'
       })

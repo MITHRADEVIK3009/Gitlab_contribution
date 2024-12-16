@@ -82,7 +82,7 @@ RSpec.describe SessionsController, :geo, feature_category: :system_access do
           }
         }
 
-        expect(Audit::UnauthenticatedSecurityEventAuditor).to receive(:new).with('foo@bar.com').and_call_original
+        expect(::Authn::UnauthenticatedSecurityEventAuditor).to receive(:new).with('foo@bar.com').and_call_original
         expect(Gitlab::Audit::Auditor).to receive(:audit).with(audit_context).and_call_original
 
         get(:new, params: { user: { login: 'foo@bar.com' } })
@@ -92,14 +92,6 @@ RSpec.describe SessionsController, :geo, feature_category: :system_access do
 
   describe '#create', :saas do
     context 'with wrong credentials' do
-      context 'when is a trial form' do
-        it 'redirects to new trial sign in page' do
-          post :create, params: { trial: true, user: { login: 'foo@bar.com', password: '11111' } }
-
-          expect(response).to render_template("trial_registrations/new")
-        end
-      end
-
       context 'when is a regular form' do
         it 'redirects to the regular sign in page' do
           post :create, params: { user: { login: 'foo@bar.com', password: '11111' } }
@@ -134,18 +126,6 @@ RSpec.describe SessionsController, :geo, feature_category: :system_access do
           let(:operation) { authenticate_2fa(device_response: 'invalid', otp_user_id: user.id) }
           let(:method) { 'WebAuthn' }
         end
-      end
-    end
-
-    context 'when user is not allowed to log in using password' do
-      let_it_be(:user) { create(:user, provisioned_by_group: build(:group)) }
-
-      it 'does not authenticate the user' do
-        post(:create, params: { user: { login: user.username, password: user.password } })
-
-        expect(response).to have_gitlab_http_status(:ok)
-        expect(@request.env['warden']).not_to be_authenticated
-        expect(flash[:alert]).to include(I18n.t('devise.failure.invalid'))
       end
     end
 

@@ -7,9 +7,5 @@ module Security
     def initialize(actor, object, params = {})
       super(actor, object, :pipeline_execution_policy, params)
     end
-
-    def execute
-      fetch_security_policies
-    end
   end
 end

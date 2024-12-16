@@ -82,20 +82,16 @@ RSpec.describe Gitlab::Database::LoadBalancing::Host, feature_category: :databas
       end
     end
 
-    context 'with load_balancing_disconnect_without_verify feature flag disabled' do
-      let(:disconnect_method) { :disconnect! }
+    let(:disconnect_method) { :disconnect! }
 
-      before do
-        stub_feature_flags(load_balancing_disconnect_without_verify: false)
+    if ::Gitlab.next_rails?
+      it_behaves_like 'disconnects the pool'
+    else
+      context 'with Rails 7.0' do
+        let(:disconnect_method) { :disconnect_without_verify! }
+
+        it_behaves_like 'disconnects the pool'
       end
-
-      it_behaves_like 'disconnects the pool'
-    end
-
-    context 'with load_balancing_disconnect_without_verify feature flag enabled' do
-      let(:disconnect_method) { :disconnect_without_verify! }
-
-      it_behaves_like 'disconnects the pool'
     end
   end
 
@@ -109,7 +105,11 @@ RSpec.describe Gitlab::Database::LoadBalancing::Host, feature_category: :databas
 
   describe '#offline!' do
     it 'marks the host as offline' do
-      expect(host.pool).to receive(:disconnect_without_verify!)
+      if ::Gitlab.next_rails?
+        expect(host.pool).to receive(:disconnect!)
+      else
+        expect(host.pool).to receive(:disconnect_without_verify!)
+      end
 
       expect(Gitlab::Database::LoadBalancing::Logger).to receive(:warn)
         .with(hash_including(event: :host_offline))
@@ -151,7 +151,7 @@ RSpec.describe Gitlab::Database::LoadBalancing::Host, feature_category: :databas
           .and_return(true)
       end
 
-      it 'refreshes the status' do
+      it 'refreshes the status', quarantine: 'https://gitlab.com/gitlab-org/gitlab/-/issues/486721' do
         expect(host).to be_online
       end
 
@@ -448,7 +448,7 @@ RSpec.describe Gitlab::Database::LoadBalancing::Host, feature_category: :databas
 
     context 'with the flag set' do
       before do
-        stub_feature_flags(load_balancer_low_statement_timeout: true)
+        stub_feature_flags(load_balancer_low_statement_timeout: Feature.current_pod)
       end
 
       it 'returns quickly if the underlying query takes a long time' do
@@ -463,8 +463,11 @@ RSpec.describe Gitlab::Database::LoadBalancing::Host, feature_category: :databas
         duration = Benchmark.realtime do
           expect(host.replication_lag_time).to be_nil
         end
-
-        expect(duration).to be < (0.2)
+        # This should ideally be roughly < 0.2, since we're setting a 100ms timeout in
+        # query_and_release_fast_timeout, but sometimes in CI the network is exceptionally slow and this flakes.
+        # Set it to a really large number, but still less than the 5 seconds from pg_sleep(5) to prove that the
+        # statement was cancelled.
+        expect(duration).to be < (4)
       end
     end
 

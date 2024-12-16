@@ -15,9 +15,11 @@ describe('PolicyTypeSelector component', () => {
         maxScanExecutionPoliciesAllowed: 5,
         maxScanResultPoliciesAllowed: 5,
         maxPipelineExecutionPoliciesAllowed: 5,
+        maxVulnerabilityManagementPoliciesAllowed: 5,
         maxActiveScanExecutionPoliciesReached: true,
         maxActiveScanResultPoliciesReached: false,
         maxActivePipelineExecutionPoliciesReached: false,
+        maxActiveVulnerabilityManagementPoliciesReached: false,
         ...provide,
       },
     });
@@ -49,11 +51,11 @@ describe('PolicyTypeSelector component', () => {
 
     describe.each(['vulnerabilityManagementPolicyType', 'vulnerabilityManagementPolicyTypeGroup'])(
       'feature flag `%s` is enabled',
-      () => {
+      (featureFlag) => {
         beforeEach(() => {
           factory({
             glFeatures: {
-              vulnerabilityManagementPolicyType: true,
+              [featureFlag]: true,
             },
           });
         });
@@ -81,6 +83,11 @@ describe('PolicyTypeSelector component', () => {
         expect(findPolicyButton(POLICY_TYPE_COMPONENT_OPTIONS.approval.urlParameter).exists()).toBe(
           true,
         );
+
+        expect(
+          findPolicyButton(POLICY_TYPE_COMPONENT_OPTIONS.approval.urlParameter).attributes('href'),
+        ).toContain(`?type=${POLICY_TYPE_COMPONENT_OPTIONS.approval.urlParameter}`);
+
         expect(
           findMaxAllowedPolicyText(POLICY_TYPE_COMPONENT_OPTIONS.approval.urlParameter).exists(),
         ).toBe(false);
@@ -123,30 +130,40 @@ describe('PolicyTypeSelector component', () => {
           findPolicyButton(POLICY_TYPE_COMPONENT_OPTIONS.pipelineExecution.urlParameter).exists(),
         ).toBe(false);
       });
+
+      it('displays warning text for vulnerability management policy type', () => {
+        factory(
+          {
+            maxActiveVulnerabilityManagementPoliciesReached: true,
+            glFeatures: {
+              vulnerabilityManagementPolicyType: true,
+            },
+          },
+          {
+            GlSprintf,
+          },
+        );
+        expect(
+          findMaxAllowedPolicyText(
+            POLICY_TYPE_COMPONENT_OPTIONS.vulnerabilityManagement.urlParameter,
+          ).exists(),
+        ).toBe(true);
+        expect(
+          findMaxAllowedPolicyText(
+            POLICY_TYPE_COMPONENT_OPTIONS.vulnerabilityManagement.urlParameter,
+          ).text(),
+        ).toBe('You already have the maximum 5 vulnerability management policies.');
+        expect(
+          findPolicyButton(
+            POLICY_TYPE_COMPONENT_OPTIONS.vulnerabilityManagement.urlParameter,
+          ).exists(),
+        ).toBe(false);
+      });
     });
   });
 
   it('displays a cancel button which brings back to policies page', () => {
     factory();
     expect(wrapper.findByTestId('back-button').attributes('href')).toBe(policiesPath);
-  });
-
-  it.each([
-    POLICY_TYPE_COMPONENT_OPTIONS.approval.urlParameter,
-    POLICY_TYPE_COMPONENT_OPTIONS.scanExecution.urlParameter,
-    POLICY_TYPE_COMPONENT_OPTIONS.pipelineExecution.urlParameter,
-    POLICY_TYPE_COMPONENT_OPTIONS.vulnerabilityManagement.urlParameter,
-  ])('should emit selected policy type', (parameter) => {
-    factory({
-      maxActiveScanExecutionPoliciesReached: false,
-      maxActiveScanResultPoliciesReached: false,
-      glFeatures: {
-        vulnerabilityManagementPolicyType: true,
-      },
-    });
-
-    findPolicyButton(parameter).vm.$emit('click');
-
-    expect(wrapper.emitted('select')).toEqual([[parameter]]);
   });
 });

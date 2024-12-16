@@ -6,11 +6,11 @@ module Security
     include Security::ScanExecutionPolicy
     include Security::ScanResultPolicy
     include Security::PipelineExecutionPolicy
+    include Security::PipelineExecutionSchedulePolicy
     include Security::CiComponentPublishingPolicy
     include Security::VulnerabilityManagementPolicy
     include EachBatch
     include Gitlab::Utils::StrongMemoize
-    include IgnorableColumns
     include FromUnion
 
     self.table_name = 'security_orchestration_policy_configurations'
@@ -24,7 +24,7 @@ module Security
     # json_schemer computes an $id fallback property for schemas lacking one.
     # But this schema is kept anonymous on purpose, so the $id is stripped.
     POLICY_SCHEMA_JSON = POLICY_SCHEMA.value.except('$id')
-    AVAILABLE_POLICY_TYPES = (%i[scan_execution_policy pipeline_execution_policy] +
+    AVAILABLE_POLICY_TYPES = (%i[scan_execution_policy pipeline_execution_policy vulnerability_management_policy] +
       Security::ScanResultPolicy::SCAN_RESULT_POLICY_TYPES).freeze
     JSON_SCHEMA_VALIDATION_TIMEOUT = 5.seconds
 
@@ -47,6 +47,7 @@ module Security
     scope :for_namespace, ->(namespace_id) { where(namespace_id: namespace_id) }
     scope :with_project_and_namespace, -> { includes(:project, :namespace) }
     scope :for_management_project, ->(management_project_id) { where(security_policy_management_project_id: management_project_id) }
+    scope :with_security_policies, -> { includes(:security_policies) }
     scope :with_outdated_configuration, -> do
       joins(:security_policy_management_project)
         .where(arel_table[:configured_at].lt(Project.arel_table[:last_repository_updated_at]).or(arel_table[:configured_at].eq(nil)))
@@ -132,21 +133,62 @@ module Security
     def compliance_framework_ids_with_policy_index
       return [] if project?
 
-      (scan_result_policies + scan_execution_policy).map.with_index do |policy, index|
-        framework_ids = policy.dig(:policy_scope, :compliance_frameworks)&.pluck(:id)
-        { framework_ids: framework_ids, policy_index: index } if framework_ids
-      end.compact
+      all_policies
+        .map
+        .with_index do |policy, index|
+          framework_ids = policy.dig(:policy_scope, :compliance_frameworks)&.pluck(:id)
+          { framework_ids: framework_ids, policy_index: index } if framework_ids
+        end.compact
     end
 
-    def persist_policies?
-      if project?
-        ::Feature.enabled?(:security_policies_sync, project)
-      else
-        ::Feature.enabled?(:security_policies_sync_group, namespace)
+    def all_policies
+      scan_result_policies +
+        scan_execution_policy +
+        pipeline_execution_policy +
+        vulnerability_management_policy
+    end
+
+    def policies_changed?
+      yaml_differs_from_db?(security_policies.type_approval_policy, scan_result_policies) ||
+        yaml_differs_from_db?(security_policies.type_scan_execution_policy, scan_execution_policy) ||
+        yaml_differs_from_db?(security_policies.type_pipeline_execution_policy, pipeline_execution_policy) ||
+        yaml_differs_from_db?(security_policies.type_vulnerability_management_policy, vulnerability_management_policy)
+    end
+
+    def policy_changes(db_policies, yaml_policies)
+      db_policies_with_checksums = db_policies.index_by(&:checksum)
+      db_policies_with_names = db_policies.index_by(&:name)
+
+      deleted_policies = db_policies_with_checksums.values
+      new_policies = []
+      policies_changes = []
+      rearranged_policies = []
+
+      yaml_policies.each_with_index do |policy_hash, index|
+        checksum = Security::Policy.checksum(policy_hash)
+        db_policy = db_policies_with_checksums[checksum] || db_policies_with_names[policy_hash[:name]]
+
+        next new_policies << [policy_hash, index] unless db_policy
+
+        deleted_policies.delete(db_policy)
+
+        if db_policy.checksum != checksum
+          policies_changes << Security::SecurityOrchestrationPolicies::PolicyComparer.new(
+            db_policy: db_policy, yaml_policy: policy_hash, policy_index: index
+          )
+        end
+
+        rearranged_policies << [db_policy, index] if db_policy.policy_index != index
       end
+
+      [new_policies, deleted_policies, policies_changes, rearranged_policies]
     end
 
     private
+
+    def yaml_differs_from_db?(policies_persisted_in_database, policies_in_policy_yaml)
+      policy_changes(policies_persisted_in_database.undeleted, policies_in_policy_yaml).any?(&:present?)
+    end
 
     def policy_cache_key
       "security_orchestration_policy_configurations:#{id}:policy_yaml"

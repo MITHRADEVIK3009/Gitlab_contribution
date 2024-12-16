@@ -3,11 +3,14 @@ import { nextTick } from 'vue';
 import MockAdapter from 'axios-mock-adapter';
 import waitForPromises from 'helpers/wait_for_promises';
 import { stubComponent } from 'helpers/stub_component';
+import { useMockLocationHelper } from 'helpers/mock_window_location_helper';
+import { TEST_HOST } from 'helpers/test_constants';
 import MRSecurityWidget from 'ee/vue_merge_request_widget/widgets/security_reports/mr_widget_security_reports.vue';
 import VulnerabilityFindingModal from 'ee/security_dashboard/components/pipeline/vulnerability_finding_modal.vue';
 import SummaryText from 'ee/vue_merge_request_widget/widgets/security_reports/summary_text.vue';
 import SummaryHighlights from 'ee/vue_shared/security_reports/components/summary_highlights.vue';
 import { shallowMountExtended, mountExtended } from 'helpers/vue_test_utils_helper';
+import { historyPushState } from '~/lib/utils/common_utils';
 import api from '~/api';
 import Widget from '~/vue_merge_request_widget/components/widget/widget.vue';
 import MrWidgetRow from '~/vue_merge_request_widget/components/widget/widget_content_row.vue';
@@ -19,6 +22,10 @@ import {
 } from '~/lib/utils/http_status';
 
 jest.mock('~/vue_shared/components/user_callout_dismisser.vue', () => ({ render: () => {} }));
+jest.mock('~/lib/utils/common_utils', () => ({
+  ...jest.requireActual('~/lib/utils/common_utils'),
+  historyPushState: jest.fn(),
+}));
 
 describe('MR Widget Security Reports', () => {
   let wrapper;
@@ -26,6 +33,7 @@ describe('MR Widget Security Reports', () => {
 
   const securityConfigurationPath = '/help/user/application_security/index.md';
   const sourceProjectFullPath = 'namespace/project';
+  const sourceBranch = 'feature-branch';
 
   const sastHelp = '/help/user/application_security/sast/index';
   const dastHelp = '/help/user/application_security/dast/index';
@@ -66,6 +74,7 @@ describe('MR Widget Security Reports', () => {
           ...propsData?.mr,
           ...reportEndpoints,
           securityConfigurationPath,
+          sourceBranch,
           sourceProjectFullPath,
           sastHelp,
           dastHelp,
@@ -274,6 +283,138 @@ describe('MR Widget Security Reports', () => {
       await createComponentAndExpandWidget({ mockDataFn: mockWithData });
       expect(findDismissedBadge().text()).toBe('Dismissed');
     });
+
+    describe('resolve with AI badge', () => {
+      const findingUuid = '1';
+      const getResolvableFinding = (aiResolutionEnabled = false) =>
+        mockWithData({
+          findings: {
+            sast: {
+              added: [
+                {
+                  uuid: findingUuid,
+                  severity: 'critical',
+                  name: 'Password leak',
+                  state: 'dismissed',
+                  ai_resolution_enabled: aiResolutionEnabled,
+                },
+              ],
+            },
+          },
+        });
+
+      const findAiResolvableBadge = () => wrapper.findByTestId('ai-resolvable-badge');
+      const findAiResolvableBadgePopover = () =>
+        wrapper.findByTestId(`ai-resolvable-badge-popover-${findingUuid}`);
+
+      describe.each`
+        resolveVulnerabilityWithAi | aiResolutionEnabled
+        ${false}                   | ${true}
+        ${true}                    | ${false}
+      `(
+        'with "resolveVulnerabilityWithAi" ability set to "$resolveVulnerabilityWithAi" and the vulnerability has "ai_resolution_enabled" set to: "$aiResolutionEnabled"',
+        ({ resolveVulnerabilityWithAi, aiResolutionEnabled }) => {
+          beforeEach(() =>
+            createComponentAndExpandWidget({
+              mockDataFn: () => getResolvableFinding(aiResolutionEnabled),
+              provide: {
+                glAbilities: {
+                  resolveVulnerabilityWithAi,
+                },
+                glFeatures: {
+                  resolveVulnerabilityInMr: true,
+                },
+              },
+            }),
+          );
+
+          it('should not show the AI-Badge', () => {
+            expect(findAiResolvableBadge().exists()).toBe(false);
+          });
+
+          it('should not show the AI-Badge popover', () => {
+            expect(findAiResolvableBadgePopover().exists()).toBe(false);
+          });
+        },
+      );
+
+      describe('with "resolveVulnerabilityWithAi" ability set to "true" and the vulnerability has "ai_resolution_enabled" set to: "true"', () => {
+        beforeEach(() =>
+          createComponentAndExpandWidget({
+            mockDataFn: () => getResolvableFinding(true),
+            provide: {
+              glAbilities: {
+                resolveVulnerabilityWithAi: true,
+              },
+              glFeatures: {
+                resolveVulnerabilityInMr: true,
+              },
+            },
+          }),
+        );
+
+        it('should show the AI-Badge', () => {
+          expect(findAiResolvableBadge().exists()).toBe(true);
+        });
+
+        it('should add the correct id-attribute to the AI-Badge', () => {
+          expect(findAiResolvableBadge().attributes('id')).toBe(
+            `ai-resolvable-badge-${findingUuid}`,
+          );
+        });
+
+        it('should show a popover for the AI-Badge', () => {
+          expect(findAiResolvableBadgePopover().exists()).toBe(true);
+        });
+
+        it('should pass the correct props to the AI-Badge popover', () => {
+          expect(wrapper.findByTestId('ai-resolvable-badge-popover-1').props()).toMatchObject({
+            target: `ai-resolvable-badge-${findingUuid}`,
+            // the popover and target are within a dynamic scroller, so this needs to be set to make it work correctly
+            boundary: 'viewport',
+          });
+        });
+      });
+    });
+
+    it.each`
+      resolveVulnerabilityWithAi | aiResolutionEnabled
+      ${true}                    | ${true}
+      ${false}                   | ${true}
+      ${true}                    | ${false}
+    `(
+      'with the "resolveVulnerabilityInMr" feature flag set to "false" it should never show the AI-Badge',
+      async ({ resolveVulnerabilityWithAi, aiResolutionEnabled }) => {
+        await createComponentAndExpandWidget({
+          mockDataFn: () =>
+            mockWithData({
+              findings: {
+                sast: {
+                  added: [
+                    {
+                      uuid: '1',
+                      severity: 'critical',
+                      name: 'Password leak',
+                      state: 'dismissed',
+                      ai_resolution_enabled: aiResolutionEnabled,
+                    },
+                  ],
+                },
+              },
+            }),
+          provide: {
+            glAbilities: {
+              resolveVulnerabilityWithAi,
+            },
+            glFeatures: {
+              resolveVulnerabilityInMr: false,
+            },
+          },
+        });
+
+        expect(wrapper.findByTestId('ai-resolvable-badge').exists()).toBe(false);
+      },
+    );
 
     it('should mount the widget component', async () => {
       await createComponentWithData();
@@ -633,7 +774,51 @@ describe('MR Widget Security Reports', () => {
         findingUuid: '0',
         pipelineIid: 1,
         projectFullPath: targetProjectFullPath,
+        sourceProjectFullPath,
+        branchRef: sourceBranch,
         showAiResolution: true,
+      });
+    });
+
+    describe('resolve with AI', () => {
+      beforeEach(async () => {
+        await createComponentExpandWidgetAndOpenModal();
+      });
+      const aiCommentUrl = `${TEST_HOST}/project/merge_requests/2#note_1`;
+      const addCommentToDOM = () => {
+        const comment = document.createElement('div');
+        comment.id = 'note_1';
+        document.body.appendChild(comment);
+      };
+
+      useMockLocationHelper();
+
+      it('closes the modal when the "resolveWithAiSuccess" event is emitted', async () => {
+        findStandaloneModal().vm.$emit('resolveWithAiSuccess', aiCommentUrl);
+        await nextTick();
+
+        expect(findStandaloneModal().exists()).toBe(false);
+      });
+
+      it('does a hard-reload when the comment note that is added by the AI-action is not yet on the page', async () => {
+        expect(window.location.reload).not.toHaveBeenCalled();
+
+        findStandaloneModal().vm.$emit('resolveWithAiSuccess', aiCommentUrl);
+        await nextTick();
+
+        expect(historyPushState).toHaveBeenCalledWith(aiCommentUrl);
+        expect(window.location.reload).toHaveBeenCalled();
+      });
+
+      it('scrolls to the comment with no hard-reload when the comment note that is added by the AI-action is on the page', async () => {
+        addCommentToDOM();
+
+        expect(window.location.assign).not.toHaveBeenCalled();
+
+        findStandaloneModal().vm.$emit('resolveWithAiSuccess', aiCommentUrl);
+        await nextTick();
+
+        expect(window.location.assign).toHaveBeenCalledWith(aiCommentUrl);
       });
     });
 

@@ -69,7 +69,7 @@ RSpec.describe Ci::Minutes::TrackLiveConsumptionService, :saas, feature_category
     end
 
     context 'when runner is not of instance type' do
-      let(:runner) { create(:ci_runner, :project) }
+      let(:runner) { create(:ci_runner, :project, projects: [project]) }
 
       it_behaves_like 'returns early', 'Cost factor not enabled for build'
     end
@@ -130,6 +130,8 @@ RSpec.describe Ci::Minutes::TrackLiveConsumptionService, :saas, feature_category
         let(:namespace) do
           create(:namespace_with_plan,
             plan: :premium_plan,
+            trial: true,
+            trial_starts_on: Date.current,
             trial_ends_on: Date.current.advance(days: 15),
             shared_runners_minutes_limit: 100)
         end

@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe Gitlab::ProductAnalytics::Developments::Setup, :saas, feature_category: :product_analytics_data_management do
+RSpec.describe Gitlab::ProductAnalytics::Developments::Setup, :saas, feature_category: :product_analytics do
   include RakeHelpers
 
   let_it_be(:organization) { create(:organization) }
@@ -58,11 +58,21 @@ RSpec.describe Gitlab::ProductAnalytics::Developments::Setup, :saas, feature_cat
     end
 
     it 'sets the group plan to "ultimate"' do
-      expect(group.plans.first.name).to eq('ultimate')
+      expect(group.actual_plan_name).to eq('ultimate')
     end
 
     it 'enables feature flags for product analytics' do
       expect(Feature.enabled?(:product_analytics_usage_quota_annual_data)).to eq(true)
+      expect(Feature.enabled?(:product_analytics_features)).to eq(true)
+    end
+
+    it 'enables feature flags for platform insights' do
+      expect(Feature.enabled?(:product_analytics_admin_settings)).to eq(true)
+    end
+
+    it 'enables the application settings' do
+      expect(::Gitlab::CurrentSettings.check_namespace_plan).to be(true)
+      expect(::Gitlab::CurrentSettings.allow_local_requests_from_web_hooks_and_services).to be(true)
     end
   end
 

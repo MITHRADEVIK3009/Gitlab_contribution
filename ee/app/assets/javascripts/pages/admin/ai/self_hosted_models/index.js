@@ -1,7 +1,7 @@
 import Vue from 'vue';
 import VueApollo from 'vue-apollo';
 import createDefaultClient from '~/lib/graphql';
-import SelfHostedModelsApp from './components/app.vue';
+import createRouter from '../custom_models/router';
 
 Vue.use(VueApollo);
 
@@ -16,19 +16,22 @@ function mountSelfHostedModelsApp() {
     return null;
   }
 
-  const { basePath, newSelfHostedModelPath } = el.dataset;
+  const { basePath, modelOptions } = JSON.parse(el.dataset.viewModel);
+
+  const router = createRouter(basePath);
 
   return new Vue({
     el,
-    name: 'SelfHostedModelsApp',
+    name: 'SelfHostedDuoConfigurationApp',
     apolloProvider,
-    render: (h) =>
-      h(SelfHostedModelsApp, {
-        props: {
-          basePath,
-          newSelfHostedModelPath,
-        },
-      }),
+    router,
+    provide: {
+      basePath,
+      modelOptions,
+    },
+    render(createElement) {
+      return createElement('router-view');
+    },
   });
 }
 

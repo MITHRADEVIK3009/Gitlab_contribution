@@ -33,11 +33,12 @@ RSpec.describe 'Updating a ProjectSecurityExclusion', feature_category: :secret_
         stub_licensed_features(security_exclusions: true)
       end
 
+      subject(:request) { post_graphql_mutation(mutation, current_user: current_user) }
+
       it 'updates the project security exclusion' do
-        post_graphql_mutation(mutation, current_user: current_user)
+        request
 
         expect(response).to have_gitlab_http_status(:success)
-
         expect(mutation_response['securityExclusion']).to include(
           'id' => be_present,
           'type' => 'RULE',
@@ -46,6 +47,12 @@ RSpec.describe 'Updating a ProjectSecurityExclusion', feature_category: :secret_
           'description' => 'Test exclusion',
           'active' => true
         )
+      end
+
+      it 'creates an audit event' do
+        expect { request }.to change { AuditEvent.count }.by(1)
+        expect(AuditEvent.last.details[:custom_message])
+          .to eq("Updated a security exclusion with type (rule)")
       end
 
       context 'when invalid arguments are used' do
@@ -70,6 +77,21 @@ RSpec.describe 'Updating a ProjectSecurityExclusion', feature_category: :secret_
             'errors' => ['Value is too long (maximum is 255 characters)']
           )
         end
+      end
+
+      context 'with an invalid global id' do
+        let(:mutation) do
+          graphql_mutation(
+            :project_security_exclusion_update,
+            id: "gid://gitlab/Security::ProjectSecurityExclusion/#{non_existing_record_id}"
+          )
+        end
+
+        before do
+          post_graphql_mutation(mutation, current_user: current_user)
+        end
+
+        it_behaves_like 'a mutation on an unauthorized resource'
       end
     end
 

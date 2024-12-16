@@ -6,7 +6,11 @@ module EE
       extend ActiveSupport::Concern
 
       prepended do
-        field :epic, ::Types::EpicType, null: true, description: 'Epic to which this issue belongs.'
+        field :epic,
+          ::Types::EpicType,
+          null: true,
+          description: 'Epic to which this issue belongs.',
+          deprecated: { reason: 'Replaced by WorkItem type', milestone: '17.5' }
 
         field :has_epic, GraphQL::Types::Boolean,
           null: false,
@@ -16,7 +20,7 @@ module EE
 
         field :has_parent, GraphQL::Types::Boolean,
           null: false,
-          alpha: { milestone: '16.5' },
+          experiment: { milestone: '16.5' },
           description: 'Indicates if the issue has a parent work item.',
           method: :has_parent_link?
 

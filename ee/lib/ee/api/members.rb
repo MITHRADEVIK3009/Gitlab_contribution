@@ -17,10 +17,11 @@ module EE
             requires :user_id, type: Integer, desc: 'The user ID of the member'
           end
           post ":id/members/:user_id/override", feature_category: :user_management do
+            group = find_group!(params[:id])
             member = find_member(params)
 
             result = ::Members::UpdateService
-              .new(current_user, { override: true })
+              .new(current_user, { override: true, source: group })
               .execute(member, permission: :override)
 
             updated_member = result[:members].first
@@ -39,10 +40,11 @@ module EE
             requires :user_id, type: Integer, desc: 'The user ID of the member'
           end
           delete ":id/members/:user_id/override", feature_category: :user_management do
+            group = find_group!(params[:id])
             member = find_member(params)
 
             result = ::Members::UpdateService
-              .new(current_user, { override: false })
+              .new(current_user, { override: false, source: group })
               .execute(member, permission: :override)
 
             updated_member = result[:members].first
@@ -111,7 +113,7 @@ module EE
             present paginate(members), with: ::API::Entities::PendingMember
           end
 
-          desc 'Gets a list of billable users of root group.' do
+          desc 'Gets a list of billable users of top-level group.' do
             success ::API::Entities::Member
           end
           params do
@@ -169,7 +171,7 @@ module EE
             end
           end
 
-          desc 'Get the direct memberships of a billable user of a root group.' do
+          desc 'Get the direct memberships of a billable user of a top-level group.' do
             success ::EE::API::Entities::BillableMembership
           end
           params do
@@ -191,7 +193,7 @@ module EE
             present paginate(memberships), with: ::EE::API::Entities::BillableMembership
           end
 
-          desc 'Get the indirect memberships of a billable user of a root group.' do
+          desc 'Get the indirect memberships of a billable user of a top-level group.' do
             success ::EE::API::Entities::BillableMembership
           end
           params do

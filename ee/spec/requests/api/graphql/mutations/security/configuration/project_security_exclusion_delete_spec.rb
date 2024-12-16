@@ -25,29 +25,33 @@ RSpec.describe 'Deleting a ProjectSecurityExclusion', feature_category: :secret_
         stub_licensed_features(security_exclusions: true)
       end
 
+      subject(:request) { post_graphql_mutation(mutation, current_user: current_user) }
+
       it 'destroys the project security exclusion' do
-        expect { post_graphql_mutation(mutation, current_user: current_user) }
-          .to change { project.security_exclusions.reload.count }.by(-1)
-
+        expect { request }.to change { project.security_exclusions.reload.count }.by(-1)
         expect(response).to have_gitlab_http_status(:success)
-
         expect(mutation_response['errors']).to be_empty
       end
 
+      it 'creates an audit event' do
+        expect { request }.to change { AuditEvent.count }.by(1)
+        expect(AuditEvent.last.details[:custom_message])
+          .to eq("Deleted a security exclusion with type (path)")
+      end
+
       context 'with an invalid global id' do
-        let(:mutation_with_invalid_id) do
+        let(:mutation) do
           graphql_mutation(
             :project_security_exclusion_delete,
-            id: "gid://gitlab/ProjectSecurityExclusion/#{non_existing_record_id}"
+            id: "gid://gitlab/Security::ProjectSecurityExclusion/#{non_existing_record_id}"
           )
         end
 
-        it 'returns an error' do
-          expect { post_graphql_mutation(mutation_with_invalid_id, current_user: current_user) }
-            .not_to change { Security::ProjectSecurityExclusion.count }
-
-          expect { mutation_response }.to raise_error(GraphqlHelpers::NoData)
+        before do
+          post_graphql_mutation(mutation, current_user: current_user)
         end
+
+        it_behaves_like 'a mutation on an unauthorized resource'
       end
 
       context 'when delete fails' do

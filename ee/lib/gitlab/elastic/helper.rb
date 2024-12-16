@@ -17,17 +17,20 @@ module Gitlab
 
       INDEXED_CLASSES = (ES_SEPARATE_CLASSES + [Repository]).freeze
 
+      SERVER_INFO_EXPIRES_IN = 5.minutes
+
       attr_reader :version, :client
       attr_accessor :target_name
 
       def initialize(
         version: ::Elastic::MultiVersionUtil::TARGET_VERSION,
         client: nil,
+        operation: nil,
         target_name: nil)
 
         proxy = self.class.create_proxy(version)
 
-        @client = client || proxy.client
+        @client = client || proxy.client(operation)
         @target_name = target_name || proxy.index_name
         @version = version
       end
@@ -69,6 +72,10 @@ module Gitlab
 
         def type_class(class_name)
           [::Search::Elastic::Types, class_name].join('::').safe_constantize
+        end
+
+        def ref_class(class_name)
+          [::Search::Elastic::References, class_name].join('::').safe_constantize
         end
       end
 
@@ -365,17 +372,14 @@ module Gitlab
         false
       end
 
-      def server_info
-        info = client.info.fetch('version', {})
+      def server_info(skip_cache: false)
+        return server_info_uncached if skip_cache
 
-        {
-          distribution: info.fetch('distribution', 'elasticsearch'),
-          version: info['number'],
-          build_type: info['build_type'],
-          lucene_version: info['lucene_version']
-        }
-      rescue StandardError
-        {}
+        cache_key = [self.class.name, :server_info,
+          OpenSSL::Digest::SHA256.hexdigest(::Gitlab::CurrentSettings.elasticsearch_url.join(','))]
+        Rails.cache.fetch(cache_key, expires_in: SERVER_INFO_EXPIRES_IN) do
+          server_info_uncached
+        end
       end
 
       # Tested and supported version/distributions of Elasticsearch/Opensearch
@@ -398,11 +402,23 @@ module Gitlab
         end
       end
 
-      # Vectors are only supported on Elasticsearch 8+
-      def vectors_supported?(distribution)
+      # Checks if the Elasticsearch/OpenSearch distribution and version match the specified requirements.
+      # @param distribution [Symbol]: The expected distribution (:elasticsearch or :opensearch)
+      # @param min_version [String]: The minimum required version (optional)
+      # Examples:
+      #   matching_distribution?(:opensearch)
+      #   matching_distribution?(:elasticsearch, min_version: '7.10.0')
+      def matching_distribution?(distribution, min_version: nil)
         info = server_info
+        return false if info.empty?
+        return false unless info[:distribution] == distribution.to_s
+        return true unless min_version
 
-        distribution == :elasticsearch && info[:distribution] == 'elasticsearch' && info[:version].to_f >= 8
+        Gitlab::VersionInfo.parse(info[:version]) >= Gitlab::VersionInfo.parse(min_version)
+      end
+
+      def vectors_supported?(distribution)
+        matching_distribution?(distribution, min_version: distribution == :elasticsearch ? '8.0.0' : nil)
       end
 
       def create_index(index_name:, alias_name:, with_alias:, settings:, mappings:, options: {})
@@ -458,6 +474,21 @@ module Gitlab
           routing: route,
           body: { query: { bool: { filter: { term: { rid: "wiki_#{container_type.downcase}_#{container_id}" } } } } }
         }.compact)
+      end
+
+      private
+
+      def server_info_uncached
+        info = client.info.fetch('version', {})
+
+        {
+          distribution: info.fetch('distribution', 'elasticsearch'),
+          version: info['number'],
+          build_type: info['build_type'],
+          lucene_version: info['lucene_version']
+        }
+      rescue StandardError
+        {}
       end
     end
   end

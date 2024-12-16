@@ -8,6 +8,8 @@ module EE
     override :visible_attributes
     def visible_attributes
       super + [
+        :allow_all_integrations,
+        :allowed_integrations,
         :allow_group_owners_to_manage_ldap,
         :automatic_purchased_storage_allocation,
         :check_namespace_plan,
@@ -28,6 +30,7 @@ module EE
         :elasticsearch_namespace_ids,
         :elasticsearch_pause_indexing,
         :elasticsearch_project_ids,
+        :elasticsearch_retry_on_failure,
         :elasticsearch_replicas,
         :elasticsearch_search,
         :elasticsearch_shards,
@@ -76,15 +79,19 @@ module EE
         :duo_features_enabled,
         :lock_duo_features_enabled,
         :duo_availability,
+        :zoekt_auto_delete_lost_nodes,
         :zoekt_auto_index_root_namespace,
         :zoekt_cpu_to_tasks_ratio,
         :zoekt_indexing_enabled,
         :zoekt_indexing_paused,
         :zoekt_search_enabled,
         :duo_workflow_oauth_application_id,
-        :scan_execution_policies_action_limit
+        :scan_execution_policies_action_limit,
+        :secret_detection_service_auth_token,
+        :secret_detection_service_url
       ].tap do |settings|
         settings.concat(identity_verification_attributes)
+        settings.concat(enable_promotion_management_attributes)
       end
     end
 
@@ -137,12 +144,16 @@ module EE
           updating_name_disabled_for_users
           maven_package_requests_forwarding
           npm_package_requests_forwarding
+          pre_receive_secret_detection_enabled
           pypi_package_requests_forwarding
           maintenance_mode
           maintenance_mode_message
           globally_allowed_ips
           service_access_tokens_expiration_enforced
           disabled_direct_code_suggestions
+          allow_top_level_group_owners_to_create_service_accounts
+          secret_detection_service_auth_token
+          secret_detection_service_url
         ]
     end
 
@@ -198,7 +209,10 @@ module EE
         })
       end
 
-      promotion_management_available = promotion_management_available?
+      licensed_users_count = ::License.current&.restricted_user_count
+      form_data[:licensed_user_count] = licensed_users_count ? licensed_users_count.to_s : ''
+
+      promotion_management_available = member_promotion_management_feature_available?
       form_data[:promotion_management_available] = promotion_management_available.to_s
       if promotion_management_available
         form_data[:enable_member_promotion_management] = @application_setting[:enable_member_promotion_management].to_s
@@ -252,6 +266,12 @@ module EE
     def zoekt_settings_checkboxes(form)
       [
         form.gitlab_ui_checkbox_component(
+          :zoekt_auto_delete_lost_nodes,
+          format(_("Delete offline nodes automatically after %{label}"),
+            label: ::Search::Zoekt::Node::LOST_DURATION_THRESHOLD.inspect),
+          checkbox_options: { checked: @application_setting.zoekt_auto_delete_lost_nodes, multiple: false }
+        ),
+        form.gitlab_ui_checkbox_component(
           :zoekt_auto_index_root_namespace,
           _('Index root namespaces automatically'),
           checkbox_options: { checked: @application_setting.zoekt_auto_index_root_namespace, multiple: false }
@@ -300,9 +320,18 @@ module EE
         arkose_labs_namespace
         arkose_labs_private_api_key
         arkose_labs_public_api_key
+        ci_requires_identity_verification_on_free_plan
+        credit_card_verification_enabled
+        phone_verification_enabled
         telesign_api_key
         telesign_customer_xid
       ]
+    end
+
+    def enable_promotion_management_attributes
+      return [] if ::Gitlab::Saas.feature_available?(:gitlab_com_subscriptions)
+
+      %i[enable_member_promotion_management]
     end
   end
 end

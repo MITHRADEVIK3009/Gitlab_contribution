@@ -12,11 +12,12 @@ RSpec.describe GitlabSubscriptions::Trials::CreateDuoEnterpriseService, feature_
     let(:trial_params) { {} }
     let(:extra_lead_params) { {} }
     let(:trial_user_params) do
-      { trial_user: lead_params(user, extra_lead_params) }
+      { trial_user: lead_params(user, extra_lead_params).merge({ add_on_name: 'duo_enterprise' }) }
     end
 
     let(:lead_service_class) { GitlabSubscriptions::Trials::CreateAddOnLeadService }
     let(:apply_trial_service_class) { GitlabSubscriptions::Trials::ApplyDuoEnterpriseService }
+    let(:add_on_purchase) { build(:gitlab_subscription_add_on_purchase) }
 
     before_all do
       create(:gitlab_subscription_add_on, :duo_enterprise)

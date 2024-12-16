@@ -111,11 +111,9 @@ module Gitlab
         end
 
         def pool_disconnect!
-          if Feature.enabled?(:load_balancing_disconnect_without_verify)
-            pool.disconnect_without_verify!
-          else
-            pool.disconnect!
-          end
+          return pool.disconnect! if ::Gitlab.next_rails?
+
+          pool.disconnect_without_verify!
         end
 
         def offline!
@@ -330,7 +328,7 @@ module Gitlab
         end
 
         def low_timeout_for_host_queries?
-          Feature.enabled?(:load_balancer_low_statement_timeout)
+          Feature.enabled?(:load_balancer_low_statement_timeout, Feature.current_pod)
         end
       end
     end

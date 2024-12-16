@@ -70,8 +70,8 @@ RSpec.describe Security::StoreScansService, feature_category: :vulnerability_man
           it 'executes only for artifacts where the feature is available' do
             store_group_of_artifacts
 
-            expect(Security::StoreGroupedScansService).to have_received(:execute).with([sast_artifact])
-            expect(Security::StoreGroupedScansService).not_to have_received(:execute).with([dast_artifact])
+            expect(Security::StoreGroupedScansService).to have_received(:execute).with([sast_artifact], pipeline)
+            expect(Security::StoreGroupedScansService).not_to have_received(:execute).with([dast_artifact], pipeline)
           end
         end
 
@@ -279,14 +279,6 @@ RSpec.describe Security::StoreScansService, feature_category: :vulnerability_man
       context 'when StoreGroupedScansService.execute return true' do
         before do
           allow(Security::StoreGroupedScansService).to receive(:execute).and_return(true)
-        end
-
-        it_behaves_like 'executes service and workers'
-      end
-
-      context 'when include_manual_to_pipeline_completion is disabled' do
-        before do
-          allow(pipeline).to receive(:include_manual_to_pipeline_completion_enabled?).and_return(false)
         end
 
         it_behaves_like 'executes service and workers'

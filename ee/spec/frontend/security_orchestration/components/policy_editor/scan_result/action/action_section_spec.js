@@ -2,11 +2,7 @@ import { shallowMountExtended } from 'helpers/vue_test_utils_helper';
 import ActionSection from 'ee/security_orchestration/components/policy_editor/scan_result/action/action_section.vue';
 import ApproverAction from 'ee/security_orchestration/components/policy_editor/scan_result/action/approver_action.vue';
 import BotCommentAction from 'ee/security_orchestration/components/policy_editor/scan_result/action/bot_message_action.vue';
-import {
-  BOT_MESSAGE_TYPE,
-  REQUIRE_APPROVAL_TYPE,
-  DISABLED_BOT_MESSAGE_ACTION,
-} from 'ee/security_orchestration/components/policy_editor/scan_result/lib';
+import { REQUIRE_APPROVAL_TYPE } from 'ee/security_orchestration/components/policy_editor/scan_result/lib';
 
 describe('ActionSection', () => {
   let wrapper;
@@ -26,6 +22,7 @@ describe('ActionSection', () => {
   };
 
   const findActionSeperator = () => wrapper.findByTestId('action-and-label');
+  const findRemoveButton = () => wrapper.findByTestId('remove-action');
   const findApproverAction = () => wrapper.findComponent(ApproverAction);
   const findBotCommentAction = () => wrapper.findComponent(BotCommentAction);
 
@@ -66,26 +63,9 @@ describe('ActionSection', () => {
       });
 
       it('passes through the "remove" event', () => {
-        findApproverAction().vm.$emit('remove');
+        findRemoveButton().vm.$emit('click');
         expect(wrapper.emitted('remove')).toEqual([[]]);
       });
-    });
-  });
-
-  describe('Bot Comment Action', () => {
-    it('renders a bot comment action for that type of action', () => {
-      factory({ props: { initAction: { type: BOT_MESSAGE_TYPE } } });
-      expect(findBotCommentAction().exists()).toBe(true);
-      expect(findApproverAction().exists()).toBe(false);
-      expect(findActionSeperator().exists()).toBe(false);
-    });
-
-    it('emits "changed" on removal', () => {
-      factory({ props: { initAction: { type: BOT_MESSAGE_TYPE } } });
-      findBotCommentAction().vm.$emit('remove');
-      expect(wrapper.emitted('changed')).toEqual([
-        [expect.objectContaining(DISABLED_BOT_MESSAGE_ACTION)],
-      ]);
     });
   });
 });

@@ -15,13 +15,13 @@ import {
   SCAN_EXECUTION_DEFAULT_POLICY_WITH_SCOPE,
   SCAN_EXECUTION_DEFAULT_POLICY,
   ASSIGNED_POLICY_PROJECT,
-  NEW_POLICY_PROJECT,
 } from 'ee_jest/security_orchestration/mocks/mock_data';
 import {
   DEFAULT_SCAN_EXECUTION_POLICY_WITH_SCOPE,
   buildScannerAction,
   buildDefaultScheduleRule,
   fromYaml,
+  DEFAULT_SCAN_EXECUTION_POLICY_WITH_SCOPE_NEW_FORMAT,
 } from 'ee/security_orchestration/components/policy_editor/scan_execution/lib';
 import {
   DEFAULT_ASSIGNED_POLICY_PROJECT,
@@ -30,10 +30,15 @@ import {
 import {
   mockDastScanExecutionManifest,
   mockDastScanExecutionObject,
+  mockInvalidActionScanExecutionObject,
+  mockInvalidRuleScanExecutionObject,
 } from 'ee_jest/security_orchestration/mocks/mock_scan_execution_policy_data';
 
-import { goToPolicyMR } from 'ee/security_orchestration/components/policy_editor/utils';
-import { SECURITY_POLICY_ACTIONS } from 'ee/security_orchestration/components/policy_editor/constants';
+import {
+  ACTION_SECTION_DISABLE_ERROR,
+  CONDITION_SECTION_DISABLE_ERROR,
+  SECURITY_POLICY_ACTIONS,
+} from 'ee/security_orchestration/components/policy_editor/constants';
 import {
   DEFAULT_SCANNER,
   SCAN_EXECUTION_PIPELINE_RULE,
@@ -46,15 +51,6 @@ import { RULE_KEY_MAP } from 'ee/security_orchestration/components/policy_editor
 import { goToYamlMode } from '../policy_editor_helper';
 
 jest.mock('lodash/uniqueId');
-
-jest.mock('ee/security_orchestration/components/policy_editor/utils', () => ({
-  ...jest.requireActual('ee/security_orchestration/components/policy_editor/utils'),
-  assignSecurityPolicyProject: jest.fn().mockResolvedValue({
-    branch: 'main',
-    fullPath: 'path/to/new-project',
-  }),
-  goToPolicyMR: jest.fn().mockResolvedValue(),
-}));
 
 describe('EditorComponent', () => {
   let wrapper;
@@ -92,6 +88,7 @@ describe('EditorComponent', () => {
         ...propsData,
       },
       provide: {
+        maxScanExecutionPolicyActions: 10,
         disableScanPolicyUpdate: false,
         policyEditorEmptyStateSvgPath,
         namespacePath: defaultProjectPath,
@@ -114,6 +111,7 @@ describe('EditorComponent', () => {
   };
 
   const findAddActionButton = () => wrapper.findByTestId('add-action');
+  const findAddActionButtonWrapper = () => wrapper.findByTestId('add-action-wrapper');
   const findAddRuleButton = () => wrapper.findByTestId('add-rule');
   const findEmptyState = () => wrapper.findComponent(GlEmptyState);
   const findPolicyEditorLayout = () => wrapper.findComponent(EditorLayout);
@@ -122,6 +120,8 @@ describe('EditorComponent', () => {
   const findRuleSection = () => wrapper.findComponent(RuleSection);
   const findAllRuleSections = () => wrapper.findAllComponents(RuleSection);
   const findOverloadWarningModal = () => wrapper.findComponent(OverloadWarningModal);
+  const findDisabledAction = () => wrapper.findByTestId('disabled-action');
+  const findDisabledRule = () => wrapper.findByTestId('disabled-rule');
 
   const selectScheduleRule = async () => {
     await findRuleSection().vm.$emit('changed', buildDefaultScheduleRule());
@@ -147,113 +147,28 @@ describe('EditorComponent', () => {
     });
 
     it('should render correctly', () => {
-      expect(findPolicyEditorLayout().props()).toMatchObject({
-        hasParsingError: false,
-        parsingError: '',
+      expect(findDisabledAction().props()).toEqual({
+        disabled: false,
+        error: ACTION_SECTION_DISABLE_ERROR,
+      });
+      expect(findDisabledRule().props()).toEqual({
+        disabled: false,
+        error: CONDITION_SECTION_DISABLE_ERROR,
       });
     });
   });
 
-  describe('modifying a policy w/ securityPoliciesProjectBackgroundWorker true', () => {
+  describe('modifying a policy', () => {
     it.each`
-      status                           | action                             | event              | factoryFn                    | yamlEditorValue
-      ${'creating a new policy'}       | ${SECURITY_POLICY_ACTIONS.APPEND}  | ${'save-policy'}   | ${factory}                   | ${DEFAULT_SCAN_EXECUTION_POLICY_WITH_SCOPE}
-      ${'updating an existing policy'} | ${SECURITY_POLICY_ACTIONS.REPLACE} | ${'save-policy'}   | ${factoryWithExistingPolicy} | ${mockDastScanExecutionManifest}
-      ${'deleting an existing policy'} | ${SECURITY_POLICY_ACTIONS.REMOVE}  | ${'remove-policy'} | ${factoryWithExistingPolicy} | ${mockDastScanExecutionManifest}
+      status                           | action                            | event              | factoryFn                    | yamlEditorValue
+      ${'creating a new policy'}       | ${undefined}                      | ${'save-policy'}   | ${factory}                   | ${DEFAULT_SCAN_EXECUTION_POLICY_WITH_SCOPE}
+      ${'updating an existing policy'} | ${undefined}                      | ${'save-policy'}   | ${factoryWithExistingPolicy} | ${mockDastScanExecutionManifest}
+      ${'deleting an existing policy'} | ${SECURITY_POLICY_ACTIONS.REMOVE} | ${'remove-policy'} | ${factoryWithExistingPolicy} | ${mockDastScanExecutionManifest}
     `('emits "save" when $status', async ({ action, event, factoryFn, yamlEditorValue }) => {
-      factoryFn({ provide: { glFeatures: { securityPoliciesProjectBackgroundWorker: true } } });
+      factoryFn();
       findPolicyEditorLayout().vm.$emit(event);
       await waitForPromises();
       expect(wrapper.emitted('save')).toEqual([[{ action, policy: yamlEditorValue }]]);
-    });
-  });
-
-  describe('saving a policy w/ securityPoliciesProjectBackgroundWorker false', () => {
-    it.each`
-      status                            | action                             | event              | factoryFn                    | yamlEditorValue                             | currentlyAssignedPolicyProject
-      ${'to save a new policy'}         | ${SECURITY_POLICY_ACTIONS.APPEND}  | ${'save-policy'}   | ${factory}                   | ${DEFAULT_SCAN_EXECUTION_POLICY_WITH_SCOPE} | ${NEW_POLICY_PROJECT}
-      ${'to update an existing policy'} | ${SECURITY_POLICY_ACTIONS.REPLACE} | ${'save-policy'}   | ${factoryWithExistingPolicy} | ${mockDastScanExecutionManifest}            | ${ASSIGNED_POLICY_PROJECT}
-      ${'to delete an existing policy'} | ${SECURITY_POLICY_ACTIONS.REMOVE}  | ${'remove-policy'} | ${factoryWithExistingPolicy} | ${mockDastScanExecutionManifest}            | ${ASSIGNED_POLICY_PROJECT}
-    `(
-      'navigates to the new merge request when "goToPolicyMR" is emitted $status',
-      async ({ action, event, factoryFn, yamlEditorValue, currentlyAssignedPolicyProject }) => {
-        factoryFn();
-        findPolicyEditorLayout().vm.$emit(event);
-        await waitForPromises();
-        expect(goToPolicyMR).toHaveBeenCalledTimes(1);
-        expect(goToPolicyMR).toHaveBeenCalledWith({
-          action,
-          assignedPolicyProject: currentlyAssignedPolicyProject,
-          name:
-            action === SECURITY_POLICY_ACTIONS.APPEND
-              ? fromYaml({ manifest: yamlEditorValue }).name
-              : mockDastScanExecutionObject.name,
-          namespacePath: defaultProjectPath,
-          yamlEditorValue,
-        });
-      },
-    );
-
-    describe('error handling', () => {
-      const createError = (cause) => ({ message: 'There was an error', cause });
-      const approverCause = { field: 'approvers_ids' };
-      const branchesCause = { field: 'branches' };
-      const unknownCause = { field: 'unknown' };
-
-      describe('when in rule mode', () => {
-        it('passes errors with the cause of `approvers_ids` to the action section', async () => {
-          const error = createError([approverCause]);
-          goToPolicyMR.mockRejectedValue(error);
-          factoryWithExistingPolicy();
-          await findPolicyEditorLayout().vm.$emit('save-policy');
-          await waitForPromises();
-
-          expect(wrapper.emitted('error')).toStrictEqual([[''], [error.message]]);
-        });
-
-        it('emits error with the cause of `branches`', async () => {
-          const error = createError([branchesCause]);
-          goToPolicyMR.mockRejectedValue(error);
-          factoryWithExistingPolicy();
-          await findPolicyEditorLayout().vm.$emit('save-policy');
-          await waitForPromises();
-
-          expect(wrapper.emitted('error')).toStrictEqual([[''], [error.message]]);
-        });
-
-        it('emits error with an unknown cause', async () => {
-          const error = createError([unknownCause]);
-          goToPolicyMR.mockRejectedValue(error);
-          factoryWithExistingPolicy();
-          await findPolicyEditorLayout().vm.$emit('save-policy');
-          await waitForPromises();
-
-          expect(wrapper.emitted('error')).toStrictEqual([[''], [error.message]]);
-        });
-
-        it('handles mixed errors', async () => {
-          const error = createError([approverCause, branchesCause, unknownCause]);
-          goToPolicyMR.mockRejectedValue(error);
-          factoryWithExistingPolicy();
-          await findPolicyEditorLayout().vm.$emit('save-policy');
-          await waitForPromises();
-
-          expect(wrapper.emitted('error')).toStrictEqual([[''], ['There was an error']]);
-        });
-      });
-
-      describe('when in yaml mode', () => {
-        it('emits errors', async () => {
-          const error = createError([approverCause, branchesCause, unknownCause]);
-          goToPolicyMR.mockRejectedValue(error);
-          factoryWithExistingPolicy();
-          goToYamlMode(findPolicyEditorLayout);
-          await findPolicyEditorLayout().vm.$emit('save-policy');
-          await waitForPromises();
-
-          expect(wrapper.emitted('error')).toStrictEqual([[''], [error.message]]);
-        });
-      });
     });
   });
 
@@ -269,7 +184,7 @@ describe('EditorComponent', () => {
     });
   });
 
-  describe('modifying a policy', () => {
+  describe('yaml mode', () => {
     beforeEach(factory);
 
     it('updates the yaml and policy object when "update-yaml" is emitted', async () => {
@@ -277,15 +192,13 @@ describe('EditorComponent', () => {
 enabled: true`;
 
       expect(findPolicyEditorLayout().props()).toMatchObject({
-        hasParsingError: false,
         parsingError: '',
-        policy: fromYaml({ manifest: DEFAULT_SCAN_EXECUTION_POLICY_WITH_SCOPE }),
+        policy: fromYaml({ manifest: DEFAULT_SCAN_EXECUTION_POLICY_WITH_SCOPE }).policy,
         yamlEditorValue: DEFAULT_SCAN_EXECUTION_POLICY_WITH_SCOPE,
       });
       findPolicyEditorLayout().vm.$emit('update-yaml', newManifest);
       await nextTick();
       expect(findPolicyEditorLayout().props()).toMatchObject({
-        hasParsingError: false,
         parsingError: '',
         policy: expect.objectContaining({ enabled: true }),
         yamlEditorValue: newManifest,
@@ -331,14 +244,14 @@ enabled: true`;
   describe('policy rule builder', () => {
     beforeEach(() => {
       uniqueId.mockRestore();
-      factory();
     });
 
     it('should add new rule', async () => {
+      factory();
       const initialValue = [RULE_KEY_MAP[SCAN_EXECUTION_PIPELINE_RULE]()];
       expect(findPolicyEditorLayout().props('policy').rules).toStrictEqual(initialValue);
       expect(
-        fromYaml({ manifest: findPolicyEditorLayout().props('yamlEditorValue') }).rules,
+        fromYaml({ manifest: findPolicyEditorLayout().props('yamlEditorValue') }).policy.rules,
       ).toStrictEqual(initialValue);
       expect(findAllRuleSections()).toHaveLength(1);
 
@@ -351,16 +264,25 @@ enabled: true`;
       ];
       expect(findPolicyEditorLayout().props('policy').rules).toStrictEqual(finalValue);
       expect(
-        fromYaml({ manifest: findPolicyEditorLayout().props('yamlEditorValue') }).rules,
+        fromYaml({ manifest: findPolicyEditorLayout().props('yamlEditorValue') }).policy.rules,
       ).toStrictEqual(finalValue);
       expect(findAllRuleSections()).toHaveLength(2);
     });
 
+    it('should add a new rule if the rule property does not exist', async () => {
+      factory({ propsData: { existingPolicy: { name: 'test' }, isEditing: true } });
+      expect(findAllRuleSections()).toHaveLength(0);
+      findAddRuleButton().vm.$emit('click');
+      await nextTick();
+      expect(findAllRuleSections()).toHaveLength(1);
+    });
+
     it('should update rule', async () => {
+      factory();
       const initialValue = [RULE_KEY_MAP[SCAN_EXECUTION_PIPELINE_RULE]()];
       expect(findPolicyEditorLayout().props('policy').rules).toStrictEqual(initialValue);
       expect(
-        fromYaml({ manifest: findPolicyEditorLayout().props('yamlEditorValue') }).rules,
+        fromYaml({ manifest: findPolicyEditorLayout().props('yamlEditorValue') }).policy.rules,
       ).toStrictEqual(initialValue);
 
       const finalValue = [{ ...RULE_KEY_MAP[SCAN_EXECUTION_PIPELINE_RULE](), branches: ['main'] }];
@@ -369,18 +291,19 @@ enabled: true`;
 
       expect(findPolicyEditorLayout().props('policy').rules).toStrictEqual(finalValue);
       expect(
-        fromYaml({ manifest: findPolicyEditorLayout().props('yamlEditorValue') }).rules,
+        fromYaml({ manifest: findPolicyEditorLayout().props('yamlEditorValue') }).policy.rules,
       ).toStrictEqual(finalValue);
     });
 
     it('should remove rule', async () => {
+      factory();
       findAddRuleButton().vm.$emit('click');
       await nextTick();
 
       expect(findAllRuleSections()).toHaveLength(2);
       expect(findPolicyEditorLayout().props('policy').rules).toHaveLength(2);
       expect(
-        fromYaml({ manifest: findPolicyEditorLayout().props('yamlEditorValue') }).rules,
+        fromYaml({ manifest: findPolicyEditorLayout().props('yamlEditorValue') }).policy.rules,
       ).toHaveLength(2);
 
       findRuleSection().vm.$emit('remove', 1);
@@ -389,7 +312,7 @@ enabled: true`;
       expect(findAllRuleSections()).toHaveLength(1);
       expect(findPolicyEditorLayout().props('policy').rules).toHaveLength(1);
       expect(
-        fromYaml({ manifest: findPolicyEditorLayout().props('yamlEditorValue') }).rules,
+        fromYaml({ manifest: findPolicyEditorLayout().props('yamlEditorValue') }).policy.rules,
       ).toHaveLength(1);
     });
   });
@@ -397,14 +320,14 @@ enabled: true`;
   describe('policy action builder', () => {
     beforeEach(() => {
       uniqueId.mockRestore();
-      factory();
     });
 
     it('should add new action', async () => {
+      factory();
       const initialValue = [buildScannerAction({ scanner: DEFAULT_SCANNER })];
       expect(findPolicyEditorLayout().props('policy').actions).toStrictEqual(initialValue);
       expect(
-        fromYaml({ manifest: findPolicyEditorLayout().props('yamlEditorValue') }).actions,
+        fromYaml({ manifest: findPolicyEditorLayout().props('yamlEditorValue') }).policy.actions,
       ).toStrictEqual(initialValue);
 
       findAddActionButton().vm.$emit('click');
@@ -416,15 +339,25 @@ enabled: true`;
       ];
       expect(findPolicyEditorLayout().props('policy').actions).toStrictEqual(finalValue);
       expect(
-        fromYaml({ manifest: findPolicyEditorLayout().props('yamlEditorValue') }).actions,
+        fromYaml({ manifest: findPolicyEditorLayout().props('yamlEditorValue') }).policy.actions,
       ).toStrictEqual(finalValue);
     });
 
+    it('should add a new action if the action property does not exist', async () => {
+      factory({ propsData: { existingPolicy: { name: 'test' }, isEditing: true } });
+      expect(findAllActionBuilders()).toHaveLength(0);
+      findAddActionButton().vm.$emit('click');
+      await nextTick();
+      expect(findAddActionButtonWrapper().attributes('title')).toBe('');
+      expect(findAllActionBuilders()).toHaveLength(1);
+    });
+
     it('should update action', async () => {
+      factory();
       const initialValue = [buildScannerAction({ scanner: DEFAULT_SCANNER })];
       expect(findPolicyEditorLayout().props('policy').actions).toStrictEqual(initialValue);
       expect(
-        fromYaml({ manifest: findPolicyEditorLayout().props('yamlEditorValue') }).actions,
+        fromYaml({ manifest: findPolicyEditorLayout().props('yamlEditorValue') }).policy.actions,
       ).toStrictEqual(initialValue);
 
       const finalValue = [buildScannerAction({ scanner: 'sast' })];
@@ -433,18 +366,19 @@ enabled: true`;
 
       expect(findPolicyEditorLayout().props('policy').actions).toStrictEqual(finalValue);
       expect(
-        fromYaml({ manifest: findPolicyEditorLayout().props('yamlEditorValue') }).actions,
+        fromYaml({ manifest: findPolicyEditorLayout().props('yamlEditorValue') }).policy.actions,
       ).toStrictEqual(finalValue);
     });
 
     it('should remove action', async () => {
+      factory();
       findAddActionButton().vm.$emit('click');
       await nextTick();
 
       expect(findAllActionBuilders()).toHaveLength(2);
       expect(findPolicyEditorLayout().props('policy').actions).toHaveLength(2);
       expect(
-        fromYaml({ manifest: findPolicyEditorLayout().props('yamlEditorValue') }).actions,
+        fromYaml({ manifest: findPolicyEditorLayout().props('yamlEditorValue') }).policy.actions,
       ).toHaveLength(2);
 
       findActionBuilder().vm.$emit('remove', 1);
@@ -453,29 +387,80 @@ enabled: true`;
       expect(findAllActionBuilders()).toHaveLength(1);
       expect(findPolicyEditorLayout().props('policy').actions).toHaveLength(1);
       expect(
-        fromYaml({ manifest: findPolicyEditorLayout().props('yamlEditorValue') }).actions,
+        fromYaml({ manifest: findPolicyEditorLayout().props('yamlEditorValue') }).policy.actions,
       ).toHaveLength(1);
+    });
+
+    it('should limit number of actions', async () => {
+      factory({
+        provide: {
+          maxScanExecutionPolicyActions: 3,
+          glFeatures: {
+            scanExecutionPolicyActionLimitGroup: true,
+          },
+        },
+      });
+
+      expect(findAddActionButton().attributes().disabled).toBeUndefined();
+      expect(findAllActionBuilders()).toHaveLength(1);
+
+      await findAddActionButton().vm.$emit('click');
+      await findAddActionButton().vm.$emit('click');
+      await findAddActionButton().vm.$emit('click');
+
+      expect(findAddActionButton().attributes().disabled).toBe('true');
+      expect(findAddActionButtonWrapper().attributes('title')).toBe(
+        'Policy has reached the maximum of 3 actions',
+      );
+      expect(findAllActionBuilders()).toHaveLength(3);
     });
   });
 
-  describe('parsing tags errors', () => {
-    beforeEach(() => {
-      factory();
-    });
-
+  describe('parsing errors', () => {
     it.each`
-      name               | errorKey                                         | expectedErrorMessage
+      name               | errorKey                                         | error
       ${'tags'}          | ${POLICY_ACTION_BUILDER_TAGS_ERROR_KEY}          | ${RUNNER_TAGS_PARSING_ERROR}
       ${'DAST profiles'} | ${POLICY_ACTION_BUILDER_DAST_PROFILES_ERROR_KEY} | ${DAST_SCANNERS_PARSING_ERROR}
-    `(
-      'disables rule editor when parsing of $name fails',
-      async ({ errorKey, expectedErrorMessage }) => {
-        findActionBuilder().vm.$emit('parsing-error', errorKey);
-        await nextTick();
-        expect(findPolicyEditorLayout().props('hasParsingError')).toBe(true);
-        expect(findPolicyEditorLayout().props('parsingError')).toBe(expectedErrorMessage);
-      },
-    );
+    `('disables action section when parsing of $name fails', async ({ errorKey, error }) => {
+      factory();
+      findActionBuilder().vm.$emit('parsing-error', errorKey);
+      await nextTick();
+      expect(findDisabledAction().props()).toEqual({ disabled: true, error });
+      expect(findDisabledRule().props()).toEqual({
+        disabled: false,
+        error: CONDITION_SECTION_DISABLE_ERROR,
+      });
+    });
+
+    it('disables action section for invalid action', () => {
+      factory({
+        propsData: { existingPolicy: mockInvalidActionScanExecutionObject, isEditing: true },
+      });
+      expect(findDisabledAction().props()).toEqual({
+        disabled: true,
+        error: ACTION_SECTION_DISABLE_ERROR,
+      });
+      expect(findDisabledRule().props()).toEqual({
+        disabled: false,
+        error: CONDITION_SECTION_DISABLE_ERROR,
+      });
+    });
+
+    it('does not affect rule section errors', async () => {
+      factory({
+        propsData: { existingPolicy: mockInvalidRuleScanExecutionObject, isEditing: true },
+      });
+      expect(findDisabledRule().props()).toEqual({
+        disabled: true,
+        error: CONDITION_SECTION_DISABLE_ERROR,
+      });
+      findActionBuilder().vm.$emit('parsing-error', POLICY_ACTION_BUILDER_TAGS_ERROR_KEY);
+      await nextTick();
+      expect(findDisabledRule().props()).toEqual({
+        disabled: true,
+        error: CONDITION_SECTION_DISABLE_ERROR,
+      });
+    });
   });
 
   describe('performance warning modal', () => {
@@ -490,7 +475,7 @@ enabled: true`;
           await waitForPromises();
 
           expect(findOverloadWarningModal().props('visible')).toBe(false);
-          expect(goToPolicyMR).toHaveBeenCalled();
+          expect(wrapper.emitted('save')[0]).toHaveLength(1);
         });
 
         it('saves policy when performance threshold is not reached and schedule rule is selected', async () => {
@@ -500,7 +485,7 @@ enabled: true`;
           await waitForPromises();
 
           expect(findOverloadWarningModal().props('visible')).toBe(false);
-          expect(goToPolicyMR).toHaveBeenCalled();
+          expect(wrapper.emitted('save')[0]).toHaveLength(1);
         });
       });
 
@@ -514,7 +499,7 @@ enabled: true`;
         await waitForPromises();
 
         expect(findOverloadWarningModal().props('visible')).toBe(false);
-        expect(goToPolicyMR).toHaveBeenCalled();
+        expect(wrapper.emitted('save')[0]).toHaveLength(1);
       });
 
       describe('performance threshold reached', () => {
@@ -534,7 +519,7 @@ enabled: true`;
           await waitForPromises();
 
           expect(findOverloadWarningModal().props('visible')).toBe(true);
-          expect(goToPolicyMR).toHaveBeenCalledTimes(0);
+          expect(wrapper.emitted('save')).toBeUndefined();
         });
 
         it('dismisses the warning without saving the policy', async () => {
@@ -545,15 +530,15 @@ enabled: true`;
           await waitForPromises();
 
           expect(findOverloadWarningModal().props('visible')).toBe(true);
-          expect(goToPolicyMR).toHaveBeenCalledTimes(0);
+          expect(wrapper.emitted('save')).toBeUndefined();
 
           await findOverloadWarningModal().vm.$emit('cancel-submit');
 
           expect(findOverloadWarningModal().props('visible')).toBe(false);
-          expect(goToPolicyMR).toHaveBeenCalledTimes(0);
+          expect(wrapper.emitted('save')).toBeUndefined();
         });
 
-        it('dismisses the warning and save the policy', async () => {
+        it('dismisses the warning and saves the policy', async () => {
           await selectScheduleRule();
           await waitForPromises();
 
@@ -561,13 +546,49 @@ enabled: true`;
           await waitForPromises();
 
           expect(findOverloadWarningModal().props('visible')).toBe(true);
-          expect(goToPolicyMR).toHaveBeenCalledTimes(0);
+          expect(wrapper.emitted('save')).toBeUndefined();
 
           await findOverloadWarningModal().vm.$emit('confirm-submit');
           await waitForPromises();
 
           expect(findOverloadWarningModal().props('visible')).toBe(false);
-          expect(goToPolicyMR).toHaveBeenCalledTimes(1);
+          expect(wrapper.emitted('save')[0]).toHaveLength(1);
+          expect(wrapper.emitted('save')[0][0]).toMatchObject({ action: undefined });
+        });
+
+        it('dismisses the warning and deletes the policy', async () => {
+          await selectScheduleRule();
+          await waitForPromises();
+
+          findPolicyEditorLayout().vm.$emit('remove-policy');
+          await waitForPromises();
+
+          expect(findOverloadWarningModal().props('visible')).toBe(true);
+          expect(wrapper.emitted('save')).toBeUndefined();
+
+          await findOverloadWarningModal().vm.$emit('confirm-submit');
+          await waitForPromises();
+
+          expect(findOverloadWarningModal().props('visible')).toBe(false);
+          expect(wrapper.emitted('save')[0]).toHaveLength(1);
+          expect(wrapper.emitted('save')[0][0]).toMatchObject({
+            action: SECURITY_POLICY_ACTIONS.REMOVE,
+          });
+        });
+
+        it('dismisses the warning without deleting the policy and then edits it', async () => {
+          await selectScheduleRule();
+          await waitForPromises();
+          findPolicyEditorLayout().vm.$emit('remove-policy');
+          await waitForPromises();
+          await findOverloadWarningModal().vm.$emit('cancel-submit');
+          findPolicyEditorLayout().vm.$emit('save-policy');
+          await waitForPromises();
+          await findOverloadWarningModal().vm.$emit('confirm-submit');
+          await waitForPromises();
+
+          expect(wrapper.emitted('save')[0]).toHaveLength(1);
+          expect(wrapper.emitted('save')[0][0]).toMatchObject({ action: undefined });
         });
 
         it('also shows warning modal in yaml mode', async () => {
@@ -579,7 +600,7 @@ enabled: true`;
           await waitForPromises();
 
           expect(findOverloadWarningModal().props('visible')).toBe(true);
-          expect(goToPolicyMR).toHaveBeenCalledTimes(0);
+          expect(wrapper.emitted('save')).toBeUndefined();
         });
       });
     });
@@ -604,8 +625,81 @@ enabled: true`;
         await waitForPromises();
 
         expect(findOverloadWarningModal().props('visible')).toBe(false);
-        expect(goToPolicyMR).toHaveBeenCalledTimes(1);
+        expect(wrapper.emitted('save')[0]).toHaveLength(1);
       });
+    });
+
+    describe('project actions', () => {
+      it('should limit number of actions for a project', async () => {
+        factory({
+          provide: {
+            namespaceType: NAMESPACE_TYPES.PROJECT,
+            maxScanExecutionPolicyActions: 1,
+            glFeatures: {
+              scanExecutionPolicyActionLimit: true,
+            },
+          },
+        });
+
+        expect(findAddActionButton().attributes().disabled).toBeUndefined();
+        expect(findAllActionBuilders()).toHaveLength(1);
+
+        findAddActionButton().vm.$emit('click');
+        await nextTick();
+
+        expect(findAddActionButton().attributes().disabled).toBe('true');
+        expect(findAddActionButtonWrapper().attributes('title')).toBe(
+          'Policy has reached the maximum of 1 action',
+        );
+        expect(findAllActionBuilders()).toHaveLength(1);
+      });
+    });
+  });
+
+  describe('new yaml format with type as a wrapper', () => {
+    beforeEach(() => {
+      factory({
+        provide: {
+          glFeatures: {
+            securityPoliciesNewYamlFormat: true,
+          },
+        },
+      });
+    });
+
+    it('renders default yaml in new format', () => {
+      expect(findPolicyEditorLayout().props()).toMatchObject({
+        parsingError: '',
+        policy: fromYaml({ manifest: DEFAULT_SCAN_EXECUTION_POLICY_WITH_SCOPE_NEW_FORMAT }).policy,
+        yamlEditorValue: DEFAULT_SCAN_EXECUTION_POLICY_WITH_SCOPE_NEW_FORMAT,
+      });
+    });
+
+    it('converts new policy format to old policy format when saved', async () => {
+      findPolicyEditorLayout().vm.$emit('save-policy');
+      await waitForPromises();
+
+      expect(wrapper.emitted('save')).toEqual([
+        [
+          {
+            action: undefined,
+            policy: `name: ''
+description: ''
+enabled: true
+policy_scope:
+  projects:
+    excluding: []
+rules:
+  - type: pipeline
+    branches:
+      - '*'
+actions:
+  - scan: secret_detection
+type: scan_execution_policy
+`,
+          },
+        ],
+      ]);
     });
   });
 });

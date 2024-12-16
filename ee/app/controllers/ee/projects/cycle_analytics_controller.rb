@@ -4,6 +4,7 @@ module EE
   module Projects
     module CycleAnalyticsController
       include ::Gitlab::Utils::StrongMemoize
+      extend ActiveSupport::Concern
       extend ::Gitlab::Utils::Override
 
       override :value_stream

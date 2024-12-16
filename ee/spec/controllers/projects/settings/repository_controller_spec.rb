@@ -43,11 +43,9 @@ RSpec.describe Projects::Settings::RepositoryController, feature_category: :sour
     describe 'group protected branches' do
       using RSpec::Parameterized::TableSyntax
 
-      where(:feature_flag, :licensed_feature, :expected_include_group) do
-        false            | false           | false
-        false            | true            | false
-        true             | false           | false
-        true             | true            | true
+      where(:licensed_feature, :expected_include_group) do
+        false           | false
+        true            | true
       end
 
       let!(:protected_branch) { create(:protected_branch, project: nil, group: group) }
@@ -59,8 +57,6 @@ RSpec.describe Projects::Settings::RepositoryController, feature_category: :sour
 
       with_them do
         before do
-          stub_feature_flags(group_protected_branches: feature_flag)
-          stub_feature_flags(allow_protected_branches_for_group: feature_flag)
           stub_licensed_features(group_protected_branches: licensed_feature)
         end
 
@@ -154,8 +150,6 @@ RSpec.describe Projects::Settings::RepositoryController, feature_category: :sour
 
       context 'when the feature group protected branches enabled' do
         before do
-          stub_feature_flags(group_protected_branches: true)
-          stub_feature_flags(allow_protected_branches_for_group: true)
           stub_licensed_features(group_protected_branches: true)
         end
 
@@ -201,7 +195,7 @@ RSpec.describe Projects::Settings::RepositoryController, feature_category: :sour
 
     context 'when accessing through custom ability' do
       let_it_be(:another_user) { create(:user) }
-      let_it_be(:role) { create(:member_role, :guest, namespace: group, admin_protected_branch: true) }
+      let_it_be(:role) { create(:member_role, :guest, :admin_protected_branch, namespace: group) }
       let_it_be(:membership) { create(:group_member, :guest, member_role: role, user: another_user, group: group) }
 
       before do

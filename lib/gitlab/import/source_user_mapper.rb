@@ -5,17 +5,17 @@ module Gitlab
     class SourceUserMapper
       include Gitlab::ExclusiveLeaseHelpers
 
-      LRU_CACHE_SIZE = 8000
+      LRU_CACHE_SIZE = 100
       LOCK_TTL = 15.seconds.freeze
       LOCK_SLEEP = 0.3.seconds.freeze
       LOCK_RETRIES = 100
 
-      DuplicatedSourceUserError = Class.new(StandardError)
+      DuplicatedUserError = Class.new(StandardError)
 
       def initialize(namespace:, import_type:, source_hostname:)
         @namespace = namespace.root_ancestor
         @import_type = import_type
-        @source_hostname = source_hostname
+        @source_hostname = Gitlab::UrlHelpers.normalized_base_url(source_hostname)
       end
 
       # Finds a source user by the provided `source_user_identifier`.
@@ -31,7 +31,6 @@ module Gitlab
       #
       # @param [String] source_user_identifier The identifier for the source user to find.
       # @return [Import::SourceUser, nil] The found source user object, or `nil` if no match is found.
-      #
       def find_source_user(source_user_identifier)
         cache_from_request_store[source_user_identifier] ||= ::Import::SourceUser.uncached do
           ::Import::SourceUser.find_source_user(
@@ -43,9 +42,9 @@ module Gitlab
         end
       end
 
-      def find_or_create_source_user(source_name:, source_username:, source_user_identifier:)
+      # Finds a source user by the provided `source_user_identifier` or creates a new one
+      def find_or_create_source_user(source_name:, source_username:, source_user_identifier:, cache: true)
         source_user = find_source_user(source_user_identifier)
-
         return source_user if source_user
 
         source_user = create_source_user(
@@ -54,7 +53,9 @@ module Gitlab
           source_user_identifier: source_user_identifier
         )
 
-        cache_from_request_store[source_user_identifier] = source_user
+        cache_from_request_store[source_user_identifier] = source_user if cache
+
+        source_user
       end
 
       private
@@ -75,6 +76,10 @@ module Gitlab
           end
 
           create_source_user_mapping(source_name, source_username, source_user_identifier)
+        rescue ActiveRecord::RecordInvalid => e
+          raise unless e.record.errors.where(:source_user_identifier, :taken).any? # rubocop: disable CodeReuse/ActiveRecord -- not ActiveRecord
+
+          find_source_user(source_user_identifier)
         end
       end
 
@@ -94,15 +99,15 @@ module Gitlab
           import_source_user
         end
       rescue PG::UniqueViolation, ActiveRecord::RecordNotUnique => e
-        raise DuplicatedSourceUserError.new(e.message), cause: e
+        raise DuplicatedUserError.new(e.message), cause: e
       rescue ActiveRecord::RecordInvalid => e
-        raise DuplicatedSourceUserError.new(e.message), cause: e if user_has_duplicated_errors?(e.record)
+        raise DuplicatedUserError.new(e.message), cause: e if duplicate_user_errors?(e.record)
 
         raise
       end
 
       def create_placeholder_user(import_source_user)
-        return namespace_import_user if placeholder_user_limit_exceeded?
+        return namespace_import_user if placeholder_user_limit_exceeded? || namespace.user_namespace?
 
         Gitlab::Import::PlaceholderUserCreator.new(import_source_user).execute
       end
@@ -119,10 +124,12 @@ module Gitlab
         "import:source_user_mapper:#{namespace.id}:#{import_type}:#{source_hostname}:#{source_user_identifier}"
       end
 
-      def user_has_duplicated_errors?(record)
-        attributes = %i[email username]
-        record.errors.filter { |error| error.type == :taken && attributes.include?(error.attribute) }.any?
+      # Check validation errors on User records (placeholder or import users) for non-uniqueness.
+      # rubocop: disable CodeReuse/ActiveRecord -- not ActiveRecord
+      def duplicate_user_errors?(record)
+        record.errors.where(:email, :taken).any? || record.errors.where(:username, :taken).any?
       end
+      # rubocop: enable CodeReuse/ActiveRecord
     end
   end
 end

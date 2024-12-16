@@ -38,9 +38,8 @@ RSpec.describe Search::GroupService, feature_category: :global_search do
 
     with_them do
       before do
-        allow(search_service).to receive(:scope).and_return(scope)
-        allow(search_service).to receive(:use_zoekt?).and_return(use_zoekt)
-        allow(search_service).to receive(:use_elasticsearch?).and_return(use_elasticsearch)
+        allow(search_service).to receive_messages(scope: scope, use_zoekt?: use_zoekt,
+          use_elasticsearch?: use_elasticsearch)
       end
 
       it { is_expected.to eq(expected_type) }
@@ -81,8 +80,7 @@ RSpec.describe Search::GroupService, feature_category: :global_search do
     before do
       # Ensure these are present when the index is refreshed
       Elastic::ProcessInitialBookkeepingService.track!(
-        outside_project, private_project, other_project,
-        project1, project2, project3
+        outside_project, private_project, other_project, project1, project2, project3
       )
 
       ensure_elasticsearch_index!
@@ -134,15 +132,7 @@ RSpec.describe Search::GroupService, feature_category: :global_search do
 
     subject { described_class.new(user, group, scope: scope).zoekt_node_id }
 
-    it { is_expected.to be nil }
-
-    context 'when feature flag zoekt_search_with_replica is disabled' do
-      before do
-        stub_feature_flags(zoekt_search_with_replica: false)
-      end
-
-      it { is_expected.to eq(node.id) }
-    end
+    it { is_expected.to be_nil }
   end
 
   context 'when searching with Zoekt', :zoekt_settings_enabled do
@@ -154,13 +144,12 @@ RSpec.describe Search::GroupService, feature_category: :global_search do
     let(:use_zoekt) { true }
     let(:scope) { 'blobs' }
     let(:page) { nil }
-    let(:zoekt_nodes) { create_list(:zoekt_node, 2) }
+    let_it_be(:zoekt_nodes) { create_list(:zoekt_node, 2) }
     let(:circuit_breaker) { instance_double(::Search::Zoekt::CircuitBreaker) }
     let(:circuit_breaker_operational) { true }
 
     before do
-      allow(group).to receive(:use_zoekt?).and_return(use_zoekt)
-      allow(group).to receive(:search_code_with_zoekt?).and_return(use_zoekt)
+      allow(group).to receive_messages(use_zoekt?: use_zoekt, search_code_with_zoekt?: use_zoekt)
       zoekt_ensure_namespace_indexed!(group)
 
       allow(service).to receive(:zoekt_nodes).and_return zoekt_nodes
@@ -169,7 +158,7 @@ RSpec.describe Search::GroupService, feature_category: :global_search do
     end
 
     it 'returns a Search::Zoekt::SearchResults' do
-      expect(service.use_zoekt?).to eq(true)
+      expect(service.use_zoekt?).to be(true)
       expect(service.zoekt_searchable_scope).to eq(group)
       expect(service.execute).to be_kind_of(::Search::Zoekt::SearchResults)
     end
@@ -179,26 +168,13 @@ RSpec.describe Search::GroupService, feature_category: :global_search do
         stub_ee_application_setting(elasticsearch_search: false, elasticsearch_indexing: false)
       end
 
-      context 'when feature flag zoekt_search_with_replica is disabled' do
-        before do
-          stub_feature_flags(zoekt_search_with_replica: false)
-        end
-
-        it 'returns a Search::Zoekt::SearchResults' do
-          expect(service.use_zoekt?).to eq(true)
-          expect(service.search_type).to eq('zoekt')
-          expect(service.zoekt_searchable_scope).to eq(group)
-          expect(service.execute).to be_kind_of(::Search::Zoekt::SearchResults)
-        end
-      end
-
       context 'and all replicas are in ready state' do
         before do
           group.zoekt_enabled_namespace.replicas.update_all(state: :ready)
         end
 
         it 'returns a Search::Zoekt::SearchResults' do
-          expect(service.use_zoekt?).to eq(true)
+          expect(service.use_zoekt?).to be(true)
           expect(service.zoekt_searchable_scope).to eq(group)
           expect(service.execute).to be_kind_of(::Search::Zoekt::SearchResults)
         end
@@ -209,7 +185,7 @@ RSpec.describe Search::GroupService, feature_category: :global_search do
       let(:use_zoekt) { false }
 
       it 'does not search with Zoekt' do
-        expect(service.use_zoekt?).to eq(false)
+        expect(service.use_zoekt?).to be(false)
         expect(service.execute).not_to be_kind_of(::Search::Zoekt::SearchResults)
       end
     end
@@ -218,7 +194,7 @@ RSpec.describe Search::GroupService, feature_category: :global_search do
       let(:scope) { 'issues' }
 
       it 'does not search with Zoekt' do
-        expect(service.use_zoekt?).to eq(false)
+        expect(service.search_type).not_to eq('zoekt')
         expect(service.execute).not_to be_kind_of(::Search::Zoekt::SearchResults)
       end
     end
@@ -241,7 +217,7 @@ RSpec.describe Search::GroupService, feature_category: :global_search do
       end
 
       it 'does not search with Zoekt' do
-        expect(service.use_zoekt?).to eq(false)
+        expect(service.use_zoekt?).to be(false)
         expect(service.execute).not_to be_kind_of(::Search::Zoekt::SearchResults)
       end
     end
@@ -250,7 +226,7 @@ RSpec.describe Search::GroupService, feature_category: :global_search do
       let(:page) { 1 }
 
       it 'searches with Zoekt' do
-        expect(service.use_zoekt?).to eq(true)
+        expect(service.use_zoekt?).to be(true)
         expect(service.execute).to be_kind_of(::Search::Zoekt::SearchResults)
       end
     end
@@ -259,7 +235,7 @@ RSpec.describe Search::GroupService, feature_category: :global_search do
       let(:page) { 2 }
 
       it 'does not search with Zoekt' do
-        expect(service.use_zoekt?).to eq(true)
+        expect(service.use_zoekt?).to be(true)
         expect(service.execute).to be_kind_of(::Search::Zoekt::SearchResults)
       end
     end
@@ -270,7 +246,7 @@ RSpec.describe Search::GroupService, feature_category: :global_search do
       end
 
       it 'does not search with Zoekt' do
-        expect(service.use_zoekt?).to eq(false)
+        expect(service.use_zoekt?).to be(false)
         expect(service.execute).not_to be_kind_of(::Search::Zoekt::SearchResults)
       end
     end
@@ -288,7 +264,7 @@ RSpec.describe Search::GroupService, feature_category: :global_search do
       let(:source) { 'api' }
 
       it 'searches with Zoekt' do
-        expect(service.use_zoekt?).to eq(true)
+        expect(service.use_zoekt?).to be(true)
         expect(service.execute).to be_kind_of(::Search::Zoekt::SearchResults)
       end
 
@@ -298,7 +274,7 @@ RSpec.describe Search::GroupService, feature_category: :global_search do
         end
 
         it 'does not search with Zoekt' do
-          expect(service.use_zoekt?).to eq(false)
+          expect(service.use_zoekt?).to be(false)
           expect(service.execute).not_to be_kind_of(::Search::Zoekt::SearchResults)
         end
       end
@@ -310,7 +286,7 @@ RSpec.describe Search::GroupService, feature_category: :global_search do
       end
 
       it 'does not search with Zoekt' do
-        expect(service.use_zoekt?).to eq(false)
+        expect(service.use_zoekt?).to be(false)
         expect(service.execute).not_to be_kind_of(::Search::Zoekt::SearchResults)
       end
     end
@@ -439,30 +415,24 @@ RSpec.describe Search::GroupService, feature_category: :global_search do
       end
     end
 
-    context 'for issues' do
+    context 'for issues', :sidekiq_inline do # sidekiq needed for ElasticAssociationIndexerWorker
+      let_it_be(:work_item) { create(:work_item, project: project) }
+      let_it_be(:work_item2) { create(:work_item, project: project2, title: work_item.title) }
+
       let(:scope) { 'issues' }
+      let(:search) { work_item.title }
 
-      [:work_item, :issue].each do |document_type|
-        context "when we have document_type as #{document_type}" do
-          let_it_be(:issue) { create(document_type, project: project) }
-          let_it_be(:issue2) { create(document_type, project: project2, title: issue.title) }
-          let(:search) { issue.title }
+      where(:project_level, :feature_access_level, :membership, :admin_mode, :expected_count) do
+        permission_table_for_guest_feature_access
+      end
 
-          where(:project_level, :feature_access_level, :membership, :admin_mode, :expected_count) do
-            permission_table_for_guest_feature_access
-          end
-
-          with_them do
-            before do
-              stub_feature_flags(search_issues_uses_work_items_index: (document_type == :work_item))
-
-              Elastic::ProcessInitialBookkeepingService.track!(issue, issue2)
-              ensure_elasticsearch_index!
-            end
-
-            it_behaves_like 'search respects visibility'
-          end
+      with_them do
+        before do
+          Elastic::ProcessInitialBookkeepingService.track!(work_item, work_item2)
+          ensure_elasticsearch_index!
         end
+
+        it_behaves_like 'search respects visibility'
       end
     end
 
@@ -504,7 +474,7 @@ RSpec.describe Search::GroupService, feature_category: :global_search do
       end
 
       with_them do
-        it "respects visibility" do
+        it 'respects visibility' do
           project.update!(visibility_level: Gitlab::VisibilityLevel.level_value(project_level.to_s))
 
           Elastic::ProcessInitialBookkeepingService.track!(project)
@@ -529,35 +499,29 @@ RSpec.describe Search::GroupService, feature_category: :global_search do
     context 'for issues' do
       let_it_be(:project) { create(:project, :public, group: group) }
 
-      let_it_be(:old_result) { create(:issue, project: project, title: 'sorted old', created_at: 1.month.ago) }
-      let_it_be(:new_result) { create(:issue, project: project, title: 'sorted recent', created_at: 1.day.ago) }
+      let_it_be(:old_result) { create(:work_item, project: project, title: 'sorted old', created_at: 1.month.ago) }
+      let_it_be(:new_result) { create(:work_item, project: project, title: 'sorted recent', created_at: 1.day.ago) }
       let_it_be(:very_old_result) do
-        create(:issue, project: project, title: 'sorted very old', created_at: 1.year.ago)
+        create(:work_item, project: project, title: 'sorted very old', created_at: 1.year.ago)
       end
 
-      let_it_be(:old_updated) { create(:issue, project: project, title: 'updated old', updated_at: 1.month.ago) }
-      let_it_be(:new_updated) { create(:issue, project: project, title: 'updated recent', updated_at: 1.day.ago) }
+      let_it_be(:old_updated) { create(:work_item, project: project, title: 'updated old', updated_at: 1.month.ago) }
+      let_it_be(:new_updated) { create(:work_item, project: project, title: 'updated recent', updated_at: 1.day.ago) }
       let_it_be(:very_old_updated) do
-        create(:issue, project: project, title: 'updated very old', updated_at: 1.year.ago)
+        create(:work_item, project: project, title: 'updated very old', updated_at: 1.year.ago)
       end
 
       let(:results_created) { described_class.new(nil, group, search: 'sorted', sort: sort).execute }
       let(:results_updated) { described_class.new(nil, group, search: 'updated', sort: sort).execute }
 
-      [:work_item, :issue].each do |document_type|
-        context "when we have document_type as #{document_type}" do
-          let(:scope) { 'issues' }
+      let(:scope) { 'issues' }
 
-          before do
-            stub_feature_flags(search_issues_uses_work_items_index: (document_type == :work_item))
-
-            Elastic::ProcessInitialBookkeepingService.backfill_projects!(project)
-            ensure_elasticsearch_index!
-          end
-
-          include_examples 'search results sorted'
-        end
+      before do
+        Elastic::ProcessInitialBookkeepingService.backfill_projects!(project)
+        ensure_elasticsearch_index!
       end
+
+      include_examples 'search results sorted'
     end
 
     context 'for merge requests' do
@@ -605,20 +569,38 @@ RSpec.describe Search::GroupService, feature_category: :global_search do
       end
     end
 
-    context 'for epics' do
+    context 'for group level work_items' do
       let(:scope) { 'epics' }
       let_it_be(:member) { create(:group_member, :owner, group: group, user: user) }
 
-      let_it_be(:old_result) { create(:epic, group: group, title: 'sorted old', created_at: 1.month.ago) }
-      let_it_be(:new_result) { create(:epic, group: group, title: 'sorted recent', created_at: 1.day.ago) }
-      let_it_be(:very_old_result) do
-        create(:epic, group: group, title: 'sorted very old', created_at: 1.year.ago)
+      let_it_be(:old_result) do
+        create(:work_item, :group_level, :epic_with_legacy_epic, namespace: group, title: 'sorted old',
+          created_at: 1.month.ago)
       end
 
-      let_it_be(:old_updated) { create(:epic, group: group, title: 'updated old', updated_at: 1.month.ago) }
-      let_it_be(:new_updated) { create(:epic, group: group, title: 'updated recent', updated_at: 1.day.ago) }
+      let_it_be(:new_result) do
+        create(:work_item, :group_level, :epic_with_legacy_epic, namespace: group, title: 'sorted recent',
+          created_at: 1.day.ago)
+      end
+
+      let_it_be(:very_old_result) do
+        create(:work_item, :group_level, :epic_with_legacy_epic, namespace: group, title: 'sorted very old',
+          created_at: 1.year.ago)
+      end
+
+      let_it_be(:old_updated) do
+        create(:work_item, :group_level, :epic_with_legacy_epic, namespace: group, title: 'updated old',
+          updated_at: 1.month.ago)
+      end
+
+      let_it_be(:new_updated) do
+        create(:work_item, :group_level, :epic_with_legacy_epic, namespace: group, title: 'updated recent',
+          updated_at: 1.day.ago)
+      end
+
       let_it_be(:very_old_updated) do
-        create(:epic, group: group, title: 'updated very old', updated_at: 1.year.ago)
+        create(:work_item, :group_level, :epic_with_legacy_epic, namespace: group, title: 'updated very old',
+          updated_at: 1.year.ago)
       end
 
       let(:results_created) { described_class.new(user, group, search: 'sorted', sort: sort).execute }
@@ -638,8 +620,9 @@ RSpec.describe Search::GroupService, feature_category: :global_search do
 
   describe '#allowed_scopes' do
     let_it_be(:group) { create(:group) }
+    let(:service) { described_class.new(user, group, {}) }
 
-    subject(:allowed_scopes) { described_class.new(user, group, {}).allowed_scopes }
+    subject(:allowed_scopes) { service.allowed_scopes }
 
     context 'for blobs scope' do
       context 'when elasticearch_search is disabled and zoekt is disabled' do
@@ -665,9 +648,18 @@ RSpec.describe Search::GroupService, feature_category: :global_search do
           stub_ee_application_setting(elasticsearch_search: false)
           allow(::Search::Zoekt).to receive(:enabled_for_user?).and_return(true)
           allow(::Search::Zoekt).to receive(:search?).with(group).and_return(true)
+          allow(service).to receive(:zoekt_node_available_for_search?).and_return(true)
         end
 
         it { is_expected.to include('blobs') }
+
+        context 'and zoekt node is not available' do
+          before do
+            allow(service).to receive(:zoekt_node_available_for_search?).and_return(false)
+          end
+
+          it { is_expected.not_to include('blobs') }
+        end
 
         context 'and the group does is not enabled for zoekt' do
           before do

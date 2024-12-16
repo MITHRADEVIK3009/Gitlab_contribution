@@ -1,4 +1,4 @@
-#import "../fragments/vulnerability_detail.fragment.graphql"
+#import "ee/graphql_shared/fragments/vulnerability_detail.fragment.graphql"
 
 query getSecurityReportFinding($projectFullPath: ID!, $pipelineIid: ID!, $findingUuid: String!) {
   project(fullPath: $projectFullPath) {
@@ -9,6 +9,7 @@ query getSecurityReportFinding($projectFullPath: ID!, $pipelineIid: ID!, $findin
       id
       securityReportFinding(uuid: $findingUuid) {
         uuid
+        aiResolutionEnabled
         title
         description
         descriptionHtml
@@ -38,6 +39,7 @@ query getSecurityReportFinding($projectFullPath: ID!, $pipelineIid: ID!, $findin
           nameWithNamespace
           fullPath
           hasJiraVulnerabilityIssueCreationEnabled
+          visibility
         }
         evidence {
           summary
@@ -157,7 +159,6 @@ query getSecurityReportFinding($projectFullPath: ID!, $pipelineIid: ID!, $findin
         stateComment
         vulnerability {
           id
-          aiResolutionEnabled
           externalIssueLinks {
             nodes {
               id

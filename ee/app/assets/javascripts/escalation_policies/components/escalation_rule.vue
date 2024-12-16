@@ -194,7 +194,7 @@ export default {
 </script>
 
 <template>
-  <gl-card ref="ruleContainer" class="gl-relative gl-mb-3 gl-border-0 gl-bg-gray-10">
+  <gl-card ref="ruleContainer" class="gl-relative gl-mb-3 gl-border-0">
     <gl-button
       v-if="index !== 0"
       category="tertiary"
@@ -221,9 +221,8 @@ export default {
         <gl-sprintf :message="$options.i18n.fields.rules.condition">
           <template #alertStatus>
             <gl-collapsible-listbox
-              block
               data-testid="alert-status-dropdown"
-              toggle-class="rule-control gl-mx-3"
+              toggle-class="gl-mx-3"
               :items="alertStatusesListBoxItems"
               :selected="status"
               :toggle-text="$options.ALERT_STATUSES[status]"
@@ -245,8 +244,7 @@ export default {
         <gl-sprintf :message="$options.i18n.fields.rules.action">
           <template #doAction>
             <gl-collapsible-listbox
-              block
-              toggle-class="rule-control gl-mx-3"
+              toggle-class="gl-mx-3"
               data-testid="action-dropdown"
               :selected="action"
               :toggle-text="$options.ACTIONS[action]"
@@ -257,9 +255,7 @@ export default {
           <template #scheduleOrUser>
             <template v-if="isEmailOncallScheduleUserActionSelected">
               <gl-collapsible-listbox
-                block
                 data-testid="schedules-dropdown"
-                toggle-class="rule-control"
                 :disabled="noSchedules"
                 :items="schedulesListBoxItems"
                 :selected="oncallScheduleIid"
@@ -271,8 +267,9 @@ export default {
                 v-gl-tooltip
                 :title="$options.i18n.fields.rules.noSchedules"
                 name="information-o"
-                class="gl-ml-3 gl-text-gray-500"
+                class="gl-ml-3"
                 data-testid="no-schedules-info-icon"
+                variant="subtle"
               />
             </template>
             <user-select

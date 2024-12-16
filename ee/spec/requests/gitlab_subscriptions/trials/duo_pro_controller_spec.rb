@@ -9,12 +9,9 @@ RSpec.describe GitlabSubscriptions::Trials::DuoProController, :saas, :unlimited_
   let_it_be(:another_free_group) { create(:group, owners: user) }
   let_it_be(:another_premium_group) { create(:group_with_plan, plan: :premium_plan, developers: user) }
   let_it_be(:ineligible_paid_group) { create(:group_with_plan, plan: :ultimate_plan, owners: user) }
+  let_it_be(:add_on) { create(:gitlab_subscription_add_on, :gitlab_duo_pro) }
 
   let(:subscriptions_trials_saas_feature) { true }
-
-  before_all do
-    create(:gitlab_subscription_add_on_purchase, :gitlab_duo_pro)
-  end
 
   before do
     stub_saas_features(
@@ -51,8 +48,44 @@ RSpec.describe GitlabSubscriptions::Trials::DuoProController, :saas, :unlimited_
     it { is_expected.to have_gitlab_http_status(:forbidden) }
   end
 
+  shared_examples 'group_name assignment' do
+    context 'when there is only one eligible namespace' do
+      it 'assigns the group_name to the eligible group name' do
+        request
+
+        expect(assigns(:group_name)).to eq(group_for_trial.name)
+      end
+    end
+
+    context 'when there are multiple eligible namespaces' do
+      before_all do
+        create(:group_with_plan, plan: :premium_plan, owners: user)
+      end
+
+      context 'when namespace_id is provided' do
+        it 'assigns the group_name provided from params' do
+          request
+
+          expect(assigns(:group_name)).to eq(group_for_trial.name)
+        end
+      end
+
+      context 'when namespace_id is not provided' do
+        let(:namespace_id) { {} }
+
+        it 'assigns the group_name to nil' do
+          request
+
+          expect(assigns(:group_name)).to be_nil
+        end
+      end
+    end
+  end
+
   describe 'GET new' do
-    let(:base_params) { {} }
+    let(:group_for_trial) { group }
+    let(:namespace_id) { { namespace_id: group_for_trial.id } }
+    let(:base_params) { namespace_id }
 
     subject(:get_new) do
       get new_trials_duo_pro_path, params: base_params
@@ -70,14 +103,8 @@ RSpec.describe GitlabSubscriptions::Trials::DuoProController, :saas, :unlimited_
 
       it { is_expected.to render_lead_form }
 
-      context 'when feature flag duo_enterprise_trials is disabled' do
-        let(:base_params) { { namespace_id: ineligible_paid_group.id } }
-
-        before do
-          stub_feature_flags(duo_enterprise_trials: false)
-        end
-
-        it { is_expected.to render_lead_form }
+      it_behaves_like 'group_name assignment' do
+        let(:request) { get_new }
       end
 
       context 'with tracking page render' do
@@ -123,6 +150,7 @@ RSpec.describe GitlabSubscriptions::Trials::DuoProController, :saas, :unlimited_
   describe 'POST create' do
     let(:group_for_trial) { group }
     let(:step) { GitlabSubscriptions::Trials::CreateDuoProService::LEAD }
+    let(:namespace_id) { { namespace_id: group_for_trial.id.to_s } }
     let(:lead_params) do
       {
         company_name: '_company_name_',
@@ -136,13 +164,7 @@ RSpec.describe GitlabSubscriptions::Trials::DuoProController, :saas, :unlimited_
       }.with_indifferent_access
     end
 
-    let(:trial_params) do
-      {
-        namespace_id: group_for_trial.id.to_s,
-        trial_entity: '_trial_entity_'
-      }.with_indifferent_access
-    end
-
+    let(:trial_params) { namespace_id.with_indifferent_access }
     let(:base_params) { lead_params.merge(trial_params).merge(step: step) }
 
     subject(:post_create) do
@@ -162,35 +184,43 @@ RSpec.describe GitlabSubscriptions::Trials::DuoProController, :saas, :unlimited_
       end
 
       context 'when successful' do
-        before do
-          expect_create_success(group_for_trial)
-        end
-
-        it { is_expected.to redirect_to(group_settings_gitlab_duo_usage_index_path(group_for_trial)) }
-
-        it 'shows valid flash message', :freeze_time do
-          post_create
-
-          expires_on = 60.days.from_now.to_date.iso8601
-          expect(flash[:success]).to eq(
-            format(s_(
-              'DuoProTrial|Congratulations, your free GitLab Duo Pro trial is activated and will expire on ' \
-                '%{exp_date}. The new license might take a minute to show on the page. To give members access to new ' \
-                'GitLab Duo Pro features, <a target="_blank" rel="noopener noreferrer" ' \
-                'href="/help/subscriptions/subscription-add-ons#assign-gitlab-duo-seats">assign them</a> ' \
-                'to GitLab Duo Pro seats.'
-            ), exp_date: expires_on)
-          )
-        end
-
-        context 'when feature flag duo_enterprise_trials is disabled' do
-          let(:group_for_trial) { ineligible_paid_group }
-
-          before do
-            stub_feature_flags(duo_enterprise_trials: false)
+        context 'when add_on_purchase exists' do
+          let(:add_on_purchase) do
+            build(:gitlab_subscription_add_on_purchase, expires_on: 61.days.from_now)
           end
 
-          it { is_expected.to redirect_to(group_settings_gitlab_duo_usage_index_path(group_for_trial)) }
+          before do
+            expect_create_success
+          end
+
+          it { is_expected.to redirect_to(group_settings_gitlab_duo_path(group_for_trial)) }
+
+          it 'shows valid flash message', :freeze_time do
+            post_create
+
+            message = format(
+              s_(
+                'DuoProTrial|You have successfully started a Duo Pro trial that will expire on %{exp_date}.'
+              ),
+              exp_date: I18n.l(61.days.from_now.to_date, format: :long)
+            )
+            expect(flash[:success]).to have_content(message)
+          end
+        end
+
+        def expect_create_success
+          service_params = {
+            step: step,
+            lead_params: lead_params,
+            trial_params: trial_params,
+            user: user
+          }
+
+          expect_next_instance_of(GitlabSubscriptions::Trials::CreateDuoProService, service_params) do |instance|
+            expect(instance).to receive(:execute).and_return(
+              ServiceResponse.success(payload: { namespace: group_for_trial, add_on_purchase: add_on_purchase })
+            )
+          end
         end
       end
 
@@ -211,6 +241,10 @@ RSpec.describe GitlabSubscriptions::Trials::DuoProController, :saas, :unlimited_
           let(:failure_reason) { :lead_failed }
 
           it { is_expected.to have_gitlab_http_status(:ok).and render_lead_form }
+
+          it_behaves_like 'group_name assignment' do
+            let(:request) { post_create }
+          end
         end
 
         context 'when lead creation is successful, but we need to select a namespace next to apply trial' do
@@ -245,6 +279,13 @@ RSpec.describe GitlabSubscriptions::Trials::DuoProController, :saas, :unlimited_
 
           it { is_expected.to render_select_namespace_duo }
         end
+
+        def expect_create_failure(reason, payload = {})
+          expect_next_instance_of(GitlabSubscriptions::Trials::CreateDuoProService) do |instance|
+            response = ServiceResponse.error(message: '_error_', reason: reason, payload: payload)
+            expect(instance).to receive(:execute).and_return(response)
+          end
+        end
       end
 
       context 'when subscriptions_trials saas feature is not available' do
@@ -257,25 +298,5 @@ RSpec.describe GitlabSubscriptions::Trials::DuoProController, :saas, :unlimited_
     end
 
     it_behaves_like 'no eligible namespaces'
-  end
-
-  def expect_create_success(namespace)
-    service_params = {
-      step: step,
-      lead_params: lead_params,
-      trial_params: trial_params,
-      user: user
-    }
-
-    expect_next_instance_of(GitlabSubscriptions::Trials::CreateDuoProService, service_params) do |instance|
-      expect(instance).to receive(:execute).and_return(ServiceResponse.success(payload: { namespace: namespace }))
-    end
-  end
-
-  def expect_create_failure(reason, payload = {})
-    expect_next_instance_of(GitlabSubscriptions::Trials::CreateDuoProService) do |instance|
-      response = ServiceResponse.error(message: '_error_', reason: reason, payload: payload)
-      expect(instance).to receive(:execute).and_return(response)
-    end
   end
 end

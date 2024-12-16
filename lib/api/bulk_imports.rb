@@ -86,6 +86,10 @@ module API
             type: Boolean,
             default: true,
             desc: 'Indicates group migration should include nested projects'
+          optional :migrate_memberships,
+            type: Boolean,
+            default: true,
+            desc: 'The option to migrate memberships or not'
 
           mutually_exclusive :destination_slug, :destination_name
           at_least_one_of :destination_slug, :destination_name
@@ -101,11 +105,12 @@ module API
           end
         end
 
+        set_current_organization
         response = ::BulkImports::CreateService.new(
           current_user,
           params[:entities],
-          url: params[:configuration][:url],
-          access_token: params[:configuration][:access_token]
+          params[:configuration].slice(:url, :access_token),
+          fallback_organization: Current.organization
         ).execute
 
         if response.success?

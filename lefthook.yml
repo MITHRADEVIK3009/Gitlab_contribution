@@ -100,10 +100,12 @@ pre-push:
       files: git diff --name-only --diff-filter=d $(git merge-base origin/master HEAD)..HEAD
       glob: '*.{rb}'
       run: bundle exec rake lint:static_verification
-    bundler-checksum-lint:
+    bundler-lint:
       tags: backend bundler
-      glob: 'Gemfile.lock'
-      run: bundle exec bundler-checksum lint
+      files: git diff --name-only --diff-filter=d $(git merge-base origin/master HEAD)..HEAD
+      glob: 'Gemfile*'
+      run: FROM_LEFTHOOK=1 bundle exec rake bundler:gemfile:check
+      fail_text: Gemfiles not in sync, please run 'bundle exec rake bundler:gemfile:sync'
     audit_event_types_docs:
       tags: documentation
       files: git diff --name-only --diff-filter=d $(git merge-base origin/master HEAD)..HEAD
@@ -127,8 +129,7 @@ pre-push:
       run: scripts/verify-tff-mapping
     secrets-detection:
       tags: secrets
-      files: git diff --name-only --diff-filter=d $(git merge-base origin/master HEAD)..HEAD
-      run: 'if command -v gitleaks > /dev/null 2>&1; then gitleaks detect --log-opts="$(git merge-base origin/master HEAD)..HEAD" --no-banner --redact --verbose; else echo "WARNING: gitleaks is not installed. Please install it. See https://github.com/zricethezav/gitleaks#installing."; fi'
+      run: .lefthook/gitleaks.sh pre-push
 
   scripts:
     'merge_conflicts':
@@ -154,8 +155,7 @@ pre-commit:
       run: scripts/verify-tff-mapping
     secrets-detection:
       tags: secrets
-      files: git diff --name-only --diff-filter=d --staged
-      run: 'if command -v gitleaks > /dev/null 2>&1; then gitleaks protect --no-banner --staged --redact --verbose; else echo "WARNING: gitleaks is not installed. Please install it. See https://github.com/zricethezav/gitleaks#installing."; fi'
+      run: .lefthook/gitleaks.sh pre-commit
 
 auto-fix:
   parallel: true

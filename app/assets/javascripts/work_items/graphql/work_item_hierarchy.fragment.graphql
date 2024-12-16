@@ -17,6 +17,7 @@ fragment WorkItemHierarchy on WorkItem {
     setWorkItemMetadata
     createNote
     adminWorkItemLink
+    markNoteAsInternal
   }
   widgets {
     type
@@ -32,6 +33,7 @@ fragment WorkItemHierarchy on WorkItem {
       }
       rolledUpCountsByType {
         countsByState {
+          opened
           all
           closed
         }

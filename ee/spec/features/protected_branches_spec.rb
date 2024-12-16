@@ -10,8 +10,11 @@ RSpec.describe 'Protected Branches', :js, :disable_rate_limiter, feature_categor
 
   let_it_be_with_refind(:project) { create(:project, :repository, namespace: group) }
 
-  before do
+  before_all do
     project.add_owner(user)
+  end
+
+  before do
     sign_in(user)
   end
 
@@ -66,7 +69,8 @@ RSpec.describe 'Protected Branches', :js, :disable_rate_limiter, feature_categor
       visit repository_settings_page
     end
 
-    it 'makes force push toggle and push input disabled showing "No one"', :aggregate_failures do
+    it 'makes force push toggle and push input disabled showing "No one"', :aggregate_failures,
+      quarantine: 'https://gitlab.com/gitlab-org/gitlab/-/issues/446186' do
       expect(allowed_to_merge_input).not_to be_disabled
       expect(allowed_to_push_input).to be_disabled
       expect(allowed_to_merge_input).to have_css('.gl-dropdown-button-text', text: 'Maintainers')
@@ -197,7 +201,7 @@ RSpec.describe 'Protected Branches', :js, :disable_rate_limiter, feature_categor
         stub_licensed_features(protected_refs_for_users: true)
       end
 
-      include_examples 'protected branches > access control > EE'
+      it_behaves_like 'protected branches > access control > EE'
     end
 
     describe 'with ref permissions for users disabled' do
@@ -205,7 +209,7 @@ RSpec.describe 'Protected Branches', :js, :disable_rate_limiter, feature_categor
         stub_licensed_features(protected_refs_for_users: false)
       end
 
-      include_examples 'protected branches > access control > CE'
+      it_behaves_like 'protected branches > access control > CE'
 
       context 'with existing access levels' do
         let(:protected_branch) { create(:protected_branch, project: project) }
@@ -262,7 +266,7 @@ RSpec.describe 'Protected Branches', :js, :disable_rate_limiter, feature_categor
       stub_licensed_features(protected_refs_for_users: true)
     end
 
-    include_examples 'Deploy keys with protected branches' do
+    it_behaves_like 'deploy keys with protected branches' do
       let(:all_dropdown_sections) { ['Roles', 'Users', 'Deploy keys'] }
     end
   end
@@ -309,8 +313,6 @@ RSpec.describe 'Protected Branches', :js, :disable_rate_limiter, feature_categor
     end
 
     before do
-      stub_feature_flags(group_protected_branches: true)
-      stub_feature_flags(allow_protected_branches_for_group: true)
       stub_licensed_features(
         group_protected_branches: true,
         code_owner_approval_required: true

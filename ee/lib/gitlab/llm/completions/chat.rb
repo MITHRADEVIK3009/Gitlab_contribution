@@ -10,13 +10,15 @@ module Gitlab
         attr_reader :context
 
         TOOLS = [
+          ::Gitlab::Llm::Chain::Tools::BuildReader,
           ::Gitlab::Llm::Chain::Tools::IssueReader,
           ::Gitlab::Llm::Chain::Tools::GitlabDocumentation,
           ::Gitlab::Llm::Chain::Tools::EpicReader,
-          ::Gitlab::Llm::Chain::Tools::CiEditorAssistant
+          ::Gitlab::Llm::Chain::Tools::MergeRequestReader
         ].freeze
 
         COMMAND_TOOLS = TOOLS + [
+          ::Gitlab::Llm::Chain::Tools::Help,
           ::Gitlab::Llm::Chain::Tools::ExplainCode,
           ::Gitlab::Llm::Chain::Tools::WriteTests,
           ::Gitlab::Llm::Chain::Tools::RefactorCode,
@@ -93,10 +95,6 @@ module Gitlab
         def tools
           tools = TOOLS.dup
 
-          if Feature.enabled?(:ai_merge_request_reader_for_chat, user)
-            tools << ::Gitlab::Llm::Chain::Tools::MergeRequestReader
-          end
-
           tools << ::Gitlab::Llm::Chain::Tools::CommitReader if Feature.enabled?(:ai_commit_reader_for_chat, user)
 
           tools
@@ -119,35 +117,17 @@ module Gitlab
             stream_response_handler = ::Gitlab::Llm::ResponseService.new(context, response_options)
           end
 
-          Gitlab::AiGateway.push_feature_flag(:ai_commit_reader_for_chat, user)
-          Gitlab::AiGateway.push_feature_flag(:ai_merge_request_reader_for_chat, user)
-          Gitlab::AiGateway.push_feature_flag(:expanded_ai_logging, user)
+          push_feature_flags
 
           return execute_with_slash_command_tool(stream_response_handler) if slash_command
 
-          execute_with_tool_chosen_by_ai(response_handler, stream_response_handler)
-        end
-
-        def execute_with_tool_chosen_by_ai(response_handler, stream_response_handler)
-          if Feature.enabled?(:v2_chat_agent_integration, user) &&
-              Feature.disabled?(:v2_chat_agent_integration_override, user)
-
-            Gitlab::Llm::Chain::Agents::SingleActionExecutor.new(
-              user_input: prompt_message.content,
-              tools: tools,
-              context: context,
-              response_handler: response_handler,
-              stream_response_handler: stream_response_handler
-            ).execute
-          else
-            Gitlab::Llm::Chain::Agents::ZeroShot::Executor.new(
-              user_input: prompt_message.content,
-              tools: tools,
-              context: context,
-              response_handler: response_handler,
-              stream_response_handler: stream_response_handler
-            ).execute
-          end
+          Gitlab::Duo::Chat::ReactExecutor.new(
+            user_input: prompt_message.content,
+            tools: tools,
+            context: context,
+            response_handler: response_handler,
+            stream_response_handler: stream_response_handler
+          ).execute
         end
 
         def execute_with_slash_command_tool(stream_response_handler)
@@ -175,6 +155,14 @@ module Gitlab
           Gitlab::Llm::Chain::SlashCommand.for(message: prompt_message, context: context, tools: COMMAND_TOOLS)
         end
         strong_memoize_attr :slash_command
+
+        def push_feature_flags
+          Gitlab::AiGateway.push_feature_flag(:ai_commit_reader_for_chat, user)
+
+          return if ::CloudConnector.self_managed_cloud_connected?
+
+          Gitlab::AiGateway.push_feature_flag(:expanded_ai_logging, user)
+        end
       end
     end
   end

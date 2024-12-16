@@ -2,7 +2,14 @@
 
 module WorkItems
   module SyncAsEpic
-    SyncAsEpicError = Class.new(StandardError)
+    class SyncAsEpicError < StandardError
+      attr_reader :http_status
+
+      def initialize(message = nil, http_status = nil)
+        super(message)
+        @http_status = http_status
+      end
+    end
 
     private
 
@@ -57,7 +64,7 @@ module WorkItems
         .index_with { |attr| work_item[attr] }
         .merge(color_params(work_item))
         .merge(dates_params(work_item))
-        .merge(updated_at: work_item.updated_at)
+        .merge(updated_at: work_item.updated_at, updated_by_id: work_item.updated_by_id)
     end
 
     def base_attributes_params(work_item)

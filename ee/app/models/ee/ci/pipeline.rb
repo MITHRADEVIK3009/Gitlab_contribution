@@ -55,36 +55,28 @@ module EE
         }.freeze
 
         state_machine :status do
-          after_transition any => ::Ci::Pipeline.completed_with_manual_statuses do |pipeline|
-            next if pipeline.manual? && !pipeline.include_manual_to_pipeline_completion_enabled?
+          before_transition any => ::Ci::Pipeline.completed_with_manual_statuses do |pipeline|
+            ::Ci::CompareSecurityReportsService.set_security_mr_widget_to_polling(pipeline_id: pipeline.id)
+          end
 
+          after_transition any => ::Ci::Pipeline.completed_with_manual_statuses do |pipeline|
             pipeline.run_after_commit do
               if pipeline.can_store_security_reports?
                 ::Security::StoreScansWorker.perform_async(pipeline.id)
               else
                 ::Sbom::ScheduleIngestReportsService.new(pipeline).execute
+                ::Ci::CompareSecurityReportsService.set_security_mr_widget_to_ready(pipeline_id: pipeline.id)
               end
             end
           end
 
-          after_transition any => ::Ci::Pipeline.completed_statuses do |pipeline|
-            next if ::Feature.enabled?(:ai_enable_internal_repository_xray_service, pipeline.project)
-            next unless pipeline.has_repository_xray_reports?
-
-            pipeline.run_after_commit do
-              ::Ai::StoreRepositoryXrayWorker.perform_async(pipeline.id)
-            end
-          end
-
           after_transition any => ::Ci::Pipeline.completed_with_manual_statuses do |pipeline|
-            next if pipeline.manual? && !pipeline.include_manual_to_pipeline_completion_enabled?
-
             pipeline.run_after_commit do
               ::Ci::SyncReportsToReportApprovalRulesWorker.perform_async(pipeline.id)
             end
           end
 
-          after_transition any => ::Ci::Pipeline.completed_statuses do |pipeline|
+          after_transition any => ::Ci::Pipeline.completed_with_manual_statuses do |pipeline|
             pipeline.run_after_commit do
               ::Security::UnenforceablePolicyRulesPipelineNotificationWorker.perform_async(pipeline.id)
             end
@@ -210,6 +202,10 @@ module EE
         complete_or_manual_and_has_reports?(::Ci::JobArtifact.of_report_type(:sbom))
       end
 
+      def has_dependency_scanning_reports?
+        complete_or_manual_and_has_reports?(::Ci::JobArtifact.of_report_type(:dependency_list))
+      end
+
       def can_store_security_reports?
         project.can_store_security_reports? && has_security_reports?
       end
@@ -223,10 +219,6 @@ module EE
       # of the `security_findings` table.
       def security_findings_partition_number
         @security_findings_partition_number ||= security_scans.first&.findings_partition_number || Security::Finding.active_partition_number
-      end
-
-      def has_security_findings?
-        security_findings.exists?
       end
 
       def has_security_findings_in_self_and_descendants?
@@ -278,10 +270,6 @@ module EE
         complete_or_manual_and_has_reports?(::Ci::JobArtifact.with_file_types(security_and_license_scanning_file_types))
       end
 
-      def has_repository_xray_reports?
-        complete_and_has_reports?(::Ci::JobArtifact.repository_xray_reports)
-      end
-
       def has_all_security_policies_reports?
         can_store_security_reports? && can_ingest_sbom_reports?
       end
@@ -292,8 +280,8 @@ module EE
       end
 
       def merge_requests_as_base_pipeline
-        merge_request_diffs = ::MergeRequestDiff.where(project_id: project_id, base_commit_sha: sha)
-        project.merge_requests.opened.where(id: merge_request_diffs.select(:merge_request_id))
+        merge_request_diffs = ::MergeRequestDiff.where(project_id: project_id, base_commit_sha: sha).regular
+        project.merge_requests.opened.by_latest_merge_request_diffs(merge_request_diffs)
       end
 
       private

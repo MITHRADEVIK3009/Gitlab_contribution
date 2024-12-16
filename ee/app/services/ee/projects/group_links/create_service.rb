@@ -5,6 +5,7 @@ module EE
     module GroupLinks
       module CreateService
         extend ::Gitlab::Utils::Override
+        include ProjectLinksHelper
 
         override :execute
         def execute
@@ -53,6 +54,15 @@ module EE
           }
 
           ::Gitlab::Audit::Auditor.audit(audit_context)
+        end
+
+        override :build_link
+        def build_link
+          super
+
+          link.tap do |l|
+            l.member_role_id = params[:member_role_id] if custom_role_for_project_link_enabled?(project)
+          end
         end
       end
     end

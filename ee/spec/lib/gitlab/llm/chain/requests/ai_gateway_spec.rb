@@ -8,10 +8,6 @@ RSpec.describe Gitlab::Llm::Chain::Requests::AiGateway, feature_category: :duo_c
 
   subject(:instance) { described_class.new(user, tracking_context: tracking_context) }
 
-  before do
-    Feature.disable(:ai_merge_request_reader_for_chat)
-  end
-
   describe 'initializer' do
     it 'initializes the AI Gateway client' do
       expect(instance.ai_client.class).to eq(::Gitlab::Llm::AiGateway::Client)
@@ -171,6 +167,59 @@ RSpec.describe Gitlab::Llm::Chain::Requests::AiGateway, feature_category: :duo_c
       end
     end
 
+    context "when using the claude haiku model" do
+      let(:model) { ::Gitlab::Llm::Concerns::AvailableModels::CLAUDE_3_HAIKU }
+      let(:expected_model) { ::Gitlab::Llm::Concerns::AvailableModels::CLAUDE_3_5_HAIKU }
+      let(:expected_response) { "Hello World" }
+
+      it "calls ai gateway client with 3.5 haiku model" do
+        expect(ai_client).to receive(:stream).with(
+          hash_including(
+            body: hash_including(
+              prompt_components: array_including(
+                hash_including(
+                  payload: hash_including(
+                    model: expected_model
+                  )
+                )
+              )
+            )
+          )
+        ).and_return(response)
+
+        request
+
+        expect(response).to eq(expected_response)
+      end
+    end
+
+    context "when claude 3.5 feature flag is disabled" do
+      let(:model) { ::Gitlab::Llm::Concerns::AvailableModels::CLAUDE_3_HAIKU }
+      let(:expected_response) { "Hello World" }
+
+      before do
+        stub_feature_flags(claude_3_5_haiku_rollout: false)
+      end
+
+      it "calls ai gateway client with original model" do
+        expect(ai_client).to receive(:stream).with(
+          hash_including(
+            body: hash_including(
+              prompt_components: array_including(
+                hash_including(
+                  payload: hash_including(model: model)
+                )
+              )
+            )
+          )
+        ).and_return(response)
+
+        request
+
+        expect(response).to eq(expected_response)
+      end
+    end
+
     context 'when invalid model is passed' do
       let(:model) { 'test' }
 
@@ -178,6 +227,30 @@ RSpec.describe Gitlab::Llm::Chain::Requests::AiGateway, feature_category: :duo_c
         expect(ai_client).not_to receive(:stream).with(url: url, body: anything)
 
         expect(request).to eq(nil)
+      end
+    end
+
+    context "when no model is provided" do
+      let(:model) { nil }
+      let(:expected_model) { ::Gitlab::Llm::Concerns::AvailableModels::CLAUDE_3_5_SONNET }
+      let(:expected_response) { "Hello World" }
+
+      it "calls ai gateway client with claude 3.5 sonnet model defaulted" do
+        expect(ai_client).to receive(:stream).with(
+          hash_including(
+            body: hash_including(
+              prompt_components: array_including(
+                hash_including(
+                  payload: hash_including(model: expected_model)
+                )
+              )
+            )
+          )
+        )
+
+        request
+
+        expect(response).to eq(expected_response)
       end
     end
 
@@ -193,75 +266,12 @@ RSpec.describe Gitlab::Llm::Chain::Requests::AiGateway, feature_category: :duo_c
           model: expected_model,
           model_endpoint: self_hosted_model.endpoint,
           model_api_key: self_hosted_model.api_token,
+          model_identifier: "provider/some-model",
           params: params
         }
       end
 
       it_behaves_like 'performing request to the AI Gateway'
-    end
-
-    context 'when request is sent for a new ReAct Duo Chat prompt' do
-      let(:endpoint) { described_class::CHAT_V2_ENDPOINT }
-      let(:prompt) { { prompt: user_prompt, options: options } }
-
-      let(:model_metadata) do
-        { api_key: "test_token", endpoint: "http://localhost:11434/v1", name: "mistral", provider: :openai }
-      end
-
-      let(:options) do
-        {
-          agent_scratchpad: [],
-          single_action_agent: true,
-          conversation: "{:role=>:user, :content=>\"previous question\"}",
-          current_resource_params: {
-            type: "issue",
-            content: "string"
-          },
-          current_file_params: {
-            file_path: "never.rb",
-            data: "puts 'gonna give you up'",
-            selected_code: true
-          },
-          model_metadata: model_metadata
-        }
-      end
-
-      let(:body) do
-        {
-          prompt: user_prompt,
-          options: {
-            chat_history: "{:role=>:user, :content=>\"previous question\"}",
-            agent_scratchpad: {
-              agent_type: "react",
-              steps: []
-            },
-            context: {
-              type: "issue",
-              content: "string"
-            },
-            current_file: {
-              file_path: "never.rb",
-              data: "puts 'gonna give you up'",
-              selected_code: true
-            }
-          },
-          model_metadata: model_metadata
-        }
-      end
-
-      it_behaves_like 'performing request to the AI Gateway'
-
-      context 'when `ai_merge_request_reader_for_chat` feature flag is enabled' do
-        before do
-          stub_feature_flags(ai_merge_request_reader_for_chat: true)
-        end
-
-        let(:body) do
-          super().merge(unavailable_resources: %w[Pipelines Vulnerabilities])
-        end
-
-        it_behaves_like 'performing request to the AI Gateway'
-      end
     end
 
     context 'when request is sent to chat tools implemented via agents' do
@@ -286,7 +296,7 @@ RSpec.describe Gitlab::Llm::Chain::Requests::AiGateway, feature_category: :duo_c
       let(:inputs) { { field: :test_field } }
 
       let(:model_metadata) do
-        { api_key: "token", endpoint: "http://localhost:11434/v1", name: "mistral", provider: :openai }
+        { api_key: "token", endpoint: "http://localhost:11434/v1", name: "mistral", provider: :openai, identifier: 'provider/some-model' }
       end
 
       context 'with no unit primitive corresponding a feature setting' do
@@ -300,9 +310,11 @@ RSpec.describe Gitlab::Llm::Chain::Requests::AiGateway, feature_category: :duo_c
 
       context 'with a unit primitive corresponding a feature setting' do
         let_it_be(:model_api_key) { 'explain_code_token_model' }
+        let_it_be(:model_identifier) { 'provider/some-cool-model' }
         let_it_be(:model_endpoint) { 'http://example.explain_code.dev' }
         let_it_be(:self_hosted_model) do
-          create(:ai_self_hosted_model, name: 'explain_code', endpoint: model_endpoint, api_token: model_api_key)
+          create(:ai_self_hosted_model, name: 'explain_code', endpoint: model_endpoint, api_token: model_api_key,
+            identifier: model_identifier)
         end
 
         let_it_be(:sub_feature_setting) do
@@ -331,41 +343,13 @@ RSpec.describe Gitlab::Llm::Chain::Requests::AiGateway, feature_category: :duo_c
 
         context 'when ai_duo_chat_sub_features_settings feature is enabled' do
           let(:model_metadata) do
-            { api_key: model_api_key, endpoint: model_endpoint, name: "mistral", provider: :openai }
+            { api_key: model_api_key, endpoint: model_endpoint, name: "mistral", provider: :openai,
+              identifier: model_identifier }
           end
 
           it_behaves_like 'performing request to the AI Gateway'
         end
       end
-    end
-
-    context 'when request is sent for a new ReAct Duo Chat prompt without optional params' do
-      let(:endpoint) { described_class::CHAT_V2_ENDPOINT }
-
-      let(:prompt) { { prompt: user_prompt, options: options } }
-
-      let(:options) do
-        {
-          agent_scratchpad: [],
-          single_action_agent: true,
-          conversation: ""
-        }
-      end
-
-      let(:body) do
-        {
-          prompt: user_prompt,
-          options: {
-            chat_history: "",
-            agent_scratchpad: {
-              agent_type: "react",
-              steps: []
-            }
-          }
-        }
-      end
-
-      it_behaves_like 'performing request to the AI Gateway'
     end
   end
 end

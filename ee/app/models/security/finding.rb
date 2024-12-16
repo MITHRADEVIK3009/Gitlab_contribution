@@ -9,10 +9,11 @@
 # calculate which report artifact to download and parse.
 module Security
   class Finding < ::Gitlab::Database::SecApplicationRecord
+    extend SuppressCompositePrimaryKeyWarning
+
     include EachBatch
     include Presentable
     include PartitionedTable
-    include IgnorableColumns
 
     ignore_column :confidence, remove_with: '17.4', remove_after: '2024-09-22'
 
@@ -242,6 +243,20 @@ module Security
 
     def finding_details
       finding_data['details']
+    end
+
+    def cwe_name
+      cwe_identifier = identifiers.find { |identifier| identifier[:external_type]&.casecmp?('cwe') }
+      cwe_identifier && cwe_identifier[:name]
+    end
+
+    def ai_resolution_available?
+      ::Vulnerabilities::Finding::AI_ALLOWED_REPORT_TYPES.include?(report_type)
+    end
+
+    def ai_resolution_enabled?
+      ai_resolution_available? &&
+        ::Vulnerabilities::Finding::HIGH_CONFIDENCE_AI_RESOLUTION_CWES.include?(cwe_name&.upcase)
     end
   end
 end

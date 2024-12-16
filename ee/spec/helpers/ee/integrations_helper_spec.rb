@@ -18,7 +18,8 @@ RSpec.describe EE::IntegrationsHelper, feature_category: :integrations do
           enable_jira_vulnerabilities: 'false',
           project_key: 'FE',
           project_keys: 'FE,BE',
-          vulnerabilities_issuetype: '10001'
+          vulnerabilities_issuetype: '10001',
+          customize_jira_issue_enabled: 'false'
         }
       end
 
@@ -29,7 +30,7 @@ RSpec.describe EE::IntegrationsHelper, feature_category: :integrations do
       end
 
       context 'with a Jira integration' do
-        let_it_be_with_refind(:integration) { create(:jira_integration, project: project, issues_enabled: true, project_key: 'FE', project_keys: %w[FE BE], vulnerabilities_enabled: true, vulnerabilities_issuetype: '10001') }
+        let_it_be_with_refind(:integration) { create(:jira_integration, project: project, issues_enabled: true, project_key: 'FE', project_keys: %w[FE BE], vulnerabilities_enabled: true, vulnerabilities_issuetype: '10001', customize_jira_issue_enabled: false) }
 
         context 'when there is no license for jira_vulnerabilities_integration' do
           before do
@@ -150,6 +151,38 @@ RSpec.describe EE::IntegrationsHelper, feature_category: :integrations do
           )
         end
       end
+    end
+  end
+
+  describe '#integrations_allow_list_data' do
+    let_it_be(:allow_all_integrations) { false }
+    let_it_be(:allowed_integrations) { ['jira'] }
+    let_it_be(:application_setting) do
+      build_stubbed(:application_setting, integrations: {
+        allow_all_integrations: allow_all_integrations, allowed_integrations: allowed_integrations
+      })
+    end
+
+    subject(:allow_list_data) { helper.integrations_allow_list_data }
+
+    before do
+      helper.instance_variable_set(:@application_setting, application_setting)
+    end
+
+    it 'includes integrations list as JSON' do
+      integrations = Gitlab::Json.parse(allow_list_data[:integrations])
+
+      expect(integrations).to be_an_instance_of(Array)
+      expect(integrations).to include(
+        { 'title' => 'Slack notifications', 'name' => 'slack' }
+      )
+    end
+
+    it 'includes setting values' do
+      is_expected.to include(
+        allow_all_integrations: 'false',
+        allowed_integrations: '["jira"]'
+      )
     end
   end
 

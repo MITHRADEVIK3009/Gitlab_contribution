@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe ProductAnalytics::Panel, feature_category: :product_analytics_data_management do
+RSpec.describe ProductAnalytics::Panel, feature_category: :product_analytics do
   let_it_be(:project) { create(:project, :with_product_analytics_dashboard) }
   let_it_be(:user) { create(:user) }
 
@@ -10,6 +10,7 @@ RSpec.describe ProductAnalytics::Panel, feature_category: :product_analytics_dat
 
   before do
     stub_licensed_features(product_analytics: true)
+    stub_feature_flags(product_analytics_features: true)
     project.project_setting.update!(product_analytics_instrumentation_key: "key")
     allow_next_instance_of(::ProductAnalytics::CubeDataQueryService) do |instance|
       allow(instance).to receive(:execute).and_return(ServiceResponse.success(payload: {

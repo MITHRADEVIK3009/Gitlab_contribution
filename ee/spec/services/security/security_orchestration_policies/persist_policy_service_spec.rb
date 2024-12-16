@@ -65,6 +65,16 @@ RSpec.describe Security::SecurityOrchestrationPolicies::PersistPolicyService, '#
         expect { persist }.to change { policy_configuration.security_policies.reload.type_approval_policy.count }.by(3)
       end
 
+      it 'calls EventPublisher with created policies' do
+        expect(Security::SecurityOrchestrationPolicies::EventPublisher).to receive(:new).with({
+          created_policies: policy_configuration.security_policies.reload.type_approval_policy,
+          policies_changes: [],
+          deleted_policies: []
+        })
+
+        persist
+      end
+
       it 'creates policy rules' do
         expect do
           persist
@@ -127,7 +137,7 @@ RSpec.describe Security::SecurityOrchestrationPolicies::PersistPolicyService, '#
                   checksum: Security::Policy.checksum(scan_finding_policy),
                   enabled: true,
                   content: scan_finding_policy.slice(:actions, :approval_settings,
-                    :fallback_behavior).deep_stringify_keys,
+                    :fallback_behavior, :policy_tuning).deep_stringify_keys,
                   scope: scan_finding_policy[:policy_scope].deep_stringify_keys
                 },
                 {
@@ -139,7 +149,7 @@ RSpec.describe Security::SecurityOrchestrationPolicies::PersistPolicyService, '#
                   checksum: Security::Policy.checksum(license_finding_policy),
                   enabled: true,
                   content: license_finding_policy.slice(:actions, :approval_settings,
-                    :fallback_behavior).deep_stringify_keys,
+                    :fallback_behavior, :policy_tuning).deep_stringify_keys,
                   scope: {}
                 },
                 {
@@ -151,7 +161,7 @@ RSpec.describe Security::SecurityOrchestrationPolicies::PersistPolicyService, '#
                   checksum: Security::Policy.checksum(any_merge_request_policy),
                   enabled: true,
                   content: any_merge_request_policy.slice(:actions, :approval_settings,
-                    :fallback_behavior).deep_stringify_keys,
+                    :fallback_behavior, :policy_tuning).deep_stringify_keys,
                   scope: any_merge_request_policy[:policy_scope].deep_stringify_keys
                 }
               ]
@@ -230,6 +240,16 @@ RSpec.describe Security::SecurityOrchestrationPolicies::PersistPolicyService, '#
 
         include_examples 'succeeds'
 
+        it 'calls EventPublisher with deleted policies' do
+          expect(Security::SecurityOrchestrationPolicies::EventPublisher).to receive(:new).with({
+            created_policies: [],
+            policies_changes: [],
+            deleted_policies: [Security::Policy.first]
+          })
+
+          persist
+        end
+
         it 'sets negative index for deleted policies' do
           expect do
             persist
@@ -306,6 +326,16 @@ RSpec.describe Security::SecurityOrchestrationPolicies::PersistPolicyService, '#
             policy_configuration
               .security_policies.order(policy_index: :asc).flat_map(&:approval_policy_rules).flat_map(&:rule_index)
           }.from(contain_exactly(0, 1)).to(contain_exactly(0, -2))
+        end
+
+        it 'calls EventPublisher with deleted policies' do
+          expect(Security::SecurityOrchestrationPolicies::EventPublisher).to receive(:new).with({
+            created_policies: [],
+            policies_changes: [an_instance_of(Security::SecurityOrchestrationPolicies::PolicyComparer)],
+            deleted_policies: []
+          })
+
+          persist
         end
       end
     end
@@ -478,8 +508,64 @@ RSpec.describe Security::SecurityOrchestrationPolicies::PersistPolicyService, '#
                   checksum: Security::Policy.checksum(pipeline_execution_policy),
                   enabled: true,
                   scope: pipeline_execution_policy[:policy_scope].deep_stringify_keys,
-                  content: pipeline_execution_policy.slice(:content, :pipeline_config_strategy,
+                  content: pipeline_execution_policy.slice(:content, :pipeline_config_strategy, :skip_ci,
                     :suffix).deep_stringify_keys
+                }
+              ]
+            end
+          end
+        end
+      end
+    end
+  end
+
+  describe "pipeline execution schedule policies" do
+    let(:policy_type) { :pipeline_execution_schedule_policy }
+
+    let(:pipeline_execution_schedule_policy) do
+      build(:pipeline_execution_schedule_policy, :with_policy_scope)
+    end
+
+    let(:policies) do
+      [pipeline_execution_schedule_policy]
+    end
+
+    context 'without pre-existing policies' do
+      include_examples 'succeeds'
+
+      it 'creates policies' do
+        expect { persist }.to change {
+          policy_configuration.security_policies.reload.type_pipeline_execution_schedule_policy.count
+        }.by(1)
+      end
+
+      context 'on exception' do
+        let(:msg) { "foobar" }
+
+        before do
+          allow(ApplicationRecord).to receive(:transaction).and_raise(StandardError, msg)
+        end
+
+        it 'errors' do
+          expect(persist).to include(status: :error, message: msg)
+        end
+      end
+
+      describe 'persisted attributes' do
+        describe 'policies' do
+          include_examples 'persists attributes' do
+            let(:relation) { Security::Policy.type_pipeline_execution_schedule_policy.order(policy_index: :asc) }
+            let(:expected_attributes) do
+              [
+                {
+                  security_orchestration_policy_configuration_id: policy_configuration.id,
+                  policy_index: 0,
+                  name: pipeline_execution_schedule_policy[:name],
+                  type: 'pipeline_execution_schedule_policy',
+                  description: pipeline_execution_schedule_policy[:description],
+                  checksum: Security::Policy.checksum(pipeline_execution_schedule_policy),
+                  enabled: true,
+                  content: pipeline_execution_schedule_policy.slice(:content, :schedule).deep_stringify_keys
                 }
               ]
             end

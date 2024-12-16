@@ -3,6 +3,10 @@
 require 'spec_helper'
 
 RSpec.describe GitlabSubscriptions::SeatAssignment, feature_category: :seat_cost_management do
+  let_it_be(:namespace) { create(:group) }
+  let_it_be(:user) { create(:user) }
+  let_it_be(:extra_dummy_record) { create(:gitlab_subscription_seat_assignment) }
+
   subject { build(:gitlab_subscription_seat_assignment) }
 
   describe 'associations' do
@@ -12,5 +16,72 @@ RSpec.describe GitlabSubscriptions::SeatAssignment, feature_category: :seat_cost
 
   describe 'validations' do
     it { is_expected.to validate_uniqueness_of(:namespace_id).scoped_to(:user_id) }
+  end
+
+  describe 'scopes' do
+    describe '.by_namespace' do
+      it 'returns records filtered by namespace' do
+        result = create(:gitlab_subscription_seat_assignment, namespace: namespace)
+
+        expect(described_class.by_namespace(namespace)).to match_array(result)
+      end
+    end
+
+    describe '.by_user' do
+      it 'returns records filtered by namespace' do
+        result = create(:gitlab_subscription_seat_assignment, user: user)
+
+        expect(described_class.by_user(user)).to match_array(result)
+      end
+    end
+  end
+
+  describe '.find_by_namespace_and_user' do
+    it 'returns single record by namespace and user' do
+      result = create(:gitlab_subscription_seat_assignment, user: user, namespace: namespace)
+
+      expect(described_class.find_by_namespace_and_user(namespace, user)).to eq(result)
+    end
+  end
+
+  describe '.dormant_in_namespace', :freeze_time do
+    let_it_be(:dormant_seat_assignment_1) do
+      create(:gitlab_subscription_seat_assignment, namespace: namespace, last_activity_on: 91.days.ago)
+    end
+
+    let_it_be(:dormant_seat_assignment_2) do
+      create(:gitlab_subscription_seat_assignment, namespace: namespace, last_activity_on: nil, created_at: 18.days.ago)
+    end
+
+    let_it_be(:dormant_seat_assignment_3) do
+      create(:gitlab_subscription_seat_assignment, namespace: namespace, last_activity_on: 101.days.ago)
+    end
+
+    let_it_be(:dormant_seat_assignment_4) do
+      create(:gitlab_subscription_seat_assignment, namespace: namespace, last_activity_on: nil, created_at: 6.days.ago)
+    end
+
+    let_it_be(:active_seat_assignment) do
+      create(:gitlab_subscription_seat_assignment, namespace: namespace, last_activity_on: 1.hour.ago)
+    end
+
+    context 'with no cut off date passed to scope' do
+      it 'returns dormant seat assignment records' do
+        expect(described_class.dormant_in_namespace(namespace)).to contain_exactly(
+          dormant_seat_assignment_1,
+          dormant_seat_assignment_2,
+          dormant_seat_assignment_3
+        )
+      end
+    end
+
+    context 'with a cut off date passed to scope' do
+      it 'returns seat assignment records dormant for the given cut off date' do
+        expect(described_class.dormant_in_namespace(namespace, 100.days.ago)).to contain_exactly(
+          dormant_seat_assignment_2,
+          dormant_seat_assignment_3
+        )
+      end
+    end
   end
 end

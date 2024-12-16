@@ -10,6 +10,14 @@ RSpec.describe ::Search::Zoekt::Task, feature_category: :global_search do
     it { is_expected.to belong_to(:zoekt_repository).inverse_of(:tasks) }
   end
 
+  describe 'attribute :retries_left' do
+    subject(:task) { build(:zoekt_task) }
+
+    it 'has a default value of 3' do
+      expect(task.retries_left).to eq(3)
+    end
+  end
+
   describe 'scopes' do
     describe '.with_project' do
       let_it_be(:task) { create(:zoekt_task) }
@@ -119,6 +127,23 @@ RSpec.describe ::Search::Zoekt::Task, feature_category: :global_search do
         expect(orphaned_delete_task.reload.state).to eq('processing')
       end
     end
+
+    context 'with failed repo task' do
+      let_it_be(:failed_repo_indexing_task) { create(:zoekt_task) }
+      let_it_be(:failed_repo_delete_task) { create(:zoekt_task, task_type: :delete_repo) }
+
+      before do
+        failed_repo_indexing_task.zoekt_repository.failed!
+        failed_repo_delete_task.zoekt_repository.failed!
+      end
+
+      it 'marks indexing tasks as skipped' do
+        expect do
+          described_class.each_task_for_processing(limit: 10) { |t| t }
+        end.to change { failed_repo_indexing_task.reload.state }.from('pending').to('skipped')
+        expect(failed_repo_delete_task.reload).to be_processing
+      end
+    end
   end
 
   describe 'sliding_list partitioning' do
@@ -174,20 +199,28 @@ RSpec.describe ::Search::Zoekt::Task, feature_category: :global_search do
       end
 
       context 'when the newest record of the partition is older than PARTITION_CLEANUP_THRESHOLD' do
-        let(:created_at) { (described_class::PARTITION_CLEANUP_THRESHOLD + 1.day).ago }
+        let_it_be(:created_at) { (described_class::PARTITION_CLEANUP_THRESHOLD + 1.day).ago }
 
-        let!(:task_failed) { create(:zoekt_task, state: :failed, created_at: created_at) }
-        let!(:task_done) { create(:zoekt_task, state: :done, created_at: created_at) }
-        let!(:task_orphaned) { create(:zoekt_task, state: :orphaned, created_at: created_at) }
+        let_it_be(:task_failed) { create(:zoekt_task, state: :failed, created_at: created_at) }
+        let_it_be(:task_done) { create(:zoekt_task, state: :done, created_at: created_at) }
+        let_it_be(:task_orphaned) { create(:zoekt_task, state: :orphaned, created_at: created_at) }
 
         context 'when the partition does not contain pending or processing records' do
           it { is_expected.to eq(true) }
         end
 
         context 'when there are pending or processing records' do
-          let!(:task_pending) { create(:zoekt_task, state: :pending, created_at: created_at) }
+          let_it_be(:task_pending) { create(:zoekt_task, state: :pending, created_at: created_at) }
 
           it { is_expected.to eq(false) }
+        end
+
+        context 'when there are pending or processing records for orphaned node' do
+          let_it_be(:task_pending) do
+            create(:zoekt_task, state: :pending, created_at: created_at, zoekt_node_id: non_existing_record_id)
+          end
+
+          it { is_expected.to eq(true) }
         end
       end
     end

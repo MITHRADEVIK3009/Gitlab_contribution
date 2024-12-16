@@ -1,13 +1,14 @@
 import { isEqual } from 'lodash';
 import { convertToGraphQLIds, convertToGraphQLId } from '~/graphql_shared/utils';
 import { TYPENAME_PROJECT } from '~/graphql_shared/constants';
-import { formatDate, getDateInPast, pikadayToString } from '~/lib/utils/datetime_utility';
+import { formatDate, getDateInPast, toISODateFormat } from '~/lib/utils/datetime_utility';
 import { ISO_SHORT_FORMAT } from '~/vue_shared/constants';
 import { queryToObject } from '~/lib/utils/url_utility';
 import { CURRENT_DATE } from '../audit_events/constants';
 import {
   FRAMEWORKS_FILTER_TYPE_FRAMEWORK,
   FRAMEWORKS_FILTER_TYPE_PROJECT,
+  FRAMEWORKS_FILTER_TYPE_GROUP,
   GRAPHQL_FRAMEWORK_TYPE,
 } from './constants';
 
@@ -35,8 +36,8 @@ export const parseViolationsQueryFilter = ({
 });
 
 export const buildDefaultViolationsFilterParams = (queryString) => ({
-  mergedAfter: pikadayToString(getDateInPast(CURRENT_DATE, 30)),
-  mergedBefore: pikadayToString(CURRENT_DATE),
+  mergedAfter: toISODateFormat(getDateInPast(CURRENT_DATE, 30)),
+  mergedBefore: toISODateFormat(CURRENT_DATE),
   ...queryToObject(queryString, { gatherArrays: true }),
 });
 
@@ -47,6 +48,12 @@ export function mapFiltersToUrlParams(filters) {
 
   if (projectFilter) {
     urlParams.project = projectFilter.value.data;
+  }
+
+  const groupFilter = filters.find((filter) => filter.type === FRAMEWORKS_FILTER_TYPE_GROUP);
+
+  if (groupFilter) {
+    urlParams.group = groupFilter.value.data;
   }
 
   const frameworkFilters = filters.filter(
@@ -74,7 +81,7 @@ export function mapFiltersToUrlParams(filters) {
 
 export function mapQueryToFilters(queryParams) {
   const filters = [];
-  const { project } = queryParams;
+  const { project, group } = queryParams;
   const frameworks = queryParams['framework[]'];
   const notFrameworks = queryParams['not[framework][]'];
 
@@ -103,11 +110,18 @@ export function mapQueryToFilters(queryParams) {
     });
   }
 
+  if (group) {
+    filters.push({
+      type: FRAMEWORKS_FILTER_TYPE_GROUP,
+      value: { data: group, operator: 'matches' },
+    });
+  }
+
   return filters;
 }
 
 export const checkFilterForChange = ({ currentFilters = {}, newFilters = {} }) => {
-  const filterKeys = ['project', 'framework[]', 'not[framework][]'];
+  const filterKeys = ['project', 'framework[]', 'not[framework][]', 'group'];
 
   return filterKeys.some((key) => !isEqual(currentFilters[key], newFilters[key]));
 };
@@ -126,3 +140,11 @@ export function mapStandardsAdherenceQueryToFilters(filters) {
 
   return filterParams;
 }
+
+export const isGraphqlFieldMissingError = (error, field) => {
+  return Boolean(
+    error?.graphQLErrors?.some((e) =>
+      e?.message?.startsWith(`Field '${field}' doesn't exist on type`),
+    ),
+  );
+};

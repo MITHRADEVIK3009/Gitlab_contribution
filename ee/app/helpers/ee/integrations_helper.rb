@@ -21,7 +21,8 @@ module EE
           enable_jira_vulnerabilities: integration.jira_vulnerabilities_integration_enabled?.to_s,
           project_key: integration.project_key,
           project_keys: integration.project_keys_as_string,
-          vulnerabilities_issuetype: integration.vulnerabilities_issuetype
+          vulnerabilities_issuetype: integration.vulnerabilities_issuetype,
+          customize_jira_issue_enabled: integration.customize_jira_issue_enabled.to_s
         )
       end
 
@@ -87,6 +88,20 @@ module EE
       {
         issues_show_path: project_integrations_zentao_issue_path(@project, params[:id], format: :json),
         issues_list_path: project_integrations_zentao_issues_path(@project)
+      }
+    end
+
+    def integrations_allow_list_data
+      integrations = Integration.available_integration_names(include_blocked_by_settings: true).map do |integration|
+        model = Integration.integration_name_to_model(integration)
+
+        { title: model.title, name: model.to_param }
+      end
+
+      {
+        integrations: integrations.to_json,
+        allow_all_integrations: @application_setting.integrations['allow_all_integrations'].to_s,
+        allowed_integrations: @application_setting.integrations['allowed_integrations'].to_json
       }
     end
 

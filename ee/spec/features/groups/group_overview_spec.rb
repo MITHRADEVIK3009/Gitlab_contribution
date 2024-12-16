@@ -114,7 +114,7 @@ RSpec.describe 'Group information', :js, :aggregate_failures, feature_category: 
             expect(page).to have_text "Your namespace has used all the seats in your subscription and users can " \
                                         "no longer be invited or added to the namespace."
             expect(page).to have_link 'Purchase more seats', href:
-              help_page_path('subscriptions/gitlab_com/index', anchor: 'add-seats-to-your-subscription')
+              help_page_path('subscriptions/gitlab_com/index.md', anchor: 'add-seats-to-subscription')
           end
         end
 
@@ -160,6 +160,31 @@ RSpec.describe 'Group information', :js, :aggregate_failures, feature_category: 
 
         expect(page).not_to have_css '[data-testid="all-seats-used-alert"].gl-alert-warning'
       end
+    end
+  end
+
+  context 'when group is pending deletion' do
+    let_it_be(:subgroup) { create(:group, name: 'subgroup', parent: group) }
+
+    before do
+      stub_licensed_features(adjourned_deletion_for_projects_and_groups: true)
+      stub_application_setting(deletion_adjourned_period: 14)
+    end
+
+    before_all do
+      create(:group_deletion_schedule, group: group, marked_for_deletion_on: Time.zone.today, deleting_user: user)
+    end
+
+    it 'shows pending deletion badge' do
+      visit_page
+
+      expect(page).to have_content 'Pending deletion'
+    end
+
+    it 'shows pending deletion badge on subgroups' do
+      visit group_path(subgroup)
+
+      expect(page).to have_content 'Pending deletion'
     end
   end
 end

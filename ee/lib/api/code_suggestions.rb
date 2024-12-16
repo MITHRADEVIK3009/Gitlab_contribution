@@ -10,15 +10,14 @@ module API
     MAX_BODY_SIZE = 600_000
     MAX_CONTENT_SIZE = 400_000
 
-    MAX_CONTEXT_NAME_SIZE = 255
-
     allow_access_with_scope :ai_features
 
     before do
       authenticate!
 
-      not_found! unless Feature.enabled?(:ai_duo_code_suggestions_switch, type: :ops)
-      unauthorized! unless current_user.can?(:access_code_suggestions)
+      not_found_with_origin_header! unless Feature.enabled?(:ai_duo_code_suggestions_switch, type: :ops)
+
+      unauthorized_with_origin_header! unless current_user.can?(:access_code_suggestions)
     end
 
     helpers do
@@ -31,8 +30,9 @@ module API
         ).merge(saas_headers).transform_values { |v| Array(v) }
       end
 
-      def connector_public_headers
-        Gitlab::CloudConnector.ai_headers(current_user)
+      def connector_public_headers(service_name)
+        Gitlab::AiGateway.public_headers(user: current_user,
+          service: service_name)
           .merge(saas_headers)
           .merge('X-Gitlab-Authentication-Type' => 'oidc')
       end
@@ -46,6 +46,26 @@ module API
                                                      .duo_pro_add_on_available_namespace_ids
                                                      .join(',')
         }
+      end
+
+      def not_found_with_origin_header!
+        header('X-GitLab-Error-Origin', 'monolith')
+        not_found!
+      end
+
+      def unauthorized_with_origin_header!
+        header('X-GitLab-Error-Origin', 'monolith')
+        unauthorized!
+      end
+
+      def file_too_large_with_origin_header!
+        header('X-GitLab-Error-Origin', 'monolith')
+        file_too_large!
+      end
+
+      def forbid_direct_access?
+        Gitlab::CurrentSettings.disabled_direct_code_suggestions ||
+          Feature.enabled?(:incident_fail_over_completion_provider, current_user)
       end
     end
 
@@ -72,11 +92,11 @@ module API
             desc: 'Additional instructions provided by a user'
           optional :context, type: Array, allow_blank: false, desc: 'List of related context parts' do
             requires :type, type: String,
-              values: ::CodeSuggestions::Prompts::CodeGeneration::AnthropicMessages::CONTENT_TYPES.values,
+              values: ::Ai::AdditionalContext::CODE_SUGGESTIONS_CONTEXT_TYPES.values,
               desc: 'The type of a related part of context'
-            requires :name, type: String, limit: MAX_CONTEXT_NAME_SIZE, allow_blank: false,
+            requires :name, type: String, limit: ::Ai::AdditionalContext::MAX_CONTEXT_TYPE_SIZE, allow_blank: false,
               desc: 'The name of a related part of context'
-            requires :content, type: String, limit: MAX_BODY_SIZE, allow_blank: false,
+            requires :content, type: String, limit: ::Ai::AdditionalContext::MAX_BODY_SIZE, allow_blank: false,
               desc: 'The content of a part of context'
           end
         end
@@ -87,28 +107,33 @@ module API
               user: current_user
             )
 
+            header('X-GitLab-Error-Origin', 'monolith')
             render_api_error!({ error: _('This endpoint has been requested too many times. Try again later.') }, 429)
           end
 
           task = ::CodeSuggestions::TaskFactory.new(
             current_user,
+            client: ::CodeSuggestions::Client.new(headers),
             params: declared_params(params),
             unsafe_passthrough_params: params.except(:private_token)
           ).task
 
+          unauthorized_with_origin_header! if task.feature_disabled?
+
           service = CloudConnector::AvailableServices.find_by_name(task.feature_name)
 
-          if Feature.enabled?(:self_hosted_models_beta_ended, current_user)
-            unauthorized! unless service.allowed_for?(current_user)
-          else
-            unauthorized! unless service.free_access? || service.allowed_for?(current_user)
+          unless current_user.allowed_to_use?(:code_suggestions, service_name: task.feature_name)
+            unauthorized_with_origin_header!
           end
 
           token = service.access_token(current_user)
-          unauthorized! if token.nil?
+          unauthorized_with_origin_header! if token.nil?
 
           body = task.body
-          file_too_large! if body.size > MAX_BODY_SIZE
+          file_too_large_with_origin_header! if body.size > MAX_BODY_SIZE
+
+          # we add expanded_ai_logging to header only if current user is internal user,
+          Gitlab::AiGateway.push_feature_flag(:expanded_ai_logging, current_user)
 
           workhorse_headers =
             Gitlab::Workhorse.send_url(
@@ -137,7 +162,7 @@ module API
         end
 
         post do
-          forbidden!('Direct connections are disabled') if Gitlab::CurrentSettings.disabled_direct_code_suggestions
+          forbidden!('Direct connections are disabled') if forbid_direct_access?
 
           check_rate_limit!(:code_suggestions_direct_access, scope: current_user) do
             Gitlab::InternalEvents.track_event(
@@ -151,9 +176,13 @@ module API
           token = Gitlab::Llm::AiGateway::CodeSuggestionsClient.new(current_user).direct_access_token
           service_unavailable!(token[:message]) if token[:status] == :error
 
-          model_details = ::CodeSuggestions::CompletionsModelDetails.new(
+          completion_model_details = ::CodeSuggestions::CompletionsModelDetails.new(
             current_user: current_user
-          ).current_model
+          )
+
+          unauthorized! if completion_model_details.feature_disabled?
+
+          details_hash = completion_model_details.current_model
 
           access = {
             base_url: ::Gitlab::AiGateway.url,
@@ -162,9 +191,9 @@ module API
             # https://gitlab.com/gitlab-org/modelops/applied-ml/code-suggestions/ai-assist/-/issues/429
             token: token[:token],
             expires_at: token[:expires_at],
-            headers: connector_public_headers
+            headers: connector_public_headers(completion_model_details.feature_name)
           }.tap do |a|
-            a[:model_details] = model_details unless model_details.blank?
+            a[:model_details] = details_hash unless details_hash.blank?
           end
 
           present access, with: Grape::Presenters::Presenter

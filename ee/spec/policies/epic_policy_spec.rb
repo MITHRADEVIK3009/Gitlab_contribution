@@ -26,6 +26,14 @@ RSpec.describe EpicPolicy, feature_category: :portfolio_management do
     it { is_expected.to be_disallowed(:admin_note) }
   end
 
+  shared_examples 'can resolve epic discussions' do
+    it { is_expected.to be_allowed(:resolve_note) }
+  end
+
+  shared_examples 'cannot resolve epic discussions' do
+    it { is_expected.to be_disallowed(:resolve_note) }
+  end
+
   shared_examples 'can admin epic relations' do
     it do
       is_expected.to be_allowed(
@@ -85,7 +93,7 @@ RSpec.describe EpicPolicy, feature_category: :portfolio_management do
         :set_epic_metadata, :set_confidentiality,
         :admin_epic_relation, :read_epic_relation,
         :admin_epic_tree_relation, :read_epic_link_relation,
-        :create_epic_tree_relation, :resolve_note
+        :create_epic_tree_relation
       )
     end
   end
@@ -114,6 +122,22 @@ RSpec.describe EpicPolicy, feature_category: :portfolio_management do
       it_behaves_like 'can comment on epics'
       it_behaves_like 'cannot edit epic comments'
       it_behaves_like 'can admin epic relations'
+      it_behaves_like 'cannot resolve epic discussions'
+    end
+
+    context 'planner group member' do
+      before do
+        group.add_planner(user)
+      end
+
+      it_behaves_like 'can manage epics'
+      it_behaves_like 'can comment on epics'
+      it_behaves_like 'cannot edit epic comments'
+      it_behaves_like 'cannot resolve epic discussions'
+
+      it 'can destroy epics' do
+        is_expected.to be_allowed(:destroy_epic)
+      end
     end
 
     context 'reporter group member' do
@@ -124,6 +148,7 @@ RSpec.describe EpicPolicy, feature_category: :portfolio_management do
       it_behaves_like 'can manage epics'
       it_behaves_like 'can comment on epics'
       it_behaves_like 'cannot edit epic comments'
+      it_behaves_like 'cannot resolve epic discussions'
 
       it 'cannot destroy epics' do
         is_expected.to be_disallowed(:destroy_epic)
@@ -138,6 +163,7 @@ RSpec.describe EpicPolicy, feature_category: :portfolio_management do
       it_behaves_like 'can manage epics'
       it_behaves_like 'can comment on epics'
       it_behaves_like 'can edit epic comments'
+      it_behaves_like 'can resolve epic discussions'
 
       it 'cannot destroy epics' do
         is_expected.to be_disallowed(:destroy_epic)
@@ -152,9 +178,36 @@ RSpec.describe EpicPolicy, feature_category: :portfolio_management do
       it_behaves_like 'can manage epics'
       it_behaves_like 'can comment on epics'
       it_behaves_like 'can edit epic comments'
+      it_behaves_like 'can resolve epic discussions'
 
       it 'can destroy epics' do
         is_expected.to be_allowed(:destroy_epic)
+      end
+    end
+  end
+
+  shared_examples 'measure comment temperature' do
+    describe 'measure_comment_temperature' do
+      using RSpec::Parameterized::TableSyntax
+
+      let(:authorizer) { instance_double(::Gitlab::Llm::FeatureAuthorizer) }
+
+      where(:feature_flag_enabled, :user_allowed, :expected_result) do
+        true  | true  | be_allowed(:measure_comment_temperature)
+        true  | false | be_disallowed(:measure_comment_temperature)
+        false | true  | be_disallowed(:measure_comment_temperature)
+        false | false | be_disallowed(:measure_comment_temperature)
+      end
+
+      with_them do
+        before do
+          stub_feature_flags(comment_temperature: feature_flag_enabled)
+
+          allow(::Gitlab::Llm::FeatureAuthorizer).to receive(:new).and_return(authorizer)
+          allow(authorizer).to receive(:allowed?).and_return(user_allowed)
+        end
+
+        it { is_expected.to expected_result }
       end
     end
   end
@@ -188,6 +241,7 @@ RSpec.describe EpicPolicy, feature_category: :portfolio_management do
       end
 
       it_behaves_like 'group member permissions'
+      it_behaves_like 'measure comment temperature'
     end
 
     context 'when an epic is in an internal group' do
@@ -220,6 +274,7 @@ RSpec.describe EpicPolicy, feature_category: :portfolio_management do
       end
 
       it_behaves_like 'group member permissions'
+      it_behaves_like 'measure comment temperature'
     end
 
     context 'when an epic is in a public group' do
@@ -263,6 +318,7 @@ RSpec.describe EpicPolicy, feature_category: :portfolio_management do
       end
 
       it_behaves_like 'group member permissions'
+      it_behaves_like 'measure comment temperature'
     end
 
     context 'when external authorization is enabled' do
@@ -292,6 +348,14 @@ RSpec.describe EpicPolicy, feature_category: :portfolio_management do
         end
 
         it_behaves_like 'all epic permissions disabled'
+      end
+
+      context 'when user is planner' do
+        before do
+          group.add_planner(user)
+        end
+
+        it_behaves_like 'all reporter epic permissions enabled'
       end
 
       context 'when user is reporter' do
@@ -373,6 +437,15 @@ RSpec.describe EpicPolicy, feature_category: :portfolio_management do
       context 'user who is guest' do
         before do
           group.add_guest(user)
+        end
+
+        it_behaves_like 'can comment on epics'
+        it_behaves_like 'cannot edit epic comments'
+      end
+
+      context 'when user is planner' do
+        before do
+          group.add_planner(user)
         end
 
         it_behaves_like 'can comment on epics'

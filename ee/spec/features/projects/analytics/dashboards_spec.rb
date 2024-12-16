@@ -3,7 +3,7 @@
 require 'spec_helper'
 require_relative '../product_analytics/dashboards_shared_examples'
 
-RSpec.describe 'Analytics Dashboard - Product Analytics', :js, feature_category: :product_analytics_data_management do
+RSpec.describe 'Analytics Dashboard - Product Analytics', :js, feature_category: :product_analytics do
   let_it_be(:current_user) { create(:user, :with_namespace) }
   let_it_be(:user) { current_user }
   let_it_be(:group) { create(:group, :with_organization) }
@@ -110,11 +110,11 @@ RSpec.describe 'Analytics Dashboard - Value Streams Dashboard', :js, feature_cat
           end
 
           before do
-            Analytics::CycleAnalytics::DataLoaderService.new(group: group, model: Issue).execute
+            Analytics::CycleAnalytics::DataLoaderService.new(namespace: group, model: Issue).execute
             visit_project_value_streams_dashboard(project)
           end
 
-          it_behaves_like 'renders metrics comparison table' do
+          it_behaves_like 'renders metrics comparison tables' do
             let(:panel_title) { "#{project.name} project" }
           end
         end

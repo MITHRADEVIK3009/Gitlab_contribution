@@ -8,8 +8,7 @@ import {
 } from '@gitlab/ui';
 import { createAlert } from '~/alert';
 import { s__ } from '~/locale';
-import { getIdFromGraphQLId } from '~/graphql_shared/utils';
-import componentsQuery from 'ee/dependencies/graphql/components.query.graphql';
+import componentsQuery from 'ee/dependencies/graphql/group_components.query.graphql';
 
 export default {
   components: {
@@ -61,9 +60,6 @@ export default {
     selectedComponentNames() {
       return this.selectedComponents.map(({ name }) => name);
     },
-    selectedComponentIds() {
-      return this.selectedComponents.map(({ id }) => getIdFromGraphQLId(id));
-    },
     tokenValue() {
       return {
         ...this.value,
@@ -81,11 +77,12 @@ export default {
       variables() {
         return {
           name: this.searchTerm,
+          fullPath: this.groupFullPath,
         };
       },
       update(data) {
         // Remove __typename
-        return data.components.map(({ id, name }) => ({ name, id }));
+        return data.group?.components?.map(({ id, name }) => ({ name, id }));
       },
       error() {
         createAlert({
@@ -127,7 +124,7 @@ export default {
   <gl-filtered-search-token
     :config="config"
     v-bind="{ ...$props, ...$attrs }"
-    :multi-select-values="selectedComponentIds"
+    :multi-select-values="selectedComponentNames"
     :value="tokenValue"
     v-on="$listeners"
     @select="toggleSelectedComponent"

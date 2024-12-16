@@ -4498,13 +4498,6 @@ In this example, the `docker build` job runs when there is no `deployment.yaml` 
 
 ##### `rules:not_exists:paths`
 
-<!-- > - [Introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/386040) in GitLab 16.11 [with a flag](../../administration/feature_flags.md) named `ci_support_rules_exists_paths_and_project`. Disabled by default. -->
-
-<!-- FLAG:
-On self-managed GitLab, by default this feature is not available.
-To make it available, an administrator can [enable the feature flag](../../administration/feature_flags.md) named `ci_support_rules_exists_paths_and_project`.
-On GitLab.com and GitLab Dedicated, this feature is not available. -->
-
 `rules:not_exists:paths` is the same as using [`rules:not_exists`](#rulesnot_exists) without
 any subkeys. All additional details are the same.
 

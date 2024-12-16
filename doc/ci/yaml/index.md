@@ -4487,14 +4487,14 @@ Use `not_exists` to run a job when certain files do not exist in the repository.
 **Example of `rules:not_exists`**:
 
 ```yaml
-job:
+docker build:
   script: docker build -t my-image:$CI_COMMIT_REF_SLUG .
   rules:
     - not_exists:
         - deployment.yaml
 ```
 
-`job` runs if a `deployment.yaml` does not exist in the root directory of the repository.
+In this example, the `docker build` job runs when there is no `deployment.yaml` file in the root directory of the repository.
 
 ##### `rules:not_exists:paths`
 

@@ -6,7 +6,7 @@ RSpec.shared_examples 'conan ping endpoint' do
   end
 
   it 'responds with 200 OK when no token provided' do
-    get api(url), headers: headers
+    get api(url)
 
     expect(response).to have_gitlab_http_status(:ok)
     expect(response.headers['X-Conan-Server-Capabilities']).to eq(x_conan_server_capabilities_header)

@@ -18,9 +18,10 @@ RSpec.describe API::Conan::V2::ProjectPackages, feature_category: :package_regis
     subject(:get_request) { get api(url), headers: headers }
 
     describe 'parameter validation' do
+      using RSpec::Parameterized::TableSyntax
+
       let(:url_suffix) { "#{url_recipe_path}/revisions/#{url_recipe_revision}/files/#{url_file_name}" }
 
-      using RSpec::Parameterized::TableSyntax
       where(:param_to_validate, :url_recipe_path, :url_recipe_revision, :url_file_name) do
         'package_name'     | 'pac$kage-1/1.0.0/namespace1+project-1/stable' | ref(:recipe_revision) | ref(:file_name)
         'package_version'  | 'package-1/1.0.$/namespace1+project-1/stable'  | ref(:recipe_revision) | ref(:file_name)
@@ -40,33 +41,31 @@ RSpec.describe API::Conan::V2::ProjectPackages, feature_category: :package_regis
       end
     end
 
+    context 'when valid unimplemented url' do
+      it_behaves_like 'returning response status with message', status: :not_found, message: 'Not supported'
+    end
+
     context 'when feature flag is disabled' do
       before do
         stub_feature_flags(conan_package_revisions_support: false)
       end
 
-      it 'returns 404 Not Found' do
-        get_request
-        expect(response).to have_gitlab_http_status(:not_found)
-        expect(json_response['message']).to eq("'conan_package_revisions_support' feature flag is disabled")
-      end
+      it_behaves_like 'returning response status with message', status: :not_found,
+        message: "'conan_package_revisions_support' feature flag is disabled"
     end
 
     it_behaves_like 'project not found by project id'
 
-    it 'returns not found for now' do
-      get_request
-      expect(response).to have_gitlab_http_status(:not_found)
-      expect(json_response['message']).to eq('Not supported')
+    context 'when packages feature disabled' do
+      before do
+        stub_packages_setting(enabled: false)
+      end
+
+      it_behaves_like 'returning response status', :not_found
     end
 
-    context 'when packages feature disabled' do
-      it 'responds with 404 Not Found' do
-        stub_packages_setting(enabled: false)
-        get api(url), headers: headers
-
-        expect(response).to have_gitlab_http_status(:not_found)
-      end
+    context 'in FIPS mode', :fips_mode do
+      it_behaves_like 'returning response status', :not_found
     end
   end
 end

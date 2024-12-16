@@ -1295,7 +1295,7 @@
       ]
     },
     "not_exists": {
-      "markdownDescription": "Additional attributes will be provided to job if none of the provided paths matches an existing file in the repository. [Learn More](https://docs.gitlab.com/ee/ci/yaml/#rulesnot_exists).",
+      "markdownDescription": "Additional attributes will be provided to the job if no files in the repository match the provided paths. [Learn More](https://docs.gitlab.com/ee/ci/yaml/#rulesnot_exists).",
       "anyOf": [
         {
           "type": "array",

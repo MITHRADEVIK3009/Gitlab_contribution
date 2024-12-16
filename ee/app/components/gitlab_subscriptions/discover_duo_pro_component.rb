@@ -145,7 +145,7 @@ module GitlabSubscriptions
 
     override :buy_now_link
     def buy_now_link
-      group_settings_gitlab_duo_path(namespace)
+      ::Gitlab::Routing.url_helpers.subscription_portal_add_saas_duo_pro_seats_url(namespace.id)
     end
 
     override :hero_video

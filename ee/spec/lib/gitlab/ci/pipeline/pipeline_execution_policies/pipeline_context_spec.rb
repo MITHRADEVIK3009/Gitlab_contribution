@@ -3,16 +3,21 @@
 require 'spec_helper'
 
 RSpec.describe Gitlab::Ci::Pipeline::PipelineExecutionPolicies::PipelineContext, feature_category: :security_policy_management do
-  subject(:context) { described_class.new(project: project, command: command) }
+  subject(:context) { execution_policies_pipeline_context.pipeline_execution_context }
+
+  let(:execution_policies_pipeline_context) do
+    Gitlab::Ci::Pipeline::ExecutionPolicies::PipelineContext.new(project: project, command: command)
+  end
 
   let_it_be(:project) { create(:project, :repository) }
   let_it_be(:user) { create(:user, developer_of: project) }
   let(:current_policy) { nil }
   let(:policy_pipelines) { [] }
   let(:pipeline) { build(:ci_pipeline, source: 'push', project: project, ref: 'master', user: user) }
+  let(:command_attributes) { {} }
   let(:command) do
     Gitlab::Ci::Pipeline::Chain::Command.new(
-      project: project, source: pipeline.source, current_user: user, origin_ref: pipeline.ref
+      project: project, source: pipeline.source, current_user: user, origin_ref: pipeline.ref, **command_attributes
     )
   end
 
@@ -68,6 +73,22 @@ RSpec.describe Gitlab::Ci::Pipeline::PipelineExecutionPolicies::PipelineContext,
       end
     end
 
+    context 'with variables_attributes' do
+      let(:command_attributes) do
+        { variables_attributes: [{ key: 'CF_STANDALONE', secret_value: 'true', variable_type: 'env_var' }] }
+      end
+
+      it 'propagates it to policy pipelines', :aggregate_failures do
+        perform
+
+        context.policy_pipelines.each do |policy|
+          variables = policy.pipeline.variables
+          expect(variables).to be_one
+          expect(variables.first).to have_attributes(key: 'CF_STANDALONE', value: 'true', variable_type: 'env_var')
+        end
+      end
+    end
+
     context 'with merge_request parameter set on the command' do
       let_it_be(:merge_request) { create(:merge_request, source_project: project, target_project: project) }
       let(:command) do
@@ -102,12 +123,12 @@ RSpec.describe Gitlab::Ci::Pipeline::PipelineExecutionPolicies::PipelineContext,
         perform
 
         project_pipeline = context.policy_pipelines.first
-        expect(project_pipeline.strategy).to eq(:inject_ci)
+        expect(project_pipeline.strategy_override_project_ci?).to be(false)
         expect(project_pipeline.suffix_strategy).to eq('never')
         expect(project_pipeline.suffix).to be_nil
 
         namespace_pipeline = context.policy_pipelines.second
-        expect(namespace_pipeline.strategy).to eq(:override_project_ci)
+        expect(namespace_pipeline.strategy_override_project_ci?).to be(true)
         expect(namespace_pipeline.suffix_strategy).to eq('on_conflict')
         expect(namespace_pipeline.suffix).to eq(':policy-123456-0')
       end
@@ -261,6 +282,101 @@ RSpec.describe Gitlab::Ci::Pipeline::PipelineExecutionPolicies::PipelineContext,
 
           it { is_expected.to eq(true) }
         end
+      end
+    end
+  end
+
+  describe '#collect_declared_stages!, #override_policy_stages' do
+    using RSpec::Parameterized::TableSyntax
+
+    include_context 'with mocked current_policy'
+
+    let(:current_policy) { build(:pipeline_execution_policy_config, :override_project_ci) }
+
+    context 'when adding compatible stages' do
+      where(:stages1, :stages2, :result) do
+        []                                | %w[test]                          | %w[test]
+        %w[test]                          | %w[build test]                    | %w[build test]
+        %w[build test]                    | %w[test]                          | %w[build test]
+        %w[build test]                    | %w[build test]                    | %w[build test]
+        %w[build test deploy]             | %w[build deploy]                  | %w[build test deploy]
+        %w[build test deploy]             | %w[test deploy]                   | %w[build test deploy]
+        %w[build test policy-test deploy] | %w[build test deploy]             | %w[build test policy-test deploy]
+        %w[policy-test]                   | %w[build test policy-test deploy] | %w[build test policy-test deploy]
+      end
+
+      with_them do
+        it 'sets the largest set of stages as override_policy_stages' do
+          context.collect_declared_stages!(stages1)
+          context.collect_declared_stages!(stages2)
+
+          expect(context.override_policy_stages).to eq(result)
+        end
+      end
+    end
+
+    context 'when adding incompatible stages' do
+      where(:stages1, :stages2) do
+        %w[test]              | %w[build]
+        %w[build test]        | %w[test build]
+        %w[build test]        | %w[test deploy]
+        %w[build other]       | %w[build test deploy]
+        %w[build deploy]      | %w[deploy test build]
+        %w[deploy test build] | %w[build deploy]
+        %w[deploy test build] | %w[build other]
+        %w[deploy test]       | %w[build policy-build test policy-test deploy]
+      end
+
+      with_them do
+        it 'raises an error' do
+          context.collect_declared_stages!(stages1)
+
+          expect { context.collect_declared_stages!(stages2) }
+            .to raise_error(::Gitlab::Ci::Pipeline::PipelineExecutionPolicies::OverrideStagesConflictError)
+        end
+      end
+    end
+
+    context 'when config is inject_ci' do
+      let(:current_policy) { build(:pipeline_execution_policy_config) }
+
+      it 'does not affect the resulting stages' do
+        context.collect_declared_stages!(%w[build test])
+
+        expect(context.override_policy_stages).to be_empty
+      end
+    end
+  end
+
+  describe '#skip_ci_allowed?' do
+    subject { context.skip_ci_allowed? }
+
+    include_context 'with mocked policy_pipelines'
+
+    it { is_expected.to eq(true) }
+
+    context 'with policy_pipelines' do
+      context 'without skip_ci specified' do
+        let(:policy_pipelines) { build_list(:pipeline_execution_policy_pipeline, 2) }
+
+        it { is_expected.to eq(false) }
+      end
+
+      context 'when all policy_pipelines allows skip_ci' do
+        let(:policy_pipelines) { build_list(:pipeline_execution_policy_pipeline, 2, :skip_ci_allowed) }
+
+        it { is_expected.to eq(true) }
+      end
+
+      context 'when at least one policy_pipeline disallows skip_ci' do
+        let(:policy_pipelines) do
+          [
+            *build_list(:pipeline_execution_policy_pipeline, 2, :skip_ci_allowed),
+            *build_list(:pipeline_execution_policy_pipeline, 2, :skip_ci_disallowed)
+          ]
+        end
+
+        it { is_expected.to eq(false) }
       end
     end
   end

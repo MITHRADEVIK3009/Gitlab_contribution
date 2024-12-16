@@ -17,6 +17,12 @@ export function mountGitlabDuoHomeApp() {
     subscriptionName,
     subscriptionStartDate,
     subscriptionEndDate,
+    duoConfigurationPath,
+    duoAvailability,
+    directCodeSuggestionsEnabled,
+    experimentFeaturesEnabled,
+    selfHostedModelsEnabled,
+    areExperimentSettingsAllowed,
   } = el.dataset;
 
   return new Vue({
@@ -31,6 +37,12 @@ export function mountGitlabDuoHomeApp() {
       subscriptionName,
       subscriptionStartDate,
       subscriptionEndDate,
+      duoConfigurationPath,
+      duoAvailability,
+      directCodeSuggestionsEnabled: parseBoolean(directCodeSuggestionsEnabled),
+      experimentFeaturesEnabled: parseBoolean(experimentFeaturesEnabled),
+      selfHostedModelsEnabled: parseBoolean(selfHostedModelsEnabled),
+      areExperimentSettingsAllowed: parseBoolean(areExperimentSettingsAllowed),
     },
     render: (h) => h(GitlabDuoHome),
   });

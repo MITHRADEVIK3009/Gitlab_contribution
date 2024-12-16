@@ -121,9 +121,22 @@ module Search
                 {
                   bool: {
                     must: {
-                      terms: {
-                        _name: context.name(:work_item_type_ids),
-                        work_item_type_id: work_item_type_ids
+                      bool: {
+                        should: [
+                          {
+                            terms: {
+                              _name: context.name(:work_item_type_ids),
+                              work_item_type_id: work_item_type_ids
+                            }
+                          },
+                          {
+                            terms: {
+                              _name: context.name(:correct_work_item_type_ids),
+                              correct_work_item_type_id: work_item_type_ids
+                            }
+                          }
+                        ],
+                        minimum_should_match: 1
                       }
                     }
                   }
@@ -136,9 +149,22 @@ module Search
                 {
                   bool: {
                     must_not: {
-                      terms: {
-                        _name: context.name(:not_work_item_type_ids),
-                        work_item_type_id: not_work_item_type_ids
+                      bool: {
+                        should: [
+                          {
+                            terms: {
+                              _name: context.name(:not_work_item_type_ids),
+                              work_item_type_id: not_work_item_type_ids
+                            }
+                          },
+                          {
+                            terms: {
+                              _name: context.name(:not_correct_work_item_type_ids),
+                              correct_work_item_type_id: not_work_item_type_ids
+                            }
+                          }
+                        ],
+                        minimum_should_match: 1
                       }
                     }
                   }
@@ -215,6 +241,15 @@ module Search
           add_filter(query_hash, :query, :bool, :filter) do
             { bool: must_query }
           end
+        end
+
+        def by_knn(query_hash:, options:)
+          return query_hash unless options[:embeddings]
+          return query_hash unless options[:vectors_supported] == :elasticsearch
+
+          filters = query_hash.dig(:query, :bool, :filter)
+
+          query_hash.deep_merge(knn: { filter: filters })
         end
 
         def by_group_level_confidentiality(query_hash:, options:)
@@ -481,22 +516,28 @@ module Search
           return [] unless user
 
           search_level = options.fetch(:search_level).to_sym
+          features = Array.wrap(options[:features])
 
           allowed_traversal_ids = case search_level
                                   when :global
-                                    authorized_groups = ::Search::GroupsFinder.new(user: user).execute
-                                    ::Namespaces::Traversal::TrieNode.build(authorized_groups.map(&:traversal_ids)).to_a
+                                    authorized_traversal_ids_for_global(user, features)
                                   when :group
-                                    authorized_traversal_ids_for_groups(user, options[:group_ids])
+                                    authorized_traversal_ids_for_groups(user, options[:group_ids], features)
                                   when :project
-                                    authorized_traversal_ids_for_projects(user, options[:project_ids])
+                                    authorized_traversal_ids_for_projects(user, options[:project_ids], features)
                                   end
 
           allowed_traversal_ids.map { |id| "#{id.join('-')}-" }
         end
 
-        def authorized_traversal_ids_for_groups(user, namespace_ids)
-          authorized_groups = ::Search::GroupsFinder.new(user: user).execute
+        def authorized_traversal_ids_for_global(user, features)
+          authorized_groups = ::Search::GroupsFinder.new(user: user, params: { features: features }).execute
+
+          ::Namespaces::Traversal::TrieNode.build(authorized_groups.map(&:traversal_ids)).to_a
+        end
+
+        def authorized_traversal_ids_for_groups(user, namespace_ids, features)
+          authorized_groups = ::Search::GroupsFinder.new(user: user, params: { features: features }).execute
           namespaces = Namespace.id_in(namespace_ids)
 
           return namespaces.map(&:traversal_ids) unless namespaces.id_not_in(authorized_groups).exists?
@@ -516,8 +557,8 @@ module Search
           end
         end
 
-        def authorized_traversal_ids_for_projects(user, project_ids)
-          authorized_groups = ::Search::GroupsFinder.new(user: user).execute
+        def authorized_traversal_ids_for_projects(user, project_ids, features)
+          authorized_groups = ::Search::GroupsFinder.new(user: user, params: { features: features }).execute
           namespace_ids = Project.id_in(project_ids).select(:namespace_id)
           namespaces = Namespace.id_in(namespace_ids)
 

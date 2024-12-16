@@ -11,15 +11,15 @@ module Features
     def expect_to_be_on_namespace_selection_with_errors
       expect_to_be_on_namespace_selection
       expect(page).to have_content('could not be created because our system did not respond successfully')
-      expect(page).to have_content('Please try again or reach out to GitLab Support.')
-      expect(page).to have_link('GitLab Support', href: 'https://support.gitlab.com/hc/en-us')
+      expect(page).to have_content('Please reach out to GitLab Support for assistance')
+      expect(page).to have_link('GitLab Support', href: 'https://support.gitlab.com')
     end
 
     def expect_to_be_on_duo_enterprise_namespace_selection_with_errors
       expect_to_be_on_duo_enterprise_namespace_selection
       expect(page).to have_content('could not be created because our system did not respond successfully')
-      expect(page).to have_content('Please try again or reach out to GitLab Support.')
-      expect(page).to have_link('GitLab Support', href: 'https://support.gitlab.com/hc/en-us')
+      expect(page).to have_content('Please reach out to GitLab Support for assistance')
+      expect(page).to have_link('GitLab Support', href: 'https://support.gitlab.com')
     end
 
     def expect_to_be_on_duo_enterprise_namespace_selection
@@ -29,17 +29,16 @@ module Features
     def expect_to_be_on_duo_pro_namespace_selection_with_errors
       expect_to_be_on_duo_pro_namespace_selection
       expect(page).to have_content('could not be created because our system did not respond successfully')
-      expect(page).to have_content('Please try again or reach out to GitLab Support.')
-      expect(page).to have_link('GitLab Support', href: 'https://support.gitlab.com/hc/en-us')
+      expect(page).to have_content('Please reach out to GitLab Support for assistance')
+      expect(page).to have_link('GitLab Support', href: 'https://support.gitlab.com')
     end
 
     def expect_to_be_on_duo_pro_namespace_selection
-      expect(page).to have_content('This subscription is for')
+      expect(page).to have_content('Apply your GitLab Duo Pro trial to an existing group')
     end
 
     def expect_to_be_on_namespace_selection
       expect(page).to have_content('This trial is for')
-      expect(page).to have_content('Who will be using GitLab?')
     end
 
     def expect_to_have_namespace_creation_errors(group_name: '_invalid group name_', error_message: 'Group URL can')
@@ -77,16 +76,14 @@ module Features
 
     def fill_in_trial_selection_form(from: 'Select a group', group_select: true)
       select_from_listbox group.name, from: from if group_select
-      choose :trial_entity_company
     end
 
     def fill_in_duo_enterprise_trial_selection_form(from: 'Select a group', group_select: true)
       select_from_listbox group.name, from: from if group_select
     end
 
-    def fill_in_trial_form_for_new_group(name: 'gitlab', glm_source: nil)
+    def fill_in_trial_form_for_new_group(name: 'gitlab')
       fill_in 'new_group_name', with: name
-      choose :trial_entity_company if glm_source != 'about.gitlab.com'
     end
 
     def form_data
@@ -152,7 +149,7 @@ module Features
       stub_apply_trial(
         namespace_id: group.id,
         result: result,
-        extra_params: extra_with_glm_source(extra_params).merge(existing_group_attrs)
+        extra_params: extra_params.merge(existing_group_attrs)
       )
       stub_duo_landing_page_data
 
@@ -160,30 +157,25 @@ module Features
     end
 
     def submit_new_group_trial_selection_form(result: ServiceResponse.success, extra_params: {})
-      stub_apply_trial(result: result, extra_params: extra_with_glm_source(extra_params))
+      stub_apply_trial(result: result, extra_params: extra_params)
       stub_duo_landing_page_data
 
       click_button 'Activate my trial'
     end
 
     def update_with_applied_trials
-      update_with_duo_enterprise_trial
       group = Group.last
       plan = create(:ultimate_trial_plan)
       group.gitlab_subscription.update!(
         hosted_plan: plan, trial: true, trial_starts_on: Time.current, trial_ends_on: Time.current + 60.days
       )
+
+      update_with_duo_enterprise_trial
     end
 
     def stub_duo_landing_page_data
       stub_licensed_features(code_suggestions: true)
       stub_signing_key
-    end
-
-    def extra_with_glm_source(extra_params)
-      extra_params[:trial_entity] = 'company' unless extra_params[:glm_source] == 'about.gitlab.com'
-
-      extra_params
     end
 
     def existing_group_attrs
@@ -219,13 +211,21 @@ module Features
 
       expect_next_instance_of(GitlabSubscriptions::Trials::ApplyTrialService, service_params) do |instance|
         expect(instance).to receive(:execute) do
-          update_with_applied_trials if result.success?
-        end.and_return(result)
+          if result.success?
+            add_on_purchase = update_with_applied_trials
+            result = ServiceResponse.success(payload: { add_on_purchase: add_on_purchase })
+          end
+
+          result
+        end
       end
     end
 
     def submit_duo_pro_trial_company_form(
-      lead_result: ServiceResponse.success, trial_result: ServiceResponse.success, with_trial: false
+      lead_result: ServiceResponse.success,
+      trial_result: ServiceResponse.success,
+      with_trial: false,
+      button_text: 'Continue'
     )
       # lead
       trial_user_params = {
@@ -258,17 +258,17 @@ module Features
         stub_duo_landing_page_data
       end
 
-      click_button 'Continue'
+      click_button button_text
 
       wait_for_requests
     end
 
-    def stub_apply_duo_pro_trial(result: ServiceResponse.success, extra_params: {})
+    def stub_apply_duo_pro_trial(result: ServiceResponse.success)
       trial_user_params = {
         namespace_id: group.id,
         gitlab_com_trial: true,
         sync_to_gl: true
-      }.merge(existing_group_attrs).merge(extra_params)
+      }.merge(existing_group_attrs)
 
       service_params = {
         trial_user_information: trial_user_params,
@@ -277,18 +277,25 @@ module Features
 
       expect_next_instance_of(GitlabSubscriptions::Trials::ApplyDuoProService, service_params) do |instance|
         expect(instance).to receive(:execute) do
-          update_with_duo_pro_trial if result.success?
-        end.and_return(result)
+          if result.success?
+            add_on_purchase = update_with_duo_pro_trial
+            result = ServiceResponse.success(payload: { add_on_purchase: add_on_purchase })
+          end
+
+          result
+        end
       end
     end
 
     def update_with_duo_pro_trial
       group = Group.last
       add_on = GitlabSubscriptions::AddOn.find_by_name('code_suggestions')
-      create(:gitlab_subscription_add_on_purchase, :trial, add_on: add_on, namespace: group)
+      add_on_purchase = create(:gitlab_subscription_add_on_purchase, :trial, add_on: add_on, namespace: group)
 
       # stub needed for landing on the duo page
       stub_subscription_permissions_data(group.id)
+
+      add_on_purchase
     end
 
     def stub_apply_duo_enterprise_trial(result: ServiceResponse.success, extra_params: {})
@@ -305,18 +312,25 @@ module Features
 
       expect_next_instance_of(GitlabSubscriptions::Trials::ApplyDuoEnterpriseService, service_params) do |instance|
         expect(instance).to receive(:execute) do
-          update_with_duo_enterprise_trial if result.success?
-        end.and_return(result)
+          if result.success?
+            add_on_purchase = update_with_duo_enterprise_trial
+            result = ServiceResponse.success(payload: { add_on_purchase: add_on_purchase })
+          end
+
+          result
+        end
       end
     end
 
     def update_with_duo_enterprise_trial
       group = Group.last
       add_on = GitlabSubscriptions::AddOn.find_by_name('duo_enterprise')
-      create(:gitlab_subscription_add_on_purchase, :trial, add_on: add_on, namespace: group)
+      add_on_purchase = create(:gitlab_subscription_add_on_purchase, :trial, add_on: add_on, namespace: group)
 
       # stub needed for landing on the duo page
       stub_subscription_permissions_data(group.id)
+
+      add_on_purchase
     end
 
     def trial_failure
@@ -371,7 +385,7 @@ module Features
     end
 
     def submit_duo_pro_trial_selection_form(result: ServiceResponse.success)
-      stub_apply_duo_pro_trial(result: result, extra_params: { trial_entity: 'company' })
+      stub_apply_duo_pro_trial(result: result)
       stub_duo_landing_page_data
 
       click_button 'Activate my trial'

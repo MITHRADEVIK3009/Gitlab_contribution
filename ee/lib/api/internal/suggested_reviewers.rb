@@ -14,6 +14,7 @@ module API
       helpers do
         def check_feature_enabled
           not_found! unless Feature.enabled?(:suggested_reviewers_internal_api, type: :ops)
+          not_found! if ::Feature.enabled?(:hide_suggested_reviewers, type: :beta)
         end
 
         def authenticate_gitlab_suggested_reviewers_request!
@@ -56,7 +57,7 @@ module API
             end
             post do
               ::Gitlab::QueryLimiting.disable!('https://gitlab.com/gitlab-org/gitlab/-/issues/503887',
-                new_threshold: 101)
+                new_threshold: 110)
 
               project = find_project(params[:project_id])
               not_found! unless project&.can_suggest_reviewers?

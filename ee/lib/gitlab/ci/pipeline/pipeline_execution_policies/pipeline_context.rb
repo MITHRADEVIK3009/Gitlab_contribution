@@ -5,15 +5,19 @@ module Gitlab
   module Ci
     module Pipeline
       module PipelineExecutionPolicies
+        OverrideStagesConflictError = Class.new(StandardError)
+
         class PipelineContext
           include ::Gitlab::Utils::StrongMemoize
 
-          attr_reader :policy_pipelines
+          attr_reader :policy_pipelines, :override_policy_stages
 
-          def initialize(project:, command: nil)
+          def initialize(context:, project:, command: nil)
+            @context = context
             @project = project
             @command = command # TODO: decouple from this (https://gitlab.com/gitlab-org/gitlab/-/issues/503788)
             @policy_pipelines = []
+            @override_policy_stages = []
           end
 
           def build_policy_pipelines!(partition_id)
@@ -43,10 +47,34 @@ module Gitlab
             policy_pipelines.present?
           end
 
+          def skip_ci_allowed?
+            return true unless has_execution_policy_pipelines?
+
+            policy_pipelines.all? { |policy_pipeline| policy_pipeline.skip_ci_allowed?(command.current_user&.id) }
+          end
+
           def has_overriding_execution_policy_pipelines?
             return false unless has_execution_policy_pipelines?
 
             policy_pipelines.any?(&:strategy_override_project_ci?)
+          end
+
+          def collect_declared_stages!(new_stages)
+            return unless creating_policy_pipeline?
+            return unless current_policy.strategy_override_project_ci?
+
+            error = OverrideStagesConflictError.new(
+              "Policy `#{current_policy.name}` could not be applied. " \
+                "Its stages are incompatible with stages of another `override_project_ci` policy: " \
+                "#{override_policy_stages.join(', ')}.")
+
+            if new_stages.size > override_policy_stages.size
+              raise error unless stages_compatible?(override_policy_stages, new_stages)
+
+              @override_policy_stages = new_stages
+            else
+              raise error unless stages_compatible?(new_stages, override_policy_stages)
+            end
           end
 
           # We inject reserved policy stages only when;
@@ -77,10 +105,11 @@ module Gitlab
           def create_pipeline(policy, partition_id)
             with_policy_context(policy) do
               ::Ci::CreatePipelineService
-                .new(project, command.current_user, ref: command.ref, partition_id: partition_id)
+                .new(project, command.current_user, ref: command.ref, partition_id: partition_id,
+                  variables_attributes: command.variables_attributes)
                 .execute(command.source,
                   content: policy.content,
-                  pipeline_policy_context: self, # propagates itself inside the policy pipeline creation
+                  pipeline_policy_context: @context, # propagates parent context inside the policy pipeline creation
                   merge_request: command.merge_request, # This is for supporting merge request pipelines
                   ignore_skip_ci: true # We can exit early from `Chain::Skip` by setting this parameter
                   # Additional parameters will be added in https://gitlab.com/gitlab-org/gitlab/-/issues/462004
@@ -97,6 +126,19 @@ module Gitlab
             yield.tap do
               @current_policy = nil
             end
+          end
+
+          # `stages` are considered compatible if they are an ordered subset of `target_stages`.
+          # `target_stages` is larger or equally large set of stages.
+          # Elements of `stages` must appear in the same order as in `target_stages`.
+          # Valid example:
+          #   `stages`: [build, deploy]
+          #   `target_stages`: [build, test, deploy]
+          # Invalid example:
+          #   `stages`: [deploy, build]
+          #   `target_stages`: [build, test, deploy]
+          def stages_compatible?(stages, target_stages)
+            stages == target_stages & stages
           end
         end
       end

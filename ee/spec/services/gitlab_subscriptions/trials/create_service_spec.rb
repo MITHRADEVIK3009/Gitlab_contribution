@@ -18,6 +18,7 @@ RSpec.describe GitlabSubscriptions::Trials::CreateService, feature_category: :pl
 
     let(:lead_service_class) { GitlabSubscriptions::CreateLeadService }
     let(:apply_trial_service_class) { GitlabSubscriptions::Trials::ApplyTrialService }
+    let(:add_on_purchase) { build(:gitlab_subscription_add_on_purchase) }
 
     let_it_be(:duo_pro_add_on) { create(:gitlab_subscription_add_on, :code_suggestions) }
     let_it_be(:duo_enterprise_add_on) { create(:gitlab_subscription_add_on, :duo_enterprise) }
@@ -51,7 +52,7 @@ RSpec.describe GitlabSubscriptions::Trials::CreateService, feature_category: :pl
         expect_apply_trial_success(user, group, extra_params: existing_group_attrs(group))
 
         expect(execute).to be_success
-        expect(execute.payload).to eq({ namespace: group })
+        expect(execute.payload).to eq({ namespace: group, add_on_purchase: add_on_purchase })
       end
     end
 
@@ -114,15 +115,13 @@ RSpec.describe GitlabSubscriptions::Trials::CreateService, feature_category: :pl
         expect_apply_trial_success(user, group, extra_params: existing_group_attrs(group))
 
         expect(execute).to be_success
-        expect(execute.payload).to eq({ namespace: group })
+        expect(execute.payload).to eq({ namespace: group, add_on_purchase: add_on_purchase })
       end
     end
 
     context 'when in the create group flow' do
       let(:step) { described_class::TRIAL }
-      let(:extra_params) do
-        { trial_entity: '_entity_', organization_id: organization.id, with_add_on: true, add_on_name: "duo_enterprise" }
-      end
+      let(:extra_params) { { organization_id: organization.id, with_add_on: true, add_on_name: "duo_enterprise" } }
 
       let(:trial_params) do
         { new_group_name: 'gitlab', namespace_id: '0' }.merge(extra_params)
@@ -131,14 +130,19 @@ RSpec.describe GitlabSubscriptions::Trials::CreateService, feature_category: :pl
       context 'when group is successfully created' do
         context 'when trial creation is successful' do
           it 'return success with the namespace' do
+            allow(::Namespace.sticking).to receive(:stick).with(anything, anything).and_call_original
+
             expect_next_instance_of(apply_trial_service_class) do |instance|
-              expect(instance).to receive(:execute).and_return(ServiceResponse.success)
+              expect(instance).to receive(:execute).and_return(
+                ServiceResponse.success(payload: { add_on_purchase: add_on_purchase })
+              )
             end
 
             expect { execute }.to change { Group.count }.by(1)
 
+            expect(::Namespace.sticking).to have_received(:stick).with(:namespace, Group.last.id)
             expect(execute).to be_success
-            expect(execute.payload).to eq({ namespace: Group.last })
+            expect(execute.payload).to eq({ namespace: Group.last, add_on_purchase: add_on_purchase })
           end
         end
 

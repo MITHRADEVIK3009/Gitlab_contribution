@@ -43,7 +43,10 @@ export const createSppSubscriptionHandler = () =>
           },
         },
         status: null,
-        errorMessage: '',
+        errors: [],
       },
     },
   });
+
+export const removeGroupSetting = (yaml) =>
+  yaml.replace('  block_group_branch_modification: true\n', '');

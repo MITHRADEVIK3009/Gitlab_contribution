@@ -6,12 +6,14 @@ module Search
       include Gitlab::Loggable
 
       TASKS = %i[
+        adjust_indices_reserved_storage_bytes
         auto_index_self_managed
         dot_com_rollout
         eviction
-        index_over_watermark_check
+        index_mismatched_watermark_check
         index_should_be_marked_as_orphaned_check
         index_to_delete_check
+        indices_to_evict_check
         initial_indexing
         lost_nodes_check
         mark_indices_as_ready
@@ -142,8 +144,10 @@ module Search
         )
 
         namespaces_to_move.each_slice(100) do |namespace_ids|
-          node.indices.for_root_namespace_id(namespace_ids).each_batch do |batch|
-            batch.update_all(state: :pending_deletion)
+          ::Search::Zoekt::EnabledNamespace.for_root_namespace_id(namespace_ids).update_last_used_storage_bytes!
+
+          ::Search::Zoekt::Replica.for_namespace(namespace_ids).each_batch do |batch|
+            batch.delete_all
           end
         end
       end
@@ -280,7 +284,7 @@ module Search
 
           count = 0
           initializing_indices.each_batch do |batch|
-            records = batch.with_all_repositories_ready
+            records = batch.with_all_finished_repositories
             next if records.empty?
 
             count += records.update_all(state: :ready)
@@ -402,23 +406,28 @@ module Search
         end
       end
 
-      def index_over_watermark_check
-        execute_every 10.minutes, cache_key: :index_over_watermark_check do
-          Search::Zoekt::Index.with_reserved_storage_bytes.each_batch do |batch|
-            {
-              "overprovisioned" => batch.should_have_overprovisioned_watermark,
-              "low_watermark_exceeded" => batch.should_have_low_watermark,
-              "high_watermark_exceeded" => batch.should_have_high_watermark
-            }.each do |watermark_level, indices|
-              Gitlab::EventStore.publish(
-                Search::Zoekt::IndexWatermarkChangedEvent.new(
-                  data: {
-                    index_ids: indices.pluck_primary_key,
-                    watermark_level: watermark_level
-                  }
-                )
+      def indices_to_evict_check
+        Search::Zoekt::Index.critical_watermark_exceeded.each_batch do |batch|
+          Gitlab::EventStore.publish(
+            Search::Zoekt::IndexToEvictEvent.new(data: { index_ids: batch.pluck_primary_key })
+          )
+        end
+      end
+
+      def index_mismatched_watermark_check
+        execute_every 10.minutes, cache_key: :index_mismatched_watermark_check do
+          Search::Zoekt::Index.each_batch do |batch|
+            ids = batch.with_mismatched_watermark_levels.or(batch.negative_reserved_storage_bytes).pluck_primary_key
+            next if ids.empty?
+
+            Gitlab::EventStore.publish(
+              Search::Zoekt::IndexWatermarkChangedEvent.new(
+                data: {
+                  index_ids: ids,
+                  watermark_level: "mismatched"
+                }
               )
-            end
+            )
           end
         end
       end
@@ -430,6 +439,16 @@ module Search
         execute_every 10.minutes, cache_key: :lost_nodes_check do
           Node.lost.select(:id).find_each do |node|
             Gitlab::EventStore.publish(Search::Zoekt::LostNodeEvent.new(data: { zoekt_node_id: node.id }))
+          end
+        end
+      end
+
+      def adjust_indices_reserved_storage_bytes
+        execute_every 10.minutes, cache_key: :adjust_indices_reserved_storage_bytes do
+          Index.should_be_reserved_storage_bytes_adjusted.each_batch do |batch|
+            Gitlab::EventStore.publish(
+              AdjustIndicesReservedStorageBytesEvent.new(data: { index_ids: batch.pluck_primary_key })
+            )
           end
         end
       end

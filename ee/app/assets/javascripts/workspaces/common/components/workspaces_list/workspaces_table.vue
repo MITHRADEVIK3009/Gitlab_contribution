@@ -77,13 +77,13 @@ export default {
                   <span>{{ item.name }} </span>
                 </span>
               </div>
-              <div class="gl-pb-1 gl-text-sm gl-text-gray-500">
+              <div class="gl-pb-1 gl-text-sm gl-text-subtle">
                 <span data-testid="workspaces-project-name">
                   {{ item.projectName }}
                 </span>
                 &middot; {{ $options.i18n.created }}
                 <time-ago-tooltip
-                  class="gl-font-sm-600 gl-whitespace-nowrap gl-text-secondary"
+                  class="gl-font-sm-600 gl-whitespace-nowrap gl-text-subtle"
                   :time="item.createdAt"
                 />
               </div>

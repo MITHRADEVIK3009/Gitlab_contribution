@@ -2,8 +2,13 @@ export const mockSelfHostedModel = {
   id: 'gid://gitlab/Ai::SelfHostedModel/1',
   name: 'mock-self-hosted-model',
   model: 'mistral',
+  modelDisplayName: 'Mistral',
   endpoint: 'https://mock-endpoint.com',
-  apiToken: '',
+  identifier: 'provider/some-model-1',
+  apiToken: 'mock-api-token-123',
+  featureSettings: {
+    nodes: [],
+  },
 };
 
 export const mockSelfHostedModelsList = [
@@ -11,13 +16,15 @@ export const mockSelfHostedModelsList = [
     id: 'gid://gitlab/Ai::SelfHostedModel/1',
     name: 'mock-self-hosted-model-1',
     model: 'codellama',
+    modelDisplayName: 'Code Llama',
     endpoint: 'https://mock-endpoint-1.com',
     identifier: 'provider/some-model-1',
     hasApiToken: true,
     featureSettings: {
       nodes: [
         {
-          feature: 'code_suggestions',
+          title: 'Code Completion',
+          feature: 'code_completions',
         },
       ],
     },
@@ -26,6 +33,7 @@ export const mockSelfHostedModelsList = [
     id: 'gid://gitlab/Ai::SelfHostedModel/2',
     name: 'mock-self-hosted-model-2',
     model: 'mistral',
+    modelDisplayName: 'Mistral',
     endpoint: 'https://mock-endpoint-2.com',
     identifier: '',
     hasApiToken: true,

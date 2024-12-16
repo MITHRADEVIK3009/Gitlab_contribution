@@ -77,16 +77,25 @@ module EE
            .allow_cross_joins_across_databases(url: "https://gitlab.com/gitlab-org/gitlab/-/issues/419988")
       end
 
-      scope :not_in_default_plan, -> do
-        left_joins(gitlab_subscription: :hosted_plan)
-          .where.not(plans: { name: [nil, *::Plan.default_plans] })
+      scope :in_specific_plans, ->(plan_names) do
+        top_level
+          .left_joins(gitlab_subscription: :hosted_plan)
+          .where(plans: { name: plan_names })
           .allow_cross_joins_across_databases(url: "https://gitlab.com/gitlab-org/gitlab/-/issues/419988")
       end
 
-      scope :in_specific_plans, ->(plan_names) do
-        left_joins(gitlab_subscription: :hosted_plan)
-          .where(plans: { name: plan_names })
-          .allow_cross_joins_across_databases(url: "https://gitlab.com/gitlab-org/gitlab/-/issues/419988")
+      scope :by_subscription_history_for_expired_duo_enterprise_add_on, ->(latest_history) do
+        subscription_add_on_purchases = GitlabSubscriptions::AddOnPurchase.arel_table
+        add_ons = GitlabSubscriptions::AddOn.arel_table
+
+        joins(subscription_add_on_purchases: :add_on)
+           .joins(
+             arel_table.join(latest_history, Arel::Nodes::InnerJoin)
+                       .on(latest_history[:namespace_id].eq(arel_table[:id]))
+                       .join_sources
+           )
+           .where(latest_history[:last_created_at].gt(subscription_add_on_purchases[:expires_on]))
+           .where(add_ons[:name].eq(:duo_enterprise))
       end
 
       scope :not_duo_pro_or_no_add_on, -> do
@@ -124,14 +133,6 @@ module EE
 
         left_joins(subscription_add_on_purchases: :add_on)
           .where(no_add_on.or(not_started_yet.or(not_a_trial.or(not_duo_pro.or(is_expired)))))
-      end
-
-      scope :eligible_for_trial, -> do
-        left_joins(gitlab_subscription: :hosted_plan)
-          .top_level
-          .where(
-            plans: { name: [nil, *::Plan::PLANS_ELIGIBLE_FOR_TRIAL] }
-          ).allow_cross_joins_across_databases(url: "https://gitlab.com/gitlab-org/gitlab/-/issues/419988")
       end
 
       scope :with_feature_available_in_plan, ->(feature) do
@@ -271,7 +272,11 @@ module EE
     def feature_available_in_plan?(feature)
       available_features = strong_memoize(:features_available_in_plan) do
         Hash.new do |h, f|
-          h[f] = (plans.map(&:name) & GitlabSubscriptions::Features.saas_plans_with_feature(f)).any?
+          h[f] = if ::Feature.enabled?(:use_actual_plan_in_license_check, ::Feature.current_request)
+                   GitlabSubscriptions::Features.saas_plans_with_feature(f).include?(actual_plan.name)
+                 else
+                   (plans.map(&:name) & GitlabSubscriptions::Features.saas_plans_with_feature(f)).any?
+                 end
         end
       end
 
@@ -294,6 +299,13 @@ module EE
           hosted_plan_for(subscription) || ::Plan.free
         end
       end
+    end
+
+    # This is used to manually set the plan when preloading for a set of namespaces
+    def actual_plan=(plan)
+      preloaded_plan = plan || ::Plan.free
+
+      ::Gitlab::SafeRequestStore.write(actual_plan_store_key, preloaded_plan) if preloaded_plan
     end
 
     def has_subscription?

@@ -16,11 +16,6 @@ $diff-file-header: 41px;
 .diff-file {
   margin-bottom: $gl-padding;
 
-  &.diff-file-is-active,
-  &:has(*:not(textarea):focus-visible) {
-    box-shadow: 0 0 0 2px var(--gl-border-color-strong);
-  }
-
   table.code tr:last-of-type td:last-of-type {
     border-bottom-right-radius: $gl-border-radius-base-inner;
   }
@@ -31,6 +26,10 @@ $diff-file-header: 41px;
 
     .dropdown-menu {
       cursor: auto;
+    }
+
+    &:has(.dropdown-menu.show) {
+      z-index: $zindex-dropdown-menu;
     }
 
     @media (max-width: map-get($grid-breakpoints, sm)-1) {
@@ -79,7 +78,7 @@ $diff-file-header: 41px;
   }
 
   .diff-content {
-    @apply gl-bg-default gl-text-primary;
+    @apply gl-bg-default gl-text-default;
 
     .unfold {
       cursor: pointer;
@@ -334,7 +333,7 @@ $diff-file-header: 41px;
 
       &.active {
         cursor: default;
-        @apply gl-text-primary;
+        @apply gl-text-default;
 
         &:hover {
           text-decoration: none;
@@ -604,6 +603,7 @@ table.code {
 }
 
 .diff-wrap-lines .line_content {
+  font-size: $code-font-size-fixed;
   white-space: pre-wrap;
 }
 

@@ -19,6 +19,14 @@ RSpec.describe Search::Zoekt::Repository, feature_category: :global_search do
     end
   end
 
+  describe 'attribute :retries_left' do
+    subject(:repository) { build(:zoekt_repository) }
+
+    it 'has a default value of 3' do
+      expect(repository.retries_left).to eq(3)
+    end
+  end
+
   describe 'validation' do
     let_it_be_with_reload(:zoekt_repo) { create(:zoekt_repository) }
     let(:zoekt_index) { zoekt_repo.zoekt_index }
@@ -37,12 +45,13 @@ RSpec.describe Search::Zoekt::Repository, feature_category: :global_search do
   end
 
   describe 'scope' do
-    describe '.non_ready' do
+    describe '.uncompleted' do
       let_it_be(:zoekt_repository) { create(:zoekt_repository, state: :pending) }
 
       it 'returns non ready records' do
         create(:zoekt_repository, state: :ready)
-        expect(described_class.non_ready).to contain_exactly zoekt_repository
+        create(:zoekt_repository, state: :failed)
+        expect(described_class.uncompleted).to contain_exactly zoekt_repository
       end
     end
 
@@ -209,6 +218,52 @@ RSpec.describe Search::Zoekt::Repository, feature_category: :global_search do
           expect(task).to be_delete_repo
           expect(task.perform_at).to eq perform_at
         end
+      end
+    end
+  end
+
+  describe '.create_bulk_tasks', :freeze_time do
+    let_it_be(:zoekt_repo_with_pending_tasks) { create(:zoekt_repository) }
+    let_it_be(:zoekt_repo_with_processing_tasks) { create(:zoekt_repository) }
+    let_it_be(:zoekt_repo_without_tasks) { create(:zoekt_repository) }
+    let_it_be(:failed_zoekt_repo_without_tasks) { create(:zoekt_repository, :failed) }
+
+    before do
+      create(:zoekt_task, :pending, zoekt_repository: zoekt_repo_with_pending_tasks)
+      create(:zoekt_task, :pending, task_type: :delete_repo, zoekt_repository: zoekt_repo_with_pending_tasks)
+      create(:zoekt_task, :processing, zoekt_repository: zoekt_repo_with_processing_tasks)
+      create(:zoekt_task, :processing, task_type: :delete_repo, zoekt_repository: zoekt_repo_with_processing_tasks)
+    end
+
+    context 'when task_type is delete_repo' do
+      it 'creates zoekt_tasks for failed repos and repos which do not have pending tasks' do
+        pending_tasks_count = zoekt_repo_with_pending_tasks.reload.tasks.count
+        processing_tasks_count = zoekt_repo_with_processing_tasks.reload.tasks.count
+        described_class.create_bulk_tasks(task_type: :delete_repo)
+        expect(zoekt_repo_with_pending_tasks.reload.tasks.count).to eq pending_tasks_count
+        expect(zoekt_repo_with_processing_tasks.reload.tasks.count).to eq processing_tasks_count + 1
+        expect(zoekt_repo_without_tasks.reload.tasks.count).to eq 1
+        expect(failed_zoekt_repo_without_tasks.reload.tasks.count).to eq 1
+        expect(zoekt_repo_without_tasks).to be_initializing
+        expect(zoekt_repo_without_tasks.retries_left).to eq 3
+        expect(zoekt_repo_with_processing_tasks).to be_initializing
+        expect(zoekt_repo_with_pending_tasks).to be_pending
+      end
+    end
+
+    context 'when task_type is index_repo' do
+      it 'does not creates tasks for failed repos and creates tasks for repos which do not have pending tasks' do
+        pending_tasks_count = zoekt_repo_with_pending_tasks.reload.tasks.count
+        processing_tasks_count = zoekt_repo_with_processing_tasks.reload.tasks.count
+        described_class.create_bulk_tasks
+        expect(zoekt_repo_with_pending_tasks.reload.tasks.count).to eq pending_tasks_count
+        expect(zoekt_repo_with_processing_tasks.reload.tasks.count).to eq processing_tasks_count + 1
+        expect(zoekt_repo_without_tasks.reload.tasks.count).to eq 1
+        expect(failed_zoekt_repo_without_tasks.reload.tasks.count).to eq 0
+        expect(zoekt_repo_without_tasks).to be_initializing
+        expect(zoekt_repo_without_tasks.retries_left).to eq 3
+        expect(zoekt_repo_with_processing_tasks).to be_initializing
+        expect(zoekt_repo_with_pending_tasks).to be_pending
       end
     end
   end

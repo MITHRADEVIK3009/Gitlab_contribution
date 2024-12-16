@@ -9,8 +9,8 @@ module EE
     def visible_attributes
       super + [
         :allow_all_integrations,
-        :allow_group_owners_to_manage_ldap,
         :allowed_integrations,
+        :allow_group_owners_to_manage_ldap,
         :automatic_purchased_storage_allocation,
         :check_namespace_plan,
         :elasticsearch_aws_access_key,
@@ -86,7 +86,9 @@ module EE
         :zoekt_indexing_paused,
         :zoekt_search_enabled,
         :duo_workflow_oauth_application_id,
-        :scan_execution_policies_action_limit
+        :scan_execution_policies_action_limit,
+        :secret_detection_service_auth_token,
+        :secret_detection_service_url
       ].tap do |settings|
         settings.concat(identity_verification_attributes)
         settings.concat(enable_promotion_management_attributes)
@@ -150,6 +152,8 @@ module EE
           service_access_tokens_expiration_enforced
           disabled_direct_code_suggestions
           allow_top_level_group_owners_to_create_service_accounts
+          secret_detection_service_auth_token
+          secret_detection_service_url
         ]
     end
 
@@ -316,6 +320,9 @@ module EE
         arkose_labs_namespace
         arkose_labs_private_api_key
         arkose_labs_public_api_key
+        ci_requires_identity_verification_on_free_plan
+        credit_card_verification_enabled
+        phone_verification_enabled
         telesign_api_key
         telesign_customer_xid
       ]

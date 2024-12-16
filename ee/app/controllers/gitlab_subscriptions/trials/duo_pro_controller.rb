@@ -5,7 +5,6 @@ module GitlabSubscriptions
   module Trials
     class DuoProController < ApplicationController
       include GitlabSubscriptions::Trials::DuoCommon
-      include Gitlab::RackLoadBalancingHelpers
 
       feature_category :subscription_management
       urgency :low
@@ -16,6 +15,7 @@ module GitlabSubscriptions
 
           render :step_namespace
         else
+          set_group_name
           track_event('render_duo_pro_lead_page')
 
           render :step_lead
@@ -29,13 +29,7 @@ module GitlabSubscriptions
 
         if @result.success?
           # lead and trial created
-          # We need to stick to an up to date replica or primary db here in order
-          # to properly observe the add_on_purchase that CustomersDot created.
-          # See https://gitlab.com/gitlab-org/gitlab/-/issues/499720
-          load_balancer_stick_request(::Namespace, :namespace, @result.payload[:namespace].id)
-          flash[:success] = success_flash_message(
-            GitlabSubscriptions::Trials::DuoPro.any_add_on_purchase_for_namespace(@result.payload[:namespace])
-          )
+          flash[:success] = success_flash_message(@result.payload[:add_on_purchase])
 
           redirect_to group_settings_gitlab_duo_path(@result.payload[:namespace])
         elsif @result.reason == GitlabSubscriptions::Trials::CreateDuoProService::NO_SINGLE_NAMESPACE
@@ -45,6 +39,8 @@ module GitlabSubscriptions
           # namespace not found/not permitted to create
           render_404
         elsif @result.reason == GitlabSubscriptions::Trials::CreateDuoProService::LEAD_FAILED
+          set_group_name
+
           render :step_lead_failed
         else
           # trial creation failed
@@ -66,7 +62,7 @@ module GitlabSubscriptions
       end
 
       def trial_params
-        params.permit(*::Onboarding::Status::GLM_PARAMS, :namespace_id, :trial_entity).to_h
+        params.permit(*::Onboarding::StatusPresenter::GLM_PARAMS, :namespace_id).to_h
       end
 
       def success_flash_message(add_on_purchase)

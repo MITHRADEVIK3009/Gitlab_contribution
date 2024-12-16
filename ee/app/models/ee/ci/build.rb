@@ -46,6 +46,15 @@ module EE
         delegate :variable_value, to: :secrets_integration
 
         scope :license_scan, -> { joins(:job_artifacts).merge(::Ci::JobArtifact.of_report_type(:license_scanning)) }
+        scope :with_reports_of_type, ->(report_type) do
+          # EE::Enums::Ci::JobArtifact::EE_REPORT_FILE_TYPES has a key
+          # of 'dependency_list' which maps to
+          # 'dependency_scanning'. Pretty much everywhere else in the
+          # codebase we use the naming convention of {report}_scanning
+          report_type = report_type.to_sym.then { |r| r == :dependency_scanning ? :dependency_list : r }
+
+          joins(:job_artifacts).merge(::Ci::JobArtifact.of_report_type(report_type.to_sym))
+        end
         scope :sbom_generation, -> { joins(:job_artifacts).merge(::Ci::JobArtifact.of_report_type(:sbom)) }
         scope :max_build_id_by, ->(build_name, ref, project_path) do
           select("max(#{quoted_table_name}.id) as id")
@@ -192,12 +201,21 @@ module EE
 
         pages_config.tap do |pages_options|
           pages_options[:path_prefix] = ExpandVariables.expand(pages_options[:path_prefix].to_s, -> {
-            variables.sort_and_expand_all
+            pages_base_variables.sort_and_expand_all
           })
         end
       end
 
       private
+
+      # all variables that can be used as a value in pages_options
+      def pages_base_variables
+        ::Gitlab::Ci::Variables::Collection.new
+         .concat(persisted_variables)
+         .concat(scoped_variables)
+         .concat(job_variables)
+         .concat(persisted_environment_variables)
+      end
 
       def variables_hash
         @variables_hash ||= variables.to_h do |variable|

@@ -1,5 +1,5 @@
 <script>
-import { GlLink, GlTooltipDirective, GlIcon } from '@gitlab/ui';
+import { GlLink, GlTooltipDirective } from '@gitlab/ui';
 import { keyBy } from 'lodash';
 import {
   SEVERITY_LEVEL_CRITICAL,
@@ -17,6 +17,7 @@ import {
 } from 'ee/security_dashboard/constants';
 import { Accordion, AccordionItem } from 'ee/security_dashboard/components/shared/accordion';
 import { s__, n__, sprintf } from '~/locale';
+import HelpIcon from '~/vue_shared/components/help_icon/help_icon.vue';
 import SecurityDashboardCard from './security_dashboard_card.vue';
 
 const SEVERITY_LEVELS_ORDERED_BY_SEVERITY = [
@@ -45,7 +46,7 @@ export default {
     },
   },
   accordionItemsContentMaxHeight: '445px',
-  components: { SecurityDashboardCard, Accordion, AccordionItem, GlLink, GlIcon },
+  components: { SecurityDashboardCard, Accordion, AccordionItem, GlLink, HelpIcon },
   directives: {
     'gl-tooltip': GlTooltipDirective,
   },
@@ -173,7 +174,7 @@ export default {
         :href="helpPagePath"
         :aria-label="__('Project security status help page')"
         target="_blank"
-        ><gl-icon name="question-o"
+        ><help-icon
       /></gl-link>
     </template>
     <template v-if="!isLoadingGrades" #help-text>
@@ -181,7 +182,7 @@ export default {
     </template>
 
     <accordion
-      class="gl-flex gl-grow gl-border-t-1 gl-border-t-gray-100 gl-px-5 gl-border-t-solid"
+      class="gl-flex gl-grow gl-border-t-1 gl-border-t-default gl-px-5 gl-border-t-solid"
       :list-classes="['gl-flex', 'gl-grow']"
     >
       <template #default="{ accordionId }">
@@ -208,13 +209,13 @@ export default {
               >
                 {{ severityGroup.type }}
               </span>
-              <span :class="{ 'gl-font-bold': isExpanded, 'gl-text-gray-500': isDisabled }">
+              <span :class="{ 'gl-font-bold': isExpanded, 'gl-text-subtle': isDisabled }">
                 {{ getProjectCountString(severityGroup) }}
               </span>
             </h5>
           </template>
           <template #sub-title>
-            <p class="gl-m-0 gl-ml-7 gl-pb-2 gl-text-gray-500">{{ severityGroup.warning }}</p>
+            <p class="gl-m-0 gl-ml-7 gl-pb-2 gl-text-subtle">{{ severityGroup.warning }}</p>
           </template>
           <div class="gl-ml-7 gl-pb-3">
             <ul class="list-unstyled gl-py-2">

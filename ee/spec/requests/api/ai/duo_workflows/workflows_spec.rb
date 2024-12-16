@@ -166,7 +166,7 @@ message: "could not generate token" })
 
     context 'when success' do
       before do
-        allow(Gitlab::CloudConnector).to receive(:ai_headers).with(user).and_return({ header_key: 'header_value' })
+        allow(::CloudConnector).to receive(:ai_headers).with(user).and_return({ header_key: 'header_value' })
         allow_next_instance_of(::Ai::DuoWorkflows::CreateOauthAccessTokenService) do |service|
           allow(service).to receive(:execute).and_return({ status: :success,
 oauth_access_token: instance_double('Doorkeeper::AccessToken', plaintext_token: 'oauth_token') })
@@ -222,7 +222,8 @@ oauth_access_token: instance_double('Doorkeeper::AccessToken', plaintext_token: 
 
       expect(response).to have_gitlab_http_status(:ok)
 
-      expect(json_response['all_privileges'].count).to eq(4)
+      all_privileges_count = ::Ai::DuoWorkflows::Workflow::AgentPrivileges::ALL_PRIVILEGES.count
+      expect(json_response['all_privileges'].count).to eq(all_privileges_count)
 
       privilege1 = json_response['all_privileges'][0]
       expect(privilege1['id']).to eq(1)

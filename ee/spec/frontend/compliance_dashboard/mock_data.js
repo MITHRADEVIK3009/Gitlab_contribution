@@ -278,6 +278,9 @@ export const createFramework = ({
   default: isDefault,
   description: `This is a framework ${id}`,
   color: `#3cb37${id}`,
+  complianceRequirements: {
+    nodes: [],
+  },
   projects: {
     nodes: Array(projects)
       .fill(null)
@@ -292,6 +295,7 @@ export const createFramework = ({
           namespace: {
             id: `gid://gitlab/Group/${id}`,
             name: 'foo',
+            fullPath: 'foo',
           },
         },
       },
@@ -302,6 +306,7 @@ export const createFramework = ({
           namespace: {
             id: `gid://gitlab/Group/${id}`,
             name: 'bar',
+            fullPath: 'bar',
           },
         },
       },
@@ -433,22 +438,21 @@ export const createDeleteFrameworkResponse = (errors = []) => ({
 
 export const mockRequirements = [
   {
-    id: '1',
+    id: 'gid://gitlab/ComplianceManagement::Requirement/1',
     name: 'SOC2',
     description: 'Controls for SOC2',
-    controlExpression: JSON.stringify({
-      operator: 'AND',
-      conditions: [{ id: 'minimum_approvals_required_2' }],
-    }),
+    controlExpression: null,
+    __typename: 'ComplianceManagement::Requirement',
   },
   {
-    id: '2',
+    id: 'gid://gitlab/ComplianceManagement::Requirement/2',
     name: 'GitLab',
     description: 'Controls used by GitLab',
     controlExpression: JSON.stringify({
       operator: 'AND',
-      conditions: [{ id: 'minimum_approvals_required_2' }, { id: 'minimum_approvals_required_3' }],
+      conditions: [{ id: 'minimum_approvals_required' }, { id: 'scanner_sast_running' }],
     }),
+    __typename: 'ComplianceManagement::Requirement',
   },
 ];
 
@@ -460,7 +464,20 @@ export const mockRequirementControls = [
       field: 'scanner_sast_running',
       operator: '=',
       value: true,
+      __typename: 'BooleanExpression',
     },
+    __typename: 'ControlExpression',
+  },
+  {
+    id: 'minimum_approvals_required',
+    name: 'Minimum approvals required',
+    expression: {
+      field: 'minimum_approvals_required',
+      operator: '=',
+      value: 1,
+      __typename: 'IntegerExpression',
+    },
+    __typename: 'ControlExpression',
   },
   {
     id: 'minimum_approvals_required_2',
@@ -469,43 +486,9 @@ export const mockRequirementControls = [
       field: 'minimum_approvals_required',
       operator: '=',
       value: 2,
+      __typename: 'IntegerExpression',
     },
-  },
-  {
-    id: 'minimum_approvals_required_3',
-    name: 'At least three approvals',
-    expression: {
-      field: 'minimum_approvals_required',
-      operator: '=',
-      value: 3,
-    },
-  },
-  {
-    id: 'merge_request_prevent_author_approval',
-    name: 'Author approved merge request',
-    expression: {
-      field: 'merge_request_prevent_author_approval',
-      operator: '=',
-      value: true,
-    },
-  },
-  {
-    id: 'merge_request_prevent_committers_approval',
-    name: 'Committers approved merge request',
-    expression: {
-      field: 'merge_request_prevent_committers_approval',
-      operator: '=',
-      value: true,
-    },
-  },
-  {
-    id: 'project_visibility_not_internal',
-    name: 'Internal visibility is forbidden',
-    expression: {
-      field: 'project_visibility',
-      operator: '=',
-      value: 'internal',
-    },
+    __typename: 'ControlExpression',
   },
   {
     id: 'default_branch_protected',
@@ -514,6 +497,8 @@ export const mockRequirementControls = [
       field: 'default_branch_protected',
       operator: '=',
       value: true,
+      __typename: 'BooleanExpression',
     },
+    __typename: 'ControlExpression',
   },
 ];

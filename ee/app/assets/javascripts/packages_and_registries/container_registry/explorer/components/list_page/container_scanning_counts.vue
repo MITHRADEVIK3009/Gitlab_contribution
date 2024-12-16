@@ -124,8 +124,8 @@ export default {
         }}</gl-link>
       </div>
 
-      <div class="gl-pt-2 gl-text-secondary">
-        <gl-icon name="information-o" />
+      <div class="gl-pt-2 gl-text-subtle">
+        <gl-icon name="information-o" variant="subtle" />
         {{ $options.i18n.latestTagsOnly }}
       </div>
     </div>

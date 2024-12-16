@@ -37,6 +37,20 @@ RSpec.describe API::UsageData, feature_category: :service_ping do
       end
     end
 
+    context 'when authenticated as an admin using ai_workflows oauth access token' do
+      let(:oauth_access_token) { create(:oauth_access_token, user: user, scopes: [:ai_workflows]) }
+
+      before do
+        allow(Ability).to receive(:allowed?).and_return(true)
+      end
+
+      it 'returns 403' do
+        get api(endpoint, oauth_access_token: oauth_access_token)
+
+        expect(response).to have_gitlab_http_status(:forbidden)
+      end
+    end
+
     context 'when authenticated as an admin using read_service_ping access token' do
       let(:scopes) { [Gitlab::Auth::READ_SERVICE_PING_SCOPE] }
       let(:personal_access_token) { create(:personal_access_token, user: user, scopes: scopes) }
@@ -199,6 +213,18 @@ RSpec.describe API::UsageData, feature_category: :service_ping do
         post api(endpoint), params: { event: known_event, namespace_id: namespace_id, project_id: project_id }
 
         expect(response).to have_gitlab_http_status(:unauthorized)
+      end
+    end
+
+    context 'with personal access token that has read_service_ping scope' do
+      let(:scopes) { [Gitlab::Auth::READ_SERVICE_PING_SCOPE] }
+      let(:personal_access_token) { create(:personal_access_token, user: user, scopes: scopes) }
+      let(:params) { { event: known_event } }
+
+      it 'returns 403' do
+        post api(endpoint, personal_access_token: personal_access_token), params: params
+
+        expect(response).to have_gitlab_http_status(:forbidden)
       end
     end
 
@@ -451,11 +477,11 @@ RSpec.describe API::UsageData, feature_category: :service_ping do
     end
 
     let(:metric1_attributes) do
-      { 'key_path' => 'counter.category.event', 'description' => 'Metric description', 'tier' => ['free'] }
+      { 'key_path' => 'counter.category.event', 'description' => 'Metric description', 'tiers' => ['free'] }
     end
 
     let(:metric2_attributes) do
-      { 'key_path' => 'counter.category.event2', 'description' => 'Metric description2', 'tier' => ['free'] }
+      { 'key_path' => 'counter.category.event2', 'description' => 'Metric description2', 'tiers' => ['free'] }
     end
 
     let(:metric1) do
@@ -504,9 +530,7 @@ RSpec.describe API::UsageData, feature_category: :service_ping do
       payload = YAML.safe_load(response.body)
       expect(payload.length).to be 2
       expect(payload[0]).to include(metric1_attributes)
-      expect(payload[0]['tiers']).to eq(payload[0]['tier'])
       expect(payload[1]).to include(metric2_attributes)
-      expect(payload[1]['tiers']).to eq(payload[1]['tier'])
     end
 
     context "with include_paths being true" do

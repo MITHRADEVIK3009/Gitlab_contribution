@@ -164,7 +164,7 @@ export default {
     <gl-table
       :fields="tableHeaderFields"
       :items="formattedData"
-      thead-class="gl-border-t-0 gl-border-b-solid gl-border-b-1 gl-border-b-gray-100"
+      thead-class="gl-border-t-0 gl-border-b-solid gl-border-b-1 gl-border-b-default"
       stacked="md"
       :sort-by.sync="sortBy"
       :sort-desc.sync="sortDesc"
@@ -177,13 +177,13 @@ export default {
         <div data-testid="namespace">
           <template v-if="item.group.latestSnapshot">
             <template v-if="isCurrentGroup(item.group)">
-              <span class="gl-font-bold gl-text-gray-500">{{ item.group.namespace.fullName }}</span>
+              <span class="gl-font-bold gl-text-subtle">{{ item.group.namespace.fullName }}</span>
               <gl-badge class="gl-ml-1" variant="info">{{ __('This group') }}</gl-badge>
             </template>
             <gl-link
               v-else
               :href="getGroupAdoptionPath(item.group.namespace.fullPath)"
-              class="gl-font-bold gl-text-gray-500"
+              class="gl-font-bold gl-text-subtle"
             >
               {{ item.group.namespace.fullName }}
             </gl-link>

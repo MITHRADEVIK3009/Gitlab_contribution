@@ -83,6 +83,23 @@ RSpec.describe API::Groups, :with_current_organization, feature_category: :group
     end
   end
 
+  shared_examples 'includes statistics when all_available is false' do
+    let(:params) { { all_available: false, statistics: true } }
+
+    before do
+      group1.add_developer(admin)
+      create(:group, parent: group1)
+    end
+
+    it 'returns the statistics', :aggregate_failures do
+      get api(api_endpoint, admin, admin_mode: true), params: params
+
+      expect(response).to have_gitlab_http_status(:ok)
+      expect(json_response).to be_an Array
+      expect(json_response.first).to include('statistics')
+    end
+  end
+
   describe "GET /groups" do
     shared_examples 'groups list N+1' do
       it 'avoids N+1 queries', :use_sql_query_cache do
@@ -350,6 +367,10 @@ RSpec.describe API::Groups, :with_current_organization, feature_category: :group
         expect(json_response).to be_an Array
 
         expect(json_response[0]["statistics"].keys).to match_array(stat_keys)
+      end
+
+      it_behaves_like 'includes statistics when all_available is false' do
+        let(:api_endpoint) { "/groups" }
       end
     end
 
@@ -1259,6 +1280,25 @@ RSpec.describe API::Groups, :with_current_organization, feature_category: :group
           expect(json_response.keys).not_to include('prevent_sharing_groups_outside_hierarchy')
           expect(subgroup.reload.prevent_sharing_groups_outside_hierarchy).to eq(false)
           expect(json_response['description']).to eq('it works')
+        end
+      end
+
+      context 'update path with existing pages unique domain' do
+        before do
+          stub_pages_setting(enabled: true)
+
+          create(
+            :project_setting,
+            project: project1,
+            pages_unique_domain_enabled: true,
+            pages_unique_domain: 'existing-domain')
+        end
+
+        it "returns 400 bad request error" do
+          put api("/groups/#{group1.id}", user1), params: { path: 'existing-domain' }
+
+          expect(response).to have_gitlab_http_status(:bad_request)
+          expect(json_response['message']).to eq({ "path" => ["has already been taken"] })
         end
       end
     end
@@ -2507,6 +2547,10 @@ RSpec.describe API::Groups, :with_current_organization, feature_category: :group
         expect(json_response).to be_an Array
         expect(json_response.first).to include('statistics')
       end
+
+      it_behaves_like 'includes statistics when all_available is false' do
+        let(:api_endpoint) { "/groups/#{group1.id}/subgroups" }
+      end
     end
 
     it_behaves_like 'skips searching in full path' do
@@ -2645,6 +2689,10 @@ RSpec.describe API::Groups, :with_current_organization, feature_category: :group
         expect(response).to have_gitlab_http_status(:ok)
         expect(json_response).to be_an Array
         expect(json_response.first).to include('statistics')
+      end
+
+      it_behaves_like 'includes statistics when all_available is false' do
+        let(:api_endpoint) { "/groups/#{group1.id}/descendant_groups" }
       end
     end
 
@@ -2917,6 +2965,27 @@ RSpec.describe API::Groups, :with_current_organization, feature_category: :group
         post api("/groups", user3), params: { name: 'test' }
 
         expect(response).to have_gitlab_http_status(:bad_request)
+      end
+
+      context 'with existing pages unique domain' do
+        before do
+          stub_pages_setting(enabled: true)
+
+          create(
+            :project_setting,
+            project: project1,
+            pages_unique_domain_enabled: true,
+            pages_unique_domain: 'existing-domain')
+        end
+
+        it "returns 400 bad request error if path is already used by pages unique domain" do
+          expect do
+            post api("/groups", user3), params: { name: 'test', path: 'existing-domain' }
+          end.not_to change { Group.count }
+
+          expect(response).to have_gitlab_http_status(:bad_request)
+          expect(json_response['message']).to eq("Failed to save group {:path=>[\"has already been taken\"]}")
+        end
       end
     end
   end

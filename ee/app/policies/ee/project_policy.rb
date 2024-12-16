@@ -52,7 +52,11 @@ module EE
       with_scope :subject
       condition(:generate_cube_query_enabled) do
         ::Feature.enabled?(:generate_cube_query, @subject) &&
-          @subject.licensed_feature_available?(:ai_generate_cube_query)
+          ::Gitlab::Llm::FeatureAuthorizer.new(
+            container: subject,
+            feature_name: :generate_cube_query,
+            user: @user
+          ).allowed?
       end
 
       with_scope :global
@@ -252,7 +256,8 @@ module EE
         ::Feature.enabled?(:add_ai_summary_for_new_mr, subject) &&
           ::Gitlab::Llm::FeatureAuthorizer.new(
             container: subject,
-            feature_name: :summarize_new_merge_request
+            feature_name: :summarize_new_merge_request,
+            user: @user
           ).allowed?
       end
 
@@ -260,7 +265,8 @@ module EE
       condition(:generate_description_enabled) do
         ::Gitlab::Llm::FeatureAuthorizer.new(
           container: subject,
-          feature_name: :generate_description
+          feature_name: :generate_description,
+          user: @user
         ).allowed?
       end
 
@@ -380,7 +386,7 @@ module EE
         enable :read_security_settings
       end
 
-      rule { can?(:reporter_access) & iterations_available }.policy do
+      rule { planner_or_reporter_access & iterations_available }.policy do
         enable :create_iteration
         enable :admin_iteration
       end
@@ -489,12 +495,14 @@ module EE
       rule { can?(:read_vulnerability) }.policy do
         enable :read_vulnerability_feedback
         enable :read_vulnerability_scanner
+        enable :read_vulnerability_representation_information
       end
 
       condition(:resolve_vulnerability_allowed) do
         ::Gitlab::Llm::FeatureAuthorizer.new(
           container: subject,
-          feature_name: :resolve_vulnerability
+          feature_name: :resolve_vulnerability,
+          user: @user
         ).allowed?
       end
 
@@ -530,9 +538,9 @@ module EE
         prevent(*create_read_update_admin_destroy(:iteration))
       end
 
-      rule { dependency_scanning_enabled & can?(:download_code) }.enable :read_dependency
+      rule { dependency_scanning_enabled & can?(:download_code) & ~planner }.enable :read_dependency
 
-      rule { license_scanning_enabled & can?(:download_code) }.enable :read_licenses
+      rule { license_scanning_enabled & can?(:download_code) & ~planner }.enable :read_licenses
 
       rule { can?(:read_licenses) }.enable :read_software_license_policy
 
@@ -676,6 +684,10 @@ module EE
         ::Gitlab::Auth::GroupSaml::SsoEnforcer.access_restricted?(user: @user, resource: subject)
       end
 
+      condition(:duo_code_review_bot) do
+        @user.duo_code_review_bot?
+      end
+
       # NOTE: This condition does not use :subject scope because it needs to be evaluated for each request,
       # as the request IP can change
       condition(:ip_enforcement_prevents_access) do
@@ -730,14 +742,10 @@ module EE
         .enable :read_project_merge_request_analytics
 
       condition(:assigned_to_duo_enterprise) do
-        next true unless ::Feature.enabled?(:ai_impact_only_on_duo_enterprise, @subject.root_ancestor)
-
         @user.assigned_to_duo_enterprise?(@subject)
       end
 
       condition(:assigned_to_duo_pro) do
-        next true unless ::Feature.enabled?(:ai_impact_only_on_duo_enterprise, @subject.root_ancestor)
-
         @user.assigned_to_duo_pro?(@subject)
       end
 
@@ -750,7 +758,7 @@ module EE
 
       rule { can?(:read_project) & requirements_available }.enable :read_requirement
 
-      rule { requirements_available & (reporter | admin) }.policy do
+      rule { requirements_available & (planner | reporter | admin) }.policy do
         enable :create_requirement
         enable :create_requirement_test_report
         enable :admin_requirement
@@ -761,7 +769,9 @@ module EE
 
       rule { requirements_available & (owner | admin) }.enable :destroy_requirement
 
-      rule { quality_management_available & can?(:reporter_access) & can?(:create_issue) }.enable :create_test_case
+      rule { quality_management_available & planner_or_reporter_access & can?(:create_issue) }.policy do
+        enable :create_test_case
+      end
 
       rule { compliance_framework_available & can?(:owner_access) }.enable :admin_compliance_framework
 
@@ -965,27 +975,27 @@ module EE
         enable :write_ai_agents
       end
 
-      rule { can?(:read_project) & chat_allowed_for_parent_group & chat_available_for_user }.policy do
+      rule { can?(:read_project) & chat_allowed_for_parent_group & chat_available_for_user & duo_features_enabled }.policy do
         enable :access_duo_chat
       end
 
       rule { can?(:read_project) & duo_features_enabled }.enable :access_duo_features
 
-      desc "Group has saved replies support"
+      desc "Project has saved replies support"
       condition(:supports_saved_replies) do
         @subject.supports_saved_replies?
       end
 
+      rule { supports_saved_replies & guest }.enable :read_saved_replies
+
       rule { supports_saved_replies & developer }.policy do
-        enable :read_saved_replies
         enable :create_saved_replies
         enable :destroy_saved_replies
         enable :update_saved_replies
       end
 
       condition(:pre_receive_secret_detection_available) do
-        @subject.licensed_feature_available?(:pre_receive_secret_detection) &&
-          (::Gitlab::CurrentSettings.gitlab_dedicated_instance? || ::Feature.enabled?(:pre_receive_secret_detection_push_check, @subject))
+        @subject.licensed_feature_available?(:pre_receive_secret_detection)
       end
 
       rule { pre_receive_secret_detection_available & can?(:maintainer_access) }.policy do
@@ -1035,12 +1045,28 @@ module EE
       rule { can?(:owner_access) }.policy do
         enable :admin_project_secrets_manager
       end
+
+      condition(:ai_review_mr_enabled) do
+        @subject.duo_features_enabled
+      end
+
+      condition(:user_allowed_to_use_ai_review_mr) do
+        @user&.allowed_to_use?(:review_merge_request, licensed_feature: :ai_review_mr)
+      end
+
+      rule do
+        ai_review_mr_enabled &
+          user_allowed_to_use_ai_review_mr
+      end.enable :access_ai_review_mr
+
+      rule { duo_workflow_token & ~duo_features_enabled }.prevent_all
     end
 
     override :lookup_access_level!
     def lookup_access_level!
       return ::Gitlab::Access::NO_ACCESS if needs_new_sso_session?
       return ::Gitlab::Access::REPORTER if security_bot?
+      return ::Gitlab::Access::DEVELOPER if duo_code_review_bot?
 
       super
     end

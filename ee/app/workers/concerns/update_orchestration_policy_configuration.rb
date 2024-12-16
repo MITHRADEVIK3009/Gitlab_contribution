@@ -12,12 +12,9 @@ module UpdateOrchestrationPolicyConfiguration
       return
     end
 
-    if configuration.persist_policies?
-      return unless configuration.policies_changed?
+    return unless configuration.policies_changed?
 
-      Security::PersistSecurityPoliciesWorker.perform_async(configuration.id)
-    end
-
+    Security::PersistSecurityPoliciesWorker.perform_async(configuration.id)
     Security::SecurityOrchestrationPolicies::ComplianceFrameworks::SyncService.new(configuration).execute
 
     configuration.delete_all_schedules
@@ -26,8 +23,6 @@ module UpdateOrchestrationPolicyConfiguration
         .new(policy_configuration: configuration, policy_index: policy_index, policy: policy)
         .execute
     end
-
-    Security::SecurityOrchestrationPolicies::SyncScanResultPoliciesService.new(configuration).execute
 
     configuration.update!(configured_at: Time.current)
   end

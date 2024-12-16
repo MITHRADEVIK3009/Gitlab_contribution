@@ -17,13 +17,13 @@ export default {
 
 <template>
   <section
-    class="gl-flex gl-flex-col gl-rounded-base gl-border-1 gl-border-solid gl-border-gray-100"
+    class="gl-flex gl-flex-col gl-rounded-base gl-border-1 gl-border-solid gl-border-default"
   >
     <header class="gl-p-5">
       <h4 class="gl-mb-3 gl-mt-0" data-testid="title">
         <slot name="title"></slot>
       </h4>
-      <p class="gl-m-0 gl-text-secondary" data-testid="help-text">
+      <p class="gl-m-0 gl-text-subtle" data-testid="help-text">
         <slot name="help-text"></slot>
       </p>
       <div v-if="$scopedSlots.controls" class="gl-mt-5" data-testid="controls">

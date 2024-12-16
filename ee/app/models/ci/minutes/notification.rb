@@ -5,7 +5,7 @@ module Ci
     class Notification
       PERCENTAGES = {
         not_set: 100,
-        warning: 30,
+        warning: 25,
         danger: 5,
         exceeded: 0
       }.freeze
@@ -43,6 +43,18 @@ module Ci
         PERCENTAGES[stage]
       end
 
+      def total
+        context.total
+      end
+
+      def current_balance
+        context.current_balance
+      end
+
+      def percentage
+        context.percent_total_minutes_remaining.to_i
+      end
+
       def eligible_for_notifications?
         context.shared_runners_minutes_limit_enabled?
       end
@@ -62,8 +74,6 @@ module Ci
       end
 
       def calculate_notification_stage
-        percentage = context.percent_total_minutes_remaining.to_i
-
         if percentage <= PERCENTAGES[:exceeded]
           :exceeded
         elsif percentage <= PERCENTAGES[:danger]
@@ -92,18 +102,21 @@ module Ci
 
       def exceeded_message
         s_(
-          "Pipelines|The %{namespace_name} namespace has exceeded its compute minutes quota. " \
-          "Buy additional compute minutes, or no new jobs or pipelines in its projects will run."
+          "Pipelines|The %{namespace_name} namespace has reached its shared runner compute minutes quota. " \
+            "To run new jobs and pipelines in this namespace's projects, buy additional compute minutes."
         ) % { namespace_name: context.namespace_name }
       end
 
       def threshold_message
         s_(
-          "Pipelines|The %{namespace_name} namespace has %{percentage}%% or less Shared Runner compute " \
-          "minutes remaining. After it runs out, no new jobs or pipelines in its projects will run."
+          "Pipelines|The %{namespace_name} namespace has %{current_balance} / %{total} " \
+          "(%{percentage}%%) shared runner compute minutes remaining. When all compute minutes " \
+          "are used up, no new jobs or pipelines will run in this namespace's projects."
         ) % {
           namespace_name: context.namespace_name,
-          percentage: PERCENTAGES[stage]
+          current_balance: current_balance,
+          total: total,
+          percentage: percentage
         }
       end
     end

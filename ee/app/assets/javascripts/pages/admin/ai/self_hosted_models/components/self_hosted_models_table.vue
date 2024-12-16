@@ -30,7 +30,6 @@ export default {
     GlTruncate,
     DeleteSelfHostedModelDisclosureItem,
   },
-  inject: ['basePath', 'newSelfHostedModelPath'],
   data() {
     return {
       searchTerm: '',
@@ -54,7 +53,7 @@ export default {
     },
     {
       key: 'model',
-      label: s__('AdminSelfHostedModels|Model'),
+      label: s__('AdminSelfHostedModels|Model family'),
       thClass: 'gl-w-4/20',
       tdClass: 'gl-content-center',
     },
@@ -66,7 +65,7 @@ export default {
     },
     {
       key: 'identifier',
-      label: __('Model identifier'),
+      label: s__('AdminSelfHostedModels|Model identifier'),
       thClass: 'gl-w-3/20',
       tdClass: 'gl-content-center',
     },
@@ -77,9 +76,9 @@ export default {
       tdClass: 'gl-content-center',
     },
     {
-      key: 'edit',
-      label: '',
-      thClass: 'gl-w-2/20',
+      key: 'actions',
+      label: __('Actions'),
+      thClass: 'gl-w-2/20 md:gl-invisible',
       tdClass: 'gl-content-center gl-text-right',
     },
   ],
@@ -120,7 +119,7 @@ export default {
     editModelItem(model) {
       return {
         text: __('Edit'),
-        to: `${this.basePath}/${getIdFromGraphQLId(model.id)}/edit`,
+        to: `${getIdFromGraphQLId(model.id)}/edit`,
       };
     },
   },
@@ -160,7 +159,7 @@ export default {
         <p class="gl-m-0 gl-py-4">
           <gl-sprintf :message="$options.i18n.emptyStateText">
             <template #link="{ content }">
-              <gl-link :href="newSelfHostedModelPath">{{ content }}</gl-link>
+              <gl-link to="new">{{ content }}</gl-link>
             </template>
           </gl-sprintf>
         </p>
@@ -175,7 +174,7 @@ export default {
         <gl-skeleton-loader v-if="isLoading" :height="42" :width="400"
           ><rect y="6" :width="item.loaderWidth.model" height="36" rx="10" />
         </gl-skeleton-loader>
-        <span v-else>{{ item.model }}</span>
+        <span v-else>{{ item.modelDisplayName }}</span>
       </template>
       <template #cell(endpoint)="{ item }">
         <gl-skeleton-loader v-if="isLoading" :height="42" :width="400"
@@ -201,14 +200,14 @@ export default {
           />
         </span>
       </template>
-      <template #cell(edit)="{ item }">
+      <template #cell(actions)="{ item }">
         <gl-disclosure-dropdown
+          v-if="!isLoading"
           class="gl-py-2"
           category="tertiary"
           size="small"
           icon="ellipsis_v"
           :no-caret="true"
-          :loading="isLoading"
         >
           <gl-disclosure-dropdown-item
             data-testid="model-edit-button"

@@ -42,11 +42,37 @@ module Gitlab
     # https://gitlab.com/gitlab-org/gitlab/-/issues/221012
     MINIMUM_TRANSLATION_LEVEL = 2
 
-    TRANSLATION_INFO_FILE_PATH = Rails.root.join('data/i18n/translation_info.yml')
-    private_constant :TRANSLATION_INFO_FILE_PATH
-
-    TRANSLATION_LEVEL_FIELD_NAME = 'translation_level'
-    private_constant :TRANSLATION_LEVEL_FIELD_NAME
+    # Currently monthly updated manually by ~group::import PM.
+    # https://gitlab.com/gitlab-org/gitlab/-/issues/18923
+    TRANSLATION_LEVELS = {
+      'bg' => 0,
+      'cs_CZ' => 0,
+      'da_DK' => 21,
+      'de' => 98,
+      'en' => 100,
+      'eo' => 0,
+      'es' => 35,
+      'fil_PH' => 0,
+      'fr' => 98,
+      'gl_ES' => 0,
+      'id_ID' => 0,
+      'it' => 84,
+      'ja' => 91,
+      'ko' => 30,
+      'nb_NO' => 17,
+      'nl_NL' => 0,
+      'pl_PL' => 2,
+      'pt_BR' => 92,
+      'ro_RO' => 53,
+      'ru' => 15,
+      'si_LK' => 10,
+      'tr_TR' => 6,
+      'uk' => 39,
+      'zh_CN' => 91,
+      'zh_HK' => 1,
+      'zh_TW' => 87
+    }.freeze
+    private_constant :TRANSLATION_LEVELS
 
     def selectable_locales(minimum_translation_level = MINIMUM_TRANSLATION_LEVEL)
       AVAILABLE_LANGUAGES.reject do |code, _name|

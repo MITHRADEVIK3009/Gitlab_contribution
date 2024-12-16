@@ -185,6 +185,11 @@ For more information, see [issue 480328](https://gitlab.com/gitlab-org/gitlab/-/
 
 ## 17.7.0
 
+- Git 2.47.0 and later is required by Gitaly. For installations from source, you should use the [Git version provided by Gitaly](../../install/installation.md#git).
+- FIPS Linux packages now use the system Libgcrypt, except FIPS Linux packages for AmazonLinux 2. Previous versions of the FIPS Linux packages used the
+  same Libgcrypt used by the regular Linux packages, which was a bug. For more information, see
+  [the FIPS documentation](../../development/fips_compliance.md#system-libgcrypt).
+
 ### OpenSSL 3 upgrade
 
 NOTE:
@@ -259,7 +264,7 @@ The OpenSSL 3 upgrade has been postponed to GitLab 17.7.0.
 
 - Git 2.45.0 and later is required by Gitaly. For installations from source, you should use the [Git version provided by Gitaly](../../install/installation.md#git).
 
-### Geo installations
+### Geo installations 17.3.0
 
 - Geo Replication Details pages for a secondary site appear to be empty even if Geo replication is working, see [issue 468509](https://gitlab.com/gitlab-org/gitlab/-/issues/468509). There is no known workaround. The bug is fixed in GitLab 17.4.
 
@@ -308,7 +313,7 @@ The OpenSSL 3 upgrade has been postponed to GitLab 17.7.0.
 
   1. Upgrade to GitLab 17.2.1 or higher.
 
-### Geo installations
+### Geo installations 17.2.1
 
 - In GitLab 16.11 through GitLab 17.2, a missing PostgreSQL index can cause high CPU usage, slow job artifact verification progress, and slow or timed out Geo metrics status updates. The index was added in GitLab 17.3. To manually add the index, see [Geo Troubleshooting - High CPU usage on primary during job artifact verification](../../administration/geo/replication/troubleshooting/common.md#high-cpu-usage-on-primary-during-object-verification).
 
@@ -346,7 +351,7 @@ The OpenSSL 3 upgrade has been postponed to GitLab 17.7.0.
   This is due to a bug.
   [Issue 468875](https://gitlab.com/gitlab-org/gitlab/-/issues/468875) has been fixed with GitLab 17.1.2.
 
-### Geo installations
+### Geo installations 17.1.0
 
 - In GitLab 16.11 through GitLab 17.2, a missing PostgreSQL index can cause high CPU usage, slow job artifact verification progress, and slow or timed out Geo metrics status updates. The index was added in GitLab 17.3. To manually add the index, see [Geo Troubleshooting - High CPU usage on primary during job artifact verification](../../administration/geo/replication/troubleshooting/common.md#high-cpu-usage-on-primary-during-object-verification).
 
@@ -373,7 +378,7 @@ The OpenSSL 3 upgrade has been postponed to GitLab 17.7.0.
 
 ## 17.0.0
 
-### Geo installations
+### Geo installations 17.0.0
 
 - In GitLab 16.11 through GitLab 17.2, a missing PostgreSQL index can cause high CPU usage, slow job artifact verification progress, and slow or timed out Geo metrics status updates. The index was added in GitLab 17.3. To manually add the index, see [Geo Troubleshooting - High CPU usage on primary during job artifact verification](../../administration/geo/replication/troubleshooting/common.md#high-cpu-usage-on-primary-during-object-verification).
 

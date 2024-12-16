@@ -54,6 +54,7 @@ RSpec.describe BoardsHelper do
         allow(helper).to receive(:can?).with(user, :create_saved_replies, project).and_return(false)
         allow(helper).to receive(:can?).with(user, :create_work_item, project.group).and_return(false)
         allow(helper).to receive(:can?).with(user, :bulk_admin_epic, project).and_return(false)
+        allow(helper).to receive(:can?).with(user, :create_projects, project.group).and_return(false)
       end
 
       shared_examples 'serializes the availability of a licensed feature' do |feature_name, feature_key|
@@ -116,7 +117,8 @@ RSpec.describe BoardsHelper do
           [:iterations, :iteration_feature_available],
           [:issuable_health_status, :health_status_feature_available],
           [:subepics, :sub_epics_feature_available],
-          [:linked_items_epics, :has_linked_items_epics_feature]].each do |feature_name, feature_key|
+          [:linked_items_epics, :has_linked_items_epics_feature],
+          [:okrs, :has_okrs_feature]].each do |feature_name, feature_key|
           include_examples "serializes the availability of a licensed feature", feature_name, feature_key
         end
       end
@@ -142,6 +144,7 @@ RSpec.describe BoardsHelper do
         allow(helper).to receive(:can?).with(user, :create_saved_replies, group).and_return(false)
         allow(helper).to receive(:can?).with(user, :create_work_item, group).and_return(false)
         allow(helper).to receive(:can?).with(user, :bulk_admin_epic, group).and_return(false)
+        allow(helper).to receive(:can?).with(user, :create_projects, group).and_return(false)
       end
 
       it 'returns the correct permission for creating an epic from board' do

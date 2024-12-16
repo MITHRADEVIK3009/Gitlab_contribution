@@ -11,17 +11,108 @@ RSpec.describe Security::Ingestion::MarkAsResolvedService, feature_category: :vu
       let(:ingested_ids) { [] }
       let_it_be(:scanner) { create(:vulnerabilities_scanner, project: project) }
 
-      it 'resolves non-generic vulnerabilities detected by the scanner' do
-        vulnerability = create(:vulnerability, :sast,
-          project: project,
-          present_on_default_branch: true,
-          resolved_on_default_branch: false,
-          findings: [create(:vulnerabilities_finding, project: project, scanner: scanner)]
-        )
+      context 'when there is a vulnerability to be resolved' do
+        let_it_be(:vulnerability) do
+          create(:vulnerability, :sast,
+            project: project,
+            present_on_default_branch: true,
+            resolved_on_default_branch: false,
+            findings: [create(:vulnerabilities_finding, project: project, scanner: scanner)]
+          )
+        end
 
-        command.execute
+        it 'resolves non-generic vulnerabilities detected by the scanner' do
+          command.execute
 
-        expect(vulnerability.reload).to be_resolved_on_default_branch
+          expect(vulnerability.reload).to be_resolved_on_default_branch
+        end
+
+        it 'calls AutoResolveService on missing_ids' do
+          expect_next_instance_of(Vulnerabilities::AutoResolveService, project, [vulnerability.id], 1000) do |service|
+            expect(service).to receive(:execute).and_return(ServiceResponse.success(payload: { count: 1 }))
+          end
+
+          command.execute
+        end
+
+        it 'does not call AutoResolveService when count of resolved vulnerabilities is over limit' do
+          command.instance_variable_set(:@auto_resolved_count, described_class::AUTO_RESOLVE_LIMIT + 1)
+
+          expect(Vulnerabilities::AutoResolveService).not_to receive(:new)
+
+          command.execute
+        end
+
+        it 'stops calling AutoResolveService when count of resolved vulnerabilities is over limit' do
+          # Setting the BATCH_SIZE to 1 forces us to handle each vulnerability one by one.
+          # The first vulnerability that we handle should be auto resolved.
+          stub_const("#{described_class.name}::BATCH_SIZE", 1)
+          # Setting AUTO_RESOLVE_LIMIT to 1 is what lets us check that the limit works as expected
+          # By running in batches of 1, the first vulnerability should be auto-resolved and the
+          # second should not.
+          stub_const("#{described_class.name}::AUTO_RESOLVE_LIMIT", 1)
+
+          # The first vulnerability is created on L16.
+          second_vulnerability = create(:vulnerability, :sast,
+            project: project,
+            present_on_default_branch: true,
+            resolved_on_default_branch: false,
+            findings: [create(:vulnerabilities_finding, project: project, scanner: scanner)]
+          )
+
+          # This expectation doesn't fail if it is called multiple times, it fails if it is called with different
+          # arguments to those set up here. Both vulnerabilities will have different IDs, so if it **is** called
+          # twice then it will fail.
+          # This expectation confirms that the first vulnerability is successfully passed on to the auto-resolve
+          # service and the second is not.
+          expect_next_instance_of(Vulnerabilities::AutoResolveService, project, [vulnerability.id], 1) do |service|
+            expect(service).to receive(:execute).and_return(ServiceResponse.success(payload: { count: 1 }))
+          end
+
+          command.execute
+
+          # Finally, check that both vulnerabilities are still resolved_on_default_branch as before.
+          expect(vulnerability.reload).to be_resolved_on_default_branch
+          expect(second_vulnerability.reload).to be_resolved_on_default_branch
+        end
+
+        context 'when auto_resolve_vulnerabilities feature flag is disabled' do
+          before do
+            stub_feature_flags(auto_resolve_vulnerabilities: false)
+          end
+
+          it 'does not call AutoResolveService' do
+            expect(Vulnerabilities::AutoResolveService).not_to receive(:new)
+
+            command.execute
+          end
+        end
+      end
+
+      context 'with multiple vulnerabilities' do
+        let_it_be(:num_vulnerabilities) { 3 }
+        let_it_be(:user) { create(:user) }
+        let_it_be(:vulnerabilities) do
+          create_list(:vulnerability,
+            num_vulnerabilities,
+            :with_scanner,
+            :sast,
+            scanner: scanner,
+            project: project,
+            author: user,
+            present_on_default_branch: true,
+            resolved_on_default_branch: false
+          )
+        end
+
+        it 'emits event for each vulnerability' do
+          expect { command.execute }.to trigger_internal_events('vulnerability_no_longer_detected_on_default_branch')
+            .with(project: project).exactly(num_vulnerabilities).times
+            .and increment_usage_metrics(
+              'counts.count_total_vulnerability_no_longer_detected_on_default_branch_weekly',
+              'counts.count_total_vulnerability_no_longer_detected_on_default_branch_monthly'
+            ).by(num_vulnerabilities)
+        end
       end
 
       it 'does not resolve vulnerabilities detected by a different scanner' do

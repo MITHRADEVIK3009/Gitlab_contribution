@@ -12,7 +12,6 @@ import { mount } from '@vue/test-utils';
 import { nextTick } from 'vue';
 import { shallowMountExtended } from 'helpers/vue_test_utils_helper';
 import { RENDER_ALL_SLOTS_TEMPLATE, stubComponent } from 'helpers/stub_component';
-import setWindowLocation from 'helpers/set_window_location_helper';
 import CommitChangesModal from '~/repository/components/commit_changes_modal.vue';
 import { sprintf } from '~/locale';
 
@@ -20,13 +19,13 @@ jest.mock('~/lib/utils/csrf', () => ({ token: 'mock-csrf-token' }));
 
 const initialProps = {
   modalId: 'Delete-blob',
-  actionPath: 'some/path',
   commitMessage: 'Delete File',
   targetBranch: 'some-target-branch',
   originalBranch: 'main',
   canPushCode: true,
   canPushToBranch: true,
   emptyRepo: false,
+  handleFormSubmit: jest.fn(),
 };
 
 const { i18n } = CommitChangesModal;
@@ -36,7 +35,7 @@ describe('CommitChangesModal', () => {
 
   const createComponentFactory =
     (mountFn) =>
-    (props = {}) => {
+    ({ props, slots } = {}) => {
       wrapper = mountFn(CommitChangesModal, {
         propsData: {
           ...initialProps,
@@ -50,6 +49,7 @@ describe('CommitChangesModal', () => {
           GlSprintf,
           GlModal: stubComponent(GlModal, { template: RENDER_ALL_SLOTS_TEMPLATE }),
         },
+        slots,
       });
     };
 
@@ -57,6 +57,7 @@ describe('CommitChangesModal', () => {
   const createFullComponent = createComponentFactory(mount);
 
   const findModal = () => wrapper.findComponent(GlModal);
+  const findSlot = () => wrapper.findByTestId('test-slot');
   const findForm = () => findModal().findComponent(GlForm);
   const findCommitTextarea = () => findForm().findComponent(GlFormTextarea);
   const findFormRadioGroup = () => findForm().findComponent(GlFormRadioGroup);
@@ -66,6 +67,8 @@ describe('CommitChangesModal', () => {
   const findCreateMrCheckbox = () => findForm().findComponent(GlFormCheckbox);
   const findTargetInput = () => findForm().findComponent(GlFormInput);
   const findCommitHint = () => wrapper.find('[data-testid="hint"]');
+  const findBranchInForkMessage = () =>
+    wrapper.findByText('GitLab will create a branch in your fork and start a merge request.');
 
   const fillForm = async (inputValue = {}) => {
     const { targetText, commitText } = inputValue;
@@ -85,47 +88,76 @@ describe('CommitChangesModal', () => {
       linkEnd: '',
     });
 
-    describe('when deleting a file', () => {
-      beforeEach(() => createComponent({ isUsingLfs: true }));
+    beforeEach(() => createComponent({ props: { isUsingLfs: true } }));
 
-      it('renders a modal containing LFS text', () => {
-        expect(findModal().props('title')).toBe(lfsTitleText);
-        expect(findModal().text()).toContain(primaryLfsText);
-        expect(findModal().text()).toContain(secondaryLfsText);
-      });
-
-      it('hides the LFS content when the continue button is clicked', async () => {
-        findModal().vm.$emit('primary', { preventDefault: jest.fn() });
-        await nextTick();
-
-        expect(findModal().props('title')).not.toBe(lfsTitleText);
-        expect(findModal().text()).not.toContain(primaryLfsText);
-        expect(findModal().text()).not.toContain(secondaryLfsText);
-      });
+    it('renders a modal containing LFS text', () => {
+      expect(findModal().props('title')).toBe(lfsTitleText);
+      expect(findModal().text()).toContain(primaryLfsText);
+      expect(findModal().text()).toContain(secondaryLfsText);
     });
 
-    describe('when editing a file', () => {
-      beforeEach(() => createComponent({ isUsingLfs: true, isEdit: true }));
+    it('hides the LFS content if the continue button is clicked', async () => {
+      findModal().vm.$emit('primary', { preventDefault: jest.fn() });
+      await nextTick();
 
-      it('does not render LFS text', () => {
-        expect(findModal().props('title')).not.toBe(lfsTitleText);
-        expect(findModal().text()).not.toContain(primaryLfsText);
-        expect(findModal().text()).not.toContain(secondaryLfsText);
-      });
+      expect(findModal().props('title')).not.toBe(lfsTitleText);
+      expect(findModal().text()).not.toContain(primaryLfsText);
+      expect(findModal().text()).not.toContain(secondaryLfsText);
     });
   });
 
-  it('renders Modal component', () => {
-    createComponent();
+  describe('renders modal component', () => {
+    it('renders with correct props', () => {
+      createComponent();
 
-    expect(findModal().props()).toMatchObject({
-      size: 'md',
-      actionPrimary: {
-        text: 'Commit changes',
-      },
-      actionCancel: {
-        text: 'Cancel',
-      },
+      expect(findModal().props()).toMatchObject({
+        size: 'md',
+        actionPrimary: {
+          text: 'Commit changes',
+        },
+        actionCancel: {
+          text: 'Cancel',
+        },
+      });
+      expect(findSlot().exists()).toBe(false);
+    });
+
+    it('renders the body slot when one is provided', () => {
+      createComponent({
+        slots: {
+          body: '<div data-testid="test-slot">test body slot</div>',
+        },
+      });
+      expect(findSlot().text()).toBe('test body slot');
+    });
+
+    it('renders the form field slot when one is provided', () => {
+      createComponent({
+        slots: {
+          body: '<div data-testid="test-slot">test form fields slot</div>',
+        },
+      });
+      expect(findSlot().text()).toBe('test form fields slot');
+    });
+
+    it('disables actionable while loading', () => {
+      createComponent({ props: { loading: true } });
+
+      expect(findModal().props('actionPrimary').attributes).toEqual(
+        expect.objectContaining({ disabled: true }),
+      );
+      expect(findModal().props('actionCancel').attributes).toEqual(
+        expect.objectContaining({ disabled: true }),
+      );
+      expect(findCommitTextarea().attributes()).toEqual(
+        expect.objectContaining({ disabled: 'true' }),
+      );
+      expect(findCurrentBranchRadioOption().attributes()).toEqual(
+        expect.objectContaining({ disabled: 'true' }),
+      );
+      expect(findNewBranchRadioOption().attributes()).toEqual(
+        expect.objectContaining({ disabled: 'true' }),
+      );
     });
   });
 
@@ -133,6 +165,15 @@ describe('CommitChangesModal', () => {
     it('gets passed the path for action attribute', () => {
       createComponent();
       expect(findForm().attributes('action')).toBe(initialProps.actionPath);
+    });
+
+    it('shows the correct form fields when repo is empty', () => {
+      createComponent({ props: { emptyRepo: true } });
+      expect(findCommitTextarea().exists()).toBe(true);
+      expect(findRadioGroup().exists()).toBe(false);
+      expect(findModal().text()).toContain(
+        'GitLab will create a default branch, main, and commit your changes.',
+      );
     });
 
     it('shows the correct form fields when commit to current branch', () => {
@@ -155,7 +196,7 @@ describe('CommitChangesModal', () => {
     });
 
     it('shows the correct form fields when `canPushToBranch` is `false`', () => {
-      createComponent({ canPushToBranch: false, canPushCode: true });
+      createComponent({ props: { canPushToBranch: false, canPushCode: true } });
       expect(wrapper.vm.$data.form.fields.branch_name.value).toBe('some-target-branch');
       expect(findCommitTextarea().exists()).toBe(true);
       expect(findRadioGroup().exists()).toBe(false);
@@ -163,58 +204,72 @@ describe('CommitChangesModal', () => {
       expect(findCreateMrCheckbox().text()).toBe('Create a merge request for this change');
     });
 
+    describe('when `canPushToCode` is `false`', () => {
+      const commitInBranchMessage =
+        'Your changes can be committed to main because a merge request is open.';
+
+      it('shows the correct form fields when `branchAllowsCollaboration` is `true`', () => {
+        createComponent({ props: { canPushCode: false, branchAllowsCollaboration: true } });
+        expect(findCommitTextarea().exists()).toBe(true);
+        expect(findRadioGroup().exists()).toBe(false);
+        expect(findModal().text()).toContain(commitInBranchMessage);
+        expect(findBranchInForkMessage().exists()).toBe(false);
+      });
+
+      it('shows the correct form fields when `branchAllowsCollaboration` is `false`', () => {
+        createComponent({
+          props: {
+            canPushCode: false,
+            branchAllowsCollaboration: false,
+          },
+        });
+        expect(findCommitTextarea().exists()).toBe(true);
+        expect(findRadioGroup().exists()).toBe(false);
+        expect(findModal().text()).not.toContain(commitInBranchMessage);
+        expect(findBranchInForkMessage().exists()).toBe(true);
+      });
+    });
+
+    it('clear branch name when new branch option is selected', async () => {
+      createComponent();
+      expect(wrapper.vm.$data.form.fields.branch_name).toEqual({
+        feedback: null,
+        required: true,
+        state: true,
+        value: 'some-target-branch',
+      });
+
+      findFormRadioGroup().vm.$emit('input', true);
+      await nextTick();
+
+      expect(wrapper.vm.$data.form.fields.branch_name).toEqual({
+        feedback: null,
+        required: true,
+        state: true,
+        value: '',
+      });
+    });
+
     it.each`
-      input                       | value                                         | emptyRepo | canPushCode | canPushToBranch | method      | fileContent           | filePath        | lastCommitSha                                 | fromMergeRequestIid | isEdit   | exist
-      ${'authenticity_token'}     | ${'mock-csrf-token'}                          | ${false}  | ${true}     | ${true}         | ${'delete'} | ${''}                 | ${''}           | ${''}                                         | ${''}               | ${false} | ${true}
-      ${'authenticity_token'}     | ${'mock-csrf-token'}                          | ${true}   | ${false}    | ${true}         | ${'delete'} | ${''}                 | ${''}           | ${''}                                         | ${''}               | ${false} | ${true}
-      ${'_method'}                | ${'delete'}                                   | ${false}  | ${true}     | ${true}         | ${'delete'} | ${''}                 | ${''}           | ${''}                                         | ${''}               | ${false} | ${true}
-      ${'_method'}                | ${'delete'}                                   | ${true}   | ${false}    | ${true}         | ${'delete'} | ${''}                 | ${''}           | ${''}                                         | ${''}               | ${false} | ${true}
-      ${'_method'}                | ${'put'}                                      | ${false}  | ${true}     | ${true}         | ${'put'}    | ${''}                 | ${''}           | ${''}                                         | ${''}               | ${false} | ${true}
-      ${'_method'}                | ${'put'}                                      | ${true}   | ${false}    | ${true}         | ${'put'}    | ${''}                 | ${''}           | ${''}                                         | ${''}               | ${false} | ${true}
-      ${'original_branch'}        | ${initialProps.originalBranch}                | ${false}  | ${true}     | ${true}         | ${'delete'} | ${''}                 | ${''}           | ${''}                                         | ${''}               | ${false} | ${true}
-      ${'original_branch'}        | ${undefined}                                  | ${true}   | ${true}     | ${true}         | ${'delete'} | ${''}                 | ${''}           | ${''}                                         | ${''}               | ${false} | ${false}
-      ${'create_merge_request'}   | ${'1'}                                        | ${false}  | ${false}    | ${true}         | ${'delete'} | ${''}                 | ${''}           | ${''}                                         | ${''}               | ${false} | ${true}
-      ${'create_merge_request'}   | ${'1'}                                        | ${false}  | ${true}     | ${true}         | ${'delete'} | ${''}                 | ${''}           | ${''}                                         | ${''}               | ${false} | ${true}
-      ${'create_merge_request'}   | ${'1'}                                        | ${false}  | ${false}    | ${false}        | ${'delete'} | ${''}                 | ${''}           | ${''}                                         | ${''}               | ${false} | ${true}
-      ${'create_merge_request'}   | ${'1'}                                        | ${false}  | ${false}    | ${true}         | ${'delete'} | ${''}                 | ${''}           | ${''}                                         | ${''}               | ${false} | ${true}
-      ${'create_merge_request'}   | ${undefined}                                  | ${true}   | ${false}    | ${true}         | ${'delete'} | ${''}                 | ${''}           | ${''}                                         | ${''}               | ${false} | ${false}
-      ${'content'}                | ${'some new content'}                         | ${false}  | ${false}    | ${true}         | ${'put'}    | ${'some new content'} | ${'.gitignore'} | ${''}                                         | ${''}               | ${false} | ${false}
-      ${'file_path'}              | ${'.gitignore'}                               | ${false}  | ${false}    | ${true}         | ${'put'}    | ${'some new content'} | ${'.gitignore'} | ${''}                                         | ${''}               | ${false} | ${false}
-      ${'file_path'}              | ${'.gitignore'}                               | ${false}  | ${false}    | ${true}         | ${'put'}    | ${'some new content'} | ${'.gitignore'} | ${''}                                         | ${''}               | ${true}  | ${true}
-      ${'last_commit_sha'}        | ${'782426692977b2cedb4452ee6501a404410f9b00'} | ${false}  | ${false}    | ${true}         | ${'put'}    | ${''}                 | ${''}           | ${'782426692977b2cedb4452ee6501a404410f9b00'} | ${''}               | ${false} | ${false}
-      ${'last_commit_sha'}        | ${'782426692977b2cedb4452ee6501a404410f9b00'} | ${false}  | ${false}    | ${true}         | ${'put'}    | ${''}                 | ${''}           | ${'782426692977b2cedb4452ee6501a404410f9b00'} | ${''}               | ${true}  | ${true}
-      ${'from_merge_request_iid'} | ${'17'}                                       | ${false}  | ${false}    | ${true}         | ${'put'}    | ${''}                 | ${''}           | ${''}                                         | ${'17'}             | ${false} | ${false}
-      ${'from_merge_request_iid'} | ${'17'}                                       | ${false}  | ${false}    | ${true}         | ${'put'}    | ${''}                 | ${''}           | ${''}                                         | ${'17'}             | ${true}  | ${true}
+      input                     | value                          | emptyRepo | canPushCode | canPushToBranch | exist
+      ${'authenticity_token'}   | ${'mock-csrf-token'}           | ${false}  | ${true}     | ${true}         | ${true}
+      ${'authenticity_token'}   | ${'mock-csrf-token'}           | ${true}   | ${false}    | ${true}         | ${true}
+      ${'original_branch'}      | ${initialProps.originalBranch} | ${false}  | ${true}     | ${true}         | ${true}
+      ${'original_branch'}      | ${undefined}                   | ${true}   | ${true}     | ${true}         | ${false}
+      ${'create_merge_request'} | ${'1'}                         | ${false}  | ${false}    | ${true}         | ${true}
+      ${'create_merge_request'} | ${'1'}                         | ${false}  | ${true}     | ${true}         | ${true}
+      ${'create_merge_request'} | ${'1'}                         | ${false}  | ${false}    | ${false}        | ${true}
+      ${'create_merge_request'} | ${'1'}                         | ${false}  | ${false}    | ${true}         | ${true}
+      ${'create_merge_request'} | ${undefined}                   | ${true}   | ${false}    | ${true}         | ${false}
     `(
       'passes $input as a hidden input with the correct value',
-      ({
-        input,
-        value,
-        emptyRepo,
-        canPushCode,
-        canPushToBranch,
-        exist,
-        method,
-        fileContent,
-        lastCommitSha,
-        fromMergeRequestIid,
-        isEdit,
-        filePath,
-      }) => {
-        if (fromMergeRequestIid) {
-          setWindowLocation(
-            `https://gitlab.test/foo?from_merge_request_iid=${fromMergeRequestIid}`,
-          );
-        }
+      ({ input, value, emptyRepo, canPushCode, canPushToBranch, exist }) => {
         createComponent({
-          emptyRepo,
-          canPushCode,
-          canPushToBranch,
-          method,
-          fileContent,
-          lastCommitSha,
-          isEdit,
-          filePath,
+          props: {
+            emptyRepo,
+            canPushCode,
+            canPushToBranch,
+          },
         });
 
         const inputMethod = findForm().find(`input[name="${input}"]`);
@@ -262,16 +317,9 @@ describe('CommitChangesModal', () => {
   });
 
   describe('form submission', () => {
-    let submitSpy;
-
     beforeEach(async () => {
       createFullComponent();
       await nextTick();
-      submitSpy = jest.spyOn(findForm().element, 'submit');
-    });
-
-    afterEach(() => {
-      submitSpy.mockRestore();
     });
 
     describe('invalid form', () => {
@@ -290,7 +338,24 @@ describe('CommitChangesModal', () => {
 
       it('does not submit form', () => {
         findModal().vm.$emit('primary', { preventDefault: () => {} });
-        expect(submitSpy).not.toHaveBeenCalled();
+        expect(wrapper.emitted('submit-form')).toBeUndefined();
+      });
+    });
+
+    describe('invalid prop is passed in', () => {
+      beforeEach(() => {
+        createComponent({ props: { isValid: false } });
+      });
+
+      it('disables submit button', () => {
+        expect(findModal().props('actionPrimary').attributes).toEqual(
+          expect.objectContaining({ disabled: true }),
+        );
+      });
+
+      it('does not submit form', () => {
+        findModal().vm.$emit('primary', { preventDefault: () => {} });
+        expect(wrapper.emitted('submit-form')).toBeUndefined();
       });
     });
 
@@ -310,9 +375,18 @@ describe('CommitChangesModal', () => {
         );
       });
 
-      it('submits form', () => {
-        findModal().vm.$emit('primary', { preventDefault: () => {} });
-        expect(submitSpy).toHaveBeenCalled();
+      it('submits form', async () => {
+        await findModal().vm.$emit('primary', { preventDefault: jest.fn() });
+        await nextTick();
+        const submission = wrapper.emitted('submit-form')[0][0];
+        expect(Object.fromEntries(submission)).toStrictEqual({
+          authenticity_token: 'mock-csrf-token',
+          branch_name: 'some valid target branch',
+          branch_selection: 'true',
+          commit_message: 'some valid commit message',
+          create_merge_request: '1',
+          original_branch: 'main',
+        });
       });
     });
   });

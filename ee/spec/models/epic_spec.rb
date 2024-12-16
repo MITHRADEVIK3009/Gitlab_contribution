@@ -410,10 +410,8 @@ RSpec.describe Epic, feature_category: :portfolio_management do
 
     context 'when epic indexing is enabled' do
       before do
+        stub_feature_flags(work_item_epics_ssot: false)
         stub_ee_application_setting(elasticsearch_indexing: true)
-        # The feature flag needs to be disable.
-        # When the feature flag is enabled the dates are updated using the WorkItems services
-        stub_feature_flags(work_items_rolledup_dates: false)
         Epics::UpdateDatesService.new([epic, another_epic]).execute
         epic.reload
         another_epic.reload
@@ -1389,11 +1387,9 @@ RSpec.describe Epic, feature_category: :portfolio_management do
 
         it 'calls ::Elastic::ProcessBookkeepingService.track! when the epic is updated' do
           expect(::Elastic::ProcessBookkeepingService).to receive(:track!).once do |*tracked_refs|
-            expect(tracked_refs.count).to eq(2)
-            expect(tracked_refs[0].class).to eq(Epic)
-            expect(tracked_refs[0].id).to eq(epic.id)
-            expect(tracked_refs[1]).to be_a_kind_of(Search::Elastic::References::WorkItem)
-            expect(tracked_refs[1].identifier).to eq(epic.issue_id)
+            expect(tracked_refs.count).to eq(1)
+            expect(tracked_refs[0]).to be_a_kind_of(Search::Elastic::References::WorkItem)
+            expect(tracked_refs[0].identifier).to eq(epic.issue_id)
           end
           epic.update!(title: 'A new title')
         end
@@ -1689,6 +1685,42 @@ RSpec.describe Epic, feature_category: :portfolio_management do
   end
 
   context 'with unified associations' do
+    context 'with label_links' do
+      let_it_be(:label1) { create(:group_label, group: group, title: 'epic-label-1') }
+      let_it_be(:label2) { create(:group_label, group: group, title: 'epic-label-2') }
+      let_it_be(:epic) { create(:epic, group: group) }
+      let_it_be(:work_item) { epic.work_item }
+      let_it_be(:epic_label_link) { create(:label_link, label: label1, target: epic) }
+      let_it_be(:epic_work_item_label_link) { create(:label_link, label: label2, target: work_item) }
+
+      context 'when label_links are fetched just from the epic itself' do
+        before do
+          stub_feature_flags(epic_and_work_item_associations_unification: false)
+        end
+
+        it 'returns only epic label_links' do
+          expect(epic.reload.label_links).to match_array([epic_label_link])
+          expect(work_item.reload.label_links).to match_array([epic_work_item_label_link])
+        end
+      end
+
+      context 'when labels are fetched from the epic and epic work item' do
+        before do
+          stub_feature_flags(epic_and_work_item_associations_unification: true)
+        end
+
+        it 'returns epic and epic work item label_links' do
+          expect(epic.reload.label_links).to match_array([epic_label_link, epic_work_item_label_link])
+          expect(work_item.reload.label_links).to match_array([epic_label_link, epic_work_item_label_link])
+        end
+
+        it 'returns epic and epic work item label_links queried by id' do
+          expect(epic.reload.label_links.find(epic_label_link.id)).to eq(epic_label_link)
+          expect(work_item.reload.label_links.find(epic_label_link.id)).to eq(epic_label_link)
+        end
+      end
+    end
+
     context 'with labels' do
       let_it_be(:label1) { create(:group_label, group: group, title: 'epic-label-1') }
       let_it_be(:label2) { create(:group_label, group: group, title: 'epic-label-2') }

@@ -24,6 +24,7 @@ module Ai
         READ_ONLY_GITLAB  = 2
         READ_WRITE_GITLAB = 3
         RUN_COMMANDS      = 4
+        USE_GIT           = 5
 
         ALL_PRIVILEGES = {
           READ_WRITE_FILES => {
@@ -41,6 +42,10 @@ module Ai
           RUN_COMMANDS => {
             name: "run_commands",
             description: "Allow running any commands"
+          }.freeze,
+          USE_GIT => {
+            name: "use_git",
+            description: "Allow git commits, push and other git commands"
           }.freeze
         }.freeze
 
@@ -81,11 +86,16 @@ module Ai
           transition [:created, :running, :paused] => :failed
         end
 
+        event :stop do
+          transition [:created, :running, :paused] => :stopped
+        end
+
         state :created, value: 0
         state :running, value: 1
         state :paused, value: 2
         state :finished, value: 3
         state :failed, value: 4
+        state :stopped, value: 5
       end
     end
   end

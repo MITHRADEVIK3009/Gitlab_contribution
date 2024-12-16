@@ -115,29 +115,30 @@ module EE
         field :duo_workflow_events, ::Types::Ai::DuoWorkflows::WorkflowEventType.connection_type,
           resolver: ::Resolvers::Ai::DuoWorkflows::WorkflowEventsResolver,
           experiment: { milestone: '17.2' },
-          description: 'List the events for a Duo Workflow'
+          description: 'List the events for a Duo Workflow.'
 
         field :duo_workflow_workflows, ::Types::Ai::DuoWorkflows::WorkflowType.connection_type,
           resolver: ::Resolvers::Ai::DuoWorkflows::WorkflowsResolver,
           experiment: { milestone: '17.2' },
-          description: 'List the workflows owned by the current user'
+          description: 'List the workflows owned by the current user.'
 
         field :ci_queueing_history,
           ::Types::Ci::QueueingHistoryType,
           null: true,
           experiment: { milestone: '16.4' },
-          description: 'Time taken for CI jobs to be picked up by runner by percentile.',
+          description: 'Time taken for CI jobs to be picked up by runner by percentile. ' \
+            'Enable the ClickHouse database backend to use this query.',
           resolver: ::Resolvers::Ci::InstanceQueueingHistoryResolver,
           extras: [:lookahead]
         field :runner_usage_by_project,
           [::Types::Ci::RunnerUsageByProjectType],
           null: true,
-          description: 'Runner usage by project.',
+          description: 'Runner usage by project. Enable the ClickHouse database backend to use this query.',
           resolver: ::Resolvers::Ci::RunnerUsageByProjectResolver
         field :runner_usage,
           [::Types::Ci::RunnerUsageType],
           null: true,
-          description: 'Runner usage by runner.',
+          description: 'Runner usage by runner. Enable the ClickHouse database backend to use this query.',
           resolver: ::Resolvers::Ci::RunnerUsageResolver
 
         field :instance_google_cloud_logging_configurations,
@@ -201,9 +202,13 @@ module EE
         field :ai_self_hosted_models,
           ::Types::Ai::SelfHostedModels::SelfHostedModelType.connection_type,
           null: true,
-          description: 'List of self-hosted LLM servers.',
           resolver: ::Resolvers::Ai::SelfHostedModels::SelfHostedModelsResolver,
-          experiment: { milestone: '17.1' }
+          experiment: { milestone: '17.1' },
+          description: 'Returns the self-hosted model if an ID is provided, otherwise returns all models.' do
+            argument :id, ::Types::GlobalIDType[::Ai::SelfHostedModel],
+              required: false,
+              description: "Global ID of a self-hosted model."
+          end
 
         field :cloud_connector_status,
           ::Types::CloudConnector::StatusType,
@@ -228,6 +233,11 @@ module EE
         field :ai_slash_commands, [::Types::Ai::SlashCommandType], null: true,
           resolver: ::Resolvers::Ai::SlashCommandsResolver,
           description: 'Get available Duo Chat slash commands for the current user for a specific URL'
+
+        field :compliance_requirement_controls, ::Types::ComplianceManagement::ComplianceRequirementControlType,
+          null: true,
+          fallback_value: [],
+          description: 'Get the list of all the compliance requirement controls.'
       end
 
       def vulnerability(id:)

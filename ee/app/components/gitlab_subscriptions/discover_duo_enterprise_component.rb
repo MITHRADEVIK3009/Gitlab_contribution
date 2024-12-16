@@ -16,6 +16,9 @@ module GitlabSubscriptions
       GitlabSubscriptions::Trials::DuoEnterprise.active_add_on_purchase_for_namespace?(namespace)
     end
 
+    override :buy_now_link
+    def buy_now_link; end
+
     override :core_section_one_card_collection
     def core_section_one_card_collection
       [
@@ -84,7 +87,7 @@ module GitlabSubscriptions
               "evaluate the effectiveness of AI in software development."
           ),
           footer: render_footer_link(
-            link_text: s_('DuoEnterpriseDiscover|AI Impact analytics dashboard measures the ROI of AI'),
+            link_text: s_('DuoEnterpriseDiscover|AI Impact Dashboard measures the ROI of AI'),
             link_path: 'https://about.gitlab.com/blog/2024/05/15/developing-gitlab-duo-ai-impact-analytics-dashboard-measures-the-roi-of-ai/',
             track_label: 'ai_impact_analytics_dashboard_feature',
             track_action: documentation_link_track_action

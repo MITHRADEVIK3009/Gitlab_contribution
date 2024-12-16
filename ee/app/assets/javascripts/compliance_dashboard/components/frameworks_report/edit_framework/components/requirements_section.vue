@@ -1,11 +1,17 @@
 <script>
-import { GlLoadingIcon, GlTable, GlButton } from '@gitlab/ui';
-import * as Sentry from '~/sentry/sentry_browser_wrapper';
+import {
+  GlLoadingIcon,
+  GlTable,
+  GlButton,
+  GlDisclosureDropdown,
+  GlDisclosureDropdownItem,
+} from '@gitlab/ui';
 
 import { s__, __ } from '~/locale';
-import { emptyRequirement } from '../constants';
+import { createAlert } from '~/alert';
+import { emptyRequirement, requirementEvents } from '../constants';
 
-import complianceRequirementControls from '../../../../graphql/compliance_requirement_controls.query.graphql';
+import complianceRequirementControlsQuery from '../../../../graphql/compliance_requirement_controls.query.graphql';
 import EditSection from './edit_section.vue';
 import RequirementModal from './requirement_modal.vue';
 
@@ -17,6 +23,8 @@ export default {
     GlLoadingIcon,
     GlTable,
     GlButton,
+    GlDisclosureDropdown,
+    GlDisclosureDropdownItem,
   },
   props: {
     requirements: {
@@ -30,11 +38,16 @@ export default {
   },
   apollo: {
     complianceRequirementControls: {
-      query: complianceRequirementControls,
-      update: (data) => data?.mockControls?.controls || [],
+      query: complianceRequirementControlsQuery,
+      update: (data) => data.complianceRequirementControls.controlExpressions || [],
       error(e) {
-        Sentry.captureException(e);
-        this.hasQueryError = true;
+        createAlert({
+          message: s__(
+            'ComplianceFrameworks|Error fetching compliance requirements controls data. Please refresh the page.',
+          ),
+          captureException: true,
+          error: e,
+        });
       },
     },
   },
@@ -44,20 +57,48 @@ export default {
       complianceRequirementControls: [],
     };
   },
+  computed: {
+    requirementsWithControls() {
+      return this.requirements.map((requirement) => {
+        const controls = this.getControls(requirement.controlExpression);
+        return {
+          ...requirement,
+          controls,
+        };
+      });
+    },
+  },
   methods: {
-    showRequirementModal(requirement) {
-      this.requirementToEdit = requirement;
+    showRequirementModal(requirement, index = null) {
+      this.requirementToEdit = { ...requirement, index };
       this.$nextTick(() => {
         this.$refs.requirementModal.show();
       });
     },
+    handleCreate({ requirement, index }) {
+      this.$emit(requirementEvents.create, { requirement, index });
+      this.requirementToEdit = null;
+    },
+    handleUpdate({ requirement, index }) {
+      this.$emit(requirementEvents.update, { requirement, index });
+      this.requirementToEdit = null;
+    },
     getControls(controlExpression) {
-      const parsedExpression = JSON.parse(controlExpression);
-      return parsedExpression.conditions
-        .map((condition) =>
-          this.complianceRequirementControls.find((control) => control.id === condition.id),
-        )
-        .filter(Boolean);
+      if (!controlExpression) {
+        return [];
+      }
+      try {
+        const parsedExpression = JSON.parse(controlExpression);
+        const conditions = parsedExpression.conditions || [];
+
+        return conditions
+          .map((condition) =>
+            this.complianceRequirementControls.find((control) => control.id === condition.id),
+          )
+          .filter(Boolean);
+      } catch (error) {
+        return [];
+      }
     },
   },
   tableFields: [
@@ -79,6 +120,12 @@ export default {
       thClass: 'gl-w-1 !gl-border-t-0',
       tdClass: '!gl-bg-white',
     },
+    {
+      key: 'action',
+      label: s__('ComplianceFrameworks|Action'),
+      thClass: 'gl-w-1 !gl-border-t-0 gl-w-1/10',
+      tdClass: '!gl-bg-white',
+    },
   ],
   i18n: {
     requirements: s__('ComplianceFrameworks|Requirements'),
@@ -86,10 +133,11 @@ export default {
       'ComplianceFrameworks|Configure requirements set forth by laws, regulations, and industry standards.',
     ),
     actionEdit: __('Edit'),
-    actionDelete: __('Remove'),
+    actionDelete: __('Delete'),
     newRequirement: s__('ComplianceFrameworks|New requirement'),
   },
   emptyRequirement,
+  requirementEvents,
 };
 </script>
 <template>
@@ -102,7 +150,7 @@ export default {
       v-if="requirements.length"
       ref="requirementsTable"
       class="requirements-table gl-mb-6"
-      :items="requirements"
+      :items="requirementsWithControls"
       :fields="$options.tableFields"
       responsive
       stacked="md"
@@ -117,14 +165,40 @@ export default {
         {{ item.description }}
       </template>
       <template #cell(controls)="{ item }">
-        <ul
-          v-if="item.controlExpression && getControls(item.controlExpression).length"
-          class="gl-m-0 gl-p-0"
-        >
-          <li v-for="control in getControls(item.controlExpression)" :key="control.id">
+        <ul v-if="item.controls.length" class="gl-m-0 gl-p-0">
+          <li v-for="control in item.controls" :key="control.id">
             {{ control.name }}
           </li>
         </ul>
+      </template>
+
+      <template #cell(action)="{ item, index }">
+        <gl-disclosure-dropdown
+          icon="ellipsis_v"
+          text-sr-only
+          category="tertiary"
+          placement="bottom-end"
+          boundary="viewport"
+          no-caret
+        >
+          <gl-disclosure-dropdown-item
+            data-testid="edit-action"
+            @action="showRequirementModal(item, index)"
+          >
+            <template #list-item>
+              {{ $options.i18n.actionEdit }}
+            </template>
+          </gl-disclosure-dropdown-item>
+
+          <gl-disclosure-dropdown-item
+            data-testid="delete-action"
+            @action="$emit($options.requirementEvents.delete, index)"
+          >
+            <template #list-item>
+              {{ $options.i18n.actionDelete }}
+            </template>
+          </gl-disclosure-dropdown-item>
+        </gl-disclosure-dropdown>
       </template>
 
       <template #table-busy>
@@ -146,7 +220,8 @@ export default {
       :requirement-controls="complianceRequirementControls"
       :requirement="requirementToEdit"
       :is-new-framework="isNewFramework"
-      @save="$emit('save', $event)"
+      @[$options.requirementEvents.create]="handleCreate"
+      @[$options.requirementEvents.update]="handleUpdate"
     />
   </edit-section>
 </template>

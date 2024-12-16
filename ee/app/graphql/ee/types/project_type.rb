@@ -74,6 +74,15 @@ module EE
           description: "Path to project's security dashboard.",
           null: true
 
+        field :vulnerability_identifier_search,
+          [GraphQL::Types::String],
+          experiment: { milestone: '17.7' },
+          resolver: ::Resolvers::Vulnerabilities::IdentifierSearchResolver,
+          null: true,
+          description: 'Search for vulnerabilities by identifier. ' \
+                       'Feature flag `vulnerability_filtering_by_identifier` ' \
+                       'has to be enabled for the project.'
+
         field :iterations, ::Types::IterationType.connection_type,
           null: true,
           description: 'Find iterations.',
@@ -302,6 +311,11 @@ module EE
           experiment: { milestone: '16.9' },
           description: 'Indicates whether GitLab Duo features are enabled for the project.'
 
+        field :duo_workflow_status_check, ::Types::Ai::DuoWorkflows::EnablementType,
+          null: true,
+          experiment: { milestone: '17.7' },
+          description: 'Indicates whether GitLab Duo Workflow is enabled for the project.'
+
         field :gitlab_subscriptions_preview_billable_user_change,
           ::Types::GitlabSubscriptions::PreviewBillableUserChangeType,
           null: true,
@@ -363,6 +377,11 @@ module EE
           null: false,
           method: :configured_to_create_issues_from_vulnerabilities?,
           description: 'Indicates whether Jira issue creation from vulnerabilities is enabled.'
+
+        field :pre_receive_secret_detection_enabled, GraphQL::Types::Boolean,
+          null: true,
+          description: 'Indicates whether Secret Push Protection is on or not for the project.',
+          authorize: :read_pre_receive_secret_detection_info
 
         field :prevent_merge_without_jira_issue_enabled, GraphQL::Types::Boolean,
           null: false,
@@ -521,6 +540,11 @@ module EE
           description: 'Traces attached to the project.',
           resolver: ::Resolvers::Observability::TracesResolver
 
+        field :component_usages, ::Types::Ci::Catalog::Resources::Components::UsageType.connection_type,
+          null: true,
+          description: 'Component(s) used by the project.',
+          resolver: ::Resolvers::Ci::Catalog::Resources::Components::ProjectUsageResolver
+
         field :security_exclusions,
           ::Types::Security::ProjectSecurityExclusionType.connection_type,
           null: true,
@@ -544,6 +568,10 @@ module EE
         return unless object.product_analytics_enabled?
 
         object.project_setting.product_analytics_instrumentation_key
+      end
+
+      def pre_receive_secret_detection_enabled
+        object.security_setting.pre_receive_secret_detection_enabled
       end
 
       def api_fuzzing_ci_configuration
@@ -609,6 +637,10 @@ module EE
         return unless project.adjourned_deletion?
 
         project.permanent_deletion_date(Time.now.utc).strftime('%F')
+      end
+
+      def duo_workflow_status_check
+        ::Ai::DuoWorkflows::EnablementCheckService.new(project: object, current_user: current_user).execute
       end
     end
   end

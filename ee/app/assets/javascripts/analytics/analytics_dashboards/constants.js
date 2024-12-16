@@ -99,21 +99,23 @@ export const EVENT_LABEL_VIEWED_CUSTOM_DASHBOARD = 'user_viewed_custom_dashboard
 export const EVENT_LABEL_VIEWED_BUILTIN_DASHBOARD = 'user_viewed_builtin_dashboard';
 export const EVENT_LABEL_VIEWED_DASHBOARD = 'user_viewed_dashboard';
 
-export const EVENT_LABEL_USER_VIEWED_VISUALIZATION_DESIGNER = 'user_viewed_visualization_designer';
+export const EVENT_LABEL_USER_VIEWED_DATA_EXPLORER = 'user_viewed_data_explorer';
 export const EVENT_LABEL_USER_CREATED_CUSTOM_VISUALIZATION = 'user_created_custom_visualization';
-export const EVENT_LABEL_USER_SUBMITTED_GITLAB_DUO_QUERY_FROM_VISUALIZATION_DESIGNER =
-  'user_submitted_gitlab_duo_query_from_visualization_designer';
-export const EVENT_LABEL_USER_FEEDBACK_GITLAB_DUO_QUERY_IN_VISUALIZATION_DESIGNER_HELPFUL =
-  'user_feedback_gitlab_duo_query_in_visualization_designer_helpful';
-export const EVENT_LABEL_USER_FEEDBACK_GITLAB_DUO_QUERY_IN_VISUALIZATION_DESIGNER_UNHELPFUL =
-  'user_feedback_gitlab_duo_query_in_visualization_designer_unhelpful';
-export const EVENT_LABEL_USER_FEEDBACK_GITLAB_DUO_QUERY_IN_VISUALIZATION_DESIGNER_WRONG =
-  'user_feedback_gitlab_duo_query_in_visualization_designer_wrong';
-export const VISUALIZATION_DESIGNER_GITLAB_DUO_CORRELATION_PROPERTY = 'correlation_id';
+export const EVENT_LABEL_USER_SUBMITTED_GITLAB_DUO_QUERY_FROM_DATA_EXPLORER =
+  'user_submitted_gitlab_duo_query_from_data_explorer';
+export const EVENT_LABEL_USER_FEEDBACK_GITLAB_DUO_QUERY_IN_DATA_EXPLORER_HELPFUL =
+  'user_feedback_gitlab_duo_query_in_data_explorer_helpful';
+export const EVENT_LABEL_USER_FEEDBACK_GITLAB_DUO_QUERY_IN_DATA_EXPLORER_UNHELPFUL =
+  'user_feedback_gitlab_duo_query_in_data_explorer_unhelpful';
+export const EVENT_LABEL_USER_FEEDBACK_GITLAB_DUO_QUERY_IN_DATA_EXPLORER_WRONG =
+  'user_feedback_gitlab_duo_query_in_data_explorer_wrong';
+export const GITLAB_DUO_CORRELATION_PROPERTY = 'correlation_id';
 
 export const EVENT_LABEL_CLICK_METRIC_IN_DASHBOARD_TABLE = 'click_metric_in_dashboard_table';
 export const AI_IMPACT_TABLE_TRACKING_PROPERTY = 'ai_impact_table';
 export const VSD_COMPARISON_TABLE_TRACKING_PROPERTY = 'vsd_comparison_table';
+
+export const EVENT_LABEL_EXCLUDE_ANONYMISED_USERS = 'exclude_anonymised_users';
 
 export const PANEL_TROUBLESHOOTING_URL = helpPagePath(
   '/user/analytics/analytics_dashboards#troubleshooting',
@@ -132,3 +134,13 @@ export const CUSTOM_EVENT_FILTER_SUPPORTED_MEASURES = [
   `${EVENTS_TABLE_NAME}.count`,
   `${EVENTS_TABLE_NAME}.uniqueUsersCount`,
 ];
+
+export const AI_IMPACT_DASHBOARD = 'ai_impact';
+
+// The URL name already in use is `value_streams_dashboard`,
+// the slug name for a dashboard must match the URL path that is used
+export const BUILT_IN_VALUE_STREAM_DASHBOARD = 'value_streams_dashboard';
+
+// The URL for shared analytics dashboards is based on the name of the YAML config
+// YAML configured VSD uses `/value_streams` for the custom file name
+export const CUSTOM_VALUE_STREAM_DASHBOARD = 'value_streams';

@@ -3,6 +3,7 @@
 module Security
   class Policy < ApplicationRecord
     include EachBatch
+    include Security::Policies::VulnerabilityManagement
 
     self.table_name = 'security_policies'
     self.inheritance_column = :_type_disabled
@@ -12,9 +13,11 @@ module Security
     POLICY_CONTENT_FIELDS = {
       approval_policy: %i[actions approval_settings fallback_behavior policy_tuning],
       scan_execution_policy: %i[actions],
-      pipeline_execution_policy: %i[content pipeline_config_strategy suffix],
-      vulnerability_management_policy: %i[actions]
+      pipeline_execution_policy: %i[content pipeline_config_strategy suffix skip_ci],
+      vulnerability_management_policy: %i[actions],
+      pipeline_execution_schedule_policy: %i[content schedule]
     }.freeze
+    APPROVAL_MERGE_REQUEST_RULES_BATCH_SIZE = 5000
 
     belongs_to :security_orchestration_policy_configuration, class_name: 'Security::OrchestrationPolicyConfiguration'
     has_many :approval_policy_rules, class_name: 'Security::ApprovalPolicyRule', foreign_key: 'security_policy_id',
@@ -32,7 +35,8 @@ module Security
       approval_policy: 0,
       scan_execution_policy: 1,
       pipeline_execution_policy: 2,
-      vulnerability_management_policy: 3
+      vulnerability_management_policy: 3,
+      pipeline_execution_schedule_policy: 4
     }, _prefix: true
 
     validates :security_orchestration_policy_configuration_id,
@@ -44,14 +48,18 @@ module Security
     validates :content, json_schema: { filename: "approval_policy_content" }, if: :type_approval_policy?
     validates :content, json_schema: { filename: "pipeline_execution_policy_content" },
       if: :type_pipeline_execution_policy?
+    validates :content, json_schema: { filename: "pipeline_execution_schedule_policy_content" },
+      if: :type_pipeline_execution_schedule_policy?
     validates :content, json_schema: { filename: "scan_execution_policy_content" }, if: :type_scan_execution_policy?
     validates :content, json_schema: { filename: "vulnerability_management_policy_content" },
       if: :type_vulnerability_management_policy?
 
     validates :content, exclusion: { in: [nil] }
+    validates :description, length: { maximum: Gitlab::Database::MAX_TEXT_SIZE_LIMIT }
 
     scope :undeleted, -> { where('policy_index >= 0') }
     scope :order_by_index, -> { order(policy_index: :asc) }
+    scope :enabled, -> { where(enabled: true) }
 
     def self.checksum(policy_hash)
       Digest::SHA256.hexdigest(policy_hash.to_json)
@@ -159,12 +167,48 @@ module Security
       policy_scope_checker.security_policy_applicable?(self)
     end
 
+    def scope_has_framework?(compliance_framework_id)
+      scope
+        .deep_symbolize_keys[:compliance_frameworks].to_a
+        .any? { |framework| framework[:id] == compliance_framework_id }
+    end
+
     def delete_approval_policy_rules
       delete_approval_rules
       delete_policy_violations
       delete_software_license_policies
 
       approval_policy_rules.delete_all(:delete_all)
+    end
+
+    def delete_approval_policy_rules_for_project(project, rules)
+      policy_configuration = security_orchestration_policy_configuration
+
+      policy_configuration.approval_project_rules.where(project_id: project.id).each_batch do |batch|
+        batch.for_approval_policy_rules(rules).delete_all
+      end
+
+      policy_configuration
+        .approval_merge_request_rules
+        .each_batch(of: APPROVAL_MERGE_REQUEST_RULES_BATCH_SIZE) do |batch|
+          batch
+            .for_unmerged_merge_requests
+            .for_merge_request_project(project.id)
+            .for_approval_policy_rules(rules)
+            .delete_all
+        end
+
+      project.scan_result_policy_violations.each_batch do |batch|
+        batch.where(approval_policy_rules: rules).delete_all
+      end
+
+      delete_software_license_policies_for_project(project, rules)
+    end
+
+    def delete_software_license_policies_for_project(project, rules)
+      project.software_license_policies.each_batch do |batch|
+        batch.where(approval_policy_rules: rules).delete_all
+      end
     end
 
     def delete_scan_execution_policy_rules

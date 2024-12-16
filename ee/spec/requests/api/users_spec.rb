@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe API::Users, :aggregate_failures, feature_category: :user_profile do
+RSpec.describe API::Users, :with_current_organization, :aggregate_failures, feature_category: :user_profile do
   let(:user)  { create(:user) }
   let(:admin) { create(:admin) }
 
@@ -362,7 +362,11 @@ RSpec.describe API::Users, :aggregate_failures, feature_category: :user_profile 
 
           context 'and user is a trial user' do
             before do
-              subscription.update!(trial: true)
+              subscription.update!(
+                trial: true,
+                trial_starts_on: Date.current,
+                trial_ends_on: 1.month.from_now
+              )
             end
 
             it 'contains plan and trial' do

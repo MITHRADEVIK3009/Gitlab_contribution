@@ -5,11 +5,12 @@ import { __ } from '~/locale';
 import searchProjectMembers from '~/graphql_shared/queries/project_user_members_search.query.graphql';
 import searchGroupMembers from '~/graphql_shared/queries/group_users_search.query.graphql';
 import { getIdFromGraphQLId } from '~/graphql_shared/utils';
+import { TYPENAME_USER } from '~/graphql_shared/constants';
 import { DEFAULT_DEBOUNCE_AND_THROTTLE_MS } from '~/lib/utils/constants';
 import { USER_TYPE } from 'ee/security_orchestration/constants';
 import { isProject } from 'ee/security_orchestration/components/utils';
 import { searchInItemsProperties } from '~/lib/utils/search_utils';
-import { renderMultiSelectText } from '../../utils';
+import { renderMultiSelectText, findItemsIntersection } from '../../utils';
 
 const createUserObject = (user) => ({
   ...user,
@@ -54,14 +55,23 @@ export default {
 
         const users = (nodes || []).map(({ user }) => createUserObject(user));
         const accumulatedUsers = [...this.users, ...users];
-        return uniqBy(accumulatedUsers, 'id');
+        const uniqueUsers = uniqBy(accumulatedUsers, 'id');
+
+        this.selectedUsers = findItemsIntersection({
+          collectionOne: this.existingApprovers,
+          collectionTwo: uniqueUsers,
+          mapperFn: createUserObject,
+          type: TYPENAME_USER,
+        });
+
+        return uniqueUsers;
       },
       debounce: DEFAULT_DEBOUNCE_AND_THROTTLE_MS,
     },
   },
   data() {
     return {
-      selectedUsers: this.existingApprovers.map((a) => createUserObject(a)),
+      selectedUsers: [],
       search: '',
       users: [],
     };

@@ -632,18 +632,8 @@ RSpec.describe Projects::CreateService, '#execute', feature_category: :groups_an
           allow_next_instance_of(Repository) do |repository|
             allow(repository).to receive(:blob_data_at).and_return({ scan_result_policy: [policy] }.to_yaml)
           end
-        end
 
-        context 'when security_policies_sync is disabled' do
-          before do
-            stub_feature_flags(security_policies_sync_group: false)
-          end
-
-          it 'does not invoke SyncProjectPoliciesWorker' do
-            expect(::Security::SyncProjectPoliciesWorker).not_to receive(:perform_async)
-
-            response
-          end
+          stub_feature_flags(use_approval_policy_rules_for_approval_rules: false)
         end
 
         it 'invokes workers', :sidekiq_inline do

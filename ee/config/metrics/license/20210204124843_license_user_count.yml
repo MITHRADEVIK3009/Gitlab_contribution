@@ -2,6 +2,8 @@
 key_path: license_user_count
 description: The number of seats included in the license
 product_group: provision
+product_categories:
+- plan_provisioning
 value_type: number
 status: active
 time_frame: none
@@ -10,8 +12,6 @@ data_category: subscription
 instrumentation_class: LicenseMetric
 options:
   attribute: user_count
-distribution:
-- ee
 tiers:
 - premium
 - ultimate

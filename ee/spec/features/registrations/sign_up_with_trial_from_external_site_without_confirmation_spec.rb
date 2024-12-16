@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe 'Sign up with trial from external site without confirmation', :saas, :js, :with_default_organization,
+RSpec.describe 'Sign up with trial from external site without confirmation', :saas, :js, :with_current_organization,
   feature_category: :onboarding do
   include SaasRegistrationHelpers
 
@@ -32,7 +32,7 @@ RSpec.describe 'Sign up with trial from external site without confirmation', :sa
 
     fill_in_sign_up_form(user)
 
-    select 'Software Developer', from: 'user_role'
+    select 'Software Developer', from: 'user_onboarding_status_role'
     choose 'My company or team'
     choose 'Create a new project'
     click_button 'Continue'

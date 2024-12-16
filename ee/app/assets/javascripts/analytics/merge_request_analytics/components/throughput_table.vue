@@ -273,7 +273,7 @@ export default {
       :fields="$options.tableHeaderFields"
       :items="throughputTableData.list"
       stacked="sm"
-      thead-class="gl-bg-white gl-text-color-secondary gl-border-t-0 gl-border-b-solid gl-border-b-1 gl-border-b-gray-100"
+      thead-class="gl-bg-white gl-border-t-0 gl-border-b-solid gl-border-b-1 gl-border-b-default"
       data-testid="mr-table"
     >
       <template #cell(mr_details)="{ item }">
@@ -282,7 +282,7 @@ export default {
           :data-testid="$options.testIds.MERGE_REQUEST_DETAILS"
         >
           <div class="merge-request-title gl-str-truncated">
-            <gl-link :href="item.webUrl" target="_blank" class="gl-font-bold gl-text-gray-900">{{
+            <gl-link :href="item.webUrl" target="_blank" class="gl-font-bold gl-text-default">{{
               item.title
             }}</gl-link>
             <ul class="horizontal-list gl-mb-0 gl-mt-2">

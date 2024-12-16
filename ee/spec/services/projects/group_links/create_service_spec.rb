@@ -199,6 +199,59 @@ RSpec.describe Projects::GroupLinks::CreateService, '#execute', feature_category
     end
   end
 
+  context 'with member_role_id param', :saas do
+    let_it_be(:group) { create(:group_with_plan, :private, plan: :free_plan) }
+
+    let_it_be(:paid_group) { create(:group_with_plan, plan: :ultimate_plan) }
+    let_it_be(:project) { create(:project, namespace: paid_group) }
+
+    let(:member_role) { create(:member_role, namespace: paid_group) }
+    let(:opts) { super().merge({ member_role_id: member_role.id }) }
+
+    subject(:service) { described_class.new(project, group, user, opts) }
+
+    before do
+      stub_licensed_features(custom_roles: true)
+      stub_ee_application_setting(should_check_namespace_plan: true)
+
+      group.add_developer(user)
+    end
+
+    shared_examples_for 'does not assign the member role' do
+      specify do
+        result = service.execute
+
+        expect(result[:status]).to eq(:success)
+        expect(result[:link].member_role_id).to be_nil
+      end
+    end
+
+    context 'and custom roles feature is available on the project' do
+      it 'assigns the member role' do
+        result = service.execute
+
+        expect(result[:status]).to eq(:success)
+        expect(result[:link].member_role_id).to eq(member_role.id)
+      end
+
+      context 'and assign_custom_roles_to_project_links_saas feature flag is disabled' do
+        before do
+          stub_feature_flags(assign_custom_roles_to_project_links_saas: false)
+        end
+
+        it_behaves_like 'does not assign the member role'
+      end
+    end
+
+    context 'and custom roles feature is not available on the project' do
+      before do
+        stub_licensed_features(custom_roles: false)
+      end
+
+      it_behaves_like 'does not assign the member role'
+    end
+  end
+
   def create_group_link(user, project, group, opts)
     group.add_developer(user)
     described_class.new(project, group, user, opts).execute

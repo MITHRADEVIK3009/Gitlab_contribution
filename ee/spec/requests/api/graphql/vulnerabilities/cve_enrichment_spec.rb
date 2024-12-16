@@ -13,6 +13,7 @@ RSpec.describe 'Query.vulnerabilities.cveEnrichment', feature_category: :vulnera
       cveEnrichment {
         cve
         epssScore
+        isKnownExploit
       }
     QUERY
   end
@@ -42,10 +43,9 @@ RSpec.describe 'Query.vulnerabilities.cveEnrichment', feature_category: :vulnera
     project.add_developer(user)
   end
 
-  context 'when feature flag is enabled' do
+  context 'when security_dashboard feature is licensed' do
     before do
       stub_licensed_features(security_dashboard: true)
-      stub_feature_flags(cve_enrichment_querying: true)
     end
 
     it 'returns cve enrichment' do
@@ -55,6 +55,7 @@ RSpec.describe 'Query.vulnerabilities.cveEnrichment', feature_category: :vulnera
 
       expect(result['cve']).to eq(cve_enrichment.cve)
       expect(result['epssScore']).to eq(cve_enrichment.epss_score)
+      expect(result['isKnownExploit']).to eq(cve_enrichment.is_known_exploit)
     end
 
     it 'returns nil for non-cve identifier' do
@@ -76,8 +77,9 @@ RSpec.describe 'Query.vulnerabilities.cveEnrichment', feature_category: :vulnera
 
       expect(data).to contain_exactly(
         { "cveEnrichment" => nil },
-        { "cveEnrichment" => { "cve" => cve_enrichment.cve, "epssScore" => cve_enrichment.epss_score } }
-      )
+        { "cveEnrichment" => { "cve" => cve_enrichment.cve,
+                               "epssScore" => cve_enrichment.epss_score,
+                               "isKnownExploit" => cve_enrichment.is_known_exploit } })
     end
 
     it 'does not have N+1 queries' do
@@ -96,21 +98,6 @@ RSpec.describe 'Query.vulnerabilities.cveEnrichment', feature_category: :vulnera
       )
 
       expect { post_graphql(query, current_user: user) }.not_to exceed_query_limit(control)
-    end
-  end
-
-  context 'when feature flag is disabled' do
-    before do
-      stub_licensed_features(security_dashboard: true)
-      stub_feature_flags(cve_enrichment_querying: false)
-    end
-
-    it 'returns nil for cve enrichment' do
-      post_graphql(query, current_user: user)
-
-      expect(data).to contain_exactly(
-        { "cveEnrichment" => nil }
-      )
     end
   end
 end

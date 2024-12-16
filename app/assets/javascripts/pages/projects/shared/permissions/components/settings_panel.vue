@@ -1,5 +1,5 @@
 <script>
-import { GlButton, GlIcon, GlSprintf, GlLink, GlFormCheckbox, GlToggle } from '@gitlab/ui';
+import { GlButton, GlSprintf, GlLink, GlFormCheckbox, GlFormSelect, GlToggle } from '@gitlab/ui';
 import SecretManagerSettings from 'ee_component/pages/projects/shared/permissions/components/secret_manager_settings.vue';
 import ConfirmDanger from '~/vue_shared/components/confirm_danger/confirm_danger.vue';
 import glFeatureFlagMixin from '~/vue_shared/mixins/gl_feature_flags_mixin';
@@ -114,10 +114,10 @@ export default {
     ProjectSettingRow,
     CascadingLockIcon,
     GlButton,
-    GlIcon,
     GlSprintf,
     GlLink,
     GlFormCheckbox,
+    GlFormSelect,
     GlToggle,
     ConfirmDanger,
     SecretManagerSettings,
@@ -623,7 +623,7 @@ export default {
 <template>
   <div>
     <div
-      class="project-visibility-setting gl-border-1 gl-border-solid gl-border-gray-100 gl-px-5 gl-py-3"
+      class="project-visibility-setting gl-border-1 gl-border-solid gl-border-default gl-px-5 gl-py-3"
     >
       <project-setting-row
         ref="project-visibility-settings"
@@ -634,50 +634,38 @@ export default {
         "
       >
         <div class="project-feature-controls gl-mx-0 gl-my-3 gl-flex gl-items-center">
-          <div class="select-wrapper gl-grow">
-            <select
-              v-model="visibilityLevel"
-              :disabled="!canChangeVisibilityLevel"
-              name="project[visibility_level]"
-              class="form-control select-control"
-              data-testid="project-visibility-dropdown"
+          <gl-form-select
+            v-model="visibilityLevel"
+            :disabled="!canChangeVisibilityLevel"
+            name="project[visibility_level]"
+            data-testid="project-visibility-dropdown"
+          >
+            <option
+              :value="$options.VISIBILITY_LEVEL_PRIVATE_INTEGER"
+              :disabled="!visibilityAllowed($options.VISIBILITY_LEVEL_PRIVATE_INTEGER)"
             >
-              <option
-                :value="$options.VISIBILITY_LEVEL_PRIVATE_INTEGER"
-                :disabled="!visibilityAllowed($options.VISIBILITY_LEVEL_PRIVATE_INTEGER)"
-              >
-                {{ s__('ProjectSettings|Private') }}
-              </option>
-              <option
-                :value="$options.VISIBILITY_LEVEL_INTERNAL_INTEGER"
-                :disabled="!visibilityAllowed($options.VISIBILITY_LEVEL_INTERNAL_INTEGER)"
-              >
-                {{ s__('ProjectSettings|Internal') }}
-              </option>
-              <option
-                :value="$options.VISIBILITY_LEVEL_PUBLIC_INTEGER"
-                :disabled="!visibilityAllowed($options.VISIBILITY_LEVEL_PUBLIC_INTEGER)"
-              >
-                {{ s__('ProjectSettings|Public') }}
-              </option>
-            </select>
-            <gl-icon
-              name="chevron-down"
-              data-hidden="true"
-              class="gl-absolute gl-right-3 gl-top-3 gl-text-gray-500"
-            />
-          </div>
+              {{ s__('ProjectSettings|Private') }}
+            </option>
+            <option
+              :value="$options.VISIBILITY_LEVEL_INTERNAL_INTEGER"
+              :disabled="!visibilityAllowed($options.VISIBILITY_LEVEL_INTERNAL_INTEGER)"
+            >
+              {{ s__('ProjectSettings|Internal') }}
+            </option>
+            <option
+              :value="$options.VISIBILITY_LEVEL_PUBLIC_INTEGER"
+              :disabled="!visibilityAllowed($options.VISIBILITY_LEVEL_PUBLIC_INTEGER)"
+            >
+              {{ s__('ProjectSettings|Public') }}
+            </option>
+          </gl-form-select>
         </div>
-        <span
-          v-if="!visibilityAllowed(visibilityLevel)"
-          class="gl-mt-2 gl-block gl-text-gray-500"
-          >{{
-            s__(
-              'ProjectSettings|Visibility options for this fork are limited by the current visibility of the source project.',
-            )
-          }}</span
-        >
-        <span class="gl-mt-2 gl-block gl-text-gray-500">
+        <span v-if="!visibilityAllowed(visibilityLevel)" class="gl-mt-2 gl-block gl-text-subtle">{{
+          s__(
+            'ProjectSettings|Visibility options for this fork are limited by the current visibility of the source project.',
+          )
+        }}</span>
+        <span class="gl-mt-2 gl-block gl-text-subtle">
           <gl-sprintf :message="visibilityLevelDescription">
             <template #membersPageLink="{ content }">
               <gl-link class="gl-link" :href="membersPagePath">{{ content }}</gl-link>
@@ -709,7 +697,7 @@ export default {
             />
             <input v-model="enforceAuthChecksOnUploads" type="checkbox" />
             {{ s__('ProjectSettings|Require authentication to view media files') }}
-            <span class="-gl-mt-3 gl-ml-5 gl-block gl-text-gray-500">{{
+            <span class="-gl-mt-3 gl-ml-5 gl-block gl-text-subtle">{{
               s__('ProjectSettings|Prevents direct linking to potentially sensitive media files')
             }}</span>
           </label>
@@ -717,7 +705,7 @@ export default {
       </project-setting-row>
     </div>
     <div
-      class="gl-mb-5 gl-flex gl-flex-col gl-gap-6 gl-border-1 gl-border-t-0 gl-border-solid gl-border-gray-100 gl-bg-gray-10 gl-px-5 gl-py-3"
+      class="gl-mb-5 gl-flex gl-flex-col gl-gap-6 gl-border-1 gl-border-t-0 gl-border-solid gl-border-default gl-bg-gray-10 gl-px-5 gl-py-3"
     >
       <project-setting-row
         ref="issues-settings"

@@ -36,7 +36,7 @@ import {
   isInViewport,
   getPagePath,
   scrollToElement,
-  isMetaKey,
+  isModifierKey,
   isInMRPage,
 } from './lib/utils/common_utils';
 import { localTimeAgo } from './lib/utils/datetime_utility';
@@ -256,7 +256,7 @@ export default class Notes {
     let newText;
     let originalText;
 
-    if (isMetaKey(e)) {
+    if (isModifierKey(e)) {
       return;
     }
 
@@ -429,12 +429,12 @@ export default class Notes {
     }
 
     if (!noteEntity.valid) {
-      if (noteEntity.errors && noteEntity.errors.commands_only) {
+      if (noteEntity?.quick_actions_status?.messages) {
         if (noteEntity.commands_changes && Object.keys(noteEntity.commands_changes).length > 0) {
           $notesList.find('.system-note.being-posted').remove();
         }
         this.addAlert({
-          message: noteEntity.errors.commands_only,
+          message: noteEntity.quick_actions_status.messages,
           variant: VARIANT_INFO,
           parent: this.parentTimeline.get(0),
         });

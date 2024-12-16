@@ -53,8 +53,12 @@ module EE
         :onboarding_status_registration_type, :onboarding_status_registration_type=,
         :onboarding_status_email_opt_in, :onboarding_status_email_opt_in=, :onboarding_status, :onboarding_status=,
         :onboarding_status_initial_registration_type, :onboarding_status_initial_registration_type=,
+        :onboarding_status_glm_content, :onboarding_status_glm_content=,
+        :onboarding_status_glm_source, :onboarding_status_glm_source=,
+        :onboarding_status_joining_project, :onboarding_status_joining_project=,
+        :onboarding_status_role, :onboarding_status_role=,
         :enterprise_group, :enterprise_group=,
-        :enterprise_group_id, :enterprise_group_id=,
+        :enterprise_group_id, :enterprise_group_id=, :enterprise_group_associated_at, :enterprise_group_associated_at=,
         to: :user_detail, allow_nil: true
 
       delegate :enabled_zoekt?, :enabled_zoekt, :enabled_zoekt=,
@@ -124,6 +128,8 @@ module EE
       has_one :pipl_user, class_name: 'ComplianceManagement::PiplUser'
 
       has_many :user_member_roles, class_name: 'Users::UserMemberRole'
+
+      has_many :ai_conversation_threads, class_name: 'Ai::Conversation::Thread', foreign_key: :user_id
 
       scope :auditors, -> { where('auditor IS true') }
       scope :managed_by, ->(group) { where(managing_group: group) }
@@ -245,7 +251,7 @@ module EE
       end
 
       def user_cap_reached?
-        return false unless user_cap_max.present?
+        return false unless ::Gitlab::CurrentSettings.seat_control_user_cap?
 
         billable.limit(user_cap_max + 1).count >= user_cap_max
       end
@@ -520,7 +526,7 @@ module EE
     def managed_by_user?(user, group: user_detail.enterprise_group)
       return false unless user && group
 
-      managed_by_group?(group) && group.owned_by?(user)
+      managed_by_group?(group) && Ability.allowed?(user, :owner_access, group)
     end
 
     override :ldap_sync_time

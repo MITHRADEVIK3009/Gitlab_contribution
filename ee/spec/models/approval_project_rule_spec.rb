@@ -194,7 +194,7 @@ RSpec.describe ApprovalProjectRule, feature_category: :compliance_management do
     end
   end
 
-  describe '.not_from_scan_result_policy' do
+  shared_examples '.not_from_scan_result_policy scope' do
     it 'returns regular or any-approver rules' do
       any_approver_rule = create(:approval_project_rule, rule_type: :any_approver)
       regular_rule = create(:approval_project_rule)
@@ -202,14 +202,40 @@ RSpec.describe ApprovalProjectRule, feature_category: :compliance_management do
       create(:approval_project_rule, :scan_finding)
       create(:approval_project_rule, :any_merge_request)
 
-      expect(described_class.not_from_scan_result_policy).to(
+      expect(subject).to(
         contain_exactly(any_approver_rule, regular_rule)
       )
     end
   end
 
-  describe '.report_approver_without_scan_finding' do
-    subject { described_class.report_approver_without_scan_finding }
+  describe '.exportable' do
+    subject { described_class.exportable }
+
+    include_examples '.not_from_scan_result_policy scope'
+  end
+
+  describe '.not_from_scan_result_policy' do
+    subject { described_class.not_from_scan_result_policy }
+
+    include_examples '.not_from_scan_result_policy scope'
+  end
+
+  describe '.from_scan_result_policy' do
+    it 'returns scan_finding, license_scanning and any_merge_request rules' do
+      create(:approval_project_rule, rule_type: :any_approver)
+      create(:approval_project_rule)
+      license_scanning = create(:approval_project_rule, :license_scanning)
+      scan_finding = create(:approval_project_rule, :scan_finding)
+      any_merge_request = create(:approval_project_rule, :any_merge_request)
+
+      expect(described_class.from_scan_result_policy).to(
+        contain_exactly(license_scanning, scan_finding, any_merge_request)
+      )
+    end
+  end
+
+  describe '.report_approver_without_policy_report_types' do
+    subject { described_class.report_approver_without_policy_report_types }
 
     let_it_be(:regular_rule) { create(:approval_project_rule) }
     let_it_be(:code_owner_rule) { create(:code_owner_rule) }
@@ -307,11 +333,70 @@ RSpec.describe ApprovalProjectRule, feature_category: :compliance_management do
   end
 
   describe '#applies_to_branch?' do
-    let_it_be(:protected_branch) { create(:protected_branch) }
+    let_it_be(:project) { create(:project) }
+    let_it_be(:protected_branch) { create(:protected_branch, project: project) }
+
+    shared_context 'when rule is created from security policy' do |policy_type, with_protected_branches: true|
+      let_it_be(:policy_configuration) { create(:security_orchestration_policy_configuration, project: project) }
+      let(:applies_for_all_protected_branches) { false }
+
+      subject(:rule) do
+        create(:approval_project_rule, policy_type, :requires_approval,
+          project: project,
+          security_orchestration_policy_configuration: policy_configuration,
+          applies_to_all_protected_branches: applies_for_all_protected_branches,
+          protected_branches: with_protected_branches ? [protected_branch] : [],
+          scan_result_policy_read: create(:scan_result_policy_read,
+            project: project,
+            security_orchestration_policy_configuration: policy_configuration)
+        )
+      end
+
+      context "for #{policy_type} policy and #{with_protected_branches ? 'with' : 'without'} protected branches" do
+        context 'when branch is not protected in project configuration' do
+          if with_protected_branches
+            it 'returns false' do
+              expect(subject.applies_to_branch?('unprotected_branch')).to be false
+            end
+          else
+            context 'when applies_to_all_protected_branches is true' do
+              let(:applies_for_all_protected_branches) { true }
+
+              it 'returns false' do
+                expect(subject.applies_to_branch?('unprotected_branch')).to be false
+              end
+            end
+
+            context 'when applies_to_all_protected_branches is false' do
+              let(:applies_for_all_protected_branches) { false }
+
+              it 'returns false' do
+                expect(subject.applies_to_branch?('unprotected_branch')).to be false
+              end
+            end
+          end
+        end
+
+        context 'when branch is protected in project configuration' do
+          it 'returns true' do
+            expect(subject.applies_to_branch?(protected_branch.name)).to be true
+          end
+        end
+      end
+    end
+
+    # we are not testing scan_finding without protected branches as this is prevented from creation with validation rule
+    it_behaves_like 'when rule is created from security policy', :scan_finding, with_protected_branches: true
+    it_behaves_like 'when rule is created from security policy', :license_scanning, with_protected_branches: true
+    it_behaves_like 'when rule is created from security policy', :license_scanning, with_protected_branches: false
+    it_behaves_like 'when rule is created from security policy', :any_merge_request, with_protected_branches: true
+    it_behaves_like 'when rule is created from security policy', :any_merge_request, with_protected_branches: false
 
     context 'when rule has no specific branches' do
-      it 'returns true' do
-        expect(subject.applies_to_branch?('branch_name')).to be true
+      context 'when rule is not created from security policy' do
+        it 'returns true' do
+          expect(subject.applies_to_branch?('branch_name')).to be true
+        end
       end
     end
 
@@ -332,16 +417,14 @@ RSpec.describe ApprovalProjectRule, feature_category: :compliance_management do
     context 'when rule applies to all protected branches' do
       let_it_be(:wildcard_protected_branch) { create(:protected_branch, name: "stable-*") }
 
-      let(:project) { rule.project }
-
       before do
         rule.update!(applies_to_all_protected_branches: true)
       end
 
       context 'and project has protected branches' do
         before do
-          project.protected_branches << protected_branch
-          project.protected_branches << wildcard_protected_branch
+          rule.project.protected_branches << protected_branch
+          rule.project.protected_branches << wildcard_protected_branch
         end
 
         it 'returns true when the branch name is a protected branch' do
@@ -479,6 +562,7 @@ RSpec.describe ApprovalProjectRule, feature_category: :compliance_management do
             expect(result_rule).to be_report_approver
             expect(result_rule.report_type).to eq(report_type.to_s)
             expect(result_rule.orchestration_policy_idx).to be 1
+            expect(result_rule.approval_policy_action_idx).to be 0
             expect(result_rule.approval_policy_rule_id).to eq(approval_policy_rule.id)
             expect(result_rule.scanners).to contain_exactly('sast')
             expect(result_rule.severity_levels).to contain_exactly('high')
@@ -607,7 +691,10 @@ RSpec.describe ApprovalProjectRule, feature_category: :compliance_management do
       subject { create(:approval_project_rule, :scan_finding) }
 
       it 'is invalid when name not unique within scan result policy, rule type and project' do
-        is_expected.to validate_uniqueness_of(:name).scoped_to([:project_id, :rule_type, :security_orchestration_policy_configuration_id, :orchestration_policy_idx])
+        is_expected.to validate_uniqueness_of(:name).scoped_to([
+          :project_id, :rule_type, :security_orchestration_policy_configuration_id,
+          :orchestration_policy_idx, :approval_policy_action_idx
+        ])
       end
 
       context 'when no protected branches are selected and is not applied to all protected branches' do

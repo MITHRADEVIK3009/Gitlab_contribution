@@ -231,6 +231,10 @@ module EE
         end
       end
 
+      rule { custom_role_enables_read_code }.policy do
+        enable :read_code
+      end
+
       rule { owner & unique_project_download_limit_enabled }.policy do
         enable :ban_group_member
       end
@@ -274,7 +278,8 @@ module EE
       condition(:resolve_vulnerability_allowed) do
         ::Gitlab::Llm::FeatureAuthorizer.new(
           container: subject,
-          feature_name: :resolve_vulnerability
+          feature_name: :resolve_vulnerability,
+          user: @user
         ).allowed?
       end
 
@@ -292,6 +297,12 @@ module EE
         # Only used on specific scenario to filter out subgroup epics not visible
         # to user when showing parent group epics list
         enable :list_subgroup_epics
+      end
+
+      rule { planner }.policy do
+        enable :create_wiki
+        enable :admin_wiki
+        enable :download_wiki_code
       end
 
       rule { reporter }.policy do
@@ -358,14 +369,10 @@ module EE
         .enable :read_dora4_analytics
 
       condition(:assigned_to_duo_enterprise) do
-        next true unless ::Feature.enabled?(:ai_impact_only_on_duo_enterprise, @subject.root_ancestor)
-
         @user.assigned_to_duo_enterprise?(@subject)
       end
 
       condition(:assigned_to_duo_pro) do
-        next true unless ::Feature.enabled?(:ai_impact_only_on_duo_enterprise, @subject.root_ancestor)
-
         @user.assigned_to_duo_pro?(@subject)
       end
 
@@ -426,7 +433,7 @@ module EE
         enable :read_iteration_cadence
       end
 
-      rule { reporter & iterations_available }.policy do
+      rule { (reporter | planner) & iterations_available }.policy do
         enable :create_iteration
         enable :admin_iteration
         enable :create_iteration_cadence
@@ -437,7 +444,7 @@ module EE
         enable :rollover_issues
       end
 
-      rule { reporter & epics_available }.policy do
+      rule { (reporter | planner) & epics_available }.policy do
         enable :create_epic
         enable :admin_epic
         enable :update_epic
@@ -446,7 +453,7 @@ module EE
         enable :admin_epic_board_list
       end
 
-      rule { owner & epics_available }.enable :destroy_epic
+      rule { (owner | planner) & epics_available }.enable :destroy_epic
 
       rule { can?(:read_group) & custom_fields_available }.policy do
         enable :read_custom_field
@@ -804,7 +811,7 @@ module EE
 
       rule { guest }.enable :read_limit_alert
 
-      rule { can?(:read_group) & chat_allowed_for_group & chat_available_for_user }.enable :access_duo_chat
+      rule { can?(:read_group) & chat_allowed_for_group & chat_available_for_user & duo_features_enabled }.enable :access_duo_chat
 
       rule { can?(:read_group) & duo_features_enabled }.enable :access_duo_features
 
@@ -812,8 +819,9 @@ module EE
         enable :read_saml_user
       end
 
+      rule { supports_saved_replies & guest }.enable :read_saved_replies
+
       rule { supports_saved_replies & developer }.policy do
-        enable :read_saved_replies
         enable :create_saved_replies
         enable :destroy_saved_replies
         enable :update_saved_replies
@@ -834,13 +842,9 @@ module EE
       rule { ~clickhouse_main_database_available }.prevent :read_runner_usage
 
       condition(:pre_receive_secret_detection_available) do
-        @subject.licensed_feature_available?(:pre_receive_secret_detection) &&
-          (::Gitlab::CurrentSettings.gitlab_dedicated_instance? || ::Feature.enabled?(:pre_receive_secret_detection_push_check, @subject))
+        @subject.licensed_feature_available?(:pre_receive_secret_detection)
       end
 
-      # At present, the security_setting feature is exclusively accessible for projects.
-      # Following the implementation of https://gitlab.com/gitlab-org/gitlab/-/issues/451357,
-      # this feature will also be available at the group level.
       rule { pre_receive_secret_detection_available & can?(:maintainer_access) }.policy do
         enable :enable_pre_receive_secret_detection
       end
@@ -862,6 +866,8 @@ module EE
       rule { can?(:admin_epic) & bulk_edit_feature_available }.policy do
         enable :bulk_admin_epic
       end
+
+      rule { duo_workflow_token & ~duo_features_enabled }.prevent_all
     end
 
     override :lookup_access_level!

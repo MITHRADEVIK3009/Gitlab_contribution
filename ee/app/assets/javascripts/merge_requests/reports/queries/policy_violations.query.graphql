@@ -3,7 +3,20 @@ query getPolicyViolations($projectPath: ID!, $iid: String!) {
     id
     mergeRequest(iid: $iid) {
       id
+      targetBranch
+      sourceBranch
+      headPipeline {
+        id
+        iid
+        updatedAt
+        path
+      }
       policyViolations {
+        comparisonPipelines {
+          reportType
+          source
+          target
+        }
         anyMergeRequest {
           commits
           name
@@ -23,6 +36,7 @@ query getPolicyViolations($projectPath: ID!, $iid: String!) {
         policies {
           name
           reportType
+          status
         }
         previousScanFinding {
           location

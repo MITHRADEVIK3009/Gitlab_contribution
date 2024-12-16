@@ -425,7 +425,6 @@ that it meets all requirements, you should:
 - `@` mention the author to generate a to-do notification, and advise them that their merge request has been reviewed and approved.
 - Request a review from a maintainer. Default to requests for a maintainer with [domain expertise](#domain-experts),
   however, if one isn't available or you think the merge request doesn't need a review by a [domain expert](#domain-experts), feel free to follow the [Reviewer roulette](#reviewer-roulette) suggestion.
-- Remove yourself as a reviewer.
 
 ### The responsibility of the maintainer
 
@@ -463,7 +462,8 @@ If a developer who happens to also be a maintainer was involved in a merge reque
 as a reviewer, it is recommended that they are not also picked as the maintainer to ultimately approve and merge it.
 
 Maintainers should check before merging if the merge request is approved by the
-required approvers. If still awaiting further approvals from others, remove yourself as a reviewer then `@` mention the author and explain why in a comment. Stay as reviewer if you're merging the code.
+required approvers.
+If still awaiting further approvals from others, `@` mention the author and explain why in a comment.
 
 Certain merge requests may target a stable branch. For an overview of how to handle these requests,
 see the [patch release runbook](https://gitlab.com/gitlab-org/release/docs/-/blob/master/general/patch/engineers.md).
@@ -472,14 +472,13 @@ After merging, a maintainer should stay as the reviewer listed on the merge requ
 
 ### Dogfooding the Reviewers feature
 
-On March 18th 2021, an updated process was put in place aimed at efficiently and consistently dogfooding the Reviewers feature.
-
-Here is a summary of the changes, also reflected in this section above.
+Our code review process dogfoods the [Merge request reviews feature](../user/project/merge_requests/reviews/index.md).
+Here is a summary, which is also reflected in other sections.
 
 - Merge request authors and DRIs stay as Assignees.
-- Authors request a review by assigning users as Reviewers.
-- Reviewers unassign themselves after they're done reviewing and approving.
-- The last approver (who merges the MR) stays assigned as Reviewer.
+- Merge request reviewers stay as Reviewers even after they have reviewed.
+- Authors [request a review](../user/project/merge_requests/reviews/index.md#request-a-review) by assigning users as Reviewers.
+- Authors [re-request a review](../user/project/merge_requests/reviews/index.md#re-request-a-review) when they have made changes and wish a reviewer to re-review.
 
 ## Best practices
 
@@ -506,6 +505,29 @@ Here is a summary of the changes, also reflected in this section above.
 - If you ask a question to a specific person, always start the comment by
   mentioning them; this ensures they see it if their notification level is
   set to "mentioned" and other people understand they don't have to respond.
+
+### Recommendations for MR authors to get their changes merged faster
+
+1. Make sure to follow best practices.
+   - Write efficient instructions, add screenshots, steps to validate, etc.
+   - Read and address any comments added by `dangerbot`.
+   - Follow the [acceptance checklist](#acceptance-checklist).
+1. Follow GitLab patterns, even if you think there's a better way.
+   - Discussions often delay merging code. If a discussion is getting too long, consider following the documented approach or the maintainer's suggestion, then open a separate MR to implement your approach as part of our best practices and have the discussions there.
+1. Consider splitting big MRs into smaller ones. Around `200` lines is a good goal.
+   - Smaller MRs reduce cognitive load for authors and reviewers.
+   - Reviewers tend to pick up smaller MRs to review first (a large number of files can be scary).
+   - Discussions on one particular part of the code will not block other parts of the code from being merged.
+   - Smaller MRs are often simpler, and you can consider skipping the first review and [sending directly to the maintainer](#getting-your-merge-request-reviewed-approved-and-merged), or skipping one of the suggested competency areas (frontend or backend, for example).
+   - Mocks can be a good approach, even though they add another MR later; replacing a mock with a server request is usually a quick MR to review.
+     - Be sure that any UI with mocked data is behind a [feature flag](../development/feature_flags/index.md).
+   - Pull common dependencies into the first MRs to avoid excessive rebases.
+     - For sequential MRs use [stacked diffs](../user/project/merge_requests/stacked_diffs.md).
+     - For dependent MRs (for example, `A` -> `B` -> `C`), have their branches target each other instead of `master`. For example, have `C` target `B`, `B` target `A`, and `A` target `master`. This way each MR will have only their corresponding `diff`.
+   - ⚠️ Split MRs with caution: MRs that are **too** small increase the number of total reviews, which can cause the opposite effect.
+1. Minimize the number of reviewers in a single MR.
+   - Example: A DB reviewer can also review backend and or tests. A FullStack engineer can do both frontend and backend reviews.
+   - Using mocks can make the first MRs be `frontend` only, and later we can request `backend` review for the server request (see "splitting MRs" above).
 
 ### Having your merge request reviewed
 
@@ -557,6 +579,9 @@ For example, when a merge request has both `backend` and `frontend` concerns, yo
 `@john_doe can you please review ~backend?` or `@jane_doe - could you please give this MR a ~frontend maintainer review?`
 
 You can also use `workflow::ready for review` label. That means that your merge request is ready to be reviewed and any reviewer can pick it. It is recommended to use that label only if there isn't time pressure and make sure the merge request is assigned to a reviewer.
+
+When re-requesting a review, click the [**Re-request a review** icon](../user/project/merge_requests/reviews/index.md#re-request-a-review) (**{redo}**) next to the reviewer's name, or use the `/request_review @user` quick action.
+This ensures the merge request appears in the reviewer's **Reviews requested** section of their merge request homepage.
 
 When your merge request receives an approval from the first reviewer it can be passed to a maintainer. You should default to choosing a maintainer with [domain expertise](#domain-experts), and otherwise follow the Reviewer Roulette recommendation or use the label `ready for merge`.
 

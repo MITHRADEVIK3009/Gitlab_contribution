@@ -296,10 +296,6 @@ module EE
       end
     end
 
-    def work_items_rolledup_dates_feature_flag_enabled?
-      feature_flag_enabled_for_self_or_ancestor?(:work_items_rolledup_dates)
-    end
-
     override :supports_saved_replies?
     def supports_saved_replies?
       ::Feature.enabled?(:group_saved_replies_flag, self, type: :beta) && licensed_feature_available?(:group_saved_replies)
@@ -394,7 +390,7 @@ module EE
 
         access_level =
           if action == :read_confidential_epic
-            ::Gitlab::Access::REPORTER
+            ::Gitlab::Access::PLANNER
           else
             ::Gitlab::Access::GUEST
           end
@@ -727,7 +723,11 @@ module EE
     end
 
     def vulnerability_historical_statistics
-      ::Vulnerabilities::HistoricalStatistic.for_project(projects_for_group_and_its_subgroups_without_deleted)
+      if ::Feature.enabled?(:use_namespace_historical_statistics_for_group_security_dashboard, self)
+        ::Vulnerabilities::NamespaceHistoricalStatistic.for_namespace_and_descendants(self)
+      else
+        ::Vulnerabilities::HistoricalStatistic.for_project(projects_for_group_and_its_subgroups_without_deleted)
+      end
     end
 
     def max_personal_access_token_lifetime_from_now
@@ -942,7 +942,7 @@ module EE
         .where(source_id: ::Project.joins(:group).where(namespace: self_and_descendants))
         .not_banned_in(root_ancestor)
 
-      if exclude_guests && ::Feature.enabled?(:billed_project_members_performance_improvement, root_ancestor)
+      if exclude_guests
         billed_elevated_guest_custom_roles_in_group_hierarchy = ::MemberRole.occupies_seat
           .by_namespace(self_and_descendants)
           .select(:id)
@@ -952,8 +952,6 @@ module EE
           .not_banned_in(root_ancestor)
 
         ::Member.from_union([members.non_guests.select(select), billed_custom_role_members.select(select)])
-      elsif exclude_guests
-        members.with_elevated_guests
       else
         members
       end
@@ -1157,7 +1155,7 @@ module EE
         # When this subgroup is removed, there is no point in this subgroup's webhook itself being notified
         # that `self` was removed. Rather, we should only care about notifying its ancestors
         # and hence we need to trigger the hooks starting only from its `parent` group.
-        parent.execute_hooks(data, :subgroup_hooks)
+        parent&.execute_hooks(data, :subgroup_hooks) # remove safe navigation with https://gitlab.com/gitlab-org/gitlab/-/issues/508611
       end
     end
 

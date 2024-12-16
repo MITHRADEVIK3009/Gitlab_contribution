@@ -55,6 +55,7 @@ module EE
         mount_mutation ::Mutations::Iterations::Cadences::Destroy
         mount_mutation ::Mutations::MemberRoles::Update
         mount_mutation ::Mutations::MemberRoles::Create, experiment: { milestone: '16.5' }
+        mount_mutation ::Mutations::MemberRoles::CreateAdmin, experiment: { milestone: '17.7' }
         mount_mutation ::Mutations::MemberRoles::Delete, experiment: { milestone: '16.7' }
         mount_mutation ::Mutations::RequirementsManagement::CreateRequirement
         mount_mutation ::Mutations::RequirementsManagement::ExportRequirements
@@ -146,6 +147,7 @@ module EE
         mount_mutation ::Mutations::Security::ProjectSecurityExclusionUpdate
         mount_mutation ::Mutations::Security::ProjectSecurityExclusionDelete
         mount_mutation ::Mutations::Users::Abuse::NamespaceBans::Destroy
+        mount_mutation ::Mutations::Users::MemberRoles::Assign, experiment: { milestone: '17.7' }
         mount_mutation ::Mutations::AuditEvents::ExternalAuditEventDestinations::Create
         mount_mutation ::Mutations::AuditEvents::ExternalAuditEventDestinations::Destroy
         mount_mutation ::Mutations::AuditEvents::ExternalAuditEventDestinations::Update
@@ -191,6 +193,7 @@ module EE
             'epic](https://gitlab.com/groups/gitlab-org/-/epics/11474) for more information'
         }
         mount_mutation ::Mutations::Security::CiConfiguration::SetPreReceiveSecretDetection
+        mount_mutation ::Mutations::Security::CiConfiguration::SetGroupSecretPushProtection
         mount_mutation ::Mutations::Security::CiConfiguration::SetContainerScanningForRegistry
         mount_mutation ::Mutations::AuditEvents::Instance::GoogleCloudLoggingConfigurations::Destroy
         mount_mutation ::Mutations::AuditEvents::Instance::GoogleCloudLoggingConfigurations::Update
@@ -255,6 +258,12 @@ module EE
         mount_mutation ::Mutations::Projects::TargetBranchRules::Destroy
         mount_mutation ::Mutations::ComplianceManagement::ComplianceFramework::ComplianceRequirements::Create,
           experiment: { milestone: '17.6' }
+        mount_mutation ::Mutations::ComplianceManagement::ComplianceFramework::ComplianceRequirements::Destroy,
+          experiment: { milestone: '17.7' }
+        mount_mutation ::Mutations::ComplianceManagement::ComplianceFramework::ComplianceRequirements::Update,
+          experiment: { milestone: '17.7' }
+        mount_mutation ::Mutations::Ai::SelfHostedModels::ConnectionCheck,
+          experiment: { milestone: '17.7' }
 
         prepend(Types::DeprecatedMutations)
       end

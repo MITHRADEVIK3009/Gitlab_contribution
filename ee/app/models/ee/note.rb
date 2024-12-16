@@ -5,6 +5,8 @@ module EE
     extend ActiveSupport::Concern
     extend ::Gitlab::Utils::Override
 
+    SEARCH_WORK_ITEM_TRACKED_FIELDS = %w[note confidential].freeze
+
     prepended do
       include Elastic::ApplicationVersionedSearch
       include UsageStatistics
@@ -73,6 +75,11 @@ module EE
       super.merge(banzai_epic_context_params)
     end
 
+    override :store_mentions_after_commit?
+    def store_mentions_after_commit?
+      user_mention_class == VulnerabilityUserMention
+    end
+
     override :for_issuable?
     def for_issuable?
       for_epic? || super
@@ -119,7 +126,51 @@ module EE
       updated_by || author
     end
 
+    override :maintain_elasticsearch_create
+    def maintain_elasticsearch_create
+      super
+
+      update_work_item_for_note!
+    end
+
+    override :maintain_elasticsearch_update
+    def maintain_elasticsearch_update(updated_attributes: previous_changes.keys)
+      super
+
+      update_work_item_for_note! if (updated_attributes & SEARCH_WORK_ITEM_TRACKED_FIELDS).any?
+    end
+
+    override :maintain_elasticsearch_destroy
+    def maintain_elasticsearch_destroy
+      super
+
+      update_work_item_for_note!
+    end
+
+    def authored_by_duo_bot?
+      author == ::Users::Internal.duo_code_review_bot
+    end
+
+    def duo_bot_mentioned?
+      duo_code_review_bot = ::Users::Internal.duo_code_review_bot
+
+      # We don't want the bot to talk to itself
+      return false if authored_by_duo_bot?
+
+      # We only care about threads that Duo Code Review created
+      return false unless discussion.first_note.author == duo_code_review_bot
+
+      mentioned_users.include?(duo_code_review_bot)
+    end
+
     private
+
+    def update_work_item_for_note!
+      return unless for_work_item?
+      return unless noteable.maintaining_elasticsearch?
+
+      ::Elastic::ProcessBookkeepingService.track!(noteable)
+    end
 
     override :ensure_namespace_id
     def ensure_namespace_id

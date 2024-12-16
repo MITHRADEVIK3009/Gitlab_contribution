@@ -48,11 +48,13 @@ module Security
       def security_findings
         return Security::Finding.none unless pipeline
 
-        if params[:related_pipeline_ids].present?
-          return Security::Finding.by_project_id_and_pipeline_ids(project.id, params[:related_pipeline_ids])
-        end
+        findings = if params[:related_pipeline_ids].present?
+                     Security::Finding.by_project_id_and_pipeline_ids(project.id, params[:related_pipeline_ids])
+                   else
+                     pipeline.security_findings.by_partition_number(pipeline.security_findings_partition_number)
+                   end
 
-        pipeline.security_findings.by_partition_number(pipeline.security_findings_partition_number)
+        findings.merge(::Security::Scan.latest_successful)
       end
 
       def only_new_dismissed_findings?

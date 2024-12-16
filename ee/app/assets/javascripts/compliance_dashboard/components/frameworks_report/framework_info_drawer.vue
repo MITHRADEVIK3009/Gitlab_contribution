@@ -1,19 +1,11 @@
 <script>
-import {
-  GlDrawer,
-  GlBadge,
-  GlButton,
-  GlLabel,
-  GlLink,
-  GlSprintf,
-  GlPopover,
-  GlIcon,
-} from '@gitlab/ui';
+import { GlBadge, GlDrawer, GlButton, GlLabel, GlLink, GlSprintf, GlPopover } from '@gitlab/ui';
 import { s__ } from '~/locale';
 import { DRAWER_Z_INDEX } from '~/lib/utils/constants';
 import { POLICY_TYPE_COMPONENT_OPTIONS } from 'ee/security_orchestration/components/constants';
 import { getContentWrapperHeight } from '~/lib/utils/dom_utils';
 import { getIdFromGraphQLId } from '~/graphql_shared/utils';
+import HelpIcon from '~/vue_shared/components/help_icon/help_icon.vue';
 import { isTopLevelGroup } from '../../utils';
 import { POLICY_SCOPES_DOCS_URL } from '../../constants';
 
@@ -27,11 +19,16 @@ export default {
     GlLink,
     GlSprintf,
     GlPopover,
-    GlIcon,
+    HelpIcon,
   },
   inject: ['groupSecurityPoliciesPath'],
   props: {
     groupPath: {
+      type: String,
+      required: false,
+      default: null,
+    },
+    projectPath: {
       type: String,
       required: false,
       default: null,
@@ -64,7 +61,10 @@ export default {
       return Boolean(this.framework.default);
     },
     associatedProjectsTitle() {
-      return `${this.$options.i18n.associatedProjects} (${this.framework.projects.nodes.length})`;
+      return this.$options.i18n.associatedProjects;
+    },
+    associatedProjectsCount() {
+      return this.framework.projects.nodes.length;
     },
     policies() {
       return [
@@ -74,7 +74,10 @@ export default {
       ];
     },
     policiesTitle() {
-      return `${this.$options.i18n.policies} (${this.policies.length})`;
+      return this.$options.i18n.policies;
+    },
+    policiesCount() {
+      return this.policies.length;
     },
     normalisedFrameworkId() {
       return getIdFromGraphQLId(this.framework.id);
@@ -86,6 +89,10 @@ export default {
         // eslint-disable-next-line no-underscore-dangle
         (o) => o.typeName === policy.__typename,
       );
+
+      if (policy.source.namespace.fullPath !== this.groupPath) {
+        return `/${this.projectPath}/security/policies`;
+      }
 
       return `${this.groupSecurityPoliciesPath}/${policy.name}/edit?type=${urlParameter}`;
     },
@@ -173,11 +180,7 @@ export default {
             <h3 class="gl-heading-3" data-testid="sidebar-id-title">
               {{ $options.i18n.frameworkIdTitle }}
             </h3>
-            <gl-icon
-              id="framework-id-info"
-              name="question-o"
-              class="gl-mb-5 gl-ml-3 gl-text-blue-500"
-            />
+            <help-icon id="framework-id-info" class="gl-mb-5 gl-ml-3" />
             <gl-popover
               target="framework-id-info"
               placement="top"
@@ -217,10 +220,13 @@ export default {
           </span>
         </div>
         <div v-if="framework.projects" class="gl-border-t" data-testid="sidebar-projects">
-          <h3 data-testid="sidebar-projects-title" class="gl-heading-3 gl-mt-5">
-            {{ associatedProjectsTitle }}
-          </h3>
-          <ul class="gl-pl-6">
+          <div class="gl-flex gl-items-center gl-gap-1">
+            <h3 data-testid="sidebar-projects-title" class="gl-heading-3 gl-mt-5">
+              {{ associatedProjectsTitle }}
+            </h3>
+            <gl-badge class="gl-ml-3" variant="muted">{{ associatedProjectsCount }}</gl-badge>
+          </div>
+          <ul class="gl-pl-5">
             <li
               v-for="associatedProject in framework.projects.nodes"
               :key="associatedProject.id"
@@ -231,21 +237,17 @@ export default {
           </ul>
         </div>
         <div class="gl-border-t" data-testid="sidebar-policies">
-          <h3 data-testid="sidebar-policies-title" class="gl-heading-3 gl-mt-5">
-            {{ policiesTitle }}
-          </h3>
-          <div v-if="policies.length">
-            <div
-              v-for="(policy, idx) in policies"
-              :key="idx"
-              class="gl-m-4 gl-flex gl-flex-col gl-items-start"
-            >
-              <gl-link :href="getPolicyEditUrl(policy)">{{ policy.name }}</gl-link>
-              <gl-badge v-if="policy.source.namespace.fullPath !== groupPath" variant="muted">
-                {{ policy.source.namespace.name }}
-              </gl-badge>
-            </div>
+          <div class="gl-flex gl-items-center gl-gap-1">
+            <h3 data-testid="sidebar-policies-title" class="gl-heading-3 gl-mt-5">
+              {{ policiesTitle }}
+            </h3>
+            <gl-badge class="gl-ml-3" variant="muted">{{ policiesCount }}</gl-badge>
           </div>
+          <ul v-if="policies.length" class="gl-pl-5">
+            <li v-for="(policy, idx) in policies" :key="idx" class="gl-mt-1">
+              <gl-link :href="getPolicyEditUrl(policy)">{{ policy.name }}</gl-link>
+            </li>
+          </ul>
         </div>
       </div>
     </template>

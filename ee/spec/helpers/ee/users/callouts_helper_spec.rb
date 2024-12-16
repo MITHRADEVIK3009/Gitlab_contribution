@@ -127,11 +127,11 @@ RSpec.describe EE::Users::CalloutsHelper do
     end
 
     context 'when feature flag is enabled', :do_not_mock_admin_mode_setting do
-      where(:new_user_signups_cap, :active_user_count, :result) do
-        nil | 10 | false
-        10  | 9  | false
-        0   | 10 | true
-        1   | 1  | true
+      where(:seat_control_user_cap, :new_user_signups_cap, :active_user_count, :result) do
+        false | nil | 10 | false
+        true  | 10  | 9  | false
+        true  | 1   | 10 | true
+        true  | 1   | 1  | true
       end
 
       with_them do
@@ -140,9 +140,67 @@ RSpec.describe EE::Users::CalloutsHelper do
           allow(User.billable).to receive(:count).and_return(active_user_count)
           allow(Gitlab::CurrentSettings.current_application_settings)
             .to receive(:new_user_signups_cap).and_return(new_user_signups_cap)
+          allow(Gitlab::CurrentSettings.current_application_settings)
+            .to receive(:seat_control_user_cap?).and_return(seat_control_user_cap)
         end
 
         it { is_expected.to eq(result) }
+      end
+    end
+  end
+
+  describe '#show_pipl_compliance_alert?' do
+    let_it_be(:pipl_user) { create(:pipl_user, :notified) }
+    let_it_be(:user) { pipl_user.user }
+
+    subject(:show_pipl_compliance_alert?) { helper.show_pipl_compliance_alert? }
+
+    before do
+      allow(helper).to receive(:current_user).and_return(user)
+      allow(ComplianceManagement::Pipl).to receive(:user_subject_to_pipl?).and_return(true)
+    end
+
+    it 'does not allow the alert to be displayed' do
+      expect(show_pipl_compliance_alert?).to be(false)
+    end
+
+    context 'when on saas feature is available' do
+      before do
+        stub_saas_features(pipl_compliance: true)
+      end
+
+      it 'allows the alert to be displayed' do
+        expect(show_pipl_compliance_alert?).to be(true)
+      end
+
+      context 'when the callout is dismissed' do
+        before do
+          allow(helper).to receive(:user_dismissed?).and_return(true)
+        end
+
+        it 'does not show the alert' do
+          expect(show_pipl_compliance_alert?).to be(false)
+        end
+      end
+
+      context 'when enforce_pipl_compliance is disabled' do
+        before do
+          stub_feature_flags(enforce_pipl_compliance: false)
+        end
+
+        it 'does not show the alert' do
+          expect(show_pipl_compliance_alert?).to be(false)
+        end
+      end
+
+      context 'when the user is not subject to pipl' do
+        before do
+          allow(ComplianceManagement::Pipl).to receive(:user_subject_to_pipl?).and_return(false)
+        end
+
+        it 'does not show the alert' do
+          expect(show_pipl_compliance_alert?).to be(false)
+        end
       end
     end
   end

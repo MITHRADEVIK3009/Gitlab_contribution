@@ -140,18 +140,6 @@ RSpec.describe MergeRequests::UpdateService, :mailer, feature_category: :code_re
         })
       end
 
-      context 'when merge_when_checks_pass ff is off' do
-        before do
-          stub_feature_flags(merge_when_checks_pass: false)
-        end
-
-        it 'does not publish a OverrideRequestedChanges state event' do
-          expect do
-            update_merge_request(override_requested_changes: true)
-          end.not_to publish_event(MergeRequests::OverrideRequestedChangesStateEvent)
-        end
-      end
-
       it_behaves_like 'triggers GraphQL subscription mergeRequestMergeStatusUpdated' do
         let(:action) { update_merge_request(override_requested_changes: true) }
       end
@@ -444,6 +432,34 @@ RSpec.describe MergeRequests::UpdateService, :mailer, feature_category: :code_re
         expect(merge_request.find_reviewer(user)).to be_requested_changes
         expect(merge_request.find_reviewer(user2)).to be_unreviewed
       end
+
+      context 'when assigning Duo Code Review bot as a reviewer' do
+        context 'when AI review feature is not allowed' do
+          before do
+            allow(merge_request).to receive(:ai_review_merge_request_allowed?).with(current_user).and_return(false)
+          end
+
+          it 'does not call ::Llm::ReviewMergeRequestService' do
+            expect(Llm::ReviewMergeRequestService).not_to receive(:new)
+
+            update_merge_request(reviewer_ids: [::Users::Internal.duo_code_review_bot.id])
+          end
+        end
+
+        context 'when AI review feature is allowed' do
+          before do
+            allow(merge_request).to receive(:ai_review_merge_request_allowed?).with(current_user).and_return(true)
+          end
+
+          it 'does not call ::Llm::ReviewMergeRequestService' do
+            expect_next_instance_of(Llm::ReviewMergeRequestService, current_user, merge_request) do |svc|
+              expect(svc).to receive(:execute)
+            end
+
+            update_merge_request(reviewer_ids: [::Users::Internal.duo_code_review_bot.id])
+          end
+        end
+      end
     end
 
     describe 'capture suggested_reviewer_ids', feature_category: :code_review_workflow do
@@ -484,9 +500,7 @@ RSpec.describe MergeRequests::UpdateService, :mailer, feature_category: :code_re
 
     describe '#sync_any_merge_request_approval_rules' do
       let(:opts) { { target_branch: 'feature-2' } }
-      let!(:any_merge_request_approval_rule) do
-        create(:report_approver_rule, :any_merge_request, merge_request: merge_request)
-      end
+      let!(:scan_result_policy_read) { create(:scan_result_policy_read, :targeting_commits, project: project) }
 
       subject(:execute) { update_merge_request(opts) }
 
@@ -508,8 +522,18 @@ RSpec.describe MergeRequests::UpdateService, :mailer, feature_category: :code_re
         end
       end
 
-      context 'without any_merge_request rule' do
-        let!(:any_merge_request_approval_rule) { nil }
+      context 'when scan_result_policy_read does not target commits' do
+        let!(:scan_result_policy_read) { create(:scan_result_policy_read, project: project) }
+
+        it 'does not enqueue SyncAnyMergeRequestApprovalRulesWorker' do
+          expect(Security::ScanResultPolicies::SyncAnyMergeRequestApprovalRulesWorker).not_to receive(:perform_async)
+
+          execute
+        end
+      end
+
+      context 'without scan_result_policy_read' do
+        let!(:scan_result_policy_read) { nil }
 
         it 'does not enqueue SyncAnyMergeRequestApprovalRulesWorker' do
           expect(Security::ScanResultPolicies::SyncAnyMergeRequestApprovalRulesWorker).not_to receive(:perform_async)
@@ -596,33 +620,8 @@ RSpec.describe MergeRequests::UpdateService, :mailer, feature_category: :code_re
         allow(merge_request).to receive(:has_jira_issue_keys?).and_return(has_jira_key)
       end
 
-      context 'when the merge_when_checks_pass feature flag is on' do
-        context 'when the description changes' do
-          context 'when the description or title has a jira key' do
-            it 'publishes a JiraTitleDescriptionUpdateEvent' do
-              expected_data = {
-                current_user_id: user.id,
-                merge_request_id: merge_request.id
-              }
-
-              expect do
-                update_merge_request(description: 'New description')
-              end.to publish_event(MergeRequests::JiraTitleDescriptionUpdateEvent).with(expected_data)
-            end
-          end
-
-          context 'when the description or title does not have a jira key' do
-            let(:has_jira_key) { false }
-
-            it 'does not publish a JiraTitleDescriptionUpdateEvent' do
-              expect do
-                update_merge_request(description: 'New description')
-              end.not_to publish_event(MergeRequests::JiraTitleDescriptionUpdateEvent)
-            end
-          end
-        end
-
-        context 'when the title changes' do
+      context 'when the description changes' do
+        context 'when the description or title has a jira key' do
           it 'publishes a JiraTitleDescriptionUpdateEvent' do
             expected_data = {
               current_user_id: user.id,
@@ -630,39 +629,40 @@ RSpec.describe MergeRequests::UpdateService, :mailer, feature_category: :code_re
             }
 
             expect do
-              update_merge_request(title: 'New title')
+              update_merge_request(description: 'New description')
             end.to publish_event(MergeRequests::JiraTitleDescriptionUpdateEvent).with(expected_data)
           end
-
-          context 'when the description or title does not have a jira key' do
-            let(:has_jira_key) { false }
-
-            it 'does not publish a JiraTitleDescriptionUpdateEvent' do
-              expect do
-                update_merge_request(description: 'New description')
-              end.not_to publish_event(MergeRequests::JiraTitleDescriptionUpdateEvent)
-            end
-          end
-        end
-      end
-
-      context 'when the merge_when_checks_pass feature flag is off' do
-        before do
-          stub_feature_flags(merge_when_checks_pass: false)
         end
 
-        context 'when the description changes' do
+        context 'when the description or title does not have a jira key' do
+          let(:has_jira_key) { false }
+
           it 'does not publish a JiraTitleDescriptionUpdateEvent' do
             expect do
               update_merge_request(description: 'New description')
             end.not_to publish_event(MergeRequests::JiraTitleDescriptionUpdateEvent)
           end
         end
+      end
 
-        context 'when the title changes' do
-          it 'publishes a JiraTitleDescriptionUpdateEvent' do
+      context 'when the title changes' do
+        it 'publishes a JiraTitleDescriptionUpdateEvent' do
+          expected_data = {
+            current_user_id: user.id,
+            merge_request_id: merge_request.id
+          }
+
+          expect do
+            update_merge_request(title: 'New title')
+          end.to publish_event(MergeRequests::JiraTitleDescriptionUpdateEvent).with(expected_data)
+        end
+
+        context 'when the description or title does not have a jira key' do
+          let(:has_jira_key) { false }
+
+          it 'does not publish a JiraTitleDescriptionUpdateEvent' do
             expect do
-              update_merge_request(title: 'New title')
+              update_merge_request(description: 'New description')
             end.not_to publish_event(MergeRequests::JiraTitleDescriptionUpdateEvent)
           end
         end

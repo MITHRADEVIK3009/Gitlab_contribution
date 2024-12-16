@@ -8,10 +8,13 @@ module Search
       include NamespaceValidateable
       include Gitlab::Loggable
 
+      DEFAULT_RESERVED_STORAGE_BYTES = 1.gigabyte.freeze
       SEARCHEABLE_STATES = %i[ready].freeze
+      SHOULD_BE_DELETED_STATES = %i[orphaned pending_deletion].freeze
       STORAGE_IDEAL_PERCENT_USED = 0.4
       STORAGE_LOW_WATERMARK = 0.7
       STORAGE_HIGH_WATERMARK = 0.85
+      STORAGE_CRITICAL_WATERMARK = 0.90
 
       belongs_to :zoekt_enabled_namespace, inverse_of: :indices, class_name: '::Search::Zoekt::EnabledNamespace'
       belongs_to :node, foreign_key: :zoekt_node_id, inverse_of: :indices, class_name: '::Search::Zoekt::Node'
@@ -50,6 +53,8 @@ module Search
         where(namespace_id: root_namespace_id).where.not(zoekt_enabled_namespace_id: nil)
       end
 
+      scope :pre_ready, -> { where(state: %i[pending in_progress initializing]) }
+
       scope :searchable, -> do
         where(state: SEARCHEABLE_STATES)
           .joins(:zoekt_enabled_namespace)
@@ -62,46 +67,36 @@ module Search
           .where(zoekt_enabled_namespace: { search: true })
       end
 
-      scope :with_all_repositories_ready, -> do
-        where_not_exists(Repository.non_ready.where(Repository.arel_table[:zoekt_index_id].eq(Index.arel_table[:id])))
-          .where_exists(Repository.where(Repository.arel_table[:zoekt_index_id].eq(Index.arel_table[:id])))
+      scope :with_all_finished_repositories, -> do
+        where_not_exists(Repository.uncompleted.where(Repository.arel_table[:zoekt_index_id].eq(Index.arel_table[:id])))
       end
 
+      scope :should_be_reserved_storage_bytes_adjusted, -> { overprovisioned.ready.or(high_watermark_exceeded) }
       scope :preload_zoekt_enabled_namespace_and_namespace, -> { includes(zoekt_enabled_namespace: :namespace) }
       scope :preload_node, -> { includes(:node) }
-
+      scope :negative_reserved_storage_bytes, -> { where('reserved_storage_bytes < 0') }
       scope :should_be_marked_as_orphaned, -> do
-        where(zoekt_enabled_namespace: nil).or(where(replica: nil)).where.not(state: %i[orphaned pending_deletion])
+        where(zoekt_enabled_namespace: nil).or(where(replica: nil)).where.not(state: SHOULD_BE_DELETED_STATES)
       end
 
       scope :should_be_deleted, -> do
-        where(state: [:orphaned, :pending_deletion])
+        where(state: SHOULD_BE_DELETED_STATES)
       end
 
-      scope :should_have_overprovisioned_watermark, -> do
-        ready.where.not(watermark_level: :overprovisioned).with_storage_under_percent(STORAGE_IDEAL_PERCENT_USED)
-      end
-
-      scope :should_have_low_watermark, -> do
-        where.not(watermark_level: :low_watermark_exceeded)
-          .with_storage_over_percent(STORAGE_LOW_WATERMARK)
-          .with_storage_under_percent(STORAGE_HIGH_WATERMARK)
-      end
-
-      scope :should_have_high_watermark, -> do
-        where.not(watermark_level: :high_watermark_exceeded).with_storage_over_percent(STORAGE_HIGH_WATERMARK)
-      end
-
-      scope :with_reserved_storage_bytes, -> { where('reserved_storage_bytes > 0') }
-
-      scope :with_storage_over_percent, ->(percent) do
-        with_reserved_storage_bytes
-          .where('(used_storage_bytes / reserved_storage_bytes::double precision) >= ?', percent)
-      end
-
-      scope :with_storage_under_percent, ->(percent) do
-        with_reserved_storage_bytes
-          .where('(used_storage_bytes / reserved_storage_bytes::double precision) < ?', percent)
+      scope :with_mismatched_watermark_levels, -> do
+        where <<~SQL.squish
+          CASE
+            WHEN (used_storage_bytes / NULLIF(reserved_storage_bytes, 0)::float) < #{STORAGE_IDEAL_PERCENT_USED}
+              THEN #{watermark_levels[:overprovisioned]}
+            WHEN (used_storage_bytes / NULLIF(reserved_storage_bytes, 0)::float) < #{STORAGE_LOW_WATERMARK}
+              THEN #{watermark_levels[:healthy]}
+            WHEN (used_storage_bytes / NULLIF(reserved_storage_bytes, 0)::float) < #{STORAGE_HIGH_WATERMARK}
+              THEN #{watermark_levels[:low_watermark_exceeded]}
+            WHEN (used_storage_bytes / NULLIF(reserved_storage_bytes, 0)::float) < #{STORAGE_CRITICAL_WATERMARK}
+              THEN #{watermark_levels[:high_watermark_exceeded]}
+            ELSE #{watermark_levels[:critical_watermark_exceeded]}
+          END != watermark_level
+        SQL
       end
 
       def self.update_used_storage_bytes!
@@ -128,10 +123,12 @@ module Search
         #
         # Note: this will also **decrease** the reservation if the total needed is now lower.
         new_reserved_bytes = [ideal_reserved_storage_bytes, max_reservable_storage_bytes].min
-
+        new_reserved_bytes = DEFAULT_RESERVED_STORAGE_BYTES if new_reserved_bytes == 0
         return if new_reserved_bytes == reserved_storage_bytes
 
-        update_column(:reserved_storage_bytes, new_reserved_bytes)
+        self.reserved_storage_bytes = new_reserved_bytes
+        self.watermark_level = appropriate_watermark_level
+        save!
       rescue StandardError => err
         logger.error(build_structured_payload(
           message: 'Error attempting to update reserved_storage_bytes',
@@ -148,7 +145,26 @@ module Search
         reserved_storage_bytes.to_i - used_storage_bytes
       end
 
+      def storage_percent_used
+        used_storage_bytes / reserved_storage_bytes.to_f
+      end
+
+      def should_be_deleted?
+        SHOULD_BE_DELETED_STATES.include? state.to_sym
+      end
+
       private
+
+      def appropriate_watermark_level
+        case storage_percent_used
+        when 0...STORAGE_IDEAL_PERCENT_USED then :overprovisioned
+        when STORAGE_IDEAL_PERCENT_USED...STORAGE_LOW_WATERMARK then :healthy
+        when STORAGE_LOW_WATERMARK...STORAGE_HIGH_WATERMARK then :low_watermark_exceeded
+        when STORAGE_HIGH_WATERMARK...STORAGE_CRITICAL_WATERMARK then :high_watermark_exceeded
+        else
+          :critical_watermark_exceeded
+        end
+      end
 
       def delete_from_index
         ::Search::Zoekt::NamespaceIndexerWorker.perform_async(namespace_id, 'delete', zoekt_node_id)

@@ -31,7 +31,7 @@ module Gitlab
 
       def members
         strong_memoize(:members) do
-          entries.flat_map(&:all_users).uniq
+          entries.flat_map { |entry| entry.all_users(@project) }.uniq
         end
       end
 

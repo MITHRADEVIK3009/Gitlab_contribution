@@ -1,20 +1,17 @@
 <script>
-import { GlCard, GlProgressBar, GlIcon, GlLink } from '@gitlab/ui';
-import { sprintf } from '~/locale';
-import { usageQuotasHelpPaths } from '~/usage_quotas/storage/constants';
+import { GlCard, GlProgressBar } from '@gitlab/ui';
+import { sprintf, s__ } from '~/locale';
 import NumberToHumanSize from '~/vue_shared/components/number_to_human_size/number_to_human_size.vue';
-import {
-  STORAGE_STATISTICS_PERCENTAGE_REMAINING,
-  STORAGE_STATISTICS_USAGE_QUOTA_LEARN_MORE,
-} from '../constants';
+import HelpPageLink from '~/vue_shared/components/help_page_link/help_page_link.vue';
+import HelpIcon from '~/vue_shared/components/help_icon/help_icon.vue';
 
 export default {
   name: 'NamespaceLimitsStorageUsageOverviewCard',
   components: {
     GlCard,
     GlProgressBar,
-    GlIcon,
-    GlLink,
+    HelpIcon,
+    HelpPageLink,
     NumberToHumanSize,
   },
   inject: ['namespaceStorageLimit'],
@@ -58,15 +55,11 @@ export default {
 
       const percentageRemaining = Math.max(100 - this.percentageUsed, 0);
 
-      return sprintf(STORAGE_STATISTICS_PERCENTAGE_REMAINING, {
+      return sprintf(s__('UsageQuota|%{percentageRemaining}%% namespace storage remaining.'), {
         percentageRemaining,
       });
     },
   },
-  i18n: {
-    STORAGE_STATISTICS_USAGE_QUOTA_LEARN_MORE,
-  },
-  usageQuotasHelpPaths,
 };
 </script>
 
@@ -75,14 +68,15 @@ export default {
     <div class="gl-font-bold" data-testid="namespace-storage-card-title">
       {{ s__('UsageQuota|Namespace storage used') }}
 
-      <gl-link
-        :href="$options.usageQuotasHelpPaths.usageQuotasNamespaceStorageLimit"
+      <help-page-link
+        href="user/storage_usage_quotas"
+        anchor="view-storage"
         target="_blank"
         class="gl-ml-2"
-        :aria-label="$options.i18n.STORAGE_STATISTICS_USAGE_QUOTA_LEARN_MORE"
+        :aria-label="s__('UsageQuota|Learn more about usage quotas.')"
       >
-        <gl-icon name="question-o" />
-      </gl-link>
+        <help-icon />
+      </help-page-link>
     </div>
 
     <div

@@ -522,14 +522,14 @@ module Types
       deprecated: { reason: 'Use `container_tags_expiration_policy`', milestone: '17.5' },
       description: 'Container expiration policy of the project.'
 
-    field :container_registry_protection_rules,
+    field :container_protection_repository_rules,
       Types::ContainerRegistry::Protection::RuleType.connection_type,
       null: true,
       description: 'Container protection rules for the project.',
       experiment: { milestone: '16.10' },
       resolver: Resolvers::ProjectContainerRegistryProtectionRulesResolver
 
-    field :container_repositories, Types::ContainerRepositoryType.connection_type,
+    field :container_repositories, Types::ContainerRegistry::ContainerRepositoryType.connection_type,
       null: true,
       description: 'Container repositories of the project.',
       resolver: Resolvers::ContainerRepositoriesResolver
@@ -570,6 +570,12 @@ module Types
       null: true,
       description: 'The CI Job Tokens scope of access.',
       resolver: Resolvers::Ci::JobTokenScopeResolver
+
+    field :ci_job_token_scope_allowlist, Types::Ci::JobTokenScope::AllowlistType,
+      null: true,
+      experiment: { milestone: '17.6' },
+      description: 'List of CI job token scopes where the project is the source.',
+      resolver: Resolvers::Ci::JobTokenScopeAllowlistResolver
 
     field :ci_job_token_auth_logs, Types::Ci::JobTokenAuthLogType.connection_type,
       null: true,
@@ -736,7 +742,8 @@ module Types
       description: 'List of unprotected branches, ignoring any wildcard branch rules',
       null: true,
       calls_gitaly: true,
-      experiment: { milestone: '16.9' }
+      experiment: { milestone: '16.9' },
+      authorize: :read_code
 
     field :project_plan_limits, Types::ProjectPlanLimitsType,
       resolver: Resolvers::Projects::PlanLimitsResolver,

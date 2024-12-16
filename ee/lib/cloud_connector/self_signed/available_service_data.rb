@@ -5,6 +5,31 @@ module CloudConnector
     class AvailableServiceData < BaseAvailableServiceData
       extend ::Gitlab::Utils::Override
 
+      class CachingKeyLoader
+        delegate :signing_key, to: :class
+
+        class << self
+          # Cache the key in process memory so that we don't perform disk IO every time
+          # an access token is created. This function should be called lazily the first
+          # time the signing key is needed.
+          def signing_key
+            @signing_key ||= load_signing_key
+          end
+
+          private
+
+          def load_signing_key
+            key_data = Rails.application.credentials.openid_connect_signing_key
+
+            raise 'Cloud Connector: no key found' unless key_data
+
+            rsa_key = OpenSSL::PKey::RSA.new(key_data)
+
+            ::JWT::JWK.new(rsa_key, kid_generator: ::JWT::JWK::Thumbprint)
+          end
+        end
+      end
+
       attr_reader :backend
 
       def initialize(name, cut_off_date, bundled_with, backend)
@@ -12,19 +37,27 @@ module CloudConnector
 
         @bundled_with = bundled_with
         @backend = backend
+        @key_loader = CachingKeyLoader.new
       end
 
       override :access_token
       def access_token(resource = nil, extra_claims: {})
-        ::Gitlab::CloudConnector::SelfIssuedToken.new(
+        ::Gitlab::CloudConnector::JsonWebToken.new(
+          issuer: Doorkeeper::OpenidConnect.configuration.issuer,
           audience: backend,
           subject: Gitlab::CurrentSettings.uuid,
+          realm: ::CloudConnector.gitlab_realm,
           scopes: scopes_for(resource),
+          ttl: 1.hour,
           extra_claims: extra_claims
-        ).encoded
+        ).encode(@key_loader.signing_key)
       end
 
       private
+
+      def gitlab_org_group
+        @gitlab_org_group ||= Group.find_by_path_or_name('gitlab-org')
+      end
 
       def scopes_for(resource)
         free_access? ? allowed_scopes_during_free_access : allowed_scopes_from_purchased_bundles_for(resource)

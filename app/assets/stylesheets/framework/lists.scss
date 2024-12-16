@@ -112,7 +112,6 @@ ul.content-list {
       > .btn-group,
       > .dropdown.inline {
         margin-right: $grid-size;
-        display: inline-block;
 
         &.has-tooltip,
         &:last-child {
@@ -162,7 +161,7 @@ ul.content-list {
   }
 
   .badge-secondary {
-    color: $gl-text-color-secondary;
+    @apply gl-text-subtle;
   }
 }
 

@@ -35,6 +35,7 @@ RSpec.describe Llm::GenerateCommitMessageService, :saas, feature_category: :code
           .to receive(:can?)
           .with(:access_generate_commit_message, resource)
           .and_return(true)
+        allow(user).to receive(:allowed_to_use?).with(:generate_commit_message).and_return(true)
       end
 
       it_behaves_like 'schedules completion worker' do
@@ -45,18 +46,6 @@ RSpec.describe Llm::GenerateCommitMessageService, :saas, feature_category: :code
     context 'when the user is not permitted to view the merge request' do
       before do
         allow(project).to receive(:member?).with(user).and_return(false)
-      end
-
-      it 'returns an error' do
-        expect(subject.execute).to be_error
-
-        expect(Llm::CompletionWorker).not_to have_received(:perform_for)
-      end
-    end
-
-    context 'when feature flag is disabled' do
-      before do
-        stub_feature_flags(generate_commit_message_flag: false)
       end
 
       it 'returns an error' do
@@ -83,6 +72,7 @@ RSpec.describe Llm::GenerateCommitMessageService, :saas, feature_category: :code
           .to receive(:can?)
           .with(:access_generate_commit_message, resource)
           .and_return(access_generate_commit_message)
+        allow(user).to receive(:allowed_to_use?).with(:generate_commit_message).and_return(true)
       end
 
       subject { described_class.new(user, resource, options) }

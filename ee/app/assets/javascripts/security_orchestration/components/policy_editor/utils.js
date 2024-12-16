@@ -1,4 +1,4 @@
-import { intersection, uniqBy, uniqueId } from 'lodash';
+import { intersection, isNumber, uniqBy, uniqueId, isEmpty } from 'lodash';
 import { isValidCron } from 'cron-validator';
 import { safeDump } from 'js-yaml';
 import { sprintf, s__ } from '~/locale';
@@ -9,6 +9,11 @@ import getFile from 'ee/security_orchestration/graphql/queries/get_file.query.gr
 import { gqClient } from 'ee/security_orchestration/utils';
 import createMergeRequestMutation from '~/graphql_shared/mutations/create_merge_request.mutation.graphql';
 
+import {
+  ALLOWED,
+  DENIED,
+} from 'ee/security_orchestration/components/policy_editor/scan_result/rule/scan_filters/constants';
+import { convertToGraphQLId } from '~/graphql_shared/utils';
 import {
   BRANCHES_KEY,
   BRANCH_TYPE_KEY,
@@ -443,17 +448,21 @@ export const mapExceptionsListBoxItem = (item, index) => {
 /**
  * convert branch and full_path to branch
  * full format branch-name@fullPath
- * @param branches
+ * @param items
+ * @param itemKey select property of an objects that is applied before @
  * @returns {*}
  */
-export const mapBranchesToString = (branches = []) => {
-  return branches
+export const mapObjectsToString = (items = [], itemKey = 'name') => {
+  return items
     .filter(Boolean)
-    .map(({ name = '', fullPath = '', full_path = '' }) => {
+    .map((item) => {
+      const { fullPath = '', full_path = '' } = item;
+      const prependValue = item[itemKey] || '';
+
       // eslint-disable-next-line camelcase
       const path = fullPath || full_path;
 
-      return `${name}${path ? '@' : ''}${path}`;
+      return `${prependValue}${path ? '@' : ''}${path}`;
     })
     .filter(Boolean)
     .join(', ');
@@ -482,15 +491,17 @@ export const hasDuplicates = (branches = []) => {
 
 /**
  * Extract branches with wrong format
- * @param branches
+ * @param items
+ * @param key
+ * @param mapKey
  * @returns {*[]}
  */
-export const findBranchesWithErrors = (branches = []) => {
-  if (!branches) return [];
+export const findItemsWithErrors = (items = [], key = 'value', mapKey = 'name') => {
+  if (!items) return [];
 
-  return branches
-    ?.filter(({ value }) => !validateBranchProjectFormat(value))
-    ?.map(({ name }) => name);
+  return items
+    ?.filter((item) => !validateBranchProjectFormat(item[key]))
+    ?.map((item) => item[mapKey]);
 };
 
 /**
@@ -704,4 +715,90 @@ export const policyToYaml = (policy, type) => {
   }
 
   return policyBodyToYaml(policy);
+};
+
+/**
+ * Parse licenses from rule
+ * @param rule
+ * @returns {{licenses: (*|*[]), isDenied: boolean}}
+ */
+export const parseAllowDenyLicenseList = (rule = {}) => {
+  const { licenses = {} } = rule || {};
+  const isDenied = DENIED in licenses;
+  const KEY = isDenied ? DENIED : ALLOWED;
+
+  return {
+    licenses: licenses?.[KEY] || [],
+    isDenied,
+  };
+};
+
+/**
+ * find intersection in two collections or return original item
+ * @param collectionOne
+ * @param collectionTwo
+ * @param mapperFn
+ * @param type
+ * @returns {(*)[]|*[]}
+ */
+export const findItemsIntersection = ({
+  collectionOne = [],
+  collectionTwo = [],
+  mapperFn,
+  type,
+}) => {
+  if (!mapperFn) {
+    return [];
+  }
+
+  return collectionOne
+    .map((approver) => {
+      if (isNumber(approver)) {
+        const mappedId = type ? convertToGraphQLId(type, approver) : approver;
+
+        const item = collectionTwo.find(({ id }) => id === mappedId) || {};
+        return mapperFn(item);
+      }
+
+      return mapperFn(approver);
+    })
+    .filter((item) => !isEmpty(item));
+};
+
+/**
+ * Map yaml format for actions into
+ * user group role component format
+ * @param actions
+ * @returns {{}[]|*[]}
+ */
+export const mapYamlApproversActionsFormatToEditorFormat = (actions = []) => {
+  if (!actions) return [];
+
+  return actions
+    .map(
+      ({
+        group_approvers_ids: groupApproversIds,
+        user_approvers_ids: userApproversIds,
+        role_approvers: roleApprovers,
+        user_approvers: userApprovers,
+        group_approvers: groupApprovers,
+      }) => {
+        const result = {};
+
+        if (groupApproversIds || groupApprovers) {
+          result.group = groupApproversIds || groupApprovers;
+        }
+
+        if (userApproversIds || userApprovers) {
+          result.user = userApproversIds || userApprovers;
+        }
+
+        if (roleApprovers) {
+          result.role = roleApprovers;
+        }
+
+        return result;
+      },
+    )
+    .filter((item) => !isEmpty(item));
 };

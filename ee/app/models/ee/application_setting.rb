@@ -47,6 +47,17 @@ module EE
       jsonb_accessor :cluster_agents,
         receptive_cluster_agents_enabled: [:boolean, { default: false }]
 
+      jsonb_accessor :identity_verification_settings,
+        soft_phone_verification_transactions_daily_limit: [:integer, { default: 16_000 }],
+        hard_phone_verification_transactions_daily_limit: [:integer, { default: 20_000 }],
+        unverified_account_group_creation_limit: [:integer, { default: 2 }],
+        phone_verification_enabled: [:boolean, { default: true }],
+        ci_requires_identity_verification_on_free_plan: [:boolean, { default: true }],
+        telesign_intelligence_enabled: [:boolean, { default: true }],
+        credit_card_verification_enabled: [:boolean, { default: true }]
+
+      validates :identity_verification_settings, json_schema: { filename: "identity_verification_settings" }
+
       validates :cluster_agents, json_schema: { filename: 'application_setting_cluster_agents' }
 
       jsonb_accessor :user_seat_management,
@@ -102,7 +113,8 @@ module EE
 
       validates :elasticsearch_worker_number_of_shards,
         presence: true,
-        numericality: { only_integer: true, greater_than: 0, less_than_or_equal_to: Elastic::ProcessBookkeepingService::SHARDS_MAX }
+        numericality: { only_integer: true, greater_than: 0,
+                        less_than_or_equal_to: Elastic::ProcessBookkeepingService::SHARDS_MAX }
 
       validates :email_additional_text,
         allow_blank: true,
@@ -124,9 +136,10 @@ module EE
         allow_blank: true,
         numericality: { only_integer: true, greater_than: 0, less_than_or_equal_to: :max_auth_lifetime }
 
+      validates :new_user_signups_cap, absence: true, if: -> { seat_control == SEAT_CONTROL_OFF }
+
       validates :new_user_signups_cap,
-        allow_blank: true,
-        numericality: { only_integer: true, greater_than: 0 }
+        numericality: { only_integer: true, greater_than: 0 }, if: -> { seat_control == SEAT_CONTROL_USER_CAP }
 
       validates :git_two_factor_session_expiry,
         presence: true,
@@ -139,13 +152,13 @@ module EE
         numericality: { only_integer: true, greater_than_or_equal_to: 0, less_than_or_equal_to: 10.days.to_i }
 
       validates :git_rate_limit_users_allowlist,
-        length: { maximum: 100, message: ->(object, data) { _("exceeds maximum length (100 usernames)") } },
+        length: { maximum: 100, message: ->(_object, _data) { _("exceeds maximum length (100 usernames)") } },
         allow_nil: false,
         user_existence: true,
         if: :git_rate_limit_users_allowlist_changed?
 
       validates :git_rate_limit_users_alertlist,
-        length: { maximum: 100, message: ->(object, data) { _("exceeds maximum length (100 user ids)") } },
+        length: { maximum: 100, message: ->(_object, _data) { _("exceeds maximum length (100 user ids)") } },
         allow_nil: false,
         user_id_existence: true,
         if: :git_rate_limit_users_alertlist_changed?
@@ -241,7 +254,7 @@ module EE
         allow_nil: false,
         inclusion: { in: [true, false], message: N_('must be a boolean value') }
 
-      before_save :set_seat_control
+      before_validation :set_seat_control
 
       after_commit :update_personal_access_tokens_lifetime, if: :saved_change_to_max_personal_access_token_lifetime?
       after_commit :resume_elasticsearch_indexing
@@ -306,7 +319,9 @@ module EE
           product_analytics_data_collector_host: nil,
           product_analytics_configurator_connection_string: nil,
           cube_api_base_url: nil,
-          cube_api_key: nil
+          cube_api_key: nil,
+          secret_detection_service_url: '',
+          secret_detection_service_auth_token: nil
         )
       end
 
@@ -320,8 +335,12 @@ module EE
       end
     end
 
+    def allowed_integrations_raw=(value)
+      self.allowed_integrations = ::Gitlab::Json.parse(value)
+    end
+
     def max_auth_lifetime
-      if ::Feature.enabled?(:buffered_token_expiration_limit) # rubocop:disable Gitlab/FeatureFlagWithoutActor -- Group setting but checked at user
+      if ::Feature.enabled?(:buffered_token_expiration_limit)
         400
       else
         365
@@ -380,7 +399,7 @@ module EE
 
       union = ::Gitlab::SQL::Union.new([
         ::Project.where(namespace_id: elasticsearch_limited_namespaces.select(:id)),
-                                         ::Project.where(id: ElasticsearchIndexedProject.select(:project_id))
+        ::Project.where(id: ElasticsearchIndexedProject.select(:project_id))
       ]).to_sql
 
       ::Project.from("(#{union}) projects")
@@ -399,22 +418,11 @@ module EE
     end
 
     def elasticsearch_indexing
-      return false unless elasticsearch_indexing_column_exists?
-
       super && License.feature_available?(:elastic_search) # rubocop:disable Gitlab/LicenseAvailableUsage -- Does not have cyclical dependency
     end
     alias_method :elasticsearch_indexing?, :elasticsearch_indexing
 
-    def elasticsearch_pause_indexing
-      return false unless elasticsearch_pause_indexing_column_exists?
-
-      super
-    end
-    alias_method :elasticsearch_pause_indexing?, :elasticsearch_pause_indexing
-
     def elasticsearch_search
-      return false unless elasticsearch_search_column_exists?
-
       super && License.feature_available?(:elastic_search) # rubocop:disable Gitlab/LicenseAvailableUsage -- Does not have cyclical dependency
     end
     alias_method :elasticsearch_search?, :elasticsearch_search
@@ -463,7 +471,8 @@ module EE
 
     def elasticsearch_url_with_credentials
       elasticsearch_url.map do |uri|
-        ::Gitlab::Elastic::Helper.connection_settings(uri: uri, user: elasticsearch_username, password: elasticsearch_password)
+        ::Gitlab::Elastic::Helper.connection_settings(uri: uri, user: elasticsearch_username,
+          password: elasticsearch_password)
       end
     end
 
@@ -545,7 +554,9 @@ module EE
     end
 
     def unique_project_download_limit_enabled?
-      return true if max_number_of_repository_downloads.nonzero? && max_number_of_repository_downloads_within_time_period.nonzero?
+      if max_number_of_repository_downloads.nonzero? && max_number_of_repository_downloads_within_time_period.nonzero?
+        return true
+      end
 
       false
     end
@@ -572,6 +583,10 @@ module EE
         self.lock_duo_features_enabled = true
         self.instance_level_ai_beta_features_enabled = false
       end
+    end
+
+    def seat_control_user_cap?
+      seat_control == SEAT_CONTROL_USER_CAP
     end
 
     private
@@ -612,21 +627,10 @@ module EE
     def mirror_capacity_threshold_less_than
       return unless mirror_max_capacity && mirror_capacity_threshold
 
-      if mirror_capacity_threshold > mirror_max_capacity
-        errors.add(:mirror_capacity_threshold, "Project's mirror capacity threshold can't be higher than it's maximum capacity")
-      end
-    end
+      return unless mirror_capacity_threshold > mirror_max_capacity
 
-    def elasticsearch_indexing_column_exists?
-      self.class.database.cached_column_exists?(:elasticsearch_indexing)
-    end
-
-    def elasticsearch_pause_indexing_column_exists?
-      self.class.database.cached_column_exists?(:elasticsearch_pause_indexing)
-    end
-
-    def elasticsearch_search_column_exists?
-      self.class.database.cached_column_exists?(:elasticsearch_search)
+      errors.add(:mirror_capacity_threshold,
+        "Project's mirror capacity threshold can't be higher than it's maximum capacity")
     end
 
     def check_geo_node_allowed_ips
@@ -656,8 +660,7 @@ module EE
     end
 
     def check_allowed_integrations
-      available_integrations = ::Integration.available_integration_names(include_disabled: true)
-      unknown_integrations = allowed_integrations - available_integrations
+      unknown_integrations = allowed_integrations - ::Integration.all_integration_names
 
       return if unknown_integrations.blank?
 

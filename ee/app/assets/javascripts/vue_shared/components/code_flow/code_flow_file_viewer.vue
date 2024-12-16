@@ -1,8 +1,8 @@
 <script>
 import { GlAlert, GlButton, GlSprintf } from '@gitlab/ui';
 import { isEmpty } from 'lodash';
-import VulnerabilityFileContentViewer from 'ee/vulnerabilities/components/vulnerability_file_content_viewer.vue';
-import BlobHeader from '~/blob/components/blob_header.vue';
+import VulnerabilityFileContentViewer from 'ee/vue_shared/vulnerabilities/components/vulnerability_file_content_viewer.vue';
+import BlobFilepath from '~/blob/components/blob_header_filepath.vue';
 import { __, s__ } from '~/locale';
 import { highlightContent } from '~/highlight_js';
 import * as Sentry from '~/sentry/sentry_browser_wrapper';
@@ -15,11 +15,12 @@ import markMultipleLines from './plugins/mark_multiple_lines';
 export default {
   name: 'CodeFlowFileViewer',
   components: {
-    BlobHeader,
+    BlobFilepath,
     VulnerabilityFileContentViewer,
     GlButton,
     GlSprintf,
     GlAlert,
+    WebIdeLink: () => import('ee_else_ce/vue_shared/components/web_ide_link.vue'),
   },
   props: {
     hlInfo: {
@@ -40,6 +41,11 @@ export default {
     branchRef: {
       type: String,
       required: true,
+    },
+    selectedStepNumber: {
+      type: Number,
+      required: false,
+      default: undefined,
     },
   },
   data() {
@@ -95,7 +101,6 @@ export default {
           } else {
             this.highlightedContent = res;
           }
-          this.$emit('codeFlowFileLoaded');
         })
         .catch((error) => {
           Sentry.captureException(error);
@@ -134,7 +139,7 @@ export default {
     },
   },
   i18n: {
-    vulnerabilityNotFound: s__('Vulnerability|%{file} was not found in commit %{ref}'),
+    vulnerabilityNotFound: s__('Vulnerability|%{file} was not found in ref %{ref}'),
     expandAllLines: __('Expand all lines'),
   },
 };
@@ -154,25 +159,48 @@ export default {
     </gl-alert>
 
     <template v-else>
-      <blob-header :blob="blobInfo" :show-blob-size="false" :hide-default-actions="true">
-        <template #prepend>
-          <gl-button
-            class="gl-mr-2"
-            category="tertiary"
-            size="small"
-            :icon="collapseIcon"
-            :aria-label="labelToggleFile"
-            data-testid="collapse-file"
-            @click="handleToggleFile"
+      <div class="file-title-flex-parent">
+        <div class="gl-flex">
+          <blob-filepath
+            :blob="blobInfo"
+            :show-path="true"
+            :show-as-link="true"
+            :show-blob-size="false"
+          >
+            <template #filepath-prepend>
+              <gl-button
+                class="gl-mr-2"
+                category="tertiary"
+                size="small"
+                :icon="collapseIcon"
+                :aria-label="labelToggleFile"
+                data-testid="collapse-expand-file"
+                @click="handleToggleFile"
+              />
+            </template>
+          </blob-filepath>
+        </div>
+
+        <div class="file-actions gl-flex gl-flex-wrap">
+          <web-ide-link
+            button-variant="default"
+            class="gl-mr-3"
+            :edit-url="blobInfo.editBlobPath"
+            :web-ide-url="blobInfo.ideEditPath"
+            show-edit-button
+            is-blob
+            disable-fork-modal
+            v-on="$listeners"
           />
-        </template>
-      </blob-header>
+        </div>
+      </div>
 
       <div
         v-if="expanded"
         class="file-content code js-syntax-highlight blob-content blob-viewer gl-flex gl-w-full gl-flex-col gl-overflow-auto"
         :class="userColorScheme"
         data-type="simple"
+        data-testid="file-content"
       >
         <div v-for="(highlightSectionInfo, index) in codeBlocks" :key="index">
           <div
@@ -180,6 +208,7 @@ export default {
             class="expansion-line gl-bg-gray-50 gl-p-1"
           >
             <gl-button
+              data-testid="expand-top-lines"
               :title="$options.i18n.expandAllLines"
               :aria-label="$options.i18n.expandAllLines"
               :icon="getExpandedIcon(index)"
@@ -197,11 +226,12 @@ export default {
             :start-line="highlightSectionInfo.blockStartLine"
             :end-line="highlightSectionInfo.blockEndLine"
             :highlight-info="highlightSectionInfo.highlightInfo"
-            @codeFlowFileLoaded="$emit('codeFlowFileLoaded')"
+            :selected-step-number="selectedStepNumber"
           />
 
           <div v-if="isEndOfCodeBlock(index)" class="expansion-line gl-bg-gray-50 gl-p-1">
             <gl-button
+              data-testid="expand-bottom-lines"
               :title="$options.i18n.expandAllLines"
               :aria-label="$options.i18n.expandAllLines"
               icon="expand-down"

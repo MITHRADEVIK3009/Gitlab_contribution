@@ -69,6 +69,7 @@ describe('deployment_frequency_charts.vue', () => {
   const defaultMountOptions = {
     provide: {
       projectPath: 'test/project',
+      shouldRenderDoraCharts: true,
     },
   };
 
@@ -180,10 +181,15 @@ describe('deployment_frequency_charts.vue', () => {
         expect(metricsComponent.exists()).toBe(true);
       });
 
+      it('sets the `isLicensed` prop', () => {
+        expect(findValueStreamMetrics().props('isLicensed')).toBe(true);
+      });
+
       it('passes the selectedChart correctly and computes the requestParams', () => {
         const metricsComponent = findValueStreamMetrics();
         expect(metricsComponent.props('requestParams')).toMatchObject({
-          created_after: '2015-06-04',
+          created_after: '2015-06-04T00:00:00+0000',
+          created_before: '2015-07-04T00:00:00+0000',
         });
       });
     });
@@ -318,6 +324,9 @@ describe('deployment_frequency_charts.vue', () => {
           doraChartsForecast: true,
         },
       },
+      stubs: {
+        ValueStreamMetrics: true,
+      },
     };
 
     beforeEach(async () => {
@@ -366,7 +375,7 @@ describe('deployment_frequency_charts.vue', () => {
 
         expect(confirmAction).toHaveBeenCalledWith('', {
           primaryBtnText: DeploymentFrequencyCharts.i18n.confirmationBtnText,
-          primaryBtnVariant: 'info',
+          primaryBtnVariant: 'confirm',
           title: DeploymentFrequencyCharts.i18n.confirmationTitle,
           modalHtmlMessage: DeploymentFrequencyCharts.i18n.confirmationHtmlMessage,
         });
@@ -436,6 +445,9 @@ describe('deployment_frequency_charts.vue', () => {
           doraChartsForecast: true,
           useHoltWintersForecastForDeploymentFrequency: true,
         },
+      },
+      stubs: {
+        ValueStreamMetrics: true,
       },
     };
 

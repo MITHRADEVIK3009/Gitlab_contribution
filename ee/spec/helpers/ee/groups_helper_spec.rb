@@ -450,30 +450,30 @@ RSpec.describe GroupsHelper, feature_category: :source_code_management do
   end
 
   describe '#duo_home_app_data' do
+    let(:namespace_settings) { group.namespace_settings }
+
     subject(:duo_home_app_data) { helper.duo_home_app_data(group) }
 
     before do
-      allow(helper).to receive(:group_settings_gitlab_duo_seat_utilization_index_path).and_return('/path/to/seat/utilization')
+      allow(helper).to receive(:group_settings_gitlab_duo_seat_utilization_index_path).with(group).and_return('/groups/my-group/-/settings/gitlab_duo/seat_utilization')
+      allow(helper).to receive(:group_settings_gitlab_duo_configuration_index_path).with(group).and_return('/groups/my-group/-/settings/gitlab_duo/configuration')
       allow(helper).to receive(:code_suggestions_usage_app_data).and_return({ code_suggestions: 'data' })
     end
 
     it 'returns a hash with expected values and merges the result of code_suggestions_usage_app_data' do
-      expect(subject).to eq({
-        duo_seat_utilization_path: '/path/to/seat/utilization',
-        code_suggestions: 'data'
+      namespace_settings.update!(
+        duo_availability: 'default_on',
+        experiment_features_enabled: true
+      )
+
+      expect(helper.duo_home_app_data(group)).to eq({
+        duo_seat_utilization_path: '/groups/my-group/-/settings/gitlab_duo/seat_utilization',
+        duo_availability: 'default_on',
+        experiment_features_enabled: 'true',
+        duo_configuration_path: '/groups/my-group/-/settings/gitlab_duo/configuration',
+        code_suggestions: 'data',
+        are_experiment_settings_allowed: 'true'
       })
-    end
-
-    it 'calls group_settings_gitlab_duo_seat_utilization_index_path with the group' do
-      expect(helper).to receive(:group_settings_gitlab_duo_seat_utilization_index_path).with(group)
-
-      subject
-    end
-
-    it 'calls code_suggestions_usage_app_data with the group' do
-      expect(helper).to receive(:code_suggestions_usage_app_data).with(group)
-
-      subject
     end
   end
 
@@ -504,19 +504,7 @@ RSpec.describe GroupsHelper, feature_category: :source_code_management do
     end
 
     context 'when duo pro bulk assignment is available' do
-      before do
-        allow(helper).to receive(:duo_pro_bulk_user_assignment_available?).and_return(true)
-      end
-
       it { is_expected.to eql(data.merge(duo_pro_bulk_user_assignment_available: 'true')) }
-    end
-
-    context 'when duo pro bulk assignment is not available' do
-      before do
-        allow(helper).to receive(:duo_pro_bulk_user_assignment_available?).and_return(false)
-      end
-
-      it { is_expected.to eql(data.merge(duo_pro_bulk_user_assignment_available: 'false')) }
     end
   end
 
@@ -543,23 +531,38 @@ RSpec.describe GroupsHelper, feature_category: :source_code_management do
     end
   end
 
-  describe '#active_duo_trial_data' do
-    context 'when an active duo trial exists' do
+  describe '#active_duo_add_on_data' do
+    context 'when an active duo add on is a trial' do
       let(:trial_add_on) { create(:gitlab_subscription_add_on_purchase, :gitlab_duo_pro, :trial, namespace: group) }
 
       it 'returns the trial start date and end date' do
         trial_add_on
 
-        expect(helper.active_duo_trial_data(group)).to eq({
-          duo_active_trial_start_date: trial_add_on.started_at,
-          duo_active_trial_end_date: trial_add_on.expires_on
+        expect(helper.active_duo_add_on_data(group)).to eq({
+          duo_add_on_is_trial: 'true',
+          duo_add_on_start_date: trial_add_on.started_at,
+          duo_add_on_end_date: trial_add_on.expires_on
         })
       end
     end
 
-    context 'when an active duo trial does not exist' do
+    context 'when an active duo add on is not a trial' do
+      let(:add_on) { create(:gitlab_subscription_add_on_purchase, :gitlab_duo_pro, namespace: group) }
+
+      it 'returns the trial start date and end date' do
+        add_on
+
+        expect(helper.active_duo_add_on_data(group)).to eq({
+          duo_add_on_is_trial: 'false',
+          duo_add_on_start_date: add_on.started_at,
+          duo_add_on_end_date: add_on.expires_on
+        })
+      end
+    end
+
+    context 'when an active duo add on does not exist' do
       it 'returns empty' do
-        expect(helper.active_duo_trial_data(group)).to eq({})
+        expect(helper.active_duo_add_on_data(group)).to eq({})
       end
     end
   end

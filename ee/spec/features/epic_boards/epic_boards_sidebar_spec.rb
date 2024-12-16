@@ -177,7 +177,7 @@ RSpec.describe 'Epic boards sidebar', :js, feature_category: :portfolio_manageme
 
           expect(page).to have_content(
             _('Only group members with at least ' \
-            'the Reporter role can view or be ' \
+            'the Planner role can view or be ' \
             'notified about this epic')
           )
         end
@@ -295,7 +295,7 @@ RSpec.describe 'Epic boards sidebar', :js, feature_category: :portfolio_manageme
     end
 
     context 'todo' do
-      it 'creates todo when clicking button' do
+      it 'creates todo when clicking button', quarantine: 'https://gitlab.com/gitlab-org/gitlab/-/issues/501253' do
         click_card(card)
         wait_for_requests
 
@@ -307,7 +307,7 @@ RSpec.describe 'Epic boards sidebar', :js, feature_category: :portfolio_manageme
         end
       end
 
-      it 'marks a todo as done' do
+      it 'marks a todo as done', quarantine: 'https://gitlab.com/gitlab-org/gitlab/-/issues/484463' do
         click_card(card)
         wait_for_requests
 

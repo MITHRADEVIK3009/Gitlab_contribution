@@ -96,6 +96,7 @@ RSpec.describe Security::ScanResultPolicies::PolicyViolationDetails, feature_cat
         expect(violation.data).to eq data
         expect(violation.scan_result_policy_id).to eq policy.id
         expect(violation.warning).to eq is_warning
+        expect(violation.status).to eq status.to_s
       end
     end
 
@@ -592,6 +593,17 @@ RSpec.describe Security::ScanResultPolicies::PolicyViolationDetails, feature_cat
           report_type: 'license_scanning', source: [3, 4].to_set, target: [1, 2].to_set
         )
       )
+    end
+  end
+
+  describe '#violations_count' do
+    before do
+      build_violation_details(policy3, violations: { any_merge_request: { commits: true } })
+      build_violation_details(policy1, violations: { license_scanning: { 'MIT License' => %w[B C D] } })
+    end
+
+    it 'counts all violations' do
+      expect(details.violations_count).to eq(2)
     end
   end
 end

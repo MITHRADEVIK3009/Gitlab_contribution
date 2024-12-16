@@ -19,7 +19,6 @@ jest.mock('~/alert');
 describe('ModelSelectDropdown', () => {
   let wrapper;
 
-  const newSelfHostedModelPath = '/admin/ai/self_hosted_models/new';
   const mockAiFeatureSetting = mockAiFeatureSettings[0];
 
   const updateFeatureSettingsSuccessHandler = jest.fn().mockResolvedValue({
@@ -62,9 +61,6 @@ describe('ModelSelectDropdown', () => {
         aiFeatureSetting: mockAiFeatureSetting,
         ...props,
       },
-      provide: {
-        newSelfHostedModelPath,
-      },
       mocks: {
         $toast: {
           show: jest.fn(),
@@ -89,9 +85,9 @@ describe('ModelSelectDropdown', () => {
     const modelOptions = findSelectDropdown().props('items');
 
     expect(modelOptions.map((model) => model.text)).toEqual([
-      'Model 1 (mistral)',
-      'Model 2 (codellama)',
-      'Model 3 (codegemma)',
+      'Model 1 (Mistral)',
+      'Model 2 (Code Llama)',
+      'Model 3 (CodeGemma)',
       'Disabled',
     ]);
   });
@@ -168,7 +164,7 @@ describe('ModelSelectDropdown', () => {
         await waitForPromises();
 
         expect(findSelectDropdownButtonText().text()).toBe(
-          `${selectedModel.name} (${selectedModel.model})`,
+          `${selectedModel.name} (${selectedModel.modelDisplayName})`,
         );
       });
     });

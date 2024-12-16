@@ -275,7 +275,7 @@ export default {
         <div class="gl-flex gl-items-start" data-testid="schedule-header">
           <div class="gl-grow">
             <h2 class="gl-m-0 gl-font-bold">{{ schedule.name }}</h2>
-            <p class="gl-m-0 gl-text-gray-500">
+            <p class="gl-m-0 gl-text-subtle">
               {{ scheduleInfo }}
             </p>
           </div>
@@ -301,8 +301,13 @@ export default {
             <gl-disclosure-dropdown-item
               :key="$options.i18n.deleteScheduleLabel"
               v-gl-modal="deleteScheduleModalId"
-              :item="$options.editDeleteDisclosureItems.delete"
-            />
+            >
+              <template #list-item>
+                <span class="gl-text-danger">{{
+                  $options.editDeleteDisclosureItems.delete.text
+                }}</span>
+              </template>
+            </gl-disclosure-dropdown-item>
           </gl-disclosure-dropdown>
           <gl-button
             v-gl-tooltip.hover

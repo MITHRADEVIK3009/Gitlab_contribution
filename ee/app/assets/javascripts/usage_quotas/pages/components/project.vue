@@ -50,7 +50,7 @@ export default {
     deleteScheduledAtLabel: s__('Pages|Scheduled for deletion at'),
     deleteBtnLabel: s__('Pages|Delete'),
     restoreBtnLabel: s__('Pages|Restore'),
-    moreDeloymentsMessage: s__('Pages|+ %{n} more deployments'),
+    moreDeploymentsMessage: s__('Pages|+ %{n} more deployments'),
   },
   fields: [
     {
@@ -95,7 +95,7 @@ export default {
       return this.deploymentsTotalCount - this.project.pagesDeployments.nodes.length;
     },
     moreDeploymentsMessage() {
-      return sprintf(this.$options.i18n.moreDeloymentsMessage, {
+      return sprintf(this.$options.i18n.moreDeploymentsMessage, {
         n: this.deploymentsNotShownCount,
       });
     },
@@ -126,7 +126,7 @@ export default {
             fallback-on-error
             class="mr-2"
           />
-          <span class="gl-font-bold gl-text-primary">{{ project.name }}</span>
+          <span class="gl-font-bold gl-text-default">{{ project.name }}</span>
         </gl-link>
         <div>
           <gl-sprintf :message="$options.i18n.extraDeploymentsLabel">
@@ -167,7 +167,7 @@ export default {
           <gl-link v-if="item.active" :href="item.url" target="_blank" data-testid="url">
             {{ item.url }}
           </gl-link>
-          <span v-else class="gl-text-secondary" data-testid="url">
+          <span v-else class="gl-text-subtle" data-testid="url">
             {{ item.url }}
           </span>
         </template>

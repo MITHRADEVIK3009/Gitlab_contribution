@@ -34,6 +34,33 @@ actions:
     enabled: true
 `;
 
+export const mockAllApprovalTypesManifest = `type: approval_policy
+name: critical vulnerability CS approvals
+description: This policy enforces critical vulnerability CS approvals
+enabled: true
+rules:
+  - type: scan_finding
+    branches: []
+    scanners:
+      - container_scanning
+    vulnerabilities_allowed: 1
+    severity_levels:
+      - critical
+    vulnerability_states:
+      - newly_detected
+actions:
+  - type: require_approval
+    approvals_required: 1
+    user_approvers:
+      - the.one
+    group_approvers_ids:
+      - 29
+    role_approvers:
+      - owner
+  - type: send_bot_message
+    enabled: true
+`;
+
 export const mockDefaultBranchesScanResultManifest =
   mockNoFallbackScanResultManifest.concat(`fallback_behavior:
   fail: open
@@ -294,7 +321,34 @@ export const mockApprovalSettingsScanResultObject = {
   approval_settings: {
     block_branch_modification: true,
     prevent_pushing_and_force_pushing: true,
+    prevent_approval_by_author: true,
   },
+};
+
+export const allowDenyScanResultLicenseObject = {
+  name: 'This policy has license packages with exceptions',
+  description: 'This policy license packages with exceptions',
+  enabled: true,
+  rules: [
+    {
+      type: 'license_finding',
+      id: 'rule_0',
+      match_on_inclusion_license: true,
+      license_types: [],
+      license_states: [],
+      branch_type: 'protected',
+      licenses: {
+        allowed: [],
+      },
+    },
+  ],
+  actions: [
+    {
+      type: 'require_approval',
+      approvals_required: 1,
+      id: 'action_0',
+    },
+  ],
 };
 
 export const mockDisabledApprovalSettingsScanResultObject = {
@@ -316,6 +370,38 @@ export const mockApprovalSettingsPermittedInvalidScanResultObject = {
   fallback_behavior: { fail: 'open' },
 };
 
+export const allowDenyScanResultLicenseNonEmptyManifest = `---
+name: This policy has license packages with exceptions
+description: This policy license packages with exceptions
+enabled: true
+rules:
+  - type: license_finding
+    match_on_inclusion_license: true
+    license_types: []
+    license_states:
+      - detected
+    branch_type: protected
+    licenses:
+      allowed:
+        - license:
+            value: mit
+            text: MIT
+          exceptions: []
+        - license:
+            value: npm
+            text: NPM
+          exceptions:
+            - file: pkg:npm40angular/animation
+              fullPath: 12.3.1
+              value: pkg:npm40angular/animation@12.3.1
+            - file: pkg:npm/foobar
+              fullPath: 12.3.1
+              value: pkg:npm/foobar@12.3.1
+actions:
+  - type: require_approval
+    approvals_required: 1
+`;
+
 export const collidingKeysScanResultManifest = `---
 name: This policy has colliding keys
 description: This policy has colliding keys
@@ -328,6 +414,23 @@ rules:
     vulnerabilities_allowed: 0
     severity_levels: []
     vulnerability_states: []
+actions:
+  - type: require_approval
+    approvals_required: 1
+`;
+
+export const allowDenyScanResultLicenseManifest = `---
+name: This policy has license packages with exceptions
+description: This policy license packages with exceptions
+enabled: true
+rules:
+  - type: license_finding
+    match_on_inclusion_license: true
+    license_types: []
+    license_states: []
+    branch_type: protected
+    licenses:
+      allowed: []
 actions:
   - type: require_approval
     approvals_required: 1
@@ -424,6 +527,7 @@ export const mockProjectApprovalSettingsScanResultManifest = mockDefaultBranches
 approval_settings:
   block_branch_modification: true
   prevent_pushing_and_force_pushing: true
+  prevent_approval_by_author: true
 `,
   )
   .concat(`fallback_behavior:\n  fail: open`);
@@ -474,7 +578,11 @@ export const mockProjectApprovalSettingsScanResultPolicy = {
   ...defaultScanResultPolicy,
   name: 'low vulnerability SAST approvals',
   yaml: mockProjectApprovalSettingsScanResultManifest,
-  approval_settings: { block_branch_modification: true, prevent_pushing_and_force_pushing: true },
+  approval_settings: {
+    block_branch_modification: true,
+    prevent_pushing_and_force_pushing: true,
+    prevent_approval_by_author: true,
+  },
 };
 
 export const mockScanResultPoliciesResponse = [

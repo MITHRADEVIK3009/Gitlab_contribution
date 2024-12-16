@@ -14,6 +14,7 @@ module EE
       PERSONAL_ACCESS_TOKEN_EXPIRY = 'personal_access_token_expiry'
       PROFILE_PERSONAL_ACCESS_TOKEN_EXPIRY = 'profile_personal_access_token_expiry'
       JOINING_A_PROJECT_ALERT = 'joining_a_project_alert'
+      PIPL_COMPLIANCE_ALERT = 'pipl_compliance_alert'
 
       override :render_dashboard_ultimate_trial
       def render_dashboard_ultimate_trial(user)
@@ -34,12 +35,19 @@ module EE
         render 'shared/two_factor_auth_recovery_settings_check'
       end
 
+      def show_pipl_compliance_alert?
+        ::Gitlab::Saas.feature_available?(:pipl_compliance) &&
+          !user_dismissed?(PIPL_COMPLIANCE_ALERT) &&
+          ::ComplianceManagement::Pipl.user_subject_to_pipl?(current_user) &&
+          ::Feature.enabled?(:enforce_pipl_compliance, current_user)
+      end
+
       def show_new_user_signups_cap_reached?
         return false unless current_user&.can_admin_all_resources?
         return false if user_dismissed?(NEW_USER_SIGNUPS_CAP_REACHED)
+        return false unless ::Gitlab::CurrentSettings.seat_control_user_cap?
 
-        new_user_signups_cap = ::Gitlab::CurrentSettings.current_application_settings.new_user_signups_cap
-        return false if new_user_signups_cap.nil?
+        new_user_signups_cap = ::Gitlab::CurrentSettings.new_user_signups_cap
 
         new_user_signups_cap.to_i <= ::User.billable.count
       end

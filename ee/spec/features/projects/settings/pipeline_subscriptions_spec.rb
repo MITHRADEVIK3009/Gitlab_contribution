@@ -3,8 +3,7 @@
 require 'spec_helper'
 
 RSpec.describe 'Project Subscriptions', :js,
-  feature_category: :continuous_integration,
-  quarantine: "https://gitlab.com/gitlab-org/gitlab/-/issues/504369" do
+  feature_category: :continuous_integration do
   let(:project) { create(:project, :public, :repository) }
   let(:upstream_project) { create(:project, :public, :repository) }
   let(:downstream_project) { create(:project, :public, :repository, upstream_projects: [project]) }
@@ -46,7 +45,8 @@ RSpec.describe 'Project Subscriptions', :js,
     end
   end
 
-  it 'successfully creates new pipeline subscription' do
+  it 'successfully creates new pipeline subscription',
+    quarantine: 'https://gitlab.com/gitlab-org/gitlab/-/issues/444886' do
     within '#pipeline-subscriptions' do
       click_on 'Add new'
       within 'form' do
@@ -66,7 +66,8 @@ RSpec.describe 'Project Subscriptions', :js,
     expect(page).to have_content('Subscription successfully created.')
   end
 
-  it 'shows flash warning when unsuccessful in creating a pipeline subscription' do
+  it 'shows flash warning when unsuccessful in creating a pipeline subscription',
+    quarantine: 'https://gitlab.com/gitlab-org/gitlab/-/issues/469604' do
     within '#pipeline-subscriptions' do
       click_on 'Add new'
       within 'form' do

@@ -238,7 +238,6 @@ RSpec.describe API::CodeSuggestions, feature_category: :code_suggestions do
 
     before do
       allow(Gitlab::ApplicationRateLimiter).to receive(:threshold).and_return(0)
-      stub_feature_flags(use_codestral_for_code_completions: false)
       stub_feature_flags(fireworks_qwen_code_completion: false)
     end
 
@@ -265,6 +264,10 @@ RSpec.describe API::CodeSuggestions, feature_category: :code_suggestions do
         it_behaves_like 'rate limited and tracked endpoint',
           { rate_limit_key: :code_suggestions_api_endpoint,
             event_name: 'code_suggestions_rate_limit_exceeded' } do
+          before do
+            stub_feature_flags(incident_fail_over_completion_provider: false)
+          end
+
           def request
             post api('/code_suggestions/completions', current_user), headers: headers, params: body.to_json
           end
@@ -414,6 +417,7 @@ RSpec.describe API::CodeSuggestions, feature_category: :code_suggestions do
               expect(::CodeSuggestions::TaskFactory).to receive(:new)
                 .with(
                   current_user,
+                  client: kind_of(CodeSuggestions::Client),
                   params: hash_including(intent: 'completion'),
                   unsafe_passthrough_params: kind_of(Hash)
                 ).and_call_original
@@ -429,6 +433,7 @@ RSpec.describe API::CodeSuggestions, feature_category: :code_suggestions do
               expect(::CodeSuggestions::TaskFactory).to receive(:new)
                 .with(
                   current_user,
+                  client: kind_of(CodeSuggestions::Client),
                   params: hash_including(intent: 'generation'),
                   unsafe_passthrough_params: kind_of(Hash)
                 ).and_call_original
@@ -445,6 +450,7 @@ RSpec.describe API::CodeSuggestions, feature_category: :code_suggestions do
             expect(::CodeSuggestions::TaskFactory).to receive(:new)
               .with(
                 current_user,
+                client: kind_of(CodeSuggestions::Client),
                 params: hash_including(stream: true),
                 unsafe_passthrough_params: kind_of(Hash)
               ).and_call_original
@@ -460,6 +466,7 @@ RSpec.describe API::CodeSuggestions, feature_category: :code_suggestions do
             expect(::CodeSuggestions::TaskFactory).to receive(:new)
               .with(
                 current_user,
+                client: kind_of(CodeSuggestions::Client),
                 params: hash_including(generation_type: 'small_file'),
                 unsafe_passthrough_params: kind_of(Hash)
               ).and_call_original
@@ -475,6 +482,7 @@ RSpec.describe API::CodeSuggestions, feature_category: :code_suggestions do
             expect(::CodeSuggestions::TaskFactory).to receive(:new)
               .with(
                 current_user,
+                client: kind_of(CodeSuggestions::Client),
                 params: hash_including(project_path: 'group/test-project'),
                 unsafe_passthrough_params: kind_of(Hash)
               ).and_call_original
@@ -490,6 +498,7 @@ RSpec.describe API::CodeSuggestions, feature_category: :code_suggestions do
             expect(::CodeSuggestions::TaskFactory).to receive(:new)
               .with(
                 current_user,
+                client: kind_of(CodeSuggestions::Client),
                 params: hash_including(user_instruction: 'Generate tests for this file'),
                 unsafe_passthrough_params: kind_of(Hash)
               ).and_call_original
@@ -520,6 +529,7 @@ RSpec.describe API::CodeSuggestions, feature_category: :code_suggestions do
             expect(::CodeSuggestions::TaskFactory).to receive(:new)
               .with(
                 current_user,
+                client: kind_of(CodeSuggestions::Client),
                 params: hash_including(context: additional_params[:context]),
                 unsafe_passthrough_params: kind_of(Hash)
               ).and_call_original
@@ -891,6 +901,10 @@ RSpec.describe API::CodeSuggestions, feature_category: :code_suggestions do
   end
 
   describe 'POST /code_suggestions/direct_access', :freeze_time do
+    before do
+      stub_feature_flags(incident_fail_over_completion_provider: false)
+    end
+
     subject(:post_api) { post api('/code_suggestions/direct_access', current_user) }
 
     context 'when unauthorized' do
@@ -915,11 +929,7 @@ RSpec.describe API::CodeSuggestions, feature_category: :code_suggestions do
               'base_url' => ::Gitlab::AiGateway.url,
               'expires_at' => expected_expiration,
               'token' => token,
-              'headers' => expected_headers,
-              'model_details' => {
-                'model_provider' => 'vertex-ai',
-                'model_name' => 'codestral@2405'
-              }
+              'headers' => expected_headers
             }
           end
 
@@ -932,7 +942,6 @@ RSpec.describe API::CodeSuggestions, feature_category: :code_suggestions do
 
           context 'when code completions FFs are disabled' do
             before do
-              stub_feature_flags(use_codestral_for_code_completions: false)
               stub_feature_flags(fireworks_qwen_code_completion: false)
             end
 
@@ -1053,6 +1062,19 @@ RSpec.describe API::CodeSuggestions, feature_category: :code_suggestions do
       context 'when disabled_direct_code_suggestions setting is true' do
         before do
           allow(Gitlab::CurrentSettings).to receive(:disabled_direct_code_suggestions).and_return(true)
+        end
+
+        include_examples 'a response', 'unauthorized' do
+          let(:result) { :forbidden }
+          let(:response_body) do
+            { 'message' => '403 Forbidden - Direct connections are disabled' }
+          end
+        end
+      end
+
+      context 'when incident_fail_over_completion_provider setting is true' do
+        before do
+          stub_feature_flags(incident_fail_over_completion_provider: true)
         end
 
         include_examples 'a response', 'unauthorized' do

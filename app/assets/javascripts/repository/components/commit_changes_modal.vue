@@ -1,5 +1,6 @@
 <script>
 import {
+  GlAlert,
   GlModal,
   GlFormCheckbox,
   GlFormGroup,
@@ -15,7 +16,6 @@ import csrf from '~/lib/utils/csrf';
 import { __, s__ } from '~/locale';
 import validation, { initFormField } from '~/vue_shared/directives/validation';
 import { helpPagePath } from '~/helpers/help_page_helper';
-import { getParameterByName } from '~/lib/utils/url_utility';
 import {
   SECONDARY_OPTIONS_TEXT,
   COMMIT_LABEL,
@@ -26,6 +26,7 @@ import {
 export default {
   csrf,
   components: {
+    GlAlert,
     GlModal,
     GlFormCheckbox,
     GlFormGroup,
@@ -46,6 +47,9 @@ export default {
     COMMIT_CHANGES: __('Commit changes'),
     COMMIT_IN_BRANCH_MESSAGE: __(
       'Your changes can be committed to %{branchName} because a merge request is open.',
+    ),
+    COMMIT_IN_DEFAULT_BRANCH: __(
+      'GitLab will create a default branch, %{branchName}, and commit your changes.',
     ),
     COMMIT_LABEL,
     COMMIT_MESSAGE_HINT: __(
@@ -72,10 +76,6 @@ export default {
       type: String,
       required: true,
     },
-    actionPath: {
-      type: String,
-      required: true,
-    },
     commitMessage: {
       type: String,
       required: true,
@@ -98,29 +98,10 @@ export default {
     },
     emptyRepo: {
       type: Boolean,
-      required: true,
-    },
-    isUsingLfs: {
-      type: Boolean,
       required: false,
       default: false,
     },
-    method: {
-      type: String,
-      required: false,
-      default: 'delete',
-    },
-    fileContent: {
-      type: String,
-      required: false,
-      default: null,
-    },
-    filePath: {
-      type: String,
-      required: false,
-      default: null,
-    },
-    isEdit: {
+    isUsingLfs: {
       type: Boolean,
       required: false,
       default: false,
@@ -130,10 +111,15 @@ export default {
       required: false,
       default: false,
     },
-    lastCommitSha: {
-      type: String,
+    valid: {
+      type: Boolean,
       required: false,
-      default: '',
+      default: true,
+    },
+    loading: {
+      type: Boolean,
+      required: false,
+      default: false,
     },
   },
   data() {
@@ -154,7 +140,6 @@ export default {
     };
     return {
       lfsWarningDismissed: false,
-      loading: false,
       createNewBranch: false,
       createNewMr: true,
       form,
@@ -167,8 +152,7 @@ export default {
         attributes: {
           variant: 'confirm',
           loading: this.loading,
-          disabled: this.loading || !this.form.state,
-          'data-testid': 'commit-change-modal-commit-button',
+          disabled: this.loading || !this.form.state || !this.valid,
         },
       };
 
@@ -205,7 +189,7 @@ export default {
       );
     },
     showLfsWarning() {
-      return this.isUsingLfs && !this.lfsWarningDismissed && !this.isEdit;
+      return this.isUsingLfs && !this.lfsWarningDismissed;
     },
     title() {
       return this.showLfsWarning
@@ -213,10 +197,22 @@ export default {
         : this.$options.i18n.COMMIT_CHANGES;
     },
     showForm() {
-      return !this.isUsingLfs || (this.isUsingLfs && this.lfsWarningDismissed) || this.isEdit;
+      return !this.isUsingLfs || (this.isUsingLfs && this.lfsWarningDismissed);
     },
-    fromMergeRequestIid() {
-      return getParameterByName('from_merge_request_iid') || '';
+  },
+  watch: {
+    createNewBranch: {
+      handler(newValue) {
+        if (newValue) {
+          this.form.fields.branch_name.value = '';
+        } else {
+          this.form.fields.branch_name = {
+            ...this.form.fields.branch_name,
+            value: this.originalBranch,
+            state: true,
+          };
+        }
+      },
     },
   },
   methods: {
@@ -233,7 +229,6 @@ export default {
       this.$refs.message?.$el.focus();
     },
     async handlePrimaryAction(e) {
-      window.onbeforeunload = null;
       e.preventDefault(); // Prevent modal from closing
 
       if (this.showLfsWarning) {
@@ -249,9 +244,12 @@ export default {
         return;
       }
 
-      this.loading = true;
       this.form.showValidation = false;
-      this.$refs.form.$el.submit();
+
+      const form = this.$refs.form.$el;
+      const formData = new FormData(form);
+
+      this.$emit('submit-form', formData);
     },
   },
   deleteLfsHelpPath: helpPagePath('topics/git/lfs', {
@@ -266,11 +264,11 @@ export default {
     v-bind="$attrs"
     :modal-id="modalId"
     :title="title"
-    data-testid="commit-change-modal"
     :action-primary="primaryOptions"
     :action-cancel="cancelOptions"
     @primary="handlePrimaryAction"
   >
+    <slot name="body"></slot>
     <div v-if="showLfsWarning">
       <p>
         <gl-sprintf :message="$options.i18n.LFS_WARNING_PRIMARY_CONTENT">
@@ -279,7 +277,6 @@ export default {
           </template>
         </gl-sprintf>
       </p>
-
       <p>
         <gl-sprintf :message="$options.i18n.LFS_WARNING_SECONDARY_CONTENT">
           <template #link="{ content }">
@@ -289,42 +286,43 @@ export default {
       </p>
     </div>
     <div v-if="showForm">
-      <gl-form ref="form" novalidate :action="actionPath" method="post">
-        <input type="hidden" name="_method" :value="method" />
-        <template v-if="isEdit">
-          <input type="hidden" name="content" :value="fileContent" />
-          <input type="hidden" name="file_path" :value="filePath" />
-          <input type="hidden" name="last_commit_sha" :value="lastCommitSha" />
-          <input type="hidden" name="from_merge_request_iid" :value="fromMergeRequestIid" />
-        </template>
+      <gl-form ref="form" novalidate>
         <input :value="$options.csrf.token" type="hidden" name="authenticity_token" />
+        <slot name="form-fields"></slot>
+        <gl-form-group
+          :label="$options.i18n.COMMIT_LABEL"
+          label-for="commit_message"
+          :invalid-feedback="form.fields['commit_message'].feedback"
+        >
+          <gl-form-textarea
+            id="commit_message"
+            ref="message"
+            v-model="form.fields['commit_message'].value"
+            v-validation:[form.showValidation]
+            name="commit_message"
+            no-resize
+            data-testid="commit-message-field"
+            :state="form.fields['commit_message'].state"
+            :disabled="loading"
+            required
+          />
+          <p v-if="showHint" class="form-text gl-text-subtle" data-testid="hint">
+            {{ $options.i18n.COMMIT_MESSAGE_HINT }}
+          </p>
+        </gl-form-group>
         <template v-if="emptyRepo">
           <input type="hidden" name="branch_name" :value="originalBranch" class="js-branch-name" />
+          <gl-alert v-if="emptyRepo" :dismissible="false" class="gl-my-3">
+            <gl-sprintf :message="$options.i18n.COMMIT_IN_DEFAULT_BRANCH">
+              <template #branchName
+                ><strong>{{ originalBranch }}</strong>
+              </template>
+            </gl-sprintf>
+          </gl-alert>
         </template>
         <template v-else>
           <input type="hidden" name="original_branch" :value="originalBranch" />
           <input v-if="createNewMr" type="hidden" name="create_merge_request" value="1" />
-          <gl-form-group
-            :label="$options.i18n.COMMIT_LABEL"
-            label-for="commit_message"
-            :invalid-feedback="form.fields['commit_message'].feedback"
-          >
-            <gl-form-textarea
-              id="commit_message"
-              ref="message"
-              v-model="form.fields['commit_message'].value"
-              v-validation:[form.showValidation]
-              name="commit_message"
-              no-resize
-              data-testid="commit-message-field"
-              :state="form.fields['commit_message'].state"
-              :disabled="loading"
-              required
-            />
-            <p v-if="showHint" class="form-text gl-text-subtle" data-testid="hint">
-              {{ $options.i18n.COMMIT_MESSAGE_HINT }}
-            </p>
-          </gl-form-group>
           <gl-form-group
             v-if="canPushCode"
             :label="$options.i18n.BRANCH"
@@ -336,14 +334,14 @@ export default {
                 name="branch_selection"
                 :label="$options.i18n.BRANCH"
               >
-                <gl-form-radio :value="false">
+                <gl-form-radio :value="false" :disabled="loading">
                   <gl-sprintf :message="$options.i18n.CURRENT_BRANCH_LABEL">
                     <template #branchName
                       ><code>{{ originalBranch }}</code>
                     </template>
                   </gl-sprintf>
                 </gl-form-radio>
-                <gl-form-radio :value="true">
+                <gl-form-radio :value="true" :disabled="loading">
                   {{ $options.i18n.NEW_BRANCH_LABEl }}
                 </gl-form-radio>
               </gl-form-radio-group>
@@ -355,6 +353,7 @@ export default {
                   :disabled="loading"
                   name="branch_name"
                   required
+                  :placeholder="__('example-branch-name')"
                   class="gl-mt-2"
                 />
                 <gl-form-checkbox v-if="createNewBranch" v-model="createNewMr" class="gl-mt-4">
@@ -364,9 +363,8 @@ export default {
                 </gl-form-checkbox>
               </div>
             </template>
-
             <template v-else>
-              <label for="branchNameInput" class="gl-font-normal">
+              <label for="branchNameInput">
                 {{ $options.i18n.NEW_BRANCH_LABEl }}
               </label>
               <gl-form-input
@@ -377,6 +375,7 @@ export default {
                 :disabled="loading"
                 name="branch_name"
                 required
+                :placeholder="__('example-branch-name')"
                 class="gl-mt-2"
               />
               <gl-form-checkbox v-model="createNewMr" class="gl-mt-4">
@@ -387,15 +386,16 @@ export default {
             </template>
           </gl-form-group>
           <template v-else>
-            <gl-sprintf
-              v-if="branchAllowsCollaboration"
-              :message="$options.i18n.COMMIT_IN_BRANCH_MESSAGE"
+            <gl-alert v-if="branchAllowsCollaboration" :dismissible="false" class="gl-my-3">
+              <gl-sprintf :message="$options.i18n.COMMIT_IN_BRANCH_MESSAGE">
+                <template #branchName
+                  ><strong>{{ originalBranch }}</strong>
+                </template>
+              </gl-sprintf></gl-alert
             >
-              <template #branchName
-                ><strong>{{ originalBranch }}</strong>
-              </template>
-            </gl-sprintf>
-            <p v-else class="gl-my-0">{{ $options.i18n.BRANCH_IN_FORK_MESSAGE }}</p>
+            <gl-alert v-else :dismissible="false" class="gl-my-3">{{
+              $options.i18n.BRANCH_IN_FORK_MESSAGE
+            }}</gl-alert>
           </template>
         </template>
       </gl-form>

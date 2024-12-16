@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe 'Trial flow for user picking just me and creating a project', :js, :saas_registration, feature_category: :onboarding do
+RSpec.describe 'Trial flow for user picking just me and creating a project', :js, :with_current_organization, :saas_registration, feature_category: :onboarding do
   where(:case_name, :sign_up_method) do
     [
       ['with regular trial sign up', ->(params) { trial_registration_sign_up(params) }],
@@ -11,8 +11,7 @@ RSpec.describe 'Trial flow for user picking just me and creating a project', :js
   end
 
   with_them do
-    it 'registers the user and creates a group and project reaching onboarding', :with_default_organization,
-      :sidekiq_inline do
+    it 'registers the user and creates a group and project reaching onboarding', :sidekiq_inline do
       sign_up_method.call(glm_params)
 
       expect_to_see_welcome_form
@@ -36,7 +35,7 @@ RSpec.describe 'Trial flow for user picking just me and creating a project', :js
   end
 
   def fills_in_welcome_form
-    select 'Software Developer', from: 'user_role'
+    select 'Software Developer', from: 'user_onboarding_status_role'
     select 'A different reason', from: 'user_registration_objective'
     fill_in 'Why are you signing up? (optional)', with: 'My reason'
 
@@ -48,7 +47,7 @@ RSpec.describe 'Trial flow for user picking just me and creating a project', :js
 
     page.within(welcome_form_selector) do
       expect(page).to have_content('Role')
-      expect(page).to have_field('user_role', valid: false)
+      expect(page).to have_field('user_onboarding_status_role', valid: false)
       expect(page).to have_field('user_setup_for_company_true', valid: false)
       expect(page).not_to have_content('What would you like to do?')
       expect(page).to have_content('I\'m signing up for GitLab because:')

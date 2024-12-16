@@ -1,7 +1,6 @@
 import Vue, { nextTick } from 'vue';
 import VueApollo from 'vue-apollo';
 import { GlCollapsibleListbox, GlDatepicker, GlFormInput, GlFormTextarea } from '@gitlab/ui';
-import { DETAILS_ROUTE_NAME } from 'ee/ci/secrets/constants';
 import { createAlert } from '~/alert';
 import createMockApollo from 'helpers/mock_apollo_helper';
 import waitForPromises from 'helpers/wait_for_promises';
@@ -10,7 +9,9 @@ import { shallowMountExtended, mountExtended } from 'helpers/vue_test_utils_help
 import CiEnvironmentsDropdown from '~/ci/common/private/ci_environments_dropdown';
 import SecretForm from 'ee/ci/secrets/components/secret_form/secret_form.vue';
 import SecretBranchesField from 'ee/ci/secrets/components/secret_form/secret_branches_field.vue';
-import { mockProjectSecret, mockSecretId } from '../../mock_data';
+import CreateSecretMutation from 'ee/ci/secrets/graphql/mutations/create_secret.mutation.graphql';
+import GetProjectBranches from 'ee/ci/secrets/graphql/queries/get_project_branches.query.graphql';
+import { mockProjectBranches, mockProjectSecret } from '../../mock_data';
 
 jest.mock('~/alert');
 Vue.use(VueApollo);
@@ -19,6 +20,7 @@ describe('SecretForm component', () => {
   let wrapper;
   let mockApollo;
   let mockCreateSecretResponse;
+  let mockProjectBranchesResponse;
   const mockRouter = {
     push: jest.fn(),
     currentRoute: {},
@@ -39,21 +41,20 @@ describe('SecretForm component', () => {
   const findDescriptionFieldGroup = () => wrapper.findByTestId('secret-description-field-group');
   const findExpirationField = () => wrapper.findComponent(GlDatepicker);
   const findEnvironmentsDropdown = () => wrapper.findComponent(CiEnvironmentsDropdown);
-  const findKeyFieldGroup = () => wrapper.findByTestId('secret-key-field-group');
-  const findKeyField = () => findKeyFieldGroup().findComponent(GlFormInput);
+  const findNameFieldGroup = () => wrapper.findByTestId('secret-name-field-group');
+  const findNameField = () => findNameFieldGroup().findComponent(GlFormInput);
   const findRotationPeriodField = () => wrapper.findComponent(GlCollapsibleListbox);
   const findValueFieldGroup = () => wrapper.findByTestId('secret-value-field-group');
   const findValueField = () => findValueFieldGroup().findComponent(GlFormTextarea);
   const findSubmitButton = () => wrapper.findByTestId('submit-form-button');
 
   const createComponent = ({ props, mountFn = shallowMountExtended, stubs } = {}) => {
-    const mockResolvers = {
-      Mutation: {
-        createSecret: mockCreateSecretResponse,
-      },
-    };
+    const handlers = [
+      [CreateSecretMutation, mockCreateSecretResponse],
+      [GetProjectBranches, mockProjectBranchesResponse],
+    ];
 
-    mockApollo = createMockApollo([], mockResolvers);
+    mockApollo = createMockApollo(handlers);
 
     wrapper = mountFn(SecretForm, {
       apolloProvider: mockApollo,
@@ -77,7 +78,7 @@ describe('SecretForm component', () => {
   };
 
   const inputRequiredFields = async () => {
-    findKeyField().vm.$emit('input', 'SECRET_KEY');
+    findNameField().vm.$emit('input', 'SECRET_KEY');
     findValueField().vm.$emit('input', 'SECRET_VALUE');
     findBranchField().vm.$emit('select-branch', 'main');
     findEnvironmentsDropdown().vm.$emit('select-environment', '*');
@@ -95,6 +96,7 @@ describe('SecretForm component', () => {
 
   beforeEach(() => {
     mockCreateSecretResponse = jest.fn();
+    mockProjectBranchesResponse = jest.fn().mockResolvedValue(mockProjectBranches);
   });
 
   afterEach(() => {
@@ -111,7 +113,7 @@ describe('SecretForm component', () => {
       expect(findDescriptionField().exists()).toBe(true);
       expect(findExpirationField().exists()).toBe(true);
       expect(findEnvironmentsDropdown().exists()).toBe(true);
-      expect(findKeyField().exists()).toBe(true);
+      expect(findNameField().exists()).toBe(true);
       expect(findRotationPeriodField().exists()).toBe(true);
       expect(findValueField().exists()).toBe(true);
     });
@@ -197,19 +199,19 @@ describe('SecretForm component', () => {
       createComponent();
     });
 
-    it('validates key field', async () => {
-      expect(findKeyField().attributes('state')).toBe('true');
+    it('validates name field', async () => {
+      expect(findNameField().attributes('state')).toBe('true');
 
-      findKeyField().vm.$emit('input', '');
+      findNameField().vm.$emit('input', '');
       await nextTick();
 
-      expect(findKeyField().attributes('state')).toBeUndefined();
-      expect(findKeyFieldGroup().attributes('invalid-feedback')).toBe('This field is required');
+      expect(findNameField().attributes('state')).toBeUndefined();
+      expect(findNameFieldGroup().attributes('invalid-feedback')).toBe('This field is required');
 
-      findKeyField().vm.$emit('input', 'SECRET_KEY');
+      findNameField().vm.$emit('input', 'SECRET_KEY');
       await nextTick();
 
-      expect(findKeyField().attributes('state')).toBe('true');
+      expect(findNameField().attributes('state')).toBe('true');
     });
 
     it('validates value field', async () => {
@@ -282,16 +284,6 @@ describe('SecretForm component', () => {
       beforeEach(() => {
         mockCreateSecretResponse.mockResolvedValue(mockProjectSecret());
         createComponent({ mountFn: mountExtended });
-      });
-
-      it('redirects to the secret details page', async () => {
-        await submitSecret();
-        await waitForPromises();
-
-        expect(mockRouter.push).toHaveBeenCalledWith({
-          name: DETAILS_ROUTE_NAME,
-          params: { id: mockSecretId },
-        });
       });
     });
 

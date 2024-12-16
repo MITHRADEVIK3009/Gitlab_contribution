@@ -3,6 +3,13 @@
 require 'spec_helper'
 
 RSpec.describe Ai::Setting, feature_category: :ai_abstraction_layer do
+  describe 'associations' do
+    it 'has expected associations' do
+      is_expected.to belong_to(:amazon_q_oauth_application).class_name('Doorkeeper::Application').optional
+      is_expected.to belong_to(:amazon_q_service_account_user).class_name('User').optional
+    end
+  end
+
   describe 'validations' do
     subject(:setting) { described_class.instance }
 
@@ -60,6 +67,40 @@ RSpec.describe Ai::Setting, feature_category: :ai_abstraction_layer do
         expect(described_class.count).to eq(1)
         expect(first_instance).to eq(second_instance)
       end
+
+      it "handles concurrent requests without uniqueness violations" do
+        setting.destroy!
+        barrier = Concurrent::CyclicBarrier.new(2)
+
+        allow(described_class).to receive(:first) do
+          # Simulate slow database query to force race condition
+          sleep 0.1
+          nil
+        end
+
+        thread1 = Thread.new do
+          ApplicationRecord.connection_pool.with_connection do
+            barrier.wait
+            described_class.instance
+          end
+        end
+
+        thread2 = Thread.new do
+          ApplicationRecord.connection_pool.with_connection do
+            barrier.wait
+            described_class.instance
+          end
+        end
+
+        expect do
+          thread1.join
+          thread2.join
+        end.not_to raise_error
+
+        expect(described_class.count).to eq(1)
+      end
     end
+
+    it { is_expected.to validate_length_of(:amazon_q_role_arn).is_at_most(2048).allow_nil }
   end
 end

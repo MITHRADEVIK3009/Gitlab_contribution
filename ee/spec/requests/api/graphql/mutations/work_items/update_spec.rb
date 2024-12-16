@@ -556,10 +556,10 @@ RSpec.describe 'Update a work item', feature_category: :team_planning do
             workItem {
               widgets {
                 type
-                ... on WorkItemWidgetRolledupDates {
+                ... on WorkItemWidgetStartAndDueDate {
+                  rollUp
+                  isFixed
                   startDate
-                  startDateFixed
-                  startDateIsFixed
                   startDateSourcingWorkItem {
                     id
                   }
@@ -567,8 +567,6 @@ RSpec.describe 'Update a work item', feature_category: :team_planning do
                     id
                   }
                   dueDate
-                  dueDateFixed
-                  dueDateIsFixed
                   dueDateSourcingWorkItem {
                     id
                   }
@@ -595,11 +593,10 @@ RSpec.describe 'Update a work item', feature_category: :team_planning do
 
           let(:input) do
             {
-              "rolledupDatesWidget" => {
-                "startDateIsFixed" => true,
-                "startDateFixed" => start_date,
-                "dueDateIsFixed" => true,
-                "dueDateFixed" => due_date
+              "startAndDueDateWidget" => {
+                "isFixed" => true,
+                "startDate" => start_date,
+                "dueDate" => due_date
               }
             }
           end
@@ -610,15 +607,13 @@ RSpec.describe 'Update a work item', feature_category: :team_planning do
 
               expect(response).to have_gitlab_http_status(:success)
               expect(mutation_response['workItem']['widgets']).to include(
-                "type" => "ROLLEDUP_DATES",
+                "type" => "START_AND_DUE_DATE",
+                "rollUp" => true,
+                "isFixed" => true,
                 "dueDate" => due_date,
-                "dueDateFixed" => due_date,
-                "dueDateIsFixed" => true,
+                "startDate" => start_date,
                 "dueDateSourcingMilestone" => nil,
                 "dueDateSourcingWorkItem" => nil,
-                "startDate" => start_date,
-                "startDateFixed" => start_date,
-                "startDateIsFixed" => true,
                 "startDateSourcingMilestone" => nil,
                 "startDateSourcingWorkItem" => nil
               )
@@ -631,51 +626,6 @@ RSpec.describe 'Update a work item', feature_category: :team_planning do
             let_it_be(:work_item) { synced_epic.work_item }
 
             it_behaves_like "updates the work item's start and due date"
-          end
-        end
-
-        context "when the work_items_rolledup_dates feature flag is disabled" do
-          before do
-            stub_feature_flags(work_items_rolledup_dates: false)
-          end
-
-          let_it_be(:start_date) { "2002-01-01" }
-          let_it_be(:due_date) { "2002-12-31" }
-          let_it_be(:dates_dource) do
-            create(
-              :work_items_dates_source,
-              work_item: work_item,
-              due_date_sourcing_milestone: milestone,
-              due_date: milestone.due_date.to_date,
-              start_date: milestone.start_date.to_date,
-              start_date_sourcing_milestone: milestone)
-          end
-
-          let(:input) do
-            {
-              "rolledupDatesWidget" => {
-                "startDateFixed" => start_date,
-                "dueDateFixed" => due_date
-              }
-            }
-          end
-
-          it "does not update the work item's start and due date" do
-            post_graphql_mutation(mutation, current_user: current_user)
-
-            expect(response).to have_gitlab_http_status(:success)
-            expect(mutation_response['workItem']['widgets']).to include(
-              "type" => "ROLLEDUP_DATES",
-              "dueDate" => milestone.due_date.to_s,
-              "dueDateFixed" => nil,
-              "dueDateIsFixed" => false,
-              "dueDateSourcingMilestone" => { "id" => milestone.to_gid.to_s },
-              "dueDateSourcingWorkItem" => nil,
-              "startDate" => milestone.start_date.to_s,
-              "startDateFixed" => nil,
-              "startDateIsFixed" => false,
-              "startDateSourcingMilestone" => { "id" => milestone.to_gid.to_s },
-              "startDateSourcingWorkItem" => nil)
           end
         end
 
@@ -693,12 +643,7 @@ RSpec.describe 'Update a work item', feature_category: :team_planning do
           end
 
           let(:input) do
-            {
-              "rolledupDatesWidget" => {
-                "startDateIsFixed" => false,
-                "dueDateIsFixed" => false
-              }
-            }
+            { "startAndDueDateWidget" => { "isFixed" => false } }
           end
 
           it "updates the work item's start and due date" do
@@ -707,15 +652,13 @@ RSpec.describe 'Update a work item', feature_category: :team_planning do
             expect(response).to have_gitlab_http_status(:success)
 
             expect(mutation_response['workItem']['widgets']).to include(
-              "type" => "ROLLEDUP_DATES",
+              "type" => "START_AND_DUE_DATE",
+              "rollUp" => true,
+              "isFixed" => false,
               "dueDate" => milestone.due_date.to_s,
-              "dueDateFixed" => due_date_fixed.to_s,
-              "dueDateIsFixed" => false,
               "dueDateSourcingMilestone" => { "id" => milestone.to_gid.to_s },
               "dueDateSourcingWorkItem" => nil,
               "startDate" => milestone.start_date.to_s,
-              "startDateFixed" => start_date_fixed.to_s,
-              "startDateIsFixed" => false,
               "startDateSourcingMilestone" => { "id" => milestone.to_gid.to_s },
               "startDateSourcingWorkItem" => nil)
           end
@@ -996,6 +939,39 @@ RSpec.describe 'Update a work item', feature_category: :team_planning do
           expect(response).to have_gitlab_http_status(:success)
         end
       end
+    end
+  end
+
+  context 'when promoting to epic type' do
+    let_it_be(:work_item) { create(:work_item, :issue, project: project) }
+
+    let(:input) { { 'descriptionWidget' => { 'description' => "/promote_to epic" } } }
+    let(:current_user) { reporter }
+    let(:fields) do
+      <<~FIELDS
+        workItem {
+          workItemType {
+            name
+          }
+        }
+        errors
+      FIELDS
+    end
+
+    before do
+      stub_licensed_features(epics: true)
+    end
+
+    it 'promotes issue to epic' do
+      expect do
+        post_graphql_mutation(mutation, current_user: current_user)
+        work_item.reload
+      end.to change { work_item.state }
+         .and change { WorkItem.count }.by(1)
+
+      new_work_item = WorkItem.last
+      expect(work_item.promoted_to_epic_id).to eq(new_work_item.synced_epic.id)
+      expect(response).to have_gitlab_http_status(:success)
     end
   end
 

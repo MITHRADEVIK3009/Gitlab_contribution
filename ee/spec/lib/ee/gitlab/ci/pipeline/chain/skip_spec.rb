@@ -33,16 +33,29 @@ RSpec.describe Gitlab::Ci::Pipeline::Chain::Skip, feature_category: :pipeline_co
         expect(step.break?).to be true
       end
 
-      context 'when pipeline execution policies are present' do
+      context 'when execution policies are not allowing skip' do
         before do
           command.pipeline_policy_context = instance_double(
-            Gitlab::Ci::Pipeline::PipelineExecutionPolicies::PipelineContext,
-            has_execution_policy_pipelines?: true
+            Gitlab::Ci::Pipeline::ExecutionPolicies::PipelineContext,
+            skip_ci_allowed?: false
           )
         end
 
         it 'does not break the chain' do
           expect(step.break?).to be false
+        end
+      end
+
+      context 'when pipeline execution policies are allowing skip' do
+        before do
+          command.pipeline_policy_context = instance_double(
+            Gitlab::Ci::Pipeline::ExecutionPolicies::PipelineContext,
+            skip_ci_allowed?: true
+          )
+        end
+
+        it 'breaks the chain' do
+          expect(step.break?).to be true
         end
       end
     end

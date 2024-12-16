@@ -17,11 +17,7 @@ module Users
 
         return error(error_messages[:no_seats], :forbidden) unless ultimate? || seats_available?
 
-        user = create_user
-
-        return error(user.errors.full_messages.to_sentence, :bad_request) unless user.persisted?
-
-        success(user)
+        create_user
       end
 
       private
@@ -54,7 +50,8 @@ module Users
           user_type: :service_account,
           external: true,
           skip_confirmation: true, # Bot users should always have their emails confirmed.
-          organization_id: params[:organization_id]
+          organization_id: params[:organization_id],
+          avatar: params[:avatar].presence
         }
       end
 
@@ -79,10 +76,6 @@ module Users
 
       def error(message, reason)
         ServiceResponse.error(message: message, reason: reason)
-      end
-
-      def success(user)
-        ServiceResponse.success(payload: user)
       end
 
       def ultimate?

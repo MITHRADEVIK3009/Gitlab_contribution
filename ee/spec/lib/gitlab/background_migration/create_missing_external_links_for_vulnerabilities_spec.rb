@@ -17,7 +17,11 @@ RSpec.describe Gitlab::BackgroundMigration::CreateMissingExternalLinksForVulnera
   let(:integrations) { table(:integrations) }
   let(:jira_tracker_data_table) { table(:jira_tracker_data) }
 
-  let!(:namespace) { namespaces.create!(name: "test-1", path: "test-1", owner_id: user.id) }
+  let!(:organization) { table(:organizations).create!(name: 'organization', path: 'organization') }
+  let!(:namespace) do
+    namespaces.create!(name: "test-1", path: "test-1", owner_id: user.id, organization_id: organization.id)
+  end
+
   let!(:project_setting) { project_settings.create!(project_id: project.id, has_vulnerabilities: true) }
   let(:scanner) { scanners.create!(project_id: project.id, external_id: 'external_id', name: 'Test Scanner') }
 
@@ -230,7 +234,10 @@ RSpec.describe Gitlab::BackgroundMigration::CreateMissingExternalLinksForVulnera
     let(:finder) { described_class::JiraIssuesFinder.new(mock_jira_integration) }
 
     it "makes a call to the correct jira url" do
-      expect(finder).to receive(:request).with("/rest/api/2/search?jql=project+in+%28key1%2C+key2%29+AND+description+~+%22Issue+created+from+vulnerability%22+order+by+created+DESC&startAt=0&maxResults=100&fields=description,project") # rubocop:disable Layout/LineLength -- URL is too long
+      expect(finder).to receive(:request)
+                          .with("/rest/api/2/search?jql=project+in+%28key1%2C+key2%29+AND+description+~+%" \
+                            "22Issue+created+from+vulnerability%22+order+by+created+DESC&startAt=0&" \
+                            "maxResults=100&fields=description,project")
       finder.execute(1, 100)
     end
 
@@ -320,7 +327,7 @@ RSpec.describe Gitlab::BackgroundMigration::CreateMissingExternalLinksForVulnera
 
   def project
     @project ||= projects.create!(id: 9999, namespace_id: namespace.id, project_namespace_id: namespace.id,
-      creator_id: user.id)
+      creator_id: user.id, organization_id: organization.id)
   end
 
   def user

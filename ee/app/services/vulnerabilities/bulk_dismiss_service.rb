@@ -37,8 +37,9 @@ module Vulnerabilities
     end
 
     def authorized_and_ff_enabled?
-      Vulnerability.id_in(vulnerability_ids)
-        .projects
+      project_ids = Vulnerability.id_in(vulnerability_ids).pluck(:project_id).uniq # rubocop: disable CodeReuse/ActiveRecord -- Vulnerabilities are unlikely to have many linked issues.
+
+      Project.id_in(project_ids)
         .with_group
         .with_namespace
         .include_project_feature
@@ -48,7 +49,10 @@ module Vulnerabilities
     end
 
     def dismiss(vulnerabilities)
-      vulnerability_attrs = vulnerabilities.with_projects.pluck(:id, :state, :project_id, 'projects.project_namespace_id') # rubocop:disable CodeReuse/ActiveRecord
+      vulnerability_attrs = vulnerabilities
+        .select(:id, :state, :project_id).with_projects
+        .map { |v| [v.id, v.state, v.project_id, v.project.project_namespace_id] }
+
       return if vulnerability_attrs.empty?
 
       state_transitions = transition_attributes_for(vulnerability_attrs)

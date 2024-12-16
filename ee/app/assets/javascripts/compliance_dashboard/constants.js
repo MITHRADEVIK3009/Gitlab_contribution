@@ -41,12 +41,13 @@ export const ROUTE_VIOLATIONS = 'violations';
 export const ROUTE_PROJECTS = 'projects';
 export const ROUTE_FRAMEWORKS = 'frameworks';
 export const ROUTE_NEW_FRAMEWORK = 'new_framework';
-export const ROUTE_NEW_FRAMEWORK_SUCCESS = 'new_framework/:id';
+export const ROUTE_NEW_FRAMEWORK_SUCCESS = 'new_framework_success';
 export const ROUTE_EDIT_FRAMEWORK = 'frameworks/:id';
 export const FRAMEWORKS_LABEL_BACKGROUND = '#737278';
 
 export const FRAMEWORKS_FILTER_TYPE_PROJECT = 'project';
 export const FRAMEWORKS_FILTER_TYPE_FRAMEWORK = 'framework';
+export const FRAMEWORKS_FILTER_TYPE_GROUP = 'group';
 export const FRAMEWORKS_FILTER_VALUE_NO_FRAMEWORK = {
   color: '#000000',
   default: false,

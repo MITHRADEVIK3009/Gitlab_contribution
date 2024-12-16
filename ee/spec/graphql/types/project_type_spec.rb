@@ -35,7 +35,7 @@ RSpec.describe GitlabSchema.types['Project'] do
       is_adjourned_deletion_enabled permanent_deletion_date ai_metrics ai_usage_data ai_user_metrics saved_reply
       merge_trains pending_member_approvals observability_logs_links observability_metrics_links
       observability_traces_links dependencies security_exclusions security_exclusion
-      compliance_standards_adherence target_branch_rules
+      compliance_standards_adherence target_branch_rules duo_workflow_status_check component_usages
     ]
 
     expect(described_class).to include_graphql_fields(*expected_fields)
@@ -85,6 +85,43 @@ RSpec.describe GitlabSchema.types['Project'] do
     end
   end
 
+  describe 'secret push protection' do
+    let_it_be(:security_setting) { create(:project_security_setting, pre_receive_secret_detection_enabled: true) }
+    let_it_be(:project) { security_setting.project }
+
+    describe 'pre_receive_secret_detection_enabled' do
+      where(:user_role, :licensed_feature, :expected) do
+        :guest     | true  | nil
+        :developer | true  | true
+        :developer | false | nil
+      end
+
+      with_them do
+        before do
+          stub_licensed_features(pre_receive_secret_detection: licensed_feature)
+          project.add_role(user, user_role)
+        end
+
+        let(:query) do
+          %(
+            query {
+              project(fullPath: "#{project.full_path}") {
+                preReceiveSecretDetectionEnabled
+              }
+            }
+          )
+        end
+
+        subject(:response) { GitlabSchema.execute(query, context: { current_user: user }).as_json }
+
+        it 'returns the expected pre_receive_secret_detection_enabled value' do
+          pre_receive_secret_detection_enabled = response.dig('data', 'project', 'preReceiveSecretDetectionEnabled')
+          expect(pre_receive_secret_detection_enabled).to eq(expected)
+        end
+      end
+    end
+  end
+
   describe 'security_scanners' do
     let_it_be(:project) { create(:project, :repository) }
     let_it_be(:pipeline) { create(:ci_pipeline, project: project, sha: project.commit.id, ref: project.default_branch) }
@@ -107,7 +144,7 @@ RSpec.describe GitlabSchema.types['Project'] do
     subject { GitlabSchema.execute(query, context: { current_user: user }).as_json }
 
     before do
-      create(:ci_build, :success, :sast, pipeline: pipeline)
+      create(:ci_build, :success, :sast, name: "semgrep-sast", pipeline: pipeline)
       create(:ci_build, :success, :dast, pipeline: pipeline)
       create(:ci_build, :success, :license_scanning, pipeline: pipeline)
       create(:ci_build, :pending, :secret_detection, pipeline: pipeline)
@@ -306,6 +343,44 @@ RSpec.describe GitlabSchema.types['Project'] do
       adherence = subject.dig('data', 'project', 'complianceStandardsAdherence', 'nodes')
 
       expect(adherence.count).to eq(2)
+    end
+  end
+
+  describe 'vulnerability_identifier_search' do
+    let_it_be(:identifier) { create(:vulnerabilities_identifier, project: project, external_type: 'cwe', name: 'CWE-23') }
+
+    let(:query) do
+      %(
+        query {
+          project(fullPath: "#{project.full_path}") {
+            vulnerabilityIdentifierSearch(name: "cwe") {
+            }
+          }
+        }
+      )
+    end
+
+    let(:current_user) { user }
+
+    subject(:search_results) do
+      GitlabSchema.execute(query, context: { current_user:
+        current_user }).as_json
+    end
+
+    context 'when the user has access' do
+      it 'returns the matching search result' do
+        results = search_results.dig('data', 'project', 'vulnerabilityIdentifierSearch')
+        expect(results).to contain_exactly(identifier.name)
+      end
+    end
+
+    context 'when user do not have access' do
+      let(:current_user) { create(:user) }
+
+      it 'returns nil' do
+        results = search_results.dig('data', 'project', 'vulnerabilityIdentifierSearch')
+        expect(results).to be_nil
+      end
     end
   end
 

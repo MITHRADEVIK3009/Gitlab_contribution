@@ -16,6 +16,24 @@ RSpec.describe User, feature_category: :system_access do
   describe 'delegations' do
     it { is_expected.to delegate_method(:shared_runners_minutes_limit).to(:namespace) }
     it { is_expected.to delegate_method(:shared_runners_minutes_limit=).to(:namespace).with_arguments(133) }
+
+    it do
+      is_expected.to delegate_method(:onboarding_status_glm_content=).to(:user_detail).with_arguments('glm').allow_nil
+    end
+
+    it { is_expected.to delegate_method(:onboarding_status_glm_content).to(:user_detail).allow_nil }
+
+    it do
+      is_expected.to delegate_method(:onboarding_status_glm_source=).to(:user_detail).with_arguments('source').allow_nil
+    end
+
+    it { is_expected.to delegate_method(:onboarding_status_glm_source).to(:user_detail).allow_nil }
+    it { is_expected.to delegate_method(:enterprise_group_associated_at).to(:user_detail) }
+
+    it do
+      is_expected.to delegate_method(:enterprise_group_associated_at=).to(:user_detail).with_arguments(Time.current)
+    end
+
     it { is_expected.to delegate_method(:onboarding_status_step_url=).to(:user_detail).with_arguments('url').allow_nil }
     it { is_expected.to delegate_method(:onboarding_status_step_url).to(:user_detail).allow_nil }
 
@@ -181,6 +199,41 @@ RSpec.describe User, feature_category: :system_access do
         end
       end
     end
+
+    describe 'composite_identity_enforced' do
+      let(:user) { build(:user) }
+
+      context 'when user is not a service account' do
+        it 'is valid when composite_identity_enforced is false' do
+          user.composite_identity_enforced = false
+
+          expect(user).to be_valid
+        end
+
+        it 'is invalid when composite_identity_enforced is true' do
+          user.composite_identity_enforced = true
+
+          expect(user).to be_invalid
+          expect(user.errors[:composite_identity_enforced]).to include('is not included in the list')
+        end
+      end
+
+      context 'when user is a service account' do
+        let(:user) { build(:user, :service_account) }
+
+        it 'is valid when composite_identity_enforced is true' do
+          user.composite_identity_enforced = true
+
+          expect(user).to be_valid
+        end
+
+        it 'is valid when composite_identity_enforced is false' do
+          user.composite_identity_enforced = false
+
+          expect(user).to be_valid
+        end
+      end
+    end
   end
 
   describe "scopes" do
@@ -314,9 +367,9 @@ RSpec.describe User, feature_category: :system_access do
       let_it_be(:group) { create(:group) }
 
       it 'excludes users that are enterprise users of the specified group' do
-        _enterprise_user_of_the_group = create(:user_detail, enterprise_group_id: group.id).user
+        create(:user, enterprise_group: group)
         enterprise_user_of_some_group = create(:enterprise_user)
-        not_enterprise_user = create(:user_detail, enterprise_group_id: nil).user
+        not_enterprise_user = create(:user, enterprise_group_id: nil)
         user_without_user_detail_record = create(:user)
         user_without_user_detail_record.user_detail.destroy!
 
@@ -441,9 +494,11 @@ RSpec.describe User, feature_category: :system_access do
   describe 'after_create' do
     describe '#perform_user_cap_check' do
       let(:new_user_signups_cap) { nil }
+      let(:seat_control_user_cap) { false }
 
       before do
         allow(Gitlab::CurrentSettings).to receive(:new_user_signups_cap).and_return(new_user_signups_cap)
+        allow(Gitlab::CurrentSettings).to receive(:seat_control_user_cap?).and_return(seat_control_user_cap)
       end
 
       context 'when user cap is not set' do
@@ -456,6 +511,7 @@ RSpec.describe User, feature_category: :system_access do
 
       context 'when user cap is set' do
         let(:new_user_signups_cap) { 3 }
+        let(:seat_control_user_cap) { true }
 
         context 'when user signup cap has been reached' do
           let!(:users) { create_list(:user, 3) }
@@ -1252,7 +1308,7 @@ RSpec.describe User, feature_category: :system_access do
       let(:expected_where) do
         'WHERE \("users"."state" IN \(\'active\'\)\)
         AND
-        "users"."user_type" IN \(0, 6, 4, 13\)
+        "users"."user_type" IN \(0, 6, 4, 13, 16\)
         AND
         "users"."user_type" IN \(0, 4, 5, 15, 17\)'.squish
       end
@@ -1279,7 +1335,7 @@ RSpec.describe User, feature_category: :system_access do
       let(:expected_where) do
         'WHERE \("users"."state" IN \(\'active\'\)\)
         AND
-        "users"."user_type" IN \(0, 6, 4, 13\)
+        "users"."user_type" IN \(0, 6, 4, 13, 16\)
         AND
         "users"."user_type" IN \(0, 4, 5, 15, 17\)
         AND
@@ -2244,7 +2300,15 @@ RSpec.describe User, feature_category: :system_access do
       end
 
       context 'when passed exclude_trials: true' do
-        let_it_be(:trial_group) { create(:group_with_plan, plan: :ultimate_plan, trial_ends_on: 1.day.from_now) }
+        let_it_be(:trial_group) do
+          create(
+            :group_with_plan,
+            plan: :ultimate_plan,
+            trial: true,
+            trial_starts_on: Date.current,
+            trial_ends_on: 1.day.from_now
+          )
+        end
 
         it 'returns false' do
           trial_group.add_owner(user)
@@ -2578,7 +2642,14 @@ RSpec.describe User, feature_category: :system_access do
     end
 
     it 'returns false if owns a group with a plan on a trial with an end date', :saas do
-      group_with_plan = create(:group_with_plan, name: 'trial group', plan: :premium_plan, trial_ends_on: 1.year.from_now)
+      group_with_plan = create(
+        :group_with_plan,
+        name: 'trial group',
+        plan: :premium_plan,
+        trial: true,
+        trial_starts_on: Date.current,
+        trial_ends_on: 1.year.from_now
+      )
       group_with_plan.add_owner(user)
 
       is_expected.to be(false)
@@ -2628,17 +2699,18 @@ RSpec.describe User, feature_category: :system_access do
 
     subject { described_class.user_cap_reached? }
 
-    where(:billable_count, :user_cap_max, :result) do
-      2 | nil | false
-      2 | 5   | false
-      5 | 5   | true
-      8 | 5   | true
+    where(:seat_control_user_cap, :billable_count, :user_cap_max, :result) do
+      false | 2 | nil | false
+      true  | 2 | 5   | false
+      true  | 5 | 5   | true
+      true  | 8 | 5   | true
     end
 
     with_them do
       before do
         allow(described_class).to receive_message_chain(:billable, :limit).and_return(Array.new(billable_count, instance_double('User')))
         allow(Gitlab::CurrentSettings).to receive(:new_user_signups_cap).and_return(user_cap_max)
+        allow(Gitlab::CurrentSettings).to receive(:seat_control_user_cap?).and_return(seat_control_user_cap)
       end
 
       it { is_expected.to eq(result) }
@@ -2724,7 +2796,7 @@ RSpec.describe User, feature_category: :system_access do
 
     using RSpec::Parameterized::TableSyntax
 
-    where(:domain_verification_availabe_for_group, :user_is_enterprise_user_of_the_group, :expected_value) do
+    where(:domain_verification_available_for_group, :user_is_enterprise_user_of_the_group, :expected_value) do
       false | false | false
       false | true  | false
       true  | false | false
@@ -2733,7 +2805,7 @@ RSpec.describe User, feature_category: :system_access do
 
     with_them do
       before do
-        stub_licensed_features(domain_verification: domain_verification_availabe_for_group)
+        stub_licensed_features(domain_verification: domain_verification_available_for_group)
 
         user.user_detail.enterprise_group_id = user_is_enterprise_user_of_the_group ? group.id : -42
       end
@@ -2753,30 +2825,49 @@ RSpec.describe User, feature_category: :system_access do
   describe '#managed_by_user?', :saas do
     let_it_be(:group) { create(:group) }
     let_it_be(:unrelated_to_user_group) { create(:group) }
+
+    let_it_be(:shared_with_group) { create(:group) }
+
+    let_it_be(:share_group) do
+      create(:group_group_link, shared_group: group, shared_with_group: shared_with_group, group_access: Gitlab::Access::OWNER)
+    end
+
+    let_it_be(:share_unrelated_to_user_group) do
+      create(:group_group_link, shared_group: unrelated_to_user_group, shared_with_group: shared_with_group, group_access: Gitlab::Access::OWNER)
+    end
+
     let_it_be(:current_user) { create(:user) }
 
     using RSpec::Parameterized::TableSyntax
 
-    where(:domain_verification_availabe_for_group, :user_is_enterprise_user_of_the_group, :current_user_is_group_owner, :expected_value) do
-      false | false  | false  | false
-      false | false  | true   | false
-      false | true   | false  | false
-      false | true   | true   | false
-      true  | false  | false  | false
-      true  | false  | true   | false
-      true  | true   | false  | false
-      true  | true   | true   | true
+    where(:domain_verification_available_for_group, :user_is_enterprise_user_of_the_group, :current_user_is_group_owner, :owner_via_invited_group, :expected_value) do
+      false | false  | false | nil   | false
+      false | false  | true  | false | false
+      false | false  | true  | true  | false
+      false | true   | false | nil   | false
+      false | true   | true  | false | false
+      false | true   | true  | true  | false
+      true  | false  | false | nil   | false
+      true  | false  | true  | false | false
+      true  | false  | true  | true  | false
+      true  | true   | false | nil   | false
+      true  | true   | true  | false | true
+      true  | true   | true  | true  | true
     end
 
     with_them do
       before do
-        stub_licensed_features(domain_verification: domain_verification_availabe_for_group)
+        stub_licensed_features(domain_verification: domain_verification_available_for_group)
 
         user.user_detail.enterprise_group_id = user_is_enterprise_user_of_the_group ? group.id : -42
 
         if current_user_is_group_owner
-          group.add_owner(current_user)
-          unrelated_to_user_group.add_owner(current_user)
+          if owner_via_invited_group
+            shared_with_group.add_owner(current_user)
+          else
+            group.add_owner(current_user)
+            unrelated_to_user_group.add_owner(current_user)
+          end
         else
           group.add_maintainer(current_user)
           unrelated_to_user_group.add_maintainer(current_user)

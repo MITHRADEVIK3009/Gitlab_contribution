@@ -16,7 +16,7 @@ module Gitlab
         @data = Data.new(pattern, owner_line, section, optional, approvals_required)
       end
 
-      def all_users
+      def all_users(project)
         strong_memoize(:all_users) do
           group_members = groups.flat_map do |group|
             raise "CodeOwners for #{group.full_path} not loaded" unless group.users.loaded?
@@ -24,7 +24,7 @@ module Gitlab
             group.users
           end
 
-          (group_members + users).uniq
+          (group_members + users + role_members(project)).uniq
         end
       end
 
@@ -32,6 +32,12 @@ module Gitlab
         raise "CodeOwners for #{owner_line} not loaded" unless defined?(@users)
 
         @users.to_a
+      end
+
+      def role_approvers(project)
+        return [] unless Feature.enabled?(:codeowner_role_approvers, project)
+
+        roles
       end
 
       def groups
@@ -67,6 +73,13 @@ module Gitlab
 
       private
 
+      def role_members(project)
+        return [] unless Feature.enabled?(:codeowner_role_approvers, project)
+
+        role_approver_user_ids = project.project_members.with_roles(role_approvers(project)).pluck_user_ids
+        User.by_ids(role_approver_user_ids)
+      end
+
       def extractor
         @extractor ||= Gitlab::CodeOwners::ReferenceExtractor.new(owner_line)
       end
@@ -77,6 +90,10 @@ module Gitlab
 
       def names
         @names ||= extractor.names.map(&:downcase)
+      end
+
+      def roles
+        @roles ||= extractor.roles
       end
 
       def matching_group?(group)

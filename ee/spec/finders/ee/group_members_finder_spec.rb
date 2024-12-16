@@ -43,33 +43,15 @@ RSpec.describe GroupMembersFinder, feature_category: :groups_and_projects do
       end
 
       let_it_be(:members) do
-        group_custom_maintainer_role = create(:member_role, { name: 'custom maintainer',
-                                                              namespace: group,
-                                                              base_access_level: ::Gitlab::Access::MAINTAINER })
-        group_custom_developer_role = create(:member_role, { name: 'custom developer',
-                                                             namespace: group,
-                                                             base_access_level: ::Gitlab::Access::DEVELOPER })
-        group_custom_reporter_role = create(:member_role, { name: 'custom reporter',
-                                                            namespace: group,
-                                                            base_access_level: ::Gitlab::Access::REPORTER })
-        public_shared_group_custom_maintainer_role = create(:member_role, { name: 'custom maintainer',
-                                                                            namespace: public_shared_group,
-                                                                            base_access_level: ::Gitlab::Access::MAINTAINER })
-        public_shared_group_custom_developer_role = create(:member_role, { name: 'custom developer',
-                                                                           namespace: public_shared_group,
-                                                                           base_access_level: ::Gitlab::Access::DEVELOPER })
-        public_shared_group_custom_reporter_role = create(:member_role, { name: 'custom reporter',
-                                                                          namespace: public_shared_group,
-                                                                          base_access_level: ::Gitlab::Access::REPORTER })
-        private_shared_group_custom_maintainer_role = create(:member_role, { name: 'custom maintainer',
-                                                                             namespace: private_shared_group,
-                                                                             base_access_level: ::Gitlab::Access::MAINTAINER })
-        private_shared_group_custom_developer_role = create(:member_role, { name: 'custom developer',
-                                                                            namespace: private_shared_group,
-                                                                            base_access_level: ::Gitlab::Access::DEVELOPER })
-        private_shared_group_custom_reporter_role = create(:member_role, { name: 'custom reporter',
-                                                                           namespace: private_shared_group,
-                                                                           base_access_level: ::Gitlab::Access::REPORTER })
+        group_custom_maintainer_role = create(:member_role, :maintainer, namespace: group)
+        group_custom_developer_role = create(:member_role, :developer, namespace: group)
+        group_custom_reporter_role = create(:member_role, :reporter, namespace: group)
+        public_shared_group_custom_maintainer_role = create(:member_role, :maintainer, namespace: public_shared_group)
+        public_shared_group_custom_developer_role = create(:member_role, :developer, namespace: public_shared_group)
+        public_shared_group_custom_reporter_role = create(:member_role, :reporter, namespace: public_shared_group)
+        private_shared_group_custom_maintainer_role = create(:member_role, :maintainer, namespace: private_shared_group)
+        private_shared_group_custom_developer_role = create(:member_role, :developer, namespace: private_shared_group)
+        private_shared_group_custom_reporter_role = create(:member_role, :reporter, namespace: private_shared_group)
         {
           user1_sub_sub_group: create(:group_member, :maintainer, group: sub_sub_group, user: user1, member_role: group_custom_maintainer_role),
           user1_sub_group: create(:group_member, :developer, group: sub_group, user: user1, member_role: group_custom_developer_role),
@@ -185,8 +167,8 @@ RSpec.describe GroupMembersFinder, feature_category: :groups_and_projects do
     end
 
     context 'filter by enterprise users', :saas do
-      let_it_be(:enterprise_user_member_1_of_root_group) { group.add_developer(create(:user_detail, enterprise_group_id: group.id).user) }
-      let_it_be(:enterprise_user_member_2_of_root_group) { group.add_developer(create(:user_detail, enterprise_group_id: group.id).user) }
+      let_it_be(:enterprise_user_member_1_of_root_group) { group.add_developer(create(:user, enterprise_group_id: group.id)) }
+      let_it_be(:enterprise_user_member_2_of_root_group) { group.add_developer(create(:user, enterprise_group_id: group.id)) }
 
       let(:all_members) do
         [

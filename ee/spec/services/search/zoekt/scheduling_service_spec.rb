@@ -109,7 +109,7 @@ RSpec.describe ::Search::Zoekt::SchedulingService, :clean_gitlab_redis_shared_st
       context 'when nodes have enough storage' do
         it 'returns false' do
           expect(logger).not_to receive(:info)
-          expect { execute_task }.not_to change { Search::Zoekt::Index.count }.from(1)
+          expect { execute_task }.not_to change { Search::Zoekt::Replica.count }
         end
       end
 
@@ -122,7 +122,9 @@ RSpec.describe ::Search::Zoekt::SchedulingService, :clean_gitlab_redis_shared_st
         let_it_be(:ns) { create(:group, root_storage_statistics: namespace_statistics) }
         let_it_be(:enabled_ns) { create(:zoekt_enabled_namespace, namespace: ns) }
         let_it_be(:zoekt_index2) do
-          create(:zoekt_index, node: node_out_of_storage, zoekt_enabled_namespace: enabled_ns)
+          create(:zoekt_index, node: node_out_of_storage,
+            zoekt_enabled_namespace: enabled_ns,
+            used_storage_bytes: node_out_of_storage.used_bytes)
         end
 
         it 'removes extra indices and logs' do
@@ -143,7 +145,8 @@ RSpec.describe ::Search::Zoekt::SchedulingService, :clean_gitlab_redis_shared_st
               'zoekt.used_bytes' => 27000001, 'zoekt.storage_percent_used' => 0.27000001) }
           )
 
-          expect { execute_task }.to change { Search::Zoekt::Index.pending_deletion.count }.from(0).to(1)
+          expect { execute_task }.to change { Search::Zoekt::Replica.count }.from(2).to(1)
+          expect(enabled_ns.reload.metadata['last_used_storage_bytes']).to eq(node_out_of_storage.used_bytes)
         end
 
         it 'keeps search enabled for the enabled namespace' do
@@ -489,12 +492,12 @@ RSpec.describe ::Search::Zoekt::SchedulingService, :clean_gitlab_redis_shared_st
     # idx2 has all ready zoekt_repositories
     # idx3 does not have zoekt_repositories
     # idx4 all ready zoekt_repositories but zoekt_index is pending
-    it 'moves only initializing indices that have all ready zoekt_repositories to ready' do
-      expect(logger).to receive(:info).with({ 'class' => described_class.to_s, 'task' => task, 'count' => 1,
+    it 'moves initializing indices to ready that do not have any zoekt_repos or all finished zoekt_repos' do
+      expect(logger).to receive(:info).with({ 'class' => described_class.to_s, 'task' => task, 'count' => 2,
                                               'message' => 'Set indices ready' }
       )
       execute_task
-      expect([idx, idx2, idx3, idx4].map { |i| i.reload.state }).to eq(%w[initializing ready initializing pending])
+      expect([idx, idx2, idx3, idx4].map { |i| i.reload.state }).to eq(%w[initializing ready ready pending])
     end
   end
 
@@ -746,39 +749,40 @@ RSpec.describe ::Search::Zoekt::SchedulingService, :clean_gitlab_redis_shared_st
     end
   end
 
-  describe '#index_over_watermark_check' do
-    let(:task) { :index_over_watermark_check }
+  describe '#index_mismatched_watermark_check' do
+    let(:task) { :index_mismatched_watermark_check }
+    let_it_be(:should_overprovisioned) { create(:zoekt_index, :overprovisioned) }
+    let_it_be(:should_healthy) { create(:zoekt_index, :healthy) }
+    let_it_be(:should_low_watermark_exceeded) { create(:zoekt_index, :low_watermark_exceeded) }
+    let_it_be(:should_high_watermark_exceeded) { create(:zoekt_index, :high_watermark_exceeded) }
+    let_it_be(:negative_reserved_storage_bytes) { create(:zoekt_index, :negative_reserved_storage_bytes) }
+    let_it_be(:overprovisioned) { create(:zoekt_index, :overprovisioned) }
+    let_it_be(:healthy) { create(:zoekt_index, :healthy) }
+    let_it_be(:low_watermark_exceeded) { create(:zoekt_index, :low_watermark_exceeded) }
+    let_it_be(:high_watermark_exceeded) { create(:zoekt_index, :high_watermark_exceeded) }
+    let(:index_ids) do
+      [should_overprovisioned,
+        should_healthy,
+        should_low_watermark_exceeded,
+        should_high_watermark_exceeded,
+        negative_reserved_storage_bytes].map(&:id)
+    end
 
-    it 'publishes an IndexWatermarkChangedEvent with indices that use too much storage' do
-      stubbed_low_watermark_indices = Search::Zoekt::Index.all
-      stubbed_high_watermark_indices = Search::Zoekt::Index.all
-      stubbed_overprovisioned_indices = Search::Zoekt::Index.all
-      stubbed_batch = Search::Zoekt::Index.all
+    before do
+      negative_reserved_storage_bytes.overprovisioned!
+      should_overprovisioned.healthy!
+      should_healthy.overprovisioned!
+      should_low_watermark_exceeded.high_watermark_exceeded!
+      should_high_watermark_exceeded.healthy!
+    end
 
-      expect(Search::Zoekt::Index).to receive_message_chain(:with_reserved_storage_bytes,
-        :each_batch).and_yield(stubbed_batch)
-
-      expect(stubbed_batch).to receive(
-        :should_have_overprovisioned_watermark
-      ).and_return(stubbed_overprovisioned_indices)
-      expect(stubbed_batch).to receive(:should_have_low_watermark).and_return(stubbed_low_watermark_indices)
-      expect(stubbed_batch).to receive(:should_have_high_watermark).and_return(stubbed_high_watermark_indices)
-
-      expect(stubbed_low_watermark_indices).to receive(:pluck_primary_key).and_return([1, 2, 3])
-      expect(stubbed_high_watermark_indices).to receive(:pluck_primary_key).and_return([4, 5, 6])
-      expect(stubbed_overprovisioned_indices).to receive(:pluck_primary_key).and_return([7, 8, 9])
-
-      expected_low_watermarked = { index_ids: [1, 2, 3], watermark_level: 'low_watermark_exceeded' }
-      expected_high_watermarked = { index_ids: [4, 5, 6], watermark_level: 'high_watermark_exceeded' }
-      expected_overprovisioned = { index_ids: [7, 8, 9], watermark_level: 'overprovisioned' }
-
+    it 'publishes an IndexWatermarkChangedEvent with indices that have mismatched watermarks' do
       expect { execute_task }
         .to publish_event(Search::Zoekt::IndexWatermarkChangedEvent)
-        .with(expected_low_watermarked)
-        .and publish_event(Search::Zoekt::IndexWatermarkChangedEvent)
-        .with(expected_high_watermarked)
-        .and publish_event(Search::Zoekt::IndexWatermarkChangedEvent)
-        .with(expected_overprovisioned)
+        .with({
+          index_ids: match_array(index_ids),
+          watermark_level: 'mismatched'
+        })
     end
   end
 
@@ -792,6 +796,33 @@ RSpec.describe ::Search::Zoekt::SchedulingService, :clean_gitlab_redis_shared_st
     it 'publishes an RepoToIndexEvent with initializing or pending repos' do
       expected_data = { zoekt_repo_ids: [pending_repo.id, initializing_repo.id] }
       expect { execute_task }.to publish_event(Search::Zoekt::RepoToIndexEvent).with(expected_data)
+    end
+  end
+
+  describe '#indices_to_evict_check' do
+    let(:task) { :indices_to_evict_check }
+    let_it_be(:index_over_critical_watermark) { create(:zoekt_index, watermark_level: :critical_watermark_exceeded) }
+    let_it_be(:another_index) { create(:zoekt_index) }
+
+    it 'publishes an IndexToEvictEvent with critical watermark' do
+      expected_data = { index_ids: [index_over_critical_watermark.id] }
+      expect { execute_task }.to publish_event(Search::Zoekt::IndexToEvictEvent).with(expected_data)
+    end
+  end
+
+  describe '#adjust_indices_reserved_storage_bytes' do
+    let(:task) { :adjust_indices_reserved_storage_bytes }
+    let_it_be(:overprovisioned_pending) { create(:zoekt_index, :overprovisioned) }
+    let_it_be(:overprovisioned_ready) { create(:zoekt_index, :overprovisioned, :ready) }
+    let_it_be(:high_watermark_exceeded_pending) { create(:zoekt_index, :high_watermark_exceeded) }
+    let_it_be(:high_watermark_exceeded_ready) { create(:zoekt_index, :high_watermark_exceeded, :ready) }
+    let_it_be(:healthy) { create(:zoekt_index, :healthy) }
+
+    it 'publishes an AdjustIndicesReservedStorageBytesEvent for required indices' do
+      expected = {
+        index_ids: [overprovisioned_ready, high_watermark_exceeded_pending, high_watermark_exceeded_ready].map(&:id)
+      }
+      expect { execute_task }.to publish_event(Search::Zoekt::AdjustIndicesReservedStorageBytesEvent).with(expected)
     end
   end
 end

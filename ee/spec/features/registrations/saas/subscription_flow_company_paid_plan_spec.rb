@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe 'Subscription flow for user picking company for paid plan', :js, :saas_registration, :with_default_organization, feature_category: :onboarding do
+RSpec.describe 'Subscription flow for user picking company for paid plan', :js, :saas_registration, :with_current_organization, feature_category: :onboarding do
   where(:case_name, :sign_up_method) do
     [
       ['with regular sign up', -> { subscription_regular_sign_up }],
@@ -26,7 +26,7 @@ RSpec.describe 'Subscription flow for user picking company for paid plan', :js, 
   end
 
   def fills_in_welcome_form
-    select 'Software Developer', from: 'user_role'
+    select 'Software Developer', from: 'user_onboarding_status_role'
     select 'A different reason', from: 'user_registration_objective'
     fill_in 'Why are you signing up? (optional)', with: 'My reason'
 

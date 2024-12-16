@@ -1,5 +1,5 @@
 <script>
-import { GlEmptyState, GlSkeletonLoader, GlAlert } from '@gitlab/ui';
+import { GlEmptyState, GlSkeletonLoader, GlAlert, GlLink, GlSprintf } from '@gitlab/ui';
 import * as Sentry from '~/sentry/sentry_browser_wrapper';
 import { createAlert } from '~/alert';
 import { HTTP_STATUS_BAD_REQUEST, HTTP_STATUS_CREATED } from '~/lib/utils/http_status';
@@ -10,33 +10,32 @@ import CustomizableDashboard from '~/vue_shared/components/customizable_dashboar
 import ProductAnalyticsFeedbackBanner from 'ee/analytics/dashboards/components/product_analytics_feedback_banner.vue';
 import ValueStreamFeedbackBanner from 'ee/analytics/dashboards/components/value_stream_feedback_banner.vue';
 import {
-  buildDefaultDashboardFilters,
   getDashboardConfig,
-  updateApolloCache,
   getUniquePanelId,
 } from '~/vue_shared/components/customizable_dashboard/utils';
+import { saveCustomDashboard } from 'ee/analytics/analytics_dashboards/api/dashboards_api';
+import { BUILT_IN_PRODUCT_ANALYTICS_DASHBOARDS } from 'ee/analytics/dashboards/constants';
+import UsageOverviewBackgroundAggregationWarning from 'ee/analytics/dashboards/components/usage_overview_background_aggregation_warning.vue';
+import UrlSync, { HISTORY_REPLACE_UPDATE_METHOD } from '~/vue_shared/components/url_sync.vue';
+import { updateApolloCache } from '../utils';
 import {
   AI_IMPACT_DASHBOARD,
   BUILT_IN_VALUE_STREAM_DASHBOARD,
-  CUSTOM_VALUE_STREAM_DASHBOARD,
-} from '~/vue_shared/components/customizable_dashboard/constants';
-import { saveCustomDashboard } from 'ee/analytics/analytics_dashboards/api/dashboards_api';
-import { BUILT_IN_PRODUCT_ANALYTICS_DASHBOARDS } from 'ee/analytics/dashboards/constants';
-import glFeatureFlagsMixin from '~/vue_shared/mixins/gl_feature_flags_mixin';
-import UsageOverviewBackgroundAggregationWarning from 'ee/analytics/dashboards/components/usage_overview_background_aggregation_warning.vue';
-import getCustomizableDashboardQuery from '~/vue_shared/components/customizable_dashboard/graphql/queries/get_customizable_dashboard.query.graphql';
-import {
   FILE_ALREADY_EXISTS_SERVER_RESPONSE,
   NEW_DASHBOARD,
+  CUSTOM_VALUE_STREAM_DASHBOARD,
   EVENT_LABEL_CREATED_DASHBOARD,
   EVENT_LABEL_EDITED_DASHBOARD,
   EVENT_LABEL_VIEWED_CUSTOM_DASHBOARD,
   EVENT_LABEL_VIEWED_BUILTIN_DASHBOARD,
+  EVENT_LABEL_EXCLUDE_ANONYMISED_USERS,
   EVENT_LABEL_VIEWED_DASHBOARD,
   DEFAULT_DASHBOARD_LOADING_ERROR,
   DASHBOARD_REFRESH_MESSAGE,
 } from '../constants';
 import getAvailableVisualizations from '../graphql/queries/get_all_customizable_visualizations.query.graphql';
+import getCustomizableDashboardQuery from '../graphql/queries/get_customizable_dashboard.query.graphql';
+import { buildDefaultDashboardFilters, filtersToQueryParams } from './filters/utils';
 import AnalyticsDashboardPanel from './analytics_dashboard_panel.vue';
 
 // Avoid adding new values here, as this will eventually be migrated to the dashboard YAML config.
@@ -50,6 +49,8 @@ const HIDE_DASHBOARD_FILTERS = [
 export default {
   name: 'AnalyticsDashboard',
   components: {
+    DateRangeFilter: () => import('./filters/date_range_filter.vue'),
+    AnonUsersFilter: () => import('./filters/anon_users_filter.vue'),
     AnalyticsDashboardPanel,
     CustomizableDashboard,
     ProductAnalyticsFeedbackBanner,
@@ -58,8 +59,11 @@ export default {
     GlSkeletonLoader,
     GlAlert,
     UsageOverviewBackgroundAggregationWarning,
+    GlLink,
+    GlSprintf,
+    UrlSync,
   },
-  mixins: [InternalEvents.mixin(), glFeatureFlagsMixin()],
+  mixins: [InternalEvents.mixin()],
   inject: {
     customDashboardsProject: {
       type: Object,
@@ -110,7 +114,7 @@ export default {
         hasError: false,
         visualizations: [],
       },
-      defaultFilters: buildDefaultDashboardFilters(window.location.search),
+      filters: buildDefaultDashboardFilters(window.location.search),
       isSaving: false,
       titleValidationError: null,
       backUrl: this.$router.resolve('/').href,
@@ -151,6 +155,24 @@ export default {
     },
     showEnableAggregationWarning() {
       return this.dashboardHasUsageOverviewPanel && !this.overviewCountsAggregationEnabled;
+    },
+    hasCustomDescriptionLink() {
+      return this.isValueStreamsDashboard || this.isAiImpactDashboard;
+    },
+    isValueStreamsDashboard() {
+      return this.currentDashboard.slug === BUILT_IN_VALUE_STREAM_DASHBOARD;
+    },
+    isAiImpactDashboard() {
+      return this.currentDashboard.slug === AI_IMPACT_DASHBOARD;
+    },
+    editingEnabled() {
+      return (
+        this.currentDashboard.userDefined &&
+        this.currentDashboard.slug !== CUSTOM_VALUE_STREAM_DASHBOARD
+      );
+    },
+    queryParams() {
+      return filtersToQueryParams(this.filters);
     },
   },
   watch: {
@@ -368,10 +390,39 @@ export default {
     panelTestId({ visualization: { slug = '' } }) {
       return `panel-${slug.replaceAll('_', '-')}`;
     },
+    setDateRangeFilter({ dateRangeOption, startDate, endDate }) {
+      this.filters = {
+        ...this.filters,
+        dateRangeOption,
+        startDate,
+        endDate,
+      };
+    },
+    setAnonymousUsersFilter(filterAnonUsers) {
+      this.filters = {
+        ...this.filters,
+        filterAnonUsers,
+      };
+
+      if (filterAnonUsers) {
+        this.trackEvent(EVENT_LABEL_EXCLUDE_ANONYMISED_USERS);
+      }
+    },
   },
   troubleshootingUrl: helpPagePath('user/analytics/analytics_dashboards', {
     anchor: '#troubleshooting',
   }),
+  i18n: {
+    aiImpactDescriptionLink: s__(
+      'Analytics|Learn more about %{docsLinkStart}AI impact analytics%{docsLinkEnd} and %{subscriptionLinkStart}GitLab Duo Pro seat usage%{subscriptionLinkEnd}.',
+    ),
+  },
+  VSD_DOCUMENTATION_LINK: helpPagePath('user/analytics/value_streams_dashboard'),
+  AI_IMPACT_DOCUMENTATION_LINK: helpPagePath('user/analytics/ai_impact_analytics'),
+  DUO_PRO_SUBSCRIPTION_ADD_ON_LINK: helpPagePath('subscriptions/subscription-add-ons', {
+    anchor: 'assign-gitlab-duo-seats',
+  }),
+  HISTORY_REPLACE_UPDATE_METHOD,
 };
 </script>
 
@@ -396,28 +447,64 @@ export default {
       </gl-alert>
       <value-stream-feedback-banner v-if="showValueStreamFeedbackBanner" />
       <product-analytics-feedback-banner v-if="showProductAnalyticsFeedbackBanner" />
+
       <customizable-dashboard
         ref="dashboard"
         :initial-dashboard="currentDashboard"
         :available-visualizations="availableVisualizations"
-        :default-filters="defaultFilters"
         :is-saving="isSaving"
-        :date-range-limit="0"
-        :sync-url-filters="!isNewDashboard"
         :is-new-dashboard="isNewDashboard"
-        :show-date-range-filter="showDashboardFilters"
-        :show-anon-users-filter="showDashboardFilters"
         :changes-saved="changesSaved"
         :title-validation-error="titleValidationError"
+        :editing-enabled="editingEnabled"
         @save="saveDashboard"
         @title-input="validateDashboardTitle"
       >
+        <!-- TODO: Remove this link in https://gitlab.com/gitlab-org/gitlab/-/issues/465569 -->
+        <template v-if="hasCustomDescriptionLink" #after-description>
+          <span data-testid="after-description-link">
+            <gl-sprintf v-if="isAiImpactDashboard" :message="$options.i18n.aiImpactDescriptionLink">
+              <template #docsLink="{ content }">
+                <gl-link :href="$options.AI_IMPACT_DOCUMENTATION_LINK">{{ content }}</gl-link>
+              </template>
+              <template #subscriptionLink="{ content }">
+                <gl-link :href="$options.DUO_PRO_SUBSCRIPTION_ADD_ON_LINK">{{ content }}</gl-link>
+              </template>
+            </gl-sprintf>
+
+            <gl-sprintf
+              v-else-if="isValueStreamsDashboard"
+              :message="__('%{linkStart} Learn more%{linkEnd}.')"
+            >
+              <template #link="{ content }">
+                <gl-link :href="$options.VSD_DOCUMENTATION_LINK">{{ content }}</gl-link>
+              </template>
+            </gl-sprintf>
+          </span>
+        </template>
+
         <template #alert>
           <div v-if="showEnableAggregationWarning" class="gl-mx-3">
             <usage-overview-background-aggregation-warning />
           </div>
         </template>
-        <template #panel="{ panel, filters, editing, deletePanel }">
+
+        <template v-if="showDashboardFilters" #filters>
+          <date-range-filter
+            :default-option="filters.dateRangeOption"
+            :start-date="filters.startDate"
+            :end-date="filters.endDate"
+            :date-range-limit="0"
+            @change="setDateRangeFilter"
+          />
+          <anon-users-filter :value="filters.filterAnonUsers" @change="setAnonymousUsersFilter" />
+          <url-sync
+            :query="queryParams"
+            :history-update-method="$options.HISTORY_REPLACE_UPDATE_METHOD"
+          />
+        </template>
+
+        <template #panel="{ panel, editing, deletePanel }">
           <analytics-dashboard-panel
             :title="panel.title"
             :visualization="panel.visualization"

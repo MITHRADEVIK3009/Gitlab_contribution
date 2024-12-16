@@ -100,7 +100,7 @@ export default {
       :items="ai_agents"
       sort-by="key"
       sort-direction="asc"
-      table-class="text-secondary"
+      table-class="gl-text-subtle"
       show-empty
       :fields="$options.fields"
       stacked="false"
@@ -111,7 +111,7 @@ export default {
         <router-link
           :to="{ name: $options.ROUTE_SHOW_AGENT, params: { agentId: item.routeId } }"
           data-testid="agent-item"
-          class="gl-leading-24 gl-text-primary"
+          class="gl-leading-24 gl-text-default"
         >
           {{ item.name }}
         </router-link>

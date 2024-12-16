@@ -16,6 +16,7 @@ module EE
         mount ::API::Clusters::AgentUrlConfigurations
         mount ::API::ProjectApprovalRules
         mount ::API::ProjectSecuritySettings
+        mount ::API::GroupSecuritySettings
         mount ::API::GroupApprovalRules
         mount ::API::StatusChecks
         mount ::API::ProjectApprovalSettings
@@ -70,6 +71,7 @@ module EE
         mount ::API::GroupProtectedBranches
         mount ::API::DependencyListExports
         mount ::API::GroupServiceAccounts
+        mount ::API::GroupEnterpriseUsers
         mount ::API::Ai::Llm::GitCommand
         mount ::API::Ai::DuoWorkflows::Workflows
         mount ::API::Ai::DuoWorkflows::WorkflowsInternal

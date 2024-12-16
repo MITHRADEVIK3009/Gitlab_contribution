@@ -1,5 +1,5 @@
 <script>
-import { GlLink, GlIcon, GlButton, GlModalDirective, GlSkeletonLoader } from '@gitlab/ui';
+import { GlLink, GlButton, GlModalDirective, GlSkeletonLoader } from '@gitlab/ui';
 import { s__ } from '~/locale';
 import * as Sentry from '~/sentry/sentry_browser_wrapper';
 import { getSubscriptionPermissionsData } from 'ee/fulfillment/shared_queries/subscription_actions_reason.customer.query.graphql';
@@ -19,10 +19,11 @@ import Tracking from '~/tracking';
 import { visitUrl } from '~/lib/utils/url_utility';
 import { LIMITED_ACCESS_KEYS } from 'ee/usage_quotas/components/constants';
 import LimitedAccessModal from 'ee/usage_quotas/components/limited_access_modal.vue';
+import HelpIcon from '~/vue_shared/components/help_icon/help_icon.vue';
 
 export default {
   name: 'StatisticsSeatsCard',
-  components: { GlLink, GlIcon, GlButton, LimitedAccessModal, GlSkeletonLoader },
+  components: { GlLink, GlButton, LimitedAccessModal, GlSkeletonLoader, HelpIcon },
   directives: {
     GlModalDirective,
   },
@@ -62,7 +63,7 @@ export default {
       default: null,
     },
     namespaceId: {
-      type: String,
+      type: Number,
       required: true,
     },
   },
@@ -94,9 +95,6 @@ export default {
       }
       return this.subscriptionPermissions?.canAddSeats ?? true;
     },
-    parsedNamespaceId() {
-      return parseInt(this.namespaceId, 10);
-    },
     permissionReason() {
       return this.subscriptionPermissions?.reason;
     },
@@ -125,7 +123,7 @@ export default {
       client: 'customersDotClient',
       variables() {
         return {
-          namespaceId: this.parsedNamespaceId,
+          namespaceId: this.namespaceId,
         };
       },
       update: (data) => ({
@@ -144,7 +142,7 @@ export default {
       query: getGitlabSubscriptionQuery,
       variables() {
         return {
-          namespaceId: this.parsedNamespaceId,
+          namespaceId: this.namespaceId,
         };
       },
       update: (data) => {
@@ -177,7 +175,7 @@ export default {
 
 <template>
   <div
-    class="gl-flex gl-rounded-base gl-border-1 gl-border-solid gl-border-gray-100 gl-bg-white gl-p-5"
+    class="gl-flex gl-rounded-base gl-border-1 gl-border-solid gl-border-default gl-bg-white gl-p-5"
   >
     <gl-skeleton-loader v-if="isLoading" :height="64">
       <rect width="140" height="30" x="5" y="0" rx="4" />
@@ -201,7 +199,7 @@ export default {
           :aria-label="$options.i18n.seatsUsedHelpText"
           class="gl-relative gl-ml-2"
         >
-          <gl-icon name="question-o" />
+          <help-icon />
         </gl-link>
       </p>
       <p
@@ -220,7 +218,7 @@ export default {
           :aria-label="$options.i18n.seatsOwedHelpText"
           class="gl-relative gl-ml-2"
         >
-          <gl-icon name="question-o" />
+          <help-icon />
         </gl-link>
       </p>
     </div>

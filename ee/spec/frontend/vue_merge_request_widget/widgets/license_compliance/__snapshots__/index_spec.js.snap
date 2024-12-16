@@ -50,7 +50,7 @@ exports[`License Compliance extension expanded data with new licenses displays a
               class="gl-flex gl-items-baseline"
             >
               <div
-                class="gl-mr-3 gl-relative gl-rounded-full gl-text-green-500 mr-widget-status-icon-level-2"
+                class="gl-mr-3 gl-relative gl-rounded-full mr-widget-status-icon-level-2 mr-widget-status-icon-success"
               >
                 <svg
                   aria-label="Success WidgetLicenseCompliance"
@@ -165,7 +165,7 @@ exports[`License Compliance extension expanded data with new licenses displays a
                           </div>
                         </div>
                         <a
-                          class="btn btn-confirm btn-confirm-tertiary btn-sm gl-button gl-float-left gl-hidden md:gl-block"
+                          class="btn btn-confirm btn-confirm-tertiary btn-sm gl-button gl-float-left gl-hidden md:gl-inline-flex"
                           data-testid="extension-actions-button"
                           href="/group-name/project-name/-/merge_requests/78/full_report"
                         >
@@ -239,7 +239,7 @@ exports[`License Compliance extension expanded data with new licenses displays d
               class="gl-flex gl-items-start"
             >
               <div
-                class="gl-mr-3 gl-relative gl-rounded-full gl-text-red-500 mr-widget-status-icon-level-2"
+                class="gl-mr-3 gl-relative gl-rounded-full mr-widget-status-icon-failed mr-widget-status-icon-level-2"
               >
                 <svg
                   aria-label="Failed WidgetLicenseCompliance"
@@ -347,7 +347,7 @@ exports[`License Compliance extension expanded data with new licenses displays u
               class="gl-flex gl-items-baseline"
             >
               <div
-                class="gl-mr-3 gl-relative gl-rounded-full gl-text-gray-500 mr-widget-status-icon-level-2"
+                class="gl-mr-3 gl-relative gl-rounded-full mr-widget-status-icon-level-2 mr-widget-status-icon-notice"
               >
                 <svg
                   aria-label="Notice WidgetLicenseCompliance"
@@ -462,7 +462,7 @@ exports[`License Compliance extension expanded data with new licenses displays u
                           </div>
                         </div>
                         <a
-                          class="btn btn-confirm btn-confirm-tertiary btn-sm gl-button gl-float-left gl-hidden md:gl-block"
+                          class="btn btn-confirm btn-confirm-tertiary btn-sm gl-button gl-float-left gl-hidden md:gl-inline-flex"
                           data-testid="extension-actions-button"
                           href="/group-name/project-name/-/merge_requests/78/full_report"
                         >

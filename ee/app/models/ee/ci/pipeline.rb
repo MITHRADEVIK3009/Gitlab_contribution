@@ -55,12 +55,17 @@ module EE
         }.freeze
 
         state_machine :status do
+          before_transition any => ::Ci::Pipeline.completed_with_manual_statuses do |pipeline|
+            ::Ci::CompareSecurityReportsService.set_security_mr_widget_to_polling(pipeline_id: pipeline.id)
+          end
+
           after_transition any => ::Ci::Pipeline.completed_with_manual_statuses do |pipeline|
             pipeline.run_after_commit do
               if pipeline.can_store_security_reports?
                 ::Security::StoreScansWorker.perform_async(pipeline.id)
               else
                 ::Sbom::ScheduleIngestReportsService.new(pipeline).execute
+                ::Ci::CompareSecurityReportsService.set_security_mr_widget_to_ready(pipeline_id: pipeline.id)
               end
             end
           end
@@ -263,10 +268,6 @@ module EE
         security_and_license_scanning_file_types = EE::Enums::Ci::JobArtifact.security_report_file_types | %w[license_scanning]
 
         complete_or_manual_and_has_reports?(::Ci::JobArtifact.with_file_types(security_and_license_scanning_file_types))
-      end
-
-      def has_repository_xray_reports?
-        complete_and_has_reports?(::Ci::JobArtifact.repository_xray_reports)
       end
 
       def has_all_security_policies_reports?

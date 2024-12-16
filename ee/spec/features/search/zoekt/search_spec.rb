@@ -51,19 +51,20 @@ RSpec.describe 'Zoekt search', :zoekt, :js, :disable_rate_limiter, :zoekt_settin
     choose_group(group)
   end
 
-  it 'finds files with a regex search and allows filtering down again by project' do
+  it 'finds files with a regex search and allows filtering down again by project',
+    quarantine: 'https://gitlab.com/gitlab-org/gitlab/-/issues/490987' do
     stub_feature_flags(zoekt_multimatch_frontend: false)
 
     select_search_scope('Code')
     wait_for_all_requests
     submit_search('user.*egex')
 
-    expect(page).to have_selector('.file-content .blob-content', count: 2)
+    expect(page).to have_selector('.file-content .blob-content', count: 2, wait: 60)
     expect(page).to have_button('Copy file path')
 
     choose_project(project1)
 
-    expect(page).to have_selector('.file-content .blob-content', count: 1)
+    expect(page).to have_selector('.file-content .blob-content', count: 1, wait: 60)
 
     allow(Ability).to receive(:allowed?).and_call_original
     expect(Ability).to receive(:allowed?).with(anything, :read_blob, anything).twice.and_return(false)
@@ -74,7 +75,7 @@ RSpec.describe 'Zoekt search', :zoekt, :js, :disable_rate_limiter, :zoekt_settin
     expect(page).not_to have_selector('.file-content .blob-content')
   end
 
-  it 'displays that exact code search is enabled' do
+  it 'displays that exact code search is enabled', quarantine: 'https://gitlab.com/gitlab-org/gitlab/-/issues/490988' do
     stub_feature_flags(zoekt_multimatch_frontend: false)
 
     choose_project(project1)

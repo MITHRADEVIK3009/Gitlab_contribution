@@ -5,7 +5,7 @@ require 'spec_helper'
 RSpec.describe GitlabSubscriptions::BillableUsersUtils, feature_category: :consumables_cost_management do
   let_it_be(:dummy_class) { Class.new { include GitlabSubscriptions::BillableUsersUtils }.new }
 
-  billable_roles = [Gitlab::Access::REPORTER, Gitlab::Access::DEVELOPER,
+  billable_roles = [Gitlab::Access::PLANNER, Gitlab::Access::REPORTER, Gitlab::Access::DEVELOPER,
     Gitlab::Access::MAINTAINER, Gitlab::Access::OWNER, Gitlab::Access::ADMIN].freeze
 
   sm_non_billable_roles = [Gitlab::Access::NO_ACCESS].freeze
@@ -38,17 +38,14 @@ RSpec.describe GitlabSubscriptions::BillableUsersUtils, feature_category: :consu
     let(:plan) { License::ULTIMATE_PLAN }
 
     context 'when member_role is read_code' do
-      let(:member_role) { create(:member_role, role_sym, namespace: namespace, read_code: true) }
+      let(:member_role) { create(:member_role, role_sym, :read_code, namespace: namespace) }
       let(:member_role_id) { member_role.id }
 
       it { is_expected.to eq(without_billable_role) }
     end
 
     context 'when member_role is read_vulnerability' do
-      let(:member_role) do
-        create(:member_role, role_sym, namespace: namespace, read_vulnerability: true)
-      end
-
+      let(:member_role) { create(:member_role, role_sym, :read_vulnerability, namespace: namespace) }
       let(:member_role_id) { member_role.id }
 
       it { is_expected.to eq(with_billable_role) }

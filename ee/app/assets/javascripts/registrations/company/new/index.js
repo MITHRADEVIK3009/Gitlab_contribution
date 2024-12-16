@@ -1,10 +1,11 @@
 import Vue from 'vue';
-import apolloProvider from 'ee/subscriptions/buy_addons_shared/graphql';
+import apolloProvider from 'ee/subscriptions/graphql/graphql';
 import CompanyForm from 'ee/registrations/components/company_form.vue';
 
 export default () => {
   const el = document.querySelector('#js-registrations-company-form');
-  const { submitPath, firstName, lastName, formType, trackActionForErrors } = el.dataset;
+  const { submitPath, firstName, lastName, emailDomain, formType, trackActionForErrors } =
+    el.dataset;
 
   return new Vue({
     el,
@@ -13,6 +14,7 @@ export default () => {
       user: {
         firstName,
         lastName,
+        emailDomain,
       },
       submitPath,
       trackActionForErrors,

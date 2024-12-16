@@ -18,7 +18,7 @@ module Gitlab
         attr_accessor :iterations
 
         MAX_ITERATIONS = 10
-        MAX_RETRY_STEP_FORWARD = 1
+        MAX_RETRY_STEP_FORWARD = 2
 
         # @param [String] user_input - a question from a user
         # @param [Array<Tool>] tools - an array of Tools defined in the tools module.
@@ -113,6 +113,15 @@ module Gitlab
                   "or /reset before asking the next question."),
                 source: "chat_v2",
                 error_code: "A1005"
+              )
+            elsif error.message.include?("tool not available")
+              Gitlab::Llm::Chain::Answer.error_answer(
+                error: error,
+                context: context,
+                content: _("I'm sorry, but answering this question requires a different Duo subscription. " \
+                  "Please contact your administrator."),
+                source: "chat_v2",
+                error_code: "G3001"
               )
             else
               Gitlab::Llm::Chain::Answer.error_answer(

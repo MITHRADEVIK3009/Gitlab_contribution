@@ -1,43 +1,4 @@
-import { v4 as uuidv4 } from 'uuid';
 import { logError } from '~/lib/logger';
-
-const SKU_PREMIUM = '2c92a00d76f0d5060176f2fb0a5029ff';
-const SKU_ULTIMATE = '2c92a0ff76f0d5250176f2f8c86f305a';
-const PRODUCT_INFO = {
-  [SKU_PREMIUM]: {
-    // eslint-disable-next-line @gitlab/require-i18n-strings
-    name: 'Premium',
-    id: '0002',
-    price: '228',
-    variant: 'SaaS',
-  },
-  [SKU_ULTIMATE]: {
-    // eslint-disable-next-line @gitlab/require-i18n-strings
-    name: 'Ultimate',
-    id: '0001',
-    price: '1188',
-    variant: 'SaaS',
-  },
-};
-const EMPTY_NAMESPACE_ID_VALUE = 'not available';
-
-const generateProductInfo = (sku, quantity) => {
-  const product = PRODUCT_INFO[sku];
-
-  if (!product) {
-    logError('Unexpected product sku provided to generateProductInfo');
-    return {};
-  }
-
-  const productInfo = {
-    ...product,
-    brand: 'GitLab',
-    category: 'DevOps',
-    quantity,
-  };
-
-  return productInfo;
-};
 
 const isSupported = () => Boolean(window.dataLayer);
 // window.dataLayer is set by adding partials to the appropriate view found in
@@ -57,22 +18,6 @@ const pushEvent = (event, args = {}) => {
   }
 
   try {
-    window.dataLayer.push({
-      event,
-      ...args,
-    });
-  } catch (e) {
-    logError('Unexpected error while pushing to dataLayer', e);
-  }
-};
-
-const pushEnhancedEcommerceEvent = (event, args = {}) => {
-  if (!window.dataLayer) {
-    return;
-  }
-
-  try {
-    window.dataLayer.push({ ecommerce: null }); // Clear the previous ecommerce object
     window.dataLayer.push({
       event,
       ...args,
@@ -102,6 +47,36 @@ const trackOmniAuthSubmission = (accountType) => {
   });
 };
 
+const isValuableSignup = (emailDomain) => {
+  if (!emailDomain || emailDomain.endsWith('.edu')) {
+    return false;
+  }
+
+  const commonPersonalDomains = [
+    '163.com',
+    'aol.com',
+    'att.net',
+    'comcast.net',
+    'facebook.com',
+    'gitlab.com',
+    'gmail.com',
+    'gmx.com',
+    'googlemail.com',
+    'hotmail.com',
+    'icloud.com',
+    'live.com',
+    'mail.ru',
+    'outlook.com',
+    'proton.me',
+    'protonmail.com',
+    'qq.com',
+    'yahoo.com',
+    'yandex.ru',
+  ];
+
+  return !commonPersonalDomains.includes(emailDomain);
+};
+
 export const trackFreeTrialAccountSubmissions = () => {
   if (!isSupported()) {
     return;
@@ -120,8 +95,9 @@ export const trackNewRegistrations = () => {
   trackOmniAuthSubmission('standardSignUp');
 };
 
-export const trackSaasTrialLeadSubmit = callIfSupported((eventLabel) => {
-  pushEvent(eventLabel);
+export const trackSaasTrialLeadSubmit = callIfSupported((eventLabel, emailDomain) => {
+  const valuableSignup = isValuableSignup(emailDomain);
+  pushEvent(eventLabel, { valuableSignup });
 });
 
 export const trackSaasTrialSubmit = callIfSupported((selector, eventName) => {
@@ -154,68 +130,6 @@ export const trackTrialAcceptTerms = () => {
   }
 
   pushEvent('saasTrialAcceptTerms');
-};
-
-export const trackCheckout = (selectedPlan, quantity) => {
-  if (!isSupported()) {
-    return;
-  }
-
-  const product = generateProductInfo(selectedPlan, quantity);
-
-  if (Object.keys(product).length === 0) {
-    return;
-  }
-
-  const eventData = {
-    ecommerce: {
-      currencyCode: 'USD',
-      checkout: {
-        actionField: { step: 1 },
-        products: [product],
-      },
-    },
-  };
-
-  // eslint-disable-next-line @gitlab/require-i18n-strings
-  pushEnhancedEcommerceEvent('EECCheckout', eventData);
-};
-
-export const getNamespaceId = () => {
-  return window.gl.snowplowStandardContext?.data?.namespace_id || EMPTY_NAMESPACE_ID_VALUE;
-};
-
-export const trackTransaction = (transactionDetails) => {
-  if (!isSupported()) {
-    return;
-  }
-
-  const transactionId = uuidv4();
-  const { paymentOption, revenue, tax, selectedPlan, quantity } = transactionDetails;
-  const product = generateProductInfo(selectedPlan, quantity);
-  const namespaceId = getNamespaceId();
-
-  if (Object.keys(product).length === 0) {
-    return;
-  }
-
-  const eventData = {
-    ecommerce: {
-      currencyCode: 'USD',
-      purchase: {
-        actionField: {
-          id: transactionId,
-          affiliation: 'GitLab',
-          option: paymentOption,
-          revenue: revenue.toString(),
-          tax: tax.toString(),
-        },
-        products: [{ ...product, dimension36: namespaceId }],
-      },
-    },
-  };
-
-  pushEnhancedEcommerceEvent('EECtransactionSuccess', eventData);
 };
 
 export const pushEECproductAddToCartEvent = () => {
@@ -255,12 +169,17 @@ export const trackCombinedGroupProjectForm = () => {
   });
 };
 
-export const trackCompanyForm = (aboutYourCompanyType) => {
+export const trackCompanyForm = (aboutYourCompanyType, emailDomain) => {
   if (!isSupported()) {
     return;
   }
 
-  pushEvent('aboutYourCompanyFormSubmit', { aboutYourCompanyType });
+  const eventData = {
+    aboutYourCompanyType,
+    valuableSignup: isValuableSignup(emailDomain),
+  };
+
+  pushEvent('aboutYourCompanyFormSubmit', eventData);
 };
 
 export const saasTrialWelcome = () => {

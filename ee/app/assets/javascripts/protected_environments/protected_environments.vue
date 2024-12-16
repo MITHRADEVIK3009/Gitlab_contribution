@@ -153,7 +153,7 @@ export default {
         {{ confirmUnprotectText }}
       </gl-modal>
 
-      <div v-if="showEmptyMessage" class="gl-text-secondary">
+      <div v-if="showEmptyMessage" class="gl-text-subtle">
         {{ emptyMessage }}
       </div>
       <template v-else>
@@ -168,7 +168,7 @@ export default {
             data-testid="protected-environment-item-toggle"
             @click="toggleCollapse(environment)"
           >
-            <span class="gl-py-2 gl-text-gray-900">{{ environment.name }}</span>
+            <span class="gl-py-2 gl-text-default">{{ environment.name }}</span>
             <gl-badge v-if="!isExpanded(environment)" class="gl-ml-auto">
               {{ deploymentRulesText(environment) }}
             </gl-badge>
@@ -182,7 +182,7 @@ export default {
                 'gl-ml-3': !isExpanded(environment),
                 'gl-ml-auto': isExpanded(environment),
               }"
-              class="gl-text-gray-500"
+              variant="subtle"
             />
           </gl-button>
           <gl-collapse

@@ -34,10 +34,20 @@ RSpec.describe ApplicationSetting, feature_category: :shared, type: :model do
     it { expect(setting.allow_all_integrations).to eq(true) }
     it { expect(setting.allowed_integrations).to eq([]) }
     it { expect(setting.seat_control).to eq(0) }
+    it { expect(setting.soft_phone_verification_transactions_daily_limit).to eq(16000) }
+    it { expect(setting.phone_verification_enabled).to eq(true) }
+    it { expect(setting.credit_card_verification_enabled).to eq(true) }
+    it { expect(setting.ci_requires_identity_verification_on_free_plan).to eq(true) }
+    it { expect(setting.secret_detection_service_url).to eq('') }
+    it { expect(setting.secret_detection_service_auth_token).to eq(nil) }
+    it { expect(setting.unverified_account_group_creation_limit).to eq(2) }
+    it { expect(setting.hard_phone_verification_transactions_daily_limit).to eq(20000) }
+    it { expect(setting.telesign_intelligence_enabled).to eq(true) }
   end
 
   describe 'validations' do
     it { expect(described_class).to validate_jsonb_schema(['application_setting_cluster_agents']) }
+    it { expect(described_class).to validate_jsonb_schema(['identity_verification_settings']) }
 
     describe 'mirror', feature_category: :source_code_management do
       it { is_expected.to validate_numericality_of(:mirror_max_delay).only_integer }
@@ -148,13 +158,63 @@ RSpec.describe ApplicationSetting, feature_category: :shared, type: :model do
     end
 
     describe 'new_user_signups', feature_category: :onboarding do
-      it { is_expected.to validate_numericality_of(:new_user_signups_cap).only_integer.is_greater_than(0).allow_nil }
-      it { is_expected.to allow_value("").for(:new_user_signups_cap) }
+      let(:seat_control_user_cap) { 1 }
+      let(:seat_control_off) { 0 }
+
+      it 'is valid when new_user_signups_cap is set to nil' do
+        setting.update!(seat_control: seat_control_user_cap, new_user_signups_cap: 20)
+
+        setting.new_user_signups_cap = nil
+
+        expect(setting).to be_valid
+        expect(setting.seat_control).to eq(seat_control_off)
+      end
+
+      it 'is valid when new_user_signups_cap is set to a number' do
+        setting.update!(seat_control: seat_control_off, new_user_signups_cap: nil)
+
+        setting.new_user_signups_cap = 20
+
+        expect(setting).to be_valid
+        expect(setting.seat_control).to eq(seat_control_user_cap)
+      end
+
+      context 'when seat_control is user cap' do
+        before do
+          setting.update!(seat_control: seat_control_user_cap, new_user_signups_cap: 1)
+        end
+
+        it 'must be an integer' do
+          setting.new_user_signups_cap = 1.5
+          expect(setting).to be_invalid
+          expect(setting.errors[:new_user_signups_cap]).to include('must be an integer')
+        end
+
+        it 'must be greater than 0' do
+          setting.new_user_signups_cap = 0
+          expect(setting).to be_invalid
+          expect(setting.errors[:new_user_signups_cap]).to include('must be greater than 0')
+        end
+      end
+
+      context 'when seat_control is off' do
+        before do
+          setting.update!(seat_control: seat_control_off)
+        end
+
+        it 'can be nil' do
+          setting.new_user_signups_cap = nil
+          expect(setting).to be_valid
+        end
+
+        it 'can be an empty string' do
+          setting.new_user_signups_cap = ""
+          expect(setting).to be_valid
+        end
+      end
 
       context 'sync seat_control', feature_category: :seat_cost_management do
         let(:user_cap) { nil }
-        let(:seat_control_user_cap) { 1 }
-        let(:seat_control_off) { 0 }
 
         before do
           setting.update!(new_user_signups_cap: user_cap)
@@ -203,20 +263,6 @@ RSpec.describe ApplicationSetting, feature_category: :shared, type: :model do
 
     describe 'user_seat_management', feature_category: :seat_cost_management do
       it { expect(described_class).to validate_jsonb_schema(['application_setting_user_seat_management']) }
-
-      context 'seat_control' do
-        it 'does not allow update to value > 2' do
-          expect { setting.update!(seat_control: 3) }.to raise_error(
-            ActiveRecord::RecordInvalid, "Validation failed: User seat management must be a valid json schema"
-          )
-        end
-
-        it 'does not allow update to value < 0' do
-          expect { setting.update!(seat_control: -1) }.to raise_error(
-            ActiveRecord::RecordInvalid, "Validation failed: User seat management must be a valid json schema"
-          )
-        end
-      end
     end
 
     describe 'git_two_factor', feature_category: :system_access do
@@ -297,7 +343,7 @@ RSpec.describe ApplicationSetting, feature_category: :shared, type: :model do
       where(:duo_availability, :duo_features_enabled_expectation, :lock_duo_features_enabled_expectation) do
         "default_on"  | true  | false
         "default_off" | false | false
-        "never_on"    | false | true
+        "never_on" | false | true
       end
 
       with_them do
@@ -654,6 +700,18 @@ RSpec.describe ApplicationSetting, feature_category: :shared, type: :model do
           expect(setting.allowed_integrations).to eq(['unknown_integration'])
         end
       end
+
+      context 'when application settings do not allow all integrations' do
+        before do
+          stub_application_setting(allow_all_integrations: false)
+          stub_licensed_features(integrations_allow_list: true)
+        end
+
+        it 'allows setting a new allowed integration' do
+          setting.allowed_integrations = ['asana']
+          expect(setting).to be_valid
+        end
+      end
     end
   end
 
@@ -670,6 +728,38 @@ RSpec.describe ApplicationSetting, feature_category: :shared, type: :model do
       it { expect(setting.search_max_shard_size_gb).to eq(50) }
       it { expect(setting.search_max_docs_denominator).to eq(5_000_000) }
       it { expect(setting.search_min_docs_before_rollover).to eq(100_000) }
+    end
+  end
+
+  describe '#allowed_integrations_raw=' do
+    before do
+      setting.allowed_integrations_raw = '["asana","jira"]'
+    end
+
+    it 'sets allowed_integrations' do
+      expect(setting.allowed_integrations).to contain_exactly('asana', 'jira')
+    end
+  end
+
+  describe '#seat_control_user_cap?' do
+    context 'when seat_control is set to user cap' do
+      before do
+        setting.seat_control = described_class::SEAT_CONTROL_USER_CAP
+      end
+
+      it 'returns true' do
+        expect(setting.seat_control_user_cap?).to be true
+      end
+    end
+
+    context 'when seat_control is off' do
+      before do
+        setting.seat_control = described_class::SEAT_CONTROL_OFF
+      end
+
+      it 'returns false' do
+        expect(setting.seat_control_user_cap?).to be false
+      end
     end
   end
 

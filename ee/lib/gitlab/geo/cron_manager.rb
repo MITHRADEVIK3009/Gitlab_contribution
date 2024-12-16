@@ -8,6 +8,8 @@ module Gitlab
       # secondary to a primary node, during and also every minute by the `Geo::SidekiqCronConfigWorker` to ensure
       # the correct status of the geo jobs.
 
+      include ::Gitlab::Utils::StrongMemoize
+
       COMMON_GEO_JOBS = %w[
         geo_metrics_update_worker
         geo_verification_cron_worker
@@ -39,9 +41,9 @@ module Gitlab
       def execute
         return unless Geo.connected?
 
-        if Geo.primary?
+        if current_node&.primary?
           configure_primary
-        elsif Geo.secondary?
+        elsif current_node&.secondary?
           configure_secondary
         else
           configure_non_geo_site
@@ -69,14 +71,17 @@ module Gitlab
 
       private
 
+      # We avoid the memoized `Gitlab::Geo.current_node`, in particular because it can be
+      # stale during `rake set_secondary_as_primary`.
+      def current_node
+        GeoNode.current_node
+      end
+      strong_memoize_attr :current_node
+
       def configure_primary
         disable!(SECONDARY_GEO_JOBS)
 
-        if Feature.enabled?(:stop_bulk_sidekiq_job_activation) # rubocop:disable Gitlab/FeatureFlagWithoutActor -- No actor needed
-          enable!(GEO_ALWAYS_ENABLED_JOBS + PRIMARY_GEO_JOBS)
-        else
-          enable_all_except!(SECONDARY_GEO_JOBS)
-        end
+        enable!(GEO_ALWAYS_ENABLED_JOBS + PRIMARY_GEO_JOBS)
       end
 
       def configure_secondary
@@ -89,11 +94,7 @@ module Gitlab
       def configure_non_geo_site
         disable!(GEO_JOBS)
 
-        if Feature.enabled?(:stop_bulk_sidekiq_job_activation) # rubocop:disable Gitlab/FeatureFlagWithoutActor -- No actor needed
-          enable!(COMMON_GEO_AND_NON_GEO_JOBS)
-        else
-          enable_all_except!(GEO_JOBS)
-        end
+        enable!(COMMON_GEO_AND_NON_GEO_JOBS)
       end
 
       def enable!(names)

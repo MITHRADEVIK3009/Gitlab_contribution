@@ -11,7 +11,7 @@ module QA
       let(:milestone_due_date) { (Date.today + 120).iso8601 }
       let(:fixed_start_date) { Date.today.iso8601 }
       let(:fixed_due_date) { (Date.today + 90).iso8601 }
-      let(:api_client) { Runtime::API::Client.new(:gitlab) }
+      let(:api_client) { Runtime::User::Store.test_user.api_client }
       let(:group) { create(:group, path: "epic-milestone-group-#{SecureRandom.hex(8)}") }
       let(:project) { create(:project, name: "epic-milestone-project-#{SecureRandom.hex(8)}", group: group) }
       let(:wait_args) { { max_duration: 10, sleep_interval: 1 } }
@@ -188,8 +188,10 @@ module QA
       def expect_epic_to_have_updated_dates(epic, new_milestone_start_date, new_milestone_due_date)
         if epic.instance_of?(QA::EE::Resource::WorkItemEpic)
           aggregate_failures do
-            expect(epic.start_date).to eq(new_milestone_start_date)
-            expect(epic.due_date).to eq(new_milestone_due_date)
+            expect { epic.reload!.start_date }
+              .to eventually_eq(new_milestone_start_date).within(wait_args)
+            expect { epic.reload!.due_date }
+              .to eventually_eq(new_milestone_due_date).within(wait_args)
           end
         else # legacy epics
           # reload! and eventually are used to wait for the epic dates to update since a sidekiq job needs to run

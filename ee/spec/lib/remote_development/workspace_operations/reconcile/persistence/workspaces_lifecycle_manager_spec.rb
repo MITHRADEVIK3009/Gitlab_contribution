@@ -3,28 +3,10 @@
 require "fast_spec_helper"
 
 RSpec.describe RemoteDevelopment::WorkspaceOperations::Reconcile::Persistence::WorkspacesLifecycleManager, feature_category: :workspaces do
+  let(:year) { 2021 }
+
   let!(:now) do
-    # NOTE: There's a few necessary things going on here in this `let!(:now) declaration:
-    #       1. We can't use :freeze_time RSpec annotation, because that happens in an "around" block
-    #          after the `let` block for `now` is evaluated
-    #       2. Furthermore, we can't freeze time in ANY before/after/around block, because these all happen
-    #          after the various `let` blocks have already been evaluted. This is because many of the
-    #          `let` blocks, including this one for `now`, are triggered by the processing of the
-    #          `where` block scenario declarations for RSpec::Parameterized
-    #       3. Thus, to ensure that `now` is frozen early enough - before ANY other references to it
-    #          or Time.zone.now, we we need to freeze time _WITHIN_ this `let!` block, then manually
-    #          travel back to the original time in an `after` block.
-    #       4. This has to be a `let!` block, not a `let` block, because we need to ensure that
-    #          it is eagerly evaluated, not lazily when it is first referenced.
-    #       5. We also use a hardcoded time to freeze to, instead of Time.zone.now, so that we can
-    #          do a fixture sanity check inside the actual test block context, to ensure that
-    #          `now` has been properly frozen.
-    #       6. Finally, note this will _NOT_ always cause problems when used via `fast_spec_helper`,
-    #          it will only cause problems if this spec file happens to be run in when
-    #          the regular `spec_helper` has already been initialized and is in effect.
-    time = Time.utc(2021, 1, 1)
-    travel_to(time)
-    time
+    Time.utc(year, 1, 1)
   end
 
   let(:max_hours_before_termination) do
@@ -56,6 +38,9 @@ RSpec.describe RemoteDevelopment::WorkspaceOperations::Reconcile::Persistence::W
 
   after do
     travel_back
+
+    # Be super-sure we aren't introducing a leaky test to break the build!
+    raise "Time was not correctly unfrozen/unstubbed!" if Time.zone.now.year == year
   end
 
   context 'with various workspace states and conditions' do
@@ -96,7 +81,8 @@ RSpec.describe RemoteDevelopment::WorkspaceOperations::Reconcile::Persistence::W
       end
 
       it "correctly updates (or not) desired_state" do
-        # "now" time fixture sanity check - ensure that time is properly frozen
+        travel_to(now)
+        # "now" time fixture validity check - ensure that time is properly frozen
         expect(Time.zone.now.to_i).to eq(Time.utc(2021, 1, 1).to_i)
 
         if expected_desired_state == initial_desired_state
@@ -108,5 +94,10 @@ RSpec.describe RemoteDevelopment::WorkspaceOperations::Reconcile::Persistence::W
         expect(returned_value).to eq(context)
       end
     end
+  end
+
+  it 'does not leak the time' do
+    # Be super-sure we aren't introducing a leaky test to break the build!
+    expect(Time.zone.now.to_i).to be > now.to_i
   end
 end

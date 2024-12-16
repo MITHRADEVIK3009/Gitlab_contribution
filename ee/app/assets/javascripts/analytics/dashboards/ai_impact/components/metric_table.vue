@@ -9,7 +9,7 @@ import {
   GlLink,
 } from '@gitlab/ui';
 import { GlSparklineChart } from '@gitlab/ui/dist/charts';
-import { toYmd } from '~/analytics/shared/utils';
+import { toYmd, extractQueryResponseFromNamespace } from '~/analytics/shared/utils';
 import { AI_METRICS, UNITS } from '~/analytics/shared/constants';
 import { BUCKETING_INTERVAL_ALL } from '~/analytics/shared/graphql/constants';
 import { dasherize } from '~/lib/utils/text_utility';
@@ -57,7 +57,6 @@ import {
   extractGraphqlVulnerabilitiesData,
   extractGraphqlDoraData,
   extractGraphqlFlowData,
-  extractQueryResponseFromNamespace,
 } from '../../api';
 import { extractGraphqlAiData } from '../api';
 
@@ -368,7 +367,7 @@ export default {
         v-else
         v-gl-tooltip="tooltip"
         :aria-label="tooltip"
-        class="gl-cursor-pointer gl-text-sm gl-text-gray-500 hover:gl-underline"
+        class="gl-cursor-pointer gl-text-sm gl-text-subtle hover:gl-underline"
         data-testid="metric-cell-no-change"
         tabindex="0"
       >

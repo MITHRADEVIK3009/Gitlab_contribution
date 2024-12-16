@@ -1,11 +1,21 @@
 <script>
 import { isEmpty } from 'lodash';
-import { GlAlert, GlEmptyState, GlButton } from '@gitlab/ui';
+import { GlAlert, GlTooltipDirective, GlEmptyState, GlButton } from '@gitlab/ui';
 import glFeatureFlagsMixin from '~/vue_shared/mixins/gl_feature_flags_mixin';
 import { setUrlFragment } from '~/lib/utils/url_utility';
-import { __, s__ } from '~/locale';
-import { isGroup, isProject } from 'ee/security_orchestration/components/utils';
+import { __, s__, n__, sprintf } from '~/locale';
+import {
+  extractPolicyContent,
+  isGroup,
+  isProject,
+} from 'ee/security_orchestration/components/utils';
 import getSppLinkedProjectsGroups from 'ee/security_orchestration/graphql/queries/get_spp_linked_projects_groups.graphql';
+import { POLICY_TYPE_COMPONENT_OPTIONS } from 'ee/security_orchestration/components/constants';
+import {
+  policyBodyToYaml,
+  policyToYaml,
+  mapYamlApproversActionsFormatToEditorFormat,
+} from 'ee/security_orchestration/components/policy_editor/utils';
 import {
   ADD_ACTION_LABEL,
   BRANCHES_KEY,
@@ -35,7 +45,6 @@ import {
   createPolicyObject,
   getInvalidBranches,
   getPolicyYaml,
-  policyToYaml,
   approversOutOfSync,
   emptyBuildRule,
   invalidScanners,
@@ -83,8 +92,14 @@ export default {
     approverActionTooltip: s__(
       'SecurityOrchestration|Merge request approval policies allow a maximum of 5 approver actions.',
     ),
+    approverSingleActionTooltip: s__(
+      'SecurityOrchestration|Merge request approval policies allow a maximum of 1 approver action.',
+    ),
     botActionTooltip: s__(
       'SecurityOrchestration|Merge request approval policies allow a maximum 1 bot message action.',
+    ),
+    exceedingRulesMessage: s__(
+      'SecurityOrchestration|You can add a maximum of %{rulesCount} %{rules}.',
     ),
   },
   components: {
@@ -100,6 +115,7 @@ export default {
     ScanFilterSelector,
     SettingsSection,
   },
+  directives: { GlTooltip: GlTooltipDirective },
   apollo: {
     linkedSppGroups: {
       query: getSppLinkedProjectsGroups,
@@ -122,10 +138,7 @@ export default {
         }
       },
       skip() {
-        return (
-          isGroup(this.namespaceType) ||
-          !this.glFeatures.scanResultPolicyBlockGroupBranchModification
-        );
+        return isGroup(this.namespaceType);
       },
     },
   },
@@ -168,11 +181,13 @@ export default {
   },
   data() {
     const newPolicyYaml = getPolicyYaml({
-      withGroupSettings: this.glFeatures.scanResultPolicyBlockGroupBranchModification,
       isGroup: isGroup(this.namespaceType),
+      newYamlFormat: this.glFeatures.securityPoliciesNewYamlFormat,
     });
 
-    const yamlEditorValue = this.existingPolicy ? policyToYaml(this.existingPolicy) : newPolicyYaml;
+    const yamlEditorValue = this.existingPolicy
+      ? policyToYaml(this.existingPolicy, POLICY_TYPE_COMPONENT_OPTIONS.approval.urlParameter)
+      : newPolicyYaml;
 
     const { policy, hasParsingError } = createPolicyObject(yamlEditorValue);
 
@@ -192,6 +207,9 @@ export default {
     };
   },
   computed: {
+    hasMultipleApproversActionsEnabled() {
+      return this.glFeatures.multipleApprovalActions;
+    },
     actionError() {
       const actionErrors = this.errorSources.filter(([primaryKey]) => primaryKey === 'action');
       if (actionErrors.length) {
@@ -232,13 +250,18 @@ export default {
         options: {
           hasLinkedGroups: Boolean(this.linkedSppGroups.length),
           namespaceType: this.namespaceType,
-          scanResultPolicyBlockGroupBranchModification:
-            this.glFeatures.scanResultPolicyBlockGroupBranchModification,
         },
       });
     },
     isWithinLimit() {
       return this.policy.rules?.length < MAX_ALLOWED_RULES_LENGTH;
+    },
+    addRuleTitle() {
+      const rules = n__('rule', 'rules', this.policy.rules?.length);
+      return sprintf(this.$options.i18n.exceedingRulesMessage, {
+        rulesCount: MAX_ALLOWED_RULES_LENGTH,
+        rules,
+      });
     },
     hasRequireApprovalAction() {
       return this.policy.actions?.some(({ type }) => type === REQUIRE_APPROVAL_TYPE);
@@ -381,9 +404,21 @@ export default {
       this.hasParsingError = true;
     },
     async handleModifyPolicy(action) {
+      /**
+       * backend only accepts the old format
+       * policy body is extracted
+       * and policy type is added to a policy body
+       */
+      const type = POLICY_TYPE_COMPONENT_OPTIONS.approval.urlParameter;
+      const policy = extractPolicyContent({ manifest: this.yamlEditorValue, type, withType: true });
+
+      const payload = this.glFeatures.securityPoliciesNewYamlFormat
+        ? policyBodyToYaml(policy)
+        : this.yamlEditorValue;
+
       this.$emit('save', {
         action,
-        policy: this.yamlEditorValue,
+        policy: payload,
         isActiveRuleMode: this.isActiveRuleMode,
       });
     },
@@ -398,13 +433,16 @@ export default {
     },
     updateYaml(manifest) {
       const { policy, hasParsingError } = createPolicyObject(manifest);
-
       this.yamlEditorValue = manifest;
       this.hasParsingError = hasParsingError;
       this.policy = policy;
+      this.updatePolicyApproversFromYaml();
     },
     updateYamlEditorValue(policy) {
-      this.yamlEditorValue = policyToYaml(policy);
+      this.yamlEditorValue = policyToYaml(
+        policy,
+        POLICY_TYPE_COMPONENT_OPTIONS.approval.urlParameter,
+      );
     },
     async changeEditorMode(mode) {
       this.mode = mode;
@@ -421,6 +459,9 @@ export default {
     },
     updatePolicyApprovers(values, index) {
       this.existingApprovers[index] = values;
+    },
+    updatePolicyApproversFromYaml() {
+      this.existingApprovers = mapYamlApproversActionsFormatToEditorFormat(this.approversActions);
     },
     invalidForRuleMode() {
       const { rules } = this.policy;
@@ -444,14 +485,20 @@ export default {
         return this.botActions.length > 0;
       }
 
-      return this.approversActions.length >= MAX_ALLOWED_APPROVER_ACTION_LENGTH;
+      const maxApproverActionCount = this.hasMultipleApproversActionsEnabled
+        ? MAX_ALLOWED_APPROVER_ACTION_LENGTH
+        : 1;
+
+      return this.approversActions.length >= maxApproverActionCount;
     },
     customFilterSelectorTooltip(filter) {
       if (filter.value === BOT_MESSAGE_TYPE) {
         return this.$options.i18n.botActionTooltip;
       }
 
-      return this.$options.i18n.approverActionTooltip;
+      return this.hasMultipleApproversActionsEnabled
+        ? this.$options.i18n.approverActionTooltip
+        : this.$options.i18n.approverSingleActionTooltip;
     },
   },
 };
@@ -497,13 +544,23 @@ export default {
           @remove="removeRule(index)"
         />
 
-        <div
-          v-if="isWithinLimit"
-          class="security-policies-bg-subtle gl-mb-5 gl-rounded-base gl-p-5"
-        >
-          <gl-button variant="link" data-testid="add-rule" @click="addRule">
-            {{ $options.ADD_RULE_LABEL }}
-          </gl-button>
+        <div class="security-policies-bg-subtle gl-mb-5 gl-rounded-base gl-p-5">
+          <span
+            v-gl-tooltip="{
+              disabled: isWithinLimit,
+              title: addRuleTitle,
+            }"
+            data-testid="add-rule-wrapper"
+          >
+            <gl-button
+              variant="link"
+              data-testid="add-rule"
+              :disabled="!isWithinLimit"
+              @click="addRule"
+            >
+              {{ $options.ADD_RULE_LABEL }}
+            </gl-button>
+          </span>
         </div>
       </dim-disable-container>
     </template>

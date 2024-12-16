@@ -10,6 +10,12 @@ module API
           end
         end
 
+        helpers do
+          def search_project
+            project
+          end
+        end
+
         params do
           requires :id, types: [String, Integer], desc: 'The ID or URL-encoded path of the project'
         end
@@ -48,19 +54,58 @@ module API
                 hidden true
               end
 
-              params do
-                with(type: String) do
-                  requires :recipe_revision, regexp: Gitlab::Regex.conan_revision_regex_v2,
-                    desc: 'Recipe revision', documentation: { example: 'df28fd816be3a119de5ce4d374436b25' }
-                  requires :file_name, type: String, desc: 'Package file name', values: CONAN_FILES,
-                    documentation: { example: 'conanfile.py' }
+              namespace 'revisions' do
+                desc 'Search recipes' do
+                  detail 'This feature was introduced in GitLab 17.6'
+                  success code: 200
+                  failure [
+                    { code: 401, message: 'Unauthorized' },
+                    { code: 404, message: 'Not Found' }
+                  ]
+                  tags %w[conan_packages]
                 end
-              end
+                route_setting :authentication, job_token_allowed: true, basic_auth_personal_access_token: true
 
-              route_setting :authentication, job_token_allowed: true, basic_auth_personal_access_token: true
+                get urgency: :low do
+                  get_package_revisions
+                end
 
-              get 'revisions/:recipe_revision/files/:file_name', requirements: FILE_NAME_REQUIREMENTS do
-                render_api_error!('Not supported', :not_found)
+                params do
+                  with(type: String) do
+                    requires :recipe_revision, regexp: Gitlab::Regex.conan_revision_regex_v2,
+                      desc: 'Recipe revision', documentation: { example: 'df28fd816be3a119de5ce4d374436b25' }
+                  end
+                end
+                namespace ':recipe_revision' do
+                  namespace 'files' do
+                    params do
+                      with(type: String) do
+                        requires :file_name, type: String, desc: 'Package file name', values: CONAN_FILES,
+                          documentation: { example: 'conanfile.py' }
+                      end
+                    end
+                    namespace ':file_name', requirements: FILE_NAME_REQUIREMENTS do
+                      before do
+                        authenticate_non_get!
+                      end
+
+                      desc 'Download package files' do
+                        detail 'This feature was introduced in GitLab 17.4'
+                        success code: 200
+                        failure [
+                          { code: 401, message: 'Unauthorized' },
+                          { code: 404, message: 'Not Found' }
+                        ]
+                        tags %w[conan_packages]
+                      end
+                      route_setting :authentication, job_token_allowed: true, basic_auth_personal_access_token: true
+
+                      get urgency: :low do
+                        download_package_file(:package_file)
+                      end
+                    end
+                  end
+                end
               end
             end
           end

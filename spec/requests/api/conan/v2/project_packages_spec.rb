@@ -4,6 +4,35 @@ require 'spec_helper'
 
 RSpec.describe API::Conan::V2::ProjectPackages, feature_category: :package_registry do
   include_context 'conan api setup'
+  describe 'GET /api/v4/projects/:id/packages/conan/v2/conans/:package_name/:package_version/:package_username/' \
+    ':package_channel/revisions' do
+    let(:project_id) { project.id }
+    let(:recipe_path) { package.conan_recipe_path }
+    let(:url) { "/projects/#{project_id}/packages/conan/v2/conans/#{recipe_path}/revisions" }
+
+    subject(:get_request) { get api(url), headers: headers }
+
+    it_behaves_like 'project not found by project id'
+
+    context 'when packages feature disabled' do
+      it 'responds with 404 Not Found' do
+        stub_packages_setting(enabled: false)
+        get api(url), headers: headers
+
+        expect(response).to have_gitlab_http_status(:not_found)
+      end
+    end
+
+    context 'when no revisions' do
+      it 'returns empty revisions' do
+        get_request
+        expect(response).to have_gitlab_http_status(:ok)
+        expect(json_response).to eq({ "reference" => "#{package.name}/#{package.version}@" \
+                                        "#{package.conan_metadatum.package_username}/" \
+                                        "#{package.conan_metadatum.package_channel}", "revisions" => [] })
+      end
+    end
+  end
 
   describe 'GET /api/v4/projects/:id/packages/conan/v2/conans/:package_name/:package_version/:package_username/' \
     ':package_channel/revisions/:recipe_revision/files/:file_name' do
@@ -66,6 +95,41 @@ RSpec.describe API::Conan::V2::ProjectPackages, feature_category: :package_regis
 
     context 'in FIPS mode', :fips_mode do
       it_behaves_like 'returning response status', :not_found
+    end
+  end
+
+  describe 'GET /api/v4/projects/:id/packages/conan/v2/conans/search' do
+    let(:url) { "/projects/#{project.id}/packages/conan/v2/conans/search" }
+
+    it_behaves_like 'conan search endpoint'
+
+    it_behaves_like 'conan FIPS mode' do
+      let(:params) { { q: package.conan_recipe } }
+
+      subject { get api(url), params: params }
+    end
+
+    context 'with access to package registry for everyone' do
+      before do
+        project.update!(visibility_level: Gitlab::VisibilityLevel::PRIVATE)
+        project.project_feature.update!(package_registry_access_level: ProjectFeature::PUBLIC)
+
+        get api(url), params: params
+      end
+
+      subject { json_response['results'] }
+
+      context 'with a matching name' do
+        let(:params) { { q: package.conan_recipe } }
+
+        it { is_expected.to contain_exactly(package.conan_recipe) }
+      end
+
+      context 'with a * wildcard' do
+        let(:params) { { q: "#{package.name[0, 3]}*" } }
+
+        it { is_expected.to contain_exactly(package.conan_recipe) }
+      end
     end
   end
 end

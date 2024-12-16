@@ -327,6 +327,13 @@ module API
           def package_scope
             params[:id].present? ? :project : :instance
           end
+
+          def get_package_revisions
+            {
+              reference: recipe,
+              revisions: package.conan_package_revisions
+            }
+          end
         end
       end
     end

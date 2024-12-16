@@ -99,6 +99,12 @@ class Packages::PackageFile < ApplicationRecord
       .where(packages_conan_file_metadata: { conan_package_reference: conan_package_reference })
   end
 
+  scope :with_recipe_revision, ->(recipe_revision) do
+    joins(:conan_file_metadatum)
+    joins(:recipe_revision)
+       .where(packages_conan_package_revisions: { revision: recipe_revision })
+  end
+
   def self.most_recent!
     recent.first!
   end

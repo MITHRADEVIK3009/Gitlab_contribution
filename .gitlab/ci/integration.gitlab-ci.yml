@@ -48,6 +48,8 @@
 .golang-upgrade-common-script: &golang-upgrade-common-script
   - |
     CURRENT_GO_VERSION=$(grep '^golang ' ${TOOL_VERSIONS_PATH} | awk '{print $2}')
+    echo "Current Go version: $CURRENT_GO_VERSION"
+    echo "Target Go version: $GO_VERSION"
     if [ "$CURRENT_GO_VERSION" = "$GO_VERSION" ]; then
       echo "Skipping job since the current Go version ($CURRENT_GO_VERSION) is the same as the target version ($GO_VERSION)."
       exit 0

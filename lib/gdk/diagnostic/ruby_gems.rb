@@ -5,7 +5,7 @@ module GDK
     class RubyGems < Base
       TITLE = 'Ruby Gems'
       GEM_REQUIRE_MAPPING = {
-        'static_holmes' => 'charlock_holmes',
+        'charlock_holmes' => 'charlock_holmes',
         'ffi' => 'ffi',
         'gpgme' => 'gpgme',
         'pg' => 'pg',

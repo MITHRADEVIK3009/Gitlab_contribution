@@ -1,6 +1,12 @@
 # frozen_string_literal: true
 
 RSpec.describe GDK::Diagnostic::Asdf do
+  let(:opt_out) { false }
+
+  before do
+    allow(GDK.config).to receive_message_chain(:asdf, :opt_out?).and_return(opt_out)
+  end
+
   describe '#success?' do
     let(:unnecessary_software_to_uninstall) { nil }
 
@@ -9,19 +15,31 @@ RSpec.describe GDK::Diagnostic::Asdf do
       allow(asdf_tool_versions).to receive(:unnecessary_software_to_uninstall?).and_return(unnecessary_software_to_uninstall)
     end
 
-    context 'when there is unnecessary software to_uninstall' do
-      let(:unnecessary_software_to_uninstall) { true }
-
-      it 'returns false' do
-        expect(subject).not_to be_success
-      end
-    end
-
-    context "when there isn't unnecessary software to_uninstall" do
-      let(:unnecessary_software_to_uninstall) { false }
+    context 'when asdf.opt_out? is true' do
+      let(:opt_out) { true }
 
       it 'returns true' do
         expect(subject).to be_success
+      end
+    end
+
+    context 'when asdf.opt_out? is false' do
+      let(:opt_out) { false }
+
+      context 'when there is unnecessary software to_uninstall' do
+        let(:unnecessary_software_to_uninstall) { true }
+
+        it 'returns false' do
+          expect(subject).not_to be_success
+        end
+      end
+
+      context "when there isn't unnecessary software to_uninstall" do
+        let(:unnecessary_software_to_uninstall) { false }
+
+        it 'returns true' do
+          expect(subject).to be_success
+        end
       end
     end
   end

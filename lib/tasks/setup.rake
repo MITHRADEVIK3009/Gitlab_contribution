@@ -2,7 +2,7 @@
 
 desc 'Preflight checks for dependencies'
 task 'preflight-checks' do
-  checker = GDK::Dependencies::Checker.new
+  checker = GDK::Dependencies::Checker.new(preflight: true)
   checker.check_all
 
   unless checker.error_messages.empty?
@@ -22,7 +22,7 @@ task 'preflight-update-checks' do
     GDK::Output.warn(message)
 
     if ENV['PG_AUTO_UPDATE']
-      GDK::Output.warn("PostgreSQL will be auto-updated in 10 seconds. Hit CTRL-C to abort.")
+      GDK::Output.warn('PostgreSQL will be auto-updated in 10 seconds. Hit CTRL-C to abort.')
       Kernel.sleep 10
     else
       prompt_response = GDK::Output.prompt("This will run 'support/upgrade-postgresql' to back up and upgrade the PostgreSQL data directory. Are you sure? [y/N]").match?(/\Ay(?:es)*\z/i)

@@ -7,35 +7,9 @@ RSpec.describe GDK::Diagnostic do
     end
 
     it 'contains only diagnostic classes' do
-      diagnostic_classes = [
-        GDK::Diagnostic::Bundler,
-        GDK::Diagnostic::Chromedriver,
-        GDK::Diagnostic::Configuration,
-        GDK::Diagnostic::Dependencies,
-        GDK::Diagnostic::Environment,
-        GDK::Diagnostic::FileWatches,
-        GDK::Diagnostic::Geo,
-        GDK::Diagnostic::GitMaintenance,
-        GDK::Diagnostic::Gitaly,
-        GDK::Diagnostic::Gitlab,
-        GDK::Diagnostic::Golang,
-        GDK::Diagnostic::Hostname,
-        GDK::Diagnostic::MacPorts,
-        GDK::Diagnostic::MissingBinaries,
-        GDK::Diagnostic::Nginx,
-        GDK::Diagnostic::PendingMigrations,
-        GDK::Diagnostic::Pguser,
-        GDK::Diagnostic::Postgresql,
-        GDK::Diagnostic::Praefect,
-        GDK::Diagnostic::Ruby,
-        GDK::Diagnostic::RvmAndAsdf,
-        GDK::Diagnostic::StaleData,
-        GDK::Diagnostic::StaleServices,
-        GDK::Diagnostic::Status,
-        GDK::Diagnostic::Telemetry,
-        GDK::Diagnostic::Version,
-        GDK::Diagnostic::Workerd
-      ]
+      diagnostic_classes = (GDK::Diagnostic.constants - [:Base]).map do |const|
+        GDK::Diagnostic.const_get(const)
+      end
 
       expect(described_class.all.map(&:class)).to eq(diagnostic_classes)
     end

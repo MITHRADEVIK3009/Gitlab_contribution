@@ -6,6 +6,8 @@ module GDK
       TITLE = 'Registry'
 
       def success?
+        return true unless GDK.config.registry.enabled?
+
         migrations_ok?
       end
 

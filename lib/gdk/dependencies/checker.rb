@@ -15,7 +15,8 @@ module GDK
         string[/#{prefix}((\d+\.\d+)(\.\d+)*)/, 1]
       end
 
-      def initialize
+      def initialize(preflight: false)
+        @preflight = preflight
         @error_messages = []
       end
 
@@ -35,7 +36,7 @@ module GDK
         check_runit_installed
         check_nginx_installed
 
-        check_ruby_gems_ok
+        check_ruby_gems_ok if @preflight
       end
 
       def check_binary(binary, name: binary)
@@ -143,19 +144,19 @@ module GDK
         return if missing_dependencies.nil? || missing_dependencies.empty? || ENV['OSTYPE'] != 'darwin'
 
         msg = <<~MESSAGE
-        The following Brewfile's dependencies are missing or outdated:
+          The following Brewfile's dependencies are missing or outdated:
 
-        - #{missing_dependencies.join("\n- ")}
+          - #{missing_dependencies.join("\n- ")}
 
-        To install these dependencies, run the following command:
+          To install these dependencies, run the following command:
 
-          (cd #{config.gdk_root} && brew bundle)
+            (cd #{config.gdk_root} && brew bundle)
         MESSAGE
         @error_messages << msg
       end
 
       def check_exiftool_installed
-        return if system("exiftool -ver >/dev/null 2>&1")
+        return if system('exiftool -ver >/dev/null 2>&1')
 
         msg = "You may need to run 'brew reinstall exiftool'." if GDK::Machine.macos?
         @error_messages << missing_dependency('Exiftool', more_detail: msg)
@@ -166,7 +167,7 @@ module GDK
       end
 
       def check_graphicsmagick_installed
-        @error_messages << missing_dependency('GraphicsMagick') unless system("gm version >/dev/null 2>&1")
+        @error_messages << missing_dependency('GraphicsMagick') unless system('gm version >/dev/null 2>&1')
       end
 
       def check_minio_installed

@@ -1,4 +1,4 @@
-postgresql/geo: postgresql-geo/data postgresql/geo/port postgresql/geo/seed-data
+postgresql/geo: postgresql-geo/data postgresql-geo/data/gitlab.conf postgresql/geo/seed-data
 
 postgresql-geo/data:
 ifeq ($(geo_enabled), true)
@@ -9,10 +9,12 @@ else
 endif
 endif
 
-postgresql/geo/port: postgresql-geo/data
+.PHONY: postgresql-geo/data/gitlab.conf
+postgresql-geo/data/gitlab.conf:
 ifeq ($(geo_enabled), true)
 ifeq ($(geo_secondary), true)
-	$(Q)support/postgres-port ${postgresql_geo_dir} ${postgresql_geo_port} 'postgresql-geo'
+	$(Q). ./support/bootstrap-common.sh ; ensure_line_in_file "include 'gitlab.conf'" "postgresql-geo/data/postgresql.conf"
+	$(Q)rake postgresql-geo/data/gitlab.conf
 else
 	@true
 endif

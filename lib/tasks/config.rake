@@ -60,6 +60,14 @@ file 'postgresql/data/gitlab.conf' => ['support/templates/postgresql/data/gitlab
   GDK::Command::Restart.new.run(['postgresql']) if created || modified
 end
 
+desc 'Generate postgresql-geo/data/gitlab.conf'
+file 'postgresql-geo/data/gitlab.conf' => ['support/templates/postgresql-geo/data/gitlab.conf.erb', GDK::Config::FILE] do |t|
+  created = !File.exist?(t.name)
+  modified = GDK::Templates::ErbRenderer.new(t.source).safe_render!(t.name)
+
+  GDK::Command::Restart.new.run(['postgresql-geo']) if created || modified
+end
+
 desc 'Show all the claimed ports'
 task :claimed_ports do
   config = GDK.config.tap(&:validate!)

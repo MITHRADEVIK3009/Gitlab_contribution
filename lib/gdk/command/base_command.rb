@@ -15,6 +15,10 @@ module GDK
         true
       end
 
+      def initialize(out: Output)
+        @out = out
+      end
+
       def run(args = [])
         raise NotImplementedError
       end
@@ -32,14 +36,14 @@ module GDK
       def print_help(args)
         return false unless (args & ['-h', '--help']).any?
 
-        GDK::Output.puts(help)
+        out.puts(help)
 
         true
       end
 
       def display_help_message
-        GDK::Output.divider(length: 55)
-        GDK::Output.puts <<~HELP_MESSAGE
+        out.divider(length: 55)
+        out.puts <<~HELP_MESSAGE
           You can try the following that may be of assistance:
 
           - Run 'gdk doctor'.
@@ -52,15 +56,15 @@ module GDK
           - Run 'gdk reset-data' if appropriate.
           - Run 'gdk pristine' which will restore your GDK to a pristine state.
         HELP_MESSAGE
-        GDK::Output.divider(length: 55)
+        out.divider(length: 55)
       end
 
       def print_ready_message
         notices = ready_messages
         return if notices.empty?
 
-        GDK::Output.puts
-        notices.each { |msg| GDK::Output.notice(msg) }
+        out.puts
+        notices.each { |msg| out.notice(msg) }
       end
 
       def ready_messages
@@ -84,6 +88,10 @@ module GDK
 
         notices
       end
+
+      private
+
+      attr_reader :out
     end
   end
 end

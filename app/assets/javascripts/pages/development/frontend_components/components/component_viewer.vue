@@ -106,7 +106,6 @@ export default {
         // Now that the first URL is selected, update props/provide/styles
         this.updatePropsAndProvideForUrl(this.selectedUrl);
       } catch (error) {
-        console.error(error);
         this.errorMessage = s__('Debug|Failed to load mock data.');
       }
     },

@@ -1,6 +1,14 @@
 # frozen_string_literal: true
 
 RSpec.describe GDK::Command::Reconfigure do
+  let(:config_diff) { '' }
+
+  before do
+    allow(GDK::Diagnostic::Configuration)
+      .to receive_message_chain(:new, :config_diff)
+      .and_return(config_diff)
+  end
+
   context 'when reconfiguration fails' do
     it 'returns an error message' do
       stub_reconfigure(success: false)
@@ -10,11 +18,36 @@ RSpec.describe GDK::Command::Reconfigure do
   end
 
   context 'when reconfiguration succeeds' do
-    it 'finishes without problem' do
+    before do
       stub_reconfigure(success: true)
-      expect(GDK::Output).to receive(:success).with('Successfully reconfigured!')
+    end
 
-      expect { subject.run }.not_to raise_error
+    it 'finishes without problem' do
+      expect(GDK::Output).to receive(:success).with('Successfully reconfigured!')
+      expect(GDK::Output).not_to receive(:puts)
+
+      subject.run
+    end
+
+    context 'with config diff' do
+      let(:config_diff) do
+        <<~DIFF
+          Procfile
+          --------------------------------------------------------------------------------
+          diff --git a/Procfile b/home/peter/devel/gitlab/gdk/tmp/diff_Procfile
+          index de284a64..3ef9c0c3 100644
+          --- a/Procfile
+          +++ b/home/peter/devel/gitlab/gdk/tmp/diff_Procfile
+        DIFF
+      end
+
+      it 'prints the diff' do
+        expect(GDK::Output).to receive(:success).with('Successfully reconfigured!')
+        expect(GDK::Output).to receive(:puts)
+        expect(GDK::Output).to receive(:puts).with(config_diff)
+
+        subject.run
+      end
     end
   end
 

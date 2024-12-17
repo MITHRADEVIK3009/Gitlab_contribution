@@ -19,8 +19,6 @@ module GDK
         MESSAGE
       end
 
-      private
-
       def config_diff
         @config_diff ||= begin
           output = GDK::OutputBuffered.new

@@ -93,6 +93,8 @@ RSpec.describe CellManager do
               id: 2
               name: cell-2
             rails:
+              port: #{GDK.config.port}
+              hostname: #{GDK.config.hostname}
               session_store:
                 unique_cookie_key_postfix: false
                 session_cookie_token_prefix: cell-2
@@ -119,6 +121,8 @@ RSpec.describe CellManager do
               id: 3
               name: cell-3
             rails:
+              port: #{GDK.config.port}
+              hostname: #{GDK.config.hostname}
               session_store:
                 unique_cookie_key_postfix: false
                 session_cookie_token_prefix: cell-3
@@ -145,6 +149,8 @@ RSpec.describe CellManager do
               id: 4
               name: cell-4
             rails:
+              hostname: #{GDK.config.hostname}
+              port: #{GDK.config.port}
               session_store:
                 unique_cookie_key_postfix: false
                 session_cookie_token_prefix: cell-4

@@ -19,8 +19,8 @@ _postgresql-seed-dbs-heading:
 	@echo "Ensuring necessary databases are setup and seeded"
 	@echo "${DIVIDER}"
 
-.PHONY: _posgresql-environment
-_postgresql-environment: Procfile postgresql/data postgresql-geo/data postgresql/geo/port
+.PHONY: _postgresql-environment
+_postgresql-environment: Procfile postgresql/data postgresql-geo/data postgresql-geo/data/gitlab.conf
 	$(Q)gdk start db --quiet
 
 .PHONY: _postgresql-seed-rails

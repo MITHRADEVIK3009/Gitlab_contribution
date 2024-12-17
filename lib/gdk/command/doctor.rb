@@ -12,7 +12,7 @@ module GDK
 
       def run(_ = [])
         unless installed?
-          GDK::Output.warn("GDK has not been installed so cannot run 'gdk doctor'. Try running `gem install gitlab-development-kit` again.")
+          out.warn("GDK has not been installed so cannot run 'gdk doctor'. Try running `gem install gitlab-development-kit` again.")
           return false
         end
 
@@ -49,7 +49,7 @@ module GDK
         diagnostics.map do |diagnostic|
           Thread.new do
             Thread.current[:results] = perform_diagnosis_for(diagnostic)
-            GDK::Output.print('.', stderr: true)
+            out.print('.', stderr: true)
           end
         end
       end
@@ -68,16 +68,16 @@ module GDK
       end
 
       def show_healthy
-        GDK::Output.puts("\n")
-        GDK::Output.success('Your GDK is healthy.')
+        out.puts("\n")
+        out.success('Your GDK is healthy.')
       end
 
       def show_results
-        GDK::Output.puts("\n")
-        GDK::Output.warn('Your GDK may need attention.')
+        out.puts("\n")
+        out.warn('Your GDK may need attention.')
 
         diagnostic_results.each do |result|
-          GDK::Output.puts(result)
+          out.puts(result)
         end
       end
     end

@@ -5,23 +5,35 @@ module GDK
     # Handles `gdk reconfigure` command execution
     class Reconfigure < BaseCommand
       def run(_args = [])
+        diff = diff_config
         success = run_rake_reconfigure
 
         if success
-          GDK::Output.success('Successfully reconfigured!')
+          out.success('Successfully reconfigured!')
+
+          unless diff.empty?
+            out.puts
+            out.puts diff unless diff.empty?
+          end
         else
-          GDK::Output.error('Failed to reconfigure.')
+          out.error('Failed to reconfigure.')
           display_help_message
         end
 
         success
       end
 
+      private
+
+      def diff_config
+        Diagnostic::Configuration.new.config_diff
+      end
+
       def run_rake_reconfigure
         Rake::Task[:reconfigure].invoke
         true
       rescue RuntimeError => e
-        GDK::Output.error(e.message)
+        out.error(e.message)
         false
       end
     end

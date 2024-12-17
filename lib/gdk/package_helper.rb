@@ -12,11 +12,11 @@ require_relative '../gdk'
 module GDK
   class PackageHelper
     API_V4_URL = 'https://gitlab.com/api/v4'
+    GDK_PROJECT_ID = '74823'
 
-    attr_reader :package_basename, :package_name, :package_path, :package_version, :project_path, :upload_path,
-      :download_path, :platform_specific, :project_id, :token
+    attr_reader :package_basename, :package_name, :package_path, :package_version, :project_path, :upload_path, :download_path, :platform_specific, :project_id, :token
 
-    def initialize(package:, project_id: ENV.fetch('CI_PROJECT_ID', '74823'), token: ENV.fetch('CI_JOB_TOKEN', ''))
+    def initialize(package:, project_id: GDK_PROJECT_ID, token: ENV.fetch('CI_JOB_TOKEN', ''))
       config = GDK::PackageConfig.project(package) { raise "Unknown package: #{package}" }
 
       @platform_specific = config[:platform_specific]

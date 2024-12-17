@@ -6,6 +6,8 @@ module GDK
       TITLE = 'asdf'
 
       def success?
+        return true if GDK.config.asdf.opt_out?
+
         no_unnecessary_software_to_uninstall?
       end
 

@@ -3,25 +3,45 @@
 RSpec.describe GDK::Diagnostic::Registry do
   include ShelloutHelper
 
+  let(:enabled) { true }
+  let(:registry_build_bin_path) { '/home/git/gdk/container-registry/bin/registry' }
+
+  before do
+    allow(GDK.config).to receive_message_chain(:registry, :enabled?).and_return(enabled)
+    allow(GDK.config).to receive_message_chain(:registry, :__registry_build_bin_path).and_return(registry_build_bin_path)
+  end
+
   describe '#success?' do
-    context 'focusing on checking DB migrations' do
-      before do
-        allow(subject).to receive(:dir_length_ok?).and_return(true)
+    context 'when registry is disabled' do
+      let(:enabled) { false }
+
+      it 'returns true' do
+        expect(subject).to be_success
       end
+    end
 
-      context 'when there are DB migrations that need attention' do
-        it 'returns false' do
-          stub_unmigrated_migration
+    context 'when registry is enabled' do
+      let(:enabled) { true }
 
-          expect(subject.success?).to be_falsey
+      context 'focusing on checking DB migrations' do
+        before do
+          allow(subject).to receive(:dir_length_ok?).and_return(true)
         end
-      end
 
-      context 'when there are no DB migrations that need attention' do
-        it 'returns true' do
-          stub_migrated_migration
+        context 'when there are DB migrations that need attention' do
+          it 'returns false' do
+            stub_unmigrated_migration
 
-          expect(subject.success?).to be_truthy
+            expect(subject.success?).to be_falsey
+          end
+        end
+
+        context 'when there are no DB migrations that need attention' do
+          it 'returns true' do
+            stub_migrated_migration
+
+            expect(subject.success?).to be_truthy
+          end
         end
       end
     end
@@ -62,7 +82,7 @@ RSpec.describe GDK::Diagnostic::Registry do
   def stub_db_migrations(migration, status)
     line = "| #{migration} | #{status} |"
 
-    command = '/home/git/gdk/container-registry/bin/registry database migrate status /home/git/gdk/registry/config.yml'
+    command = "#{registry_build_bin_path} database migrate status /home/git/gdk/registry/config.yml"
     shellout_double = gdk_shellout_double(readlines: [line])
     allow_gdk_shellout_command(command).and_return(shellout_double)
   end

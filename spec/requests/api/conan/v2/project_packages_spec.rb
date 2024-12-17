@@ -22,22 +22,17 @@ RSpec.describe API::Conan::V2::ProjectPackages, feature_category: :package_regis
 
       let(:url_suffix) { "#{url_recipe_path}/revisions/#{url_recipe_revision}/files/#{url_file_name}" }
 
-      where(:param_to_validate, :url_recipe_path, :url_recipe_revision, :url_file_name) do
-        'package_name'     | 'pac$kage-1/1.0.0/namespace1+project-1/stable' | ref(:recipe_revision) | ref(:file_name)
-        'package_version'  | 'package-1/1.0.$/namespace1+project-1/stable'  | ref(:recipe_revision) | ref(:file_name)
-        'package_username' | 'package-1/1.0.0/name$pace1+project-1/stable'  | ref(:recipe_revision) | ref(:file_name)
-        'package_channel'  | 'package-1/1.0.0/namespace1+project-1/$table'  | ref(:recipe_revision) | ref(:file_name)
-        'recipe_revision'  | ref(:recipe_path)                              | 'invalid_revi$ion'    | ref(:file_name)
-        'file_name'        | ref(:recipe_path)                              | ref(:recipe_revision) | 'invalid_file.txt'
+      where(:error, :url_recipe_path, :url_recipe_revision, :url_file_name) do
+        /package_name/     | 'pac$kage-1/1.0.0/namespace1+project-1/stable' | ref(:recipe_revision) | ref(:file_name)
+        /package_version/  | 'package-1/1.0.$/namespace1+project-1/stable'  | ref(:recipe_revision) | ref(:file_name)
+        /package_username/ | 'package-1/1.0.0/name$pace1+project-1/stable'  | ref(:recipe_revision) | ref(:file_name)
+        /package_channel/  | 'package-1/1.0.0/namespace1+project-1/$table'  | ref(:recipe_revision) | ref(:file_name)
+        /recipe_revision/  | ref(:recipe_path)                              | 'invalid_revi$ion'    | ref(:file_name)
+        /file_name/        | ref(:recipe_path)                              | ref(:recipe_revision) | 'invalid_file.txt'
       end
 
       with_them do
-        it 'returns 400 Bad Request for invalid url' do
-          get_request
-
-          expect(response).to have_gitlab_http_status(:bad_request)
-          expect(json_response['error']).to include(param_to_validate)
-        end
+        it_behaves_like 'returning response status with error', status: :bad_request, error: params[:error]
       end
     end
 

@@ -28,7 +28,7 @@ module Gitlab
         # - "hash" (default): the checksum hash of the recipe manifest: MD5 Hash 32 Characters
         # - "scm" or "scm_folder": the commit ID for the repository system (Git or SVN): SHA-1 Hash 40 Characters
         # according to https://docs.conan.io/2.10/reference/conanfile/attributes.html#revision-mode
-        @conan_revision_regex_v2 ||= %r/\A(?:[a-fA-F0-9]{32}|[a-fA-F0-9]{40})\z/
+        @conan_revision_regex_v2 ||= %r/\A(?:\h{32}|\h{40})\z/
       end
 
       def conan_recipe_user_channel_regex

@@ -15,7 +15,7 @@ RSpec.shared_examples 'conan ping endpoint' do
   context 'packages feature disabled' do
     it 'responds with 404 Not Found' do
       stub_packages_setting(enabled: false)
-      get api(url), headers: headers
+      get api(url)
 
       expect(response).to have_gitlab_http_status(:not_found)
     end

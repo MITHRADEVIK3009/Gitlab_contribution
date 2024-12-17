@@ -36,7 +36,7 @@ module API
               end
 
               desc 'Download recipe files' do
-                detail 'This feature was introduced in GitLab 17.7'
+                detail 'This feature was introduced in GitLab 17.8'
                 success code: 200
                 failure [
                   { code: 400, message: 'Bad Request' },

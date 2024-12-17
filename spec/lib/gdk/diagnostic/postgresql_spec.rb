@@ -266,6 +266,26 @@ RSpec.describe GDK::Diagnostic::Postgresql do
 
             expect(subject.detail).to eq(expected)
           end
+
+          context 'when mise is installed' do
+            before do
+              allow(subject).to receive(:mise?).and_return(true)
+            end
+
+            it 'returns help message' do
+              expected = <<~MESSAGE
+                #{error_message}
+
+                This may indicate a potential issue with the PostgreSQL installation, and we recommend reinstalling PostgreSQL.
+
+                You can try running the following to reinstall PostgreSQL:
+
+                mise uninstall postgres 14.9 && mise install postgres 14.9
+              MESSAGE
+
+              expect(subject.detail).to eq(expected)
+            end
+          end
         end
       end
 

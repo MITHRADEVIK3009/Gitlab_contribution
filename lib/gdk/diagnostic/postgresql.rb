@@ -104,8 +104,18 @@ module GDK
 
           You can try running the following to reinstall PostgreSQL:
 
-          asdf uninstall postgres #{psql_version} && asdf install postgres #{psql_version}
+          #{reinstall_message}
         MESSAGE
+      end
+
+      def reinstall_message
+        manager = mise? ? 'mise' : 'asdf'
+
+        "#{manager} uninstall postgres #{psql_version} && #{manager} install postgres #{psql_version}"
+      end
+
+      def mise?
+        GDK::Dependencies.mise_available?
       end
 
       def valid_ldflags?

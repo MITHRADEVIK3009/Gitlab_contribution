@@ -13,7 +13,7 @@ module Types
         null: true,
         description: 'Configuration details of the container image.'
 
-      field :manifest, Types::ContainerRegistry::ContainerRepositoryImageManifestType,
+      field :manifest, Types::ContainerRegistry::ContainerRepositoryManifestType,
         null: false,
         description: 'Manifest information of the container image.'
 

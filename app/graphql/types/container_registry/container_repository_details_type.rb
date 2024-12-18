@@ -5,6 +5,8 @@ module Types
     class ContainerRepositoryDetailsType < Types::ContainerRegistry::ContainerRepositoryType # rubocop:disable Graphql/AuthorizeTypes -- authorization is inherited from the parent: ContainerRepositoryType
       graphql_name 'ContainerRepositoryDetails'
 
+      include Gitlab::Graphql::Authorize::AuthorizeResource
+
       description 'Details of a container repository'
 
       field :tags,

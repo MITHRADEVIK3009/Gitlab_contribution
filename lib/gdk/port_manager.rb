@@ -48,6 +48,7 @@ module GDK
       8065 => 'mattermost',
       8080 => 'nginx',
       8082 => 'gitlab_ai_gateway_exporter',
+      8100 => 'vault_proxy',
       8123 => 'clickhouse_http',
       8200 => 'vault',
       8201 => 'openbao_cluster',

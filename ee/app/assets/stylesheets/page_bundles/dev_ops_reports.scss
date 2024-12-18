@@ -28,6 +28,6 @@
   }
 
   .da-table-mobile-header::before {
-    color: $gray-400;
+    @apply gl-text-disabled;
   }
 }

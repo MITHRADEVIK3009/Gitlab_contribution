@@ -143,7 +143,7 @@ html.group-epics-roadmap-html {
 
     .item-label,
     .item-sublabel .sublabel-value {
-      color: var(--gray-400, $gray-400);
+      @apply gl-text-disabled;
       font-weight: 400;
 
       &.label-dark {

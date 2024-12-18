@@ -9,7 +9,7 @@ module Types
       description 'Details of a container repository\'s specific image'
       authorize :read_container_image
 
-      field :config, Types::ContainerRegistry::ContainerRepositoryConfigtype,
+      field :config, Types::ContainerRegistry::ContainerRepositoryConfigType,
         null: true,
         description: 'Configuration details of the container image.'
 

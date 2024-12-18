@@ -16,7 +16,10 @@ module GDK
       def command
         base_command = BASE_COMMAND.dup
 
-        base_command << format(TOPOLOGY_SERVICE_COMMAND, { port: config.gitlab_topology_service.rest_port }) if config.gitlab_topology_service.enabled?
+        if config.gitlab_topology_service.enabled?
+          base_command << format(TOPOLOGY_SERVICE_COMMAND,
+            { port: config.gitlab_topology_service.rest_port })
+        end
 
         return base_command unless config.https?
 
@@ -34,12 +37,23 @@ module GDK
       def env
         return super unless config.https?
 
+        root_ca_dir =
+          if Utils.executable_exist?('mkcert')
+            mkcert_ca_root_dir
+          else
+            GDK.root
+          end
+
         {
-          NODE_EXTRA_CA_CERTS: "#{`mkcert -CAROOT`.chomp}/rootCA.pem"
+          NODE_EXTRA_CA_CERTS: File.join(root_ca_dir, 'rootCA.pem')
         }
       end
 
       private
+
+      def mkcert_ca_root_dir
+        GDK::Shellout.new(%w[mkcert -CAROOT]).run.chomp
+      end
 
       def protocol
         config.https? ? :https : :http

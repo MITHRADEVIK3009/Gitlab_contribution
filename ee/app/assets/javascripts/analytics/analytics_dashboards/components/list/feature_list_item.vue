@@ -56,10 +56,10 @@ export default {
     </div>
     <div class="gl-flex gl-grow gl-items-center gl-justify-between">
       <div class="gl-flex gl-flex-col">
-        <strong class="gl-text-gray-300">
+        <strong class="gl-text-disabled">
           {{ title }}
         </strong>
-        <p class="gl-m-0 gl-leading-normal gl-text-gray-300">
+        <p class="gl-m-0 gl-leading-normal gl-text-disabled">
           {{ description }}
         </p>
       </div>

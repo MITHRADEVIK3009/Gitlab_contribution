@@ -40,7 +40,7 @@ export default {
     severityLevels: {
       [SEVERITY_LEVEL_CRITICAL]: 'gl-text-red-800',
       [SEVERITY_LEVEL_HIGH]: 'gl-text-red-700',
-      [SEVERITY_LEVEL_UNKNOWN]: 'gl-text-gray-300',
+      [SEVERITY_LEVEL_UNKNOWN]: 'gl-text-disabled',
       [SEVERITY_LEVEL_MEDIUM]: 'gl-text-orange-600',
       [SEVERITY_LEVEL_LOW]: 'gl-text-orange-500',
     },

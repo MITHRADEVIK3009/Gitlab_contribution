@@ -263,15 +263,8 @@ module Types
 
     field :container_repository_fetch_details_by_tag, Types::ContainerRegistry::ContainerRepositoryFetchDetailsByTag,
       null: true,
-      description: 'Get Details of a specific image.' do
-      argument :name,
-        description: 'Name of the image or tag.',
-        type: String
-      argument :repository,
-        type: ::Types::GlobalIDType[::ContainerRepository],
-        required: true,
-        description: 'Global ID of the parent container repository.'
-    end
+      resolver: Resolvers::ContainerRegistry::FetchImageDetailsResolver,
+      description: 'Fetch details for a specific container registry tag'
 
     def design_management
       DesignManagementObject.new(nil)

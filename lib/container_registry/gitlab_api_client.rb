@@ -241,6 +241,26 @@ module ContainerRegistry
       end
     end
 
+    def fetch_details_by_tag(path, tag_name)
+      with_token_faraday do |faraday_client|
+        url = "#{GITLAB_REPOSITORIES_PATH}/#{path}/tags/detail/#{tag_name}/"
+        response = faraday_client.get(url)
+
+        unless response.success?
+          Gitlab::ErrorTracking.log_exception(
+            UnsuccessfulResponseError.new,
+            class: self.class.name,
+            url: url,
+            status_code: response.status
+          )
+
+          break {}
+        end
+
+        response_body(req)
+      end
+    end
+
     def with_token_faraday
       yield faraday
     end

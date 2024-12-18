@@ -257,6 +257,22 @@ module Types
       description: 'Check if a feature flag is enabled',
       resolver: Resolvers::FeatureFlagResolver
 
+    field :job_token_policies_by_category, [::Types::Ci::JobTokenScope::JobTokenPolicyCategoryType],
+      description: 'List of job token policies for use with fine-grained permissions on CI/CD job allowlist.',
+      experiment: { milestone: '17.7' }
+
+    field :container_image_tag, Types::ContainerRegistry::ContainerRepositoryTagDetailstype,
+      null: true,
+      description: 'Get Details of a specific image.' do
+      argument :name,
+        description: 'Name of the image or tag.',
+        type: String
+      argument :repository,
+        type: ::Types::GlobalIDType[::ContainerRepository],
+        required: true,
+        description: 'Global ID of the parent container repository.'
+    end
+
     def design_management
       DesignManagementObject.new(nil)
     end

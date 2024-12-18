@@ -10,9 +10,9 @@ in this table.
 
 | Cell name | Other names    | Cell ID | Optional | Cell Default Database Sequence range |
 |-----------|----------------|---------|----------|--------------------------------------|
-| cell-1    | Main / Primary | 1       | No       | [0 * RANGE + 1, 1 * RANGE]           |
-| cell-2    | Additional     | 2       | Yes      | [1 * RANGE + 1, 2 * RANGE]           |
-| cell-3    | Additional     | 3       | Yes      | [2 * RANGE + 1, 3 * RANGE]           |
+| cell-1    | Main / Primary | 1       | No       | [0 \* RANGE + 1, 1 \* RANGE]         |
+| cell-2    | Additional     | 2       | Yes      | [1 \* RANGE + 1, 2 \* RANGE]         |
+| cell-3    | Additional     | 3       | Yes      | [2 \* RANGE + 1, 3 \* RANGE]         |
 
 Where `range` = `2 ** 41`.
 

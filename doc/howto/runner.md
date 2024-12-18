@@ -90,7 +90,8 @@ To create and register a local runner for your instance:
 
           The following instructions are for Mac OS.
 
-          1. Option 1: Using Colima:
+          1. <details><summary>Option 1: Use Colima</summary>
+
              1. Install both `docker` and `colima`, and start the `colima` process:
 
                 ```shell
@@ -98,16 +99,31 @@ To create and register a local runner for your instance:
                 colima start
                 ```
 
-             1. [Link the Colima socket](https://github.com/abiosoft/colima/blob/main/docs/FAQ.md#cannot-connect-to-the-docker-daemon-at-unixvarrundockersock-is-the-docker-daemon-running) to the default socket path:
+             1. Create a new [Docker context](https://docs.docker.com/engine/manage-resources/contexts/)
+                for Colima.
 
                 ```shell
-                sudo ln -sf $HOME/.colima/default/docker.sock /var/run/docker.sock
+                docker context create <context-name> --docker "host=unix://$HOME/.colima/default/docker.sock"
                 ```
 
-                NOTE:
-                You'll need to run `colima start` and create the above symlink whenever you restart your computer.
+             1. Activate the new context.
 
-          1. Option 2: Using Rancher Desktop:
+                ```shell
+                docker context use <context-name>
+                ```
+
+             1. Verify the new Docker context is active.
+
+                ```shell
+                docker context ls
+                ```
+
+                The terminal returns a list of all available contexts.
+                Ensure the new context is marked as active.
+             </details>
+
+          1. <details><summary>Option 2: Use Rancher Desktop</summary>
+
              1. [Install Rancher Desktop](https://rancherdesktop.io/).
              1. Start Rancher Desktop
              1. Set the required `docker_host` context for the runner:
@@ -115,6 +131,8 @@ To create and register a local runner for your instance:
                 ```shell
                 gdk config set runner.docker_host "unix://$HOME/.rd/docker.sock"
                 ```
+
+             </details>
 
    - For `GitLab instance URL`, use`http://localhost:3000/`, or `http://<custom_IP_address>:3000/`
      if you customized your IP address.
@@ -400,22 +418,68 @@ runner:
 - Select `Edit` on the desired runner and make sure the `Run untagged jobs` is unchecked. Runners
   that have been registered with a tag may ignore jobs that have no tags.
 - Run `tail -f gitlab/log/api_json.log | grep jobs` to see if the runner is attempting to request CI jobs.
-- If you encounter the following error when running a pipeline:
 
-  ```plaintext
-  ERROR: Failed to remove network for build
-  ERROR: Preparation failed: Cannot connect to the Docker daemon at unix:///var/run/docker.sock.
-  Is the docker daemon running? (docker.go:803:0s)
-  ```
+#### Docker Daemon Connection Failure
 
-  You'll need to make sure you've followed the directions to `Link the Colima socket` in the `executor` step of the [Create and register a local runner](#create-and-register-a-local-runner) section.
+The following error usually indicates that your system cannot connect to the Docker daemon:
 
-  If you still experience this issue:
+```plaintext
+ERROR: Failed to remove network for build
+ERROR: Preparation failed: Cannot connect to the Docker daemon at unix:///var/run/docker.sock.
+Is the docker daemon running? (docker.go:803:0s)
+```
 
-  1. Run `docker context ls` to view the output, which shows the path to `docker.sock`.
-  1. Open the file `/Users/<username>/.gitlab-runner/config.toml`.
-  1. Under `[runners.docker]` add the following line:
+<details>
+<summary>Solutions</summary>
 
-     ```toml
-     host = <path_to_docker.sock_file>
-     ```
+#### Solution 1: Verify your Docker context
+
+You might need to adjust Docker to use the correct context.
+
+1. Run this command to verify your current Docker context:
+
+   ```shell
+   docker context ls
+   ```
+
+1. If you're not in the correct context, run this command to switch:
+
+   ```shell
+   docker context use <context-name>
+   ```
+
+#### Solution 2: Set `DOCKER_HOST` to the Colima socket
+
+You might need to set your `DOCKER_HOST` environment variable to the Colima socket.
+
+1. Add this to your shell configuration file:
+
+   ```shell
+   export DOCKER_HOST="unix://$HOME/.colima/default/docker.sock"
+   ```
+
+1. Reload your shell.
+
+#### Solution 3: Configure the Docker socket in GitLab Runner
+
+You might need to modify the GitLab Runner config file.
+
+1. Run `docker context ls` and note the path to `docker.sock`.
+1. Open the GitLab Runner config file `/Users/<username>/.gitlab-runner/config.toml`.
+1. Under `[runners.docker]` add the following line:
+
+   ```toml
+   host = <path_to_docker.sock_file>
+   ```
+
+##### Solution 4: Link the Colima Socket to the Default Docker Socket Path
+
+You can also try [linking the Colima socket](https://github.com/abiosoft/colima/blob/main/docs/FAQ.md#cannot-connect-to-the-docker-daemon-at-unixvarrundockersock-is-the-docker-daemon-running) to the default socket path:
+
+```shell
+sudo ln -sf $HOME/.colima/default/docker.sock /var/run/docker.sock
+```
+
+You'll must run `colima start` and create the above symlink every time you restart your device
+
+</details>

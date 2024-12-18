@@ -116,9 +116,10 @@ RSpec.describe GDK::Services::GitlabHttpRouter do
       end
 
       it 'uses the mkcert CA root when mkcert is present on the system', :aggregate_failures do
+        instance = subject
         allow(Utils).to receive(:executable_exist?).with('mkcert').and_return(true)
-        expect(subject).to receive(:mkcert_ca_root_dir).and_return("/path/to/ca_root/")
-        expect(subject.env).to eq({ NODE_EXTRA_CA_CERTS: '/path/to/ca_root/rootCA.pem' })
+        expect(instance).to receive(:mkcert_ca_root_dir).and_return("/path/to/ca_root/")
+        expect(instance.env).to eq({ NODE_EXTRA_CA_CERTS: '/path/to/ca_root/rootCA.pem' })
       end
     end
   end

@@ -261,7 +261,7 @@ module Types
       description: 'List of job token policies for use with fine-grained permissions on CI/CD job allowlist.',
       experiment: { milestone: '17.7' }
 
-    field :container_image_tag, Types::ContainerRegistry::ContainerRepositoryFetchDetailsByTag,
+    field :fetch_details_by_tag, Types::ContainerRegistry::FetchDetailsByTag,
       null: true,
       description: 'Get Details of a specific image.' do
       argument :name,

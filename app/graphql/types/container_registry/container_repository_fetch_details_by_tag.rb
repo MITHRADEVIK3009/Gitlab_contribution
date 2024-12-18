@@ -3,7 +3,7 @@
 module Types
   module ContainerRegistry
     class ContainerRepositoryFetchDetailsByTag < Types::BaseObject
-      graphql_name 'ContainerRepositoryImageTagDetails'
+      graphql_name 'ContainerRepositoryFetchDetailsByTag'
       include Gitlab::Graphql::Authorize::AuthorizeResource
 
       description 'Details of a container repository\'s specific image'

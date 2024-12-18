@@ -71,5 +71,13 @@ module GDK
 
       'unknown'
     end
+
+    def self.name_for_package
+      if ENV['BUILD_ARCH']
+        "#{GDK::Machine.platform}-#{ENV['BUILD_ARCH']}"
+      else
+        "#{GDK::Machine.platform}-#{GDK::Machine.architecture}"
+      end
+    end
   end
 end

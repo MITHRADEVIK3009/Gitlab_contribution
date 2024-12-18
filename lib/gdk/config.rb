@@ -12,6 +12,8 @@ module GDK
 
     string(:__platform) { GDK::Machine.platform }
 
+    bool(:__supports_precompiled_binaries) { GDK::PackageHelper.supported_os_arch?(GDK::Machine.name_for_package) }
+
     path(:__brew_prefix_path) do
       if GDK::Machine.macos?
         if File.exist?('/opt/homebrew/bin/brew')
@@ -263,7 +265,7 @@ module GDK
     end
 
     settings :workhorse do
-      bool(:skip_compile) { true }
+      bool(:skip_compile) { config.__supports_precompiled_binaries }
       bool(:skip_setup) { false }
       port(:configured_port, 'workhorse')
 
@@ -307,7 +309,7 @@ module GDK
     end
 
     settings :gitlab_shell do
-      bool(:skip_compile) { true }
+      bool(:skip_compile) { config.__supports_precompiled_binaries }
       bool(:skip_setup) { false }
       bool(:auto_update) { true }
       path(:dir) { config.gdk_root.join('gitlab-shell') }
@@ -829,7 +831,7 @@ module GDK
     end
 
     settings :gitaly do
-      bool(:skip_compile) { true }
+      bool(:skip_compile) { config.__supports_precompiled_binaries }
       bool(:skip_setup) { false }
       path(:dir) { config.gdk_root.join('gitaly') }
       bool(:enabled) { !config.praefect? || storage_count > 1 }

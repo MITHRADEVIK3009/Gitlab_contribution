@@ -257,7 +257,7 @@ module ContainerRegistry
           break {}
         end
 
-        response_body(req)
+        response_body(response)
       end
     end
 

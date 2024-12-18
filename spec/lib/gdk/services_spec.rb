@@ -14,6 +14,7 @@ RSpec.describe GDK::Services do
       GitlabWorkhorse
       Minio
       OpenBao
+      OpenBaoProxy
       OpenLDAP
       Postgresql
       PostgresqlReplica

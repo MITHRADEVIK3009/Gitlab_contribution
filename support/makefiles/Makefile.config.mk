@@ -136,6 +136,14 @@ else
 	@true
 endif
 
+.PHONY: openbao/proxy_config.hcl
+openbao/proxy_config.hcl: 
+ifeq ($(openbao_enabled),true)
+	$(Q)rake openbao/proxy_config.hcl
+else
+	@true
+endif
+
 .PHONY: openssh/sshd_config
 openssh/sshd_config: 
 	$(Q)rake openssh/sshd_config

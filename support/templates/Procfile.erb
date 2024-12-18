@@ -118,3 +118,7 @@ gitaly: exec /usr/bin/env <% config.gitaly.env.each do |k, v| %><%= k %>=<%= v %
 # OpenBao
 #
 <%= service(:OpenBao).procfile_entry %>
+
+# OpenBaoProxy
+#
+<%= service(:OpenBaoProxy).procfile_entry %>

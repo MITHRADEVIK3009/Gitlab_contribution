@@ -3680,6 +3680,34 @@ RSpec.describe GDK::Config do
     end
   end
 
+  describe 'openbao-proxy' do
+    describe '#enabled' do
+      it 'is disabled by default' do
+        expect(config.openbao.vault_proxy.enabled).to be(false)
+        expect(config.openbao.vault_proxy.enabled?).to be(false)
+        expect(config.openbao.vault_proxy?).to be(false)
+      end
+    end
+
+    describe '#__server_command' do
+      it 'defaults to dev mode' do
+        expect(config.openbao.vault_proxy.__server_command).to eq("#{config.openbao.vault_proxy.bin} proxy --config /home/git/gdk/openbao/proxy_config.hcl")
+      end
+    end
+
+    describe '#__listen' do
+      it 'defaults to gdk hostname on port 8100' do
+        expect(config.openbao.vault_proxy.__listen).to eq("#{config.hostname}:8100")
+      end
+    end
+
+    describe '#port' do
+      it 'defaults to 8100' do
+        expect(config.openbao.vault_proxy.port).to eq(8100)
+      end
+    end
+  end
+
   def create_dummy_executable(name)
     path = File.join(tmp_path, name)
     FileUtils.touch(path)

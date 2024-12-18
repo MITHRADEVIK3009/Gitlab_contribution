@@ -346,6 +346,10 @@ openbao:
   port: 8200
   root_token: ''
   unseal_key: ''
+  vault_proxy:
+    bin: "/usr/local/bin/bao"
+    enabled: false
+    port: 8100
 openldap:
   alt:
     host: 127.0.0.1

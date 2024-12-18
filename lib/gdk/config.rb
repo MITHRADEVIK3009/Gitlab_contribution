@@ -1035,6 +1035,14 @@ module GDK
       port(:cluster_port, 'openbao_cluster')
       string(:root_token) { '' }
       string(:unseal_key) { '' }
+
+      settings :vault_proxy do
+        bool(:enabled) { parent.enabled }
+        path(:bin) { parent.bin }
+        string(:__server_command) { "#{bin} proxy --config #{config.gdk_root.join('openbao', 'proxy_config.hcl')}" }
+        string(:__listen) { "#{config.hostname}:#{port}" }
+        port(:port, 'vault_proxy')
+      end
     end
 
     settings :openldap do

@@ -3,7 +3,7 @@
 module Types
   module ContainerRegistry
     class ContainerRepositoryManifestType < Types::BaseObject
-      graphql_name 'ContainerRepositoryImageManifestType'
+      graphql_name 'ContainerRepositoryManifestType'
       include Gitlab::Graphql::Authorize::AuthorizeResource
 
       description 'Details of a container repository\'s specific image'

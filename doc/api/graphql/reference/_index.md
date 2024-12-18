@@ -429,7 +429,7 @@ Returns [`ContainerRepositoryDetails`](#containerrepositorydetails).
 
 ### `Query.containerRepositoryFetchDetailsByTag`
 
-Get Details of a specific image.
+Fetch details for a specific container registry tag.
 
 Returns [`ContainerRepositoryFetchDetailsByTag`](#containerrepositoryfetchdetailsbytag).
 
@@ -437,8 +437,8 @@ Returns [`ContainerRepositoryFetchDetailsByTag`](#containerrepositoryfetchdetail
 
 | Name | Type | Description |
 | ---- | ---- | ----------- |
-| <a id="querycontainerrepositoryfetchdetailsbytagname"></a>`name` | [`String!`](#string) | Name of the image or tag. |
-| <a id="querycontainerrepositoryfetchdetailsbytagrepository"></a>`repository` | [`ContainerRepositoryID!`](#containerrepositoryid) | Global ID of the parent container repository. |
+| <a id="querycontainerrepositoryfetchdetailsbytagimagename"></a>`imageName` | [`String!`](#string) | Name of the image tag to fetch details for. |
+| <a id="querycontainerrepositoryfetchdetailsbytagrepository"></a>`repository` | [`String!`](#string) | Full path of the container repository. |
 
 ### `Query.currentLicense`
 

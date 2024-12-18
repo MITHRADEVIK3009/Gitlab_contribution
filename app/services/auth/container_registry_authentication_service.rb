@@ -15,6 +15,15 @@ module Auth
     ].freeze
     PROTECTED_TAG_ACTIONS = %w[push delete].freeze
 
+    def repository_delete_scheduled?(path)
+      return false unless path.valid?
+
+      project = path.repository_project
+      return false unless project
+
+      project.container_repositories.exists?(name: path.repository_name, status: :delete_scheduled) # rubocop: disable CodeReuse/ActiveRecord -- we need to check for the delete_scheduled status.
+    end
+
     def execute(authentication_abilities:)
       @authentication_abilities = authentication_abilities
 
@@ -28,6 +37,11 @@ module Auth
 
       if repository_path_push_protected?
         return error('DENIED', status: 403, message: 'Pushing to protected repository path forbidden')
+      end
+
+      # Add this check for delete-scheduled repositories
+      if scopes.any? { |scope| scope[:actions].include?('push') && repository_delete_scheduled?(ContainerRegistry::Path.new(scope[:name])) }
+        return error('DENIED', status: 403, message: 'You cant push tags to this container repository. It has been scheduled for removal.')
       end
 
       { token: authorized_token(*scopes).encoded }
@@ -199,7 +213,7 @@ module Auth
     def scopes
       return [] unless params[:scopes]
 
-      @scopes ||= params[:scopes].map do |scope|
+      @scopes ||= Array(params[:scopes]).map do |scope|
         process_scope(scope)
       end.compact
     end
@@ -231,6 +245,12 @@ module Auth
       requested_project = path.repository_project
 
       return unless requested_project
+
+      # Add this check before authorizing actions
+      if repository_delete_scheduled?(path) && actions.include?('push')
+        log_delete_scheduled_push_attempt(type, requested_project, actions)
+        return
+      end
 
       authorized_actions = actions.select do |action|
         can_access?(requested_project, action)
@@ -403,6 +423,20 @@ module Auth
         requested_project_path: requested_project.full_path,
         requested_actions: requested_actions,
         authorized_actions: authorized_actions,
+        username: current_user&.username,
+        user_id: current_user&.id,
+        project_path: project&.full_path
+      }.merge!(extra_info).compact
+
+      Gitlab::AuthLogger.warn(log_info)
+    end
+
+    def log_delete_scheduled_push_attempt(type, requested_project, actions)
+      log_info = {
+        message: 'Denied push to delete-scheduled container repository',
+        scope_type: type,
+        requested_project_path: requested_project.full_path,
+        requested_actions: actions,
         username: current_user&.username,
         user_id: current_user&.id,
         project_path: project&.full_path

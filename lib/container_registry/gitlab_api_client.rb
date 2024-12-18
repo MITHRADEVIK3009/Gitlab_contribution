@@ -241,7 +241,7 @@ module ContainerRegistry
       end
     end
 
-    def fetch_details_by_tag(path, tag_name)
+    def container_repository_fetch_details_by_tag(path, tag_name)
       with_token_faraday do |faraday_client|
         url = "#{GITLAB_REPOSITORIES_PATH}/#{path}/tags/detail/#{tag_name}/"
         response = faraday_client.get(url)

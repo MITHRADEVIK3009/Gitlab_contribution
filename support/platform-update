@@ -15,11 +15,6 @@ asdf_update() {
     error "Failed to configure asdf." >&2
   fi
 
-  header_print "Updating asdf release, plugins, and tools"
-  if ! asdf_update_release; then
-    error "Failed to update asdf release." >&2
-  fi
-
   if ! asdf_install_update_plugins; then
     error "Failed to update some asdf plugins." >&2
   fi

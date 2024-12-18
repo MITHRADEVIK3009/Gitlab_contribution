@@ -415,19 +415,6 @@ Get the list of all the compliance requirement controls.
 
 Returns [`ComplianceRequirementControl`](#compliancerequirementcontrol).
 
-### `Query.containerImageTag`
-
-Get Details of a specific image.
-
-Returns [`ContainerRepositoryImageTagDetails`](#containerrepositoryimagetagdetails).
-
-#### Arguments
-
-| Name | Type | Description |
-| ---- | ---- | ----------- |
-| <a id="querycontainerimagetagname"></a>`name` | [`String!`](#string) | Name of the image or tag. |
-| <a id="querycontainerimagetagrepository"></a>`repository` | [`ContainerRepositoryID!`](#containerrepositoryid) | Global ID of the parent container repository. |
-
 ### `Query.containerRepository`
 
 Find a container repository.
@@ -439,6 +426,19 @@ Returns [`ContainerRepositoryDetails`](#containerrepositorydetails).
 | Name | Type | Description |
 | ---- | ---- | ----------- |
 | <a id="querycontainerrepositoryid"></a>`id` | [`ContainerRepositoryID!`](#containerrepositoryid) | Global ID of the container repository. |
+
+### `Query.containerRepositoryFetchDetailsByTag`
+
+Get Details of a specific image.
+
+Returns [`ContainerRepositoryFetchDetailsByTag`](#containerrepositoryfetchdetailsbytag).
+
+#### Arguments
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| <a id="querycontainerrepositoryfetchdetailsbytagname"></a>`name` | [`String!`](#string) | Name of the image or tag. |
+| <a id="querycontainerrepositoryfetchdetailsbytagrepository"></a>`repository` | [`ContainerRepositoryID!`](#containerrepositoryid) | Global ID of the parent container repository. |
 
 ### `Query.currentLicense`
 
@@ -22504,7 +22504,7 @@ four standard [pagination arguments](#pagination-arguments):
 | <a id="containerrepositorydetailstagsreferrers"></a>`referrers` | [`Boolean`](#boolean) | Include tag referrers. |
 | <a id="containerrepositorydetailstagssort"></a>`sort` | [`ContainerRepositoryTagSort`](#containerrepositorytagsort) | Sort tags by these criteria. |
 
-### `ContainerRepositoryImageManifestType`
+### `ContainerRepositoryFetchDetailsByTag`
 
 Details of a container repository's specific image.
 
@@ -22512,23 +22512,11 @@ Details of a container repository's specific image.
 
 | Name | Type | Description |
 | ---- | ---- | ----------- |
-| <a id="containerrepositoryimagemanifesttypedigest"></a>`digest` | [`String!`](#string) | Digest of the image manifest. |
-| <a id="containerrepositoryimagemanifesttypemediatype"></a>`mediaType` | [`String!`](#string) | Media type of the image manifest. |
-| <a id="containerrepositoryimagemanifesttypereferences"></a>`references` | [`[ContainerRepositoryImageManifestType!]`](#containerrepositoryimagemanifesttype) | List of manifests referenced by the image index. |
-
-### `ContainerRepositoryImageTagDetails`
-
-Details of a container repository's specific image.
-
-#### Fields
-
-| Name | Type | Description |
-| ---- | ---- | ----------- |
-| <a id="containerrepositoryimagetagdetailsimage"></a>`image` | [`ContainerRepositoryImageType!`](#containerrepositoryimagetype) | Details of the container image. |
-| <a id="containerrepositoryimagetagdetailsname"></a>`name` | [`String!`](#string) | Name of the image or tag. |
-| <a id="containerrepositoryimagetagdetailspublishedat"></a>`publishedAt` | [`ISO8601DateTime!`](#iso8601datetime) | Timestamp when the image tag was last published. |
-| <a id="containerrepositoryimagetagdetailsrepository"></a>`repository` | [`String!`](#string) | Path of the container repository. |
-| <a id="containerrepositoryimagetagdetailsupdatedat"></a>`updatedAt` | [`ISO8601DateTime`](#iso8601datetime) | Timestamp when the image tag was last updated. |
+| <a id="containerrepositoryfetchdetailsbytagimage"></a>`image` | [`ContainerRepositoryImageType!`](#containerrepositoryimagetype) | Details of the container image. |
+| <a id="containerrepositoryfetchdetailsbytagname"></a>`name` | [`String!`](#string) | Name of the image or tag. |
+| <a id="containerrepositoryfetchdetailsbytagpublishedat"></a>`publishedAt` | [`ISO8601DateTime!`](#iso8601datetime) | Timestamp when the image tag was last published. |
+| <a id="containerrepositoryfetchdetailsbytagrepository"></a>`repository` | [`String!`](#string) | Path of the container repository. |
+| <a id="containerrepositoryfetchdetailsbytagupdatedat"></a>`updatedAt` | [`ISO8601DateTime`](#iso8601datetime) | Timestamp when the image tag was last updated. |
 
 ### `ContainerRepositoryImageType`
 
@@ -22539,8 +22527,20 @@ Details of a container repository's specific image.
 | Name | Type | Description |
 | ---- | ---- | ----------- |
 | <a id="containerrepositoryimagetypeconfig"></a>`config` | [`ContainerRepositoryConfigType`](#containerrepositoryconfigtype) | Configuration details of the container image. |
-| <a id="containerrepositoryimagetypemanifest"></a>`manifest` | [`ContainerRepositoryImageManifestType!`](#containerrepositoryimagemanifesttype) | Manifest information of the container image. |
+| <a id="containerrepositoryimagetypemanifest"></a>`manifest` | [`ContainerRepositoryManifestType!`](#containerrepositorymanifesttype) | Manifest information of the container image. |
 | <a id="containerrepositoryimagetypesizebytes"></a>`sizeBytes` | [`Int!`](#int) | Size of the image in bytes. |
+
+### `ContainerRepositoryManifestType`
+
+Details of a container repository's specific image.
+
+#### Fields
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| <a id="containerrepositorymanifesttypedigest"></a>`digest` | [`String!`](#string) | Digest of the image manifest. |
+| <a id="containerrepositorymanifesttypemediatype"></a>`mediaType` | [`String!`](#string) | Media type of the image manifest. |
+| <a id="containerrepositorymanifesttypereferences"></a>`references` | [`[ContainerRepositoryManifestType!]`](#containerrepositorymanifesttype) | List of manifests referenced by the image index. |
 
 ### `ContainerRepositoryPermissions`
 

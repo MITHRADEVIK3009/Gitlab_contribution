@@ -68,7 +68,7 @@ $subscriptions-full-width-lg: 541px;
       }
 
       &.current {
-        color: $gray-900;
+        @apply gl-text-strong;
       }
     }
   }

@@ -39,13 +39,12 @@ RSpec.describe EnforcesStepUpAuthentication, feature_category: :system_access do
       using RSpec::Parameterized::TableSyntax
 
       before do
-        session[:omniauth_step_up_auth] =
-          { provider: 'openid_connect', step_up_auth_authenticated: step_up_auth_authenticated }
+        session[:omniauth_step_up_auth] = { 'openid_connect' => { admin_mode: { state: step_up_auth_state_status } } }
       end
 
-      where(:step_up_auth_authenticated, :expected_examples) do
-        true  | 'passing check for step up authentication'
-        false | 'redirecting to new_admin_session_path'
+      where(:step_up_auth_state_status, :expected_examples) do
+        :authenticated | 'passing check for step up authentication'
+        :rejected      | 'redirecting to new_admin_session_path'
       end
 
       with_them do

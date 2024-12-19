@@ -189,8 +189,6 @@ class OmniauthCallbacksController < Devise::OmniauthCallbacksController
     else
       sign_in_user_flow(auth_module::User)
     end
-
-    set_current_user_auth_mode
   rescue InvalidFragmentError
     fail_login_with_message("Invalid state")
   end
@@ -400,15 +398,25 @@ class OmniauthCallbacksController < Devise::OmniauthCallbacksController
 
   def set_omniauth_step_up_auth_in_session
     return if Feature.disabled?(:omniauth_step_up_auth_for_admin_mode, current_user)
-    return unless ::Gitlab::Auth::OAuth::StepUpAuthentication.config_exists?(oauth: oauth, scope: :admin_mode)
 
-    result_step_up_auth_succeeded =
-      ::Gitlab::Auth::OAuth::StepUpAuthentication.conditions_fulfilled?(oauth: oauth, scope: :admin_mode)
+    provider = oauth.provider
+    (session.dig('omniauth_step_up_auth', provider) || {}).each do |step_up_auth_scope, step_up_auth_state|
+      # TODO: Extract in separate StepUpAuth module
+      next if step_up_auth_state[:state] != :requested
+      next unless ::Gitlab::Auth::OAuth::StepUpAuthentication.config_exists?(oauth: oauth, scope: step_up_auth_scope)
 
-    session[:omniauth_step_up_auth] = {
-      provider: oauth.provider,
-      step_up_auth_authenticated: result_step_up_auth_succeeded
-    }
+      result_step_up_auth_succeeded =
+        ::Gitlab::Auth::OAuth::StepUpAuthentication.conditions_fulfilled?(oauth: oauth, scope: step_up_auth_scope)
+
+      session['omniauth_step_up_auth'] ||= {}
+      session['omniauth_step_up_auth'][provider] ||= {}
+      session['omniauth_step_up_auth'][provider][step_up_auth_scope] =
+        if result_step_up_auth_succeeded
+          { state: :authenticated }
+        else
+          { state: :rejected }
+        end
+    end
   end
 
   def admin_mode_flow(auth_user_class)

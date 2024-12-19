@@ -592,8 +592,8 @@ RSpec.describe AuthHelper, feature_category: :system_access do
 
     # rubocop:disable Layout/LineLength -- Ensure one-line table syntax for better readability
     where(:omniauth_setting_providers, :provider_name, :scope, :expected_result) do
-      [ref(:oidc_setting_with_step_up_auth)]           | 'openid_connect'        | :admin_mode  | { "claims" => "{\"acr_values\":\"gold\"}", "prompt" => "login" }
-      [ref(:oidc_setting_with_step_up_auth)]           | 'openid_connect'        | 'admin_mode' | { "claims" => "{\"acr_values\":\"gold\"}", "prompt" => "login" }
+      [ref(:oidc_setting_with_step_up_auth)]           | 'openid_connect'        | :admin_mode  | { "claims" => "{\"acr_values\":\"gold\"}", "prompt" => "login", 'step_up_auth_scope' => 'admin_mode' }
+      [ref(:oidc_setting_with_step_up_auth)]           | 'openid_connect'        | 'admin_mode' | { "claims" => "{\"acr_values\":\"gold\"}", "prompt" => "login", 'step_up_auth_scope' => 'admin_mode' }
       [ref(:oidc_setting_with_step_up_auth)]           | 'openid_connect'        | nil          | {}
       [ref(:oidc_setting_with_step_up_auth)]           | 'missing_provider_name' | :admin_mode  | {}
       [ref(:oidc_setting_with_step_up_auth)]           | nil                     | nil          | {}

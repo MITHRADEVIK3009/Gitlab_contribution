@@ -157,10 +157,17 @@ module AuthHelper
   def step_up_auth_params(provider_name, step_up_auth_scope)
     return {} if Feature.disabled?(:omniauth_step_up_auth_for_admin_mode, current_user)
 
-    provider_config_step_up_auth_params =
-      Gitlab::Auth::OAuth::Provider.config_for(provider_name)
-      &.dig('step_up_auth', step_up_auth_scope.to_s, 'params') || {}
-    provider_config_step_up_auth_params.transform_values { |v| v.is_a?(Hash) ? v.to_json : v }
+    # TODO: Add feate flag check for the subject `namespace` (we need to findout where we can get it from)
+    # return {} if Feature.disabled?(:step_up_auth_namespace, current_user)
+
+    step_auth_provider_scope_params =
+      Gitlab::Auth::OAuth::Provider.config_for(provider_name)&.dig('step_up_auth', step_up_auth_scope.to_s, 'params').to_h
+
+    return {} if step_auth_provider_scope_params.blank?
+
+    { 'step_up_auth_scope' => step_up_auth_scope.to_s }
+      .merge(step_auth_provider_scope_params)
+      .transform_values { |v| v.is_a?(Hash) ? v.to_json : v }
   end
 
   def provider_image_tag(provider, size = 64)

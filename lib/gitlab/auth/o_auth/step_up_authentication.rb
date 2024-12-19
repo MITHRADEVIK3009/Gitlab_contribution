@@ -4,6 +4,13 @@ module Gitlab
   module Auth
     module OAuth
       module StepUpAuthentication
+        def self.step_up_auth_providers(scope:)
+          Gitlab::Auth::OAuth::Provider.providers.select do |provider|
+            get_id_token_claims_required_conditions(provider, scope).present? ||
+              get_id_token_claims_included_conditions(provider, scope).present?
+          end
+        end
+
         def self.config_exists?(oauth:, scope: :admin_mode)
           get_id_token_claims_required_conditions(oauth.provider, scope).present? ||
             get_id_token_claims_included_conditions(oauth.provider, scope).present?

@@ -30,4 +30,19 @@ omniauth_login_counter =
 OmniAuth.config.before_request_phase do |env|
   provider = env['omniauth.strategy']&.name
   omniauth_login_counter.increment(omniauth_provider: provider, status: 'initiated')
+
+  # TODO: Extract in step-up authentication feature
+
+  # provider = :openid_connect
+
+  step_up_auth_scope = env['rack.request.query_hash']['step_up_auth_scope']
+  # TODO: Investigate on a better rack middleware response even though this might explicitely not be necessary here
+  # because this before_request_phase is only called for the omniauth strategies.
+  next if step_up_auth_scope.blank?
+
+  session = env['rack.session']
+  session['omniauth_step_up_auth'] ||= {}
+  session['omniauth_step_up_auth'][provider] ||= {}
+  session['omniauth_step_up_auth'][provider][:group_scope] ||= {}
+  session['omniauth_step_up_auth'][provider][:group_scope][:state] = :requested
 end

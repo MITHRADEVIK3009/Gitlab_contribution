@@ -172,6 +172,8 @@ constraints(::Constraints::GroupUrlConstrainer.new) do
     resources :work_items, only: [:index, :show], param: :iid
 
     post :preview_markdown
+
+    resource :step_up_auth, only: [:new]
   end
 
   scope(

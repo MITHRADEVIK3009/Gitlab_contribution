@@ -54592,6 +54592,12 @@ msgstr ""
 msgid "Step 4."
 msgstr ""
 
+msgid "Step-up Auth|Sign in"
+msgstr ""
+
+msgid "Step-up Auth|Step-up authentication is required to access this group. Please sign in with your group account."
+msgstr ""
+
 msgid "Still loading..."
 msgstr ""
 

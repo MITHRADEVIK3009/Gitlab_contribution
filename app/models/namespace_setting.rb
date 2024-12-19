@@ -28,6 +28,8 @@ class NamespaceSetting < ApplicationRecord
   validates :default_branch_protection_defaults, bytesize: { maximum: -> { DEFAULT_BRANCH_PROTECTIONS_DEFAULT_MAX_SIZE } }
   validates :allow_mfa_for_subgroups, presence: true, if: :subgroup?
   validates :resource_access_token_creation_allowed, presence: true, if: :subgroup?
+  validates :step_up_auth_required_oauth_provider, presence: true, allow_nil: true
+  validates :step_up_auth_required_oauth_provider, inclusion: { in: ->(_) { Gitlab::Auth::OAuth::StepUpAuthentication.step_up_auth_providers(scope: :group_scope).map(&:to_s) } }, allow_nil: true
 
   sanitizes! :default_branch_name
 

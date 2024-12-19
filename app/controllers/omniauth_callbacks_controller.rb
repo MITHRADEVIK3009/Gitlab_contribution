@@ -420,6 +420,25 @@ class OmniauthCallbacksController < Devise::OmniauthCallbacksController
     return unless step_up_auth_flow.requested?
 
     step_up_auth_flow.evaluate!(oauth.extra.raw_info)
+
+    # provider = oauth.provider
+    # (session.dig('omniauth_step_up_auth', provider) || {}).each do |step_up_auth_scope, step_up_auth_state|
+    #   # TODO: Extract in separate StepUpAuth module
+    #   next if step_up_auth_state[:state] != :requested
+    #   next unless ::Gitlab::Auth::OAuth::StepUpAuthentication.config_exists?(oauth: oauth, scope: step_up_auth_scope)
+
+    #   result_step_up_auth_succeeded =
+    #     ::Gitlab::Auth::OAuth::StepUpAuthentication.conditions_fulfilled?(oauth: oauth, scope: step_up_auth_scope)
+
+    #   session['omniauth_step_up_auth'] ||= {}
+    #   session['omniauth_step_up_auth'][provider] ||= {}
+    #   session['omniauth_step_up_auth'][provider][step_up_auth_scope] =
+    #     if result_step_up_auth_succeeded
+    #       { state: :authenticated }
+    #     else
+    #       { state: :rejected }
+    #     end
+    # end
   end
 
   def admin_mode_flow(auth_user_class)

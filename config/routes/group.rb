@@ -187,6 +187,8 @@ constraints(::Constraints::GroupUrlConstrainer.new) do
 
     resources :observability, only: [:show]
 
+    resource :step_up_auth, only: [:new]
+
     post :preview_markdown
 
     post '/restore' => '/groups#restore', as: :restore

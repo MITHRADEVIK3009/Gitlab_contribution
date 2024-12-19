@@ -2,6 +2,7 @@
 
 class Groups::ApplicationController < ApplicationController
   include RoutableActions
+  include EnforcesNamespaceStepUpAuthentication
   include ControllerWithCrossProjectAccessCheck
   include SortingHelper
   include SortingPreference
@@ -10,6 +11,7 @@ class Groups::ApplicationController < ApplicationController
 
   skip_before_action :authenticate_user!
   before_action :group
+  before_action :enforce_step_up_auth_for_namespace
   before_action :set_sorting
   requires_cross_project_access
 
@@ -101,6 +103,10 @@ class Groups::ApplicationController < ApplicationController
     else
       super
     end
+  end
+
+  def enforce_step_up_auth_for_namespace
+    enforce_step_up_auth_for(@group)
   end
 end
 

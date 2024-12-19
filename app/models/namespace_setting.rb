@@ -30,6 +30,8 @@ class NamespaceSetting < ApplicationRecord
   validates :enabled_git_access_protocol, inclusion: { in: enabled_git_access_protocols.keys }
   validates :default_branch_protection_defaults, json_schema: { filename: 'default_branch_protection_defaults' }
   validates :default_branch_protection_defaults, bytesize: { maximum: -> { DEFAULT_BRANCH_PROTECTIONS_DEFAULT_MAX_SIZE } }
+  validates :step_up_auth_required_oauth_provider, presence: true, allow_nil: true
+  validates :step_up_auth_required_oauth_provider, inclusion: { in: ->(_) { Gitlab::Auth::OAuth::StepUpAuthentication.step_up_auth_providers(scope: :group_scope).map(&:to_s) } }, allow_nil: true
 
   sanitizes! :default_branch_name
 

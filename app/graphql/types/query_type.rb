@@ -263,7 +263,7 @@ module Types
 
     field :container_repository_fetch_details_by_tag, Types::ContainerRegistry::ContainerRepositoryFetchDetailsByTag,
       null: true,
-      resolver: Resolvers::FetchImageDetailsResolver,
+      resolver: Resolvers::ContainerRegistry::FetchImageDetailsResolver,
       description: 'Fetch details for a specific container registry tag'
 
     def design_management

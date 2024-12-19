@@ -65,6 +65,16 @@ module ContainerRegistry
       end
     end
 
+    def self.container_repository_fetch_details_by_tag(path, tag_name)
+      raise ArgumentError, 'incomplete parameters given' unless path.present? && name.present?
+
+      downcased_path = path.downcase
+
+      with_dummy_client(token_config: { type: :push_pull_nested_repositories_token, path: downcased_path }) do |client|
+        client.container_repository_fetch_details_by_tag(downcased_path, tag_name)
+      end
+    end
+
     def self.move_repository_to_namespace(path, namespace:, dry_run: false)
       raise ArgumentError, 'incomplete parameters given' unless path.present? && namespace.present?
 

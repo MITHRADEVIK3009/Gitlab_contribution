@@ -222,6 +222,8 @@ module EE
         form_data[:role_promotion_requests_path] = admin_role_promotion_requests_path
       end
 
+      form_data[:seat_control] = @application_setting[:seat_control].to_s
+
       form_data
     end
 
@@ -318,6 +320,7 @@ module EE
         arkose_labs_client_secret
         arkose_labs_client_xid
         arkose_labs_enabled
+        arkose_labs_data_exchange_enabled
         arkose_labs_namespace
         arkose_labs_private_api_key
         arkose_labs_public_api_key

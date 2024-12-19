@@ -69,7 +69,7 @@ module Search
         private
 
         def populate_notes(target, data)
-          notes_internal, notes = target.notes.partition(&:internal)
+          notes_internal, notes = target.notes.user.partition(&:internal)
 
           internal_notes = notes_internal.sort_by(&:created_at).reverse.map(&:note).join("\n").presence
           data['notes_internal'] = internal_notes.truncate_bytes(NOTES_MAXIMUM_BYTES) if internal_notes
@@ -111,7 +111,8 @@ module Search
             data['correct_work_item_type_id'] = target.correct_work_item_type_id
           end
 
-          if ::Elastic::DataMigrationService.migration_has_finished?(:add_notes_to_work_items)
+          if ::Feature.enabled?(:search_work_items_index_notes, ::Feature.current_request) &&
+              ::Elastic::DataMigrationService.migration_has_finished?(:add_notes_to_work_items)
             data = populate_notes(target, data)
           end
 

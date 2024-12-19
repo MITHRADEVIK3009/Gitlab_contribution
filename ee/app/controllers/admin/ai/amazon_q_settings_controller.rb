@@ -13,8 +13,6 @@ module Admin
       end
 
       def create
-        Gitlab::AppLogger.debug(message: "Receive create for Amazon Q Settings", params: permitted_params)
-
         service = if ::Ai::Setting.instance.amazon_q_ready
                     ::Ai::AmazonQ::UpdateService
                   else
@@ -33,6 +31,18 @@ module Admin
           admin_ai_amazon_q_settings_path,
           **message
         )
+      end
+
+      def disconnect
+        return head :unprocessable_entity unless ::Ai::AmazonQ.connected?
+
+        response = ::Ai::AmazonQ::DestroyService.new(current_user).execute
+
+        if response.success?
+          head :ok
+        else
+          render json: { message: response.message }, status: :unprocessable_entity
+        end
       end
 
       private

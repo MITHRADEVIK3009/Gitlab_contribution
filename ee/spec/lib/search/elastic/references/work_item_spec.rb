@@ -95,7 +95,6 @@ RSpec.describe ::Search::Elastic::References::WorkItem, :elastic_helpers, featur
       let_it_be(:note1) { create(:note_on_issue, noteable: project_work_item, project: project, note: 'Some pig') }
       let_it_be(:note2) { create(:note_on_issue, noteable: project_work_item, project: project, note: 'Terrific') }
       let_it_be(:note3) { create(:note, :internal, noteable: project_work_item, project: project, note: "Radiant") }
-
       let(:expected_hash) do
         base_work_item_hash.merge(
           root_namespace_id: project_work_item.namespace.root_ancestor.id,
@@ -121,6 +120,12 @@ RSpec.describe ::Search::Elastic::References::WorkItem, :elastic_helpers, featur
         expect(indexed_json[:notes_internal]).to eq("Newest\n…")
       end
 
+      it 'does not include system notes' do
+        create(:note, :system, noteable: project_work_item, project: project, note: "Enchanting!")
+
+        expect(indexed_json[:notes]).not_to include('Enchanting!')
+      end
+
       context 'when add_work_item_type_correct_id migration is not complete' do
         before do
           set_elasticsearch_migration_to :add_work_item_type_correct_id, including: false
@@ -136,8 +141,31 @@ RSpec.describe ::Search::Elastic::References::WorkItem, :elastic_helpers, featur
           set_elasticsearch_migration_to :add_notes_to_work_items, including: false
         end
 
-        it 'does not include notes or correct_work_item_type_id' do
-          expect(indexed_json).to match(expected_hash.except(:notes_internal, :notes, :correct_work_item_type_id))
+        it 'does not include notes or notes_internal', :aggregate_failures do
+          expect(indexed_json).not_to include(:notes_internal)
+          expect(indexed_json).not_to include(:notes)
+        end
+      end
+
+      context 'when add_notes_to_work_items migration is completed' do
+        before do
+          set_elasticsearch_migration_to :add_notes_to_work_items, including: true
+        end
+
+        it 'includes notes or notes_internal', :aggregate_failures do
+          expect(indexed_json).to include(:notes_internal)
+          expect(indexed_json).to include(:notes)
+        end
+
+        context 'when feature flag search_work_items_index_notes is false' do
+          before do
+            stub_feature_flags(search_work_items_index_notes: false)
+          end
+
+          it 'does not include notes or notes_internal', :aggregate_failures do
+            expect(indexed_json).not_to include(:notes_internal)
+            expect(indexed_json).not_to include(:notes)
+          end
         end
       end
 

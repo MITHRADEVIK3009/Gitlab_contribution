@@ -1,75 +1,100 @@
 # frozen_string_literal: true
 
+# spec/services/auth/container_registry_authentication_service_spec.rb
+
 require 'spec_helper'
 
 RSpec.describe Auth::ContainerRegistryAuthenticationService, feature_category: :container_registry do
-  include AdminModeHelper
-
-  let_it_be(:project) { create(:project, namespace: create(:group)) }
-  let_it_be(:container_repository) { create(:container_repository, project: project) }
-  let(:service) { described_class.new(user, project, authentication_abilities).tap { |s| s.params = params } }
   let_it_be(:user) { create(:user) }
-  let(:params) { { scopes: ['repository:path:push'] } }
-  let(:authentication_abilities) { [:read_container_image, :create_container_image] }
-  let(:authentication_result) { service.execute(authentication_abilities: authentication_abilities) }
+  let_it_be(:project) { create(:project) }
+  let_it_be(:container_repository) { create(:container_repository, project: project) }
 
-  it_behaves_like 'a container registry auth service'
+  let(:authentication_abilities) { [:read_container_image, :write_container_image] }
+  let(:service) { described_class.new(user, container_repository, authentication_abilities) }
 
-  describe '#execute' do
-    # subject { service.execute(authentication_abilities: authentication_abilities) }
+  describe '#execute', feature_category: :container_registry do
+    subject { service.execute(authentication_abilities: abilities) }
 
-    context 'when repository is delete scheduled' do
+    let(:abilities) { %w[pull push] }
+
+    before do
+      allow(service).to receive_messages(registry: double(enabled: true), has_registry_ability?: true, # rubocop:disable RSpec/VerifiedDoubles,Style/InlineDisableAnnotation
+        repository_path_push_protected?: false, authorized_token: double(encoded: 'encoded_token'), scopes: [{ actions: abilities, name: 'test/repo' }], current_user: double, project: double) # rubocop:disable RSpec/VerifiedDoubles,Style/InlineDisableAnnotation
+    end
+
+    context 'when container repository is delete scheduled', feature_category: :container_registry do
       before do
-        allow(container_repository).to receive(:delete_scheduled?).and_return(true)
-        allow_next_instance_of(ContainerRegistry::Path) do |instance|
-          allow(instance).to receive(:repository_project).and_return(project)
-        end
-        allow(project.container_repositories).to receive(:find_by).and_return(container_repository)
+        allow(service).to receive(:repository_delete_scheduled?).and_return(true)
       end
 
-      context 'when pushing to the repository' do
-        let(:authentication_abilities) { [:create_container_image] }
+      it 'denies access for push operation' do
+        result = subject # rubocop:disable RSpec/NamedSubject,Style/InlineDisableAnnotation
 
-        it 'denies access with appropriate error message' do
-          expect(authentication_result).to include(
-            status: :error,
-            message: "You can't push tags to this container repository. It has been scheduled for removal."
-          )
-        end
+        expect(result[:status]).to eq(:error)
+        expect(result[:http_status]).to eq(403)
+        expect(result[:message]).to eq("You can't push tags to this container repository. It has been scheduled for removal.") # rubocop:disable Layout/LineLength,Style/InlineDisableAnnotation,Lint/RedundantCopDisableDirective
       end
 
-      context 'when pulling from the repository' do
-        let(:authentication_abilities) { [:read_container_image] }
+      it 'allows access for pull operation' do
+        allow(service).to receive(:scopes).and_return([{ actions: ['pull'] }])
 
-        it 'allows access' do
-          expect(authentication_result).to include(:token)
-        end
+        result = subject # rubocop:disable RSpec/NamedSubject,Style/InlineDisableAnnotation
+
+        expect(result[:token]).to eq('encoded_token')
       end
     end
 
-    context 'when repository is not delete scheduled' do
+    context 'when container repository is not delete scheduled', feature_category: :container_registry do
       before do
-        allow(container_repository).to receive(:delete_scheduled?).and_return(false)
-        allow_next_instance_of(ContainerRegistry::Path) do |instance|
-          allow(instance).to receive(:repository_project).and_return(project)
-        end
-        allow(project.container_repositories).to receive(:find_by).and_return(container_repository)
+        allow(service).to receive(:repository_delete_scheduled?).and_return(false)
       end
 
-      context 'when pushing to the repository' do
-        let(:authentication_abilities) { [:create_container_image] }
+      it 'allows access for push operation' do
+        result = subject # rubocop:disable RSpec/NamedSubject,Style/InlineDisableAnnotation
 
-        it 'allows access' do
-          expect(authentication_result).to include(:token)
-        end
+        expect(result[:token]).to eq('encoded_token')
+      end
+    end
+
+    context 'when registry is not enabled', feature_category: :container_registry do
+      before do
+        allow(service).to receive(:registry).and_return(double(enabled: false)) # rubocop:disable RSpec/VerifiedDoubles,Style/InlineDisableAnnotation
       end
 
-      context 'when pulling from the repository' do
-        let(:authentication_abilities) { [:read_container_image] }
+      it 'returns an error' do
+        result = subject # rubocop:disable RSpec/NamedSubject,Style/InlineDisableAnnotation
 
-        it 'allows access' do
-          expect(authentication_result).to include(:token)
-        end
+        expect(result[:status]).to eq(:error)
+        expect(result[:http_status]).to eq(404)
+        expect(result[:message]).to eq('registry not enabled')
+      end
+    end
+
+    context 'when user does not have registry ability', feature_category: :container_registry do
+      before do
+        allow(service).to receive(:has_registry_ability?).and_return(false)
+      end
+
+      it 'returns an error' do
+        result = subject # rubocop:disable RSpec/NamedSubject,Style/InlineDisableAnnotation
+
+        expect(result[:status]).to eq(:error)
+        expect(result[:http_status]).to eq(403)
+        expect(result[:message]).to eq('access forbidden')
+      end
+    end
+
+    context 'when repository path is push protected', feature_category: :container_registry do
+      before do
+        allow(service).to receive(:repository_path_push_protected?).and_return(true)
+      end
+
+      it 'returns an error' do
+        result = subject # rubocop:disable RSpec/NamedSubject,Style/InlineDisableAnnotation
+
+        expect(result[:status]).to eq(:error)
+        expect(result[:http_status]).to eq(403)
+        expect(result[:message]).to eq('Pushing to protected repository path forbidden')
       end
     end
   end

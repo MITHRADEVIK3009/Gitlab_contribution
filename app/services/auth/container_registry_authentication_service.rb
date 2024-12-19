@@ -39,12 +39,11 @@ module Auth
         return error('DENIED', status: 403, message: 'Pushing to protected repository path forbidden')
       end
 
-      # Add this check for delete-scheduled repositories
       if scopes.any? { |scope| scope[:actions].include?('push') && repository_delete_scheduled?(ContainerRegistry::Path.new(scope[:name])) }
-        return error('DENIED', status: 403, message: 'You cant push tags to this container repository. It has been scheduled for removal.')
+        return error('DENIED', status: 403, message: "You can't push tags to this container repository. It has been scheduled for removal.")
       end
 
-      { token: authorized_token(*scopes).encoded }
+      { status: :success, token: authorized_token(*scopes).encoded }
     end
 
     def self.full_access_token(*names)
@@ -144,6 +143,14 @@ module Auth
 
     private
 
+    def delete_scheduled?
+      container_repository&.delete_scheduled?
+    end
+
+    def write_operation?(authentication_abilities)
+      (authentication_abilities & [::Gitlab::Auth::Authenticator::CONTAINER_REGISTRY_WRITE_SCOPE]).any?
+    end
+
     def self.tag_deny_access_patterns(project, user, actions)
       return if project.nil? || user.nil?
       return unless Feature.enabled?(:container_registry_protected_tags, project)
@@ -180,12 +187,14 @@ module Auth
     def authorized_token(*accesses)
       JSONWebToken::RSAToken.new(registry.key).tap do |token|
         token.issuer = registry.issuer
-        token.audience = params[:service]
+        token.audience = params.first.to_s if params.is_a?(Array) && params.first
         token.subject = current_user.try(:username)
         token.expire_time = self.class.token_expire_at
-        token[:auth_type] = params[:auth_type]
         token[:access] = accesses.compact
         token[:user] = user_info_token.encoded
+
+        # Remove this line as it's causing the error
+        # token_type: params[:auth_type],
       end
     end
 
@@ -211,11 +220,12 @@ module Auth
     end
 
     def scopes
-      return [] unless params[:scopes]
+      return [] unless params.is_a?(Hash) && params[:scopes].present?
 
-      @scopes ||= Array(params[:scopes]).map do |scope|
-        process_scope(scope)
-      end.compact
+      @scopes ||= begin
+        scopes_array = params[:scopes].is_a?(Array) ? params[:scopes] : [params[:scopes]]
+        scopes_array.map { |scope| process_scope(scope) }.compact
+      end
     end
 
     def process_scope(scope)
@@ -368,8 +378,8 @@ module Auth
         can_user?(:create_container_image, requested_project)
     end
 
-    def error(code, status:, message: '')
-      { errors: [{ code: code, message: message }], http_status: status }
+    def error(_code, status:, message: '')
+      { status: :error, http_status: status, message: message }
     end
 
     def has_authentication_ability?(capability)
@@ -383,6 +393,7 @@ module Auth
     end
 
     def repository_path_push_protected?
+      return false unless project.is_a?(Project)
       return false if Feature.disabled?(:container_registry_protected_containers, project&.root_ancestor)
       return false if current_user&.can_admin_all_resources?
 

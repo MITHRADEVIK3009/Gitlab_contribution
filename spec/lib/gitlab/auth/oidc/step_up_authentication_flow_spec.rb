@@ -9,6 +9,16 @@ RSpec.describe Gitlab::Auth::Oidc::StepUpAuthenticationFlow, feature_category: :
 
   subject(:flow) { described_class.new(session: session, provider: provider, scope: scope) }
 
+  describe '#initialize' do
+    context 'when scope is invalid' do
+      let(:scope) { 'invalid_scope' }
+
+      it 'raises argument error' do
+        expect { flow }.to raise_error(ArgumentError, 'Invalid scope: invalid_scope')
+      end
+    end
+  end
+
   describe '#requested?, #succeeded?, #failed?' do
     using RSpec::Parameterized::TableSyntax
 

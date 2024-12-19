@@ -1,0 +1,6 @@
+%h1
+  = s_('Step-up Auth|Sign in')
+%p
+  = s_('Step-up Auth|Step-up authentication is required to access this group. Please sign in with your group account.')
+
+= render 'devise/shared/omniauth_box', render_remember_me: false, step_up_auth_scope: Gitlab::Auth::Oidc::StepUpAuthentication::STEP_UP_AUTH_SCOPE_NAMESPACE

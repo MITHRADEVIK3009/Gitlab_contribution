@@ -125,7 +125,7 @@ RSpec.describe Admin::UsersController, feature_category: :user_management do
 
     it 'enqueues a new worker' do
       expect(AuditEvents::UserImpersonationEventCreateWorker).to receive(:perform_async).with(admin.id, user.id,
-        anything, 'started', DateTime.current).once
+        anything, 'started', DateTime.current.to_s).once
 
       post :impersonate, params: { id: user.username }
     end

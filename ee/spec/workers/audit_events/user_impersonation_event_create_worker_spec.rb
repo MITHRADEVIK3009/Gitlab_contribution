@@ -18,7 +18,7 @@ RSpec.describe AuditEvents::UserImpersonationEventCreateWorker, feature_category
           user: user,
           remote_ip: '111.112.11.2',
           action: action,
-          created_at: 2.weeks.ago
+          created_at: 2.weeks.ago.to_s
         ).and_call_original
 
         subject.perform(impersonator.id, user.id, '111.112.11.2', action, 2.weeks.ago)

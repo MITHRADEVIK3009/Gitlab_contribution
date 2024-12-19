@@ -19,7 +19,7 @@ RSpec.describe Admin::ImpersonationsController, feature_category: :system_access
         end
 
         it 'enqueues a new worker' do
-          expect(AuditEvents::UserImpersonationEventCreateWorker).to receive(:perform_async).with(impersonator.id, user.id, anything, 'stopped', DateTime.current).once
+          expect(AuditEvents::UserImpersonationEventCreateWorker).to receive(:perform_async).with(impersonator.id, user.id, anything, 'stopped', DateTime.current.to_s).once
 
           delete :destroy
         end

@@ -169,6 +169,19 @@ RSpec.describe GDK::Machine do
     end
   end
 
+  describe '.name_for_package' do
+    it 'returns platform-arch' do
+      expect(described_class.name_for_package).to eq("#{described_class.platform}-#{described_class.architecture}")
+    end
+
+    context 'BUILD_ARCH env variable is set' do
+      it 'returns platform-BUILD_ARCH' do
+        allow(ENV).to receive(:[]).with('BUILD_ARCH').and_return('testarch')
+        expect(described_class.name_for_package).to eq("#{described_class.platform}-testarch")
+      end
+    end
+  end
+
   def stub_macos
     allow(Etc).to receive(:uname).and_return({ release: "22.6.0" })
     allow(RbConfig::CONFIG).to receive(:[]).and_call_original

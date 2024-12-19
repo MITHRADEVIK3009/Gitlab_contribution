@@ -13,6 +13,11 @@ module GDK
   class PackageHelper
     API_V4_URL = 'https://gitlab.com/api/v4'
     GDK_PROJECT_ID = '74823'
+    SUPPORTED_ARCHS = %w[darwin-arm64 linux-amd64 linux-arm64].freeze
+
+    def self.supported_os_arch?(os_arch_name = GDK::Machine.name_for_package)
+      SUPPORTED_ARCHS.include?(os_arch_name)
+    end
 
     attr_reader :package_basename, :package_name, :package_path, :package_version, :project_path, :upload_path, :download_path, :platform_specific, :project_id, :token
 
@@ -21,7 +26,7 @@ module GDK
 
       @platform_specific = config[:platform_specific]
       @package_basename = config[:package_name]
-      @package_name = @platform_specific ? "#{@package_basename}-#{os_arch_name}" : @package_basename
+      @package_name = @platform_specific ? "#{@package_basename}-#{GDK::Machine.name_for_package}" : @package_basename
       @package_path = config[:package_path]
       @package_version = config[:package_version]
       @project_path = config[:project_path]
@@ -71,8 +76,8 @@ module GDK
     end
 
     def download_package
-      if platform_specific && !supported_os_arch?(os_arch_name)
-        GDK::Output.info("Unsupported OS or architecture detected in #{os_arch_name}.
+      if platform_specific && !GDK::PackageHelper.supported_os_arch?
+        GDK::Output.info("Unsupported OS or architecture detected in #{GDK::Machine.name_for_package}.
           To continue, please enable local compilation and then update by running `gdk config set #{package_basename}.skip_compile false && gdk update`.
         ")
         return
@@ -160,14 +165,6 @@ module GDK
       File.chmod(entry.header.mode, target_path)
     end
 
-    def os_arch_name
-      if ENV['BUILD_ARCH']
-        "#{GDK::Machine.platform}-#{ENV['BUILD_ARCH']}"
-      else
-        "#{GDK::Machine.platform}-#{GDK::Machine.architecture}"
-      end
-    end
-
     def sha_file_path
       GDK.config.gdk_root.join('.cache', ".#{package_name.gsub(/[^a-z0-9]+/i, '_')}_commit_sha")
     end
@@ -182,10 +179,6 @@ module GDK
       return nil unless File.exist?(sha_file_path)
 
       File.read(sha_file_path).chomp
-    end
-
-    def supported_os_arch?(os_arch_name)
-      %w[darwin-arm64 linux-amd64 linux-arm64].include?(os_arch_name)
     end
   end
 end

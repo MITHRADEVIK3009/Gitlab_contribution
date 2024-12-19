@@ -79,6 +79,16 @@ module Gitlab
             conditions.present? && conditions.all?
           end
 
+          def step_up_auth_flows(session)
+            omniauth_step_up_auth_session_data(session)
+              &.to_h
+              &.flat_map do |provider, step_up_auth_object|
+                step_up_auth_object.map do |step_up_auth_scope, _|
+                  build_flow(provider: provider, session: session, scope: step_up_auth_scope)
+                end
+              end
+          end
+
           def build_flow(provider:, session:, scope: STEP_UP_AUTH_SCOPE_ADMIN_MODE)
             Gitlab::Auth::Oidc::StepUpAuthenticationFlow.new(provider: provider, scope: scope, session: session)
           end

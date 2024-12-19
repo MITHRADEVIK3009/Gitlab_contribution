@@ -5,10 +5,13 @@ class Projects::ApplicationController < ApplicationController
   include CookiesHelper
   include RoutableActions
   include SafeFormatHelper
+  include EnforcesNamespaceStepUpAuthentication
 
   skip_before_action :authenticate_user!
   before_action :project
   before_action :repository
+  before_action :enforce_step_up_auth_for_namespace
+
   layout 'project'
 
   before_action do
@@ -112,6 +115,16 @@ class Projects::ApplicationController < ApplicationController
       flash[:alert] = result[:message]
       @project.reset
       render 'edit'
+    end
+  end
+
+  def enforce_step_up_auth_for_namespace
+    if project&.namespace.present?
+      enforce_step_up_auth_for(project.namespace)
+
+    elsif params[:namespace_id].present?
+      namespace = Namespace.find_by(id: params[:namespace_id])
+      enforce_step_up_auth_for(namespace)
     end
   end
 end

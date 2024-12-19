@@ -738,7 +738,14 @@ RSpec.describe AuthHelper, feature_category: :system_access do
               claims: { acr_values: 'gold' },
               prompt: 'login'
             }
+          },
+          namespace: {
+            params: {
+              claims: { acr_values: 'silver' },
+              prompt: 'login'
+            }
           }
+
         }
       )
     end
@@ -766,10 +773,12 @@ RSpec.describe AuthHelper, feature_category: :system_access do
       [ref(:oidc_setting_with_step_up_auth)]           | 'openid_connect'        | nil          | {}
       [ref(:oidc_setting_with_step_up_auth)]           | 'missing_provider_name' | :admin_mode  | {}
       [ref(:oidc_setting_with_step_up_auth)]           | nil                     | nil          | {}
+      [ref(:oidc_setting_with_step_up_auth)]           | 'openid_connect'        | 'namespace' | { step_up_auth_scope: 'namespace', 'claims' => '{"acr_values":"silver"}', 'prompt' => 'login' }
 
       []                                               | 'openid_connect'        | :admin_mode  | {}
       [ref(:oidc_setting_without_step_up_auth)]        | 'openid_connect'        | :admin_mode  | {}
       [ref(:oidc_setting_without_step_up_auth_params)] | 'openid_connect'        | :admin_mode  | { step_up_auth_scope: :admin_mode }
+      [ref(:oidc_setting_without_step_up_auth_params)] | 'openid_connect'        | :namespace   | {}
     end
     # rubocop:enable Layout/LineLength
 
@@ -778,7 +787,7 @@ RSpec.describe AuthHelper, feature_category: :system_access do
 
       context 'when feature flag :omniauth_step_up_auth_for_admin_mode is disabled' do
         before do
-          stub_feature_flags(omniauth_step_up_auth_for_admin_mode: false)
+          stub_feature_flags(omniauth_step_up_auth_for_admin_mode: false, omniauth_step_up_auth_for_namespace: false)
         end
 
         it { is_expected.to eq({}) }

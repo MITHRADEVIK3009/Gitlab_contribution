@@ -1652,6 +1652,12 @@ To add a step-up authentication provider for groups:
 1. Edit your GitLab configuration file (`gitlab.yml` or `/etc/gitlab/gitlab.rb`) to enable
    step-up authentication for an specific OmniAuth provider.
 
+   In contrast to [the step-up authentication configuration for Admin Mode](#enable-step-up-authentication-for-admin-mode),
+   the step-up authentication configuration for groups expects the `namespace` object to be defined
+   in the `step_up_auth` configuration. This is because the step-up authentication for groups
+   is not limited to Admin Mode, but applies to all groups in your instance. The rest of the configuration
+   is similar to the Admin Mode configuration.
+
    ```yaml
    production: &base
      omniauth:

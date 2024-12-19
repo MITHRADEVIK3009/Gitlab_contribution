@@ -14,6 +14,11 @@ module Gitlab
           @session = session
           @provider = provider
           @scope = scope
+
+          return if ::Gitlab::Auth::Oidc::StepUpAuthentication::ALLOWED_SCOPES.include?(scope.to_sym)
+
+          raise ArgumentError,
+            "Invalid scope: #{scope}"
         end
 
         def requested?

@@ -39,7 +39,7 @@ module Resolvers
       private
 
       def fetch_tag_details(repository, image_name)
-        ContainerRegistry::GitlabApiClient.container_repository_fetch_details_by_tag(repository, image_name)
+        GitlabApiClient.container_repository_fetch_details_by_tag(repository, image_name)
       end
     end
   end

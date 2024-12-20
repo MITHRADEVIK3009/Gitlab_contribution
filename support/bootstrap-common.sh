@@ -201,7 +201,7 @@ asdf_check_rvm_rbenv() {
 }
 
 gdk_command_enabled() {
-  which gdk > /dev/null 2>&1
+  command -v gdk > /dev/null 2>&1
 }
 
 gdk_shim_config() {
@@ -255,7 +255,7 @@ update_rubygems_gem() {
     return 0
   fi
 
-  if [[ ! -w "$(which gem)" ]]; then
+  if [[ ! -w "$(command -v gem)" ]]; then
     echo "ERROR: It seems like RubyGems was not installed by your current user, we can't update it." >&2
     echo "INFO: You can set \`gdk.rubygems_update_opt_out\` to true in gdk.yml to prevent GDK to try updating RubyGems." >&2
     return 1
@@ -489,7 +489,7 @@ checksum_matches() {
   fi
 
   # sha256sum _may_ not exist at this point
-  if ! which sha256sum > /dev/null 2>&1; then
+  if ! command -v sha256sum > /dev/null 2>&1; then
     return 1
   fi
 
@@ -532,7 +532,7 @@ setup_platform_linux_arch_like() {
   fi
 
   # Check for runit, which needs to be manually installed from AUR.
-  if ! echo_if_unsuccessful which runit; then
+  if ! echo_if_unsuccessful command -v runit; then
     echo "INFO: Installing runit"
     (
       cd /tmp || return 1
@@ -553,13 +553,14 @@ setup_platform_linux_fedora_like() {
     return 1
   fi
 
-  if ! echo_if_unsuccessful which runit; then
+  if ! echo_if_unsuccessful command -v runit; then
     echo "INFO: Installing runit into /opt/runit/"
     (
+      RUNIT=runit-2.2.0
       cd /tmp || return 1
-      wget http://smarden.org/runit/runit-2.1.2.tar.gz
-      tar xzf runit-2.1.2.tar.gz
-      cd admin/runit-2.1.2 || return 1
+      wget https://smarden.org/runit/${RUNIT}.tar.gz
+      tar xzf ${RUNIT}.tar.gz
+      cd admin/${RUNIT} || return 1
       sed -i -E 's/ -static$//g' src/Makefile || return 1
       ./package/compile || return 1
       ./package/check || return 1

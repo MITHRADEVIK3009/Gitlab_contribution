@@ -32,6 +32,7 @@ sqlite-devel
 unzip
 uuid-devel
 wget
+which
 xz
 yamllint
 zlib-devel

@@ -12,7 +12,7 @@ module GDK
 
     string(:__platform) { GDK::Machine.platform }
 
-    bool(:__supports_precompiled_binaries) { GDK::PackageHelper.supported_os_arch?(GDK::Machine.name_for_package) }
+    bool(:__supports_precompiled_binaries) { GDK::PackageHelper.supported_os_arch?(GDK::Machine.package_platform) }
 
     path(:__brew_prefix_path) do
       if GDK::Machine.macos?

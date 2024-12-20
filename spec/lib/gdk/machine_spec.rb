@@ -169,15 +169,15 @@ RSpec.describe GDK::Machine do
     end
   end
 
-  describe '.name_for_package' do
+  describe '.package_platform' do
     it 'returns platform-arch' do
-      expect(described_class.name_for_package).to eq("#{described_class.platform}-#{described_class.architecture}")
+      expect(described_class.package_platform).to eq("#{described_class.platform}-#{described_class.architecture}")
     end
 
     context 'BUILD_ARCH env variable is set' do
       it 'returns platform-BUILD_ARCH' do
         allow(ENV).to receive(:[]).with('BUILD_ARCH').and_return('testarch')
-        expect(described_class.name_for_package).to eq("#{described_class.platform}-testarch")
+        expect(described_class.package_platform).to eq("#{described_class.platform}-testarch")
       end
     end
   end

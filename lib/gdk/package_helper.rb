@@ -15,7 +15,7 @@ module GDK
     GDK_PROJECT_ID = '74823'
     SUPPORTED_ARCHS = %w[darwin-arm64 linux-amd64 linux-arm64].freeze
 
-    def self.supported_os_arch?(os_arch_name = GDK::Machine.name_for_package)
+    def self.supported_os_arch?(os_arch_name = GDK::Machine.package_platform)
       SUPPORTED_ARCHS.include?(os_arch_name)
     end
 
@@ -26,7 +26,7 @@ module GDK
 
       @platform_specific = config[:platform_specific]
       @package_basename = config[:package_name]
-      @package_name = @platform_specific ? "#{@package_basename}-#{GDK::Machine.name_for_package}" : @package_basename
+      @package_name = @platform_specific ? "#{@package_basename}-#{GDK::Machine.package_platform}" : @package_basename
       @package_path = config[:package_path]
       @package_version = config[:package_version]
       @project_path = config[:project_path]
@@ -77,7 +77,7 @@ module GDK
 
     def download_package
       if platform_specific && !GDK::PackageHelper.supported_os_arch?
-        GDK::Output.info("Unsupported OS or architecture detected in #{GDK::Machine.name_for_package}.
+        GDK::Output.info("Unsupported OS or architecture detected in #{GDK::Machine.package_platform}.
           To continue, please enable local compilation and then update by running `gdk config set #{package_basename}.skip_compile false && gdk update`.
         ")
         return

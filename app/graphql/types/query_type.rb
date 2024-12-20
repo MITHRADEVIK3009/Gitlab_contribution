@@ -245,6 +245,11 @@ module Types
       description: 'Check if a feature flag is enabled',
       resolver: Resolvers::FeatureFlagResolver
 
+    field :container_repository_fetch_details_by_tag, Types::ContainerRegistry::ContainerRepositoryFetchDetailsByTag,
+      null: true,
+      resolver: Resolvers::ContainerRegistry::FetchImageDetailsResolver,
+      description: 'Fetch details for a specific container registry tag'
+
     def design_management
       DesignManagementObject.new(nil)
     end

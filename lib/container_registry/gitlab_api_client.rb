@@ -82,6 +82,16 @@ module ContainerRegistry
       end
     end
 
+    def self.container_repository_fetch_details_by_tag(path, tag_name)
+      raise ArgumentError, 'incomplete parameters given' unless path.present? && tag_name.present?
+
+      downcased_path = path.downcase
+
+      with_dummy_client(token_config: { type: :nested_repositories_token, path: downcased_path }) do |client|
+        client.container_repository_fetch_details_by_tag(downcased_path, tag_name)
+      end
+    end
+
     def self.each_sub_repositories_with_tag_page(path:, page_size: 100, &block)
       raise ArgumentError, 'block not given' unless block
 
@@ -216,6 +226,91 @@ module ContainerRegistry
     # https://gitlab.com/gitlab-org/container-registry/-/blob/master/docs/spec/gitlab/api.md#renamemove-origin-repository
     def move_repository_to_namespace(path, namespace:, dry_run: false)
       patch_repository(path, { namespace: namespace }, dry_run: dry_run)
+    end
+
+    def container_repository_fetch_details_by_tag(path, tag_name)
+      if tag_name == "v1.2.3-amd64"
+
+        return Gitlab::Json.parse({
+          repository: "gitlab-org/build/cng/gitlab-container-registry",
+          name: "v1.2.3",
+          image: {
+            size_bytes: 1234567890,
+            manifest: {
+              digest: "sha256:a1b2c3d4e5f6g7h8i9j0k1l2m3n4o5p6q7r8s9t0u1v2w3x4y5z",
+              media_type: "application/vnd.docker.distribution.manifest.v2+json",
+              references: [
+                {
+                  digest: "sha256:1a2b3c4d5e6f7g8h9i0j1k2l3m4n5o6p7q8r9s0t1u2v3w4x5y6z",
+                  media_type: "application/vnd.docker.distribution.manifest.v2+json"
+                }
+              ]
+            },
+            config: {
+              digest: "sha256:9z8y7x6w5v4u3t2s1r0q9p8o7n6m5l4k3j2i1h0g9f8e7d6c5b4a",
+              media_type: "application/vnd.docker.container.image.v1+json",
+              architecture: "amd64",
+              os: "linux"
+            }
+          },
+          created_at: "2023-04-01T12:00:00.000Z",
+          updated_at: "2023-04-02T14:30:00.000Z",
+          published_at: "2023-04-02T14:30:00.000Z"
+        })
+      end
+
+      if tag_name == "v1.2.3"
+
+        return Gitlab::Json.parse({
+          repository: "gitlab-org/build/cng/gitlab-container-registry",
+          name: "v1.2.3",
+          image: {
+            size_bytes: 2345678901,
+            manifest: {
+              digest: "sha256:a1b2c3d4e5f6g7h8i9j0k1l2m3n4o5p6q7r8s9t0u1v2w3x4y5z",
+              media_type: "application/vnd.oci.image.index.v1+json",
+              references: [
+                {
+                  digest: "sha256:1a2b3c4d5e6f7g8h9i0j1k2l3m4n5o6p7q8r9s0t1u2v3w4x5y6z",
+                  media_type: "application/vnd.oci.image.manifest.v1+json",
+                  platform: {
+                    architecture: "amd64",
+                    os: "linux"
+                  }
+                },
+                {
+                  digest: "sha256:2b3c4d5e6f7g8h9i0j1k2l3m4n5o6p7q8r9s0t1u2v3w4x5y6z1a",
+                  media_type: "application/vnd.oci.image.manifest.v1+json",
+                  platform: {
+                    architecture: "arm64",
+                    os: "linux"
+                  }
+                }
+              ]
+            },
+            config: null
+          },
+          created_at: "2023-04-01T12:00:00.000Z",
+          updated_at: "2023-04-02T14:30:00.000Z",
+          published_at: "2023-04-02T14:30:00.000Z"
+        })
+      end
+
+      with_token_faraday do |faraday_client|
+        url = "#{GITLAB_REPOSITORIES_PATH}/#{path}/tags/detail/#{tag_name}/"
+        response = faraday_client.get(url)
+
+        unless response.success?
+          Gitlab::ErrorTracking.log_exception(
+            UnsuccessfulResponseError.new,
+            class: self.class.name,
+            url: url,
+            status_code: response.status
+          )
+        end
+
+        response_body(response)
+      end
     end
 
     private

@@ -480,6 +480,6 @@ You can also try [linking the Colima socket](https://github.com/abiosoft/colima/
 sudo ln -sf $HOME/.colima/default/docker.sock /var/run/docker.sock
 ```
 
-You'll must run `colima start` and create the above symlink every time you restart your device
+You must run `colima start` and create the above symlink every time you restart your device.
 
 </details>

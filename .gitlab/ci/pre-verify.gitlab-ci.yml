@@ -20,3 +20,4 @@ build-integration-image:
   needs: []
   script:
     - ./support/docker ci-build-integration-image
+  allow_failure: true # Temporarily allowing failure until the DB migration issue is resolved. See https://gitlab.com/gitlab-org/gitlab-development-kit/-/issues/2336 for more details.

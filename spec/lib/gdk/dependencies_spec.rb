@@ -94,4 +94,28 @@ RSpec.describe GDK::Dependencies do
       expect(subject).to be_falsey
     end
   end
+
+  describe '.mise_available?' do
+    subject { described_class.mise_available? }
+
+    it 'returns true when it is enabled and installed' do
+      stub_gdk_yaml('mise' => { 'enabled' => true })
+      create_dummy_executable('mise')
+
+      expect(subject).to be_truthy
+    end
+
+    it 'returns false when it is enabled but not installed' do
+      stub_gdk_yaml('mise' => { 'enabled' => true })
+
+      expect(subject).to be_falsey
+    end
+
+    it 'returns false when it is not enabled' do
+      stub_gdk_yaml('mise' => { 'enabled' => false })
+      create_dummy_executable('mise')
+
+      expect(subject).to be_falsey
+    end
+  end
 end

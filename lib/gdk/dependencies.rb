@@ -39,7 +39,7 @@ module GDK
     #
     # @return [Boolean]
     def self.mise_available?
-      Utils.executable_exist?('mise')
+      config.mise.enabled? && Utils.executable_exist?('mise')
     end
 
     def self.config

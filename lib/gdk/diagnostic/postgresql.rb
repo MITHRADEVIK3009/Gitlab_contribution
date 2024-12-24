@@ -109,13 +109,13 @@ module GDK
       end
 
       def reinstall_message
-        manager = mise? ? 'mise' : 'asdf'
+        manager = asdf? ? 'asdf' : 'mise'
 
         "#{manager} uninstall postgres #{psql_version} && #{manager} install postgres #{psql_version}"
       end
 
-      def mise?
-        GDK::Dependencies.mise_available?
+      def asdf?
+        GDK::Dependencies.asdf_available?
       end
 
       def valid_ldflags?

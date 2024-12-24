@@ -249,6 +249,7 @@ RSpec.describe GDK::Diagnostic::Postgresql do
           let(:error_message) { 'The `-isysroot` value not present in `pg_config --ldflags`.' }
 
           before do
+            allow(subject).to receive(:asdf?).and_return(true)
             allow(subject).to receive_messages(psql_version: 14.9, valid_ldflags?: false)
             subject.instance_variable_set(:@pgconfig_error, error_message)
           end
@@ -269,7 +270,7 @@ RSpec.describe GDK::Diagnostic::Postgresql do
 
           context 'when mise is installed' do
             before do
-              allow(subject).to receive(:mise?).and_return(true)
+              allow(subject).to receive(:asdf?).and_return(false)
             end
 
             it 'returns help message' do

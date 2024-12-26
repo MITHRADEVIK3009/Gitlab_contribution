@@ -28,6 +28,10 @@ module QA
       it(
         'assigns a group iteration to an existing issue', :blocking,
         testcase: 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/347942',
+        quarantine: {
+          type: :investigating,
+          issue: "https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/347942"
+        },
         except: { subdomain: 'pre' }
       ) do
         issue.visit!

@@ -97,7 +97,7 @@ To override a cell-specific configuration:
 1. Apply the desired value in the main GDK `gdk.yml` file.
 1. Run `gdk cells up`.
 
-For example, to set a session cookie token prefix in your first follower cell:
+Here's an example config with cell-specific configuration being overridden:
 
 1. Edit your main GDK `gdk.yml`:
 
@@ -107,6 +107,7 @@ For example, to set a session cookie token prefix in your first follower cell:
      instance_count: 1
      instances:
      - name: cell-2
+       skip_sequence_alteration: true # default value is (false), which is inherited from primary cell
        sequence_range:
          - 1
          - 100000
@@ -146,8 +147,8 @@ Which is when the legacy cell becomes part of the cluster.
 But if for some reason it's needed to exclude the primary cell, to simulate prior phases (Phases 3 - 5), you can
 follow the following steps.
 
-1. Run `gdk config set gitlab.topology_service.enabled false`
-1. Make sure that all the additional cells instances in your primary `gdk.yml` override the value you set in the previous step,
+1. Disable Topology service client for the primary cell by running `gdk config set gitlab.topology_service.enabled false`
+1. Enable Topology service client for all the rest of cells in your primary `gdk.yml` by having something looks like this:
 so your `gdk.yml` can look like this:
 
     ```yaml
@@ -163,11 +164,10 @@ so your `gdk.yml` can look like this:
 
     Overriding specific configuration in additional is explained in details in a previous section in this documentation file.
 
-1. Run `gdk reconfigure`.
-1. Run `gdk cells up`.
+1. Run `gdk reconfigure` to reflect the changes for the primary cell.
+1. Run `gdk cells up` to reflect the changes for the rest of cells.
 1. Run `gdk restart`.
-1. If you visit `http://gdk.test:3000` from your browser, you might get an error because of existing cookies. Clean
-up your browser cookies and try again.
+1. If you get an error when visiting the running GDK, try to clear existing cookies because they can interfere with the new cells settings.
 
 ### Removing cells permanently
 

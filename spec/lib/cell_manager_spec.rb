@@ -92,7 +92,6 @@ RSpec.describe CellManager do
             cell:
               id: 2
               name: cell-2
-              skip_sequence_alteration: false
             rails:
               port: #{GDK.config.port}
               hostname: #{GDK.config.hostname}
@@ -121,7 +120,6 @@ RSpec.describe CellManager do
             cell:
               id: 3
               name: cell-3
-              skip_sequence_alteration: false
             rails:
               port: #{GDK.config.port}
               hostname: #{GDK.config.hostname}
@@ -150,7 +148,6 @@ RSpec.describe CellManager do
             cell:
               id: 4
               name: cell-4
-              skip_sequence_alteration: false
             rails:
               hostname: #{GDK.config.hostname}
               port: #{GDK.config.port}

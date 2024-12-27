@@ -41,63 +41,94 @@ install_os_deps() {
   fi
 }
 
-compile_project() {
+clone_repository() {
   local repo_url=$1
   local branch=$2
   local work_dir=$3
-  local build_commands=$4
-  local upload_command=$5
 
   echo "Cloning $repo_url..."
   git clone --branch "$branch" --depth 1 --single-branch "$repo_url"
-  cd "$work_dir"
+  cd "$work_dir" || exit 1
+}
+
+setup_build_environment() {
+  echo "Setting up build environment..."
   mkdir -p build
-  
-  [[ "$BUILD_OS" == "darwin" ]] && asdf install
 
-  eval "$build_commands"
+  if [[ "$BUILD_OS" == "darwin" ]]; then
+    echo "Running asdf install for macOS..."
+    asdf install
+  fi
+}
 
+generate_checksums() {
+  echo "Generating checksums..."
   find build -type f -print0 | xargs -0 sha256sum > checksums.txt
-  cd "$CI_PROJECT_DIR"
-
-  eval "$upload_command"
 }
 
 compile_gitaly() {
   local version
   version=$(curl --url "$GITALY_SERVER_VERSION_FILE_URL")
-  compile_project \
-    "https://gitlab.com/gitlab-org/gitaly.git" \
-    "master" \
-    "gitaly" \
-    "git checkout $version; \
-    GOOS=$BUILD_OS GOARCH=$BUILD_ARCH make WITH_BUNDLED_GIT=YesPlease BUNDLE_FLAGS=--no-deployment; \
-    rm _build/bin/gitaly-git*; \
-    rm _build/bin/gitaly-{ssh,hooks,lfs-smudge,gpg}; \
-    mv _build/bin/* build" \
-    "support/package-helper gitaly upload"
+
+  clone_repository "https://gitlab.com/gitlab-org/gitaly.git" "master" "gitaly"
+  setup_build_environment
+
+  echo "Building Gitaly..."
+  git checkout "$version"
+  GOOS=$BUILD_OS GOARCH=$BUILD_ARCH make WITH_BUNDLED_GIT=YesPlease BUNDLE_FLAGS=--no-deployment
+
+  echo "Cleaning up unnecessary binaries..."
+  rm _build/bin/gitaly-git*
+  rm _build/bin/gitaly-{ssh,hooks,lfs-smudge,gpg}
+
+  echo "Moving binaries to build directory..."
+  mv _build/bin/* build
+
+  generate_checksums
+
+  cd "$CI_PROJECT_DIR" || exit 1
+    
+  echo "Uploading Gitaly package..."
+  support/package-helper gitaly upload
 }
 
 compile_gitlab_shell() {
   local version
   version=$(curl --url "$GITLAB_SHELL_VERSION_FILE_URL")
-  compile_project \
-    "https://gitlab.com/gitlab-org/gitlab-shell.git" \
-    "v$version" \
-    "gitlab-shell" \
-    "CGO_ENABLED=0 GOOS=$BUILD_OS GOARCH=$BUILD_ARCH make build; \
-    mv bin/* build" \
-    "support/package-helper gitlab_shell upload"
+
+  clone_repository "https://gitlab.com/gitlab-org/gitlab-shell.git" "v$version" "gitlab-shell"
+  setup_build_environment
+
+  echo "Building GitLab Shell..."
+  CGO_ENABLED=0 GOOS=$BUILD_OS GOARCH=$BUILD_ARCH make build
+
+  echo "Moving binaries to build directory..."
+  mv bin/* build
+
+  generate_checksums
+
+  cd "$CI_PROJECT_DIR" || exit 1
+    
+  echo "Uploading GitLab Shell package..."
+  support/package-helper gitlab_shell upload
 }
 
 compile_workhorse() {
-  compile_project \
-    "https://gitlab.com/gitlab-org/gitlab.git" \
-    "master" \
-    "gitlab/workhorse" \
-    "GOOS=$BUILD_OS GOARCH=$BUILD_ARCH make; \
-    mv gitlab-* build" \
-    "support/package-helper workhorse upload"
+  clone_repository "https://gitlab.com/gitlab-org/gitlab.git" "master" "gitlab/workhorse"
+  setup_build_environment
+
+  echo "Building GitLab Workhorse..."
+  GOOS=$BUILD_OS GOARCH=$BUILD_ARCH make
+
+  echo "Moving binaries to build directory..."
+  mv gitlab-* build
+
+  generate_checksums
+
+  cd "$CI_PROJECT_DIR" || exit 1
+    
+  echo "Uploading GitLab Workhorse package..."
+  support/package-helper workhorse upload
 }
 
 main() {

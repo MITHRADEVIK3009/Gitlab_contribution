@@ -70,7 +70,8 @@ compile_gitaly() {
     "https://gitlab.com/gitlab-org/gitaly.git" \
     "master" \
     "gitaly" \
-    "GOOS=$BUILD_OS GOARCH=$BUILD_ARCH make WITH_BUNDLED_GIT=YesPlease BUNDLE_FLAGS=--no-deployment; \
+    "git checkout $version; \
+    GOOS=$BUILD_OS GOARCH=$BUILD_ARCH make WITH_BUNDLED_GIT=YesPlease BUNDLE_FLAGS=--no-deployment; \
     rm _build/bin/gitaly-git*; \
     rm _build/bin/gitaly-{ssh,hooks,lfs-smudge,gpg}; \
     mv _build/bin/* build" \
@@ -100,12 +101,16 @@ compile_workhorse() {
 }
 
 main() {
-  if [[ -z "$PROJECT" ]]; then
-    echo "Error: BUILD_OS environment variable is not set"
-    exit 1
-  fi
+  required_vars=(PROJECT BUILD_OS BUILD_ARCH)
 
-  install_os_deps "$PROJECT"
+  for var in "${required_vars[@]}"; do
+    if [[ -z "${!var}" ]]; then
+      echo "Error: $var environment variable is not set"
+      exit 1
+    fi
+  done
+
+  install_os_deps
   install_common_deps
 
   case "$PROJECT" in

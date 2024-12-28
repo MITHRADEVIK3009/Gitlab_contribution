@@ -58,8 +58,10 @@ module Gitlab
             raise ArgumentError, "Too many targets #{targets.size}, maximum allowed #{MAXIMUM_THREADS}"
           end
 
-          threads = targets.map do |node_id, project_ids|
-            Thread.new do
+          threads = []
+
+          targets.each do |node_id, project_ids|
+            threads << Thread.new do
               response = search(query, num: num, project_ids: project_ids, node_id: node_id, search_mode: search_mode)
 
               [node_id, response]

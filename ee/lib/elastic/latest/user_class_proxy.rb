@@ -26,10 +26,11 @@ module Elastic
       end
 
       def fuzzy_query_hash(fields, query, options)
+        shoulds = []
         clause = options[:count_only] ? :filter : :must
 
-        shoulds = fields.map do |field|
-          {
+        fields.each do |field|
+          shoulds << {
             match: {
               "#{field}": {
                 query: query,

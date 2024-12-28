@@ -51,8 +51,10 @@ module ProductAnalytics
     end
 
     def funnels
-      funnels_to_send = funnel_names_to_delete.map do |funnel_name|
-        {
+      funnels_to_send = []
+
+      funnel_names_to_delete.each do |funnel_name|
+        funnels_to_send << {
           state: 'deleted',
           name: funnel_name
         }

@@ -90,7 +90,7 @@
   - "support/gitpod/**/*"
   - "support/ci/verify-gitpod-docker-image"
   - ".gitlab-ci.yml"
-  - ".gitlab/ci/**/*"
+  - ".gitlab/ci/{build,deploy,verify}.gitlab-ci.yml"
 
 .gitlab-remote-code-changes: &gitlab-remote-code-changes
   - "packages_debian.txt"

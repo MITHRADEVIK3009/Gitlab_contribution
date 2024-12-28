@@ -79,7 +79,7 @@ module GDK
         end
 
         def diff_with_unchanged
-          out = run('git', 'diff', '--no-index', '--no-prefix', '--unified=0', '--color', file, temporary_diff_file.to_s)
+          out = run('git', 'diff', '--no-index', '--no-prefix', '--unified=2', '--color', file, temporary_diff_file.to_s)
           out.split("\n").drop(4).join("\n")
         end
 

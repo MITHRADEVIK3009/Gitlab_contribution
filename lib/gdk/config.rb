@@ -1190,7 +1190,10 @@ module GDK
         end
 
         settings :session_store do
-          bool(:unique_cookie_key_postfix) { !config.gitlab.topology_service.enabled? } # a unique key postfix based on the root directory of GDK
+          # unique_cookie_key_postfix: Unique key postfix based on the root directory of GDK
+          #    We enable it by default if all cells functionality is disabled.
+          #    Therefore, excluding the primary cell, keeps it `false`.
+          bool(:unique_cookie_key_postfix) { !config.gitlab.topology_service.enabled? && !config.gitlab_topology_service.enabled }
           string(:cookie_key) { "_gitlab_session" }
           string(:session_cookie_token_prefix) do
             config.gitlab.topology_service.enabled? ? config.gitlab.cell.name : ""
@@ -1222,6 +1225,7 @@ module GDK
       settings :cell do
         integer(:id) { CellManager::LEGACY_CELL_ID }
         string(:name) { "cell-#{id}" }
+        bool(:skip_sequence_alteration) { false }
       end
     end
 
@@ -1231,7 +1235,7 @@ module GDK
 
       settings(:databases) do
         settings(:development) do
-          integer(:shared_state) { 0 } # This inherits db=0 for compatibility reaons
+          integer(:shared_state) { 0 } # This inherits db=0 for compatibility reasons
           integer(:queues) { 1 }
           integer(:cache) { 2 }
           integer(:repository_cache) { 2 }

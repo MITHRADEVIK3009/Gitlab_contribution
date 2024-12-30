@@ -1,5 +1,5 @@
 import { nextTick } from 'vue';
-import { GlAlert } from '@gitlab/ui';
+import { GlAlert, GlFormInput, GlSprintf } from '@gitlab/ui';
 import { shallowMount } from '@vue/test-utils';
 import { GROUP_TYPE, USER_TYPE, ROLE_TYPE } from 'ee/security_orchestration/constants';
 import ApproverAction from 'ee/security_orchestration/components/policy_editor/scan_result/action/approver_action.vue';
@@ -58,7 +58,7 @@ describe('ApproverAction', () => {
     group_approvers_ids: APPROVERS_IDS,
   };
 
-  const createWrapper = (propsData = {}) => {
+  const createWrapper = (propsData = {}, provide = {}) => {
     wrapper = shallowMount(ApproverAction, {
       propsData: {
         initAction: DEFAULT_ACTION,
@@ -67,10 +67,15 @@ describe('ApproverAction', () => {
       },
       provide: {
         namespaceId: '1',
+        ...provide,
+      },
+      stubs: {
+        GlSprintf,
       },
     });
   };
 
+  const findApprovalsRequiredInput = () => wrapper.findComponent(GlFormInput);
   const findActionApprover = () => wrapper.findComponent(ApproverSelectionWrapper);
   const findAllApproverSelectionWrapper = () => wrapper.findAllComponents(ApproverSelectionWrapper);
   const findAllAlerts = () => wrapper.findAllComponents(GlAlert);
@@ -87,12 +92,12 @@ describe('ApproverAction', () => {
     it('renders', () => {
       expect(findActionApprover().props()).toEqual({
         approverIndex: 0,
-        availableTypes: APPROVER_TYPE_LIST_ITEMS,
-        approvalsRequired: 1,
-        errors: [],
-        existingApprovers: {},
-        numOfApproverTypes: 1,
         approverType: '',
+        availableTypes: APPROVER_TYPE_LIST_ITEMS,
+        existingApprovers: {},
+        isApproverFieldValid: true,
+        numOfApproverTypes: 1,
+        showAdditionalApproverText: false,
         showRemoveButton: false,
       });
     });
@@ -125,15 +130,26 @@ describe('ApproverAction', () => {
       ]);
     });
 
-    it('emits "changed" with the appropriate values on "updateApprovalsRequired"', async () => {
-      expect(findActionApprover().props('approvalsRequired')).toBe(1);
-      await emit('updateApprovalsRequired', 2);
-      expect(wrapper.emitted('changed')[1]).toEqual([
-        {
-          approvals_required: 2,
-          type: 'require_approval',
-        },
-      ]);
+    it('renders the number of approvers input with a valid state', () => {
+      const approvalsRequiredInput = findApprovalsRequiredInput();
+      expect(approvalsRequiredInput.exists()).toBe(true);
+      expect(approvalsRequiredInput.attributes('state')).toBe('true');
+    });
+
+    it('triggers an update when changing number of approvals required', async () => {
+      const approvalRequestPlusOne = DEFAULT_ACTION.approvals_required + 1;
+      const formInput = findApprovalsRequiredInput();
+
+      await formInput.vm.$emit('update', approvalRequestPlusOne);
+
+      expect(wrapper.emitted('changed')[1][0]).toEqual({
+        approvals_required: approvalRequestPlusOne,
+        type: 'require_approval',
+      });
+    });
+
+    it('renders the correct message for the first type added', () => {
+      expect(findSectionLayout().text()).toBe('Require  approval from:');
     });
   });
 
@@ -148,6 +164,41 @@ describe('ApproverAction', () => {
         dismissible: false,
       });
       expect(allAlerts.at(0).text()).toBe(error.message);
+    });
+
+    it('renders the number of approvers input with an invalid state', () => {
+      createWrapper({ errors: [{ field: 'approvers_ids' }] });
+      const approvalsRequiredInput = findApprovalsRequiredInput();
+      expect(approvalsRequiredInput.exists()).toBe(true);
+      expect(approvalsRequiredInput.attributes('state')).toBe(undefined);
+    });
+
+    it('renders the alert only for related to action error', () => {
+      const error = { title: 'Error', message: 'Something went wrong', index: 0 };
+      const error2 = { title: 'Error 2', message: 'Something went wrong 2', index: 1 };
+      const errorWithoutIndex = {
+        title: 'Error without index',
+        message: 'Something went wrong without index',
+      };
+      createWrapper(
+        { errors: [error, error2, errorWithoutIndex], actionIndex: 1 },
+        { glFeatures: { multipleApprovalActions: true } },
+      );
+
+      const allAlerts = findAllAlerts();
+      expect(allAlerts).toHaveLength(2);
+
+      expect(allAlerts.at(0).props()).toMatchObject({
+        title: error2.title,
+        dismissible: false,
+      });
+      expect(allAlerts.at(0).text()).toBe(error2.message);
+
+      expect(allAlerts.at(1).props()).toMatchObject({
+        title: errorWithoutIndex.title,
+        dismissible: false,
+      });
+      expect(allAlerts.at(1).text()).toBe(errorWithoutIndex.message);
     });
   });
 

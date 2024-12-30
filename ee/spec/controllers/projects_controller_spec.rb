@@ -6,7 +6,7 @@ RSpec.describe ProjectsController, feature_category: :groups_and_projects do
   let_it_be(:user) { create(:user) }
   let_it_be(:group) { create(:group) }
 
-  let_it_be(:project, reload: true) { create(:project) }
+  let_it_be(:project, reload: true) { create(:project, namespace: group) }
 
   let_it_be(:public_project) { create(:project, :public, :repository, namespace: group) }
 
@@ -70,6 +70,7 @@ RSpec.describe ProjectsController, feature_category: :groups_and_projects do
 
         allow_next_instance_of(ProjectPresenter) do |presenter|
           allow(presenter).to receive(:repository_size_excess).and_return(1)
+          allow(presenter.namespace).to receive(:additional_purchased_storage_size).and_return(1)
         end
 
         public_project.namespace.add_owner(user)
@@ -299,7 +300,7 @@ RSpec.describe ProjectsController, feature_category: :groups_and_projects do
           before do
             stub_uploads_object_storage(FileUploader)
             # TODO: https://gitlab.com/gitlab-org/gitlab/-/issues/474656
-            allow(Gitlab::QueryLimiting).to receive(:threshold).and_return(203)
+            allow(Gitlab::QueryLimiting).to receive(:threshold).and_return(206)
           end
 
           it 'creates the project from project template', :sidekiq_might_not_need_inline do
@@ -322,7 +323,11 @@ RSpec.describe ProjectsController, feature_category: :groups_and_projects do
         end
 
         it 'does not create the project from project template' do
-          expect { post :create, params: { project: templates_params } }.not_to change { Project.count }
+          expect_next_instance_of(Project) do |project|
+            expect(project).not_to receive(:save)
+          end
+
+          post :create, params: { project: templates_params }
 
           expect(response).to have_gitlab_http_status(:ok)
           expect(response.body).to match(/Template name .* is unknown or invalid/)
@@ -391,24 +396,47 @@ RSpec.describe ProjectsController, feature_category: :groups_and_projects do
       expect(project.project_setting.cve_id_request_enabled).to eq(true)
     end
 
-    it 'updates duo_features_enabled' do
-      project.project_setting.duo_features_enabled = false
-      project.project_setting.save!
+    context 'when enabling duo features' do
+      let(:params) { { project_setting_attributes: { duo_features_enabled: true } } }
 
-      params = {
-        project_setting_attributes: {
-          duo_features_enabled: true
-        }
-      }
-      put :update,
-        params: {
-          namespace_id: project.namespace,
-          id: project,
-          project: params
-        }
-      project.reload
+      let(:request) do
+        put :update, params: { namespace_id: project.namespace, id: project, project: params }
+      end
 
-      expect(project.project_setting.duo_features_enabled).to eq(true)
+      it 'updates duo_features_enabled' do
+        project.project_setting.duo_features_enabled = false
+        project.project_setting.save!
+
+        request
+
+        expect(project.reload.project_setting.duo_features_enabled).to eq(true)
+      end
+
+      context 'when duo features are locked by the ancestor' do
+        before do
+          project.project_setting.duo_features_enabled = false
+          project.project_setting.save!
+
+          project.namespace.namespace_settings.lock_duo_features_enabled = true
+          project.namespace.namespace_settings.duo_features_enabled = false
+          project.namespace.namespace_settings.save!
+        end
+
+        it 'does not update duo feature' do
+          expect { request }.not_to change { project.reload.project_setting.duo_features_enabled }.from(false)
+        end
+
+        context 'with more params passed' do
+          let(:params) do
+            { project_setting_attributes: { duo_features_enabled: true }, description: 'Settings test' }
+          end
+
+          it 'does not update duo feature, but updates other attributes' do
+            expect { request }.not_to change { project.reload.project_setting.duo_features_enabled }.from(false)
+            expect(project.description).to eq('Settings test')
+          end
+        end
+      end
     end
 
     context 'when merge_pipelines_enabled param is specified' do
@@ -859,7 +887,7 @@ RSpec.describe ProjectsController, feature_category: :groups_and_projects do
     end
   end
 
-  describe 'DELETE #destroy', feature_category: :groups_and_projects do
+  describe 'DELETE #destroy', feature_category: :groups_and_projects, time_travel_to: '2025-02-04' do
     let(:project) { create(:project, group: group) }
 
     before do
@@ -886,6 +914,7 @@ RSpec.describe ProjectsController, feature_category: :groups_and_projects do
         expect(project.reload.hidden?).to be_falsey
         expect(response).to have_gitlab_http_status(:found)
         expect(response).to redirect_to(project_path(project))
+        expect(flash[:toast]).to be_nil
       end
     end
 
@@ -898,6 +927,7 @@ RSpec.describe ProjectsController, feature_category: :groups_and_projects do
         expect(project.reload.hidden?).to be_truthy
         expect(response).to have_gitlab_http_status(:found)
         expect(response).to redirect_to(dashboard_projects_path)
+        expect(flash[:toast]).to eq("Deleting project '#{project.full_name}'. All data will be removed on 2025-02-11.")
       end
     end
 

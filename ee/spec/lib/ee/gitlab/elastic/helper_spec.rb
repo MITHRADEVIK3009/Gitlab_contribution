@@ -164,7 +164,7 @@ RSpec.describe Gitlab::Elastic::Helper, :request_store, feature_category: :globa
       helper.delete_migrations_index
     end
 
-    it 'creates the index' do
+    it 'creates the index', quarantine: 'https://gitlab.com/gitlab-org/gitlab/-/issues/495782' do
       expect { helper.create_migrations_index }
         .to change { helper.migrations_index_exists? }
               .from(false).to(true)
@@ -220,7 +220,7 @@ RSpec.describe Gitlab::Elastic::Helper, :request_store, feature_category: :globa
       helper.create_migrations_index
     end
 
-    it 'deletes the migrations index' do
+    it 'deletes the migrations index', quarantine: 'https://gitlab.com/gitlab-org/gitlab/-/issues/500960' do
       expect { helper.delete_migrations_index }
         .to change { helper.migrations_index_exists? }
               .from(true).to(false)
@@ -522,17 +522,19 @@ RSpec.describe Gitlab::Elastic::Helper, :request_store, feature_category: :globa
           work_item_type_id: :all,
           noteable_id: :all,
           owner_id: :all
-        }
+        }.with_indifferent_access
       end
 
+      # document mapping type must match database column type
+      # see https://docs.gitlab.com/ee/development/advanced_search.html#create-the-index
       it 'has correct foreign key types' do
         standalone_indices_proxies.each do |proxy|
-          mappings = proxy.mappings.to_hash
+          mappings = proxy.mappings.to_hash.with_indifferent_access
 
-          mappings[:properties].select { |k, _| k =~ /(^id$)|(_id$)/ }.each do |key, value|
+          mappings['properties'].select { |k, _| k =~ /(^id$)|(_id$)/ }.each do |key, value|
             next if ignore_columns[key] == :all || ignore_columns[key]&.include?(proxy.target)
 
-            expect(value[:type]).to eq(:long), "#{proxy.target}.#{key} is not a long"
+            expect([:long, 'long']).to include(value[:type]), "#{proxy.target}.#{key} is not a long"
           end
         end
       end
@@ -559,54 +561,69 @@ RSpec.describe Gitlab::Elastic::Helper, :request_store, feature_category: :globa
   end
 
   describe '#server_info' do
-    subject { helper.server_info }
-
-    context 'server is accessible' do
-      before do
-        allow(described_class.default.client).to receive(:info).and_return(info)
-      end
-
-      context 'using elasticsearch' do
-        let(:info) do
-          {
-            'version' => {
-              'number' => '7.9.3',
-              'build_type' => 'docker',
-              'lucene_version' => '8.11.4'
-            }
-          }
-        end
-
-        it 'returns server info' do
-          is_expected.to include(distribution: 'elasticsearch', version: '7.9.3', build_type: 'docker', lucene_version: '8.11.4')
-        end
-      end
-
-      context 'using opensearch' do
-        let(:info) do
-          {
-            'version' => {
-              'distribution' => 'opensearch',
-              'number' => '1.0.0',
-              'build_type' => 'tar',
-              'lucene_version' => '8.10.1'
-            }
-          }
-        end
-
-        it 'returns server info' do
-          is_expected.to include(distribution: 'opensearch', version: '1.0.0', build_type: 'tar', lucene_version: '8.10.1')
-        end
+    context 'with cached information' do
+      it 'uses the correct cache key' do
+        expected_key = [
+          described_class.name,
+          :server_info,
+          OpenSSL::Digest::SHA256.hexdigest(::Gitlab::CurrentSettings.elasticsearch_url.join(','))
+        ]
+        expect(Rails.cache).to receive(:fetch).with(expected_key,
+          expires_in: described_class::SERVER_INFO_EXPIRES_IN).and_call_original
+        helper.server_info
       end
     end
 
-    context 'server is inaccessible' do
-      before do
-        allow(described_class.default.client).to receive(:info).and_raise(StandardError)
+    context 'without cached information' do
+      subject { helper.server_info(skip_cache: true) }
+
+      context 'server is accessible' do
+        before do
+          allow(described_class.default.client).to receive(:info).and_return(info)
+        end
+
+        context 'using elasticsearch' do
+          let(:info) do
+            {
+              'version' => {
+                'number' => '7.9.3',
+                'build_type' => 'docker',
+                'lucene_version' => '8.11.4'
+              }
+            }
+          end
+
+          it 'returns server info' do
+            is_expected.to include(distribution: 'elasticsearch', version: '7.9.3', build_type: 'docker', lucene_version: '8.11.4')
+          end
+        end
+
+        context 'using opensearch' do
+          let(:info) do
+            {
+              'version' => {
+                'distribution' => 'opensearch',
+                'number' => '1.0.0',
+                'build_type' => 'tar',
+                'lucene_version' => '8.10.1'
+              }
+            }
+          end
+
+          it 'returns server info' do
+            is_expected.to include(distribution: 'opensearch', version: '1.0.0', build_type: 'tar', lucene_version: '8.10.1')
+          end
+        end
       end
 
-      it 'returns empty hash' do
-        is_expected.to eq({})
+      context 'server is inaccessible' do
+        before do
+          allow(described_class.default.client).to receive(:info).and_raise(StandardError)
+        end
+
+        it 'returns empty hash' do
+          is_expected.to eq({})
+        end
       end
     end
   end
@@ -693,15 +710,14 @@ RSpec.describe Gitlab::Elastic::Helper, :request_store, feature_category: :globa
   describe '#vectors_supported?' do
     using RSpec::Parameterized::TableSyntax
 
-    subject { helper.vectors_supported?(arg) }
+    subject { helper.vectors_supported?(distribution.to_sym) }
 
-    where(:arg, :distribution, :version, :result) do
-      :elasticsearch  | 'elasticsearch' | '6.8.23' | false
-      :elasticsearch  | 'elasticsearch' | '7.17.0' | false
-      :elasticsearch  | 'elasticsearch' | '8.0.0'  | true
-      :opensearch     | 'elasticsearch' | '8.0.0'  | false
-      :opensearch     | 'opensearch'    | '1.3.3'  | false
-      :opensearch     | 'opensearch'    | '2.1.0'  | false
+    where(:distribution, :version, :result) do
+      'elasticsearch' | '6.8.23' | false
+      'elasticsearch' | '7.17.0' | false
+      'elasticsearch' | '8.0.0'  | true
+      'opensearch'    | '1.3.3'  | true
+      'opensearch'    | '2.1.0'  | true
     end
 
     before do

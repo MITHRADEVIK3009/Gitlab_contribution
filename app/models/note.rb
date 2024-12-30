@@ -56,11 +56,8 @@ class Note < ApplicationRecord
   # Attribute used to store the attributes that have been changed by quick actions.
   attr_writer :commands_changes
 
-  # Attribute used to store the quick action command names.
-  attr_accessor :command_names
-
-  # Attribute used to determine whether keep_around_commits will be skipped for diff notes.
-  attr_accessor :skip_keep_around_commits
+  # Attribute used to store the status of quick actions.
+  attr_accessor :quick_actions_status
 
   attribute :system, default: false
 
@@ -188,7 +185,7 @@ class Note < ApplicationRecord
   # Syncs `confidential` with `internal` as we rename the column.
   # https://gitlab.com/gitlab-org/gitlab/-/issues/367923
   before_create :set_internal_flag
-  after_save :keep_around_commit, if: :for_project_noteable?, unless: -> { importing? || skip_keep_around_commits }
+  after_save :keep_around_commit, if: :needs_keep_around_ref?
   after_save :touch_noteable, unless: :importing?
   after_commit :notify_after_create, on: :create
   after_commit :notify_after_destroy, on: :destroy
@@ -484,6 +481,8 @@ class Note < ApplicationRecord
       'alert_management_alert'
     elsif for_vulnerability?
       'security_resource'
+    elsif for_wiki_page?
+      'wiki_page'
     else
       noteable_type.demodulize.underscore
     end
@@ -721,6 +720,10 @@ class Note < ApplicationRecord
     attributes.keys
   end
 
+  def uploads_sharding_key
+    { namespace_id: namespace_id }
+  end
+
   private
 
   def trigger_note_subscription?
@@ -743,8 +746,12 @@ class Note < ApplicationRecord
     !group_restriction || Ability.allowed?(user, group_restriction, project&.group)
   end
 
+  def needs_keep_around_ref?
+    for_project_noteable? && !for_merge_request? && !importing?
+  end
+
   def keep_around_commit
-    project.repository.keep_around(self.commit_id, source: self.class.name)
+    project.repository.keep_around(self.commit_id, source: "#{noteable_type}/#{self.class.name}")
   end
 
   def ensure_namespace_id
@@ -791,7 +798,9 @@ class Note < ApplicationRecord
   def does_not_exceed_notes_limit?
     return unless noteable
 
-    errors.add(:base, _('Maximum number of comments exceeded')) if noteable.notes.count >= Noteable::MAX_NOTES_LIMIT
+    notes_count = noteable.persisted? ? noteable.notes.count : noteable.notes.size
+
+    errors.add(:base, _('Maximum number of comments exceeded')) if notes_count >= Noteable::MAX_NOTES_LIMIT
   end
 
   def noteable_label_url_method

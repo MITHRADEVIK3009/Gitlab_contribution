@@ -149,6 +149,13 @@ RSpec.describe GitlabSubscriptions::Duo::BulkAssignService, feature_category: :s
             bulk_assign
           end
 
+          it 'does not call the self-managed seat assignment email worker' do
+            expect(::GitlabSubscriptions::AddOnPurchases::EmailOnDuoBulkUserAssignmentsWorker)
+               .not_to receive(:perform_async)
+
+            bulk_assign
+          end
+
           context 'when a user is already assigned' do
             let_it_be(:user) { create(:user) }
             let_it_be(:user_2) { create(:user) }
@@ -319,7 +326,7 @@ RSpec.describe GitlabSubscriptions::Duo::BulkAssignService, feature_category: :s
           add_on_purchase_id: add_on_purchase.id,
           message: 'Duo Bulk User Assignment',
           response_type: 'error',
-          payload: { errors: error_message, user_ids: user_ids }
+          payload: { errors: error_message, user_ids: match_array(user_ids) }
         }
       end
 
@@ -328,7 +335,7 @@ RSpec.describe GitlabSubscriptions::Duo::BulkAssignService, feature_category: :s
           add_on_purchase_id: add_on_purchase.id,
           message: 'Duo Bulk User Assignment',
           response_type: 'success',
-          payload: { users: user_ids.reverse }
+          payload: { users: match_array(user_ids) }
         }
       end
 
@@ -385,7 +392,7 @@ RSpec.describe GitlabSubscriptions::Duo::BulkAssignService, feature_category: :s
             create(:gitlab_subscription_add_on_purchase, quantity: 50, add_on: add_on)
           end
 
-          it 'assigns users with log' do
+          it 'assigns users with log', quarantine: 'https://gitlab.com/gitlab-org/gitlab/-/issues/477823' do
             expect(Gitlab::AppLogger).to receive(:info).with(expected_success_log)
 
             response = bulk_assign
@@ -398,6 +405,26 @@ RSpec.describe GitlabSubscriptions::Duo::BulkAssignService, feature_category: :s
             expect(::Onboarding::AddOnSeatAssignmentIterableTriggerWorker).not_to receive(:perform_async)
 
             bulk_assign
+          end
+
+          context 'with the duo bulk email worker' do
+            it 'calls the mailer for all users', :sidekiq_inline do
+              expect(::GitlabSubscriptions::AddOnPurchases::EmailOnDuoBulkUserAssignmentsWorker)
+                .to receive(:perform_async).with(match_array(user_ids), 'duo_pro_email').and_call_original
+
+              expect do
+                bulk_assign
+              end.to have_enqueued_mail(GitlabSubscriptions::DuoSeatAssignmentMailer, :duo_pro_email).exactly(3).times
+            end
+
+            it 'does not call the worker when duo_seat_assignment_email_for_sm flag is off' do
+              stub_feature_flags(duo_seat_assignment_email_for_sm: false)
+
+              expect(::GitlabSubscriptions::AddOnPurchases::EmailOnDuoBulkUserAssignmentsWorker)
+                .not_to receive(:perform_async)
+
+              bulk_assign
+            end
           end
 
           context 'when some users are invalid' do
@@ -478,6 +505,13 @@ RSpec.describe GitlabSubscriptions::Duo::BulkAssignService, feature_category: :s
 
             expect(response.error?).to be_truthy
             expect(response.message).to eq(error_message)
+          end
+
+          it 'does not call the duo bulk email worker' do
+            expect(::GitlabSubscriptions::AddOnPurchases::EmailOnDuoBulkUserAssignmentsWorker)
+              .not_to receive(:perform_async)
+
+            bulk_assign
           end
         end
       end

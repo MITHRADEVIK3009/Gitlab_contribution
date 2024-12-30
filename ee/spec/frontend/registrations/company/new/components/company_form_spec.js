@@ -17,8 +17,10 @@ describe('CompanyForm', () => {
         user: {
           firstName: 'Joe',
           lastName: 'Doe',
+          emailDomain: '_email_domain_',
         },
         trackActionForErrors: '_trackActionForErrors_',
+        formType: 'registration',
         ...provideData,
       },
     });
@@ -49,9 +51,9 @@ describe('CompanyForm', () => {
     });
   });
 
-  describe('when initialTrial is true', () => {
+  describe('when formType is trial', () => {
     beforeEach(() => {
-      wrapper = createComponent({ initialTrial: true });
+      wrapper = createComponent({ formType: 'trial' });
     });
 
     it('displays correct description text', () => {
@@ -69,7 +71,7 @@ describe('CompanyForm', () => {
     });
   });
 
-  describe('when initialTrial is false', () => {
+  describe('when formType is registration', () => {
     beforeEach(() => {
       wrapper = createComponent();
     });
@@ -81,13 +83,13 @@ describe('CompanyForm', () => {
     });
 
     it('displays correct text on submit button', () => {
-      expect(findSubmitButton().text()).toBe('Start free GitLab Ultimate trial');
+      expect(findSubmitButton().text()).toBe('Start free Ultimate + GitLab Duo Enterprise trial');
     });
 
     it('displays correct footer text', () => {
       expect(findFooterDescriptionText().exists()).toBe(true);
       expect(findFooterDescriptionText().text()).toBe(
-        "You don't need a credit card to start a trial. After the 30-day trial period, your account automatically becomes a GitLab Free account. You can use your GitLab Free account forever, or upgrade to a paid tier.",
+        'Your free Ultimate & GitLab Duo Enterprise Trial lasts for 60 days. After this period, you can maintain a GitLab Free account forever, or upgrade to a paid plan.',
       );
     });
   });
@@ -108,7 +110,7 @@ describe('CompanyForm', () => {
     it('tracks form submission', () => {
       findForm().vm.$emit('submit');
 
-      expect(trackCompanyForm).toHaveBeenCalledWith('ultimate_trial');
+      expect(trackCompanyForm).toHaveBeenCalledWith('ultimate_trial', '_email_domain_');
     });
   });
 });

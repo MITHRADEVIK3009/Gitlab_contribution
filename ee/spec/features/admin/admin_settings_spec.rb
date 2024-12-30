@@ -340,6 +340,7 @@ RSpec.describe 'Admin updates EE-only settings' do
       expect(current_settings.new_user_signups_cap).to be_nil
 
       page.within('#js-signup-settings') do
+        find_by_testid('seat-controls-user-cap').click
         fill_in 'application_setting[new_user_signups_cap]', with: 5
 
         click_button 'Save changes'
@@ -349,13 +350,18 @@ RSpec.describe 'Admin updates EE-only settings' do
     end
 
     context 'with a user cap assigned' do
+      let(:seat_control_user_cap) { 1 }
+
       before do
-        current_settings.update_attribute(:new_user_signups_cap, 5)
+        current_settings.update!(new_user_signups_cap: 5, seat_control: seat_control_user_cap)
+
+        page.refresh
       end
 
       it 'changes the user cap to unlimited' do
         page.within('#js-signup-settings') do
           fill_in 'application_setting[new_user_signups_cap]', with: nil
+          find_by_testid("seat-controls-open-access").click
 
           click_button 'Save changes'
 
@@ -372,12 +378,13 @@ RSpec.describe 'Admin updates EE-only settings' do
         it 'displays a modal confirmation when removing the cap' do
           page.within('#js-signup-settings') do
             fill_in 'application_setting[new_user_signups_cap]', with: nil
+            find_by_testid("seat-controls-open-access").click
 
             click_button 'Save changes'
           end
 
           page.within('.modal') do
-            click_button 'Approve 1 user'
+            click_button 'Proceed and approve 1 user'
           end
 
           expect(current_settings.new_user_signups_cap).to be_nil
@@ -405,14 +412,17 @@ RSpec.describe 'Admin updates EE-only settings' do
         [:unchanged_false, :changed_from_unlimited_to_limited, false, :submits_form],
         [:unchanged_false, :unchanged_unlimited, false, :submits_form]
       ].each do |(require_admin_approval_action, user_cap_action, add_pending_user, button_effect)|
-        it "#{button_effect} if 'require admin approval for new sign-ups' is #{require_admin_approval_action} and the user cap is #{user_cap_action} and #{add_pending_user ? "has" : "doesn't have"} pending user count" do
+        it "#{button_effect} if 'require admin approval for new sign-ups' is #{require_admin_approval_action} and the user cap is #{user_cap_action} and #{add_pending_user ? 'has' : "doesn't have"} pending user count" do
           user_cap_default = 5
+          seat_control_user_cap = 1
           require_admin_approval_value = [:unchanged_true, :toggled_off].include?(require_admin_approval_action)
 
           current_settings.update_attribute(:require_admin_approval_after_user_signup, require_admin_approval_value)
 
           unless [:changed_from_unlimited_to_limited, :unchanged_unlimited].include?(user_cap_action)
-            current_settings.update_attribute(:new_user_signups_cap, user_cap_default)
+            current_settings.update!(new_user_signups_cap: user_cap_default, seat_control: seat_control_user_cap)
+
+            page.refresh
           end
 
           if add_pending_user
@@ -435,7 +445,9 @@ RSpec.describe 'Admin updates EE-only settings' do
               fill_in 'application_setting[new_user_signups_cap]', with: user_cap_default - 1
             when :changed_from_limited_to_unlimited
               fill_in 'application_setting[new_user_signups_cap]', with: nil
+              find_by_testid("seat-controls-open-access").click
             when :changed_from_unlimited_to_limited
+              find_by_testid('seat-controls-user-cap').click
               fill_in 'application_setting[new_user_signups_cap]', with: user_cap_default
             end
 
@@ -445,7 +457,7 @@ RSpec.describe 'Admin updates EE-only settings' do
           case button_effect
           when :shows_confirmation_modal
             expect(page).to have_selector('.modal')
-            expect(page).to have_css('.modal .modal-body', text: 'By making this change, you will automatically approve 1 user who is pending approval.')
+            expect(page).to have_css('.modal .modal-body', text: 'By changing this setting, you can also automatically approve 1 user who is pending approval.')
           when :submits_form
             expect(page).to have_content 'Application settings saved successfully'
           end

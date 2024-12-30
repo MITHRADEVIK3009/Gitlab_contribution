@@ -12,9 +12,10 @@ import {
   WIDGET_TYPE_START_AND_DUE_DATE,
   WORK_ITEM_TYPE_VALUE_EPIC,
 } from '~/work_items/constants';
-import { humanTimeframe, localeDateFormat, newDate } from '~/lib/utils/datetime_utility';
+import { humanTimeframe, isInPast, localeDateFormat, newDate } from '~/lib/utils/datetime_utility';
 import timeagoMixin from '~/vue_shared/mixins/timeago';
 import { getIterationPeriod } from 'ee/iterations/utils';
+import WorkItemAttribute from '~/vue_shared/components/work_item_attribute.vue';
 
 export default {
   name: 'WorkItemLinkChildEE',
@@ -24,6 +25,7 @@ export default {
     IssueHealthStatus,
     WorkItemLinkChildMetadata,
     WorkItemRolledUpHealthStatus,
+    WorkItemAttribute,
   },
   directives: {
     GlTooltip: GlTooltipDirective,
@@ -119,6 +121,18 @@ export default {
     weightTooltip() {
       return this.workItemType === WORK_ITEM_TYPE_VALUE_EPIC ? __('Issue weight') : __('Weight');
     },
+    isOverdue() {
+      if (!this.dueDate) {
+        return false;
+      }
+      return isInPast(newDate(this.dueDate)) && this.isChildItemOpen;
+    },
+    overdueText() {
+      return this.isOverdue ? ` (${__('overdue')})` : '';
+    },
+    datesIcon() {
+      return this.isOverdue ? 'calendar-overdue' : 'calendar';
+    },
   },
   methods: {
     getTimestamp(rawTimestamp) {
@@ -138,20 +152,21 @@ export default {
     :metadata-widgets="metadataWidgets"
   >
     <template #left-metadata>
-      <div
+      <work-item-attribute
         v-if="shouldShowWeight"
-        ref="weightData"
-        data-testid="item-weight"
-        class="gl-flex gl-cursor-help gl-items-center gl-gap-2"
+        anchor-id="item-weight"
+        wrapper-component="div"
+        wrapper-component-class="gl-flex gl-cursor-help gl-items-center gl-gap-2"
+        :title="`${workItemWeight}`"
+        icon-name="weight"
+        tooltip-placement="top"
       >
-        <gl-icon name="weight" />
-        <span data-testid="weight-value">{{ workItemWeight }}</span>
-        <gl-tooltip :target="() => $refs.weightData">
+        <template #tooltip-text>
           <span data-testid="weight-tooltip" class="gl-font-bold">
             {{ weightTooltip }}
           </span>
-        </gl-tooltip>
-      </div>
+        </template>
+      </work-item-attribute>
       <div
         v-if="iteration"
         ref="iterationData"
@@ -175,20 +190,22 @@ export default {
           </div>
         </gl-tooltip>
       </div>
-      <div
+      <work-item-attribute
         v-if="showDate"
-        ref="datesData"
-        data-testid="item-dates"
-        class="gl-flex gl-min-w-10 gl-max-w-26 gl-cursor-help gl-flex-wrap gl-gap-2"
+        anchor-id="item-dates"
+        wrapper-component="div"
+        wrapper-component-class="gl-flex gl-min-w-10 gl-max-w-26 gl-cursor-help gl-flex-wrap gl-gap-2"
+        :title="workItemTimeframe"
+        tooltip-placement="top"
       >
-        <gl-icon name="calendar" />
-        <span data-testid="dates-value">{{ workItemTimeframe }}</span>
-        <gl-tooltip :target="() => $refs.datesData">
-          <div class="gl-font-bold">
-            {{ __('Dates') }}
-          </div>
-        </gl-tooltip>
-      </div>
+        <template #icon>
+          <gl-icon :variant="isOverdue ? 'danger' : 'current'" :name="datesIcon" />
+        </template>
+        <template #tooltip-text>
+          <span class="gl-font-bold">{{ __('Dates') }}</span
+          ><span>{{ overdueText }}</span>
+        </template>
+      </work-item-attribute>
       <div
         v-if="hasProgress"
         ref="progressTooltip"
@@ -220,6 +237,7 @@ export default {
         />
         <issue-health-status
           v-if="healthStatus && isChildItemOpen"
+          class="gl-text-nowrap"
           display-as-text
           text-size="sm"
           :health-status="healthStatus"

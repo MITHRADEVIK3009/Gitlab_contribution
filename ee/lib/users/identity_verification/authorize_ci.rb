@@ -16,7 +16,6 @@ module Users
         return unless user
         return unless project.shared_runners_enabled
 
-        authorize_credit_card!
         authorize_identity_verification!
       end
 
@@ -32,12 +31,6 @@ module Users
 
       private
 
-      def authorize_credit_card!
-        return if user.has_required_credit_card_to_run_pipelines?(project)
-
-        ci_access_denied!('Credit card required to be on file in order to run CI jobs')
-      end
-
       def authorize_identity_verification!
         return if identity_verified?
 
@@ -52,7 +45,7 @@ module Users
       end
 
       def identity_verification_enabled_for_ci?
-        ::Feature.enabled?(:ci_requires_identity_verification_on_free_plan, project, type: :gitlab_com_derisk)
+        ::Gitlab::CurrentSettings.ci_requires_identity_verification_on_free_plan
       end
 
       def project_requires_verified_user?

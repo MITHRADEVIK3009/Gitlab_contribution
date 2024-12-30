@@ -3,7 +3,7 @@ key_path: usage_activity_by_stage_monthly.manage.groups_with_event_streaming_des
 description: "Distinct count of groups with any event streaming destinations"
 product_group: compliance
 value_type: number
-status: broken
+status: removed
 repair_issue_url: https://gitlab.com/gitlab-org/gitlab/-/issues/369871
 milestone: "14.6"
 introduced_by_url: https://gitlab.com/gitlab-org/gitlab/-/issues/344670
@@ -11,7 +11,7 @@ time_frame: "28d"
 data_source: "database"
 data_category: optional
 instrumentation_class: CountGroupsWithEventStreamingDestinationsMetric
-distribution:
-- ee
-tier:
+tiers:
 - ultimate
+milestone_removed: "17.8"
+removed_by_url: https://gitlab.com/gitlab-org/gitlab/-/merge_requests/173590

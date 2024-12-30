@@ -21,38 +21,48 @@ RSpec.describe EE::ApplicationSettingsHelper, feature_category: :shared do
       expect(visible_attributes).to include(*expected_fields)
     end
 
+    it 'contains member_promotion_management parameters' do
+      expect(visible_attributes).to include(*%i[enable_member_promotion_management])
+    end
+
     context 'when identity verification is enabled' do
       before do
         stub_saas_features(identity_verification: true)
       end
 
-      it 'contains telesign values' do
-        expect(visible_attributes).to include(*%i[telesign_customer_xid telesign_api_key])
-      end
-
-      it 'contains arkose values' do
+      it 'contains identity verification related attributes' do
         expect(visible_attributes).to include(*%i[
           arkose_labs_client_secret
           arkose_labs_client_xid
+          arkose_labs_enabled
+          arkose_labs_data_exchange_enabled
           arkose_labs_namespace
           arkose_labs_private_api_key
           arkose_labs_public_api_key
+          ci_requires_identity_verification_on_free_plan
+          credit_card_verification_enabled
+          phone_verification_enabled
+          telesign_customer_xid
+          telesign_api_key
         ])
       end
     end
 
     context 'when identity verification is not enabled' do
-      it 'does not contain telesign values' do
-        expect(visible_attributes).not_to include(*%i[telesign_customer_xid telesign_api_key])
-      end
-
-      it 'does not contain arkose values' do
+      it 'does not contain identity verification related attributes' do
         expect(visible_attributes).not_to include(*%i[
           arkose_labs_client_secret
           arkose_labs_client_xid
+          arkose_labs_enabled
+          arkose_labs_data_exchange_enabled
           arkose_labs_namespace
           arkose_labs_private_api_key
           arkose_labs_public_api_key
+          ci_requires_identity_verification_on_free_plan
+          credit_card_verification_enabled
+          phone_verification_enabled
+          telesign_customer_xid
+          telesign_api_key
         ])
       end
     end
@@ -116,7 +126,7 @@ RSpec.describe EE::ApplicationSettingsHelper, feature_category: :shared do
     let(:promotion_management_available) { true }
 
     before do
-      allow(helper).to receive(:promotion_management_available?).and_return(promotion_management_available)
+      allow(helper).to receive(:member_promotion_management_feature_available?).and_return(promotion_management_available)
       application_setting.enable_member_promotion_management = true
       helper.instance_variable_set(:@application_setting, application_setting)
     end
@@ -138,6 +148,20 @@ RSpec.describe EE::ApplicationSettingsHelper, feature_category: :shared do
 
         it { is_expected.to match(hash_including({ promotion_management_available: promotion_management_available.to_s })) }
         it { is_expected.to match(hash_excluding(:enable_member_promotion_management)) }
+      end
+    end
+
+    describe 'Licensed user count' do
+      it { is_expected.to match(hash_including({ licensed_user_count: '' })) }
+
+      context 'with a license' do
+        let(:active_user_count) { 10 }
+
+        before do
+          create_current_license(plan: License::ULTIMATE_PLAN, restrictions: { active_user_count: active_user_count })
+        end
+
+        it { is_expected.to match(hash_including({ licensed_user_count: active_user_count.to_s })) }
       end
     end
   end

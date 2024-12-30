@@ -98,18 +98,34 @@ export default {
     issueLinksEndpoint() {
       return Api.buildUrl(Api.vulnerabilityIssueLinksPath).replace(':id', this.vulnerability.id);
     },
+    isRepresentationInfoAvailable() {
+      return (
+        this.glFeatures.vulnerabilityRepresentationInformation &&
+        this.vulnerability.resolvedOnDefaultBranch &&
+        this.vulnerability.representationInformation?.resolvedInCommitShaLink
+      );
+    },
     vulnerabilityDetectionData() {
-      const { pipeline, scanner, detectedAt } = this.vulnerability;
+      const { pipeline, scanner, detectedAt, representationInformation, resolvedOnDefaultBranch } =
+        this.vulnerability;
 
-      // manually submitted vulnerabilities have no associated pipeline, in that case we don't display the detection data
-      return pipeline
-        ? {
-            state: 'detected',
-            pipeline,
-            scanner,
-            detectedAt,
-          }
-        : null;
+      if (!this.isRepresentationInfoAvailable && !pipeline) {
+        return null;
+      }
+
+      return {
+        state: 'detected',
+        pipeline,
+        scanner,
+        ...(this.isRepresentationInfoAvailable
+          ? {
+              representationInformation,
+              resolvedOnDefaultBranch,
+            }
+          : {
+              detectedAt,
+            }),
+      };
     },
     mergeRequest() {
       return this.vulnerability.mergeRequestLinks.at(-1);
@@ -221,9 +237,9 @@ export default {
     <div v-if="vulnerabilityDetectionData" data-testid="detection-note">
       <div class="system-note !gl-mt-6 gl-flex gl-items-center !gl-p-0">
         <div
-          class="gl-float-left !gl-m-0 -gl-mt-1 gl-ml-2 gl-flex gl-h-6 gl-w-6 gl-items-center gl-justify-center gl-rounded-full gl-bg-gray-50 gl-text-gray-600"
+          class="gl-float-left !gl-m-0 -gl-mt-1 gl-ml-2 gl-flex gl-h-6 gl-w-6 gl-items-center gl-justify-center gl-rounded-full gl-bg-gray-50 gl-text-subtle"
         >
-          <gl-icon name="search-dot" class="circle-icon-container" />
+          <gl-icon name="search-dot" class="circle-icon-container" variant="subtle" />
         </div>
         <status-description
           :vulnerability="vulnerabilityDetectionData"

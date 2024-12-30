@@ -41,6 +41,11 @@ RSpec.describe 'geo rake tasks', :geo, :silence_stdout, feature_category: :geo_r
   describe 'geo:set_secondary_as_primary', :use_clean_rails_memory_store_caching do
     let!(:current_node) { create(:geo_node) }
     let!(:primary_node) { create(:geo_node, :primary) }
+    let(:execute) do
+      Gitlab::SidekiqSharding::Validator.allow_unrouted_sidekiq_calls do
+        run_rake_task('geo:set_secondary_as_primary')
+      end
+    end
 
     before do
       stub_current_geo_node(current_node)
@@ -52,7 +57,7 @@ RSpec.describe 'geo rake tasks', :geo, :silence_stdout, feature_category: :geo_r
       # Pre-warming the cache. See https://gitlab.com/gitlab-org/gitlab/-/merge_requests/22021
       Gitlab::Geo.primary_node
 
-      run_rake_task('geo:set_secondary_as_primary')
+      execute
 
       expect(current_node.primary?).to be_truthy
       expect(GeoNode.count).to eq(1)
@@ -62,10 +67,10 @@ RSpec.describe 'geo rake tasks', :geo, :silence_stdout, feature_category: :geo_r
       it 'enables silent mode' do
         stub_env('ENABLE_SILENT_MODE' => true)
 
-        expect { run_rake_task('geo:set_secondary_as_primary') }
+        expect { execute }
           .to change { Gitlab::CurrentSettings.silent_mode_enabled? }
-          .from(false)
-          .to(true)
+                .from(false)
+                .to(true)
       end
     end
 
@@ -73,7 +78,7 @@ RSpec.describe 'geo rake tasks', :geo, :silence_stdout, feature_category: :geo_r
       it 'does not enable silent mode' do
         stub_env('ENABLE_SILENT_MODE' => nil)
 
-        expect { run_rake_task('geo:set_secondary_as_primary') }
+        expect { execute }
           .not_to change { Gitlab::CurrentSettings.silent_mode_enabled? }
       end
     end
@@ -125,7 +130,7 @@ RSpec.describe 'geo rake tasks', :geo, :silence_stdout, feature_category: :geo_r
             allow(Gitlab::Geo).to receive(:primary_node).and_return(current_node)
 
             expect { run_rake_task('geo:update_primary_node_url') }
-             .to output(/Error saving Geo node/).to_stdout.and raise_error(SystemExit)
+              .to output(/Error saving Geo node/).to_stdout.and raise_error(SystemExit)
           end
         end
 
@@ -164,8 +169,8 @@ RSpec.describe 'geo rake tasks', :geo, :silence_stdout, feature_category: :geo_r
       let!(:geo_event_log) { create(:geo_event_log) }
       let!(:geo_node_status) { build(:geo_node_status, :healthy, geo_node: secondary_node) }
       let(:self_service_framework_checks) do
-        Gitlab::Geo.verification_enabled_replicator_classes.map { |k| /#{k.replicable_title_plural} Verified:/ } +
-          Gitlab::Geo.replication_enabled_replicator_classes.map { |k| /#{k.replicable_title_plural}:/ }
+        Gitlab::Geo.verification_enabled_replicator_classes.map { |k| /#{k.replicable_title_plural} verified:/ } +
+          Gitlab::Geo.replication_enabled_replicator_classes.map { |k| /#{k.replicable_title_plural} replicated:/ }
       end
 
       before do
@@ -197,7 +202,7 @@ RSpec.describe 'geo rake tasks', :geo, :silence_stdout, feature_category: :geo_r
           checks = [
             /Name: /,
             /URL: /,
-            /GitLab Version: /,
+            /This Node's GitLab Version: /,
             /Geo Role: /,
             /Health Status: /,
             /Sync Settings: /,
@@ -208,6 +213,40 @@ RSpec.describe 'geo rake tasks', :geo, :silence_stdout, feature_category: :geo_r
 
           checks.each do |text|
             expect { run_rake_task('geo:status') }.to output(text).to_stdout
+          end
+        end
+
+        context 'for database replication lag' do
+          let(:health_check) { instance_double(Gitlab::Geo::HealthCheck) }
+
+          before do
+            allow(Gitlab::Geo::HealthCheck).to receive(:new).and_return(health_check)
+          end
+
+          it 'prints N/A when replication is not enabled' do
+            allow(health_check).to receive_messages(
+              replication_enabled?: false,
+              db_replication_lag_seconds: nil
+            )
+
+            expect { run_rake_task('geo:status') }.to output(%r{Database replication lag: N/A}).to_stdout
+          end
+
+          it 'prints the lag in seconds when replication is enabled' do
+            allow(health_check).to receive_messages(
+              replication_enabled?: true,
+              db_replication_lag_seconds: 120
+            )
+
+            expect { run_rake_task('geo:status') }.to output(%r{Database replication lag: 120 seconds}).to_stdout
+          end
+
+          it 'prints N/A when replication is enabled but lag is nil' do
+            allow(health_check).to receive_messages(
+              replication_enabled?: true,
+              db_replication_lag_seconds: nil
+            )
+            expect { run_rake_task('geo:status') }.to output(%r{Database replication lag: N/A}).to_stdout
           end
         end
 

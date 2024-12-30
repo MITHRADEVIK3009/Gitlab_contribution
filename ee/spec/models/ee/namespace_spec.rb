@@ -8,7 +8,8 @@ RSpec.describe Namespace, feature_category: :groups_and_projects do
   include EE::GeoHelpers
   include NamespaceStorageHelpers
 
-  let(:namespace) { create(:namespace) }
+  let_it_be(:organization) { create(:organization) }
+  let(:namespace) { create(:namespace, organization: organization) }
   let!(:ultimate_plan) { create(:ultimate_plan) }
 
   it { is_expected.to have_one(:namespace_limit) }
@@ -140,15 +141,6 @@ RSpec.describe Namespace, feature_category: :groups_and_projects do
       expect(::Search::Zoekt).to receive(:index?).with(namespace).and_return(true)
 
       expect(namespace.use_zoekt?).to eq(true)
-    end
-  end
-
-  describe '#has_index_assignment?', feature_category: :global_search do
-    it 'delegates to ::Search::NamespaceIndexAssignment' do
-      index_type = Search::NoteIndex
-      expect(::Search::NamespaceIndexAssignment).to receive(:has_assignment?)
-        .with(namespace: namespace, type: index_type).and_return(true)
-      expect(namespace.has_index_assignment?(type: index_type)).to eq(true)
     end
   end
 
@@ -346,7 +338,12 @@ RSpec.describe Namespace, feature_category: :groups_and_projects do
         [
           create(:namespace),
           create(:namespace_with_plan),
-          create(:namespace_with_plan, trial_ends_on: Date.yesterday)
+          create(
+            :namespace_with_plan,
+            trial: true,
+            trial_starts_on: 1.month.ago,
+            trial_ends_on: Date.yesterday
+          )
         ]
       end
 
@@ -359,38 +356,10 @@ RSpec.describe Namespace, feature_category: :groups_and_projects do
       end
     end
 
-    describe '.not_in_default_plan', :saas do
-      subject { described_class.not_in_default_plan.ids }
-
-      where(:plan_name, :expect_in_default_plan) do
-        ::Plan::FREE     | true
-        ::Plan::DEFAULT  | true
-        ::Plan::BRONZE   | false
-        ::Plan::SILVER   | false
-        ::Plan::PREMIUM  | false
-        ::Plan::GOLD     | false
-        ::Plan::ULTIMATE | false
-      end
-
-      with_them do
-        it 'returns expected result' do
-          namespace = create(:namespace_with_plan, plan: "#{plan_name}_plan")
-
-          is_expected.to eq(expect_in_default_plan ? [] : [namespace.id])
-        end
-      end
-
-      it 'does not include namespace without subscription' do
-        create(:namespace)
-
-        is_expected.to eq([])
-      end
-    end
-
     describe '.in_specific_plans', :saas do
-      let_it_be(:free_namespace) { create(:namespace_with_plan, plan: :free_plan) }
-      let_it_be(:premium_namespace) { create(:namespace_with_plan, plan: :premium_plan) }
-      let_it_be(:ultimate_namespace) { create(:namespace_with_plan, plan: :ultimate_plan) }
+      let_it_be(:free_namespace) { create(:group_with_plan, plan: :free_plan) }
+      let_it_be(:premium_namespace) { create(:group_with_plan, plan: :premium_plan) }
+      let_it_be(:ultimate_namespace) { create(:group_with_plan, plan: :ultimate_plan) }
 
       it 'returns namespaces with the specified plan names' do
         result = described_class.in_specific_plans(%w[ultimate premium])
@@ -422,6 +391,67 @@ RSpec.describe Namespace, feature_category: :groups_and_projects do
         result = described_class.id_in(ultimate_namespace).in_specific_plans(['ultimate'])
 
         expect(result).to contain_exactly(ultimate_namespace)
+      end
+
+      it 'does not return subgroups' do
+        subgroup = create(:group, parent: ultimate_namespace)
+
+        result = described_class.id_in(subgroup).in_specific_plans([nil])
+
+        expect(result).to be_empty
+      end
+    end
+
+    describe '.by_subscription_history_for_expired_duo_enterprise_add_on', :saas do
+      let_it_be(:namespace) do
+        create(:group_with_plan, plan: :free_plan) do |n|
+          # create subscription history naturally
+          n.gitlab_subscription.update!(hosted_plan: create(:premium_plan))
+        end
+      end
+
+      let_it_be(:duo_enterprise_add_on) { create(:gitlab_subscription_add_on, :duo_enterprise) }
+
+      subject do
+        latest_history = GitlabSubscriptions::SubscriptionHistory.latest_updated_history_by_hosted_plan_id(
+          ::Plan.by_name(::Plan::FREE).select(:id), described_class.id_in(namespace.id).select(:id)
+        )
+
+        described_class.by_subscription_history_for_expired_duo_enterprise_add_on(latest_history)
+      end
+
+      context 'when namespace has an expired duo enterprise add-on' do
+        before do
+          create(
+            :gitlab_subscription_add_on_purchase,
+            namespace: namespace, add_on: duo_enterprise_add_on, expires_on: 2.days.ago
+          )
+        end
+
+        it { is_expected.to contain_exactly(namespace) }
+      end
+
+      context 'when namespace has a non-expired duo enterprise add-on' do
+        before do
+          create(
+            :gitlab_subscription_add_on_purchase,
+            namespace: namespace, add_on: duo_enterprise_add_on, expires_on: 2.days.from_now
+          )
+        end
+
+        it { is_expected.to be_empty }
+      end
+
+      context 'when namespace has a different type of add-on' do
+        before do
+          create(:gitlab_subscription_add_on_purchase, :gitlab_duo_pro, namespace: namespace, expires_on: 2.days.ago)
+        end
+
+        it { is_expected.to be_empty }
+      end
+
+      context 'when namespace has no add-ons' do
+        it { is_expected.to be_empty }
       end
     end
 
@@ -459,75 +489,39 @@ RSpec.describe Namespace, feature_category: :groups_and_projects do
       end
     end
 
-    describe '.eligible_for_trial', :saas do
-      let_it_be(:namespace) { create :namespace }
-
-      subject { described_class.eligible_for_trial.first }
-
-      context 'when there is no subscription' do
-        it { is_expected.to eq(namespace) }
+    describe '.no_active_duo_pro_trial' do
+      let_it_be(:add_on) { create(:gitlab_subscription_add_on, :gitlab_duo_pro) }
+      let_it_be(:regular_namespace) { create(:group) }
+      let_it_be(:namespace_with_active_duo) do
+        create(:gitlab_subscription_add_on_purchase, :active, add_on: add_on).namespace
       end
 
-      context 'when there is a subscription' do
-        context 'with a plan that is eligible for a trial' do
-          where(plan: ::Plan::PLANS_ELIGIBLE_FOR_TRIAL)
+      let_it_be(:namespace_with_expired_duo) do
+        create(:gitlab_subscription_add_on_purchase, :expired, add_on: add_on).namespace
+      end
 
-          with_them do
-            context 'and has not yet been trialed' do
-              before do
-                create :gitlab_subscription, plan, namespace: namespace
-              end
+      let_it_be(:namespace_with_expired_duo_trial) do
+        create(:gitlab_subscription_add_on_purchase, :expired_trial, add_on: add_on).namespace
+      end
 
-              it { is_expected.to eq(namespace) }
-            end
+      let_it_be(:namespace_with_other_addon) do
+        create(:gitlab_subscription_add_on_purchase, :product_analytics).namespace
+      end
 
-            context 'but has already had a trial' do
-              before do
-                create :gitlab_subscription, plan, :expired_trial, namespace: namespace
-              end
+      before_all do
+        create(:gitlab_subscription_add_on_purchase, :active_trial, add_on: add_on)
+      end
 
-              it { is_expected.to be_nil }
-            end
+      it 'includes correct namespaces' do
+        expected_namespaces = [
+          namespace_with_active_duo,
+          namespace_with_expired_duo,
+          namespace_with_expired_duo_trial,
+          namespace_with_other_addon,
+          regular_namespace
+        ]
 
-            context 'but is currently being trialed' do
-              before do
-                create :gitlab_subscription, plan, :active_trial, namespace: namespace
-              end
-
-              it { is_expected.to be_nil }
-            end
-          end
-        end
-
-        context 'with a plan that is ineligible for a trial' do
-          where(plan: ::Plan::PAID_HOSTED_PLANS.without(::Plan::PREMIUM))
-
-          with_them do
-            before do
-              create :gitlab_subscription, plan, namespace: namespace
-            end
-
-            it { is_expected.to be_nil }
-          end
-        end
-
-        context 'with duo_enterprise_trials disabled' do
-          before do
-            stub_feature_flags(duo_enterprise_trials_registration: false)
-          end
-
-          context 'with a plan that is ineligible for a trial' do
-            where(plan: ::Plan::PAID_HOSTED_PLANS)
-
-            with_them do
-              before do
-                create :gitlab_subscription, plan, namespace: namespace
-              end
-
-              it { is_expected.to be_nil }
-            end
-          end
-        end
+        expect(described_class.no_active_duo_pro_trial).to match_array(expected_namespaces)
       end
     end
 
@@ -643,7 +637,7 @@ RSpec.describe Namespace, feature_category: :groups_and_projects do
 
   describe 'after_commit :sync_name_with_customers_dot', :request_store do
     let(:owner) { create(:user) }
-    let(:namespace) { create(:group) }
+    let(:namespace) { create(:group, organization: organization) }
     let(:privatized_by_abuse_automation) { false }
     let(:block_namespace_name_update) { false }
 
@@ -722,7 +716,7 @@ RSpec.describe Namespace, feature_category: :groups_and_projects do
 
         context 'when the namespace is not root' do
           before do
-            namespace.parent = build(:group)
+            namespace.parent = build(:group, organization: organization)
           end
 
           include_examples 'no sync'
@@ -993,7 +987,7 @@ RSpec.describe Namespace, feature_category: :groups_and_projects do
       end
 
       it 'has all limits defined' do
-        limits = subject.attributes.except('id', 'plan_id', 'dashboard_limit_enabled_at', 'updated_at')
+        limits = subject.attributes.except('id', 'plan_id', 'repository_size', 'dashboard_limit_enabled_at', 'updated_at')
         limits.each do |_attribute, limit|
           expect(limit).not_to be_nil
         end
@@ -1280,33 +1274,6 @@ RSpec.describe Namespace, feature_category: :groups_and_projects do
     with_them do
       it "#{params[:plan]} is #{params[:eligible] && 'not'} eligible for trial" do
         expect(subject).to eq(eligible)
-      end
-    end
-  end
-
-  context 'When duo_enterprise_trials are disabled' do
-    before do
-      stub_feature_flags(duo_enterprise_trials_registration: false)
-    end
-
-    describe '#plan_eligible_for_trial?', :saas do
-      let(:namespace) { create(:namespace_with_plan, plan: plan) }
-
-      subject { namespace.eligible_for_trial? }
-
-      where(:plan, :eligible) do
-        [
-          [:ultimate_plan, false],
-          [:premium_plan, false],
-          [:free_plan, true],
-          [:default_plan, true]
-        ]
-      end
-
-      with_them do
-        it "#{params[:plan]} is #{params[:eligible] && 'not'} eligible for trial" do
-          expect(subject).to eq(eligible)
-        end
       end
     end
   end
@@ -1620,6 +1587,28 @@ RSpec.describe Namespace, feature_category: :groups_and_projects do
         expect(namespace.actual_repository_size_limit).to eq(repository_size_limit)
       end
     end
+
+    context 'with plan_limits_repository_size' do
+      before do
+        namespace.actual_plan.actual_limits.update!(repository_size: 500)
+      end
+
+      it 'returns plan limit if the feature is enabled' do
+        expect(namespace.actual_repository_size_limit).to eq(500)
+      end
+
+      it 'returns the instance limit if the feature is disabled' do
+        stub_feature_flags(plan_limits_repository_size: false)
+
+        expect(namespace.actual_repository_size_limit).to eq(repository_size_limit)
+      end
+
+      it 'returns the value set locally, overriding the plan limit' do
+        namespace.update_attribute(:repository_size_limit, 75)
+
+        expect(namespace.actual_size_limit).to eq(75)
+      end
+    end
   end
 
   describe '#actual_size_limit', feature_category: :consumables_cost_management do
@@ -1633,6 +1622,28 @@ RSpec.describe Namespace, feature_category: :groups_and_projects do
 
       it 'returns the value set globally' do
         expect(namespace.actual_size_limit).to eq(repository_size_limit)
+      end
+
+      context 'with plan_limits_repository_size' do
+        before do
+          namespace.actual_plan.actual_limits.update!(repository_size: 500)
+        end
+
+        it 'returns plan limit if the feature is enabled' do
+          expect(namespace.actual_size_limit).to eq(500)
+        end
+
+        it 'returns the instance limit if the feature is disabled' do
+          stub_feature_flags(plan_limits_repository_size: false)
+
+          expect(namespace.actual_size_limit).to eq(repository_size_limit)
+        end
+
+        it 'returns the value set locally, overriding the plan limit' do
+          namespace.update_attribute(:repository_size_limit, 75)
+
+          expect(namespace.actual_size_limit).to eq(75)
+        end
       end
 
       it 'returns the value set locally' do
@@ -1716,10 +1727,10 @@ RSpec.describe Namespace, feature_category: :groups_and_projects do
     # Note: Group transfers are not yet implemented
     context 'when a group is transferred into a root group' do
       context 'when the root group "Membership lock" is enabled' do
-        let(:root_group) { create(:group, membership_lock: true) }
+        let(:root_group) { create(:group, membership_lock: true, organization: organization) }
 
         context 'when the subgroup "Membership lock" is enabled' do
-          let(:subgroup) { create(:group, membership_lock: true) }
+          let(:subgroup) { create(:group, membership_lock: true, organization: organization) }
 
           it 'the subgroup "Membership lock" does not change' do
             subgroup.parent = root_group
@@ -1742,10 +1753,10 @@ RSpec.describe Namespace, feature_category: :groups_and_projects do
       end
 
       context 'when the root group "Membership lock" is disabled' do
-        let(:root_group) { create(:group) }
+        let(:root_group) { create(:group, organization: organization) }
 
         context 'when the subgroup "Membership lock" is enabled' do
-          let(:subgroup) { create(:group, membership_lock: true) }
+          let(:subgroup) { create(:group, membership_lock: true, organization: organization) }
 
           it 'the subgroup "Membership lock" does not change' do
             subgroup.parent = root_group

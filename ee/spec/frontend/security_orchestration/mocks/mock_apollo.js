@@ -37,6 +37,19 @@ export const projectPipelineResultPolicies = (nodes) =>
 export const groupPipelineResultPolicies = (nodes) =>
   mockPolicyResponse({ nodes, namespaceType: 'Group', policyType: 'pipelineExecutionPolicies' });
 
+export const projectVulnerabilityManagementPolicies = (nodes) =>
+  mockPolicyResponse({
+    nodes,
+    namespaceType: 'Project',
+    policyType: 'vulnerabilityManagementPolicies',
+  });
+export const groupVulnerabilityManagementPolicies = (nodes) =>
+  mockPolicyResponse({
+    nodes,
+    namespaceType: 'Group',
+    policyType: 'vulnerabilityManagementPolicies',
+  });
+
 export const mockLinkSecurityPolicyProjectResponses = {
   success: jest.fn().mockResolvedValue({
     data: {
@@ -119,6 +132,29 @@ export const complianceFrameworksResponse = [
           name: 'project-2',
         },
       ],
+    },
+  },
+  {
+    id: convertToGraphQLId(TYPE_COMPLIANCE_FRAMEWORK, 4),
+    name: 'a4',
+    default: true,
+    description: 'description 4',
+    color: '#cd5b45',
+    pipelineConfigurationFullPath: 'path 4',
+    projects: {
+      nodes: [
+        {
+          id: '1',
+          name: 'project-1',
+        },
+        {
+          id: '2',
+          name: 'project-2',
+        },
+      ],
+      pageInfo: {
+        hasNextPage: true,
+      },
     },
   },
 ];

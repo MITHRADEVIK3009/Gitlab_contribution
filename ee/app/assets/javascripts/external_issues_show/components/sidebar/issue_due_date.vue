@@ -1,6 +1,6 @@
 <script>
 import { GlIcon, GlTooltipDirective } from '@gitlab/ui';
-import { dateInWords, getDayDifference, newDate } from '~/lib/utils/datetime_utility';
+import { getDayDifference, localeDateFormat, newDate } from '~/lib/utils/datetime_utility';
 import { __ } from '~/locale';
 
 export default {
@@ -19,19 +19,17 @@ export default {
   },
   computed: {
     dueDateInWords() {
-      const date = newDate(this.dueDate);
-
-      return dateInWords(date, true);
+      return localeDateFormat.asDate.format(newDate(this.dueDate));
     },
     formattedDueDate() {
       const today = new Date();
       const date = newDate(this.dueDate);
-      const isPastDue = getDayDifference(today, date) < 0;
+      const isOverdue = getDayDifference(today, date) < 0;
 
       let formattedDate = this.dueDateInWords;
 
-      if (isPastDue) {
-        formattedDate += ` (${__('Past due')})`;
+      if (isOverdue) {
+        formattedDate += ` (${__('overdue')})`;
       }
 
       return formattedDate;
@@ -66,12 +64,12 @@ export default {
     </div>
 
     <div class="hide-collapsed">
-      <div class="gl-mb-2 gl-font-bold gl-leading-20 gl-text-gray-900">
+      <div class="gl-mb-2 gl-font-bold gl-leading-20 gl-text-default">
         {{ $options.i18n.dueDateTitle }}
       </div>
       <div class="gl-leading-1" data-testid="due-date-value">
         <span v-if="dueDate" class="gl-font-bold">{{ formattedDueDate }}</span>
-        <span v-else class="gl-text-gray-500">{{ $options.i18n.none }}</span>
+        <span v-else class="gl-text-subtle">{{ $options.i18n.none }}</span>
       </div>
     </div>
   </div>

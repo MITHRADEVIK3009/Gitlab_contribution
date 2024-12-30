@@ -2,15 +2,9 @@
 
 module QA
   RSpec.describe 'Create' do
-    describe 'File Locking', product_group: :source_code do
-      let(:user_one) do
-        Resource::User.fabricate_or_use(Runtime::Env.gitlab_qa_username_1, Runtime::Env.gitlab_qa_password_1)
-      end
-
-      let(:user_two) do
-        Resource::User.fabricate_or_use(Runtime::Env.gitlab_qa_username_2, Runtime::Env.gitlab_qa_password_2)
-      end
-
+    describe 'File Locking', :requires_admin, product_group: :source_code do
+      let(:user_one) { create(:user) }
+      let(:user_two) { create(:user) }
       let(:project) { create(:project, :with_readme, name: 'file_locking') }
 
       before do
@@ -32,7 +26,7 @@ module QA
         end
       end
 
-      it 'locks a directory and tries to push as a second user', :blocking,
+      it 'locks a directory and tries to push as a second user',
         testcase: 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/347768' do
         push as_user: user_one, max_attempts: 3, branch: project.default_branch, file: 'directory/file'
 
@@ -44,7 +38,7 @@ module QA
         expect_no_error_on_push for_file: 'directory/file', as_user: user_one
       end
 
-      it 'locks a file and tries to push as a second user', :blocking,
+      it 'locks a file and tries to push as a second user',
         testcase: 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/347769' do
         Flow::Login.sign_in(as: user_one, skip_page_validation: true)
         go_to_file
@@ -54,7 +48,7 @@ module QA
         expect_no_error_on_push as_user: user_one
       end
 
-      it 'checks file locked by other user to be disabled', :blocking,
+      it 'checks file locked by other user to be disabled',
         testcase: 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/347767' do
         go_to_file
         click_lock
@@ -66,7 +60,7 @@ module QA
         end
       end
 
-      it 'creates a merge request and fails to merge', :blocking,
+      it 'merge request is blocked when a path is locked by another user',
         testcase: 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/347770' do
         push as_user: user_one, max_attempts: 3, branch: 'test'
 
@@ -76,19 +70,20 @@ module QA
           source_branch: 'test',
           target_branch: project.default_branch)
 
+        Flow::Login.sign_in(as: user_one, skip_page_validation: true)
         go_to_file
         click_lock
-        Flow::Login.sign_in(as: user_one, skip_page_validation: true)
+
         merge_request.visit!
 
         Page::MergeRequest::Show.perform do |merge_request|
-          merge_request.try_to_merge!
-          expect(page).to have_text("locked by @#{admin_username}", wait: 30)
-          expect(merge_request).to have_merge_button
+          expect(merge_request).to have_content('Merge blocked: 1 check failed', wait: 20)
+          expect(merge_request).to have_content('All paths must be unlocked')
+          expect(merge_request).to be_auto_mergeable
         end
       end
 
-      it 'locks a file and unlocks in list', :blocking,
+      it 'locks a file and unlocks in list',
         testcase: 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/347766' do
         Flow::Login.sign_in(as: user_one, skip_page_validation: true)
         go_to_file
@@ -149,10 +144,6 @@ module QA
         expect do
           push as_user: as_user, max_attempts: 3, branch: project.default_branch, file: for_file
         end.not_to raise_error
-      end
-
-      def admin_username
-        create(:user, username: Runtime::User.username).username
       end
     end
   end

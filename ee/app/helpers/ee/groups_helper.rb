@@ -5,11 +5,11 @@ module EE
     extend ::Gitlab::Utils::Override
     include ::Gitlab::Utils::StrongMemoize
     include ::GitlabSubscriptions::CodeSuggestionsHelper
-    include ::Subscriptions::HandRaiseLeadsHelper
+    include ::GitlabSubscriptions::HandRaiseLeadsHelper
     include ::Nav::GitlabDuoSettingsPage
 
     def size_limit_message_for_group(group)
-      repository_size_limit_link = link_to _('Learn more'), help_page_path('administration/settings/account_and_limit_settings.html', anchor: 'repository-size-limit')
+      repository_size_limit_link = link_to _('Learn more'), help_page_path('administration/settings/account_and_limit_settings.md', anchor: 'repository-size-limit')
       message = group.lfs_enabled? ? _("Max size for repositories within this group, including LFS files. %{repository_size_limit_link}.") : _("Max size for repositories within this group. %{repository_size_limit_link}.")
 
       safe_format(message, repository_size_limit_link: repository_size_limit_link)
@@ -107,16 +107,27 @@ module EE
       }
     end
 
+    def duo_home_app_data(group)
+      {
+        duo_seat_utilization_path: group_settings_gitlab_duo_seat_utilization_index_path(group),
+        duo_availability: group.namespace_settings.duo_availability.to_s,
+        experiment_features_enabled: group.namespace_settings.experiment_features_enabled.to_s,
+        are_experiment_settings_allowed: group.experiment_settings_allowed?.to_s,
+        duo_configuration_path: group_settings_gitlab_duo_configuration_index_path(group)
+      }.merge(code_suggestions_usage_app_data(group))
+    end
+
     def code_suggestions_usage_app_data(group)
       {
         full_path: group.full_path,
         group_id: group.id,
         add_duo_pro_href: duo_pro_url(group),
-        duo_pro_bulk_user_assignment_available: duo_pro_bulk_user_assignment_available?(group).to_s,
+        duo_pro_bulk_user_assignment_available: 'true',
         hand_raise_lead: code_suggestions_usage_app_hand_raise_lead_data,
         is_free_namespace: group.has_free_or_no_subscription?.to_s,
-        buy_subscription_path: group_billings_path(group)
-      }.merge(duo_pro_trial_link(group), active_duo_pro_trial_data(group), active_subscription_data(group))
+        buy_subscription_path: group_billings_path(group),
+        duo_page_path: group_settings_gitlab_duo_path(group)
+      }.merge(duo_pro_trial_link(group), active_duo_add_on_data(group), active_subscription_data(group))
     end
 
     def active_subscription_data(group)
@@ -134,14 +145,15 @@ module EE
       end
     end
 
-    def active_duo_pro_trial_data(group)
-      active_duo_pro_trial_add_on = group.subscription_add_on_purchases.for_gitlab_duo_pro.active.trial.first
+    def active_duo_add_on_data(group)
+      active_duo_add_on = group.subscription_add_on_purchases.for_duo_pro_or_duo_enterprise.active.first
 
-      return {} unless active_duo_pro_trial_add_on
+      return {} unless active_duo_add_on
 
       {
-        duo_pro_active_trial_start_date: active_duo_pro_trial_add_on.started_at,
-        duo_pro_active_trial_end_date: active_duo_pro_trial_add_on.expires_on
+        duo_add_on_is_trial: active_duo_add_on.trial?.to_s,
+        duo_add_on_start_date: active_duo_add_on.started_at,
+        duo_add_on_end_date: active_duo_add_on.expires_on
       }
     end
 
@@ -198,7 +210,7 @@ module EE
 
     def duo_pro_trial_link(group)
       if GitlabSubscriptions::DuoPro.no_add_on_purchase_for_namespace?(group) &&
-          GitlabSubscriptions::DuoPro.namespace_eligible?(group, current_user)
+          GitlabSubscriptions::DuoPro.namespace_eligible?(group)
         return { duo_pro_trial_href: new_trials_duo_pro_path(namespace_id: group.id) }
       end
 

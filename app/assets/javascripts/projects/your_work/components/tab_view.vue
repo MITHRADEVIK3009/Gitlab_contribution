@@ -2,10 +2,10 @@
 import { GlLoadingIcon, GlKeysetPagination } from '@gitlab/ui';
 import { get } from 'lodash';
 import ProjectsList from '~/vue_shared/components/projects_list/projects_list.vue';
+import ProjectsListEmptyState from '~/vue_shared/components/projects_list/projects_list_empty_state.vue';
 import { DEFAULT_PER_PAGE } from '~/api';
 import { __ } from '~/locale';
 import { createAlert } from '~/alert';
-import { formatGraphQLProjects } from '~/vue_shared/components/projects_list/utils';
 import { TIMESTAMP_TYPE_UPDATED_AT } from '~/vue_shared/components/resource_lists/constants';
 import { FILTERED_SEARCH_TERM_KEY } from '~/projects/filtered_search_and_sort/constants';
 import { ACCESS_LEVELS_INTEGER_TO_STRING } from '~/access_level/constants';
@@ -13,6 +13,7 @@ import {
   FILTERED_SEARCH_TOKEN_LANGUAGE,
   FILTERED_SEARCH_TOKEN_MIN_ACCESS_LEVEL,
 } from '../constants';
+import { formatProjects } from '../utils';
 
 export default {
   name: 'YourWorkProjectsTabView',
@@ -26,6 +27,7 @@ export default {
     GlLoadingIcon,
     GlKeysetPagination,
     ProjectsList,
+    ProjectsListEmptyState,
   },
   inject: ['programmingLanguages'],
   props: {
@@ -82,7 +84,7 @@ export default {
           const { nodes, pageInfo } = get(response, this.tab.queryPath);
 
           return {
-            nodes: formatGraphQLProjects(nodes),
+            nodes: formatProjects(nodes),
             pageInfo,
           };
         },
@@ -137,7 +139,7 @@ export default {
     },
   },
   methods: {
-    onDeleteComplete() {
+    onRefetch() {
       this.$apollo.queries.projects.refetch();
     },
     onNext(endCursor) {
@@ -164,10 +166,11 @@ export default {
       show-project-icon
       list-item-class="gl-px-5"
       :timestamp-type="$options.TIMESTAMP_TYPE_UPDATED_AT"
-      @delete-complete="onDeleteComplete"
+      @refetch="onRefetch"
     />
     <div v-if="pageInfo.hasNextPage || pageInfo.hasPreviousPage" class="gl-mt-5 gl-text-center">
       <gl-keyset-pagination v-bind="pageInfo" @prev="onPrev" @next="onNext" />
     </div>
   </div>
+  <projects-list-empty-state v-else :search="search" />
 </template>

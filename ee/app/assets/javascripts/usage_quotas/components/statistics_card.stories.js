@@ -3,7 +3,7 @@ import StatisticsCard from './statistics_card.vue';
 
 export default {
   component: StatisticsCard,
-  title: 'usage_quotas/statistics_card',
+  title: 'ee/usage_quotas/statistics_card',
 };
 
 const Template = (_, { argTypes }) => ({
@@ -17,8 +17,8 @@ const Template = (_, { argTypes }) => ({
 export const Default = Template.bind({});
 
 Default.args = {
-  usageValue: '1,400',
-  totalValue: '1,500',
+  usageValue: 1400,
+  totalValue: 'Unlimited',
   description: 'Additional minutes used',
   helpLink: 'dummy.com/link',
   helpLabel: 'Help link label, used for aria-label',

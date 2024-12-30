@@ -9,11 +9,11 @@ import {
   GlIcon,
   GlModal,
   GlModalDirective,
+  GlSegmentedControl,
   GlTooltipDirective,
 } from '@gitlab/ui';
 import { __, s__, sprintf } from '~/locale';
 import glFeatureFlagsMixin from '~/vue_shared/mixins/gl_feature_flags_mixin';
-import SegmentedControlButtonGroup from '~/vue_shared/components/segmented_control_button_group.vue';
 import DimDisableContainer from 'ee/security_orchestration/components/policy_editor/dim_disable_container.vue';
 import ScopeSection from 'ee/security_orchestration/components/policy_editor/scope/scope_section.vue';
 import { NAMESPACE_TYPES } from '../../constants';
@@ -28,6 +28,9 @@ import {
   SCOPE_LABEL,
 } from './constants';
 import { getPolicyLimitDetails } from './utils';
+
+const { scanExecution, legacyApproval, approval, vulnerabilityManagement, pipelineExecution } =
+  POLICY_TYPE_COMPONENT_OPTIONS;
 
 export default {
   i18n: {
@@ -56,7 +59,7 @@ export default {
     GlFormRadioGroup,
     GlIcon,
     GlModal,
-    SegmentedControlButtonGroup,
+    GlSegmentedControl,
     YamlEditor: () => import(/* webpackChunkName: 'policy_yaml_editor' */ '../yaml_editor.vue'),
   },
   directives: { GlModal: GlModalDirective, GlTooltip: GlTooltipDirective },
@@ -68,6 +71,10 @@ export default {
     'maxScanExecutionPoliciesAllowed',
     'maxActiveScanResultPoliciesReached',
     'maxScanResultPoliciesAllowed',
+    'maxActiveVulnerabilityManagementPoliciesReached',
+    'maxVulnerabilityManagementPoliciesAllowed',
+    'maxActivePipelineExecutionPoliciesReached',
+    'maxPipelineExecutionPoliciesAllowed',
   ],
   props: {
     customSaveButtonText: {
@@ -138,33 +145,50 @@ export default {
     };
   },
   computed: {
-    hasEnabledPropertyChanged() {
-      return this.isInitiallyEnabled !== this.policy.enabled;
+    hasNewYamlFormat() {
+      return this.glFeatures.securityPoliciesNewYamlFormat;
     },
-    isScanExecution() {
-      return this.policyType === POLICY_TYPE_COMPONENT_OPTIONS.scanExecution.urlParameter;
+    layoutClass() {
+      return this.hasNewYamlFormat ? 'security-policies-new-yaml-format' : 'security-policies';
     },
-    type() {
-      return this.isScanExecution
-        ? POLICY_TYPE_COMPONENT_OPTIONS.scanExecution.text.toLowerCase()
-        : POLICY_TYPE_COMPONENT_OPTIONS.approval.text.toLowerCase();
+    policyType() {
+      return Object.values(POLICY_TYPE_COMPONENT_OPTIONS).find(
+        (policy) => policy.urlParameter === this.policy.type,
+      );
     },
-    policyLimitReached() {
-      return this.isScanExecution
-        ? this.maxActiveScanExecutionPoliciesReached
-        : this.maxActiveScanResultPoliciesReached;
-    },
-    policyLimit() {
-      return this.isScanExecution
-        ? this.maxScanExecutionPoliciesAllowed
-        : this.maxScanResultPoliciesAllowed;
+    policyLimitArgs() {
+      switch (this.policyType) {
+        case scanExecution:
+          return {
+            policyLimitReached: this.maxActiveScanExecutionPoliciesReached,
+            policyLimit: this.maxScanExecutionPoliciesAllowed,
+          };
+        case legacyApproval:
+        case approval:
+          return {
+            policyLimitReached: this.maxActiveScanResultPoliciesReached,
+            policyLimit: this.maxScanResultPoliciesAllowed,
+          };
+        case vulnerabilityManagement:
+          return {
+            policyLimitReached: this.maxActiveVulnerabilityManagementPoliciesReached,
+            policyLimit: this.maxVulnerabilityManagementPoliciesAllowed,
+          };
+        case pipelineExecution:
+          return {
+            policyLimitReached: this.maxActivePipelineExecutionPoliciesReached,
+            policyLimit: this.maxPipelineExecutionPoliciesAllowed,
+          };
+        default:
+          return {};
+      }
     },
     policyLimitDetails() {
+      const { policyLimit, policyLimitReached } = this.policyLimitArgs;
       return getPolicyLimitDetails({
-        type: this.type,
-        policyLimitReached: this.policyLimitReached,
-        policyLimit: this.policyLimit,
-        hasPropertyChanged: this.hasEnabledPropertyChanged,
+        type: this.policyType?.text?.toLowerCase() || scanExecution.text.toLowerCase(),
+        policyLimit,
+        policyLimitReached,
         initialValue: this.isInitiallyEnabled,
       });
     },
@@ -175,9 +199,6 @@ export default {
     },
     hasValidName() {
       return this.policy.name !== '';
-    },
-    policyType() {
-      return this.policy.type;
     },
     saveTooltipText() {
       return this.customSaveTooltipText || this.saveButtonText;
@@ -233,13 +254,13 @@ export default {
 </script>
 
 <template>
-  <section class="gl-mt-6">
+  <section :class="layoutClass" class="gl-mt-6 gl-flex gl-flex-col lg:gl-grid">
     <div class="gl-mb-5">
-      <div class="gl-mb-6 gl-border-b-1 gl-border-gray-100 gl-pb-6 gl-border-b-solid">
-        <segmented-control-button-group v-model="selectedEditorMode" :options="editorModes" />
+      <div class="gl-mb-6 gl-border-b-1 gl-border-default gl-pb-6 gl-border-b-solid">
+        <gl-segmented-control v-model="selectedEditorMode" :options="editorModes" />
       </div>
       <div class="gl-flex gl-flex-col lg:gl-flex-row">
-        <section class="gl-mr-7 gl-w-full">
+        <section class="gl-w-full">
           <slot name="modal"></slot>
           <div v-if="shouldShowRuleEditor" data-testid="rule-editor">
             <gl-alert v-if="hasParsingError" class="gl-mb-5" variant="warning" :dismissible="false">
@@ -253,6 +274,7 @@ export default {
             >
               <gl-form-input
                 id="policyName"
+                data-testid="policy-name-text"
                 :disabled="hasParsingError"
                 :state="hasValidName || !showValidation"
                 :value="policy.name"
@@ -268,6 +290,7 @@ export default {
             >
               <gl-form-textarea
                 id="policyDescription"
+                data-testid="policy-description-text"
                 :disabled="hasParsingError"
                 :value="policy.description"
                 no-resize
@@ -323,47 +346,53 @@ export default {
             @input="updateYaml"
           />
         </section>
-        <section
-          v-if="shouldShowRuleEditor"
-          class="security-policies-bg-gray-10 gl-w-full gl-self-start gl-px-5 gl-pb-5 lg:gl-ml-10 lg:gl-w-3/10"
-          data-testid="rule-editor-preview"
-        >
-          <h5>{{ $options.i18n.yamlPreview }}</h5>
-          <pre
-            class="security-policies-bg-gray-10 security-policies-pre-min-width gl-whitespace-pre-wrap gl-border-none gl-p-0"
-            :class="{ 'gl-opacity-5': hasParsingError }"
-            data-testid="rule-editor-preview-content"
-            >{{ yamlEditorValue }}</pre
-          >
-        </section>
       </div>
-    </div>
-    <div
-      class="gl-flex gl-flex-col gl-items-baseline"
-      :class="{
-        'md:gl-block': !shouldShowRuntimeMessage,
-        'lg:gl-block': shouldShowRuntimeMessage,
-      }"
-    >
-      <gl-button
-        v-gl-tooltip
-        type="submit"
-        variant="confirm"
-        data-testid="save-policy"
-        :title="saveTooltipText"
-        :loading="isUpdatingPolicy"
-        @click="savePolicy"
+
+      <p
+        v-if="shouldShowRuntimeMessage"
+        class="gl-mb-0 gl-mt-5"
+        data-testid="scan-result-policy-run-time-info"
       >
-        {{ saveButtonText }}
-      </gl-button>
+        <gl-icon v-gl-tooltip="$options.i18n.POLICY_RUN_TIME_TOOLTIP" name="information-o" />
+        {{ $options.i18n.POLICY_RUN_TIME_MESSAGE }}
+      </p>
+    </div>
+    <aside class="security-policies-sidebar">
+      <section
+        v-if="shouldShowRuleEditor"
+        class="security-policies-preview security-policies-bg-subtle gl-p-5"
+        data-testid="rule-editor-preview"
+      >
+        <h5>{{ $options.i18n.yamlPreview }}</h5>
+        <pre
+          class="security-policies-bg-subtle gl-whitespace-pre-wrap gl-border-none gl-p-0"
+          :class="{ 'gl-opacity-5': hasParsingError }"
+          data-testid="rule-editor-preview-content"
+          >{{ yamlEditorValue }}</pre
+        >
+      </section>
+    </aside>
+    <div class="security-policies-actions gl-flex gl-flex-wrap gl-items-baseline gl-gap-3">
+      <div class="gl-flex gl-grow gl-flex-wrap gl-gap-3">
+        <gl-button
+          v-gl-tooltip
+          type="submit"
+          variant="confirm"
+          data-testid="save-policy"
+          :title="saveTooltipText"
+          :loading="isUpdatingPolicy"
+          @click="savePolicy"
+        >
+          {{ saveButtonText }}
+        </gl-button>
+        <gl-button category="secondary" :href="policiesPath">
+          {{ __('Cancel') }}
+        </gl-button>
+      </div>
       <gl-button
         v-if="isEditing"
         v-gl-modal="'delete-modal'"
-        class="gl-mr-3 gl-mt-5"
-        :class="{
-          'md:gl-mt-0': !shouldShowRuntimeMessage,
-          'lg:gl-mt-0': shouldShowRuntimeMessage,
-        }"
+        class="gl-self-end"
         category="secondary"
         variant="danger"
         data-testid="delete-policy"
@@ -371,29 +400,6 @@ export default {
       >
         {{ s__('SecurityOrchestration|Delete policy') }}
       </gl-button>
-      <gl-button
-        class="gl-mt-5"
-        :class="{
-          'md:gl-mt-0': !shouldShowRuntimeMessage,
-          'lg:gl-mt-0': shouldShowRuntimeMessage,
-        }"
-        category="secondary"
-        :href="policiesPath"
-      >
-        {{ __('Cancel') }}
-      </gl-button>
-      <span
-        v-if="shouldShowRuntimeMessage"
-        class="gl-mt-5 lg:gl-ml-10"
-        :class="{
-          'md:gl-mt-0': !shouldShowRuntimeMessage,
-          'lg:gl-mt-0': shouldShowRuntimeMessage,
-        }"
-        data-testid="scan-result-policy-run-time-info"
-      >
-        <gl-icon v-gl-tooltip="$options.i18n.POLICY_RUN_TIME_TOOLTIP" name="information-o" />
-        {{ $options.i18n.POLICY_RUN_TIME_MESSAGE }}
-      </span>
     </div>
     <gl-modal
       modal-id="delete-modal"

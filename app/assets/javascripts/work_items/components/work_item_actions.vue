@@ -27,6 +27,7 @@ import {
   TEST_ID_NOTIFICATIONS_TOGGLE_FORM,
   TEST_ID_DELETE_ACTION,
   TEST_ID_PROMOTE_ACTION,
+  TEST_ID_CHANGE_TYPE_ACTION,
   TEST_ID_COPY_CREATE_NOTE_EMAIL_ACTION,
   TEST_ID_COPY_REFERENCE_ACTION,
   TEST_ID_TOGGLE_ACTION,
@@ -36,6 +37,7 @@ import {
   I18N_WORK_ITEM_COPY_CREATE_NOTE_EMAIL,
   I18N_WORK_ITEM_ERROR_COPY_REFERENCE,
   I18N_WORK_ITEM_ERROR_COPY_EMAIL,
+  I18N_WORK_ITEM_NEW_RELATED_ITEM,
   TEST_ID_LOCK_ACTION,
   TEST_ID_REPORT_ABUSE,
   TEST_ID_NEW_RELATED_WORK_ITEM,
@@ -46,6 +48,7 @@ import updateWorkItemMutation from '../graphql/update_work_item.mutation.graphql
 import updateWorkItemNotificationsMutation from '../graphql/update_work_item_notifications.mutation.graphql';
 import convertWorkItemMutation from '../graphql/work_item_convert.mutation.graphql';
 import namespaceWorkItemTypesQuery from '../graphql/namespace_work_item_types.query.graphql';
+import WorkItemChangeTypeModal from './work_item_change_type_modal.vue';
 import WorkItemStateToggle from './work_item_state_toggle.vue';
 import CreateWorkItemModal from './create_work_item_modal.vue';
 
@@ -53,6 +56,11 @@ export default {
   i18n: {
     enableConfidentiality: s__('WorkItem|Turn on confidentiality'),
     disableConfidentiality: s__('WorkItem|Turn off confidentiality'),
+    confidentialityEnabled: s__('WorkItem|Confidentiality turned on.'),
+    confidentialityDisabled: s__('WorkItem|Confidentiality turned off.'),
+    confidentialParentTooltip: s__(
+      'WorkItem|Child items of a confidential parent must be confidential. Turn off confidentiality on the parent item first.',
+    ),
     notifications: s__('WorkItem|Notifications'),
     notificationOn: s__('WorkItem|Notifications turned on.'),
     notificationOff: s__('WorkItem|Notifications turned off.'),
@@ -61,6 +69,7 @@ export default {
     emailAddressCopied: __('Email address copied'),
     moreActions: __('More actions'),
     reportAbuse: __('Report abuse'),
+    changeWorkItemType: s__('WorkItem|Change type'),
   },
   WORK_ITEM_TYPE_ENUM_EPIC,
   components: {
@@ -72,6 +81,7 @@ export default {
     GlToggle,
     WorkItemStateToggle,
     CreateWorkItemModal,
+    WorkItemChangeTypeModal,
   },
   directives: {
     GlModal: GlModalDirective,
@@ -85,6 +95,7 @@ export default {
   copyCreateNoteEmailTestId: TEST_ID_COPY_CREATE_NOTE_EMAIL_ACTION,
   deleteActionTestId: TEST_ID_DELETE_ACTION,
   promoteActionTestId: TEST_ID_PROMOTE_ACTION,
+  changeTypeTestId: TEST_ID_CHANGE_TYPE_ACTION,
   lockDiscussionTestId: TEST_ID_LOCK_ACTION,
   stateToggleTestId: TEST_ID_TOGGLE_ACTION,
   reportAbuseActionTestId: TEST_ID_REPORT_ABUSE,
@@ -174,6 +185,11 @@ export default {
       required: false,
       default: false,
     },
+    hasParent: {
+      type: Boolean,
+      required: false,
+      default: false,
+    },
     workItemAuthorId: {
       type: Number,
       required: false,
@@ -183,6 +199,20 @@ export default {
       type: Boolean,
       required: false,
       default: false,
+    },
+    isGroup: {
+      type: Boolean,
+      required: true,
+    },
+    widgets: {
+      type: Array,
+      required: false,
+      default: () => [],
+    },
+    allowedChildTypes: {
+      type: Array,
+      required: false,
+      default: () => [],
     },
   },
   data() {
@@ -223,6 +253,7 @@ export default {
           I18N_WORK_ITEM_ERROR_COPY_EMAIL,
           this.workItemType,
         ),
+        newRelatedItemLabel: sprintfWorkItem(I18N_WORK_ITEM_NEW_RELATED_ITEM, this.workItemType),
       };
     },
     areYouSureDeleteMessage() {
@@ -236,10 +267,18 @@ export default {
     canPromoteToObjective() {
       return this.canUpdate && this.workItemType === WORK_ITEM_TYPE_VALUE_KEY_RESULT;
     },
-    confidentialItemText() {
-      return this.isConfidential
-        ? this.$options.i18n.disableConfidentiality
-        : this.$options.i18n.enableConfidentiality;
+    confidentialItem() {
+      return {
+        text: this.isConfidential
+          ? this.$options.i18n.disableConfidentiality
+          : this.$options.i18n.enableConfidentiality,
+        extraAttrs: {
+          disabled: this.isParentConfidential,
+        },
+      };
+    },
+    confidentialTooltip() {
+      return this.isParentConfidential ? this.$options.i18n.confidentialParentTooltip : '';
     },
     lockDiscussionText() {
       return this.isDiscussionLocked ? __('Unlock discussion') : __('Lock discussion');
@@ -263,6 +302,14 @@ export default {
     isEpic() {
       return this.workItemType === WORK_ITEM_TYPE_VALUE_EPIC;
     },
+    confidentialityToggledText() {
+      return this.isConfidential
+        ? this.$options.i18n.confidentialityDisabled
+        : this.$options.i18n.confidentialityEnabled;
+    },
+    showChangeType() {
+      return !this.isEpic && this.glFeatures.workItemsBeta;
+    },
   },
   methods: {
     copyToClipboard(text, message) {
@@ -275,6 +322,7 @@ export default {
     handleToggleWorkItemConfidentiality() {
       this.track('click_toggle_work_item_confidentiality');
       this.$emit('toggleWorkItemConfidentiality', !this.isConfidential);
+      toast(this.confidentialityToggledText);
       this.closeDropdown();
     },
     handleDelete() {
@@ -395,6 +443,9 @@ export default {
       this.$emit('toggleReportAbuseModal', true);
       this.closeDropdown();
     },
+    showChangeTypeModal() {
+      this.$refs.workItemsChangeTypeModal.show();
+    },
   },
 };
 </script>
@@ -447,11 +498,11 @@ export default {
       />
 
       <gl-disclosure-dropdown-item
-        v-if="canCreateRelatedItem && canUpdate && isEpic"
+        v-if="canCreateRelatedItem && canUpdate"
         :data-testid="$options.newRelatedItemTestId"
         @action="isCreateWorkItemModalVisible = true"
       >
-        <template #list-item>{{ __('New related Epic') }}</template>
+        <template #list-item>{{ i18n.newRelatedItemLabel }}</template>
       </gl-disclosure-dropdown-item>
 
       <gl-disclosure-dropdown-item
@@ -460,6 +511,14 @@ export default {
         @action="promoteToObjective"
       >
         <template #list-item>{{ __('Promote to objective') }}</template>
+      </gl-disclosure-dropdown-item>
+
+      <gl-disclosure-dropdown-item
+        v-if="showChangeType"
+        :data-testid="$options.changeTypeTestId"
+        @action="showChangeTypeModal"
+      >
+        <template #list-item>{{ $options.i18n.changeWorkItemType }}</template>
       </gl-disclosure-dropdown-item>
 
       <gl-disclosure-dropdown-item
@@ -474,12 +533,12 @@ export default {
       </gl-disclosure-dropdown-item>
 
       <gl-disclosure-dropdown-item
-        v-if="canUpdate && !isParentConfidential"
+        v-if="canUpdate"
+        v-gl-tooltip.left.viewport.d0="confidentialTooltip"
+        :item="confidentialItem"
         :data-testid="$options.confidentialityTestId"
         @action="handleToggleWorkItemConfidentiality"
-      >
-        <template #list-item>{{ confidentialItemText }}</template>
-      </gl-disclosure-dropdown-item>
+      />
 
       <gl-disclosure-dropdown-item
         :data-testid="$options.copyReferenceTestId"
@@ -536,9 +595,24 @@ export default {
     <create-work-item-modal
       :visible="isCreateWorkItemModalVisible"
       :related-item="relatedItemData"
-      :work-item-type-name="$options.WORK_ITEM_TYPE_ENUM_EPIC"
+      :work-item-type-name="workItemType.toUpperCase()"
+      :show-project-selector="!isEpic"
+      :is-group="isGroup"
       hide-button
+      @workItemCreated="$emit('workItemCreated')"
       @hideModal="isCreateWorkItemModalVisible = false"
+    />
+    <work-item-change-type-modal
+      v-if="showChangeType"
+      ref="workItemsChangeTypeModal"
+      :work-item-id="workItemId"
+      :work-item-type="workItemType"
+      :full-path="fullPath"
+      :has-children="hasChildren"
+      :has-parent="hasParent"
+      :widgets="widgets"
+      :allowed-child-types="allowedChildTypes"
+      @workItemTypeChanged="$emit('workItemTypeChanged')"
     />
   </div>
 </template>

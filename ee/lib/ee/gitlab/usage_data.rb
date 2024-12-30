@@ -66,7 +66,6 @@ module EE
           }
         end
 
-        # rubocop:disable CodeReuse/ActiveRecord, UsageData/LargeTable
         def approval_rules_counts
           {
             approval_project_rules: count(ApprovalProjectRule),
@@ -76,7 +75,6 @@ module EE
             approval_project_rules_with_exact_required_approvers: add_metric('ApprovalProjectRulesWithUserMetric', options: { count_type: 'exact_required_approvers' })
           }
         end
-        # rubocop:enable CodeReuse/ActiveRecord, UsageData/LargeTable
 
         def on_demand_pipelines_usage
           { dast_on_demand_pipelines: count(::Ci::Pipeline.ondemand_dast_scan) }
@@ -109,7 +107,6 @@ module EE
         # less "complex" without introducing extra methods (which actually will
         # make things _more_ complex).
         #
-        # rubocop: disable Metrics/AbcSize
         def system_usage_data
           super.tap do |usage_data|
             usage_data[:counts].merge!(
@@ -138,8 +135,6 @@ module EE
               operations_dashboard_usage)
           end
         end
-        # rubocop: enable Metrics/AbcSize
-
         # Omitted because no user, creator or author associated: `lfs_objects`, `pool_repositories`, `web_hooks`
         override :usage_activity_by_stage_create
         # rubocop:disable CodeReuse/ActiveRecord
@@ -221,8 +216,7 @@ module EE
             ldap_group_sync_enabled: ldap_config_present_for_any_provider?(:group_base),
             ldap_admin_sync_enabled: ldap_config_present_for_any_provider?(:admin_group),
             group_saml_enabled: omniauth_provider_names.include?('group_saml'),
-            audit_event_destinations: add_metric('CountEventStreamingDestinationsMetric', time_frame: time_frame),
-            groups_with_event_streaming_destinations: add_metric('CountGroupsWithEventStreamingDestinationsMetric', time_frame: time_frame)
+            audit_event_destinations: add_metric('CountEventStreamingDestinationsMetric', time_frame: time_frame)
           })
         end
         # rubocop:enable CodeReuse/ActiveRecord
@@ -292,6 +286,15 @@ module EE
 
         def ldap_available_servers
           ::Gitlab::Auth::Ldap::Config.available_servers
+        end
+
+        override :available_integrations
+        def available_integrations
+          ::Integration.available_integration_names( # rubocop: disable UsageData/LargeTable -- not counting data
+            include_dev: false,
+            include_disabled: true,
+            include_blocked_by_settings: true
+          )
         end
 
         # rubocop:disable CodeReuse/ActiveRecord

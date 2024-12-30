@@ -6,12 +6,13 @@ module QA
       'When using elasticsearch API to search for a public note',
       :orchestrated,
       :elasticsearch,
+      :requires_admin,
       except: :production
     ) do
       include Support::API
       include_context 'advanced search active'
 
-      let(:api_client) { Runtime::API::Client.new(:gitlab) }
+      let(:api_client) { Runtime::User::Store.user_api_client }
       let(:issue) { create(:issue, title: 'Issue for note index test') }
       let(:note) do
         create(:issue_note,
@@ -21,7 +22,7 @@ module QA
       end
 
       it(
-        'finds note that matches note body', :blocking,
+        'finds note that matches note body',
         testcase: 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/347634'
       ) do
         QA::Support::Retrier.retry_on_exception(

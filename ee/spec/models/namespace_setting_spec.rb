@@ -16,6 +16,30 @@ RSpec.describe NamespaceSetting, feature_category: :groups_and_projects, type: :
     end
   end
 
+  describe 'scopes' do
+    describe '.requiring_dormant_member_review', :freeze_time do
+      it 'returns settings with feature enabled requiring review' do
+        setting_never_reviewed = create(:namespace_settings, remove_dormant_members: true, last_dormant_member_review_at: nil)
+        setting_reviewed_19_hours_ago = create(:namespace_settings, remove_dormant_members: true, last_dormant_member_review_at: 19.hours.ago)
+        create(:namespace_settings, last_dormant_member_review_at: 18.hours.ago) # exactly 18 hours ago
+        create(:namespace_settings, remove_dormant_members: false) # feature is disabled
+
+        expect(described_class.requiring_dormant_member_review(3))
+          .to contain_exactly(setting_never_reviewed, setting_reviewed_19_hours_ago)
+      end
+    end
+
+    describe '.order_by_last_dormant_member_review_asc' do
+      let_it_be(:setting_never_reviewed) { create(:namespace_settings, last_dormant_member_review_at: nil) }
+      let_it_be(:setting_reviewed) { create(:namespace_settings, last_dormant_member_review_at: 2.days.ago) }
+
+      it 'orders results by last_dormant_member_review_at ASC, nulls first' do
+        expect(described_class.order_by_last_dormant_member_review_asc)
+          .to eq([setting_never_reviewed, setting_reviewed])
+      end
+    end
+  end
+
   describe 'validations' do
     subject(:settings) { group.namespace_settings }
 
@@ -188,6 +212,21 @@ RSpec.describe NamespaceSetting, feature_category: :groups_and_projects, type: :
         expect(settings.new_user_signups_cap).to eq(5)
       end
     end
+
+    describe 'remove_dormant_members' do
+      let(:subgroup) { create(:group, :nested) }
+
+      it { expect(subgroup.namespace_settings).to validate_inclusion_of(:remove_dormant_members).in_array([false]) }
+    end
+
+    describe 'remove_dormant_members_period' do
+      it do
+        expect(settings).to validate_numericality_of(:remove_dormant_members_period)
+          .only_integer
+          .is_greater_than_or_equal_to(90)
+          .is_less_than_or_equal_to(1827)
+      end
+    end
   end
 
   describe '.duo_features_set' do
@@ -349,7 +388,7 @@ RSpec.describe NamespaceSetting, feature_category: :groups_and_projects, type: :
     where(:duo_availability, :duo_features_enabled_expectation, :lock_duo_features_enabled_expectation) do
       "default_on"  | true  | false
       "default_off" | false | false
-      "never_on"    | false | true
+      "never_on" | false | true
     end
 
     with_them do

@@ -3,14 +3,16 @@
 require 'spec_helper'
 
 RSpec.describe Gitlab::Elastic::GroupSearchResults, :elastic, feature_category: :global_search do
+  let_it_be_with_reload(:group) { create(:group) }
   let_it_be(:user) { create(:user) }
-  let_it_be(:group) { create(:group) }
   let_it_be(:guest) { create(:user, guest_of: group) }
 
   let(:filters) { {} }
   let(:query) { '*' }
 
-  subject(:results) { described_class.new(user, query, group.projects.pluck_primary_key, group: group, filters: filters) }
+  subject(:results) do
+    described_class.new(user, query, group.projects.pluck_primary_key, group: group, filters: filters)
+  end
 
   before do
     stub_ee_application_setting(elasticsearch_search: true, elasticsearch_indexing: true)
@@ -18,7 +20,7 @@ RSpec.describe Gitlab::Elastic::GroupSearchResults, :elastic, feature_category: 
     stub_feature_flags(search_uses_match_queries: false)
   end
 
-  context 'for issues search', :sidekiq_inline do
+  context 'for issues' do
     let_it_be(:project) { create(:project, :public, group: group, developers: user) }
     let_it_be(:closed_result) { create(:issue, :closed, project: project, title: 'foo closed') }
     let_it_be(:opened_result) { create(:issue, :opened, project: project, title: 'foo opened') }
@@ -39,8 +41,9 @@ RSpec.describe Gitlab::Elastic::GroupSearchResults, :elastic, feature_category: 
       include_examples 'search results filtered by state'
       include_examples 'search results filtered by confidential'
       include_examples 'search results filtered by labels'
+
       it_behaves_like 'namespace ancestry_filter for aggregations' do
-        let(:query_name) { 'filters:namespace:ancestry_filter:descendants' }
+        let(:query_name) { 'filters:permissions:group:ancestry_filter:descendants' }
       end
     end
 
@@ -53,7 +56,7 @@ RSpec.describe Gitlab::Elastic::GroupSearchResults, :elastic, feature_category: 
       include_examples 'search results filtered by confidential'
       include_examples 'search results filtered by labels'
       it_behaves_like 'namespace ancestry_filter for aggregations' do
-        let(:query_name) { 'filters:namespace:ancestry_filter:descendants' }
+        let(:query_name) { 'filters:permissions:group:ancestry_filter:descendants' }
       end
     end
 
@@ -61,11 +64,11 @@ RSpec.describe Gitlab::Elastic::GroupSearchResults, :elastic, feature_category: 
     include_examples 'search results filtered by confidential'
     include_examples 'search results filtered by labels'
     it_behaves_like 'namespace ancestry_filter for aggregations' do
-      let(:query_name) { 'filters:namespace:ancestry_filter:descendants' }
+      let(:query_name) { 'filters:permissions:group:ancestry_filter:descendants' }
     end
   end
 
-  context 'merge_requests search', :sidekiq_inline do
+  context 'for merge_requests' do
     let!(:project) { create(:project, :public, group: group) }
     let_it_be(:unarchived_project) { create(:project, :public, group: group) }
     let_it_be(:archived_project) { create(:project, :public, :archived, group: group) }
@@ -85,54 +88,40 @@ RSpec.describe Gitlab::Elastic::GroupSearchResults, :elastic, feature_category: 
     include_examples 'search results filtered by archived'
   end
 
-  context 'blobs', :sidekiq_inline do
+  context 'for blobs', :sidekiq_inline do
     let(:scope) { 'blobs' }
 
-    shared_examples 'a blob scoped search result' do
-      context 'filter by language' do
-        let_it_be(:project) { create(:project, :public, :repository, group: group) }
+    context 'when filtering by language' do
+      let_it_be(:project) { create(:project, :public, :repository, group: group) }
 
-        it_behaves_like 'search results filtered by language'
-      end
-
-      context 'filter by archived' do
-        before do
-          unarchived_project.repository.index_commits_and_blobs
-          archived_project.repository.index_commits_and_blobs
-
-          ensure_elasticsearch_index!
-
-          allow(Gitlab::Search::FoundBlob).to receive(:new).and_return(instance_double(Gitlab::Search::FoundBlob))
-
-          allow(Gitlab::Search::FoundBlob).to receive(:new)
-            .with(a_hash_including(project_id: unarchived_project.id, ref: unarchived_project.commit.id)).and_return(unarchived_result)
-
-          allow(Gitlab::Search::FoundBlob).to receive(:new)
-            .with(a_hash_including(project_id: archived_project.id, ref: archived_project.commit.id)).and_return(archived_result)
-        end
-
-        let_it_be(:unarchived_project) { create(:project, :public, :repository, group: group) }
-        let_it_be(:archived_project) { create(:project, :archived, :repository, :public, group: group) }
-
-        let(:unarchived_result) { instance_double(Gitlab::Search::FoundBlob, project: unarchived_project) }
-        let(:archived_result) { instance_double(Gitlab::Search::FoundBlob, project: archived_project) }
-        let(:query) { 'something went wrong' }
-
-        include_examples 'search results filtered by archived', nil, nil
-      end
+      it_behaves_like 'search results filtered by language'
     end
 
-    context 'when search_query_authorization_refactor ff is false' do
+    context 'when filtering by archived' do
       before do
-        stub_feature_flags(search_query_authorization_refactor: false)
+        unarchived_project.repository.index_commits_and_blobs
+        archived_project.repository.index_commits_and_blobs
+
+        ensure_elasticsearch_index!
+
+        allow(Gitlab::Search::FoundBlob).to receive(:new).and_return(instance_double(Gitlab::Search::FoundBlob))
+
+        allow(Gitlab::Search::FoundBlob).to receive(:new)
+          .with(a_hash_including(project_id: unarchived_project.id, ref: unarchived_project.commit.id)).and_return(unarchived_result)
+
+        allow(Gitlab::Search::FoundBlob).to receive(:new)
+          .with(a_hash_including(project_id: archived_project.id, ref: archived_project.commit.id)).and_return(archived_result)
       end
 
-      it_behaves_like 'a blob scoped search result'
+      let_it_be(:unarchived_project) { create(:project, :public, :repository, group: group) }
+      let_it_be(:archived_project) { create(:project, :archived, :repository, :public, group: group) }
 
-      it_behaves_like 'namespace ancestry_filter for aggregations'
+      let(:unarchived_result) { instance_double(Gitlab::Search::FoundBlob, project: unarchived_project) }
+      let(:archived_result) { instance_double(Gitlab::Search::FoundBlob, project: archived_project) }
+      let(:query) { 'something went wrong' }
+
+      include_examples 'search results filtered by archived', nil, nil
     end
-
-    it_behaves_like 'a blob scoped search result'
 
     it_behaves_like 'namespace ancestry_filter for aggregations' do
       let(:query_name) { 'filters:permissions:group:ancestry_filter:descendants' }
@@ -206,13 +195,15 @@ RSpec.describe Gitlab::Elastic::GroupSearchResults, :elastic, feature_category: 
   end
 
   context 'for projects' do
-    let!(:unarchived_result) { create(:project, :public, group: group) }
-    let!(:archived_result) { create(:project, :archived, :public, group: group) }
+    let_it_be(:unarchived_result) { create(:project, :public, group: group) }
+    let_it_be(:archived_result) { create(:project, :archived, :public, group: group) }
 
     let(:scope) { 'projects' }
 
     it_behaves_like 'search results filtered by archived' do
       before do
+        Elastic::ProcessInitialBookkeepingService.track!(unarchived_result, archived_result)
+
         ensure_elasticsearch_index!
       end
     end
@@ -223,20 +214,26 @@ RSpec.describe Gitlab::Elastic::GroupSearchResults, :elastic, feature_category: 
 
         results.objects(scope)
 
-        assert_named_queries('project:ancestry_filter:descendants', without: ['project:membership:id'])
+        assert_named_queries('filters:permissions:group:ancestry_filter:descendants',
+          'filters:permissions:group:visibility_level:public_and_internal',
+          without: ['filters:permissions:group:project:member'])
       end
     end
 
-    context 'if the user is not authorized to view the group' do
-      it 'has a project id inclusion filter' do
+    context 'if the user is authorized to view the project' do
+      it 'has a project membership filter' do
+        unarchived_result.add_developer(user)
+
         results.objects(scope)
 
-        assert_named_queries('project:membership:id', without: ['project:ancestry_filter:descendants'])
+        assert_named_queries('filters:permissions:group:project:member',
+          'filters:permissions:group:visibility_level:public_and_internal',
+          without: ['filters:permissions:group:ancestry_filter:descendants'])
       end
     end
   end
 
-  context 'group level work_items search', :sidekiq_inline do
+  context 'for group level work items' do
     let(:query) { 'foo' }
     let(:scope) { 'epics' }
 
@@ -289,74 +286,6 @@ RSpec.describe Gitlab::Elastic::GroupSearchResults, :elastic, feature_category: 
         end
       end
     end
-  end
-
-  context 'epics search', :sidekiq_inline do
-    let(:query) { 'foo' }
-    let(:scope) { 'epics' }
-
-    let_it_be(:public_parent_group) { create(:group, :public) }
-    let_it_be(:group) { create(:group, :private, parent: public_parent_group) }
-    let_it_be(:child_group) { create(:group, :private, parent: group) }
-    let_it_be(:child_of_child_group) { create(:group, :private, parent: child_group) }
-    let_it_be(:another_group) { create(:group, :private, parent: public_parent_group) }
-    let!(:parent_group_epic) { create(:epic, group: public_parent_group, title: query) }
-    let!(:group_epic) { create(:epic, group: group, title: query) }
-    let!(:child_group_epic) { create(:epic, group: child_group, title: query) }
-    let!(:confidential_child_group_epic) { create(:epic, :confidential, group: child_group, title: query) }
-    let!(:confidential_child_of_child_epic) { create(:epic, :confidential, group: child_of_child_group, title: query) }
-    let!(:another_group_epic) { create(:epic, group: another_group, title: query) }
-
-    before do
-      stub_feature_flags(search_epics_uses_work_items_index: false)
-      ensure_elasticsearch_index!
-    end
-
-    it 'returns no epics' do
-      expect(results.objects('epics')).to be_empty
-    end
-
-    context 'when the user is a developer on the group' do
-      before_all do
-        group.add_developer(user)
-      end
-
-      it 'returns matching epics belonging to the group or its descendants, including confidential epics' do
-        epics = results.objects('epics')
-
-        expect(epics).to include(group_epic)
-        expect(epics).to include(child_group_epic)
-        expect(epics).to include(confidential_child_group_epic)
-
-        expect(epics).not_to include(parent_group_epic)
-        expect(epics).not_to include(another_group_epic)
-
-        assert_named_queries(
-          'epic:match:search_terms',
-          'doc:is_a:epic',
-          'namespace:ancestry_filter:descendants'
-        )
-      end
-
-      context 'when searching from the child group' do
-        it 'returns matching epics belonging to the child group, including confidential epics' do
-          epics = described_class.new(user, query, [], group: child_group, filters: filters).objects('epics')
-
-          expect(epics).to include(child_group_epic)
-          expect(epics).to include(confidential_child_group_epic)
-
-          expect(epics).not_to include(group_epic)
-          expect(epics).not_to include(parent_group_epic)
-          expect(epics).not_to include(another_group_epic)
-
-          assert_named_queries(
-            'epic:match:search_terms',
-            'doc:is_a:epic',
-            'namespace:ancestry_filter:descendants'
-          )
-        end
-      end
-    end
 
     context 'when the user is a guest of the child group and an owner of its child group' do
       before_all do
@@ -370,10 +299,9 @@ RSpec.describe Gitlab::Elastic::GroupSearchResults, :elastic, feature_category: 
         expect(epics).not_to include(confidential_child_group_epic)
 
         assert_named_queries(
-          'epic:match:search_terms',
-          'doc:is_a:epic',
-          'namespace:ancestry_filter:descendants',
-          'confidential:false'
+          'work_item:match:search_terms',
+          'filters:level:group:ancestry_filter:descendants',
+          'filters:non_confidential:groups'
         )
       end
 
@@ -391,11 +319,9 @@ RSpec.describe Gitlab::Elastic::GroupSearchResults, :elastic, feature_category: 
           expect(epics).not_to include(confidential_child_group_epic)
 
           assert_named_queries(
-            'epic:match:search_terms',
-            'doc:is_a:epic',
-            'namespace:ancestry_filter:descendants',
-            'confidential:true',
-            'groups:can:read_confidential_epics'
+            'work_item:match:search_terms',
+            'filters:level:group:ancestry_filter:descendants',
+            'filters:non_confidential:groups'
           )
         end
       end
@@ -407,7 +333,7 @@ RSpec.describe Gitlab::Elastic::GroupSearchResults, :elastic, feature_category: 
       before do
         code_examples.values.uniq.each do |description|
           sha = Digest::SHA256.hexdigest(description)
-          create :epic, group: public_parent_group, title: sha, description: description
+          create :work_item, :group_level, :epic_with_legacy_epic, namespace: public_parent_group, title: sha, description: description
         end
 
         ensure_elasticsearch_index!
@@ -424,7 +350,7 @@ RSpec.describe Gitlab::Elastic::GroupSearchResults, :elastic, feature_category: 
     end
   end
 
-  describe 'users' do
+  context 'for users' do
     let(:query) { 'john' }
     let(:scope) { 'users' }
     let(:results) { described_class.new(user, query, group: group) }
@@ -471,7 +397,7 @@ RSpec.describe Gitlab::Elastic::GroupSearchResults, :elastic, feature_category: 
     end
   end
 
-  describe '#notes' do
+  context 'for notes' do
     let_it_be(:query) { 'foo' }
     let_it_be(:project) { create(:project, :public, namespace: group) }
     let_it_be(:archived_project) { create(:project, :public, :archived, namespace: group) }
@@ -498,7 +424,7 @@ RSpec.describe Gitlab::Elastic::GroupSearchResults, :elastic, feature_category: 
     end
   end
 
-  describe '#milestones' do
+  context 'for milestones' do
     let!(:unarchived_project) { create(:project, :public, group: group) }
     let!(:archived_project) { create(:project, :public, :archived, group: group) }
     let!(:unarchived_result) { create(:milestone, project: unarchived_project, title: 'foo unarchived') }
@@ -513,7 +439,7 @@ RSpec.describe Gitlab::Elastic::GroupSearchResults, :elastic, feature_category: 
     include_examples 'search results filtered by archived', nil
   end
 
-  context 'query performance' do
+  describe 'query performance' do
     include_examples 'does not hit Elasticsearch twice for objects and counts',
       %w[projects notes blobs wiki_blobs commits issues merge_requests epics milestones users]
     include_examples 'does not load results for count only queries',
@@ -524,6 +450,18 @@ RSpec.describe Gitlab::Elastic::GroupSearchResults, :elastic, feature_category: 
     context ':user' do
       it 'has not group_ids' do
         expect(subject.scope_options(:users)).not_to include :group_ids
+      end
+    end
+
+    context ':work_items' do
+      it 'has root_ancestor_ids' do
+        expect(subject.scope_options(:work_items)).to include :root_ancestor_ids
+      end
+    end
+
+    context ':epics' do
+      it 'has root_ancestor_ids' do
+        expect(subject.scope_options(:epics)).to include :root_ancestor_ids
       end
     end
 

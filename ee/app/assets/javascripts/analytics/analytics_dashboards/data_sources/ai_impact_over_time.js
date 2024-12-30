@@ -6,16 +6,13 @@ import {
 } from 'ee/analytics/dashboards/ai_impact/constants';
 import { calculateRate } from 'ee/analytics/dashboards/ai_impact/utils';
 import {
-  extractQueryResponseFromNamespace,
-  scaledValueForDisplay,
-} from 'ee/analytics/dashboards/api';
-import {
   LAST_30_DAYS,
   LAST_180_DAYS,
   DORA_METRIC_QUERY_RANGES,
   startOfTomorrow,
 } from 'ee/dora/components/static_data/shared';
 import { AI_METRICS } from '~/analytics/shared/constants';
+import { scaledValueForDisplay, extractQueryResponseFromNamespace } from '~/analytics/shared/utils';
 import { defaultClient } from '../graphql/client';
 
 const DATE_RANGE_TITLES = { [LAST_30_DAYS]: sprintf(__('Last %{days} days'), { days: 30 }) };
@@ -59,17 +56,34 @@ const extractMetricData = ({ metric, rawQueryResult: result }) => {
     }
 
     case AI_METRICS.DUO_CHAT_USAGE_RATE: {
-      const { duoChatContributorsCount, duoProAssignedUsersCount } = resp;
+      const { duoChatContributorsCount, duoAssignedUsersCount } = resp;
       return {
         rate: calculateRate({
           numerator: duoChatContributorsCount,
-          denominator: duoProAssignedUsersCount,
+          denominator: duoAssignedUsersCount,
         }),
         tooltip: {
           ...tooltip,
           description: sprintf(tooltipDescription, {
             duoChatContributorsCount,
-            duoProAssignedUsersCount,
+            duoAssignedUsersCount,
+          }),
+        },
+      };
+    }
+
+    case AI_METRICS.DUO_USAGE_RATE: {
+      const { duoUsedCount, duoAssignedUsersCount } = resp;
+      return {
+        rate: calculateRate({
+          numerator: duoUsedCount,
+          denominator: duoAssignedUsersCount,
+        }),
+        tooltip: {
+          ...tooltip,
+          description: sprintf(tooltipDescription, {
+            duoUsedCount,
+            duoAssignedUsersCount,
           }),
         },
       };

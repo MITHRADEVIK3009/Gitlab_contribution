@@ -46,7 +46,7 @@ export default {
       });
     },
     badgeVariant() {
-      return this.mergeRequest.approved ? 'success' : 'neutral';
+      return this.mergeRequest.approved ? 'success' : 'muted';
     },
     badgeIcon() {
       if (this.mergeRequest.approved) return 'check-circle';
@@ -63,8 +63,11 @@ export default {
   <gl-badge
     v-if="mergeRequest.approvalsRequired"
     v-gl-tooltip.viewport.top="tooltipTitle"
+    :aria-label="tooltipTitle"
     :icon="badgeIcon"
+    icon-optically-aligned
     :variant="badgeVariant"
+    data-testid="mr-appovals"
   >
     {{ approvalText }}
   </gl-badge>

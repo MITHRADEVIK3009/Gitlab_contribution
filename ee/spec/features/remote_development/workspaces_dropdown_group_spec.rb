@@ -12,7 +12,7 @@ RSpec.describe 'Remote Development workspaces dropdown group', :api, :js, featur
   let_it_be(:devfile_path) { '.devfile.yaml' }
 
   let_it_be(:project) do
-    files = { devfile_path => example_devfile }
+    files = { devfile_path => example_devfile_yaml }
     create(:project, :public, :in_group, :custom_repo, path: 'test-project', files: files, namespace: group)
   end
 
@@ -94,17 +94,19 @@ RSpec.describe 'Remote Development workspaces dropdown group', :api, :js, featur
         # Asserts the workspace state is correctly displayed
         expect_workspace_state_indicator(workspace.actual_state)
 
-        # Asserts that all workspaces actions are visible
-        expect(page).to have_button('Restart')
+        click_button('Actions')
+
+        # Asserts that all workspace actions are visible
         expect(page).to have_button('Stop')
         expect(page).to have_button('Terminate')
 
         click_button('Stop')
 
         # Ensures that the user can change a workspace state
-        expect(page).to have_button('Stopping', disabled: true)
+        expect(page).to have_content('Stopping')
       end
 
+      # @param [String] state
       def expect_workspace_state_indicator(state)
         indicator = find_by_testid("workspace-state-indicator")
 
@@ -114,14 +116,14 @@ RSpec.describe 'Remote Development workspaces dropdown group', :api, :js, featur
   end
 
   describe 'when viewing project overview page' do
-    let(:subject) { project_path(project) }
+    subject { project_path(project) }
 
     it_behaves_like 'views and manages workspaces in workspaces dropdown group'
   end
 
   describe 'when viewing blob page' do
     # noinspection RubyResolve - https://handbook.gitlab.com/handbook/tools-and-tips/editors-and-ides/jetbrains-ides/tracked-jetbrains-issues/#ruby-31542
-    let(:subject) { project_blob_path(project, "#{project.default_branch}/#{devfile_path}") }
+    subject { project_blob_path(project, "#{project.default_branch}/#{devfile_path}") }
 
     it_behaves_like 'views and manages workspaces in workspaces dropdown group'
   end

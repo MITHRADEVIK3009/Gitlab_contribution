@@ -18,7 +18,11 @@ module EE
           not_target_branch: params[:not_target_branch],
           author_username: params[:author_username],
           not_author_username: params[:not_author_username],
-          fields: params[:fields]
+          fields: params[:fields],
+          hybrid_similarity: params[:hybrid_similarity]&.to_f,
+          hybrid_boost: params[:hybrid_boost]&.to_f,
+          num_context_lines: params[:num_context_lines]&.to_i,
+          type: params[:type]
         )
       end
     end

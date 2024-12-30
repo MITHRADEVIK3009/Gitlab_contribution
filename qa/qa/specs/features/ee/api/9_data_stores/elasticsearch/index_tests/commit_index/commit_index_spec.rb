@@ -6,12 +6,13 @@ module QA
       'When using Advanced Search API to search for a public commit',
       :orchestrated,
       :elasticsearch,
+      :requires_admin,
       except: :production
     ) do
       include Support::API
       include_context 'advanced search active'
 
-      let(:api_client) { Runtime::API::Client.new(:gitlab) }
+      let(:api_client) { Runtime::User::Store.user_api_client }
       let(:project) { create(:project, name: 'test-project-for-commit-index') }
       let(:content) { "Advanced search test commit #{SecureRandom.hex(8)}" }
       let(:commit) do
@@ -21,7 +22,7 @@ module QA
       end
 
       it(
-        'finds commit that matches commit message', :blocking,
+        'finds commit that matches commit message',
         testcase: 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/367409'
       ) do
         QA::Support::Retrier.retry_on_exception(

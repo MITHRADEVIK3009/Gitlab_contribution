@@ -39,14 +39,14 @@ module QA
             labels: 'label1,label2',
             parent_id: parent_epic.id)
 
-          child_epic.award_emoji('thumbsup')
-          child_epic.award_emoji('thumbsdown')
+          child_epic.award_emoji("thumbsup")
+          child_epic.award_emoji("thumbsdown")
 
           source_iteration
         end
 
         it(
-          'imports group epics and iterations', :blocking,
+          'imports group epics and iterations',
           testcase: 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/347639'
         ) do
           expect_group_import_finished_successfully

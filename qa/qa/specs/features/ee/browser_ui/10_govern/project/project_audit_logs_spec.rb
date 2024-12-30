@@ -16,11 +16,9 @@ module QA
       end
     end
 
-    describe 'Project', :blocking do
+    describe 'Project' do
       let(:project) { create(:project, :with_readme, name: 'awesome-project') }
-      let(:user) do
-        Resource::User.fabricate_or_use(Runtime::Env.gitlab_qa_username_1, Runtime::Env.gitlab_qa_password_1)
-      end
+      let(:user) { Runtime::User::Store.additional_test_user }
 
       before do
         sign_in

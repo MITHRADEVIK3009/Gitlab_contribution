@@ -50,6 +50,7 @@ module GitlabSubscriptions
               link_to(
                 '', 'https://about.gitlab.com/ai-transparency-center/',
                 data: {
+                  testid: 'ai-transparency-link',
                   track_action: documentation_link_track_action,
                   track_label: 'ai_transparency_center_feature'
                 },
@@ -144,7 +145,7 @@ module GitlabSubscriptions
 
     override :buy_now_link
     def buy_now_link
-      group_settings_gitlab_duo_seat_utilization_index_path(namespace)
+      ::Gitlab::Routing.url_helpers.subscription_portal_add_saas_duo_pro_seats_url(namespace.id)
     end
 
     override :hero_video

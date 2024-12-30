@@ -25,9 +25,15 @@ module Search
         Index.for_root_namespace_id(root_namespace_id).exists?
       end
 
-      def enabled_for_user?(user)
+      def enabled?
         return false unless ::License.feature_available?(:zoekt_code_search)
         return false unless ::Gitlab::CurrentSettings.zoekt_search_enabled?
+
+        true
+      end
+
+      def enabled_for_user?(user)
+        return false unless enabled?
         return true unless user # anonymous users have access, the final check is the user's preference setting
 
         user.enabled_zoekt?
@@ -72,10 +78,8 @@ module Search
         end
       end
 
-      def search_with_replica?(container, root_namespace_id)
-        return false if container.is_a? Project
-
-        Feature.enabled?(:zoekt_search_with_replica, Namespace.actor_from_id(root_namespace_id))
+      def search_with_replica?(container, _root_namespace_id)
+        !container.is_a?(Project)
       end
     end
   end

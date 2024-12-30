@@ -4,6 +4,7 @@ module Projects
   class DependenciesController < Projects::ApplicationController
     include SecurityAndCompliancePermissions
     include GovernUsageProjectTracking
+    include Gitlab::InternalEventsTracking
 
     before_action :authorize_read_dependency_list!
 
@@ -14,12 +15,36 @@ module Projects
     def index
       respond_to do |format|
         format.html do
+          track_internal_event(
+            "visit_dependency_list",
+            user: current_user,
+            project: project
+          )
           render status: :ok
         end
         format.json do
+          track_internal_event(
+            "called_dependency_api",
+            user: current_user,
+            project: project,
+            additional_properties: {
+              label: 'json'
+            }
+          )
           render json: serializer.represent(dependencies)
         end
       end
+    end
+
+    def licenses
+      catalogue = Gitlab::SPDX::Catalogue.latest
+
+      licenses = catalogue
+        .licenses
+        .append(Gitlab::SPDX::License.unknown)
+        .sort_by(&:name)
+
+      render json: ::Sbom::DependencyLicenseListEntity.represent(licenses)
     end
 
     private

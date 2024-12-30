@@ -1,10 +1,21 @@
 <script>
-import { isEmpty, uniqBy } from 'lodash';
-import { GlAlert, GlEmptyState, GlButton } from '@gitlab/ui';
+import { isEmpty } from 'lodash';
+import { GlAlert, GlTooltipDirective, GlEmptyState, GlButton } from '@gitlab/ui';
 import glFeatureFlagsMixin from '~/vue_shared/mixins/gl_feature_flags_mixin';
 import { setUrlFragment } from '~/lib/utils/url_utility';
-import { __, s__ } from '~/locale';
-import { isGroup, isProject } from 'ee/security_orchestration/components/utils';
+import { __, s__, n__, sprintf } from '~/locale';
+import {
+  extractPolicyContent,
+  isGroup,
+  isProject,
+} from 'ee/security_orchestration/components/utils';
+import getSppLinkedProjectsGroups from 'ee/security_orchestration/graphql/queries/get_spp_linked_projects_groups.graphql';
+import { POLICY_TYPE_COMPONENT_OPTIONS } from 'ee/security_orchestration/components/constants';
+import {
+  policyBodyToYaml,
+  policyToYaml,
+  mapYamlApproversActionsFormatToEditorFormat,
+} from 'ee/security_orchestration/components/policy_editor/utils';
 import {
   ADD_ACTION_LABEL,
   BRANCHES_KEY,
@@ -16,23 +27,24 @@ import {
   ADD_RULE_LABEL,
   RULES_LABEL,
   MAX_ALLOWED_RULES_LENGTH,
+  MAX_ALLOWED_APPROVER_ACTION_LENGTH,
 } from '../constants';
 import EditorLayout from '../editor_layout.vue';
 import DimDisableContainer from '../dim_disable_container.vue';
 import ScanFilterSelector from '../scan_filter_selector.vue';
 import SettingsSection from './settings/settings_section.vue';
 import ActionSection from './action/action_section.vue';
+import BotCommentAction from './action/bot_message_action.vue';
 import RuleSection from './rule/rule_section.vue';
-import FallbackSection from './fallback_section.vue';
-import { CLOSED } from './constants';
+import FallbackAndEdgeCasesSection from './advanced_settings/fallback_and_edge_cases_section.vue';
 import {
   ACTION_LISTBOX_ITEMS,
+  BLOCK_GROUP_BRANCH_MODIFICATION,
   buildAction,
   buildSettingsList,
   createPolicyObject,
   getInvalidBranches,
   getPolicyYaml,
-  policyToYaml,
   approversOutOfSync,
   emptyBuildRule,
   invalidScanners,
@@ -44,6 +56,7 @@ import {
   humanizeInvalidBranchesError,
   invalidBranchType,
   BOT_MESSAGE_TYPE,
+  PERMITTED_INVALID_SETTINGS_KEY,
   REQUIRE_APPROVAL_TYPE,
 } from './lib';
 
@@ -76,11 +89,24 @@ export default {
     settingErrorDescription: s__(
       "SecurityOrchestration|This policy doesn't contain any actions or override project approval settings. You cannot create an empty policy.",
     ),
+    approverActionTooltip: s__(
+      'SecurityOrchestration|Merge request approval policies allow a maximum of 5 approver actions.',
+    ),
+    approverSingleActionTooltip: s__(
+      'SecurityOrchestration|Merge request approval policies allow a maximum of 1 approver action.',
+    ),
+    botActionTooltip: s__(
+      'SecurityOrchestration|Merge request approval policies allow a maximum 1 bot message action.',
+    ),
+    exceedingRulesMessage: s__(
+      'SecurityOrchestration|You can add a maximum of %{rulesCount} %{rules}.',
+    ),
   },
   components: {
     ActionSection,
+    BotCommentAction,
     DimDisableContainer,
-    FallbackSection,
+    FallbackAndEdgeCasesSection,
     GlAlert,
     GlButton,
     GlEmptyState,
@@ -89,14 +115,42 @@ export default {
     ScanFilterSelector,
     SettingsSection,
   },
+  directives: { GlTooltip: GlTooltipDirective },
+  apollo: {
+    linkedSppGroups: {
+      query: getSppLinkedProjectsGroups,
+      variables() {
+        return { fullPath: this.namespacePath };
+      },
+      update(data) {
+        return data?.project?.securityPolicyProjectLinkedGroups?.nodes || [];
+      },
+      result({ data }) {
+        const groups = data?.project?.securityPolicyProjectLinkedGroups?.nodes || [];
+        const currentSettingsValue =
+          this.policy.approval_settings?.[BLOCK_GROUP_BRANCH_MODIFICATION];
+        if (groups.length && currentSettingsValue === undefined) {
+          const newSettings = {
+            ...(this.policy.approval_settings || {}),
+            [BLOCK_GROUP_BRANCH_MODIFICATION]: true,
+          };
+          this.updateSettings(newSettings);
+        }
+      },
+      skip() {
+        return isGroup(this.namespaceType);
+      },
+    },
+  },
   mixins: [glFeatureFlagsMixin()],
   inject: [
+    'actionApprovers',
     'disableScanPolicyUpdate',
-    'policyEditorEmptyStateSvgPath',
     'namespaceId',
-    'scanPolicyDocumentationPath',
-    'scanResultPolicyApprovers',
+    'namespacePath',
     'namespaceType',
+    'policyEditorEmptyStateSvgPath',
+    'scanPolicyDocumentationPath',
   ],
   props: {
     assignedPolicyProject: {
@@ -127,17 +181,20 @@ export default {
   },
   data() {
     const newPolicyYaml = getPolicyYaml({
-      withGroupSettings: this.glFeatures.scanResultPolicyBlockGroupBranchModification,
       isGroup: isGroup(this.namespaceType),
+      newYamlFormat: this.glFeatures.securityPoliciesNewYamlFormat,
     });
 
-    const yamlEditorValue = this.existingPolicy ? policyToYaml(this.existingPolicy) : newPolicyYaml;
+    const yamlEditorValue = this.existingPolicy
+      ? policyToYaml(this.existingPolicy, POLICY_TYPE_COMPONENT_OPTIONS.approval.urlParameter)
+      : newPolicyYaml;
 
     const { policy, hasParsingError } = createPolicyObject(yamlEditorValue);
 
     return {
       errors: { action: [] },
       invalidBranches: [],
+      linkedSppGroups: [],
       policy,
       hasParsingError,
       documentationPath: setUrlFragment(
@@ -145,11 +202,14 @@ export default {
         'scan-result-policy-editor',
       ),
       mode: EDITOR_MODE_RULE,
-      existingApprovers: this.scanResultPolicyApprovers,
+      existingApprovers: this.actionApprovers,
       yamlEditorValue,
     };
   },
   computed: {
+    hasMultipleApproversActionsEnabled() {
+      return this.glFeatures.multipleApprovalActions;
+    },
     actionError() {
       const actionErrors = this.errorSources.filter(([primaryKey]) => primaryKey === 'action');
       if (actionErrors.length) {
@@ -160,26 +220,26 @@ export default {
 
       return this.errors;
     },
-    actionsForRuleMode() {
-      const actions = this.policy.actions || [];
+    actions() {
+      const actions = this.policy?.actions || [];
+      const hasBotAction = actions.some(({ type }) => type === BOT_MESSAGE_TYPE);
       // If the yaml does not have a bot message action, then the bot message will be created as if
       // the bot message action exists and is enabled. Thus, we add it into the actions for rule
       // mode so the user can remove it
-      const policiesWithBotMessageAction = uniqBy(
-        [...actions, buildAction(BOT_MESSAGE_TYPE)],
-        'type',
-      );
-      // If the bot message action is disabled, it should not appear in rule mode
-      return policiesWithBotMessageAction.filter(
-        (action) => action.type !== BOT_MESSAGE_TYPE || action.enabled,
-      );
+      if (hasBotAction) {
+        return actions;
+      }
+
+      return [...actions, buildAction(BOT_MESSAGE_TYPE)];
     },
-    availableActionListboxItems() {
-      const usedActionTypes = this.actionsForRuleMode.map((action) => action.type);
-      return ACTION_LISTBOX_ITEMS.filter((item) => !usedActionTypes.includes(item.value));
+    approversActions() {
+      return this.actions
+        .filter(({ type }) => type === REQUIRE_APPROVAL_TYPE)
+        .slice(0, MAX_ALLOWED_APPROVER_ACTION_LENGTH);
     },
-    fallbackBehaviorSetting() {
-      return this.policy.fallback_behavior?.fail || CLOSED;
+    botActions() {
+      const botActions = this.actions.filter(({ type }) => type === BOT_MESSAGE_TYPE);
+      return botActions.filter(({ enabled }) => enabled);
     },
     isProject() {
       return isProject(this.namespaceType);
@@ -188,14 +248,20 @@ export default {
       return buildSettingsList({
         settings: this.policy.approval_settings,
         options: {
+          hasLinkedGroups: Boolean(this.linkedSppGroups.length),
           namespaceType: this.namespaceType,
-          scanResultPolicyBlockGroupBranchModification:
-            this.glFeatures.scanResultPolicyBlockGroupBranchModification,
         },
       });
     },
     isWithinLimit() {
       return this.policy.rules?.length < MAX_ALLOWED_RULES_LENGTH;
+    },
+    addRuleTitle() {
+      const rules = n__('rule', 'rules', this.policy.rules?.length);
+      return sprintf(this.$options.i18n.exceedingRulesMessage, {
+        rulesCount: MAX_ALLOWED_RULES_LENGTH,
+        rules,
+      });
     },
     hasRequireApprovalAction() {
       return this.policy.actions?.some(({ type }) => type === REQUIRE_APPROVAL_TYPE);
@@ -211,11 +277,16 @@ export default {
     hasEmptySettings() {
       return (
         isEmpty(this.policy.approval_settings) ||
-        Object.values(this.policy.approval_settings).every((value) => {
-          if (typeof value === 'boolean') {
-            return !value;
+        Object.entries(this.policy.approval_settings).every(([key, value]) => {
+          if (key === PERMITTED_INVALID_SETTINGS_KEY) {
+            return true;
           }
-          return true;
+
+          if (key === BLOCK_GROUP_BRANCH_MODIFICATION && typeof value !== 'boolean') {
+            return !value.enabled;
+          }
+
+          return !value;
         })
       );
     },
@@ -259,42 +330,48 @@ export default {
     },
   },
   methods: {
+    getExistingApprover(index) {
+      return this.existingApprovers[index] || {};
+    },
     ruleHasBranchesProperty(rule) {
       return BRANCHES_KEY in rule;
     },
     addAction(type) {
-      if (type === BOT_MESSAGE_TYPE && this.hasDisabledBotMessageAction) {
-        // If the bot message action is in the yaml and is disabled, then we do not want to add
-        // a new bot message action, but instead enable the existing one
-        this.updateAction(buildAction(BOT_MESSAGE_TYPE));
+      if (type === REQUIRE_APPROVAL_TYPE) {
+        this.addApproverAction();
       } else {
-        const newAction = buildAction(type);
-        this.policy = {
-          ...this.policy,
-          actions: this.policy.actions ? [...this.policy.actions, newAction] : [newAction],
-        };
-        this.updateYamlEditorValue(this.policy);
+        this.addBotAction();
       }
     },
-    removeApproverAction() {
-      const { actions, ...newPolicy } = this.policy;
-      const updatedActions = actions.filter((action) => action.type !== REQUIRE_APPROVAL_TYPE);
-      this.policy = { ...newPolicy, ...(updatedActions.length ? { actions: updatedActions } : {}) };
+    addApproverAction() {
+      const lastApproverActionIndex = this.policy.actions.findLastIndex(
+        ({ type }) => type === REQUIRE_APPROVAL_TYPE,
+      );
+      const nextIndex = lastApproverActionIndex + 1;
+      this.policy.actions.splice(nextIndex, 0, buildAction(REQUIRE_APPROVAL_TYPE));
+    },
+    addBotAction() {
+      if (this.hasDisabledBotMessageAction) {
+        this.updateBotAction(buildAction(BOT_MESSAGE_TYPE));
+      } else {
+        this.policy.actions.push(buildAction(BOT_MESSAGE_TYPE));
+      }
+    },
+    removeApproverAction(index) {
+      this.policy.actions?.splice(index, 1);
       this.updateYamlEditorValue(this.policy);
-      this.updatePolicyApprovers({});
+      this.updatePolicyApprovers({}, index);
     },
-    updateAction(values) {
-      const actionType = values.type;
+    updateAction(values, index) {
+      this.policy.actions.splice(index, 1, values);
+      this.errors.action = [];
+      this.updateYamlEditorValue(this.policy);
+    },
+    updateBotAction(values) {
       const actions = this.policy.actions || [];
-      const indexOfActionToUpdate = actions.findIndex((a) => a.type === actionType);
+      const indexOfActionToUpdate = actions.findIndex((a) => a.type === BOT_MESSAGE_TYPE);
 
-      if (indexOfActionToUpdate >= 0) {
-        actions.splice(indexOfActionToUpdate, 1, values);
-      } else {
-        actions.push(values);
-      }
-
-      this.policy.actions = actions;
+      actions.splice(indexOfActionToUpdate, 1, values);
       this.errors.action = [];
       this.updateYamlEditorValue(this.policy);
     },
@@ -327,9 +404,21 @@ export default {
       this.hasParsingError = true;
     },
     async handleModifyPolicy(action) {
+      /**
+       * backend only accepts the old format
+       * policy body is extracted
+       * and policy type is added to a policy body
+       */
+      const type = POLICY_TYPE_COMPONENT_OPTIONS.approval.urlParameter;
+      const policy = extractPolicyContent({ manifest: this.yamlEditorValue, type, withType: true });
+
+      const payload = this.glFeatures.securityPoliciesNewYamlFormat
+        ? policyBodyToYaml(policy)
+        : this.yamlEditorValue;
+
       this.$emit('save', {
         action,
-        policy: this.yamlEditorValue,
+        policy: payload,
         isActiveRuleMode: this.isActiveRuleMode,
       });
     },
@@ -344,13 +433,16 @@ export default {
     },
     updateYaml(manifest) {
       const { policy, hasParsingError } = createPolicyObject(manifest);
-
       this.yamlEditorValue = manifest;
       this.hasParsingError = hasParsingError;
       this.policy = policy;
+      this.updatePolicyApproversFromYaml();
     },
     updateYamlEditorValue(policy) {
-      this.yamlEditorValue = policyToYaml(policy);
+      this.yamlEditorValue = policyToYaml(
+        policy,
+        POLICY_TYPE_COMPONENT_OPTIONS.approval.urlParameter,
+      );
     },
     async changeEditorMode(mode) {
       this.mode = mode;
@@ -365,13 +457,17 @@ export default {
         }
       }
     },
-    updatePolicyApprovers(values) {
-      this.existingApprovers = values;
+    updatePolicyApprovers(values, index) {
+      this.existingApprovers[index] = values;
+    },
+    updatePolicyApproversFromYaml() {
+      this.existingApprovers = mapYamlApproversActionsFormatToEditorFormat(this.approversActions);
     },
     invalidForRuleMode() {
-      const { actions, rules } = this.policy;
-      const approvalAction = actions?.find((action) => action.type === REQUIRE_APPROVAL_TYPE);
-      const invalidApprovers = approversOutOfSync(approvalAction, this.existingApprovers);
+      const { rules } = this.policy;
+      const invalidApprovers = this.existingApprovers.some((existingApprovers, index) =>
+        approversOutOfSync(this.approversActions[index], existingApprovers),
+      );
 
       return (
         invalidApprovers ||
@@ -383,6 +479,26 @@ export default {
         invalidVulnerabilityAge(rules) ||
         invalidVulnerabilityAttributes(rules)
       );
+    },
+    shouldDisableActionSelector(filter) {
+      if (filter === BOT_MESSAGE_TYPE) {
+        return this.botActions.length > 0;
+      }
+
+      const maxApproverActionCount = this.hasMultipleApproversActionsEnabled
+        ? MAX_ALLOWED_APPROVER_ACTION_LENGTH
+        : 1;
+
+      return this.approversActions.length >= maxApproverActionCount;
+    },
+    customFilterSelectorTooltip(filter) {
+      if (filter.value === BOT_MESSAGE_TYPE) {
+        return this.$options.i18n.botActionTooltip;
+      }
+
+      return this.hasMultipleApproversActionsEnabled
+        ? this.$options.i18n.approverActionTooltip
+        : this.$options.i18n.approverSingleActionTooltip;
     },
   },
 };
@@ -428,13 +544,23 @@ export default {
           @remove="removeRule(index)"
         />
 
-        <div
-          v-if="isWithinLimit"
-          class="security-policies-bg-gray-10 gl-mb-5 gl-rounded-base gl-p-5"
-        >
-          <gl-button variant="link" data-testid="add-rule" @click="addRule">
-            {{ $options.ADD_RULE_LABEL }}
-          </gl-button>
+        <div class="security-policies-bg-subtle gl-mb-5 gl-rounded-base gl-p-5">
+          <span
+            v-gl-tooltip="{
+              disabled: isWithinLimit,
+              title: addRuleTitle,
+            }"
+            data-testid="add-rule-wrapper"
+          >
+            <gl-button
+              variant="link"
+              data-testid="add-rule"
+              :disabled="!isWithinLimit"
+              @click="addRule"
+            >
+              {{ $options.ADD_RULE_LABEL }}
+            </gl-button>
+          </span>
         </div>
       </dim-disable-container>
     </template>
@@ -449,26 +575,35 @@ export default {
         </template>
 
         <action-section
-          v-for="(action, index) in actionsForRuleMode"
-          :key="action.id"
+          v-for="(action, index) in approversActions"
+          :key="`${action.id}_${index}`"
           :data-testid="`action-${index}`"
           class="gl-mb-4"
           :action-index="index"
           :init-action="action"
           :errors="actionError.action"
-          :existing-approvers="existingApprovers"
+          :existing-approvers="getExistingApprover(index)"
           @error="handleParsingError"
-          @updateApprovers="updatePolicyApprovers"
-          @changed="updateAction"
-          @remove="removeApproverAction"
+          @updateApprovers="updatePolicyApprovers($event, index)"
+          @changed="updateAction($event, index)"
+          @remove="removeApproverAction(index)"
+        />
+
+        <bot-comment-action
+          v-for="action in botActions"
+          :key="action.id"
+          class="gl-mb-4"
+          :init-action="action"
+          @changed="updateBotAction($event)"
         />
 
         <scan-filter-selector
-          v-if="availableActionListboxItems.length"
           class="gl-w-full"
           :button-text="$options.i18n.ADD_ACTION_LABEL"
           :header="$options.i18n.filterHeaderText"
-          :filters="availableActionListboxItems"
+          :custom-filter-tooltip="customFilterSelectorTooltip"
+          :should-disable-filter="shouldDisableActionSelector"
+          :filters="$options.ACTION_LISTBOX_ITEMS"
           @select="addAction"
         />
       </dim-disable-container>
@@ -485,8 +620,8 @@ export default {
 
         <settings-section :rules="policy.rules" :settings="settings" @changed="updateSettings" />
       </dim-disable-container>
-      <fallback-section
-        :property="fallbackBehaviorSetting"
+      <fallback-and-edge-cases-section
+        :policy="policy"
         :disabled="hasParsingError"
         @changed="handleUpdateProperty"
       />

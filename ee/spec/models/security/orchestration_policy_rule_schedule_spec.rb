@@ -287,6 +287,30 @@ RSpec.describe Security::OrchestrationPolicyRuleSchedule, feature_category: :sec
     end
   end
 
+  describe '#policy_source' do
+    let(:rule_schedule) do
+      build(
+        :security_orchestration_policy_rule_schedule,
+        security_orchestration_policy_configuration: security_orchestration_policy_configuration)
+    end
+
+    subject { rule_schedule.policy_source }
+
+    context 'when security policy project is linked to group' do
+      let(:security_orchestration_policy_configuration) do
+        create(:security_orchestration_policy_configuration, :namespace)
+      end
+
+      it { is_expected.to eq('group') }
+    end
+
+    context 'when security policy project is linked to project' do
+      let(:security_orchestration_policy_configuration) { create(:security_orchestration_policy_configuration) }
+
+      it { is_expected.to eq('project') }
+    end
+  end
+
   describe '#set_next_run_at' do
     it_behaves_like 'handles set_next_run_at' do
       let(:schedule) { create(:security_orchestration_policy_rule_schedule, cron: '*/1 * * * *') }
@@ -346,6 +370,58 @@ RSpec.describe Security::OrchestrationPolicyRuleSchedule, feature_category: :sec
       end
 
       it { is_expected.to eq('Europe/Amsterdam') }
+    end
+  end
+
+  describe '#time_window' do
+    let_it_be(:project) { create(:project, :repository) }
+    let_it_be(:policy_configuration) { create(:security_orchestration_policy_configuration, project: project) }
+    let_it_be(:rule_schedule) do
+      create(:security_orchestration_policy_rule_schedule, security_orchestration_policy_configuration: policy_configuration)
+    end
+
+    let(:policy) do
+      {
+        name: 'Scheduled DAST 1',
+        description: 'This policy runs DAST every 20 mins',
+        enabled: true,
+        rules: rules,
+        actions: [
+          { scan: 'dast', site_profile: 'Site Profile', scanner_profile: 'Scanner Profile' }
+        ]
+      }
+    end
+
+    subject { rule_schedule.time_window }
+
+    before do
+      allow(rule_schedule).to receive(:policy).and_return(policy)
+    end
+
+    context 'when time_window is not defined in the rule' do
+      let(:rules) do
+        [{ type: 'schedule', branches: %w[production], cadence: '*/20 * * * *' }]
+      end
+
+      it { is_expected.to be_nil }
+    end
+
+    context 'when time_window is defined in the rule' do
+      let(:time_window_value) { 3600 }
+
+      let(:rules) do
+        [{
+          type: 'schedule',
+          branches: %w[master],
+          cadence: '5 4 * * *',
+          time_window: {
+            distribution: 'random',
+            value: time_window_value
+          }
+        }]
+      end
+
+      it { is_expected.to eq(time_window_value) }
     end
   end
 

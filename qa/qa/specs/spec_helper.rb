@@ -7,7 +7,7 @@ require_relative '../../qa'
 
 QA::Specs::QaDeprecationToolkitEnv.configure!
 
-Knapsack::Adapters::RSpecAdapter.bind if QA::Runtime::Env.knapsack?
+Knapsack::Adapters::RSpecAdapter.bind if QA::Runtime::Env.knapsack? && !QA::Runtime::Env.dry_run
 
 # TODO: move all classes that perform rspec configuration under spec/helpers
 QA::Support::GitlabAddress.define_gitlab_address_attribute!
@@ -36,17 +36,17 @@ RSpec.configure do |config|
   config.add_formatter QA::Support::Formatters::ContextFormatter
   config.add_formatter QA::Support::Formatters::QuarantineFormatter
   config.add_formatter QA::Support::Formatters::FeatureFlagFormatter
-  config.add_formatter QA::Support::Formatters::TestMetricsFormatter if QA::Runtime::Env.running_in_ci?
-  config.add_formatter QA::Support::Formatters::CoverbandFormatter if QA::Runtime::Env.coverband_enabled?
+
+  unless QA::Runtime::Env.dry_run
+    config.add_formatter QA::Support::Formatters::TestMetricsFormatter if QA::Runtime::Env.running_in_ci?
+    config.add_formatter QA::Support::Formatters::CoverbandFormatter if QA::Runtime::Env.coverband_enabled?
+  end
 
   config.example_status_persistence_file_path = ENV.fetch('RSPEC_LAST_RUN_RESULTS_FILE', 'tmp/examples.txt')
 
   config.prepend_before do |example|
-    if QA::Runtime::Env.parallel_run?
-      QA::Runtime::Logger.info("Starting test - PID #{Process.pid}: #{Rainbow(example.full_description).bright}")
-    else
-      QA::Runtime::Logger.info("Starting test: #{Rainbow(example.full_description).bright}")
-    end
+    QA::Runtime::Logger.info("Starting test: #{Rainbow(example.full_description).bright}")
+    QA::Runtime::User::Store.initialize_test_user
 
     QA::Runtime::Example.current = example
 
@@ -83,6 +83,9 @@ RSpec.configure do |config|
     # Add fabrication time to spec metadata
     example.metadata[:api_fabrication] = Thread.current[:api_fabrication]
     example.metadata[:browser_ui_fabrication] = Thread.current[:browser_ui_fabrication]
+
+    # Reset unique test user after each spec unless running against live environment
+    QA::Runtime::User::Store.reset_test_user! unless QA::Runtime::Env.running_on_live_env?
 
     # Reset browser session between tests
     if Capybara::Session.instance_created?

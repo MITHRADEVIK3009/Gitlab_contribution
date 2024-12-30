@@ -6,10 +6,14 @@ import PagesDeploymentsApp from './components/app.vue';
 export const parseProvideData = (el) => {
   const { fullPath, deploymentsLimit, deploymentsCount } = el.dataset;
 
-  return { fullPath, deploymentsLimit, deploymentsCount };
+  return {
+    fullPath,
+    deploymentsLimit: parseInt(deploymentsLimit, 10),
+    deploymentsCount: parseInt(deploymentsCount, 10),
+  };
 };
 
-export const getPagesTabMetadata = () => {
+export const getPagesTabMetadata = ({ viewType } = {}) => {
   const el = document.querySelector(PAGES_TAB_METADATA_EL_SELECTOR);
 
   if (!el) return false;
@@ -21,7 +25,10 @@ export const getPagesTabMetadata = () => {
     component: {
       name: 'PagesDeploymentsTab',
       apolloProvider,
-      provide: parseProvideData(el),
+      provide: {
+        viewType,
+        ...parseProvideData(el),
+      },
       render(createElement) {
         return createElement(PagesDeploymentsApp);
       },

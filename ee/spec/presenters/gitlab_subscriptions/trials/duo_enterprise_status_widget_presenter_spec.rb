@@ -3,8 +3,6 @@
 require 'spec_helper'
 
 RSpec.describe GitlabSubscriptions::Trials::DuoEnterpriseStatusWidgetPresenter, :saas, feature_category: :acquisition do
-  include Rails.application.routes.url_helpers
-
   let(:user) { build(:user) }
   let(:namespace) { build(:group) }
   let(:add_on_purchase) do
@@ -15,9 +13,8 @@ RSpec.describe GitlabSubscriptions::Trials::DuoEnterpriseStatusWidgetPresenter, 
 
   before do
     build(:gitlab_subscription, :ultimate, namespace: namespace)
-    allow(GitlabSubscriptions::Trials::DuoEnterprise).to receive(:add_on_purchase_for_namespace)
     allow(GitlabSubscriptions::Trials::DuoEnterprise)
-      .to receive(:add_on_purchase_for_namespace).with(namespace).and_return(add_on_purchase)
+      .to receive(:any_add_on_purchase_for_namespace).with(namespace).and_return(add_on_purchase)
   end
 
   describe '#eligible_for_widget?' do
@@ -66,8 +63,8 @@ RSpec.describe GitlabSubscriptions::Trials::DuoEnterpriseStatusWidgetPresenter, 
             days_remaining: trial_duration,
             percentage_complete: 1.67,
             group_id: namespace.id,
-            trial_discover_page_path: help_page_url('user/gitlab_duo/index'),
-            purchase_now_url: group_billings_path(namespace),
+            trial_discover_page_path: group_add_ons_discover_duo_enterprise_path(namespace),
+            purchase_now_url: subscription_portal_url,
             feature_id: described_class::EXPIRED_TRIAL_WIDGET,
             dismiss_endpoint: group_callouts_path
           }

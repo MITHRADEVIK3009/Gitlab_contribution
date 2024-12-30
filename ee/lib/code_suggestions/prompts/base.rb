@@ -5,6 +5,8 @@ module CodeSuggestions
     class Base
       include Gitlab::Utils::StrongMemoize
 
+      MAX_LIBRARIES = 300
+
       def initialize(params)
         @params = params
       end
@@ -31,11 +33,11 @@ module CodeSuggestions
       end
       strong_memoize_attr :language
 
-      def prefix
+      def content_above_cursor
         params.dig(:current_file, :content_above_cursor)
       end
 
-      def suffix
+      def content_below_cursor
         params.dig(:current_file, :content_below_cursor)
       end
     end

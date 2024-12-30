@@ -24,7 +24,7 @@ RSpec.describe 'Epic boards sidebar', :js, feature_category: :portfolio_manageme
   context 'when work item drawer is disabled' do
     before do
       stub_feature_flags(work_item_epics: false)
-      stub_feature_flags(issues_list_drawer: false)
+      stub_feature_flags(epics_list_drawer: false)
       sign_in(user)
 
       visit group_epic_boards_path(group)
@@ -94,7 +94,7 @@ RSpec.describe 'Epic boards sidebar', :js, feature_category: :portfolio_manageme
         wait_for_requests
 
         within_testid('sidebar-todo') do
-          click_button 'Add a to do'
+          click_button 'Add a to-do item'
           wait_for_requests
 
           expect(page).to have_content 'Mark as done'
@@ -106,11 +106,11 @@ RSpec.describe 'Epic boards sidebar', :js, feature_category: :portfolio_manageme
         wait_for_requests
 
         within_testid('sidebar-todo') do
-          click_button 'Add a to do'
+          click_button 'Add a to-do item'
           wait_for_requests
           click_button 'Mark as done'
           wait_for_requests
-          expect(page).to have_content 'Add a to do'
+          expect(page).to have_content 'Add a to-do item'
         end
       end
     end
@@ -177,7 +177,7 @@ RSpec.describe 'Epic boards sidebar', :js, feature_category: :portfolio_manageme
 
           expect(page).to have_content(
             _('Only group members with at least ' \
-            'the Reporter role can view or be ' \
+            'the Planner role can view or be ' \
             'notified about this epic')
           )
         end
@@ -295,102 +295,39 @@ RSpec.describe 'Epic boards sidebar', :js, feature_category: :portfolio_manageme
     end
 
     context 'todo' do
-      it 'creates todo when clicking button' do
+      it 'creates todo when clicking button', quarantine: 'https://gitlab.com/gitlab-org/gitlab/-/issues/501253' do
         click_card(card)
         wait_for_requests
 
         within_testid('work-item-drawer') do
-          click_button 'Add a to do'
+          click_button 'Add a to-do item'
           wait_for_requests
 
           expect(page).to have_selector('button[title="Mark as done"]')
         end
       end
 
-      it 'marks a todo as done' do
+      it 'marks a todo as done', quarantine: 'https://gitlab.com/gitlab-org/gitlab/-/issues/484463' do
         click_card(card)
         wait_for_requests
 
         within_testid('work-item-drawer') do
-          click_button 'Add a to do'
+          click_button 'Add a to-do item'
           wait_for_requests
           click_button 'Mark as done'
           wait_for_requests
-          expect(page).to have_selector('button[title="Add a to do"]')
+          expect(page).to have_selector('button[title="Add a to-do item"]')
         end
       end
     end
 
-    context 'start date' do
-      it 'edits fixed start date' do
+    context 'dates' do
+      before do
         click_card(card)
-
         wait_for_requests
-
-        within_testid('work-item-start-due-dates') do
-          click_button 'Edit'
-          find('#start-date-input').set('2021-01-25')
-          click_button 'Apply'
-
-          expect(find_by_testid('start-date-value').text).to include('25')
-        end
       end
 
-      it 'removes fixed start date' do
-        click_card(card)
-
-        wait_for_requests
-
-        within_testid('work-item-start-due-dates') do
-          click_button 'Edit'
-          find('#start-date-input').set('2021-01-25')
-          click_button 'Apply'
-
-          expect(find_by_testid('start-date-value').text).to include('25')
-
-          click_button 'Edit'
-          find_by_testid('clear-button').click
-          click_button 'Apply'
-
-          expect(find_by_testid('start-date-value').text).to include('None')
-        end
-      end
-    end
-
-    context 'due date' do
-      it 'edits fixed due date' do
-        click_card(card)
-
-        wait_for_requests
-
-        within_testid('work-item-start-due-dates') do
-          click_button 'Edit'
-          find('#due-date-input').set('2021-01-25')
-          click_button 'Apply'
-
-          expect(find_by_testid('due-date-value').text).to include('25')
-        end
-      end
-
-      it 'removes fixed due date' do
-        click_card(card)
-
-        wait_for_requests
-
-        within_testid('work-item-start-due-dates') do
-          click_button 'Edit'
-          find('#due-date-input').set('2021-01-25')
-          click_button 'Apply'
-
-          expect(find_by_testid('due-date-value').text).to include('25')
-
-          click_button 'Edit'
-          find_by_testid('clear-button').click
-          click_button 'Apply'
-
-          expect(find_by_testid('due-date-value').text).to include('None')
-        end
-      end
+      it_behaves_like 'work items rolled up dates in drawer'
     end
 
     context 'confidentiality' do

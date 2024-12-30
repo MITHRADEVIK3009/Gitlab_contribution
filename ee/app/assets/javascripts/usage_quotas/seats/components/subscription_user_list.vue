@@ -135,7 +135,7 @@ export default {
   <section>
     <div class="gl-flex gl-bg-gray-10 gl-p-5">
       <search-and-sort-bar
-        :namespace="namespaceId"
+        :namespace="String(namespaceId)"
         :search-input-placeholder="$options.i18n.filterUsersPlaceholder"
         :sort-options="$options.sortOptions"
         initial-sort-by="last_activity_on_desc"
@@ -177,10 +177,7 @@ export default {
           :data-testid="`toggle-seat-usage-details-${item.user.id}`"
           @click="toggleDetails"
         >
-          <gl-icon
-            :name="detailsShowing ? 'chevron-down' : 'chevron-right'"
-            class="gl-text-gray-900"
-          />
+          <gl-icon :name="detailsShowing ? 'chevron-down' : 'chevron-right'" />
         </gl-button>
       </template>
 
@@ -208,7 +205,7 @@ export default {
 
       <template #cell(email)="{ item }">
         <div data-testid="email">
-          <span v-if="item.email" class="gl-text-gray-900">{{ item.email }}</span>
+          <span v-if="item.email" class="gl-text-default">{{ item.email }}</span>
           <span
             v-else
             v-gl-tooltip
@@ -258,10 +255,7 @@ export default {
       class="gl-mt-5"
     />
 
-    <remove-billable-member-modal
-      v-if="billableMemberToRemove"
-      :modal-id="$options.removeBillableMemberModalId"
-    />
+    <remove-billable-member-modal v-if="billableMemberToRemove" />
 
     <gl-modal
       ref="cannotRemoveModal"

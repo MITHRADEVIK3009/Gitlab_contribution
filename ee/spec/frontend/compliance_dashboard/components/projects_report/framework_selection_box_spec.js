@@ -24,7 +24,7 @@ describe('FrameworkSelectionBox component', () => {
   // for testing filtering
   mockedResponse.data.namespace.complianceFrameworks.nodes[0].name = 'PCI-DSS';
   const getComplianceFrameworkQueryResponse = jest.fn().mockResolvedValue(mockedResponse);
-
+  const framework = mockedResponse.data.namespace.complianceFrameworks.nodes[0];
   const findNewFrameworkButton = () =>
     wrapper
       .findAllComponents(GlButton)
@@ -58,14 +58,13 @@ describe('FrameworkSelectionBox component', () => {
 
   it('sets toggle-text as default one when selection is not provided', () => {
     createComponent();
+
     expect(wrapper.findComponent(GlCollapsibleListbox).props('toggleText')).toBe(
       FrameworkSelectionBox.i18n.frameworksDropdownPlaceholder,
     );
   });
 
   it('sets toggle-text to framework name when framework is selected', async () => {
-    const framework = mockedResponse.data.namespace.complianceFrameworks.nodes[0];
-
     createComponent({ selected: [framework.id] });
 
     await waitForPromises();
@@ -75,11 +74,22 @@ describe('FrameworkSelectionBox component', () => {
 
   it('sets toggle-text to placeholder when no framework is selected', async () => {
     createComponent({ selected: [] });
+
     await waitForPromises();
 
     expect(wrapper.findComponent(GlCollapsibleListbox).props('toggleText')).toBe(
       'Select frameworks',
     );
+  });
+
+  it('updates listbox prop selected when selection is changed', async () => {
+    createComponent({ selected: [framework.id] });
+
+    await nextTick();
+
+    expect(wrapper.findComponent(GlCollapsibleListbox).props('selected')).toMatchObject([
+      framework.id,
+    ]);
   });
 
   it('emits selected framework from underlying listbox', () => {
@@ -89,8 +99,24 @@ describe('FrameworkSelectionBox component', () => {
     expect(wrapper.emitted('select').at(-1)).toStrictEqual(['framework-id']);
   });
 
+  it('emits update evenet with selected frameworks when the selection changed and user clicks outside', () => {
+    createComponent();
+
+    wrapper.findComponent(GlCollapsibleListbox).vm.$emit('select', 'framework-id-1');
+    wrapper.findComponent(GlCollapsibleListbox).vm.$emit('hidden');
+    expect(wrapper.emitted('update').at(-1)).toStrictEqual(['framework-id-1']);
+  });
+  it('does not emit update event when the selection have not changed', () => {
+    createComponent();
+
+    wrapper.findComponent(GlCollapsibleListbox).vm.$emit('select', []);
+    wrapper.findComponent(GlCollapsibleListbox).vm.$emit('hidden');
+    expect(wrapper.emitted('update')).toBeUndefined();
+  });
+
   it('filters framework list for underlying listbox', async () => {
     createComponent();
+
     await waitForPromises();
 
     wrapper.findComponent(GlCollapsibleListbox).vm.$emit('search', 'PCI');
@@ -102,13 +128,16 @@ describe('FrameworkSelectionBox component', () => {
 
   it('sets listbox to loading while loading list of elements', () => {
     createComponent();
+
     expect(wrapper.findComponent(GlCollapsibleListbox).props('loading')).toBe(true);
   });
 
   it('reports error to sentry', async () => {
     const ERROR = new Error('Network error');
     getComplianceFrameworkQueryResponse.mockRejectedValue(ERROR);
+
     createComponent();
+
     await waitForPromises();
 
     expect(captureException).toHaveBeenCalledWith(ERROR);
@@ -123,6 +152,7 @@ describe('FrameworkSelectionBox component', () => {
 
   it('clicking new framework button emits create event', () => {
     createComponent();
+
     findNewFrameworkButton().vm.$emit('click');
 
     expect(wrapper.emitted('create')).toHaveLength(1);

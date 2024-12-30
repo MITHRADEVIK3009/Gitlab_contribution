@@ -91,7 +91,7 @@ export default {
           type="danger"
           dismissible
           data-testid="merge-error"
-          class="mr-widget-section"
+          class="mr-widget-section gl-rounded-b-none gl-border-b-section"
         >
           <span v-safe-html="mergeError"></span>
         </mr-widget-alert-message>
@@ -99,7 +99,7 @@ export default {
           v-if="showMergePipelineForkWarning"
           type="warning"
           :help-path="mr.mergeRequestPipelinesHelpPath"
-          class="mr-widget-section"
+          class="mr-widget-section gl-rounded-b-none gl-border-b-section"
           data-testid="merge-pipeline-fork-warning"
         >
           {{
@@ -112,7 +112,7 @@ export default {
           </template>
         </mr-widget-alert-message>
       </template>
-      <blocking-merge-requests-report class="gl-border-b" :mr="mr" />
+      <blocking-merge-requests-report class="gl-border-b gl-border-b-section" :mr="mr" />
 
       <div class="mr-widget-section">
         <template v-if="mergeBlockedComponentVisible">
@@ -120,7 +120,7 @@ export default {
             v-if="autoMergeEnabled"
             :mr="mr"
             :service="service"
-            class="gl-border-b"
+            class="gl-border-b gl-border-b-section"
           />
           <merge-checks :mr="mr" :service="service" />
         </template>

@@ -9,10 +9,6 @@ RSpec.describe 'User with admin_compliance_framework custom role', feature_categ
   let_it_be(:role) { create(:member_role, :guest, :admin_compliance_framework, namespace: group) }
   let_it_be(:membership) { create(:group_member, :guest, member_role: role, user: current_user, group: group) }
   let_it_be(:framework) { create(:compliance_framework, namespace: group) }
-  let(:compliance_features) do
-    { custom_compliance_frameworks: true, evaluate_group_level_compliance_pipeline: true,
-      group_level_compliance_dashboard: true, compliance_framework: true }
-  end
 
   before do
     stub_licensed_features(compliance_features.merge(custom_roles: true))
@@ -21,6 +17,16 @@ RSpec.describe 'User with admin_compliance_framework custom role', feature_categ
   end
 
   describe GroupsController do
+    let(:compliance_features) do
+      {
+        custom_compliance_frameworks: true,
+        evaluate_group_level_compliance_pipeline: true,
+        group_level_compliance_dashboard: true,
+        group_level_compliance_adherence_report: true,
+        group_level_compliance_violations_report: true
+      }
+    end
+
     it 'user can see edit a group page via a custom role' do
       get edit_group_path(group)
 
@@ -38,6 +44,15 @@ RSpec.describe 'User with admin_compliance_framework custom role', feature_categ
   end
 
   describe ProjectsController do
+    let(:compliance_features) do
+      {
+        compliance_framework: true,
+        project_level_compliance_dashboard: true,
+        project_level_compliance_adherence_report: true,
+        project_level_compliance_violations_report: true
+      }
+    end
+
     it 'user can see edit a project page via a custom role' do
       get edit_project_path(project)
 

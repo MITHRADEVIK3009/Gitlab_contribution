@@ -6,6 +6,11 @@ RSpec.describe 'List of configurable AI feature with metadata.', feature_categor
   include GraphqlHelpers
 
   let_it_be(:current_user) { create(:admin) }
+  let_it_be(:license) { create(:license, plan: License::ULTIMATE_PLAN) }
+  let_it_be(:add_on_purchase) do
+    create(:gitlab_subscription_add_on_purchase, :duo_enterprise, :active)
+  end
+
   let(:query) do
     %(
       query aiFeatureSettings {
@@ -21,12 +26,14 @@ RSpec.describe 'List of configurable AI feature with metadata.', feature_categor
               id
               name
               model
+              modelDisplayName
             }
             validModels {
               nodes {
                 id
                 name
                 model
+                modelDisplayName
               }
             }
           }
@@ -56,24 +63,10 @@ RSpec.describe 'List of configurable AI feature with metadata.', feature_categor
     }
   end
 
+  let(:model_name_mapper) { ::Admin::Ai::SelfHostedModelsHelper::MODEL_NAME_MAPPER }
+
   before do
     allow(::Ai::FeatureSetting).to receive(:allowed_features).and_return(test_ai_feature_enum)
-  end
-
-  shared_examples 'an error response' do |expected_error_message|
-    it 'returns an error', :aggregate_failures do
-      post_graphql(query, current_user: current_user)
-      expect(graphql_data['aiFeatureSettings']).to be_nil
-      expect_graphql_errors_to_include(expected_error_message)
-    end
-  end
-
-  context 'when the ai_custom_model FF is disabled' do
-    before do
-      stub_feature_flags(ai_custom_model: false)
-    end
-
-    it_behaves_like 'an error response', "The 'ai_custom_model' feature is not enabled."
   end
 
   context "when the user is authorized" do
@@ -86,12 +79,10 @@ RSpec.describe 'List of configurable AI feature with metadata.', feature_categor
         end
       end
 
-      context 'when the ai_custom_model feature flag is enabled' do
-        it 'returns the expected response' do
-          post_graphql(query, current_user: current_user)
+      it 'returns the expected response' do
+        post_graphql(query, current_user: current_user)
 
-          expect(ai_feature_settings_data).to match_array(expected_response)
-        end
+        expect(ai_feature_settings_data).to match_array(expected_response)
       end
     end
 
@@ -111,12 +102,14 @@ RSpec.describe 'List of configurable AI feature with metadata.', feature_categor
                   id
                   name
                   model
+                  modelDisplayName
                 }
                 validModels {
                   nodes {
                     id
                     name
                     model
+                    modelDisplayName
                   }
                 }
               }
@@ -183,7 +176,8 @@ RSpec.describe 'List of configurable AI feature with metadata.', feature_categor
     {
       'id' => self_hosted.to_global_id.to_s,
       'name' => self_hosted.name,
-      'model' => self_hosted.model.to_s
+      'model' => self_hosted.model,
+      'modelDisplayName' => model_name_mapper[self_hosted.model]
     }
   end
 end

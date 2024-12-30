@@ -37,11 +37,12 @@ module EE
           end
 
           push_frontend_ability(ability: :summarize_comments, resource: issue, user: current_user)
+          push_frontend_ability(ability: :measure_comment_temperature, resource: issue, user: current_user)
         end
 
         before_action :redirect_if_test_case, only: [:show]
 
-        before_action only: :index do
+        before_action only: [:index, :show] do
           push_force_frontend_feature_flag(:okrs_mvc, project&.okrs_mvc_feature_flag_enabled?)
           push_licensed_feature(:okrs, project)
         end

@@ -1,5 +1,5 @@
 <script>
-import { n__, sprintf, s__ } from '~/locale';
+import { n__, sprintf, s__, __ } from '~/locale';
 import { getApprovalRuleNamesLeft } from 'ee/vue_merge_request_widget/mappers';
 import { toNounSeriesText } from '~/lib/utils/grammar';
 import { TYPENAME_MERGE_REQUEST } from '~/graphql_shared/constants';
@@ -81,6 +81,10 @@ export default {
         return s__('mrWidget|Approval is optional');
       }
 
+      if (this.mergeRequest.approved) {
+        return __('All required approvals given');
+      }
+
       if (this.rulesLeft.length && !this.shortText) {
         return sprintf(
           n__(
@@ -114,7 +118,7 @@ export default {
   <div class="gl-flex gl-items-center">
     <div v-if="isLoading" class="gl-animate-skeleton-loader gl-h-4 gl-w-full gl-rounded-base"></div>
     <template v-else-if="mergeRequest && multipleApprovalRulesAvailable">
-      <p :class="{ 'text-muted': approvalsOptional }" class="gl-mb-0 gl-inline-block">
+      <p class="gl-mb-0 gl-inline-block gl-text-sm gl-text-subtle">
         {{ approvalsLeftMessage }}
       </p>
       <slot></slot>

@@ -47,6 +47,12 @@ RSpec.describe Security::Policy, feature_category: :security_policy_management d
         it_behaves_like 'validates policy content'
       end
 
+      context 'when policy_type is pipeline_execution_schedule_policy' do
+        subject(:policy) { create(:security_policy, :pipeline_execution_schedule_policy) }
+
+        it_behaves_like 'validates policy content'
+      end
+
       context 'when policy_type is vulnerability_management_policy' do
         subject(:policy) { create(:security_policy, :vulnerability_management_policy) }
 
@@ -71,6 +77,20 @@ RSpec.describe Security::Policy, feature_category: :security_policy_management d
         end
 
         it { is_expected.to be_invalid }
+      end
+    end
+
+    describe 'description' do
+      context 'when description is greater than the limit' do
+        before do
+          policy.description = 'a' * (Gitlab::Database::MAX_TEXT_SIZE_LIMIT + 1)
+        end
+
+        it { is_expected.to be_invalid }
+      end
+
+      context 'when description is less than the limit' do
+        it { is_expected.to be_valid }
       end
     end
   end
@@ -247,7 +267,7 @@ RSpec.describe Security::Policy, feature_category: :security_policy_management d
     subject(:policy_hash) { policy.to_policy_hash }
 
     context 'when policy is an approval policy' do
-      let_it_be(:policy) { create(:security_policy, :require_approval) }
+      let_it_be(:policy) { create(:security_policy, :require_approval, :with_policy_scope) }
 
       let_it_be(:rule_content) do
         {
@@ -269,7 +289,7 @@ RSpec.describe Security::Policy, feature_category: :security_policy_management d
           name: policy.name,
           description: policy.description,
           enabled: true,
-          policy_scope: {},
+          policy_scope: policy.scope.deep_symbolize_keys,
           metadata: {},
           actions: [{ approvals_required: 1, type: "require_approval", user_approvers: ["owner"] }],
           rules: [rule_content]
@@ -308,6 +328,7 @@ RSpec.describe Security::Policy, feature_category: :security_policy_management d
           policy_scope: {},
           metadata: {},
           pipeline_config_strategy: 'inject_ci',
+          skip_ci: { allowed: false },
           content: { include: [{ file: "compliance-pipeline.yml", project: "compliance-project" }] }
         )
       end
@@ -395,6 +416,30 @@ RSpec.describe Security::Policy, feature_category: :security_policy_management d
     end
   end
 
+  describe '#scope_has_framework?' do
+    let(:framework) { create(:compliance_framework) }
+    let(:policy_scope) { {} }
+    let(:security_policy) { create(:security_policy, scope: policy_scope) }
+
+    subject(:scope_has_framework?) { security_policy.scope_has_framework?(framework.id) }
+
+    context 'when scope is empty' do
+      it { is_expected.to be_falsey }
+    end
+
+    context 'when scope contains framework_id' do
+      let(:policy_scope) { { compliance_frameworks: [{ id: framework.id }] } }
+
+      it { is_expected.to be_truthy }
+    end
+
+    context 'when scope has a non existing framework_id' do
+      let(:policy_scope) { { compliance_frameworks: [{ id: non_existing_record_id }] } }
+
+      it { is_expected.to be_falsey }
+    end
+  end
+
   describe '#delete_approval_policy_rules' do
     let_it_be(:policy) { create(:security_policy, :require_approval) }
     let_it_be(:other_policy) { create(:security_policy, :require_approval) }
@@ -402,11 +447,17 @@ RSpec.describe Security::Policy, feature_category: :security_policy_management d
 
     let_it_be(:approval_policy_rule) { create(:approval_policy_rule, security_policy: policy) }
     let_it_be(:approval_project_rule) do
-      create(:approval_project_rule, approval_policy_rule_id: approval_policy_rule.id)
+      create(:approval_project_rule,
+        security_orchestration_policy_configuration: policy.security_orchestration_policy_configuration,
+        approval_policy_rule_id: approval_policy_rule.id
+      )
     end
 
     let_it_be(:approval_merge_request_rule) do
-      create(:approval_merge_request_rule, approval_policy_rule_id: approval_policy_rule.id)
+      create(:approval_merge_request_rule,
+        security_orchestration_policy_configuration: policy.security_orchestration_policy_configuration,
+        approval_policy_rule_id: approval_policy_rule.id
+      )
     end
 
     let_it_be(:violation) { create(:scan_result_policy_violation, approval_policy_rule: approval_policy_rule) }
@@ -426,7 +477,10 @@ RSpec.describe Security::Policy, feature_category: :security_policy_management d
 
     context 'with merged mr rules' do
       let_it_be(:merged_rule) do
-        create(:approval_merge_request_rule, approval_policy_rule_id: approval_policy_rule.id)
+        create(:approval_merge_request_rule,
+          security_orchestration_policy_configuration: policy.security_orchestration_policy_configuration,
+          approval_policy_rule_id: approval_policy_rule.id
+        )
       end
 
       before do
@@ -455,6 +509,172 @@ RSpec.describe Security::Policy, feature_category: :security_policy_management d
 
     it 'does not delete ScanExecutionPolicyRule from other policies' do
       expect { policy.delete_scan_execution_policy_rules }.not_to change { other_policy_rule.reload }
+    end
+  end
+
+  describe '#delete_approval_policy_rules_for_project' do
+    let_it_be(:policy_configuration) { create(:security_orchestration_policy_configuration) }
+    let_it_be(:policy) do
+      create(:security_policy, :approval_policy, security_orchestration_policy_configuration: policy_configuration)
+    end
+
+    let_it_be(:project) { create(:project) }
+    let_it_be(:merge_request) { create(:merge_request, source_project: project) }
+    let_it_be(:approval_policy_rule) { create(:approval_policy_rule, security_policy: policy) }
+    let_it_be(:other_approval_policy_rule) { create(:approval_policy_rule) }
+
+    let_it_be(:rules) { policy.approval_policy_rules }
+
+    let_it_be(:approval_project_rule) do
+      create(:approval_project_rule,
+        project: project,
+        security_orchestration_policy_configuration: policy_configuration,
+        approval_policy_rule: approval_policy_rule
+      )
+    end
+
+    let_it_be(:merge_request_rule) do
+      create(:approval_merge_request_rule,
+        approval_project_rule: approval_project_rule,
+        merge_request: merge_request,
+        security_orchestration_policy_configuration: policy_configuration,
+        approval_policy_rule: approval_policy_rule
+      )
+    end
+
+    let_it_be(:violation) do
+      create(:scan_result_policy_violation,
+        project: project,
+        approval_policy_rule: approval_policy_rule)
+    end
+
+    let_it_be(:license_policy) do
+      create(:software_license_policy,
+        project: project,
+        approval_policy_rule: approval_policy_rule
+      )
+    end
+
+    let_it_be(:other_approval_project_rule) do
+      create(:approval_project_rule,
+        project: project,
+        security_orchestration_policy_configuration: policy_configuration,
+        approval_policy_rule: other_approval_policy_rule
+      )
+    end
+
+    let_it_be(:other_merge_request_rule) do
+      create(:approval_merge_request_rule,
+        approval_project_rule: approval_project_rule,
+        merge_request: merge_request,
+        security_orchestration_policy_configuration: policy_configuration,
+        approval_policy_rule: other_approval_policy_rule
+      )
+    end
+
+    let_it_be(:other_violation) do
+      create(:scan_result_policy_violation,
+        project: project,
+        approval_policy_rule: other_approval_policy_rule)
+    end
+
+    let_it_be(:other_license_policy) do
+      create(:software_license_policy,
+        project: project,
+        approval_policy_rule: other_approval_policy_rule
+      )
+    end
+
+    it 'removes all associated records' do
+      expect do
+        policy.delete_approval_policy_rules_for_project(project, rules)
+      end.to change { ApprovalProjectRule.count }.by(-1)
+        .and change { ApprovalMergeRequestRule.count }.by(-1)
+        .and change { SoftwareLicensePolicy.count }.by(-1)
+        .and change { Security::ScanResultPolicyViolation.count }.by(-1)
+    end
+
+    it 'does not delete records from other approval policy rules' do
+      policy.delete_approval_policy_rules_for_project(project, rules)
+
+      expect(project.approval_rules).to include(other_approval_project_rule)
+      expect(project.approval_merge_request_rules).to include(other_merge_request_rule)
+      expect(project.software_license_policies).to include(other_license_policy)
+      expect(project.scan_result_policy_violations).to include(other_violation)
+    end
+  end
+
+  describe '#edit_path' do
+    subject(:edit_path) { policy.edit_path }
+
+    let_it_be(:project_configuration) { create(:security_orchestration_policy_configuration) }
+    let_it_be(:namespace_configuration) { create(:security_orchestration_policy_configuration, :namespace) }
+
+    context 'when name is nil' do
+      let(:policy) { build(:security_policy, name: nil) }
+
+      it { is_expected.to be_nil }
+    end
+
+    shared_examples_for 'a valid url for policy type' do |type|
+      context 'when it belongs to project configuration' do
+        let(:configuration) { project_configuration }
+
+        it 'returns a valid url' do
+          expect(edit_path).to eq(
+            Gitlab::Routing.url_helpers.edit_project_security_policy_url(
+              project_configuration.project, id: CGI.escape('Policy'), type: type
+            )
+          )
+        end
+      end
+
+      context 'when it belongs to namespace configuration' do
+        let(:configuration) { namespace_configuration }
+
+        it 'returns a valid url' do
+          expect(edit_path).to eq(
+            Gitlab::Routing.url_helpers.edit_group_security_policy_url(
+              namespace_configuration.namespace, id: CGI.escape('Policy'), type: type
+            )
+          )
+        end
+      end
+    end
+
+    context 'when type is approval_policy' do
+      let(:policy) do
+        build(:security_policy, name: 'Policy', security_orchestration_policy_configuration: configuration)
+      end
+
+      it_behaves_like 'a valid url for policy type', 'approval_policy'
+    end
+
+    context 'when type is scan_execution_policy' do
+      let(:policy) do
+        build(:security_policy, :scan_execution_policy, name: 'Policy',
+          security_orchestration_policy_configuration: configuration)
+      end
+
+      it_behaves_like 'a valid url for policy type', 'scan_execution_policy'
+    end
+
+    context 'when type is pipeline_execution_policy' do
+      let(:policy) do
+        build(:security_policy, :pipeline_execution_policy, name: 'Policy',
+          security_orchestration_policy_configuration: configuration)
+      end
+
+      it_behaves_like 'a valid url for policy type', 'pipeline_execution_policy'
+    end
+
+    context 'when type is vulnerability_management_policy' do
+      let(:policy) do
+        build(:security_policy, :vulnerability_management_policy, name: 'Policy',
+          security_orchestration_policy_configuration: configuration)
+      end
+
+      it_behaves_like 'a valid url for policy type', 'vulnerability_management_policy'
     end
   end
 end

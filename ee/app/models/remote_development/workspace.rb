@@ -2,21 +2,20 @@
 
 module RemoteDevelopment
   class Workspace < ApplicationRecord
-    include IgnorableColumns
     include Sortable
     include RemoteDevelopment::WorkspaceOperations::States
     include ::Gitlab::Utils::StrongMemoize
-    include IgnorableColumns
+    include SafelyChangeColumnDefault
 
-    ignore_column :dns_zone, remove_with: '17.5', remove_after: '2024-10-11'
-
-    ignore_column :config_version, remove_with: '17.6', remove_after: '2024-10-18'
-    ignore_column :editor, remove_with: '17.7', remove_after: '2024-11-21'
+    columns_changing_default :desired_config_generator_version
 
     belongs_to :user, inverse_of: :workspaces
     belongs_to :project, inverse_of: :workspaces
     belongs_to :agent, class_name: 'Clusters::Agent', foreign_key: 'cluster_agent_id', inverse_of: :workspaces
     belongs_to :personal_access_token, inverse_of: :workspace
+
+    attribute :desired_config_generator_version,
+      default: ::RemoteDevelopment::WorkspaceOperations::DesiredConfigGeneratorVersion::LATEST_VERSION
 
     # TODO: clusterAgent.remoteDevelopmentAgentConfig GraphQL is deprecated - remove in 17.10 - https://gitlab.com/gitlab-org/gitlab/-/issues/480769
     # noinspection RailsParamDefResolve - https://handbook.gitlab.com/handbook/tools-and-tips/editors-and-ides/jetbrains-ides/tracked-jetbrains-issues/#ruby-31542
@@ -26,9 +25,10 @@ module RemoteDevelopment
     validates :user, presence: true
     validates :agent, presence: true
     validates :personal_access_token, presence: true
-    # TODO: uncomment this line with below issue in 17.6
-    # https://gitlab.com/gitlab-org/gitlab/-/issues/493992
-    # validates :workspaces_agent_config_version, presence: true, if: -> { agent&.workspaces_agent_config }
+    validates :desired_config_generator_version, presence: true
+    validates :workspaces_agent_config_version, presence: true, if: -> {
+      agent&.unversioned_latest_workspaces_agent_config
+    }
 
     # See https://gitlab.com/gitlab-org/remote-development/gitlab-remote-development-docs/blob/main/doc/architecture.md?plain=0#workspace-states
     # for state validation rules
@@ -74,7 +74,7 @@ module RemoteDevelopment
     end
 
     before_validation :set_workspaces_agent_config_version,
-      on: :create, if: -> { workspaces_agent_config }
+      on: :create, if: -> { agent&.unversioned_latest_workspaces_agent_config }
 
     # noinspection RubyResolve - https://handbook.gitlab.com/handbook/tools-and-tips/editors-and-ides/jetbrains-ides/tracked-jetbrains-issues/#ruby-32287
     before_save :touch_desired_state_updated_at, if: ->(workspace) do
@@ -83,14 +83,14 @@ module RemoteDevelopment
 
     def workspaces_agent_config
       # If no agent or workspaces_agent_configs record exists, return nil
-      return unless agent&.workspaces_agent_config
+      return unless agent&.unversioned_latest_workspaces_agent_config
 
-      actual_workspaces_agent_configs_table_record = agent.workspaces_agent_config
+      if workspaces_agent_config_version.nil?
+        raise "#workspaces_agent_config cannot be called until #workspaces_agent_config_version is set. " \
+          "Call set_workspaces_agent_config_version first to automatically set it."
+      end
 
-      # TODO: This is only temporary until we make the workspaces_agent_config_version field NOT NULL.
-      #       After 17.5, we will replace this line with an exception.
-      #       See https://gitlab.com/gitlab-org/gitlab/-/issues/493992
-      return actual_workspaces_agent_configs_table_record if workspaces_agent_config_version.nil?
+      actual_workspaces_agent_configs_table_record = agent.unversioned_latest_workspaces_agent_config
 
       # If the workspaces_agent_config_version is not nil, then we will try to retrieve and reify the version
       # from the PaperTrail versions table. If we don't find one, that means that the version is out of range
@@ -107,7 +107,7 @@ module RemoteDevelopment
     def desired_state_updated_more_recently_than_last_response_to_agent?
       return true if responded_to_agent_at.nil?
 
-      desired_state_updated_at >= responded_to_agent_at
+      desired_state_updated_at > responded_to_agent_at
     end
 
     def workspaces_count_for_current_user_and_agent
@@ -148,7 +148,9 @@ module RemoteDevelopment
     end
 
     def url
-      URI::HTTPS.build(host: "#{url_prefix}.#{workspaces_agent_config.dns_zone}", query: url_query_string).to_s
+      URI::HTTPS.build(host: "#{url_prefix}.#{workspaces_agent_config.dns_zone}",
+        path: '/',
+        query: url_query_string).to_s
     end
 
     def devfile_web_url
@@ -160,11 +162,12 @@ module RemoteDevelopment
     def set_workspaces_agent_config_version
       # If no versions for this workspace exist yet in the `workspaces_agent_config_versions` table, then
       # the `workspace.workspaces_agent_config_version` field will be set to `0`.
-      # This indicates that the actual associated `agent.workspaces_agent_config` should be used directly.
+      # This indicates the actual associated `agent.unversioned_latest_workspaces_agent_config` should be used directly.
       # Otherwise, if a version exists in the `workspaces_agent_config_versions` table, then
       # the `workspace.workspaces_agent_config_version` field will be set to `1` or greater, which
       # indicates that the corresponding PaperTrail reified version of the model should be used.
-      self.workspaces_agent_config_version = agent.workspaces_agent_config.versions.size
+      # noinspection RubyResolve - https://handbook.gitlab.com/handbook/tools-and-tips/editors-and-ides/jetbrains-ides/tracked-jetbrains-issues/#ruby-31542
+      self.workspaces_agent_config_version = agent.unversioned_latest_workspaces_agent_config.versions.size
     end
 
     def validate_max_hours_before_termination
@@ -181,7 +184,7 @@ module RemoteDevelopment
         return false
       end
 
-      if workspaces_agent_config_version > agent.workspaces_agent_config.versions.size
+      if workspaces_agent_config_version > agent.unversioned_latest_workspaces_agent_config.versions.size
         errors.add(:workspaces_agent_config_version, _('must be no greater than the number of agent config versions'))
         return false
       end
@@ -197,7 +200,7 @@ module RemoteDevelopment
     end
 
     def validate_workspaces_agent_config_present
-      return true if agent.workspaces_agent_config.present?
+      return true if agent.unversioned_latest_workspaces_agent_config.present?
 
       errors.add(:agent, _("must have an associated workspaces agent config"))
       false

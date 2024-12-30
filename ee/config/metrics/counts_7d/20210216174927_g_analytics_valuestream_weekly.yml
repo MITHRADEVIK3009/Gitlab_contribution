@@ -12,9 +12,7 @@ instrumentation_class: RedisHLLMetric
 options:
   events:
   - g_analytics_valuestream
-distribution:
-- ee
-tier:
+tiers:
 - premium
 - ultimate
 performance_indicator_type: []

@@ -29,16 +29,20 @@ exports[`Status Page settings form default state should match the default snapsh
     <div
       class="gl-grow"
     >
-      <h2
+      <button
         aria-controls="reference-0"
         aria-expanded="false"
-        class="!gl-mb-2 gl-cursor-pointer gl-heading-2"
+        class="gl-bg-transparent gl-border-0 gl-p-0 gl-text-left gl-w-full"
         data-testid="settings-block-title"
-        role="button"
         tabindex="-1"
+        type="button"
       >
-        Status page
-      </h2>
+        <h2
+          class="!gl-mb-2 gl-heading-2"
+        >
+          Status page
+        </h2>
+      </button>
       <p
         class="gl-m-0 gl-text-subtle"
       >
@@ -89,7 +93,7 @@ exports[`Status Page settings form default state should match the default snapsh
             value=""
           />
           <p
-            class="form-text text-muted"
+            class="form-text gl-text-subtle"
           >
             <gl-link-stub
               href="/help/operations/incident_management/status_page#configure-gitlab-with-cloud-provider-information"
@@ -112,7 +116,7 @@ exports[`Status Page settings form default state should match the default snapsh
             value=""
           />
           <p
-            class="form-text text-muted"
+            class="form-text gl-text-subtle"
           >
             <gl-sprintf-stub
               message="Bucket %{docsLink}"
@@ -133,7 +137,7 @@ exports[`Status Page settings form default state should match the default snapsh
             value=""
           />
           <p
-            class="form-text text-muted"
+            class="form-text gl-text-subtle"
           >
             <gl-sprintf-stub
               message="AWS %{docsLink}"

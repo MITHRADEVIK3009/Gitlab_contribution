@@ -25,7 +25,7 @@ RSpec.describe RemoteDevelopment::WorkspaceOperations::Reconcile::Output::Desire
         user: user,
         desired_state: desired_state,
         actual_state: actual_state,
-        processed_devfile: read_devfile('example.processed-devfile-v2.yaml')
+        processed_devfile: read_devfile_yaml('example.processed-devfile-v2.yaml')
       )
     end
 
@@ -46,7 +46,7 @@ RSpec.describe RemoteDevelopment::WorkspaceOperations::Reconcile::Output::Desire
     end
 
     before do
-      allow(agent.workspaces_agent_config)
+      allow(agent.unversioned_latest_workspaces_agent_config)
         .to receive(:network_policy_enabled).and_return(network_policy_enabled)
     end
 

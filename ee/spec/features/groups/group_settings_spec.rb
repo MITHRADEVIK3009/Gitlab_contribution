@@ -8,6 +8,7 @@ RSpec.describe 'Edit group settings', :js, feature_category: :groups_and_project
   let_it_be(:user) { create(:user) }
   let_it_be(:developer) { create(:user) }
   let_it_be(:group, refind: true) { create(:group, name: 'Foo bar', path: 'foo', owners: user, developers: developer) }
+  let_it_be(:subproject, refind: true) { create(:project, group: group) }
 
   before do
     sign_in(user)
@@ -249,7 +250,9 @@ RSpec.describe 'Edit group settings', :js, feature_category: :groups_and_project
 
       context 'group selection menu', :js do
         it 'shows only the subgroups' do
-          click_button 'Search for a group'
+          within_testid('custom-project-templates-container') do
+            click_button 'Search for a group'
+          end
 
           expect_listbox_items(["#{nested_group.full_name}\n#{nested_group.full_path}"])
         end
@@ -450,6 +453,77 @@ RSpec.describe 'Edit group settings', :js, feature_category: :groups_and_project
             expect(page).not_to have_content('Service account token expiration')
           end
         end
+
+        context 'Dormant members', :saas, :aggregate_failures, feature_category: :user_management do
+          before do
+            visit edit_group_path(group)
+          end
+
+          context "when feature flag is disabled" do
+            before do
+              stub_feature_flags(group_remove_dormant_members: false)
+              visit edit_group_path(group)
+            end
+
+            it 'does not expose the setting section' do
+              expect(page).not_to have_content('Dormant members')
+              expect(page).not_to have_field('Remove dormant members after a period of inactivity')
+              expect(page).not_to have_field('Days of inactivity before removal', disabled: true)
+            end
+          end
+
+          it 'exposes the setting section' do
+            expect(page).to have_content('Dormant members')
+            expect(page).to have_content('Read these instructions to understand the implications of enabling this setting. Removed members no longer have access to this top-level group, its subgroups, and their projects.')
+            expect(page).to have_field('Remove dormant members after a period of inactivity')
+            expect(page).to have_field('Days of inactivity before removal', disabled: true)
+          end
+
+          it 'changes dormant members', :js do
+            expect(page).to have_unchecked_field(_('Remove dormant members after a period of inactivity'))
+            expect(group.namespace_settings.remove_dormant_members).to be_falsey
+
+            within_testid('permissions-settings') do
+              check _('Remove dormant members after a period of inactivity')
+              fill_in _('Days of inactivity before removal'), with: '90'
+              click_button _('Save changes')
+            end
+
+            expect(page).to have_content(
+              format(
+                _("Group '%{group_name}' was successfully updated."),
+                group_name: group.name
+              )
+            )
+
+            page.refresh
+
+            expect(page).to have_checked_field(_('Remove dormant members after a period of inactivity'))
+            expect(page).to have_field(_('Days of inactivity before removal'), disabled: false, with: '90')
+          end
+
+          it 'displays dormant members period field validation error', :js do
+            selector = '#group_remove_dormant_members_period_error'
+            expect(page).not_to have_selector(selector, visible: :visible)
+
+            within_testid('permissions-settings') do
+              check _('Remove dormant members after a period of inactivity')
+              fill_in _('Days of inactivity before removal'), with: '30'
+              click_button 'Save changes'
+            end
+
+            expect(page).to have_selector(selector, visible: :visible)
+            expect(page).to have_content _('Please enter a value between 90 and 1827 days (5 years)')
+          end
+
+          it 'auto disables dormant members period field depending on parent checkbox', :js do
+            uncheck _('Remove dormant members after a period of inactivity')
+            expect(page).to have_field(_('Days of inactivity before removal'), disabled: true)
+
+            check _('Remove dormant members after a period of inactivity')
+            expect(page).to have_field(_('Days of inactivity before removal'), disabled: false)
+          end
+        end
       end
 
       context 'when not saas' do
@@ -458,6 +532,12 @@ RSpec.describe 'Edit group settings', :js, feature_category: :groups_and_project
           wait_for_all_requests
 
           expect(page).not_to have_content('Service account token expiration')
+        end
+
+        it "does not render dormant member section" do
+          expect(page).not_to have_content('Dormant members')
+          expect(page).not_to have_field('Remove dormant members after a period of inactivity')
+          expect(page).not_to have_field('Days of inactivity before removal', disabled: true)
         end
       end
 
@@ -817,6 +897,62 @@ RSpec.describe 'Edit group settings', :js, feature_category: :groups_and_project
         end
 
         expect(page).to have_checked_field('group_share_with_group_lock')
+      end
+    end
+  end
+
+  describe 'Amazon Q settings' do
+    let(:amazon_q_user) { create(:user, :service_account) }
+    let(:amazon_q_connected) { true }
+
+    before do
+      stub_feature_flags(amazon_q_integration: true)
+      stub_licensed_features(amazon_q: true)
+      ::Ai::Setting.instance.update!(
+        amazon_q_service_account_user: amazon_q_user,
+        amazon_q_ready: amazon_q_connected
+      )
+
+      group.add_developer(amazon_q_user)
+      subproject.add_developer(amazon_q_user)
+
+      visit edit_group_path(group, anchor: 'js-amazon-q-settings')
+    end
+
+    after do
+      expect_page_to_have_no_console_errors
+    end
+
+    describe 'when connected' do
+      let(:amazon_q_connected) { true }
+
+      it 'should render Amazon Q section' do
+        expect(page).to have_content(_('Amazon Q'))
+      end
+
+      it 'when updates to never_on removes Amazon Q service account from members' do
+        expect(group.member?(amazon_q_user)).to be_truthy
+        expect(subproject.member?(amazon_q_user)).to be_truthy
+
+        # TODO: We need to use section#id here because there's a bug in `settings_block.vue` that uses the
+        # same id twice. https://gitlab.com/gitlab-org/gitlab/-/issues/510171
+        within('section#js-amazon-q-settings') do
+          find('input[type="radio"][value="never_on"]').click
+
+          click_button(_('Save changes'))
+        end
+
+        expect(page).to have_content(_('Group was successfully updated.'))
+        expect(group.member?(amazon_q_user)).to be_falsey
+        expect(subproject.member?(amazon_q_user)).to be_falsey
+      end
+    end
+
+    describe 'when not connected' do
+      let(:amazon_q_connected) { false }
+
+      it 'does not render Amazon Q section' do
+        expect(page).not_to have_content(_('Amazon Q'))
       end
     end
   end

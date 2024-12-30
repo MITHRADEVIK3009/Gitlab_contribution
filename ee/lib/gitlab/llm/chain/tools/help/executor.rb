@@ -7,6 +7,8 @@ module Gitlab
         module Help
           class Executor < SlashCommandTool
             extend ::Gitlab::Utils::Override
+            include Gitlab::InternalEventsTracking
+            include Gitlab::DuoChatResourceHelper
 
             NAME = 'Help'
             HUMAN_NAME = 'Help'
@@ -86,6 +88,13 @@ Learn more about GitLab Duo Chat can do in the [documentation](#{::Gitlab::Routi
 
             def perform
               content = command.platform_origin == SlashCommand::VS_CODE_EXTENSION ? IDE_COPY : WEB_COPY
+
+              track_internal_event(
+                'request_ask_help',
+                namespace: namespace,
+                project: project,
+                user: context.current_user
+              )
 
               Answer.new(status: :ok, context: context, content: content, tool: nil)
             end

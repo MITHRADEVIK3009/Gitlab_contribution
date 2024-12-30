@@ -24,7 +24,7 @@ export default {
   tokenInputId: 'new-access-token',
   inject: ['accessTokenType'],
   data() {
-    return { errors: null, infoAlert: null, newToken: null };
+    return { errors: null, alert: null, newToken: null };
   },
   computed: {
     alertInfoMessage() {
@@ -77,7 +77,7 @@ export default {
   },
   methods: {
     beforeDisplayResults() {
-      this.infoAlert?.dismiss();
+      this.alert?.dismiss();
       this.$refs.container.scrollIntoView(false);
 
       this.errors = null;
@@ -90,24 +90,33 @@ export default {
     onError(event) {
       this.beforeDisplayResults();
 
-      const [{ errors }] = convertEventDetail(event);
+      const [{ errors, message }] = convertEventDetail(event);
       this.errors = errors;
+
+      if (message) {
+        this.alert = createAlert({ message });
+      }
 
       this.enableSubmitButton();
     },
     onSuccess(event) {
       this.beforeDisplayResults();
 
-      const [{ newToken }] = convertEventDetail(event);
+      const [{ newToken, total }] = convertEventDetail(event);
       this.newToken = newToken;
 
-      this.infoAlert = createAlert({ message: this.alertInfoMessage, variant: VARIANT_INFO });
+      this.alert = createAlert({ message: this.alertInfoMessage, variant: VARIANT_INFO });
 
       // Selectively reset all input fields except for the date picker.
       // The form token creation is not controlled by Vue.
       this.form.querySelectorAll('input[type=text]:not([id$=expires_at])').forEach((el) => {
         el.value = '';
       });
+
+      this.form.querySelectorAll('textarea').forEach((el) => {
+        el.value = '';
+      });
+
       this.form.querySelectorAll('input[type=checkbox]').forEach((el) => {
         el.checked = false;
       });
@@ -115,8 +124,7 @@ export default {
       document.querySelectorAll('.js-token-card').forEach((el) => {
         el.querySelector('.js-add-new-token-form').style.display = '';
         el.querySelector('.js-toggle-button').style.display = 'block';
-        el.querySelector('.js-token-count').innerText =
-          parseInt(el.querySelector('.js-token-count').innerText, 10) + 1;
+        el.querySelector('.js-token-count').innerText = total;
       });
     },
   },
@@ -125,7 +133,7 @@ export default {
 
 <template>
   <dom-element-listener
-    :selector="$options.FORM_SELECTOR"
+    selector=".js-token-card"
     @[$options.EVENT_ERROR]="onError"
     @[$options.EVENT_SUCCESS]="onSuccess"
   >

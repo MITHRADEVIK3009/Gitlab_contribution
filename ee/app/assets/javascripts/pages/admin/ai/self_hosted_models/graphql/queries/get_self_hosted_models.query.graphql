@@ -4,12 +4,14 @@ query getSelfHostedModels {
       id
       name
       model
+      modelDisplayName
       identifier
       endpoint
       hasApiToken
       featureSettings {
         nodes {
           feature
+          title
         }
       }
     }

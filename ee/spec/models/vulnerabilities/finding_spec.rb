@@ -19,7 +19,6 @@ RSpec.describe Vulnerabilities::Finding, feature_category: :vulnerability_manage
       it { is_expected.to belong_to(:scanner).class_name('Vulnerabilities::Scanner') }
       it { is_expected.to belong_to(:vulnerability).inverse_of(:findings) }
       it { is_expected.to have_one(:one_vulnerability).class_name('Vulnerability').inverse_of(:vulnerability_finding) }
-      it { is_expected.to have_many(:finding_pipelines).class_name('Vulnerabilities::FindingPipeline').with_foreign_key('occurrence_id') }
       it { is_expected.to have_many(:identifiers).class_name('Vulnerabilities::Identifier') }
       it { is_expected.to have_many(:finding_identifiers).class_name('Vulnerabilities::FindingIdentifier').with_foreign_key('occurrence_id') }
       it { is_expected.to have_many(:finding_links).class_name('Vulnerabilities::FindingLink').with_foreign_key('vulnerability_occurrence_id') }
@@ -1731,6 +1730,55 @@ RSpec.describe Vulnerabilities::Finding, feature_category: :vulnerability_manage
     it_behaves_like 'cleanup by a loose foreign key' do
       let_it_be(:parent) { create(:project) }
       let_it_be(:model) { create(:vulnerabilities_finding, vulnerability_project: parent) }
+    end
+  end
+
+  describe '#cve_enrichment' do
+    let_it_be(:cve_value) { 'CVE-2023-12345' }
+    let(:finding) do
+      build(:vulnerabilities_finding, identifiers: [
+        build(:vulnerabilities_identifier, name: cve_value, external_type: 'cve')
+      ])
+    end
+
+    let_it_be(:cve_enrichment) do
+      create(:pm_cve_enrichment, cve: cve_value)
+    end
+
+    it 'returns the CveEnrichment for the finding\'s CVE' do
+      expect(finding.cve_enrichment).to eq(cve_enrichment)
+    end
+
+    it 'memoizes the result' do
+      expect(PackageMetadata::CveEnrichment).to receive(:find_by).once.and_return(cve_enrichment)
+      2.times { finding.cve_enrichment }
+    end
+
+    context 'when no CveEnrichment is found' do
+      let(:finding_without_enrichment) do
+        build(:vulnerabilities_finding, identifiers: [
+          build(:vulnerabilities_identifier, name: 'CVE-2023-54321', external_type: 'cve')
+        ])
+      end
+
+      it 'returns nil' do
+        expect(finding_without_enrichment.cve_enrichment).to be_nil
+      end
+    end
+
+    context 'when cve_value is nil' do
+      before do
+        allow(finding).to receive(:cve_value).and_return(nil)
+      end
+
+      it 'returns nil' do
+        expect(finding.cve_enrichment).to be_nil
+      end
+
+      it 'does not query the database' do
+        expect(PackageMetadata::CveEnrichment).not_to receive(:find_by)
+        finding.cve_enrichment
+      end
     end
   end
 end

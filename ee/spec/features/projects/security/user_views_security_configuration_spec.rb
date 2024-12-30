@@ -42,7 +42,7 @@ RSpec.describe 'User sees Security Configuration table', :js, feature_category: 
 
     context 'with SAST report' do
       before do
-        create(:ci_build, :sast, pipeline: pipeline, status: 'success')
+        create(:ci_build, :sast, name: 'semgrep-sast', pipeline: pipeline, status: 'success')
       end
 
       it 'shows SAST is enabled' do
@@ -73,8 +73,13 @@ RSpec.describe 'User sees Security Configuration table', :js, feature_category: 
 
         within_sast_iac_card do
           expect(page).to have_text('Infrastructure as Code (IaC) Scanning')
-          expect(page).not_to have_text('Not enabled')
-          expect(page).not_to have_button('Configure with a merge request')
+          expect(page).to have_text('Not enabled')
+          expect(page).to have_button('Configure with a merge request')
+
+          click_button 'Configure with a merge request'
+          wait_for_requests
+
+          expect(page).to have_current_path(project_new_merge_request_path(project), ignore_query: true)
         end
       end
     end
@@ -248,50 +253,44 @@ RSpec.describe 'User sees Security Configuration table', :js, feature_category: 
     end
   end
 
-  def within_breach_and_attack_simulation_card
+  def within_dast_card
     within '[data-testid="security-testing-card"]:nth-of-type(4)' do
       yield
     end
   end
 
-  def within_dast_card
+  def within_dependency_scanning_card
     within '[data-testid="security-testing-card"]:nth-of-type(5)' do
       yield
     end
   end
 
-  def within_dependency_scanning_card
+  def within_container_scanning_card
     within '[data-testid="security-testing-card"]:nth-of-type(6)' do
       yield
     end
   end
 
-  def within_container_scanning_card
+  def within_pre_receive_secret_detection_card
     within '[data-testid="security-testing-card"]:nth-of-type(7)' do
       yield
     end
   end
 
-  def within_pre_receive_secret_detection_card
+  def within_pipeline_secret_detection_card
     within '[data-testid="security-testing-card"]:nth-of-type(8)' do
       yield
     end
   end
 
-  def within_pipeline_secret_detection_card
-    within '[data-testid="security-testing-card"]:nth-of-type(9)' do
-      yield
-    end
-  end
-
   def within_api_fuzzing_card
-    within '[data-testid="security-testing-card"]:nth-of-type(11)' do
+    within '[data-testid="security-testing-card"]:nth-of-type(10)' do
       yield
     end
   end
 
   def within_coverage_fuzzing_card
-    within '[data-testid="security-testing-card"]:nth-of-type(10)' do
+    within '[data-testid="security-testing-card"]:nth-of-type(9)' do
       yield
     end
   end

@@ -11,7 +11,7 @@ RSpec.describe RegistrationsController, :with_current_organization, type: :reque
 
   before do
     allow(::Gitlab::ApplicationRateLimiter).to receive(:throttled?).and_return(false)
-    allow(::Arkose::Settings).to receive(:enabled?).and_return(false)
+    allow(::AntiAbuse::IdentityVerification::Settings).to receive(:arkose_enabled?).and_return(false)
   end
 
   describe 'GET #new' do
@@ -227,7 +227,7 @@ RSpec.describe RegistrationsController, :with_current_organization, type: :reque
             expect_snowplow_event(
               category: 'Gitlab::Tracking::Helpers::InvalidUserErrorEvent',
               action: 'track_free_registration_error',
-              label: 'email_has_already_been_taken'
+              label: 'failed_creating_user'
             )
           end
         end

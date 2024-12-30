@@ -1,9 +1,10 @@
 <script>
 import { GlAlert, GlButton, GlForm, GlFormGroup, GlFormInput } from '@gitlab/ui';
 import { __, s__, sprintf } from '~/locale';
-import { visitUrlWithAlerts } from '~/lib/utils/url_utility';
+import { visitUrl, visitUrlWithAlerts } from '~/lib/utils/url_utility';
 import * as Sentry from '~/sentry/sentry_browser_wrapper';
 import { semverRegex } from '~/lib/utils/regexp';
+import PageHeading from '~/vue_shared/components/page_heading.vue';
 import MarkdownEditor from '~/vue_shared/components/markdown/markdown_editor.vue';
 import { helpPagePath } from '~/helpers/help_page_helper';
 import createModelVersionMutation from '../graphql/mutations/create_model_version.mutation.graphql';
@@ -11,6 +12,7 @@ import createModelVersionMutation from '../graphql/mutations/create_model_versio
 export default {
   name: 'ModelVersionCreate',
   components: {
+    PageHeading,
     GlAlert,
     GlButton,
     GlForm,
@@ -34,6 +36,10 @@ export default {
       type: String,
       required: true,
     },
+    modelPath: {
+      type: String,
+      required: true,
+    },
   },
   data() {
     return {
@@ -51,13 +57,13 @@ export default {
     versionDescription() {
       if (this.latestVersion) {
         return sprintf(
-          s__('MlModelRegistry|Enter a semantic version. Latest version is %{latestVersion}'),
+          s__('MlModelRegistry|Must be a semantic version. Latest version is %{latestVersion}'),
           {
             latestVersion: this.latestVersion,
           },
         );
       }
-      return s__('MlModelRegistry|Enter a semantic version.');
+      return s__('MlModelRegistry|Must be a semantic version.');
     },
     autocompleteDataSources() {
       return gl.GfmAutoComplete?.dataSources;
@@ -109,6 +115,7 @@ export default {
     },
     async create() {
       this.errorMessage = '';
+
       try {
         if (!this.versionData) {
           this.versionData = await this.createModelVersion();
@@ -129,12 +136,8 @@ export default {
         this.errorMessage = error;
       }
     },
-    resetForm() {
-      this.version = null;
-      this.description = '';
-      this.errorMessage = null;
-      this.versionData = null;
-      this.importErrorsText = null;
+    cancel() {
+      visitUrl(this.modelPath);
     },
     hideAlert() {
       this.errorMessage = null;
@@ -163,19 +166,38 @@ export default {
     versionInvalid: s__('MlModelRegistry|Version is not a valid semantic version.'),
     versionPlaceholder: s__('MlModelRegistry|For example 1.0.0'),
     descriptionPlaceholder: s__('MlModelRegistry|Enter some description'),
-    buttonTitle: s__('MlModelRegistry|Create model version'),
-    title: s__('MlModelRegistry|Create model version & import artifacts'),
+    title: s__('MlModelRegistry|New version'),
+    description: s__(
+      'MlModelRegistry|Models have different versions. You can deploy and test versions. Complete the following fields to create a new version of the model.',
+    ),
     optionalText: s__('MlModelRegistry|(Optional)'),
+    versionLabelText: s__('MlModelRegistry|Version'),
+    versionDescriptionText: s__('MlModelRegistry|Description'),
   },
 };
 </script>
 
 <template>
   <div>
+    <gl-alert
+      v-if="errorMessage"
+      class="gl-mt-5"
+      data-testid="create-alert"
+      variant="danger"
+      @dismiss="hideAlert"
+      >{{ errorMessage }}
+    </gl-alert>
+
+    <page-heading :heading="$options.i18n.title">
+      <template #description>
+        {{ $options.i18n.description }}
+      </template>
+    </page-heading>
+
     <gl-form>
       <gl-form-group
         data-testid="versionDescriptionId"
-        label="Version:"
+        :label="$options.i18n.versionLabelText"
         label-for="versionId"
         :state="isSemver"
         :invalid-feedback="!version ? '' : invalidFeedback"
@@ -187,12 +209,13 @@ export default {
           v-model="version"
           data-testid="versionId"
           type="text"
+          required
           :placeholder="$options.i18n.versionPlaceholder"
           autocomplete="off"
         />
       </gl-form-group>
       <gl-form-group
-        label="Description"
+        :label="$options.i18n.versionDescriptionText"
         label-for="descriptionId"
         class="common-note-form gfm-form js-main-target-form new-note gl-grow"
         optional
@@ -223,26 +246,24 @@ export default {
         <import-artifact-zone
           id="versionImportArtifactZone"
           ref="importArtifactZoneRef"
-          class="gl-px-3 gl-py-0"
+          class="gl-px-0 gl-py-0"
           :submit-on-select="false"
           @error="onImportError"
         />
       </gl-form-group>
+
+      <div class="gl-flex gl-gap-3">
+        <gl-button
+          data-testid="primary-button"
+          variant="confirm"
+          :disabled="submitButtonDisabled"
+          @click="create"
+          >{{ $options.i18n.actionPrimaryText }}
+        </gl-button>
+        <gl-button data-testid="secondary-button" variant="default" @click="cancel"
+          >{{ $options.i18n.actionSecondaryText }}
+        </gl-button>
+      </div>
     </gl-form>
-
-    <gl-alert v-if="errorMessage" variant="danger" @dismiss="hideAlert">{{
-      errorMessage
-    }}</gl-alert>
-    <gl-button data-testid="secondary-button" variant="default" @click="resetForm"
-      >{{ $options.i18n.actionSecondaryText }}
-    </gl-button>
-
-    <gl-button
-      data-testid="primary-button"
-      variant="confirm"
-      :disabled="submitButtonDisabled"
-      @click="create"
-      >{{ $options.i18n.actionPrimaryText }}
-    </gl-button>
   </div>
 </template>

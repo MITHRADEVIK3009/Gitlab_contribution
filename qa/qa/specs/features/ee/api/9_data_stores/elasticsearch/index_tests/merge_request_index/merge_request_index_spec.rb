@@ -6,12 +6,13 @@ module QA
       'When using elasticsearch API to search for a public merge request',
       :orchestrated,
       :elasticsearch,
+      :requires_admin,
       except: :production
     ) do
       include Support::API
       include_context 'advanced search active'
 
-      let(:api_client) { Runtime::API::Client.new(:gitlab) }
+      let(:api_client) { Runtime::User::Store.user_api_client }
 
       let(:merge_request) do
         create(:merge_request,
@@ -20,7 +21,7 @@ module QA
       end
 
       it(
-        'finds merge request that matches description', :blocking,
+        'finds merge request that matches description',
         testcase: 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/347633'
       ) do
         QA::Support::Retrier.retry_on_exception(

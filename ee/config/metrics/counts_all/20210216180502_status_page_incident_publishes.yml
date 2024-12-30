@@ -11,7 +11,7 @@ events:
   - name: status_page_incident_published
 distribution:
   - ee
-tier:
+tiers:
   - ultimate
 performance_indicator_type: []
 milestone: '<13.9'

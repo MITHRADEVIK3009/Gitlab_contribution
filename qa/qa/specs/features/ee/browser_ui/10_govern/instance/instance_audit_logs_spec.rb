@@ -18,14 +18,18 @@ module QA
     end
 
     describe 'Instance', :requires_admin do
-      context 'for failed sign in', :blocking,
+      context 'for failed sign in',
         testcase: 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/347913' do
         before do
           Runtime::Browser.visit(:gitlab, Page::Main::Login)
           invalid_user = build(:user, username: 'bad_user_name', password: 'bad_pasword')
 
           Page::Main::Login.perform do |login_page|
-            login_page.sign_in_using_credentials(user: invalid_user, skip_page_validation: true)
+            login_page.sign_in_using_credentials(
+              user: invalid_user,
+              skip_page_validation: true,
+              raise_on_invalid_login: false
+            )
           end
           sign_in
         end
@@ -33,7 +37,7 @@ module QA
         it_behaves_like 'audit event', ["Failed to login with STANDARD authentication"]
       end
 
-      context 'for successful sign in', :blocking,
+      context 'for successful sign in',
         testcase: 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/347914' do
         before do
           sign_in
@@ -42,7 +46,7 @@ module QA
         it_behaves_like 'audit event', ["Signed in with STANDARD authentication"]
       end
 
-      context 'for add SSH key', :blocking,
+      context 'for add SSH key',
         testcase: 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/347915' do
         key = nil
 
@@ -50,6 +54,8 @@ module QA
           sign_in
           key = Resource::SSHKey.fabricate_via_browser_ui! do |resource|
             resource.title = "key for audit event test #{Time.now.to_f}"
+            # All tests are running as admin so in order for key to be deleted, it needs to have admin api client
+            resource.api_client = Runtime::User::Store.admin_api_client
           end
         end
 
@@ -60,7 +66,7 @@ module QA
         it_behaves_like 'audit event', ["Added SSH key"]
       end
 
-      context 'for add and delete email', :blocking,
+      context 'for add and delete email',
         testcase: 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/347918' do
         before do
           sign_in
@@ -82,7 +88,7 @@ module QA
         it_behaves_like 'audit event', ["Added email", "Removed email"]
       end
 
-      context 'for change password', :skip_signup_disabled, :blocking,
+      context 'for change password', :skip_signup_disabled,
         testcase: 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/347917' do
         before do
           user = create(:user, username: "user_#{SecureRandom.hex(4)}", password: "pw_#{SecureRandom.hex(4)}")
@@ -104,7 +110,7 @@ module QA
         it_behaves_like 'audit event', ["Changed password"]
       end
 
-      context 'for start and stop user impersonation', :blocking,
+      context 'for start and stop user impersonation',
         testcase: 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/347916' do
         let!(:user_for_impersonation) { create(:user) }
 
@@ -121,10 +127,6 @@ module QA
           Page::Admin::Overview::Users::Show.perform(&:click_impersonate_user)
 
           Page::Main::Menu.perform(&:click_stop_impersonation_link)
-        end
-
-        after do
-          user_for_impersonation.remove_via_api!
         end
 
         it_behaves_like 'audit event', ["Started Impersonation", "Stopped Impersonation"]

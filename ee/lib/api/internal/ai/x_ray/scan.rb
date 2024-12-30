@@ -64,6 +64,10 @@ module API
 
           namespace 'internal' do
             resource :jobs do
+              desc 'Provides information about X-Ray dependencies' do
+                deprecated true
+                detail "This endpoint is deprecated and will be removed in https://gitlab.com/gitlab-org/gitlab/-/issues/505471"
+              end
               params do
                 requires :id, type: Integer, desc: "Job's ID"
                 requires :token, type: String, desc: "Job's authentication token"
@@ -83,11 +87,13 @@ module API
                 status :ok
               end
 
-              desc 'Updates list of dependencies for a programming language'
+              desc 'Updates list of dependencies for a programming language' do
+                deprecated true
+                detail "This endpoint is deprecated and will be removed in https://gitlab.com/gitlab-org/gitlab/-/issues/505471"
+              end
               params do
                 requires :id, type: Integer, desc: "Job's ID"
                 requires :token, type: String, desc: "Job's authentication token"
-                requires :scanner_version, type: String, desc: 'The version of X-Ray scanner'
                 requires :language, type: String,
                   values: ::CodeSuggestions::ProgrammingLanguage::SUPPORTED_LANGUAGES.keys,
                   desc: 'The programming language of dependencies'
@@ -101,8 +107,7 @@ module API
                 service_response = ::CodeSuggestions::Xray::StoreDependenciesService.new(
                   current_job.project,
                   params[:language],
-                  params[:dependencies],
-                  params[:scanner_version]
+                  params[:dependencies]
                 ).execute
 
                 if service_response.success?

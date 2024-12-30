@@ -9,6 +9,7 @@ module VulnerabilitiesHelper
       can_view_false_positive: project.licensed_feature_available?(:sast_fp_reduction).to_s,
       commit_path_template: commit_path_template(project),
       project_full_path: project.full_path,
+      default_branch: project.default_branch,
       customize_jira_issue_enabled: project.jira_integration&.customize_jira_issue_enabled.to_s
     }
   end
@@ -29,13 +30,14 @@ module VulnerabilitiesHelper
       create_mr_url: create_vulnerability_feedback_merge_request_path(vulnerability.finding.project),
       discussions_url: discussions_project_security_vulnerability_path(vulnerability.project, vulnerability),
       notes_url: project_security_vulnerability_notes_path(vulnerability.project, vulnerability),
-      related_issues_help_path: help_page_path('user/application_security/vulnerabilities.md', anchor: 'linking-a-vulnerability-to-issues'),
+      related_issues_help_path: help_page_path('user/application_security/vulnerabilities/index.md', anchor: 'linking-a-vulnerability-to-gitlab-and-jira-issues'),
       pipeline: vulnerability_pipeline_data(pipeline),
       can_modify_related_issues: current_user.can?(:admin_vulnerability_issue_link, vulnerability),
       can_admin: current_user.can?(:admin_vulnerability, vulnerability.project),
-      issue_tracking_help_path: help_page_path('user/project/settings.md', anchor: 'sharing-and-permissions'),
+      issue_tracking_help_path: help_page_path('user/project/issues/index.md'),
       permissions_help_path: help_page_path('user/permissions.md', anchor: 'project-members-permissions'),
-      dismissal_descriptions: dismissal_descriptions
+      dismissal_descriptions: dismissal_descriptions,
+      representation_information: format_vulnerability_representation_information(vulnerability.representation_information)
     }
 
     result.merge(vulnerability_data(vulnerability), vulnerability_finding_data(vulnerability))
@@ -85,14 +87,34 @@ module VulnerabilitiesHelper
     VulnerabilitySerializer.new.represent(vulnerability)
   end
 
+  def format_vulnerability_representation_information(representation_information)
+    return unless representation_information
+
+    {
+      resolved_in_commit_sha: representation_information.resolved_in_commit_sha,
+      resolved_in_commit_sha_link: resolved_in_commit_sha_link(representation_information)
+    }
+  end
+
+  def resolved_in_commit_sha_link(representation_information)
+    return unless representation_information&.resolved_in_commit_sha
+
+    commit_path_template(representation_information.project).gsub('$COMMIT_SHA', representation_information.resolved_in_commit_sha)
+  end
+
   def vulnerability_finding_data(vulnerability)
-    data = Vulnerabilities::FindingSerializer.new(current_user: current_user).represent(vulnerability.finding, only: FINDING_FIELDS)
+    finding = vulnerability.finding
+
+    data = Vulnerabilities::FindingSerializer.new(current_user: current_user).represent(finding, only: FINDING_FIELDS)
     data[:location].merge!('blob_path' => vulnerability.blob_path).compact!
     data[:description_html] = markdown(vulnerability.present.description)
     data[:solution_html] = markdown(vulnerability.present.solution)
-    data[:ai_explanation_available] = vulnerability.finding.ai_explanation_available?
-    data[:ai_resolution_available] = vulnerability.finding.ai_resolution_available?
-    data[:ai_resolution_enabled] = vulnerability.finding.ai_resolution_enabled?
+    data[:ai_explanation_available] = finding.ai_explanation_available?
+    data[:ai_resolution_available] = finding.ai_resolution_available?
+    data[:ai_resolution_enabled] = finding.ai_resolution_enabled?
+    data[:belongs_to_public_project] = vulnerability.project.public?
+    data[:epss_score] = finding.cve_enrichment&.epss_score
+    data[:is_known_exploit] = finding.cve_enrichment&.is_known_exploit
     data
   end
 

@@ -26,8 +26,40 @@ module Admin
         tag_pair_for_link(direct_connections_docs_url))
     end
 
-    def admin_display_ai_powered_chat_settings?
-      License.feature_available?(:ai_chat) && CloudConnector::AvailableServices.find_by_name(:duo_chat).free_access?
+    def admin_display_duo_addon_settings?
+      CloudConnector::AvailableServices.find_by_name(:code_suggestions)&.purchased?
+    end
+
+    def admin_duo_home_app_data
+      subscription_name = License.current.subscription_name
+      {
+        duo_seat_utilization_path: admin_gitlab_duo_seat_utilization_index_path,
+        duo_configuration_path: admin_gitlab_duo_configuration_index_path,
+        add_duo_pro_seats_url: add_duo_pro_seats_url(subscription_name),
+        subscription_name: subscription_name,
+        is_bulk_add_on_assignment_enabled: 'true',
+        subscription_start_date: License.current.starts_at,
+        subscription_end_date: License.current.expires_at,
+        duo_availability: duo_availability,
+        direct_code_suggestions_enabled: ::Gitlab::CurrentSettings.disabled_direct_code_suggestions.to_s,
+        experiment_features_enabled: instance_level_ai_beta_features_enabled.to_s,
+        self_hosted_models_enabled: ::Ai::TestingTermsAcceptance.has_accepted?.to_s,
+        are_experiment_settings_allowed: experiments_settings_allowed?.to_s
+      }
+    end
+
+    def admin_ai_general_settings_helper_data
+      {
+        on_general_settings_page: 'true',
+        configuration_settings_path: admin_gitlab_duo_path
+      }
+    end
+
+    def admin_ai_configuration_settings_helper_data
+      {
+        on_general_settings_page: 'false',
+        redirect_path: admin_gitlab_duo_path
+      }.merge(ai_settings_helper_data)
     end
 
     def ai_settings_helper_data
@@ -38,18 +70,17 @@ module Admin
       {
         duo_availability: duo_availability.to_s,
         experiment_features_enabled: instance_level_ai_beta_features_enabled.to_s,
-        are_experiment_settings_allowed: "true",
+        are_experiment_settings_allowed: experiments_settings_allowed?.to_s,
         duo_pro_visible: code_suggestions_purchased.to_s,
         disabled_direct_connection_method: disabled_direct_code_suggestions.to_s,
         self_hosted_models_enabled: self_hosted_models_enabled.to_s,
-        ai_terms_and_conditions_path: admin_ai_terms_and_conditions_path,
-        redirect_path: general_admin_application_settings_path
+        ai_terms_and_conditions_path: admin_ai_terms_and_conditions_path
       }
     end
 
     private
 
-    # rubocop:disable Gitlab/DocUrl
+    # rubocop:disable Gitlab/DocumentationLinks/HardcodedUrl
     # We want to link SaaS docs for flexibility for every URL related to Code Suggestions on Self Managed.
     # We expect to update docs often during the Beta and we want to point user to the most up to date information.
     def ai_powered_docs_url
@@ -63,10 +94,14 @@ module Admin
     def direct_connections_docs_url
       'https://docs.gitlab.com/ee/user/project/repository/code_suggestions/index.html#disable-direct-connections-to-the-ai-gateway'
     end
-    # rubocop:enable Gitlab/DocUrl
+    # rubocop:enable Gitlab/DocumentationLinks/HardcodedUrl
 
     def tag_pair_for_link(url)
       tag_pair(link_to('', url, target: '_blank', rel: 'noopener noreferrer'), :link_start, :link_end)
+    end
+
+    def experiments_settings_allowed?
+      CloudConnector::AvailableServices.find_by_name(:anthropic_proxy)&.purchased?
     end
   end
 end

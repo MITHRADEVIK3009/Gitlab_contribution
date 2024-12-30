@@ -24,6 +24,11 @@ module EE
 
       private
 
+      override :enqueue_after_sign_in_workers
+      def enqueue_after_sign_in_workers(user)
+        ::GitlabSubscriptions::AddOnPurchases::LdapAddOnSeatSyncWorker.perform_async({ 'user_id' => user.id })
+      end
+
       def show_ldap_sync_flash
         flash[:notice] = _('LDAP sync in progress. This could take a few minutes. '\
                          'Refresh the page to see the changes.')

@@ -9,9 +9,10 @@ module API
 
         feature_category :duo_workflow
 
-        before { authenticate! }
-
-        allow_access_with_scope :ai_workflows
+        before do
+          authenticate!
+          set_current_organization
+        end
 
         helpers do
           def find_workflow!(id)
@@ -21,28 +22,17 @@ module API
             forbidden!
           end
 
-          def find_event!(workflow, id)
-            workflow.events.find(id)
-          end
-
           def authorize_run_workflows!(project)
             return if can?(current_user, :duo_workflow, project)
 
             forbidden!
           end
 
-          def start_workflow_params(workflow_id)
-            {
-              goal: params[:goal],
-              workflow_id: workflow_id,
-              workflow_oauth_token: gitlab_oauth_token,
-              workflow_service_token: duo_workflow_token
-            }
-          end
-
           def gitlab_oauth_token
             gitlab_oauth_token_result = ::Ai::DuoWorkflows::CreateOauthAccessTokenService.new(
-              current_user: current_user).execute
+              current_user: current_user,
+              organization: ::Current.organization
+            ).execute
 
             if gitlab_oauth_token_result[:status] == :error
               render_api_error!(gitlab_oauth_token_result[:message], gitlab_oauth_token_result[:http_status])
@@ -63,25 +53,16 @@ module API
           end
 
           def create_workflow_params
-            declared_params(include_missing: false).except(:start_workflow)
-          end
-
-          def render_response(response)
-            if response.success?
-              status :ok
-              response.payload
-            else
-              render_api_error!(response.message, response.reason)
-            end
+            declared_params(include_missing: false)
           end
 
           params :workflow_params do
             requires :project_id, type: String, desc: 'The ID or path of the workflow project',
               documentation: { example: '1' }
-            optional :start_workflow, type: Boolean, desc: 'Optional parameter to start workflow in a CI pipeline',
-              documentation: { example: true }
             optional :goal, type: String, desc: 'Goal of the workflow',
               documentation: { example: 'Fix pipeline for merge request 1 in project 1' }
+            optional :agent_privileges, type: [Integer], desc: 'The actions the agent is allowed to perform',
+              documentation: { example: [1] }
           end
         end
 
@@ -151,139 +132,18 @@ module API
 
                 bad_request!(result[:message]) if result[:status] == :error
 
-                if params[:start_workflow].present?
-                  workflow = find_workflow!(result[:workflow].id)
-                  response = ::Ai::DuoWorkflows::StartWorkflowService.new(
-                    workflow: workflow,
-                    params: start_workflow_params(workflow.id)
-                  ).execute
-                  pipeline_id = response.payload && response.payload[:pipeline]
-                end
-
-                present result[:workflow], with: ::API::Entities::Ai::DuoWorkflows::Workflow, pipeline_id: pipeline_id
+                present result[:workflow], with: ::API::Entities::Ai::DuoWorkflows::Workflow
               end
 
-              get '/:id' do
-                workflow = find_workflow!(params[:id])
-
-                present workflow, with: ::API::Entities::Ai::DuoWorkflows::Workflow
-              end
-
-              desc 'Updates the workflow status' do
+              desc 'Get all possible agent privileges and descriptions' do
                 success code: 200
-              end
-              params do
-                requires :id, type: Integer, desc: 'The ID of the workflow', documentation: { example: 1 }
-                requires :status_event, type: String, desc: 'The status event',
-                  documentation: { example: 'finish' }
-              end
-              patch '/:id' do
-                workflow = find_workflow!(params[:id])
-                forbidden! unless current_user.can?(:update_duo_workflow, workflow)
-
-                service = ::Ai::DuoWorkflows::UpdateWorkflowStatusService.new(
-                  workflow: workflow,
-                  status_event: params[:status_event],
-                  current_user: current_user
-                )
-
-                render_response(service.execute)
-              end
-
-              params do
-                requires :id, type: Integer, desc: 'The ID of the workflow'
-                requires :thread_ts, type: String, desc: 'The thread ts'
-                optional :parent_ts, type: String, desc: 'The parent ts'
-                requires :checkpoint, type: Hash, desc: "Checkpoint content"
-                requires :metadata, type: Hash, desc: "Checkpoint metadata"
-              end
-              post '/:id/checkpoints' do
-                workflow = find_workflow!(params[:id])
-                checkpoint_params = declared_params(include_missing: false).except(:id)
-                service = ::Ai::DuoWorkflows::CreateCheckpointService.new(project: workflow.project,
-                  workflow: workflow, params: checkpoint_params)
-                result = service.execute
-
-                bad_request!(result[:message]) if result[:status] == :error
-
-                present result[:checkpoint], with: ::API::Entities::Ai::DuoWorkflows::Checkpoint
-              end
-
-              get '/:id/checkpoints' do
-                workflow = find_workflow!(params[:id])
-                checkpoints = workflow.checkpoints.order(thread_ts: :desc) # rubocop:disable CodeReuse/ActiveRecord -- adding scope for order is no clearer
-                present paginate(checkpoints), with: ::API::Entities::Ai::DuoWorkflows::Checkpoint
-              end
-
-              params do
-                requires :id, type: Integer, desc: 'The ID of the workflow'
-                requires :event_type, type: String, values: %w[response message pause stop resume],
-                  desc: 'The type of event'
-                requires :message, type: String, desc: "Message from the human"
-              end
-              post '/:id/events' do
-                workflow = find_workflow!(params[:id])
-                event_params = declared_params(include_missing: false).except(:id)
-                service = ::Ai::DuoWorkflows::CreateEventService.new(
-                  project: workflow.project,
-                  workflow: workflow,
-                  params: event_params.merge(event_status: :queued)
-                )
-                result = service.execute
-
-                bad_request!(result[:message]) if result[:status] == :error
-
-                present result[:event], with: ::API::Entities::Ai::DuoWorkflows::Event
-              end
-
-              get '/:id/events' do
-                workflow = find_workflow!(params[:id])
-                events = workflow.events.queued
-                present paginate(events), with: ::API::Entities::Ai::DuoWorkflows::Event
-              end
-
-              params do
-                requires :id, type: Integer, desc: 'The ID of the workflow'
-                requires :event_id, type: Integer, desc: 'The ID of the event'
-                requires :event_status, type: String, values: %w[queued delivered], desc: 'The status of the event'
-              end
-              put '/:id/events/:event_id' do
-                workflow = find_workflow!(params[:id])
-                event = find_event!(workflow, params[:event_id])
-                event_params = declared_params(include_missing: false).except(:id, :event_id)
-                service = ::Ai::DuoWorkflows::UpdateEventService.new(
-                  event: event,
-                  params: event_params
-                )
-                result = service.execute
-
-                bad_request!(result[:message]) if result[:status] == :error
-
-                present result[:event], with: ::API::Entities::Ai::DuoWorkflows::Event
-              end
-
-              desc 'Starts Duo Workflow execution in ci pipeline' do
-                success code: 200, message: 'Pipeline execution started'
                 failure [
-                  { code: 400, message: 'Pipeline creation failed' },
-                  { code: 401, message: 'Unauthorized' },
-                  { code: 404, message: 'Not found' }
+                  { code: 401, message: 'Unauthorized' }
                 ]
               end
-              params do
-                requires :id, type: Integer, desc: 'The ID of the workflow', documentation: { example: '1' }
-                requires :goal, type: String, desc: 'Goal of the workflow',
-                  documentation: { example: 'Fix pipeline for merge request 1 in project 1' }
-              end
-              post '/:id/start' do
-                workflow = find_workflow!(params[:id])
-                authorize_run_workflows!(workflow.project)
-
-                response = ::Ai::DuoWorkflows::StartWorkflowService.new(
-                  workflow: workflow,
-                  params: start_workflow_params(workflow.id)
-                ).execute
-                render_response(response)
+              get 'agent_privileges' do
+                present ::Ai::DuoWorkflows::Workflow::AgentPrivileges,
+                  with: ::API::Entities::Ai::DuoWorkflows::Workflow::AgentPrivileges
               end
             end
           end

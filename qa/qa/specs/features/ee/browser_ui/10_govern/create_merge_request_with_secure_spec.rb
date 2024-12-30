@@ -7,7 +7,11 @@ module QA
       let(:dependency_scan_vuln_count) { 4 }
       let(:container_scan_vuln_count) { 8 }
       let(:vuln_name) { "Regular Expression Denial of Service in debug" }
-      let(:remediable_vuln_name) { "Authentication bypass via incorrect DOM traversal and canonicalization in saml2-js" } # rubocop:disable Layout/LineLength
+      let(:remediable_vuln_name) do
+        "Authentication bypass via incorrect DOM traversal and canonicalization in saml2-js"
+      end
+
+      let(:source_branch) { "secure-mr-#{SecureRandom.hex(6)}" }
 
       # rubocop:disable RSpec/InstanceVariable
       after do
@@ -32,12 +36,12 @@ module QA
           push.project = @project
           push.directory = Pathname.new(EE::Runtime::Path.fixture('secure_premade_reports'))
           push.commit_message = 'Create Secure compatible application to serve premade reports'
-          push.branch_name = 'secure-mr'
+          push.branch_name = source_branch
         end
 
         merge_request = create(:merge_request,
           project: @project,
-          source_branch: 'secure-mr',
+          source_branch: source_branch,
           target_branch: @project.default_branch,
           source: @source,
           target: @project.default_branch,
@@ -52,6 +56,10 @@ module QA
       it 'displays vulnerabilities in merge request widget', :smoke,
         testcase: 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/348031' do
         Page::MergeRequest::Show.perform do |merge_request|
+          # skip test when mr_reports_tab FF is enabled as it is WIP
+          # https://gitlab.com/gitlab-org/gitlab/-/issues/466223
+          skip('mr_reports_tab FF is WIP') if merge_request.has_reports_tab?
+
           expect(merge_request).to have_vulnerability_report
           expect(merge_request).to have_vulnerability_count
 

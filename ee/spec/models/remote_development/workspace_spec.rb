@@ -43,7 +43,7 @@ RSpec.describe RemoteDevelopment::Workspace, feature_category: :workspaces do
       responded_to_agent_at: workspace_timestamps[:responded_to_agent_at],
       desired_state_updated_at: workspace_timestamps[:desired_state_updated_at],
       actual_state: actual_state, max_hours_before_termination: workspace_max_hours_before_termination,
-      workspaces_agent_config_version: workspaces_agent_config_version
+      workspaces_agent_config_version: agent_config.versions.size
     )
   end
 
@@ -76,7 +76,7 @@ RSpec.describe RemoteDevelopment::Workspace, feature_category: :workspaces do
         expect(workspace.project).to eq(project)
         expect(workspace.agent).to eq(agent)
         expect(workspace.personal_access_token).to eq(personal_access_token)
-        expect(agent.workspaces_agent_config.workspaces.first).to eq(workspace)
+        expect(agent.unversioned_latest_workspaces_agent_config.workspaces.first).to eq(workspace)
         expect(workspace.url_prefix).to eq("60001-#{workspace.name}")
         # noinspection RubyResolve - https://handbook.gitlab.com/handbook/tools-and-tips/editors-and-ides/jetbrains-ides/tracked-jetbrains-issues/#ruby-31542
         expect(workspace.url_query_string).to eq("folder=dir%2Ffile")
@@ -89,9 +89,17 @@ RSpec.describe RemoteDevelopment::Workspace, feature_category: :workspaces do
     end
   end
 
+  describe 'default values' do
+    it 'has correct default values' do
+      expect(workspace.desired_config_generator_version).to eq(
+        RemoteDevelopment::WorkspaceOperations::DesiredConfigGeneratorVersion::LATEST_VERSION
+      )
+    end
+  end
+
   describe '#url' do
     it 'returns calculated url' do
-      expect(workspace.url).to eq("https://60001-#{workspace.name}.#{agent_dns_zone}?folder=dir%2Ffile")
+      expect(workspace.url).to eq("https://60001-#{workspace.name}.#{agent_dns_zone}/?folder=dir%2Ffile")
     end
   end
 
@@ -270,7 +278,7 @@ RSpec.describe RemoteDevelopment::Workspace, feature_category: :workspaces do
   end
 
   describe 'validations' do
-    context 'on agent.workspaces_agent_config' do
+    context 'on agent.unversioned_latest_workspaces_agent_config' do
       context 'when no config is present' do
         let(:agent_with_no_workspaces_config) { create(:cluster_agent) }
 
@@ -278,9 +286,9 @@ RSpec.describe RemoteDevelopment::Workspace, feature_category: :workspaces do
           build(:workspace, user: user, agent: agent_with_no_workspaces_config, project: project)
         end
 
-        it 'validates presence of agent.workspaces_agent_config' do
+        it 'validates presence of agent.unversioned_latest_workspaces_agent_config' do
           # sanity check of fixture
-          expect(agent_with_no_workspaces_config.workspaces_agent_config).not_to be_present
+          expect(agent_with_no_workspaces_config.unversioned_latest_workspaces_agent_config).not_to be_present
 
           expect(invalid_workspace).not_to be_valid
           expect(invalid_workspace.errors.full_messages).to include(
@@ -299,7 +307,7 @@ RSpec.describe RemoteDevelopment::Workspace, feature_category: :workspaces do
         context 'when agent is disabled' do
           let(:workspaces_agent_config_enabled) { false }
 
-          it 'validates agent.workspaces_agent_config is enabled' do
+          it 'validates agent.unversioned_latest_workspaces_agent_config is enabled' do
             expect(workspace).not_to be_valid
             expect(workspace.errors[:agent])
               .to include("must have the 'enabled' flag set to true")
@@ -316,19 +324,20 @@ RSpec.describe RemoteDevelopment::Workspace, feature_category: :workspaces do
     end
 
     context 'on workspaces_agent_config_version' do
-      # TODO: uncomment tests with below issue in 17.6
-      # https://gitlab.com/gitlab-org/gitlab/-/issues/493992
-      # context 'when version is nil' do
-      #   before do
-      #     workspace.save!
-      #     workspace.workspaces_agent_config_version = nil
-      #   end
+      context 'when version is nil' do
+        before do
+          workspace.save!
+          workspace.workspaces_agent_config_version = nil
+        end
 
-      #   it 'raises error message as expected' do
-      #     expect(workspace).not_to be_valid
-      #     expect(workspace.errors.full_messages).to include("Workspaces agent config version can't be blank")
-      #   end
-      # end
+        it 'raises error message as expected' do
+          expect do
+            workspace.valid?
+          end.to raise_error(RuntimeError,
+            "#workspaces_agent_config cannot be called until #workspaces_agent_config_version is set. " \
+              "Call set_workspaces_agent_config_version first to automatically set it.")
+        end
+      end
 
       context 'when version is greater than version range' do
         before do

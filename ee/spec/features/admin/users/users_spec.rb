@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe 'Admin::Users', feature_category: :user_profile do
+RSpec.describe 'Admin::Users', :with_current_organization, feature_category: :user_profile do
   include Features::AdminUsersHelpers
   include Spec::Support::Helpers::ModalHelpers
 
@@ -101,6 +101,10 @@ RSpec.describe 'Admin::Users', feature_category: :user_profile do
   end
 
   describe 'GET /admin/users/new', :js do
+    before do
+      stub_feature_flags(sm_seat_control_block_overages: false)
+    end
+
     def fill_in_new_user_form
       fill_in 'user_name', with: 'Big Bang'
       fill_in 'user_username', with: 'bang'
@@ -110,6 +114,7 @@ RSpec.describe 'Admin::Users', feature_category: :user_profile do
     context 'with a user cap set' do
       before do
         stub_application_setting(new_user_signups_cap: 2)
+        stub_application_setting(seat_control: 1)
       end
 
       context 'when the cap has not been reached' do
@@ -166,6 +171,39 @@ RSpec.describe 'Admin::Users', feature_category: :user_profile do
           expect(email.text_part.body).to have_content('Your GitLab instance has reached the maximum allowed user cap')
 
           expect(ActionMailer::Base.deliveries.count).to eq(1)
+        end
+      end
+    end
+
+    context 'when generating overages' do
+      before do
+        create_current_license(plan: License::ULTIMATE_PLAN, restrictions: { active_user_count: 1 })
+      end
+
+      it 'creates a new user' do
+        visit new_admin_user_path
+
+        fill_in_new_user_form
+
+        click_button 'Create user'
+
+        expect(page).to have_content('User was successfully created.')
+      end
+
+      context 'when block seat overages feature flag is active' do
+        before do
+          stub_feature_flags(sm_seat_control_block_overages: true)
+        end
+
+        it 'shows an error' do
+          visit new_admin_user_path
+
+          fill_in_new_user_form
+
+          click_button 'Create user'
+
+          expect(page).to have_content('There are no more seats left in your subscription. ' \
+            'New users cannot be added to this instance.')
         end
       end
     end

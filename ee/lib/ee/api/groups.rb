@@ -81,6 +81,16 @@ module EE
             authorize! :create_group_via_api
           end
 
+          override :check_query_limit
+          def check_query_limit
+            # Short circuit if tracking is disabled
+            return unless ::Gitlab::QueryLimiting.enabled?
+            return unless params[:duo_availability].present? && ::Ai::AmazonQ.connected?
+
+            # AmazonQ can trigger service account removal from group and nested namespaces which causes too many queries
+            ::Gitlab::QueryLimiting.disable!('https://gitlab.com/gitlab-org/gitlab/-/issues/510174', new_threshold: 200)
+          end
+
           def check_audit_events_available!(group)
             forbidden! unless group.licensed_feature_available?(:audit_events)
           end
@@ -117,7 +127,6 @@ module EE
 
           def check_ssh_certificate_available_to_group(group)
             not_found!('Group') unless group
-            not_found! unless ::Feature.enabled?(:ssh_certificates_rest_endpoints, group)
             not_found! unless group.licensed_feature_available?(:ssh_certificates)
             forbidden!('Group') if group.has_parent?
           end
@@ -196,11 +205,18 @@ module EE
               use :pagination
             end
             get '/', feature_category: :audit_events, urgency: :low do
-              level = ::Gitlab::Audit::Levels::Group.new(group: user_group)
-              audit_events = AuditEventFinder.new(
-                level: level,
-                params: audit_event_finder_params
-              ).execute
+              if ::Feature.enabled?(:read_audit_events_from_new_tables, user_group)
+                audit_events = ::AuditEvents::GroupAuditEventFinder.new(
+                  group: user_group,
+                  params: audit_event_finder_params
+                ).execute
+              else
+                level = ::Gitlab::Audit::Levels::Group.new(group: user_group)
+                audit_events = AuditEventFinder.new(
+                  level: level,
+                  params: audit_event_finder_params
+                ).execute
+              end
 
               present paginate_with_strategies(audit_events), with: EE::API::Entities::AuditEvent
             end
@@ -212,13 +228,19 @@ module EE
               requires :audit_event_id, type: Integer, desc: 'The ID of the audit event'
             end
             get '/:audit_event_id', feature_category: :audit_events do
-              level = ::Gitlab::Audit::Levels::Group.new(group: user_group)
               # rubocop: disable CodeReuse/ActiveRecord, Rails/FindById
               # This is not `find_by!` from ActiveRecord
-              audit_event = AuditEventFinder.new(level: level, params: audit_event_finder_params)
-                .find_by!(id: params[:audit_event_id])
+              if ::Feature.enabled?(:read_audit_events_from_new_tables, user_group)
+                audit_event = ::AuditEvents::GroupAuditEventFinder.new(
+                  group: user_group,
+                  params: audit_event_finder_params
+                ).find_by!(id: params[:audit_event_id])
+              else
+                level = ::Gitlab::Audit::Levels::Group.new(group: user_group)
+                audit_event = AuditEventFinder.new(level: level, params: audit_event_finder_params)
+                  .find_by!(id: params[:audit_event_id])
+              end
               # rubocop: enable CodeReuse/ActiveRecord, Rails/FindById
-
               present audit_event, with: EE::API::Entities::AuditEvent
             end
           end

@@ -5,9 +5,9 @@ require 'spec_helper'
 RSpec.describe Member, type: :model, feature_category: :groups_and_projects do
   using RSpec::Parameterized::TableSyntax
 
-  let_it_be(:user) { create :user }
-  let_it_be(:group) { create :group }
-  let_it_be(:member) { build :group_member, source: group, user: user }
+  let_it_be(:user) { create(:user) }
+  let_it_be(:group) { create(:group) }
+  let_it_be(:member) { build(:group_member, :developer, source: group, user: user) }
   let_it_be(:sub_group) { create(:group, parent: group) }
   let_it_be(:sub_group_member) { build(:group_member, source: sub_group, user: user) }
   let_it_be(:project) { create(:project, namespace: group) }
@@ -148,7 +148,11 @@ RSpec.describe Member, type: :model, feature_category: :groups_and_projects do
       create(:group_member, group: sub_group, access_level: ::Gitlab::Access::MAINTAINER, member_role: member_role)
     end
 
-    let_it_be(:membership_without_custom_role) do
+    let_it_be(:membership_with_guest_role) do
+      create(:group_member, group: sub_group, access_level: ::Gitlab::Access::GUEST)
+    end
+
+    let_it_be(:membership_with_maintainer_role) do
       create(:group_member, group: sub_group, access_level: ::Gitlab::Access::MAINTAINER)
     end
 
@@ -167,19 +171,33 @@ RSpec.describe Member, type: :model, feature_category: :groups_and_projects do
     describe '.with_static_role' do
       subject { described_class.with_static_role }
 
-      it { is_expected.to contain_exactly(membership_without_custom_role) }
+      it { is_expected.to contain_exactly(membership_with_guest_role, membership_with_maintainer_role) }
     end
 
-    describe '.count_by_role' do
-      subject(:count_by_role) { described_class.count_by_role.as_json }
+    describe '.count_members_by_role' do
+      subject(:result) { described_class.count_members_by_role }
 
-      it 'groups by role' do
-        result = count_by_role
-        expect(result.count).to eq(1)
+      it { is_expected.to eql(::Gitlab::Access::MAINTAINER => 2, ::Gitlab::Access::GUEST => 1) }
+    end
 
-        expect(result.first['access_level']).to eq(40)
-        expect(result.first['members_count']).to eq(1)
-      end
+    describe '.count_users_by_role' do
+      subject(:result) { described_class.count_users_by_role }
+
+      it { is_expected.to eql(::Gitlab::Access::MAINTAINER => 2, ::Gitlab::Access::GUEST => 1) }
+    end
+
+    describe '.distinct_on_user_with_max_access_level' do
+      let_it_be(:member_role) { create(:member_role, :instance) }
+
+      let_it_be(:member_with_same_access_level) { create(:group_member, :developer, user: user) }
+      let_it_be(:member_with_higher_access_level) { create(:group_member, :maintainer, user: user) }
+      let_it_be(:member_with_higher_access_level_and_custom_role) { create(:group_member, :maintainer, user: user, member_role: member_role) }
+
+      subject { described_class.default_scoped.distinct_on_user_with_max_access_level(group).to_a }
+
+      it { is_expected.not_to include member_with_same_access_level }
+      it { is_expected.not_to include member_with_higher_access_level }
+      it { is_expected.to include member_with_higher_access_level_and_custom_role }
     end
   end
 
@@ -809,7 +827,7 @@ RSpec.describe Member, type: :model, feature_category: :groups_and_projects do
   describe '.with_group_group_sharing_access' do
     let_it_be(:shared_group) { create(:group) }
 
-    include_context 'with member roles assigned to group links' do
+    include_context 'with multiple users in a group with custom roles' do
       let(:group) { shared_group }
     end
 

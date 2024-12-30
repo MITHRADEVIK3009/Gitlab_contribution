@@ -37,10 +37,10 @@ export default () => {
     featurePipelineMaintenanceModeEnabled,
     featureAdherenceReportEnabled,
     featureViolationsReportEnabled,
-    featureFrameworksReportEnabled,
     featureProjectsReportEnabled,
     featureSecurityPoliciesEnabled,
     adherenceV2Enabled,
+    activeComplianceFrameworks,
   } = el.dataset;
 
   Vue.use(VueApollo);
@@ -53,7 +53,7 @@ export default () => {
   const routes = Object.entries({
     [ROUTE_STANDARDS_ADHERENCE]: parseBoolean(featureAdherenceReportEnabled),
     [ROUTE_VIOLATIONS]: parseBoolean(featureViolationsReportEnabled),
-    [ROUTE_FRAMEWORKS]: parseBoolean(featureFrameworksReportEnabled),
+    [ROUTE_FRAMEWORKS]: true,
     [ROUTE_PROJECTS]: parseBoolean(featureProjectsReportEnabled),
   })
     .filter(([, status]) => status)
@@ -92,6 +92,7 @@ export default () => {
       featurePipelineMaintenanceModeEnabled: parseBoolean(featurePipelineMaintenanceModeEnabled),
       featureSecurityPoliciesEnabled: parseBoolean(featureSecurityPoliciesEnabled),
       adherenceV2Enabled: parseBoolean(adherenceV2Enabled),
+      activeComplianceFrameworks: parseBoolean(activeComplianceFrameworks),
     },
 
     render: (createElement) => createElement('router-view'),

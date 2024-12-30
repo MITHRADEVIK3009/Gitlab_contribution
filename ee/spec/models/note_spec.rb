@@ -214,7 +214,8 @@ RSpec.describe Note, feature_category: :team_planning do
       create(:note, noteable: vulnerability_2, project: vulnerability_2.project)
       create(:note, noteable: vulnerability_2, project: vulnerability_2.project)
 
-      expect(described_class.count_for_vulnerability_id([vulnerability_1.id, vulnerability_2.id])).to eq(vulnerability_1.id => 1, vulnerability_2.id => 2)
+      expect(described_class.count_for_vulnerability_id([vulnerability_1.id,
+        vulnerability_2.id])).to eq(vulnerability_1.id => 1, vulnerability_2.id => 2)
     end
   end
 
@@ -271,32 +272,6 @@ RSpec.describe Note, feature_category: :team_planning do
     end
   end
 
-  describe '#search_index', feature_category: :global_search do
-    let(:note) { create(:note) }
-    let(:search_index) { instance_double(::Search::NoteIndex) }
-
-    it 'delegates to Search::IndexRegistry' do
-      expect(::Search::IndexRegistry).to receive(:index_for_namespace)
-        .with(namespace: note.project.namespace, type: ::Search::NoteIndex)
-        .and_return(search_index)
-
-      expect(note.search_index).to eq(search_index)
-    end
-
-    context 'when not assigned to a project' do
-      let(:user) { create(:user) }
-      let(:note) { described_class.new(author: user) }
-
-      it 'uses author namespace' do
-        expect(::Search::IndexRegistry).to receive(:index_for_namespace)
-          .with(namespace: user.namespace, type: ::Search::NoteIndex)
-          .and_return(search_index)
-
-        expect(note.search_index).to eq(search_index)
-      end
-    end
-  end
-
   describe '#for_group_wiki?' do
     it 'returns true for a group-level wiki page' do
       expect(build_stubbed(:note_on_wiki_page, :on_group_level_wiki).for_group_wiki?).to be_truthy
@@ -315,6 +290,191 @@ RSpec.describe Note, feature_category: :team_planning do
       matching_note = create(:note, note: 'prefix note')
 
       expect(described_class.note_starting_with('prefix')).to contain_exactly(matching_note)
+    end
+  end
+
+  describe 'elasticsearch indexing', :elastic, feature_category: :global_search do
+    let_it_be(:project) { create(:project) }
+    let_it_be(:work_item) { create(:work_item, project: project) }
+    let_it_be(:merge_request) { create(:merge_request, source_project: project, target_project: project) }
+
+    before do
+      stub_ee_application_setting(elasticsearch_indexing: true)
+      allow(Elastic::ProcessBookkeepingService).to receive(:track!)
+    end
+
+    describe '#maintain_elasticsearch_create' do
+      context "when a note is created" do
+        it 'always calls track for the note and the noteable on work items' do
+          expect(Elastic::ProcessBookkeepingService).to receive(:track!).twice
+
+          create(:note, noteable: work_item, project: project, note: 'Some pig')
+        end
+
+        it 'calls track for only the note on a merge request' do
+          expect(Elastic::ProcessBookkeepingService).to receive(:track!).once
+
+          create(:note, noteable: merge_request, project: project, note: 'Some pig')
+        end
+      end
+    end
+
+    describe '#maintain_elasticsearch_destroy' do
+      context "when a note is destroyed" do
+        it 'calls track for the note and the noteable on work items' do
+          delete_note = create(:note, noteable: work_item, project: project, note: 'Some pig')
+
+          expect(Elastic::ProcessBookkeepingService).to receive(:track!).with(delete_note)
+          expect(Elastic::ProcessBookkeepingService).to receive(:track!).with(delete_note.noteable)
+
+          delete_note.destroy!
+        end
+
+        it 'calls track for notes on merge requests' do
+          mr_note = create(:note, noteable: merge_request, project: project, note: 'Some pig')
+
+          expect(Elastic::ProcessBookkeepingService).to receive(:track!).with(mr_note)
+          expect(Elastic::ProcessBookkeepingService).not_to receive(:track!).with(mr_note.noteable)
+
+          mr_note.destroy!
+        end
+      end
+    end
+
+    describe '#maintain_elasticsearch_update' do
+      context 'when an elastic tracked field is updated' do
+        it 'invokes maintain_elasticsearch_update and calls track for the note and the notable' do
+          work_item_note = create(:note, noteable: work_item, project: project, note: 'Some pig')
+
+          expect(Elastic::ProcessBookkeepingService).to receive(:track!).with(work_item_note)
+          expect(Elastic::ProcessBookkeepingService).to receive(:track!).with(work_item_note.noteable)
+
+          work_item_note.update!(note: 'Terrific')
+        end
+
+        it 'calls track for the note on merge requests' do
+          mr_note = create(:discussion_note_on_merge_request, noteable: merge_request,
+            project: project, note: 'Some pig')
+
+          expect(Elastic::ProcessBookkeepingService).to receive(:track!).with(mr_note)
+          expect(Elastic::ProcessBookkeepingService).not_to receive(:track!).with(mr_note.noteable)
+
+          mr_note.update!(note: 'Hello')
+        end
+      end
+
+      context 'when a non-elastic field is updated' do
+        it 'calls track for the note only on work items' do
+          work_item_note = create(:note, noteable: work_item, project: project, note: 'Some pig')
+
+          expect(Elastic::ProcessBookkeepingService).to receive(:track!).with(work_item_note)
+          expect(work_item_note.noteable).not_to receive(:maintain_elasticsearch_update)
+
+          work_item_note.update!(updated_at: Time.zone.now)
+        end
+      end
+
+      it 'invokes maintain_elasticsearch_update callback' do
+        work_item_note = create(:note, noteable: work_item, project: project, note: 'Some pig')
+        expect(work_item_note).to receive(:maintain_elasticsearch_update).once
+
+        work_item_note.update!(note: 'Terrific')
+      end
+    end
+  end
+
+  context 'with loose foreign key on dast_pre_scan_verifications.project_id' do
+    it_behaves_like 'cleanup by a loose foreign key' do
+      let_it_be(:parent) { create(:vulnerability) }
+      let_it_be(:model) { create(:note, noteable: parent, project: parent.project) }
+    end
+  end
+
+  describe '#authored_by_duo_bot?' do
+    let_it_be(:project) { create(:project, :repository) }
+    let_it_be(:merge_request) { create(:merge_request, source_project: project, target_project: project) }
+    let_it_be(:note) do
+      create(
+        :diff_note_on_merge_request,
+        noteable: merge_request,
+        project: project,
+        author: ::Users::Internal.duo_code_review_bot
+      )
+    end
+
+    subject(:authored_by_duo_bot?) { note.authored_by_duo_bot? }
+
+    it 'returns true' do
+      expect(authored_by_duo_bot?).to be(true)
+    end
+
+    context 'when author is not GitLab Duo' do
+      before do
+        allow(note).to receive(:author).and_return(project.creator)
+      end
+
+      it 'returns false' do
+        expect(authored_by_duo_bot?).to be(false)
+      end
+    end
+  end
+
+  describe '#duo_bot_mentioned?' do
+    let_it_be(:project) { create(:project, :repository) }
+    let_it_be(:merge_request) { create(:merge_request, source_project: project, target_project: project) }
+
+    let(:first_discussion_note) do
+      create(
+        :diff_note_on_merge_request,
+        noteable: merge_request,
+        project: project,
+        author: ::Users::Internal.duo_code_review_bot
+      )
+    end
+
+    let(:note) do
+      create(
+        :diff_note_on_merge_request,
+        noteable: merge_request,
+        project: project,
+        discussion_id: first_discussion_note.discussion_id,
+        note: "@#{::Users::Internal.duo_code_review_bot.username} Hello!"
+      )
+    end
+
+    subject(:duo_bot_mentioned?) { note.duo_bot_mentioned? }
+
+    it 'returns true' do
+      expect(duo_bot_mentioned?).to be(true)
+    end
+
+    context 'when note is not part of a Duo Code Review thread' do
+      let(:first_discussion_note) do
+        create(
+          :diff_note_on_merge_request,
+          noteable: merge_request,
+          project: project
+        )
+      end
+
+      it 'returns false' do
+        expect(duo_bot_mentioned?).to be(false)
+      end
+    end
+
+    context 'when note does not mention GitLab Duo' do
+      let(:note) do
+        create(
+          :diff_note_on_merge_request,
+          noteable: merge_request,
+          project: project,
+          discussion_id: first_discussion_note.discussion_id
+        )
+      end
+
+      it 'returns false' do
+        expect(duo_bot_mentioned?).to be(false)
+      end
     end
   end
 end

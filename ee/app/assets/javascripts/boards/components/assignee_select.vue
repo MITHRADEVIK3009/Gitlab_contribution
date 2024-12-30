@@ -144,14 +144,14 @@ export default {
       </gl-button>
     </div>
     <div v-if="!isEditing" data-testid="selected-assignee">
-      <div v-if="!anyAssignee" class="gl-flex gl-items-center">
+      <div v-if="!anyAssignee" class="gl-flex gl-items-center gl-gap-3">
         <user-avatar-image :img-src="selected.avatarUrl || selected.avatar_url" :size="32" />
         <div>
           <div class="gl-font-bold">{{ selected.name }}</div>
           <div>@{{ selected.username }}</div>
         </div>
       </div>
-      <div v-else class="gl-text-gray-500">{{ $options.i18n.anyAssignee }}</div>
+      <div v-else class="gl-text-subtle">{{ $options.i18n.anyAssignee }}</div>
     </div>
 
     <dropdown-widget

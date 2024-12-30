@@ -7,7 +7,6 @@ module Gitlab
         module RefactorCode
           class Executor < SlashCommandTool
             extend ::Gitlab::Utils::Override
-            prepend Concerns::UseAiGatewayAgentPrompt
 
             NAME = 'RefactorCode'
             HUMAN_NAME = 'Refactor Code'
@@ -26,8 +25,7 @@ module Gitlab
             TEXT
             PROVIDER_PROMPT_CLASSES = {
               ai_gateway: ::Gitlab::Llm::Chain::Tools::RefactorCode::Prompts::Anthropic,
-              anthropic: ::Gitlab::Llm::Chain::Tools::RefactorCode::Prompts::Anthropic,
-              vertex_ai: ::Gitlab::Llm::Chain::Tools::RefactorCode::Prompts::VertexAi
+              anthropic: ::Gitlab::Llm::Chain::Tools::RefactorCode::Prompts::Anthropic
             }.freeze
 
             PROMPT_TEMPLATE = [
@@ -66,6 +64,14 @@ module Gitlab
 
             def self.slash_commands
               SLASH_COMMANDS
+            end
+
+            def use_ai_gateway_agent_prompt?
+              true
+            end
+
+            def unit_primitive
+              'refactor_code'
             end
 
             private

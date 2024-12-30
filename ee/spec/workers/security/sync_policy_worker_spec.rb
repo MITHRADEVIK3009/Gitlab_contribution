@@ -5,7 +5,9 @@ require 'spec_helper'
 RSpec.describe ::Security::SyncPolicyWorker, feature_category: :security_policy_management do
   let_it_be(:project) { create(:project) }
   let_it_be(:policy_configuration) { create(:security_orchestration_policy_configuration, project: project) }
-  let_it_be(:policy) { create(:security_policy, security_orchestration_policy_configuration: policy_configuration) }
+  let_it_be_with_reload(:policy) do
+    create(:security_policy, security_orchestration_policy_configuration: policy_configuration)
+  end
 
   context 'when event is Security::PolicyDeletedEvent' do
     let(:policy_deleted_event) do
@@ -36,11 +38,9 @@ RSpec.describe ::Security::SyncPolicyWorker, feature_category: :security_policy_
       described_class.new.handle_event(policy_created_event)
     end
 
-    context 'when policy scope is not applicable to project' do
+    context 'when policy is disabled' do
       before do
-        allow_next_found_instance_of(Security::Policy) do |instance|
-          allow(instance).to receive(:scope_applicable?).and_return(false)
-        end
+        policy.update!(enabled: false)
       end
 
       it 'does not call Security::SyncProjectPolicyWorker' do
@@ -105,6 +105,26 @@ RSpec.describe ::Security::SyncPolicyWorker, feature_category: :security_policy_
         expect(::Security::SyncProjectPolicyWorker).to receive(:perform_async).once.with(project1.id, policy.id,
           event_payload.deep_stringify_keys)
         expect(::Security::SyncProjectPolicyWorker).to receive(:perform_async).once.with(project2.id, policy.id,
+          event_payload.deep_stringify_keys)
+
+        described_class.new.handle_event(policy_updated_event)
+      end
+    end
+
+    context 'when policy actions is changed' do
+      let(:event_payload) do
+        {
+          security_policy_id: policy.id,
+          diff: { actions: {
+            from: [{ type: 'require_approval', approvals_required: 1, user_approvers: %w[owner] }],
+            to: [{ type: 'require_approval', approvals_required: 1, role_approvers: %w[owner] }]
+          } },
+          rules_diff: { created: [], updated: [], deleted: [] }
+        }
+      end
+
+      it 'calls Security::SyncProjectPolicyWorker' do
+        expect(::Security::SyncProjectPolicyWorker).to receive(:perform_async).with(project.id, policy.id,
           event_payload.deep_stringify_keys)
 
         described_class.new.handle_event(policy_updated_event)

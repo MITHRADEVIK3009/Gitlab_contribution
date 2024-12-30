@@ -31,14 +31,14 @@ module EE
       ].freeze
       FREE_TRIAL_PLANS = [ULTIMATE_TRIAL, PREMIUM_TRIAL].freeze
       EE_ALL_PLANS = (EE_DEFAULT_PLANS + PAID_HOSTED_PLANS).freeze
-      PLANS_ELIGIBLE_FOR_TRIAL = EE_DEFAULT_PLANS
-      # TODO remove PLANS_ELIGIBLE_FOR_COMBINED_TRIAL and replace with PLANS_ELIGIBLE_FOR_TRIAL after
-      # duo_enterprise_trial feature flag is removed.
-      PLANS_ELIGIBLE_FOR_COMBINED_TRIAL = (PLANS_ELIGIBLE_FOR_TRIAL | [PREMIUM]).freeze
+      PLANS_ELIGIBLE_FOR_TRIAL = (EE_DEFAULT_PLANS | [PREMIUM]).freeze
       TOP_PLANS = [GOLD, ULTIMATE, OPEN_SOURCE].freeze
       CURRENT_ACTIVE_PLANS = [FREE, PREMIUM, ULTIMATE].freeze
+      ULTIMATE_TRIAL_PLANS = [ULTIMATE_TRIAL, ULTIMATE_TRIAL_PAID_CUSTOMER].freeze
 
       has_many :hosted_subscriptions, class_name: 'GitlabSubscription', foreign_key: 'hosted_plan_id'
+      has_many :gitlab_subscription_histories, inverse_of: :hosted_plan,
+        class_name: 'GitlabSubscriptions::SubscriptionHistory', foreign_key: 'hosted_plan_id'
 
       EE::Plan.private_constant :EE_ALL_PLANS, :EE_DEFAULT_PLANS
 
@@ -69,17 +69,6 @@ module EE
           # safe_find_or_create_by does stick to primary DB
           find_by(name: FREE) || safe_find_or_create_by(name: FREE)
         end
-      end
-
-      def hosted_plans_for_namespaces(namespaces)
-        namespaces = Array(namespaces)
-
-        ::Plan
-          .with_subscriptions
-          .by_name(PAID_HOSTED_PLANS)
-          .by_namespace(namespaces)
-          .distinct
-          .allow_cross_joins_across_databases(url: 'https://gitlab.com/gitlab-org/gitlab/-/issues/422013')
       end
     end
 

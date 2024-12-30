@@ -10,17 +10,15 @@ import {
   SORT_KEY_CREATED_AT,
   SORT_KEY_ORDER,
 } from '../constants';
-import SearchableList from './searchable_list.vue';
+import SearchableTable from './searchable_table.vue';
 import EmptyState from './model_list_empty_state.vue';
-import ModelVersionRow from './model_version_row.vue';
 
 export default {
   components: {
     EmptyState,
-    ModelVersionRow,
-    SearchableList,
+    SearchableTable,
   },
-  inject: ['createModelVersionPath'],
+  inject: ['createModelVersionPath', 'latestVersion'],
   props: {
     modelId: {
       type: String,
@@ -62,6 +60,9 @@ export default {
     versions() {
       return this.modelVersions?.nodes ?? [];
     },
+    showSearch() {
+      return Boolean(this.latestVersion);
+    },
   },
   methods: {
     fetchPage(variables) {
@@ -91,7 +92,7 @@ export default {
     },
     {
       orderBy: LIST_KEY_CREATED_AT,
-      label: s__('MlExperimentTracking|Created at'),
+      label: s__('MlExperimentTracking|Created'),
     },
   ],
   emptyState: {
@@ -102,13 +103,14 @@ export default {
 };
 </script>
 <template>
-  <searchable-list
-    show-search
+  <searchable-table
+    :show-search="showSearch"
     :page-info="pageInfo"
-    :items="versions"
+    :model-versions="versions"
     :error-message="errorMessage"
     :is-loading="isLoading"
     :sortable-fields="$options.sortableFields"
+    can-write-model-registry
     @fetch-page="fetchPage"
   >
     <template #empty-state>
@@ -119,9 +121,5 @@ export default {
         :primary-link="createModelVersionPath"
       />
     </template>
-
-    <template #item="{ item }">
-      <model-version-row :model-version="item" />
-    </template>
-  </searchable-list>
+  </searchable-table>
 </template>

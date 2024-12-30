@@ -173,6 +173,45 @@ RSpec.describe Ci::Pipeline, feature_category: :continuous_integration do
     end
   end
 
+  describe 'Security MR Widget' do
+    shared_examples_for 'manages the MR security widget polling status' do |transition|
+      subject(:transition_pipeline) { pipeline.update!(status_event: transition) }
+
+      let(:redis_spy) { instance_spy(Redis) }
+      let(:pipeline_id) { pipeline.id }
+      let(:cache_key) { Ci::CompareSecurityReportsService.transition_cache_key(pipeline_id: pipeline_id) }
+
+      it "sets the polling redis key for mr security widget when transitioning to: #{transition}" do
+        expect(Gitlab::Redis::SharedState).to receive(:with).and_yield(redis_spy).at_least(:once)
+
+        transition_pipeline
+
+        expect(redis_spy).to have_received(:set).with(cache_key, pipeline_id, ex: kind_of(Integer))
+      end
+
+      context 'when the security scans can not be stored for the pipeline' do
+        before do
+          allow(pipeline).to receive(:can_store_security_reports?).and_return(false)
+        end
+
+        it 'deletes the polling cache key' do
+          expect(Gitlab::Redis::SharedState).to receive(:with).and_yield(redis_spy).at_least(:twice)
+
+          transition_pipeline
+
+          expect(redis_spy).to have_received(:set).with(cache_key, pipeline_id, ex: kind_of(Integer)).once
+          expect(redis_spy).to have_received(:del).with(cache_key).once
+        end
+      end
+    end
+
+    it_behaves_like 'manages the MR security widget polling status', :block
+    it_behaves_like 'manages the MR security widget polling status', :cancel
+    it_behaves_like 'manages the MR security widget polling status', :drop
+    it_behaves_like 'manages the MR security widget polling status', :skip
+    it_behaves_like 'manages the MR security widget polling status', :succeed
+  end
+
   describe '::Security::StoreScansWorker' do
     shared_examples_for 'storing the security scans' do |transition|
       subject(:transition_pipeline) { pipeline.update!(status_event: transition) }
@@ -228,64 +267,6 @@ RSpec.describe Ci::Pipeline, feature_category: :continuous_integration do
     end
   end
 
-  describe '::Ai::StoreRepositoryXrayWorker' do
-    shared_examples_for 'storing the xray reports' do |transition|
-      subject(:transition_pipeline) { pipeline.update!(status_event: transition) }
-
-      before do
-        allow(pipeline).to receive(:has_repository_xray_reports?).and_return(has_repository_xray_reports)
-      end
-
-      context 'when the xray reports can be stored for the pipeline' do
-        let(:has_repository_xray_reports) { true }
-
-        it 'does not schedule store security scans job' do
-          expect(::Ai::StoreRepositoryXrayWorker).not_to receive(:perform_async)
-
-          transition_pipeline
-        end
-
-        context 'when FF `ai_enable_internal_repository_xray_service` is disabled' do
-          before do
-            stub_feature_flags(ai_enable_internal_repository_xray_service: false)
-          end
-
-          it 'schedules store security scans job' do
-            expect(::Ai::StoreRepositoryXrayWorker).to receive(:perform_async).with(pipeline.id)
-
-            transition_pipeline
-          end
-        end
-      end
-
-      context 'when the xray reports can not be stored for the pipeline' do
-        let(:has_repository_xray_reports) { false }
-
-        it 'does not schedule store security scans job' do
-          expect(::Ai::StoreRepositoryXrayWorker).not_to receive(:perform_async)
-
-          transition_pipeline
-        end
-      end
-    end
-
-    context 'when pipeline is succeeded' do
-      it_behaves_like 'storing the xray reports', :succeed
-    end
-
-    context 'when pipeline is dropped' do
-      it_behaves_like 'storing the xray reports', :drop
-    end
-
-    context 'when pipeline is skipped' do
-      it_behaves_like 'storing the xray reports', :skip
-    end
-
-    context 'when pipeline is canceled' do
-      it_behaves_like 'storing the xray reports', :cancel
-    end
-  end
-
   describe '::Security::UnenforceablePolicyRulesPipelineNotificationWorker' do
     shared_examples_for 'notification for unenforceable policy rules' do |transition|
       subject(:transition_pipeline) { pipeline.update!(status_event: transition) }
@@ -315,6 +296,10 @@ RSpec.describe Ci::Pipeline, feature_category: :continuous_integration do
 
     context 'when pipeline is canceled' do
       it_behaves_like 'notification for unenforceable policy rules', :cancel
+    end
+
+    context 'when pipeline is blocked' do
+      it_behaves_like 'notification for unenforceable policy rules', :block
     end
   end
 
@@ -754,6 +739,24 @@ RSpec.describe Ci::Pipeline, feature_category: :continuous_integration do
           it { is_expected.to be_truthy }
         end
       end
+
+      context 'when the pipeline has cyclonedx reports that can generate security reports' do
+        before do
+          create(:ee_ci_build, :cyclonedx, pipeline: pipeline, project: project, ci_stage: create(:ci_stage))
+        end
+
+        context 'when dependency_scanning_for_pipelines_with_cyclonedx_reports is enabled' do
+          it { is_expected.to be_truthy }
+        end
+
+        context 'when dependency_scanning_for_pipelines_with_cyclonedx_reports is disabled' do
+          before do
+            stub_feature_flags(dependency_scanning_for_pipelines_with_cyclonedx_reports: false)
+          end
+
+          it { is_expected.to be_falsey }
+        end
+      end
     end
   end
 
@@ -772,28 +775,6 @@ RSpec.describe Ci::Pipeline, feature_category: :continuous_integration do
       end
 
       it { is_expected.to be_falsey }
-    end
-  end
-
-  describe '#has_repository_xray_reports?', feature_category: :code_suggestions do
-    subject { pipeline.has_repository_xray_reports? }
-
-    let(:pipeline) { create(:ci_empty_pipeline, status: :created, project: project) }
-
-    before do
-      pipeline.succeed!
-    end
-
-    context 'when the pipeline does not have xray reports' do
-      it { is_expected.to be_falsy }
-    end
-
-    context 'when the pipeline has xray reports' do
-      before do
-        create(:ee_ci_build, :repository_xray, pipeline: pipeline, project: project)
-      end
-
-      it { is_expected.to be_truthy }
     end
   end
 
@@ -915,23 +896,6 @@ RSpec.describe Ci::Pipeline, feature_category: :continuous_integration do
 
     context 'when the pipeline does not have associated `security_scans`' do
       it { is_expected.to eq(active_partition_number) }
-    end
-  end
-
-  describe '#has_security_findings?' do
-    subject { pipeline.has_security_findings? }
-
-    context 'when the pipeline has security_findings' do
-      before do
-        scan = create(:security_scan, pipeline: pipeline)
-        create(:security_finding, scan: scan)
-      end
-
-      it { is_expected.to be_truthy }
-    end
-
-    context 'when the pipeline does not have security_findings' do
-      it { is_expected.to be_falsey }
     end
   end
 
@@ -1130,13 +1094,11 @@ RSpec.describe Ci::Pipeline, feature_category: :continuous_integration do
   end
 
   describe "#merge_requests_as_base_pipeline" do
-    let_it_be_with_reload(:pipeline) { create(:ci_empty_pipeline, project: project, status: 'created', ref: 'master', sha: 'a288a022a53a5a944fae87bcec6efc87b7061808') }
-    let(:merge_request) { create(:merge_request, source_project: project) }
-    let(:base_pipeline) { create(:ee_ci_pipeline, :success, project: project, ref: merge_request.target_branch, sha: merge_request.diff_base_sha) }
-    let(:head_pipeline) { create(:ee_ci_pipeline, :success, project: project, ref: merge_request.source_branch) }
+    let_it_be(:merge_request) { create(:merge_request, source_project: project) }
+    let_it_be(:base_pipeline) { create(:ee_ci_pipeline, :success, project: project, ref: merge_request.target_branch, sha: merge_request.diff_base_sha) }
+    let_it_be(:head_pipeline) { create(:ee_ci_pipeline, :success, project: project, ref: merge_request.source_branch) }
 
     it "returns merge requests whose `diff_base_sha` matches the pipeline's SHA" do
-      project.reload
       expect(base_pipeline.merge_requests_as_base_pipeline).to eq([merge_request])
     end
 

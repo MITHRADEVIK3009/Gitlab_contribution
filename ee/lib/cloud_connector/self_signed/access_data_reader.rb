@@ -29,7 +29,7 @@ module CloudConnector
       end
 
       def access_record_data
-        YAML.load_file(Rails.root.join('ee/config/cloud_connector/access_data.yml'))
+        Gitlab::CloudConnector::AvailableServicesGenerator.new.generate('gitlab-com')
       end
 
       def build_available_service_data(name, access_data)

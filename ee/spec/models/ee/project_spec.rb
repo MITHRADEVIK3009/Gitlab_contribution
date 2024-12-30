@@ -116,6 +116,7 @@ RSpec.describe Project, feature_category: :groups_and_projects do
           'inbound_job_token_scope_enabled' => 'ci_',
           'push_repository_for_job_token_allowed' => 'ci_',
           'id_token_sub_claim_components' => 'ci_',
+          'delete_pipelines_in_seconds' => 'ci_',
           'job_token_scope_enabled' => 'ci_outbound_',
           # EE only
           'auto_rollback_enabled' => '',
@@ -376,6 +377,41 @@ RSpec.describe Project, feature_category: :groups_and_projects do
       end
     end
 
+    describe '.by_ids' do
+      let_it_be(:project_1) { create(:project) }
+      let_it_be(:project_2) { create(:project) }
+      let_it_be(:project_3) { create(:project) }
+
+      it 'returns projects with the specified ids' do
+        expect(described_class.by_ids([project_1.id, project_2.id]))
+          .to contain_exactly(project_1, project_2)
+      end
+
+      it 'returns empty when no matching ids exist' do
+        expect(described_class.by_ids([non_existing_record_id]))
+          .to be_empty
+      end
+    end
+
+    describe '.with_namespaces' do
+      let_it_be(:project) { create(:project) }
+
+      it 'preloads the namespace association' do
+        projects = described_class.with_namespaces.to_a
+        project = projects.first
+
+        expect(project.association(:namespace)).to be_loaded
+      end
+
+      it 'avoids N+1 queries' do
+        control = ActiveRecord::QueryRecorder.new { described_class.with_namespaces.map(&:namespace) }
+
+        create(:project)
+
+        expect { described_class.with_namespaces.map(&:namespace) }.not_to exceed_query_limit(control)
+      end
+    end
+
     describe '.with_wiki_enabled' do
       it 'returns a project' do
         project = create(:project_empty_repo, wiki_access_level: ProjectFeature::ENABLED)
@@ -463,17 +499,19 @@ RSpec.describe Project, feature_category: :groups_and_projects do
       it { is_expected.to contain_exactly(project_1) }
     end
 
-    describe '.has_vulnerability_statistics' do
-      let_it_be(:project_1) { create(:project) }
-      let_it_be(:project_2) { create(:project) }
+    describe 'jira_subscription_exists?' do
+      let_it_be(:project) { create(:project) }
+      let_it_be(:jira_connect_subscription) { create(:jira_connect_subscription, namespace: project.namespace) }
 
-      before do
-        create(:vulnerability_statistic, project: project_1)
+      subject { project.jira_subscription_exists? }
+
+      it { is_expected.to eq(true) }
+
+      it 'is false when the GitLab for Jira Cloud integration is blocked by settings' do
+        allow(Integrations::JiraCloudApp).to receive(:blocked_by_settings?).and_return(true)
+
+        is_expected.to eq(false)
       end
-
-      subject { described_class.has_vulnerability_statistics }
-
-      it { is_expected.to contain_exactly(project_1) }
     end
 
     describe '.not_aimed_for_deletion' do
@@ -597,6 +635,7 @@ RSpec.describe Project, feature_category: :groups_and_projects do
       let_it_be(:project_without_framework) { create(:project, group: namespace) }
       let_it_be(:framework_1) { create(:compliance_framework, namespace: namespace, name: 'Test1') }
       let_it_be(:framework_2) { create(:compliance_framework, namespace: namespace, name: 'Test2') }
+      let_it_be(:framework_3) { create(:compliance_framework, namespace: namespace, name: 'Test3') }
       let_it_be(:framework_settings_1) { create(:compliance_framework_project_setting, project: project_with_framework_1, compliance_management_framework: framework_1) }
       let_it_be(:framework_settings_2) { create(:compliance_framework_project_setting, project: project_with_framework_2, compliance_management_framework: framework_2) }
 
@@ -693,6 +732,13 @@ RSpec.describe Project, feature_category: :groups_and_projects do
       end
 
       describe '.any_compliance_framework' do
+        # Second framework added to ensure each project is only returned once
+        let_it_be(:additional_framework_for_project_2) do
+          create :compliance_framework_project_setting,
+            project: project_with_framework_2,
+            compliance_management_framework: framework_3
+        end
+
         subject { described_class.any_compliance_framework }
 
         it { is_expected.to match_array([project_with_framework_1, project_with_framework_2]) }
@@ -711,21 +757,44 @@ RSpec.describe Project, feature_category: :groups_and_projects do
       end
     end
 
-    describe '.with_sbom_component_version' do
-      let_it_be(:project_with_occurrence) { create(:project) }
-      let(:occurrence) { create(:sbom_occurrence, project: project_with_occurrence) }
-
-      subject { described_class.with_sbom_component_version(occurrence.component_version_id) }
-
-      it { is_expected.to match_array([project_with_occurrence]) }
-    end
-
     describe '.not_indexed_in_elasticsearch' do
       it "only matches indexed projects" do
         non_indexed_project = create(:project, :empty_repo)
         create(:project, :empty_repo).tap { |p| create(:index_status, project: p) }
 
         expect(described_class.not_indexed_in_elasticsearch).to match_array([non_indexed_project])
+      end
+    end
+
+    describe '.preload_for_indexing' do
+      let_it_be(:primary_project) { create(:project, :empty_repo, :mirror) }
+      let_it_be(:forked_project) { create(:project, :fork_repository, forked_from_project: primary_project) }
+
+      it 'preloads association data', :aggregate_failures do
+        record = described_class.preload_for_indexing.first
+
+        expect(record.association(:mirror_user)).to be_loaded
+        expect(record.association(:project_feature)).to be_loaded
+        expect(record.association(:route)).to be_loaded
+        expect(record.association(:catalog_resource)).to be_loaded
+        expect(record.association(:fork_network)).to be_loaded
+        expect(record.association(:repository_languages)).to be_loaded
+        expect(record.association(:group)).to be_loaded
+        expect(record.association(:namespace)).to be_loaded
+        expect(record.namespace.association(:owner)).to be_loaded
+      end
+    end
+
+    describe '.without_security_setting' do
+      let_it_be(:project_with_security_setting) { create(:project) }
+      let_it_be(:project_without_security_setting) { create(:project) }
+
+      before do
+        project_without_security_setting.security_setting.destroy!
+      end
+
+      it 'only returns projects without security_setting' do
+        expect(described_class.without_security_setting).to match_array([project_without_security_setting])
       end
     end
   end
@@ -823,6 +892,10 @@ RSpec.describe Project, feature_category: :groups_and_projects do
           {
             association_name: :work_items,
             on_change: :archived
+          },
+          {
+            association_name: :work_items,
+            on_change: :visibility_level
           },
           {
             association_name: :merge_requests,
@@ -963,6 +1036,32 @@ RSpec.describe Project, feature_category: :groups_and_projects do
         it 'returns empty' do
           expect(described_class.mirrors_to_sync(timestamp)).to be_empty
         end
+      end
+    end
+  end
+
+  describe '.stuck_mirrors', :freeze_time do
+    let(:time_threshold) { 10.minutes.ago }
+    let_it_be_with_reload(:stuck_mirror_1) { create(:import_state, :mirror, :scheduled) }
+    let_it_be_with_reload(:stuck_mirror_2) { create(:import_state, :mirror, :scheduled) }
+    let_it_be_with_reload(:stuck_mirror_3) { create(:import_state, :mirror, :scheduled) }
+
+    before do
+      stuck_mirror_1.update!(last_update_scheduled_at: time_threshold)
+      stuck_mirror_2.update!(last_update_scheduled_at: time_threshold)
+    end
+
+    context 'when mirrors are stuck on scheduled' do
+      it 'returns all stuck mirrors' do
+        expect(described_class.stuck_mirrors(time_threshold)).to contain_exactly(stuck_mirror_1.project, stuck_mirror_2.project)
+      end
+    end
+
+    context 'when limit is applied' do
+      let(:limit) { 1 }
+
+      it 'returns records matching applied limit' do
+        expect(described_class.stuck_mirrors(time_threshold, limit).count).to eq(1)
       end
     end
   end
@@ -1603,6 +1702,51 @@ RSpec.describe Project, feature_category: :groups_and_projects do
     end
   end
 
+  describe '#execute_integrations' do
+    let(:integration) { create(:integrations_slack, push_events: true) }
+
+    subject(:execute_integrations) { integration.project.execute_integrations(kind_of(Hash)) }
+
+    shared_examples 'executes the integration' do
+      specify do
+        expect_next_found_instance_of(integration.class) do |instance|
+          expect(instance).to receive(:async_execute).once
+        end
+
+        execute_integrations
+      end
+    end
+
+    context 'when application settings do not allow all integrations' do
+      before do
+        stub_application_setting(allow_all_integrations: false)
+        stub_licensed_features(integrations_allow_list: true)
+      end
+
+      it 'does not execute the integration' do
+        expect(integration.class).not_to receive(:new)
+
+        execute_integrations
+      end
+
+      context 'when integration is in allowlist' do
+        before do
+          stub_application_setting(allowed_integrations: [integration.to_param])
+        end
+
+        it_behaves_like 'executes the integration'
+      end
+
+      context 'when license is insufficient' do
+        before do
+          stub_licensed_features(integrations_allow_list: false)
+        end
+
+        it_behaves_like 'executes the integration'
+      end
+    end
+  end
+
   describe '#allowed_to_share_with_group?' do
     let(:project) { create(:project) }
 
@@ -1674,7 +1818,7 @@ RSpec.describe Project, feature_category: :groups_and_projects do
                 let(:plan_license) { build(:ultimate_plan) }
 
                 before do
-                  allow(namespace).to receive(:plans) { [plan_license] }
+                  allow(namespace).to receive(:actual_plan) { plan_license }
                 end
 
                 it 'returns true' do
@@ -2815,6 +2959,14 @@ RSpec.describe Project, feature_category: :groups_and_projects do
     end
   end
 
+  describe '#notify_project_import_complete?' do
+    let(:project) { build(:project, import_type: 'gitlab_custom_project_template') }
+
+    it 'returns false for gitlab_custom_project_template import type' do
+      expect(project.notify_project_import_complete?).to eq(false)
+    end
+  end
+
   describe '#feature_flags_client_token' do
     let(:project) { create(:project) }
 
@@ -3689,8 +3841,9 @@ RSpec.describe Project, feature_category: :groups_and_projects do
       let!(:merge_request) { create(:merge_request, source_project: project, target_project: project) }
 
       context 'when updating the visibility_level' do
-        it 'triggers ElasticAssociationIndexerWorker to update issues, merge_requests and notes' do
-          expect(ElasticAssociationIndexerWorker).to receive(:perform_async).with('Project', project.id, %w[issues merge_requests notes milestones])
+        it 'triggers ElasticAssociationIndexerWorker to update associations' do
+          expect(ElasticAssociationIndexerWorker).to receive(:perform_async)
+            .with('Project', project.id, %w[issues work_items merge_requests notes milestones])
 
           project.update!(visibility_level: Gitlab::VisibilityLevel::PRIVATE)
         end
@@ -4120,7 +4273,7 @@ RSpec.describe Project, feature_category: :groups_and_projects do
     context 'when check_namespace_plan application setting is true' do
       before do
         stub_application_setting(check_namespace_plan: true)
-        allow(namespace).to receive(:plans) { [plan_license] }
+        allow(namespace).to receive(:actual_plan) { plan_license }
       end
 
       context 'when plan is not ultimate' do
@@ -4189,7 +4342,7 @@ RSpec.describe Project, feature_category: :groups_and_projects do
           stub_licensed_features(suggested_reviewers: true)
         end
 
-        it { is_expected.to eq true }
+        it { is_expected.to eq false }
       end
 
       context 'when licensed features are unavailable', :saas do
@@ -4198,6 +4351,15 @@ RSpec.describe Project, feature_category: :groups_and_projects do
         end
 
         it { is_expected.to eq false }
+      end
+
+      context 'when hide_suggested_reviewers feature flag is disabled', :saas do
+        before do
+          stub_licensed_features(suggested_reviewers: true)
+          stub_feature_flags(hide_suggested_reviewers: false)
+        end
+
+        it { is_expected.to eq true }
       end
     end
 
@@ -4724,15 +4886,6 @@ RSpec.describe Project, feature_category: :groups_and_projects do
   describe '#supports_saved_replies?' do
     subject(:supported) { project.supports_saved_replies? }
 
-    context 'when feature flag is disabled' do
-      before do
-        stub_feature_flags(project_saved_replies_flag: false)
-        stub_licensed_features(project_saved_replies: true)
-      end
-
-      it { is_expected.to eq(false) }
-    end
-
     context 'when license is invalid' do
       before do
         stub_licensed_features(project_saved_replies: false)
@@ -4840,16 +4993,6 @@ RSpec.describe Project, feature_category: :groups_and_projects do
     it { is_expected.to contain_exactly(compliance_framework_1.framework_id, compliance_framework_2.framework_id) }
   end
 
-  describe '#work_items_rolledup_dates_feature_flag_enabled?' do
-    let_it_be(:group_project) { create(:project, :in_subgroup) }
-
-    it_behaves_like 'checks parent group feature flag' do
-      let(:feature_flag_method) { :work_items_rolledup_dates_feature_flag_enabled? }
-      let(:feature_flag) { :work_items_rolledup_dates }
-      let(:subject_project) { group_project }
-    end
-  end
-
   describe '#prevent_blocking_non_deployment_jobs?' do
     let_it_be_with_refind(:project) { create(:project, :stubbed_repository) }
 
@@ -4942,6 +5085,21 @@ RSpec.describe Project, feature_category: :groups_and_projects do
       it 'returns the existing record' do
         expect(security_statistics).to eq(statistics)
       end
+    end
+  end
+
+  describe '#ai_review_merge_request_allowed?' do
+    let_it_be(:project) { create(:project) }
+    let_it_be(:current_user) { create(:user) }
+
+    subject(:ai_review_merge_request_allowed?) { project.ai_review_merge_request_allowed?(current_user) }
+
+    it 'calls ::Projects::AiFeatures.review_merge_request_allowed?' do
+      expect_next_instance_of(::Projects::AiFeatures, project) do |ai_features|
+        expect(ai_features).to receive(:review_merge_request_allowed?).with(current_user)
+      end
+
+      ai_review_merge_request_allowed?
     end
   end
 end

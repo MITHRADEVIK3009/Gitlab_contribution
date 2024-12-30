@@ -6,13 +6,14 @@ module QA
       'Elasticsearch advanced global search with advanced syntax',
       :orchestrated,
       :elasticsearch,
+      :requires_admin,
       except: :production
     ) do
       include Support::API
       include_context 'advanced search active'
 
       let(:project_name_suffix) { SecureRandom.hex(8) }
-      let(:api_client) { Runtime::API::Client.new(:gitlab) }
+      let(:api_client) { Runtime::User::Store.user_api_client }
 
       let(:project) do
         create(:project,
@@ -28,14 +29,14 @@ module QA
 
       context 'when searching for projects using advanced syntax' do
         it(
-          'searches in the project name', :blocking,
+          'searches in the project name',
           testcase: 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/348066'
         ) do
           expect_search_to_find_project("es-adv-*#{project_name_suffix}")
         end
 
         it(
-          'searches in the project description', :blocking,
+          'searches in the project description',
           testcase: 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/348067'
         ) do
           expect_search_to_find_project("unique +#{project_name_suffix}")

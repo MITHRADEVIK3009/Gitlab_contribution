@@ -84,9 +84,9 @@ ul.content-list {
   padding: 0;
 
   li {
-    border-color: $gray-50;
+    @apply gl-border-default;
     font-size: $gl-font-size;
-    color: $gl-text-color;
+    @apply gl-text-default;
     word-break: break-word;
 
     .title {
@@ -112,7 +112,6 @@ ul.content-list {
       > .btn-group,
       > .dropdown.inline {
         margin-right: $grid-size;
-        display: inline-block;
 
         &.has-tooltip,
         &:last-child {
@@ -162,7 +161,7 @@ ul.content-list {
   }
 
   .badge-secondary {
-    color: $gl-text-color-secondary;
+    @apply gl-text-subtle;
   }
 }
 

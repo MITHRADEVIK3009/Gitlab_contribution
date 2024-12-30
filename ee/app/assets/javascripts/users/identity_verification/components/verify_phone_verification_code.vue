@@ -188,14 +188,14 @@ export default {
       />
     </gl-form-group>
 
-    <div v-if="!disableSubmitButton" class="gl-text-sm gl-text-secondary">
-      <gl-icon name="information-o" :size="12" class="gl-mt-2" />
+    <div v-if="!disableSubmitButton" class="gl-text-sm gl-text-subtle">
+      <gl-icon name="information-o" :size="12" class="gl-mt-2" variant="subtle" />
       <gl-sprintf v-if="sendCodeAllowed" :message="$options.i18n.noCode">
         <template #codeLink="{ content }">
           <gl-link data-testid="resend-code-link" @click="resendCode">{{ content }}</gl-link>
         </template>
         <template #phoneLink="{ content }">
-          <gl-link @click="goBack">{{ content }}</gl-link>
+          <gl-link data-testid="go-back-btn" @click="goBack">{{ content }}</gl-link>
         </template>
         <template #supportLink="{ content }">
           <gl-link
@@ -232,6 +232,7 @@ export default {
       class="gl-mt-5 !gl-w-full"
       :disabled="isSubmitButtonDisabled"
       :loading="isLoading"
+      data-testid="verify-btn"
     >
       {{ $options.i18n.verifyButton }}
     </gl-button>

@@ -13,6 +13,7 @@ import {
   INVALID_FORM_CLASS,
   I18N,
   COMMON,
+  USER_INFO,
 } from 'ee/password/constants';
 import { extendedWrapper } from 'helpers/vue_test_utils_helper';
 import waitForPromises from 'helpers/wait_for_promises';
@@ -31,10 +32,12 @@ describe('Password requirement list component', () => {
     mockAxios.restore();
   });
 
+  const FIRST_NAME_INPUT_ID = 'new_user_first_name';
   const PASSWORD_INPUT_CLASS = 'js-password-complexity-validation';
   const findStatusIcon = (ruleType) => wrapper.findByTestId(`password-${ruleType}-status-icon`);
   const findRuleTextsByClass = (colorClassName) =>
     wrapper.findAllByTestId('password-rule-text').filter((c) => c.classes(colorClassName));
+  const findFirstNameInputElement = () => document.querySelector(`#${FIRST_NAME_INPUT_ID}`);
   const findPasswordInputElement = () => document.querySelector(`.${PASSWORD_INPUT_CLASS}`);
   const findForm = () => findPasswordInputElement().form;
   const findSubmitButton = () => findForm().querySelector('[type="submit"]');
@@ -47,6 +50,7 @@ describe('Password requirement list component', () => {
         propsData: {
           passwordInputElement,
           ruleTypes,
+          allowNoPassword: false,
           ...props,
         },
       }),
@@ -56,7 +60,8 @@ describe('Password requirement list component', () => {
   beforeEach(() => {
     setHTMLFixture(`
       <form>
-        <input autocomplete="new-password" class="form-control gl-form-input ${PASSWORD_INPUT_CLASS}" type="password" name="user[password]" id="user_password">
+        <input id="${FIRST_NAME_INPUT_ID}" name="new_user[first_name]" type="text">
+        <input autocomplete="new-password" class="form-control gl-form-input ${PASSWORD_INPUT_CLASS}" type="password" name="new_user[password]" id="new_user_password">
         <input type="submit" name="commit" value="Submit">
       </form>
     `);
@@ -66,15 +71,24 @@ describe('Password requirement list component', () => {
     resetHTMLFixture();
   });
 
+  it('does not throw errors on name change', () => {
+    createComponent();
+
+    const firstNameInputElement = findFirstNameInputElement();
+
+    expect(() => {
+      firstNameInputElement.value = 'Name';
+      firstNameInputElement.dispatchEvent(new Event('input'));
+    }).not.toThrow();
+  });
+
   describe('when empty password is not allowed', () => {
     beforeEach(() => {
-      createComponent({
-        props: {
-          allowNoPassword: false,
-        },
-      });
+      createComponent();
+
       findPasswordInputElement().value = '';
     });
+
     it('should show when password is empty', () => {
       const passwordRules = wrapper.findAllByTestId('password-requirement-list');
       expect(passwordRules.isVisible()).toBe(true);
@@ -118,11 +132,8 @@ describe('Password requirement list component', () => {
     'password $password',
     ({ password, matchNumber, matchLowerCase, matchUpperCase, matchSymbol }) => {
       beforeEach(() => {
-        createComponent({
-          props: {
-            allowNoPassword: false,
-          },
-        });
+        createComponent();
+
         const passwordInputElement = findPasswordInputElement();
         passwordInputElement.value = password;
         passwordInputElement.dispatchEvent(new Event('input'));
@@ -177,24 +188,35 @@ describe('Password requirement list component', () => {
     },
   );
 
-  describe('common rule type', () => {
+  describe('password complexity rules', () => {
     const password = '11111111';
 
     beforeEach(() => {
-      createComponent({ props: { allowNoPassword: false, ruleTypes: [COMMON] } });
+      createComponent({ props: { ruleTypes: [COMMON, USER_INFO] } });
     });
 
     it('shows the list as secondary text', () => {
       expect(
-        wrapper.findByTestId('password-requirement-list').classes().includes('gl-text-secondary'),
+        wrapper.findByTestId('password-requirement-list').classes().includes('gl-text-subtle'),
       ).toBe(true);
     });
 
-    describe('when there is common phrases error', () => {
+    it('does not throw errors on name change', () => {
+      createComponent();
+
+      const firstNameInputElement = findFirstNameInputElement();
+
+      expect(() => {
+        firstNameInputElement.value = 'Name';
+        firstNameInputElement.dispatchEvent(new Event('input'));
+      }).not.toThrow();
+    });
+
+    describe('when there are errors', () => {
       beforeEach(() => {
         mockAxios
-          .onPost(PASSWORD_COMPLEXITY_PATH, { password })
-          .reply(HTTP_STATUS_OK, { [COMMON]: true });
+          .onPost(PASSWORD_COMPLEXITY_PATH, { user: { password, first_name: '' } })
+          .reply(HTTP_STATUS_OK, { [COMMON]: true, [USER_INFO]: true });
       });
 
       it('shows red text on rule and red border on input after submit', async () => {
@@ -212,19 +234,20 @@ describe('Password requirement list component', () => {
 
         const errorRules = findRuleTextsByClass(RED_TEXT_CLASS);
 
-        expect(errorRules.length).toBe(1);
+        expect(errorRules.length).toBe(2);
         expect(errorRules.at(0).text()).toBe('cannot use common phrases (e.g. "password")');
+        expect(errorRules.at(1).text()).toBe('cannot include your name, username, or email');
         expect(findRuleTextsByClass(GREEN_TEXT_CLASS).length).toBe(0);
         expect(findForm().classList.contains(INVALID_FORM_CLASS)).toBe(true);
         expect(passwordInputElement.classList.contains(INVALID_INPUT_CLASS)).toBe(true);
       });
     });
 
-    describe('when there is no common phrases error', () => {
+    describe('when there are no errors', () => {
       beforeEach(() => {
         mockAxios
-          .onPost(PASSWORD_COMPLEXITY_PATH, { password })
-          .reply(HTTP_STATUS_OK, { [COMMON]: false });
+          .onPost(PASSWORD_COMPLEXITY_PATH, { user: { password, first_name: '' } })
+          .reply(HTTP_STATUS_OK, { [COMMON]: false, [USER_INFO]: false });
       });
 
       it('shows green text on rule', async () => {
@@ -238,8 +261,9 @@ describe('Password requirement list component', () => {
 
         const validRules = findRuleTextsByClass(GREEN_TEXT_CLASS);
 
-        expect(validRules.length).toBe(1);
+        expect(validRules.length).toBe(2);
         expect(validRules.at(0).text()).toBe('cannot use common phrases (e.g. "password")');
+        expect(validRules.at(1).text()).toBe('cannot include your name, username, or email');
         expect(findRuleTextsByClass(RED_TEXT_CLASS).length).toBe(0);
         expect(passwordInputElement.classList.contains(INVALID_INPUT_CLASS)).toBe(false);
       });

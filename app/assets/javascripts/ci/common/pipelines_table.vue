@@ -72,11 +72,6 @@ export default {
         return value === PIPELINE_IID_KEY || value === PIPELINE_ID_KEY;
       },
     },
-    updateGraphDropdown: {
-      type: Boolean,
-      required: false,
-      default: false,
-    },
   },
   computed: {
     isMobile() {
@@ -201,8 +196,9 @@ export default {
       fixed
     >
       <template #head(actions)>
-        <span class="gl-block lg:!gl-hidden">{{ s__('Pipeline|Actions') }}</span>
-        <slot name="table-header-actions"></slot>
+        <slot name="table-header-actions">
+          <span class="gl-block gl-text-right">{{ s__('Pipeline|Actions') }}</span>
+        </slot>
       </template>
 
       <template #table-colgroup="{ fields }">
@@ -260,7 +256,6 @@ export default {
           :downstream-pipelines="getDownstreamPipelines(item)"
           :pipeline-path="item.path"
           :stages="getStages(item)"
-          :update-dropdown="updateGraphDropdown"
           :upstream-pipeline="item.triggered_by"
           @miniGraphStageClick="trackPipelineMiniGraph"
         />
@@ -284,12 +279,10 @@ export default {
       <template #row-details="{ item }">
         <pipeline-failed-jobs-widget
           v-if="displayFailedJobsWidget(item)"
-          :failed-jobs-count="failedJobsCount(item)"
-          :is-pipeline-active="item.active"
           :pipeline-iid="item.iid"
           :pipeline-path="item.path"
           :project-path="getProjectPath(item)"
-          class="-gl-mb-1 -gl-ml-4 -gl-mt-3"
+          class="-gl-my-3 -gl-ml-4"
         />
       </template>
     </gl-table-lite>

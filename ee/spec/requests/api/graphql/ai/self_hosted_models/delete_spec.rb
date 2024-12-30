@@ -6,6 +6,11 @@ RSpec.describe 'Deleting a self-hosted model', feature_category: :"self-hosted_m
   include GraphqlHelpers
 
   let_it_be(:current_user) { create(:admin) }
+  let_it_be(:license) { create(:license, plan: License::ULTIMATE_PLAN) }
+  let_it_be(:add_on_purchase) do
+    create(:gitlab_subscription_add_on_purchase, :duo_enterprise, :active)
+  end
+
   let_it_be(:self_hosted_model) do
     create(
       :ai_self_hosted_model,
@@ -23,14 +28,6 @@ RSpec.describe 'Deleting a self-hosted model', feature_category: :"self-hosted_m
   subject(:request) { post_graphql_mutation(mutation, current_user: current_user) }
 
   describe '#resolve' do
-    context 'when the ai_custom_model FF is disabled' do
-      before do
-        stub_feature_flags(ai_custom_model: false)
-      end
-
-      it_behaves_like 'a mutation that returns a top-level access error'
-    end
-
     context 'when the user does not have write access' do
       let(:current_user) { create(:user) }
 

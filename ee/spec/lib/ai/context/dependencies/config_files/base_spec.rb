@@ -47,27 +47,17 @@ RSpec.describe Ai::Context::Dependencies::ConfigFiles::Base, feature_category: :
         'parent_node' => { 'child_node' => [
           { name: ' lib1 ' },
           { name: 'lib2', version: '2.1.0 ' },
-          { name: '' }
+          { name: '' },
+          { name: nil },
+          { name: 'lib3', version: '' },
+          { name: 'lib4', version: nil },
+          { name: 'lib5', version: 123 },
+          { name: 'lib6', version: 1.0 }
         ] }
       })
     end
 
-    let(:expected_formatted_lib_names) { ['lib1', 'lib2 (2.1.0)'] }
-  end
-
-  context 'when a dependency version is blank' do
-    it_behaves_like 'parsing a valid dependency config file' do
-      let(:config_file_content) do
-        Gitlab::Json.dump({
-          'parent_node' => { 'child_node' => [
-            { name: 'lib1', version: '1.0' },
-            { name: 'lib2', version: '' }
-          ] }
-        })
-      end
-
-      let(:expected_formatted_lib_names) { ['lib1 (1.0)', 'lib2'] }
-    end
+    let(:expected_formatted_lib_names) { ['lib1', 'lib2 (2.1.0)', 'lib3', 'lib4', 'lib5 (123)', 'lib6 (1.0)'] }
   end
 
   context 'when a dependency name contains an invalid byte sequence' do
@@ -91,10 +81,16 @@ RSpec.describe Ai::Context::Dependencies::ConfigFiles::Base, feature_category: :
   end
 
   it_behaves_like 'parsing an invalid dependency config file' do
-    let(:expected_parsing_error_message) { 'content is not valid JSON' }
+    let(:expected_error_message) { 'content is not valid JSON' }
   end
 
-  context 'when the content has an invalid node' do
+  context 'when no dependencies are extracted' do
+    it_behaves_like 'parsing an invalid dependency config file' do
+      let(:invalid_config_file_content) { '{}' }
+    end
+  end
+
+  context 'when the content has an unexpected node' do
     where(:content) do
       [
         [{ 'parent_node' => [] }],
@@ -107,7 +103,7 @@ RSpec.describe Ai::Context::Dependencies::ConfigFiles::Base, feature_category: :
     with_them do
       it_behaves_like 'parsing an invalid dependency config file' do
         let(:invalid_config_file_content) { Gitlab::Json.dump(content) }
-        let(:expected_parsing_error_message) { 'encountered invalid node' }
+        let(:expected_error_message) { 'encountered unexpected node' }
       end
     end
   end
@@ -115,7 +111,7 @@ RSpec.describe Ai::Context::Dependencies::ConfigFiles::Base, feature_category: :
   context 'when the content is empty' do
     it_behaves_like 'parsing an invalid dependency config file' do
       let(:invalid_config_file_content) { '' }
-      let(:expected_parsing_error_message) { 'file empty' }
+      let(:expected_error_message) { 'file empty' }
     end
   end
 
@@ -130,7 +126,22 @@ RSpec.describe Ai::Context::Dependencies::ConfigFiles::Base, feature_category: :
         })
       end
 
-      let(:expected_parsing_error_message) { 'dependency name or version is an invalid type' }
+      let(:expected_error_message) { 'unexpected dependency name type `Array`' }
+    end
+  end
+
+  context 'when a dependency version is an array' do
+    it_behaves_like 'parsing an invalid dependency config file' do
+      let(:invalid_config_file_content) do
+        Gitlab::Json.dump({
+          'parent_node' => { 'child_node' => [
+            { name: 'lib1', version: ['1.0'] },
+            { name: 'lib2', version: '' }
+          ] }
+        })
+      end
+
+      let(:expected_error_message) { 'unexpected dependency version type `Array`' }
     end
   end
 

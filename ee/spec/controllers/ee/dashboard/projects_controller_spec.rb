@@ -47,10 +47,10 @@ RSpec.describe Dashboard::ProjectsController, feature_category: :groups_and_proj
           expect(assigns(:projects).count).to eq(2)
         end
 
-        it 'returns projects marked for deletion' do
+        it 'returns projects marked for deletion without hidden projects' do
           subject
 
-          expect(assigns(:projects)).to contain_exactly(hidden_project, projects.first)
+          expect(assigns(:projects)).to match_array(projects)
         end
       end
 
@@ -99,6 +99,32 @@ RSpec.describe Dashboard::ProjectsController, feature_category: :groups_and_proj
 
               expect(assigns(:projects).count).to eq(removed_projects_count)
             end
+          end
+        end
+      end
+
+      context 'with redirects' do
+        context 'when feature flag your_work_projects_vue is true' do
+          before do
+            stub_feature_flags(your_work_projects_vue: true)
+          end
+
+          it 'redirects /removed to /inactive' do
+            subject
+
+            expect(response).to redirect_to(inactive_dashboard_projects_path)
+          end
+        end
+
+        context 'when feature flag your_work_projects_vue is false' do
+          before do
+            stub_feature_flags(your_work_projects_vue: false)
+          end
+
+          it 'does not redirect /removed to /inactive' do
+            subject
+
+            expect(response).not_to redirect_to(inactive_dashboard_projects_path)
           end
         end
       end

@@ -1,4 +1,4 @@
-import { GlLabel, GlButton, GlLink, GlPopover, GlSprintf } from '@gitlab/ui';
+import { GlBadge, GlLabel, GlButton, GlLink, GlPopover, GlSprintf } from '@gitlab/ui';
 import FrameworkInfoDrawer from 'ee/compliance_dashboard/components/frameworks_report/framework_info_drawer.vue';
 import { shallowMountExtended } from 'helpers/vue_test_utils_helper';
 import { createFramework } from 'ee_jest/compliance_dashboard/mock_data';
@@ -12,17 +12,20 @@ describe('FrameworkInfoDrawer component', () => {
   };
 
   const GROUP_PATH = 'foo';
+  const PROJECT_PATH = 'bar';
 
   const defaultFramework = createFramework({ id: 1, isDefault: true, projects: 3 });
   const nonDefaultFramework = createFramework({ id: 2 });
   const associatedProjectsCount = defaultFramework.projects.nodes.length;
   const policiesCount =
     defaultFramework.scanExecutionPolicies.nodes.length +
-    defaultFramework.scanResultPolicies.nodes.length;
+    defaultFramework.scanResultPolicies.nodes.length +
+    defaultFramework.pipelineExecutionPolicies.nodes.length +
+    defaultFramework.vulnerabilityManagementPolicies.nodes.length;
 
   const findDefaultBadge = () => wrapper.findComponent(GlLabel);
   const findTitle = () => wrapper.findByTestId('framework-name');
-  const findEditFrameworkBtn = () => wrapper.findByText('Edit framework');
+  const findEditFrameworkBtn = () => wrapper.findByTestId('edit-framework-btn');
 
   const findIdSection = () => wrapper.findByTestId('sidebar-id');
   const findIdSectionTitle = () => wrapper.findByTestId('sidebar-id-title');
@@ -35,12 +38,14 @@ describe('FrameworkInfoDrawer component', () => {
   const findProjectsTitle = () => wrapper.findByTestId('sidebar-projects-title');
   const findProjectsLinks = () =>
     wrapper.findByTestId('sidebar-projects').findAllComponents(GlLink);
+  const findProjectsCount = () => wrapper.findByTestId('sidebar-projects').findComponent(GlBadge);
   const findPoliciesTitle = () => wrapper.findByTestId('sidebar-policies-title');
   const findPoliciesLinks = () =>
     wrapper.findByTestId('sidebar-policies').findAllComponents(GlLink);
+  const findPoliciesCount = () => wrapper.findByTestId('sidebar-policies').findComponent(GlBadge);
   const findPopover = () => wrapper.findByTestId('edit-framework-popover');
 
-  const createComponent = ({ props = {}, provide = {} } = {}) => {
+  const createComponent = ({ props = {}, vulnerabilityManagementPolicyTypeGroup = true } = {}) => {
     wrapper = shallowMountExtended(FrameworkInfoDrawer, {
       propsData: {
         showDrawer: true,
@@ -52,7 +57,12 @@ describe('FrameworkInfoDrawer component', () => {
           template: '<a>{{ $attrs.href }}</a>',
         },
       },
-      provide,
+      provide: {
+        groupSecurityPoliciesPath: '/group-policies',
+        glFeatures: {
+          vulnerabilityManagementPolicyTypeGroup,
+        },
+      },
       mocks: {
         $toast,
       },
@@ -64,13 +74,11 @@ describe('FrameworkInfoDrawer component', () => {
       createComponent({
         props: {
           groupPath: GROUP_PATH,
+          projectPath: PROJECT_PATH,
           rootAncestor: {
             path: GROUP_PATH,
           },
           framework: defaultFramework,
-        },
-        provide: {
-          groupSecurityPoliciesPath: '/group-policies',
         },
       });
     });
@@ -98,7 +106,7 @@ describe('FrameworkInfoDrawer component', () => {
           'Use the compliance framework ID in configuration or API requests. Learn more.',
         );
         expect(findIdPopover().findComponent(GlLink).attributes('href')).toBe(
-          `${DOCS_URL_IN_EE_DIR}/user/application_security/policies/scan_execution_policies.html#scope-security-policies`,
+          `${DOCS_URL_IN_EE_DIR}/user/application_security/policies/index.html#scope`,
         );
       });
 
@@ -123,7 +131,11 @@ describe('FrameworkInfoDrawer component', () => {
       });
 
       it('renders the Associated Projects accordion', () => {
-        expect(findProjectsTitle().text()).toBe(`Associated Projects (${associatedProjectsCount})`);
+        expect(findProjectsTitle().text()).toBe(`Associated Projects`);
+      });
+
+      it('renders the Associated Projects count', () => {
+        expect(findProjectsCount().text()).toBe(`${associatedProjectsCount}`);
       });
 
       it('renders the Associated Projects list', () => {
@@ -135,14 +147,50 @@ describe('FrameworkInfoDrawer component', () => {
       });
 
       it('renders the Policies accordion', () => {
-        expect(findPoliciesTitle().text()).toBe(`Policies (${policiesCount})`);
+        expect(findPoliciesTitle().text()).toBe(`Policies`);
+      });
+
+      it('renders the Policies count', () => {
+        expect(findPoliciesCount().text()).toBe(`${policiesCount}`);
       });
 
       it('renders the Policies list', () => {
         expect(findPoliciesLinks().wrappers).toHaveLength(policiesCount);
-        expect(findPoliciesLinks().at(0).attributes('href')).toBe(
+        expect(findPoliciesLinks().at(0).attributes('href')).toBe(`/bar/security/policies`);
+        expect(findPoliciesLinks().at(1).attributes('href')).toBe(
           `/group-policies/${defaultFramework.scanResultPolicies.nodes[0].name}/edit?type=approval_policy`,
         );
+      });
+
+      describe('when `vulnerabilityManagementPolicyTypeGroup` feature flag is disabled', () => {
+        beforeEach(() => {
+          createComponent({
+            props: {
+              groupPath: GROUP_PATH,
+              projectPath: PROJECT_PATH,
+              rootAncestor: {
+                path: GROUP_PATH,
+              },
+              framework: defaultFramework,
+            },
+            vulnerabilityManagementPolicyTypeGroup: false,
+          });
+        });
+
+        const policiesCountWithoutVulnManagement = policiesCount - 1;
+
+        it('renders the Policies count without vulnerability management policies', () => {
+          expect(findPoliciesCount().text()).toBe(`${policiesCountWithoutVulnManagement}`);
+        });
+
+        it('renders the Policies list without vulnerability management policies', () => {
+          expect(findPoliciesLinks().wrappers).toHaveLength(policiesCountWithoutVulnManagement);
+          expect(
+            findPoliciesLinks()
+              .wrappers.map((link) => link.text())
+              .join(' '),
+          ).not.toContain('vuln management');
+        });
       });
 
       it('does not render edit button popover', () => {
@@ -160,9 +208,6 @@ describe('FrameworkInfoDrawer component', () => {
           rootAncestor: {
             path: GROUP_PATH,
           },
-        },
-        provide: {
-          groupSecurityPoliciesPath: '/group-policies',
         },
       });
     });
@@ -186,9 +231,6 @@ describe('FrameworkInfoDrawer component', () => {
           },
           framework: defaultFramework,
         },
-        provide: {
-          groupSecurityPoliciesPath: '/group-policies',
-        },
       });
     });
 
@@ -201,5 +243,19 @@ describe('FrameworkInfoDrawer component', () => {
         'The compliance framework must be edited in top-level group Root',
       );
     });
+  });
+
+  it('does not render associated projects when they are not provided', () => {
+    createComponent({
+      props: {
+        groupPath: GROUP_PATH,
+        rootAncestor: {
+          path: GROUP_PATH,
+        },
+        framework: { ...defaultFramework, projects: null },
+      },
+    });
+
+    expect(findProjectsTitle().exists()).toBe(false);
   });
 });

@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe API::Groups, :aggregate_failures, feature_category: :groups_and_projects do
+RSpec.describe API::Groups, :with_current_organization, :aggregate_failures, feature_category: :groups_and_projects do
   include GroupAPIHelpers
 
   let_it_be(:ssh_certificate_1) { create(:group_ssh_certificate) }
@@ -10,9 +10,9 @@ RSpec.describe API::Groups, :aggregate_failures, feature_category: :groups_and_p
   let_it_be(:group, reload: true) { create(:group, ssh_certificates: [ssh_certificate_1, ssh_certificate_2]) }
   let_it_be(:private_group) { create(:group, :private) }
   let_it_be(:project) { create(:project, group: group) }
-  let_it_be(:user) { create(:user) }
-  let_it_be(:another_user) { create(:user) }
-  let_it_be(:admin) { create(:admin) }
+  let_it_be(:user) { create(:user, organizations: [current_organization]) }
+  let_it_be(:another_user) { create(:user, organizations: [current_organization]) }
+  let_it_be(:admin) { create(:admin, organizations: [current_organization]) }
 
   before do
     group.add_owner(user)
@@ -777,7 +777,7 @@ RSpec.describe API::Groups, :aggregate_failures, feature_category: :groups_and_p
         end
 
         it 'creates a subgroup' do
-          parent = create(:group)
+          parent = create(:group, organization: current_organization)
           parent.add_owner(admin)
 
           expect do
@@ -822,7 +822,7 @@ RSpec.describe API::Groups, :aggregate_failures, feature_category: :groups_and_p
         end
 
         it 'creates a subgroup' do
-          parent = create(:group)
+          parent = create(:group, organization: current_organization)
           parent.add_owner(admin)
 
           expect do
@@ -1006,7 +1006,9 @@ RSpec.describe API::Groups, :aggregate_failures, feature_category: :groups_and_p
         end
 
         it 'only loads plans once' do
-          expect(Plan).to receive(:hosted_plans_for_namespaces).once.and_call_original
+          expect_next_found_instance_of(GitlabSubscription) do |subscription|
+            expect(subscription).to receive(:hosted_plan).once.and_call_original
+          end
 
           get api("/groups/#{group.id}/projects", user), params: { include_subgroups: true }
 
@@ -1041,149 +1043,33 @@ RSpec.describe API::Groups, :aggregate_failures, feature_category: :groups_and_p
         group.add_developer(user)
       end
 
-      it 'returns only events authored by current user' do
-        group_audit_event = create(:group_audit_event, entity_id: group.id, author_id: user.id)
-        create(:group_audit_event, entity_id: group.id, author_id: another_user.id)
-
-        get api(path, user)
-
-        expect_response_contain_exactly(group_audit_event.id)
-      end
-    end
-
-    context 'when authenticated, as a group owner' do
-      context 'audit events feature is not available' do
+      context 'when read_audit_events_from_new_tables is disabled' do
         before do
-          stub_licensed_features(audit_events: false)
+          stub_feature_flags(read_audit_events_from_new_tables: false)
         end
 
-        it_behaves_like '403 response' do
-          let(:request) { get api(path, user) }
+        it 'returns only events authored by current user' do
+          group_audit_event = create(:group_audit_event, entity_id: group.id, author_id: user.id)
+          create(:group_audit_event, entity_id: group.id, author_id: another_user.id)
+
+          get api(path, user)
+
+          expect_response_contain_exactly(group_audit_event.id)
         end
       end
 
-      context 'audit events feature is available' do
-        let_it_be(:group_audit_event_1) { create(:group_audit_event, created_at: Date.new(2000, 1, 10), entity_id: group.id) }
-        let_it_be(:group_audit_event_2) { create(:group_audit_event, created_at: Date.new(2000, 1, 15), entity_id: group.id) }
-        let_it_be(:group_audit_event_3) { create(:group_audit_event, created_at: Date.new(2000, 1, 20), entity_id: group.id) }
-
+      context 'when read_audit_events_from_new_tables is enabled' do
         before do
-          stub_licensed_features(audit_events: true)
+          stub_feature_flags(read_audit_events_from_new_tables: true)
         end
 
-        it 'returns 200 response' do
-          get api(path, user)
-
-          expect(response).to have_gitlab_http_status(:ok)
-        end
-
-        it 'includes the correct pagination headers' do
-          audit_events_counts = 3
+        it 'returns only events authored by current user' do
+          group_audit_event = create(:audit_events_group_audit_event, group_id: group.id, author_id: user.id)
+          create(:audit_events_group_audit_event, group_id: group.id, author_id: another_user.id)
 
           get api(path, user)
 
-          expect(response).to include_pagination_headers
-          expect(response.headers['X-Total']).to eq(audit_events_counts.to_s)
-          expect(response.headers['X-Page']).to eq('1')
-        end
-
-        it 'does not include audit events of a different group' do
-          group = create(:group)
-          audit_event = create(:group_audit_event, created_at: Date.new(2000, 1, 20), entity_id: group.id)
-
-          get api(path, user)
-
-          audit_event_ids = json_response.map { |audit_event| audit_event['id'] }
-
-          expect(audit_event_ids).not_to include(audit_event.id)
-        end
-
-        context 'parameters' do
-          it_behaves_like 'an endpoint with keyset pagination' do
-            let(:first_record) { group_audit_event_3 }
-            let(:second_record) { group_audit_event_2 }
-            let(:api_call) { api(path, admin, admin_mode: true) }
-          end
-
-          context 'created_before parameter' do
-            it "returns audit events created before the given parameter" do
-              created_before = '2000-01-20T00:00:00.060Z'
-
-              get api(path, user), params: { created_before: created_before }
-
-              expect(json_response.size).to eq 3
-              expect(json_response.first["id"]).to eq(group_audit_event_3.id)
-              expect(json_response.last["id"]).to eq(group_audit_event_1.id)
-            end
-          end
-
-          context 'created_after parameter' do
-            it "returns audit events created after the given parameter" do
-              created_after = '2000-01-12T00:00:00.060Z'
-
-              get api(path, user), params: { created_after: created_after }
-
-              expect(json_response.size).to eq 2
-              expect(json_response.first["id"]).to eq(group_audit_event_3.id)
-              expect(json_response.last["id"]).to eq(group_audit_event_2.id)
-            end
-          end
-        end
-
-        context 'response schema' do
-          it 'matches the response schema' do
-            get api(path, user)
-
-            expect(response).to match_response_schema('public_api/v4/audit_events', dir: 'ee')
-          end
-        end
-
-        context 'Snowplow event tracking' do
-          it_behaves_like 'Snowplow event tracking with RedisHLL context' do
-            subject(:api_request) { get api(path, user) }
-
-            let(:category) { 'EE::API::Groups' }
-            let(:action) { 'group_audit_event_request' }
-            let(:project) { nil }
-            let(:namespace) { group }
-            let(:context) { [::Gitlab::Tracking::ServicePingContext.new(data_source: :redis_hll, event: 'a_compliance_audit_events_api').to_context] }
-          end
-        end
-      end
-    end
-  end
-
-  describe 'GET group/:id/audit_events/:audit_event_id' do
-    let(:path) { "/groups/#{group.id}/audit_events/#{group_audit_event.id}" }
-
-    let_it_be(:group_audit_event) { create(:group_audit_event, created_at: Date.new(2000, 1, 10), entity_id: group.id) }
-
-    it_behaves_like 'inaccessable by reporter role and lower'
-
-    context 'when authenticated, as a member' do
-      let_it_be(:developer) { create(:user) }
-
-      before do
-        stub_licensed_features(audit_events: true)
-        group.add_developer(developer)
-      end
-
-      it 'returns 200 response' do
-        audit_event = create(:group_audit_event, entity_id: group.id, author_id: developer.id)
-        path = "/groups/#{group.id}/audit_events/#{audit_event.id}"
-
-        get api(path, developer)
-
-        expect(response).to have_gitlab_http_status(:ok)
-      end
-
-      context 'existing audit event of a different user' do
-        let_it_be(:audit_event) { create(:group_audit_event, entity_id: group.id, author_id: another_user.id) }
-
-        let(:path) { "/groups/#{group.id}/audit_events/#{audit_event.id}" }
-
-        it_behaves_like '404 response' do
-          let(:request) { get api(path, developer) }
+          expect_response_contain_exactly(group_audit_event.id)
         end
       end
     end
@@ -1204,18 +1090,79 @@ RSpec.describe API::Groups, :aggregate_failures, feature_category: :groups_and_p
           stub_licensed_features(audit_events: true)
         end
 
-        context 'existent audit event' do
+        context 'when read_audit_events_from_new_tables is disabled' do
+          before do
+            stub_feature_flags(read_audit_events_from_new_tables: false)
+          end
+
+          let_it_be(:group_audit_event_1) { create(:group_audit_event, created_at: Date.new(2000, 1, 10), entity_id: group.id) }
+          let_it_be(:group_audit_event_2) { create(:group_audit_event, created_at: Date.new(2000, 1, 15), entity_id: group.id) }
+          let_it_be(:group_audit_event_3) { create(:group_audit_event, created_at: Date.new(2000, 1, 20), entity_id: group.id) }
+
           it 'returns 200 response' do
             get api(path, user)
 
             expect(response).to have_gitlab_http_status(:ok)
           end
 
+          it 'includes the correct pagination headers' do
+            audit_events_counts = 3
+
+            get api(path, user)
+
+            expect(response).to include_pagination_headers
+            expect(response.headers['X-Total']).to eq(audit_events_counts.to_s)
+            expect(response.headers['X-Page']).to eq('1')
+          end
+
+          it 'does not include audit events of a different group' do
+            group = create(:group)
+            audit_event = create(:group_audit_event, created_at: Date.new(2000, 1, 20), entity_id: group.id)
+
+            get api(path, user)
+
+            audit_event_ids = json_response.map { |audit_event| audit_event['id'] }
+
+            expect(audit_event_ids).not_to include(audit_event.id)
+          end
+
+          context 'parameters' do
+            it_behaves_like 'an endpoint with keyset pagination' do
+              let(:first_record) { group_audit_event_3 }
+              let(:second_record) { group_audit_event_2 }
+              let(:api_call) { api(path, admin, admin_mode: true) }
+            end
+
+            context 'created_before parameter' do
+              it "returns audit events created before the given parameter" do
+                created_before = '2000-01-20T00:00:00.060Z'
+
+                get api(path, user), params: { created_before: created_before }
+
+                expect(json_response.size).to eq 3
+                expect(json_response.first["id"]).to eq(group_audit_event_3.id)
+                expect(json_response.last["id"]).to eq(group_audit_event_1.id)
+              end
+            end
+
+            context 'created_after parameter' do
+              it "returns audit events created after the given parameter" do
+                created_after = '2000-01-12T00:00:00.060Z'
+
+                get api(path, user), params: { created_after: created_after }
+
+                expect(json_response.size).to eq 2
+                expect(json_response.first["id"]).to eq(group_audit_event_3.id)
+                expect(json_response.last["id"]).to eq(group_audit_event_2.id)
+              end
+            end
+          end
+
           context 'response schema' do
             it 'matches the response schema' do
               get api(path, user)
 
-              expect(response).to match_response_schema('public_api/v4/audit_event', dir: 'ee')
+              expect(response).to match_response_schema('public_api/v4/audit_events', dir: 'ee')
             end
           end
 
@@ -1230,32 +1177,322 @@ RSpec.describe API::Groups, :aggregate_failures, feature_category: :groups_and_p
               let(:context) { [::Gitlab::Tracking::ServicePingContext.new(data_source: :redis_hll, event: 'a_compliance_audit_events_api').to_context] }
             end
           end
+        end
 
-          context 'invalid audit_event_id' do
-            let(:path) { "/groups/#{group.id}/audit_events/an-invalid-id" }
+        context 'when read_audit_events_from_new_tables is enabled' do
+          before do
+            stub_feature_flags(read_audit_events_from_new_tables: true)
+          end
 
-            it_behaves_like '400 response' do
-              let(:request) { get api(path, user) }
+          let_it_be(:group_audit_event_1) { create(:audit_events_group_audit_event, created_at: Date.new(2000, 1, 10), group_id: group.id) }
+          let_it_be(:group_audit_event_2) { create(:audit_events_group_audit_event, created_at: Date.new(2000, 1, 15), group_id: group.id) }
+          let_it_be(:group_audit_event_3) { create(:audit_events_group_audit_event, created_at: Date.new(2000, 1, 20), group_id: group.id) }
+
+          it 'returns 200 response' do
+            get api(path, user)
+
+            expect(response).to have_gitlab_http_status(:ok)
+          end
+
+          it 'includes the correct pagination headers' do
+            audit_events_counts = 3
+
+            get api(path, user)
+
+            expect(response).to include_pagination_headers
+            expect(response.headers['X-Total']).to eq(audit_events_counts.to_s)
+            expect(response.headers['X-Page']).to eq('1')
+          end
+
+          it 'does not include audit events of a different group' do
+            group = create(:group)
+            audit_event = create(:audit_events_group_audit_event, created_at: Date.new(2000, 1, 20), group_id: group.id)
+
+            get api(path, user)
+
+            audit_event_ids = json_response.map { |audit_event| audit_event['id'] }
+
+            expect(audit_event_ids).not_to include(audit_event.id)
+          end
+
+          context 'parameters' do
+            it_behaves_like 'an endpoint with keyset pagination' do
+              let(:first_record) { group_audit_event_3 }
+              let(:second_record) { group_audit_event_2 }
+              let(:api_call) { api(path, admin, admin_mode: true) }
+            end
+
+            context 'created_before parameter' do
+              it "returns audit events created before the given parameter" do
+                created_before = '2000-01-20T00:00:00.060Z'
+
+                get api(path, user), params: { created_before: created_before }
+
+                expect(json_response.size).to eq 3
+                expect(json_response.first["id"]).to eq(group_audit_event_3.id)
+                expect(json_response.last["id"]).to eq(group_audit_event_1.id)
+              end
+            end
+
+            context 'created_after parameter' do
+              it "returns audit events created after the given parameter" do
+                created_after = '2000-01-12T00:00:00.060Z'
+
+                get api(path, user), params: { created_after: created_after }
+
+                expect(json_response.size).to eq 2
+                expect(json_response.first["id"]).to eq(group_audit_event_3.id)
+                expect(json_response.last["id"]).to eq(group_audit_event_2.id)
+              end
             end
           end
 
-          context 'non existent audit event' do
-            context 'non existent audit event of a group' do
-              let(:path) { "/groups/#{group.id}/audit_events/666777" }
+          context 'response schema' do
+            it 'matches the response schema' do
+              get api(path, user)
 
-              it_behaves_like '404 response' do
+              expect(response).to match_response_schema('public_api/v4/audit_events', dir: 'ee')
+            end
+          end
+
+          context 'Snowplow event tracking' do
+            it_behaves_like 'Snowplow event tracking with RedisHLL context' do
+              subject(:api_request) { get api(path, user) }
+
+              let(:category) { 'EE::API::Groups' }
+              let(:action) { 'group_audit_event_request' }
+              let(:project) { nil }
+              let(:namespace) { group }
+              let(:context) { [::Gitlab::Tracking::ServicePingContext.new(data_source: :redis_hll, event: 'a_compliance_audit_events_api').to_context] }
+            end
+          end
+        end
+      end
+    end
+  end
+
+  describe 'GET group/:id/audit_events/:audit_event_id' do
+    let(:path) { "/groups/#{group.id}/audit_events/#{group_audit_event.id}" }
+
+    context 'when read_audit_events_from_new_tables is disabled' do
+      before do
+        stub_feature_flags(read_audit_events_from_new_tables: false)
+      end
+
+      let_it_be(:group_audit_event) { create(:group_audit_event, created_at: Date.new(2000, 1, 10), entity_id: group.id) }
+
+      it_behaves_like 'inaccessable by reporter role and lower'
+
+      context 'when authenticated, as a member' do
+        let_it_be(:developer) { create(:user) }
+
+        before do
+          stub_licensed_features(audit_events: true)
+          group.add_developer(developer)
+        end
+
+        it 'returns 200 response' do
+          audit_event = create(:group_audit_event, entity_id: group.id, author_id: developer.id)
+          path = "/groups/#{group.id}/audit_events/#{audit_event.id}"
+
+          get api(path, developer)
+
+          expect(response).to have_gitlab_http_status(:ok)
+        end
+
+        context 'existing audit event of a different user' do
+          let_it_be(:audit_event) { create(:group_audit_event, entity_id: group.id, author_id: another_user.id) }
+
+          let(:path) { "/groups/#{group.id}/audit_events/#{audit_event.id}" }
+
+          it_behaves_like '404 response' do
+            let(:request) { get api(path, developer) }
+          end
+        end
+      end
+
+      context 'when authenticated, as a group owner' do
+        context 'audit events feature is not available' do
+          before do
+            stub_licensed_features(audit_events: false)
+          end
+
+          it_behaves_like '403 response' do
+            let(:request) { get api(path, user) }
+          end
+        end
+
+        context 'audit events feature is available' do
+          before do
+            stub_licensed_features(audit_events: true)
+          end
+
+          context 'existent audit event' do
+            it 'returns 200 response' do
+              get api(path, user)
+
+              expect(response).to have_gitlab_http_status(:ok)
+            end
+
+            context 'response schema' do
+              it 'matches the response schema' do
+                get api(path, user)
+
+                expect(response).to match_response_schema('public_api/v4/audit_event', dir: 'ee')
+              end
+            end
+
+            context 'Snowplow event tracking' do
+              it_behaves_like 'Snowplow event tracking with RedisHLL context' do
+                subject(:api_request) { get api(path, user) }
+
+                let(:category) { 'EE::API::Groups' }
+                let(:action) { 'group_audit_event_request' }
+                let(:project) { nil }
+                let(:namespace) { group }
+                let(:context) { [::Gitlab::Tracking::ServicePingContext.new(data_source: :redis_hll, event: 'a_compliance_audit_events_api').to_context] }
+              end
+            end
+
+            context 'invalid audit_event_id' do
+              let(:path) { "/groups/#{group.id}/audit_events/an-invalid-id" }
+
+              it_behaves_like '400 response' do
                 let(:request) { get api(path, user) }
               end
             end
 
-            context 'existing audit event of a different group' do
-              let(:new_group) { create(:group) }
-              let(:audit_event) { create(:group_audit_event, created_at: Date.new(2000, 1, 10), entity_id: new_group.id) }
+            context 'non existent audit event' do
+              context 'non existent audit event of a group' do
+                let(:path) { "/groups/#{group.id}/audit_events/666777" }
 
-              let(:path) { "/groups/#{group.id}/audit_events/#{audit_event.id}" }
+                it_behaves_like '404 response' do
+                  let(:request) { get api(path, user) }
+                end
+              end
 
-              it_behaves_like '404 response' do
+              context 'existing audit event of a different group' do
+                let(:new_group) { create(:group) }
+                let(:audit_event) { create(:group_audit_event, created_at: Date.new(2000, 1, 10), entity_id: new_group.id) }
+
+                let(:path) { "/groups/#{group.id}/audit_events/#{audit_event.id}" }
+
+                it_behaves_like '404 response' do
+                  let(:request) { get api(path, user) }
+                end
+              end
+            end
+          end
+        end
+      end
+    end
+
+    context 'when read_audit_events_from_new_tables is enabled' do
+      before do
+        stub_feature_flags(read_audit_events_from_new_tables: true)
+      end
+
+      let_it_be(:group_audit_event) { create(:audit_events_group_audit_event, created_at: Date.new(2000, 1, 10), group_id: group.id) }
+
+      it_behaves_like 'inaccessable by reporter role and lower'
+
+      context 'when authenticated, as a member' do
+        let_it_be(:developer) { create(:user) }
+
+        before do
+          stub_licensed_features(audit_events: true)
+          group.add_developer(developer)
+        end
+
+        it 'returns 200 response' do
+          audit_event = create(:audit_events_group_audit_event, group_id: group.id, author_id: developer.id)
+          path = "/groups/#{group.id}/audit_events/#{audit_event.id}"
+
+          get api(path, developer)
+
+          expect(response).to have_gitlab_http_status(:ok)
+        end
+
+        context 'existing audit event of a different user' do
+          let_it_be(:audit_event) { create(:audit_events_group_audit_event, group_id: group.id, author_id: another_user.id) }
+
+          let(:path) { "/groups/#{group.id}/audit_events/#{audit_event.id}" }
+
+          it_behaves_like '404 response' do
+            let(:request) { get api(path, developer) }
+          end
+        end
+      end
+
+      context 'when authenticated, as a group owner' do
+        context 'audit events feature is not available' do
+          before do
+            stub_licensed_features(audit_events: false)
+          end
+
+          it_behaves_like '403 response' do
+            let(:request) { get api(path, user) }
+          end
+        end
+
+        context 'audit events feature is available' do
+          before do
+            stub_licensed_features(audit_events: true)
+          end
+
+          context 'existent audit event' do
+            it 'returns 200 response' do
+              get api(path, user)
+
+              expect(response).to have_gitlab_http_status(:ok)
+            end
+
+            context 'response schema' do
+              it 'matches the response schema' do
+                get api(path, user)
+
+                expect(response).to match_response_schema('public_api/v4/audit_event', dir: 'ee')
+              end
+            end
+
+            context 'Snowplow event tracking' do
+              it_behaves_like 'Snowplow event tracking with RedisHLL context' do
+                subject(:api_request) { get api(path, user) }
+
+                let(:category) { 'EE::API::Groups' }
+                let(:action) { 'group_audit_event_request' }
+                let(:project) { nil }
+                let(:namespace) { group }
+                let(:context) { [::Gitlab::Tracking::ServicePingContext.new(data_source: :redis_hll, event: 'a_compliance_audit_events_api').to_context] }
+              end
+            end
+
+            context 'invalid audit_event_id' do
+              let(:path) { "/groups/#{group.id}/audit_events/an-invalid-id" }
+
+              it_behaves_like '400 response' do
                 let(:request) { get api(path, user) }
+              end
+            end
+
+            context 'non existent audit event' do
+              context 'non existent audit event of a group' do
+                let(:path) { "/groups/#{group.id}/audit_events/666777" }
+
+                it_behaves_like '404 response' do
+                  let(:request) { get api(path, user) }
+                end
+              end
+
+              context 'existing audit event of a different group' do
+                let(:new_group) { create(:group) }
+                let(:audit_event) { create(:audit_events_group_audit_event, created_at: Date.new(2000, 1, 10), group_id: new_group.id) }
+
+                let(:path) { "/groups/#{group.id}/audit_events/#{audit_event.id}" }
+
+                it_behaves_like '404 response' do
+                  let(:request) { get api(path, user) }
+                end
               end
             end
           end
@@ -1435,7 +1672,12 @@ RSpec.describe API::Groups, :aggregate_failures, feature_category: :groups_and_p
       end
 
       it 'marks for deletion of a group with a trial plan', :saas do
-        create(:gitlab_subscription, :ultimate_trial, trial: true, namespace: group)
+        create(
+          :gitlab_subscription,
+          :ultimate_trial,
+          :active_trial,
+          namespace: group
+        )
 
         delete api("/groups/#{group.id}", user)
 
@@ -1469,7 +1711,12 @@ RSpec.describe API::Groups, :aggregate_failures, feature_category: :groups_and_p
       end
 
       it 'deletes a group with a trial plan', :saas do
-        create(:gitlab_subscription, :ultimate_trial, trial: true, namespace: group)
+        create(
+          :gitlab_subscription,
+          :ultimate_trial,
+          :active_trial,
+          namespace: group
+        )
 
         expect { delete api("/groups/#{group.id}", user) }.to change(GroupDestroyWorker.jobs, :size).by(1)
         expect(response).to have_gitlab_http_status(:accepted)
@@ -1767,16 +2014,6 @@ RSpec.describe API::Groups, :aggregate_failures, feature_category: :groups_and_p
     end
   end
 
-  shared_examples_for 'when feature is disabled' do
-    before do
-      stub_feature_flags(ssh_certificates_rest_endpoints: false)
-    end
-
-    it_behaves_like '404 response' do
-      let(:message) { '404 Not Found' }
-    end
-  end
-
   shared_examples_for 'when premium feature not available' do
     before do
       stub_licensed_features(ssh_certificates: false)
@@ -1830,8 +2067,6 @@ RSpec.describe API::Groups, :aggregate_failures, feature_category: :groups_and_p
       it_behaves_like "when group doesn't exist" do
         let(:route) { '/groups/9999/ssh_certificates' }
       end
-
-      it_behaves_like 'when feature is disabled'
 
       it_behaves_like 'when premium feature not available'
 
@@ -1922,8 +2157,6 @@ RSpec.describe API::Groups, :aggregate_failures, feature_category: :groups_and_p
       it_behaves_like "when group doesn't exist" do
         let(:route) { '/groups/9999/ssh_certificates' }
       end
-
-      it_behaves_like 'when feature is disabled'
 
       it_behaves_like 'when premium feature not available'
 
@@ -2066,8 +2299,6 @@ RSpec.describe API::Groups, :aggregate_failures, feature_category: :groups_and_p
       it_behaves_like "when group doesn't exist" do
         let(:route) { "/groups/9999/ssh_certificates/#{ssh_certificate_1.id}" }
       end
-
-      it_behaves_like 'when feature is disabled'
 
       it_behaves_like 'when premium feature not available'
 

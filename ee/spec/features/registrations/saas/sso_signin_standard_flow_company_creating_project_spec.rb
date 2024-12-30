@@ -2,8 +2,8 @@
 
 require 'spec_helper'
 
-RSpec.describe 'Single sign on for signing up through sign in flow for user picking company and creating a project', :js, :saas_registration, feature_category: :onboarding do
-  context 'when opting into a trial', :with_default_organization do
+RSpec.describe 'Single sign on for signing up through sign in flow for user picking company and creating a project', :js, :saas_registration, :with_current_organization, feature_category: :onboarding do
+  context 'when opting into a trial' do
     it 'registers the user and creates a group and project reaching onboarding', :sidekiq_inline do
       sso_signup_through_signin
 
@@ -14,7 +14,7 @@ RSpec.describe 'Single sign on for signing up through sign in flow for user pick
 
       ensure_onboarding { expect_to_see_company_form }
 
-      fill_in_company_form(glm: false)
+      fill_in_company_form
       click_on s_('Trial|Start free Ultimate + GitLab Duo Enterprise trial')
 
       ensure_onboarding { expect_to_see_group_and_project_creation_form }
@@ -28,7 +28,7 @@ RSpec.describe 'Single sign on for signing up through sign in flow for user pick
   end
 
   def fills_in_welcome_form
-    select 'Software Developer', from: 'user_role'
+    select 'Software Developer', from: 'user_onboarding_status_role'
     select 'A different reason', from: 'user_registration_objective'
     fill_in 'Why are you signing up? (optional)', with: 'My reason'
 
@@ -41,7 +41,7 @@ RSpec.describe 'Single sign on for signing up through sign in flow for user pick
 
     page.within(welcome_form_selector) do
       expect(page).to have_content('Role')
-      expect(page).to have_field('user_role', valid: false)
+      expect(page).to have_field('user_onboarding_status_role', valid: false)
       expect(page).to have_field('user_setup_for_company_true', valid: false)
       expect(page).to have_content('I\'m signing up for GitLab because:')
       expect(page).to have_content('Who will be using GitLab?')

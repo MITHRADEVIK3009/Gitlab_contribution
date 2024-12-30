@@ -46,12 +46,13 @@ class Gitlab::Seeder::TriageOps
   OTHER_LABELS = <<~LABELS.split("\n")
     Community contribution
     documentation
-    ep::contributor tooling
-    ep::meta
-    ep::metrics
-    ep::pipeline
-    ep::review-apps
-    ep::triage
+    dx::contributor tooling
+    dx::infrastructure
+    dx::meta
+    dx::metrics
+    dx::pipeline
+    dx::review-apps
+    dx::triage
     master-broken::caching
     master-broken::ci-config
     master-broken::dependency-upgrade
@@ -90,6 +91,12 @@ class Gitlab::Seeder::TriageOps
     pipeline:skip-undercoverage
     pipeline:update-cache
   LABELS
+
+  attr_reader :organization
+
+  def initialize(organization:)
+    @organization = organization
+  end
 
   def seed!
     puts "Updating settings to allow web hooks to localhost"
@@ -212,7 +219,8 @@ class Gitlab::Seeder::TriageOps
     group = Group.new(
       name: group_path.titleize,
       path: group_path,
-      parent: parent
+      parent: parent,
+      organization_id: organization.id
     )
     group.description = FFaker::Lorem.sentence
     group.save!
@@ -252,7 +260,8 @@ end
 
 if ENV['SEED_TRIAGE_OPS']
   Gitlab::Seeder.quiet do
-    Gitlab::Seeder::TriageOps.new.seed!
+    seeder = Gitlab::Seeder::TriageOps.new(organization: Organizations::Organization.default_organization)
+    seeder.seed!
   end
 else
   puts "Skipped. Use the `SEED_TRIAGE_OPS` environment variable to enable seeding data for triage ops project."

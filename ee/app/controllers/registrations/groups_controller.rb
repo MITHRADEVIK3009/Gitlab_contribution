@@ -11,10 +11,6 @@ module Registrations
     before_action :verify_onboarding_enabled!
     before_action :authorize_create_group!, only: :new
 
-    before_action do
-      experiment(:project_templates_during_registration, user: current_user).publish
-    end
-
     layout 'minimal'
 
     feature_category :onboarding
@@ -28,9 +24,6 @@ module Registrations
       @project = Project.new(namespace: @group)
       @initialize_with_readme = true
 
-      experiment(:project_templates_during_registration, user: current_user)
-        .track(:render_groups_new, label: tracking_label)
-
       track_event('view_new_group_action', tracking_label)
     end
 
@@ -43,13 +36,8 @@ module Registrations
         @group = result.payload[:group]
         @project = result.payload[:project]
 
-        @group.errors.full_messages.each do |error|
-          track_event("track_#{tracking_label}_error", "group_#{error.parameterize.underscore}")
-        end
-
-        @project.errors.full_messages.each do |error|
-          track_event("track_#{tracking_label}_error", "project_#{error.parameterize.underscore}")
-        end
+        track_event("track_#{tracking_label}_error", 'failed_creating_group') if @group.errors.present?
+        track_event("track_#{tracking_label}_error", 'failed_creating_project') if @project.errors.present?
 
         unless import? # imports do not have project params
           @template_name = project_params[:template_name]
@@ -65,10 +53,10 @@ module Registrations
     def service_instance
       if import?
         Registrations::ImportNamespaceCreateService
-          .new(current_user, glm_params: glm_params, group_params: group_params)
+          .new(current_user, group_params: group_params)
       else
         Registrations::StandardNamespaceCreateService
-          .new(current_user, glm_params: glm_params, group_params: group_params, project_params: project_params)
+          .new(current_user, group_params: group_params, project_params: project_params)
       end
     end
 
@@ -96,46 +84,27 @@ module Registrations
     end
 
     def tracking_label
-      onboarding_status.tracking_label
+      onboarding_status_presenter.tracking_label
     end
 
-    def track_event(action, label)
-      ::Gitlab::Tracking.event(self.class.name, action, user: current_user, label: label)
+    def track_event(action, label, project = nil)
+      attrs = { user: current_user, label: label, project: project, namespace: project&.namespace }
+      ::Gitlab::Tracking.event(self.class.name, action, **attrs.compact)
     end
 
     def track_project_registration_submission(project)
-      experiment(:project_templates_during_registration, user: current_user).track(:assignment,
-        namespace: project.namespace)
-
-      experiment_project_templates_during_registration(
-        project,
-        :successfully_submitted_form,
-        tracking_label
-      )
+      track_event('successfully_submitted_form', tracking_label, project)
 
       template_name = project_params[:template_name]
       return if template_name.blank?
 
-      experiment_project_templates_during_registration(
-        project,
-        "select_project_template_#{template_name}",
-        tracking_label
-      )
+      track_event("select_project_template_#{template_name}", tracking_label, project)
     end
 
-    def experiment_project_templates_during_registration(project, name, label)
-      experiment(
-        :project_templates_during_registration,
-        user: current_user,
-        project: project,
-        namespace: project.namespace
-      ).track(name, label: label)
+    def onboarding_status_presenter
+      ::Onboarding::StatusPresenter.new({}, nil, current_user)
     end
-
-    def onboarding_status
-      ::Onboarding::Status.new({}, session, current_user)
-    end
-    strong_memoize_attr :onboarding_status
+    strong_memoize_attr :onboarding_status_presenter
 
     def group_params
       params.require(:group).permit(
@@ -159,11 +128,7 @@ module Registrations
     end
 
     def general_params
-      params.permit(*::Onboarding::Status::GLM_PARAMS, :import_url)
-    end
-
-    def glm_params
-      ::Onboarding::Status.glm_tracking_params(params) # rubocop:disable Rails/StrongParams -- strong params are used in the method being called.
+      params.permit(:import_url)
     end
   end
 end

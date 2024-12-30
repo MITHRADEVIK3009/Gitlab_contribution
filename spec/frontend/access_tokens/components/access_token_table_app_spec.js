@@ -21,6 +21,7 @@ describe('~/access_tokens/components/access_token_table_app', () => {
   const defaultActiveAccessTokens = [
     {
       name: 'a',
+      description: 'Test description',
       scopes: ['api'],
       created_at: '2021-05-01T00:00:00.000Z',
       last_used_at: null,
@@ -29,10 +30,12 @@ describe('~/access_tokens/components/access_token_table_app', () => {
       expires_at: null,
       revoked: false,
       revoke_path: '/-/user_settings/personal_access_tokens/1/revoke',
+      rotate_path: '/-/user_settings/personal_access_tokens/1/rotate',
       role: 'Maintainer',
     },
     {
       name: 'b',
+      description: 'Test description',
       scopes: ['api', 'sudo'],
       created_at: '2022-04-21T00:00:00.000Z',
       last_used_at: '2022-04-21T00:00:00.000Z',
@@ -41,6 +44,7 @@ describe('~/access_tokens/components/access_token_table_app', () => {
       expires_at: new Date().toISOString(),
       revoked: false,
       revoke_path: '/-/user_settings/personal_access_tokens/2/revoke',
+      rotate_path: '/-/user_settings/personal_access_tokens/2/rotate',
       role: 'Maintainer',
     },
   ];
@@ -129,6 +133,7 @@ describe('~/access_tokens/components/access_token_table_app', () => {
         const headers = findHeaders();
         expect(headers.wrappers.map((header) => header.text())).toStrictEqual([
           'Token name',
+          'Description',
           'Scopes',
           'Created',
           'Last Used',
@@ -143,6 +148,7 @@ describe('~/access_tokens/components/access_token_table_app', () => {
         const headers = findHeaders();
         expect(headers.wrappers.map((header) => header.text())).toStrictEqual([
           'Token name',
+          'Description',
           'Scopes',
           'Created',
           'Last Used',
@@ -157,7 +163,7 @@ describe('~/access_tokens/components/access_token_table_app', () => {
       createComponent({ backendPagination });
 
       const headers = wrapper.findAll('th');
-      const lastUsed = headers.at(3);
+      const lastUsed = headers.at(4);
       const anchor = lastUsed.find('a');
       const assistiveElement = lastUsed.find('.gl-sr-only');
       expect(anchor.exists()).toBe(true);
@@ -172,77 +178,119 @@ describe('~/access_tokens/components/access_token_table_app', () => {
       await triggerSuccess();
 
       const cells = findCells();
-      expect(cells).toHaveLength(14);
+      expect(cells).toHaveLength(16);
 
       // First row
       expect(cells.at(0).text()).toBe('a');
-      expect(cells.at(1).text()).toBe('api');
-      expect(cells.at(2).text()).not.toBe('Never');
-      expect(cells.at(3).text()).toBe('Never');
+      expect(cells.at(1).text()).toBe('Test description');
+      expect(cells.at(2).text()).toBe('api');
+      expect(cells.at(3).text()).not.toBe('Never');
       expect(cells.at(4).text()).toBe('Never');
-      expect(cells.at(5).text()).toBe('Maintainer');
-      let button = cells.at(6).findComponent(GlButton);
-      expect(button.attributes()).toMatchObject({
+      expect(cells.at(5).text()).toBe('Never');
+      expect(cells.at(6).text()).toBe('Maintainer');
+      let buttons = cells.at(7).findAllComponents(GlButton);
+      expect(buttons).toHaveLength(2);
+      expect(buttons.at(0).attributes()).toMatchObject({
         'aria-label': 'Revoke',
         'data-testid': 'revoke-button',
         href: '/-/user_settings/personal_access_tokens/1/revoke',
         'data-confirm': sprintf(
-          'Are you sure you want to revoke the %{accessTokenType} "%{tokenName}"? This action cannot be undone.',
-
+          'Are you sure you want to revoke the %{accessTokenType} "%{tokenName}"? This action cannot be undone. Any tools that rely on this access token will stop working.',
           { accessTokenType, tokenName: 'a' },
         ),
       });
-      expect(button.props('category')).toBe('tertiary');
+      expect(buttons.at(0).props('category')).toBe('tertiary');
+      expect(buttons.at(1).attributes()).toMatchObject({
+        'aria-label': 'Rotate',
+        'data-testid': 'rotate-button',
+        href: '/-/user_settings/personal_access_tokens/1/rotate',
+        'data-confirm': sprintf(
+          'Are you sure you want to rotate the %{accessTokenType} "%{tokenName}"? This action cannot be undone. Any tools that rely on this access token will stop working.',
+          { accessTokenType, tokenName: 'a' },
+        ),
+        'data-remote': '', // this attribute is necessary for the correct functioning of the button
+      });
+      expect(buttons.at(1).props('category')).toBe('tertiary');
 
       // Second row
-      expect(cells.at(7).text()).toBe('b');
-      expect(cells.at(8).text()).toBe('api, sudo');
-      expect(cells.at(9).text()).not.toBe('Never');
-      expect(cells.at(10).text()).not.toBe('Never');
-      expect(cells.at(11).text()).toBe('Expired');
-      expect(cells.at(12).text()).toBe('Maintainer');
-      button = cells.at(13).findComponent(GlButton);
-      expect(button.attributes('href')).toBe('/-/user_settings/personal_access_tokens/2/revoke');
-      expect(button.props('category')).toBe('tertiary');
+      expect(cells.at(8).text()).toBe('b');
+      expect(cells.at(9).text()).toBe('Test description');
+      expect(cells.at(10).text()).toBe('api, sudo');
+      expect(cells.at(11).text()).not.toBe('Never');
+      expect(cells.at(12).text()).not.toBe('Never');
+      expect(cells.at(13).text()).toBe('Expired');
+      expect(cells.at(14).text()).toBe('Maintainer');
+      buttons = cells.at(15).findAllComponents(GlButton);
+      expect(buttons.at(0).attributes('href')).toBe(
+        '/-/user_settings/personal_access_tokens/2/revoke',
+      );
+      expect(buttons.at(0).props('category')).toBe('tertiary');
+      expect(buttons.at(1).attributes('href')).toBe(
+        '/-/user_settings/personal_access_tokens/2/rotate',
+      );
+      expect(buttons.at(1).props('category')).toBe('tertiary');
     });
 
-    describe('when revoke_path is', () => {
+    describe('when revoke_path and rotate_path are', () => {
       describe('absent in all tokens', () => {
         it('should not include `Action` column', () => {
           createComponent({
             initialActiveAccessTokens: defaultActiveAccessTokens.map(
-              ({ revoke_path, ...rest }) => rest,
+              ({ revoke_path, rotate_path, ...rest }) => rest,
             ),
             showRole: true,
             backendPagination,
           });
 
           const headers = findHeaders();
-          expect(headers).toHaveLength(6);
-          ['Token name', 'Scopes', 'Created', 'Last Used', 'Expires', 'Role'].forEach(
-            (text, index) => {
-              expect(headers.at(index).text()).toBe(text);
-            },
-          );
+          expect(headers).toHaveLength(7);
+          [
+            'Token name',
+            'Description',
+            'Scopes',
+            'Created',
+            'Last Used',
+            'Expires',
+            'Role',
+          ].forEach((text, index) => {
+            expect(headers.at(index).text()).toBe(text);
+          });
         });
       });
 
-      it.each([{ revoke_path: null }, { revoke_path: undefined }])(
-        '%p in some tokens, does not show revoke button',
-        (input) => {
-          createComponent({
-            initialActiveAccessTokens: [
-              defaultActiveAccessTokens.map((data) => ({ ...data, ...input }))[0],
-              defaultActiveAccessTokens[1],
-            ],
-            showRole: true,
-            backendPagination,
-          });
+      it.each([
+        { revoke_path: null, rotate_path: null },
+        { revoke_path: undefined, rotate_path: undefined },
+      ])('%p in some tokens, does not show revoke and rotate buttons', (input) => {
+        createComponent({
+          initialActiveAccessTokens: [
+            defaultActiveAccessTokens.map((data) => ({ ...data, ...input }))[0],
+            defaultActiveAccessTokens[1],
+          ],
+          showRole: true,
+          backendPagination,
+        });
 
-          expect(findHeaders().at(6).text()).toBe('Action');
-          expect(findCells().at(6).findComponent(GlButton).exists()).toBe(false);
-        },
-      );
+        expect(findHeaders().at(7).text()).toBe('Action');
+        expect(findCells().at(7).findComponent(GlButton).exists()).toBe(false);
+      });
+
+      it.each([
+        { revoke_path: '/-/user_settings/personal_access_tokens/1/revoke', rotate_path: null },
+        { revoke_path: null, rotate_path: '/-/user_settings/personal_access_tokens/1/rotate' },
+      ])(`%p in some tokens, shows revoke or rotate button`, (input) => {
+        createComponent({
+          initialActiveAccessTokens: [
+            defaultActiveAccessTokens.map((data) => ({ ...data, ...input }))[0],
+            defaultActiveAccessTokens[1],
+          ],
+          showRole: true,
+          backendPagination,
+        });
+
+        expect(findHeaders().at(7).text()).toBe('Action');
+        expect(findCells().at(7).findComponent(GlButton).exists()).toBe(true);
+      });
     });
   });
 
@@ -254,7 +302,7 @@ describe('~/access_tokens/components/access_token_table_app', () => {
 
       // First and second rows
       expect(cells.at(0).text()).toBe('a');
-      expect(cells.at(7).text()).toBe('b');
+      expect(cells.at(8).text()).toBe('b');
 
       const headers = findHeaders();
       await headers.at(0).trigger('click');
@@ -262,7 +310,7 @@ describe('~/access_tokens/components/access_token_table_app', () => {
 
       // First and second rows have swapped
       expect(cells.at(0).text()).toBe('b');
-      expect(cells.at(7).text()).toBe('a');
+      expect(cells.at(8).text()).toBe('a');
     });
 
     it('sorts rows by date', async () => {
@@ -271,15 +319,15 @@ describe('~/access_tokens/components/access_token_table_app', () => {
       const cells = findCells();
 
       // First and second rows
-      expect(cells.at(3).text()).toBe('Never');
-      expect(cells.at(10).text()).not.toBe('Never');
+      expect(cells.at(4).text()).toBe('Never');
+      expect(cells.at(12).text()).not.toBe('Never');
 
       const headers = findHeaders();
-      await headers.at(3).trigger('click');
+      await headers.at(4).trigger('click');
 
       // First and second rows have swapped
-      expect(cells.at(3).text()).not.toBe('Never');
-      expect(cells.at(10).text()).toBe('Never');
+      expect(cells.at(4).text()).not.toBe('Never');
+      expect(cells.at(12).text()).toBe('Never');
     });
 
     describe('pagination', () => {
@@ -306,11 +354,11 @@ describe('~/access_tokens/components/access_token_table_app', () => {
 
         describe('when clicked on the second page', () => {
           it('shows only one token in the table', async () => {
-            expect(findCells()).toHaveLength(PAGE_SIZE * 6);
+            expect(findCells()).toHaveLength(PAGE_SIZE * 7);
             await findPagination().vm.$emit('input', 2);
             await nextTick();
 
-            expect(findCells()).toHaveLength(6);
+            expect(findCells()).toHaveLength(7);
           });
 
           it('scrolls to the top', async () => {
@@ -336,7 +384,7 @@ describe('~/access_tokens/components/access_token_table_app', () => {
 
       // First and second rows
       expect(cells.at(0).text()).toBe('a');
-      expect(cells.at(7).text()).toBe('b');
+      expect(cells.at(8).text()).toBe('b');
 
       const headers = findHeaders();
       await headers.at(0).trigger('click');
@@ -344,7 +392,7 @@ describe('~/access_tokens/components/access_token_table_app', () => {
 
       // First and second rows are not swapped
       expect(cells.at(0).text()).toBe('a');
-      expect(cells.at(7).text()).toBe('b');
+      expect(cells.at(8).text()).toBe('b');
     });
 
     it('change the busy state in the table', async () => {

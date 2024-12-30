@@ -37,8 +37,8 @@ RSpec.describe Epic, feature_category: :portfolio_management do
       let_it_be(:emoji_2) { create(:award_emoji, :downvote, awardable: epic, user: create(:user)) }
 
       it 'returns union of award emoji from epic and its associated work item', :aggregate_failures do
-        expect(epic.award_emoji.pluck(:name)).to match_array(%w[thumbsup thumbsdown])
-        expect(work_item.award_emoji.pluck(:name)).to match_array(%w[thumbsup thumbsdown])
+        expect(epic.award_emoji.pluck(:name)).to match_array([AwardEmoji::THUMBS_UP, AwardEmoji::THUMBS_DOWN])
+        expect(work_item.award_emoji.pluck(:name)).to match_array([AwardEmoji::THUMBS_UP, AwardEmoji::THUMBS_DOWN])
       end
 
       it 'reads participants from award emoji on epic and its associated work item' do
@@ -52,19 +52,6 @@ RSpec.describe Epic, feature_category: :portfolio_management do
           expect(epic.award_emoji.find(emoji_2.id)).to eq(emoji_2)
           expect(work_item.award_emoji.find(emoji_1.id)).to eq(emoji_1)
           expect(work_item.award_emoji.find(emoji_2.id)).to eq(emoji_2)
-        end
-
-        context 'when epic_and_work_item_associations_unification is disabled' do
-          before do
-            stub_feature_flags(epic_and_work_item_associations_unification: false)
-          end
-
-          it 'only returns own award emoji' do
-            expect(epic.award_emoji.find(emoji_2.id)).to eq(emoji_2)
-            expect(work_item.award_emoji.find(emoji_1.id)).to eq(emoji_1)
-            expect { epic.award_emoji.find(emoji_1.id) }.to raise_error(ActiveRecord::RecordNotFound)
-            expect { work_item.award_emoji.find(emoji_2.id) }.to raise_error(ActiveRecord::RecordNotFound)
-          end
         end
       end
 
@@ -84,17 +71,6 @@ RSpec.describe Epic, feature_category: :portfolio_management do
         end
       end
 
-      context 'when epic_and_work_item_associations_unification is disabled' do
-        before do
-          stub_feature_flags(epic_and_work_item_associations_unification: false)
-        end
-
-        it 'reads emojis only from epic' do
-          expect(epic.award_emoji.pluck(:name)).to match_array(%w[thumbsdown])
-          expect(work_item.award_emoji.pluck(:name)).to match_array(%w[thumbsup])
-        end
-      end
-
       context 'when epic does not have associated work item' do
         before do
           allow(epic).to receive(:sync_object).and_return(nil)
@@ -102,8 +78,8 @@ RSpec.describe Epic, feature_category: :portfolio_management do
         end
 
         it 'returns award emoji only from epic' do
-          expect(epic.award_emoji.pluck(:name)).to match_array(%w[thumbsdown])
-          expect(work_item.award_emoji.pluck(:name)).to match_array(%w[thumbsup])
+          expect(epic.award_emoji.pluck(:name)).to match_array([AwardEmoji::THUMBS_DOWN])
+          expect(work_item.award_emoji.pluck(:name)).to match_array([AwardEmoji::THUMBS_UP])
         end
       end
     end
@@ -410,10 +386,8 @@ RSpec.describe Epic, feature_category: :portfolio_management do
 
     context 'when epic indexing is enabled' do
       before do
+        stub_feature_flags(work_item_epics_ssot: false)
         stub_ee_application_setting(elasticsearch_indexing: true)
-        # The feature flag needs to be disable.
-        # When the feature flag is enabled the dates are updated using the WorkItems services
-        stub_feature_flags(work_items_rolledup_dates: false)
         Epics::UpdateDatesService.new([epic, another_epic]).execute
         epic.reload
         another_epic.reload
@@ -1372,11 +1346,6 @@ RSpec.describe Epic, feature_category: :portfolio_management do
   describe 'ES related specs' do
     let_it_be(:epic) { create(:epic, group: group) }
 
-    before do
-      allow(::Elastic::DataMigrationService).to receive(:migration_has_finished?)
-        .with(:create_work_items_index).and_return(true)
-    end
-
     context 'when the group has use_elasticsearch? as true' do
       before do
         allow(group).to receive(:use_elasticsearch?).and_return(true)
@@ -1392,25 +1361,11 @@ RSpec.describe Epic, feature_category: :portfolio_management do
             .to receive(:elasticsearch_indexing?).and_return(true)
         end
 
-        context 'when create_work_items_index migration is not complete' do
-          before do
-            allow(::Elastic::DataMigrationService).to receive(:migration_has_finished?)
-              .with(:create_work_items_index).and_return(false)
-          end
-
-          it 'tracks the epic' do
-            expect(::Elastic::ProcessBookkeepingService).to receive(:track!).with(epic).once
-            epic.update!(title: 'A new title')
-          end
-        end
-
         it 'calls ::Elastic::ProcessBookkeepingService.track! when the epic is updated' do
           expect(::Elastic::ProcessBookkeepingService).to receive(:track!).once do |*tracked_refs|
-            expect(tracked_refs.count).to eq(2)
-            expect(tracked_refs[0].class).to eq(Epic)
-            expect(tracked_refs[0].id).to eq(epic.id)
-            expect(tracked_refs[1]).to be_a_kind_of(Search::Elastic::References::WorkItem)
-            expect(tracked_refs[1].identifier).to eq(epic.issue_id)
+            expect(tracked_refs.count).to eq(1)
+            expect(tracked_refs[0]).to be_a_kind_of(Search::Elastic::References::WorkItem)
+            expect(tracked_refs[0].identifier).to eq(epic.issue_id)
           end
           epic.update!(title: 'A new title')
         end
@@ -1706,6 +1661,27 @@ RSpec.describe Epic, feature_category: :portfolio_management do
   end
 
   context 'with unified associations' do
+    context 'with label_links' do
+      let_it_be(:label1) { create(:group_label, group: group, title: 'epic-label-1') }
+      let_it_be(:label2) { create(:group_label, group: group, title: 'epic-label-2') }
+      let_it_be(:epic) { create(:epic, group: group) }
+      let_it_be(:work_item) { epic.work_item }
+      let_it_be(:epic_label_link) { create(:label_link, label: label1, target: epic) }
+      let_it_be(:epic_work_item_label_link) { create(:label_link, label: label2, target: work_item) }
+
+      context 'when labels are fetched from the epic and epic work item' do
+        it 'returns epic and epic work item label_links' do
+          expect(epic.reload.label_links).to match_array([epic_label_link, epic_work_item_label_link])
+          expect(work_item.reload.label_links).to match_array([epic_label_link, epic_work_item_label_link])
+        end
+
+        it 'returns epic and epic work item label_links queried by id' do
+          expect(epic.reload.label_links.find(epic_label_link.id)).to eq(epic_label_link)
+          expect(work_item.reload.label_links.find(epic_label_link.id)).to eq(epic_label_link)
+        end
+      end
+    end
+
     context 'with labels' do
       let_it_be(:label1) { create(:group_label, group: group, title: 'epic-label-1') }
       let_it_be(:label2) { create(:group_label, group: group, title: 'epic-label-2') }
@@ -1716,22 +1692,7 @@ RSpec.describe Epic, feature_category: :portfolio_management do
         work_item.labels << label2
       end
 
-      context 'when labels are fetched just from the epic itself' do
-        before do
-          stub_feature_flags(epic_and_work_item_associations_unification: false)
-        end
-
-        it 'returns only epic labels' do
-          expect(epic.reload.labels).to match_array([label1])
-          expect(work_item.reload.labels).to match_array([label2])
-        end
-      end
-
       context 'when labels are fetched from the epic and epic work item' do
-        before do
-          stub_feature_flags(epic_and_work_item_associations_unification: true)
-        end
-
         it 'returns epic and epic work item labels' do
           expect(epic.reload.labels).to match_array([label1, label2])
           expect(work_item.reload.labels).to match_array([label1, label2])
@@ -1751,24 +1712,7 @@ RSpec.describe Epic, feature_category: :portfolio_management do
       let_it_be(:note2) { create(:note, noteable: epic, note: 'second note on epic') }
       let_it_be(:note3) { create(:note, noteable: work_item, note: 'first note on epic work item') }
 
-      context 'when notes are fetched just from the epic itself' do
-        before do
-          stub_feature_flags(epic_and_work_item_associations_unification: false)
-        end
-
-        it 'returns only epic notes' do
-          expect(epic.reload.notes).to match_array([note1, note2])
-          expect(work_item.reload.notes).to match_array([note3])
-          expect(epic.reload.own_notes).to match_array([note1, note2])
-          expect(work_item.reload.own_notes).to match_array([note3])
-        end
-      end
-
       context 'when notes are fetched from the epic and epic work item' do
-        before do
-          stub_feature_flags(epic_and_work_item_associations_unification: true)
-        end
-
         it 'returns epic and epic work item notes' do
           expect(epic.reload.notes).to match_array([note1, note2, note3])
           expect(work_item.reload.notes).to match_array([note1, note2, note3])
@@ -1792,24 +1736,7 @@ RSpec.describe Epic, feature_category: :portfolio_management do
       let(:label_resource_event1) { create(:resource_label_event, epic: epic, label: label1) }
       let(:label_resource_event2) { create(:resource_label_event, issue: work_item, label: label2) }
 
-      context 'when label resource events are fetched just from the epic itself' do
-        before do
-          stub_feature_flags(epic_and_work_item_associations_unification: false)
-        end
-
-        it 'returns only epic label events' do
-          expect(epic.reload.resource_label_events).to match_array([label_resource_event1])
-          expect(work_item.reload.resource_label_events).to match_array([label_resource_event2])
-          expect(epic.reload.own_resource_label_events).to match_array([label_resource_event1])
-          expect(work_item.reload.own_resource_label_events).to match_array([label_resource_event2])
-        end
-      end
-
       context 'when label resource events are fetched from the epic and epic work item' do
-        before do
-          stub_feature_flags(epic_and_work_item_associations_unification: true)
-        end
-
         it 'returns epic and epic work item label events' do
           expect(epic.reload.resource_label_events).to match_array([label_resource_event1, label_resource_event2])
           expect(work_item.reload.resource_label_events).to match_array([label_resource_event1, label_resource_event2])
@@ -1831,24 +1758,7 @@ RSpec.describe Epic, feature_category: :portfolio_management do
       let(:state_resource_event1) { create(:resource_state_event, epic: epic, state: :closed) }
       let(:state_resource_event2) { create(:resource_state_event, issue: work_item, state: :opened) }
 
-      context 'when state resource events are fetched just from the epic itself' do
-        before do
-          stub_feature_flags(epic_and_work_item_associations_unification: false)
-        end
-
-        it 'returns only epic state events' do
-          expect(epic.reload.resource_state_events).to match_array([state_resource_event1])
-          expect(work_item.reload.resource_state_events).to match_array([state_resource_event2])
-          expect(epic.reload.own_resource_state_events).to match_array([state_resource_event1])
-          expect(work_item.reload.own_resource_state_events).to match_array([state_resource_event2])
-        end
-      end
-
       context 'when state resource events are fetched from the epic and epic work item' do
-        before do
-          stub_feature_flags(epic_and_work_item_associations_unification: true)
-        end
-
         it 'returns epic and epic work item state events' do
           expect(epic.reload.resource_state_events).to match_array([state_resource_event1, state_resource_event2])
           expect(work_item.reload.resource_state_events).to match_array([state_resource_event1, state_resource_event2])
@@ -1870,24 +1780,7 @@ RSpec.describe Epic, feature_category: :portfolio_management do
       let(:version1) { create(:description_version, epic: epic) }
       let(:version2) { create(:description_version, issue: work_item) }
 
-      context 'when description versions are fetched just from the epic itself' do
-        before do
-          stub_feature_flags(epic_and_work_item_associations_unification: false)
-        end
-
-        it 'returns only epic notes' do
-          expect(epic.reload.description_versions).to match_array([version1])
-          expect(work_item.reload.description_versions).to match_array([version2])
-          expect(epic.reload.own_description_versions).to match_array([version1])
-          expect(work_item.reload.own_description_versions).to match_array([version2])
-        end
-      end
-
       context 'when notes are fetched from the epic and epic work item' do
-        before do
-          stub_feature_flags(epic_and_work_item_associations_unification: true)
-        end
-
         it 'returns epic and epic work item notes' do
           expect(epic.reload.description_versions).to match_array([version1, version2])
           expect(work_item.reload.description_versions).to match_array([version1, version2])
@@ -1916,24 +1809,7 @@ RSpec.describe Epic, feature_category: :portfolio_management do
         create(:event, :reopened, group: group, project: nil, target_id: work_item.id, target_type: 'Issue')
       end
 
-      context 'when events are fetched just from the epic itself' do
-        before do
-          stub_feature_flags(epic_and_work_item_associations_unification: false)
-        end
-
-        it 'returns only own events' do
-          expect(epic.reload.events).to match_array([epic_event])
-          expect(work_item.reload.events).to match_array([epic_work_item_event1, epic_work_item_event2])
-          expect(epic.reload.own_events).to match_array([epic_event])
-          expect(work_item.reload.own_events).to match_array([epic_work_item_event1, epic_work_item_event2])
-        end
-      end
-
       context 'when events are fetched from the epic and epic work item' do
-        before do
-          stub_feature_flags(epic_and_work_item_associations_unification: true)
-        end
-
         it 'returns epic and epic work item events' do
           expect(epic.reload.events).to match_array([epic_event, epic_work_item_event1, epic_work_item_event2])
           expect(work_item.reload.events).to match_array([epic_event, epic_work_item_event1, epic_work_item_event2])
@@ -1950,22 +1826,7 @@ RSpec.describe Epic, feature_category: :portfolio_management do
     let_it_be(:work_item) { epic.work_item }
     let_it_be(:work_item_subscription) { create(:subscription, user: user, subscribable: work_item, subscribed: true) }
 
-    context 'when subscriptions are read from the epic itself' do
-      before do
-        stub_feature_flags(epic_and_work_item_associations_unification: false)
-      end
-
-      it 'returns epic subscriptions only' do
-        expect(work_item.reload.subscriptions).to contain_exactly(work_item_subscription)
-        expect(epic.reload.subscriptions).to be_empty
-      end
-    end
-
     context 'when subscriptions are read from the epic and the epic work item' do
-      before do
-        stub_feature_flags(epic_and_work_item_associations_unification: true)
-      end
-
       it 'returns subscriptions from both' do
         expect(epic.reload.subscriptions).to contain_exactly(work_item_subscription)
         expect(work_item.reload.subscriptions).to contain_exactly(work_item_subscription)

@@ -10,9 +10,7 @@ instrumentation_class: CountCiBuildsMetric
 options:
   secure_type: sast
 data_source: database
-distribution:
-- ee
-tier:
+tiers:
 - premium
 - ultimate
 milestone: "<13.9"

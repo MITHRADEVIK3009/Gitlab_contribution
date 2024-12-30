@@ -45,13 +45,13 @@ describe('WorkItemPopoverMetadataEE', () => {
   it('renders item iteration icon and name', () => {
     expect(findIteration().exists()).toBe(true);
     expect(findIteration().findComponent(GlIcon).props('name')).toBe('iteration');
-    expect(findIterationPeriod().text()).toContain('Dec 19, 2023 - Jan 15, 2024');
+    expect(findIterationPeriod().text()).toContain('Dec 19, 2023 – Jan 15, 2024');
   });
 
   it('renders item start and due dates icon and text', () => {
     expect(findDates().exists()).toBe(true);
     expect(findDates().findComponent(GlIcon).props('name')).toBe('calendar');
-    expect(findDates().text()).toContain('Jan 1 – Jun 27, 2024');
+    expect(findDates().text()).toContain('Jan 1 – Jun 27, 2024');
   });
 
   it('renders gl-tooltip', () => {
@@ -64,6 +64,6 @@ describe('WorkItemPopoverMetadataEE', () => {
       `${mockIteration.iteration.iterationCadence.title}`,
     );
     expect(findIterationName().text()).toContain(`${mockIteration.iteration.title}`);
-    expect(findIterationValue().text()).toContain(`Dec 19, 2023 - Jan 15, 2024`);
+    expect(findIterationValue().text()).toContain('Dec 19, 2023 – Jan 15, 2024');
   });
 });

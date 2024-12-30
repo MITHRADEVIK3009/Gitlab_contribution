@@ -97,7 +97,7 @@ module Gitlab
 
       def ==(other)
         other.instance_of?(self.class) &&
-          self.serialize == other.serialize
+          serialize == other.serialize
       end
 
       def klass_name
@@ -105,8 +105,9 @@ module Gitlab
       end
 
       def database_record
-        strong_memoize(:database_record) { klass.find_by_id(db_id) }
+        klass.find_by_id(db_id)
       end
+      strong_memoize_attr :database_record
 
       def database_record=(record)
         strong_memoize(:database_record) { record }
@@ -144,13 +145,9 @@ module Gitlab
       private
 
       def index_operation
-        return :upsert if klass == Issue && issue_upsert?
+        return :upsert if klass == Issue
 
         :index
-      end
-
-      def issue_upsert?
-        ::Elastic::DataMigrationService.migration_has_finished?(:add_routing_to_issues)
       end
     end
   end

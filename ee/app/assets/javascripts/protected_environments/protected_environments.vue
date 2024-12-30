@@ -69,9 +69,6 @@ export default {
   },
   methods: {
     ...mapActions(['setPage', 'fetchProtectedEnvironments']),
-    isLast(index) {
-      return index === this.environments.length - 1;
-    },
     toggleCollapse({ name }) {
       this.expanded = {
         ...this.expanded,
@@ -86,15 +83,15 @@ export default {
     },
     approvalRulesText({ [APPROVER_RULE_KEY]: approvalRules }) {
       return n__(
-        'ProtectedEnvironments|%d Approval Rule',
-        'ProtectedEnvironments|%d Approval Rules',
+        'ProtectedEnvironments|%d approval rule',
+        'ProtectedEnvironments|%d approval rules',
         approvalRules.length,
       );
     },
     deploymentRulesText({ [DEPLOYER_RULE_KEY]: deploymentRules }) {
       return n__(
-        'ProtectedEnvironments|%d Deployment Rule',
-        'ProtectedEnvironments|%d Deployment Rules',
+        'ProtectedEnvironments|%d deployment rule',
+        'ProtectedEnvironments|%d deployment rules',
         deploymentRules.length,
       );
     },
@@ -103,6 +100,11 @@ export default {
     },
     unprotect() {
       this.$emit('unprotect', this.environmentToUnprotect);
+      this.$toast.show(
+        sprintf(s__('ProtectedEnvironment|Environment %{environmentName} is unprotected.'), {
+          environmentName: this.environmentToUnprotect.name,
+        }),
+      );
     },
     clearEnvironment() {
       this.environmentToUnprotect = null;
@@ -115,9 +117,14 @@ export default {
       this.isAddFormVisible = false;
       this.$refs.crud.hideForm();
     },
-    completeAddForm() {
+    completeAddForm(environmentToProtect) {
       this.hideAddForm();
       this.fetchProtectedEnvironments();
+      this.$toast.show(
+        sprintf(s__('ProtectedEnvironment|Environment %{environmentName} is protected.'), {
+          environmentName: environmentToProtect.name,
+        }),
+      );
     },
   },
   modalOptions: {
@@ -156,58 +163,52 @@ export default {
         {{ confirmUnprotectText }}
       </gl-modal>
 
-      <div v-if="showEmptyMessage" class="gl-text-secondary">
+      <div v-if="showEmptyMessage" class="gl-text-subtle">
         {{ emptyMessage }}
       </div>
       <template v-else>
-        <div class="-gl-mx-5 -gl-my-4">
-          <div
-            v-for="(environment, index) in environments"
-            :key="environment.name"
-            :class="{ 'gl-border-b': !isLast(index) }"
+        <div v-for="environment in environments" :key="environment.name" class="gl-border-b">
+          <gl-button
+            block
+            category="tertiary"
+            variant="confirm"
+            class="!gl-rounded-none !gl-px-5 !gl-py-4"
+            button-text-classes="gl-flex gl-w-full gl-items-baseline"
+            :aria-label="environment.name"
+            data-testid="protected-environment-item-toggle"
+            @click="toggleCollapse(environment)"
           >
+            <span class="gl-py-2 gl-text-default">{{ environment.name }}</span>
+            <gl-badge v-if="!isExpanded(environment)" class="gl-ml-auto">
+              {{ deploymentRulesText(environment) }}
+            </gl-badge>
+            <gl-badge v-if="!isExpanded(environment)" class="gl-ml-3">
+              {{ approvalRulesText(environment) }}
+            </gl-badge>
+            <gl-icon
+              :name="icon(environment)"
+              :size="14"
+              :class="{
+                'gl-ml-3': !isExpanded(environment),
+                'gl-ml-auto': isExpanded(environment),
+              }"
+              variant="subtle"
+            />
+          </gl-button>
+          <gl-collapse
+            :visible="isExpanded(environment)"
+            class="gl-flex gl-flex-col gl-rounded-b-base gl-bg-white gl-pb-5"
+          >
+            <slot :environment="environment"></slot>
             <gl-button
-              block
-              category="tertiary"
-              variant="confirm"
-              class="!gl-rounded-none !gl-px-5 !gl-py-4"
-              button-text-classes="gl-flex gl-w-full gl-items-baseline"
-              :aria-label="environment.name"
-              data-testid="protected-environment-item-toggle"
-              @click="toggleCollapse(environment)"
+              category="secondary"
+              variant="danger"
+              class="gl-mr-5 gl-mt-5 gl-self-end"
+              @click="confirmUnprotect(environment)"
             >
-              <span class="gl-py-2 gl-text-gray-900">{{ environment.name }}</span>
-              <gl-badge v-if="!isExpanded(environment)" class="gl-ml-auto">
-                {{ deploymentRulesText(environment) }}
-              </gl-badge>
-              <gl-badge v-if="!isExpanded(environment)" class="gl-ml-3">
-                {{ approvalRulesText(environment) }}
-              </gl-badge>
-              <gl-icon
-                :name="icon(environment)"
-                :size="14"
-                :class="{
-                  'gl-ml-3': !isExpanded(environment),
-                  'gl-ml-auto': isExpanded(environment),
-                }"
-                class="gl-text-gray-500"
-              />
+              {{ s__('ProtectedEnvironments|Unprotect') }}
             </gl-button>
-            <gl-collapse
-              :visible="isExpanded(environment)"
-              class="gl-mx-5 gl-mb-5 gl-mt-3 gl-flex gl-flex-col"
-            >
-              <slot :environment="environment"></slot>
-              <gl-button
-                category="secondary"
-                variant="danger"
-                class="gl-mt-5 gl-self-end"
-                @click="confirmUnprotect(environment)"
-              >
-                {{ s__('ProtectedEnvironments|Unprotect') }}
-              </gl-button>
-            </gl-collapse>
-          </div>
+          </gl-collapse>
         </div>
       </template>
       <template v-if="showPagination" #pagination>

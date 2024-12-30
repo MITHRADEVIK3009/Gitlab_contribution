@@ -23,17 +23,30 @@ module Repositories
         update_project_import_relations
 
         project.save
+
+        # It's possible that import state is not created, when user doesn't set an import_url
+        # Treat it as an error
+        project.errors.add(:url, 'is missing') if mirror_import_state_missing?
+        project.errors.none?
       end
 
       def update_project_import_relations
-        # Import data includes credentials that should be removed, when mirror is disabled.
-        project.remove_import_data if mirror_disabled?
+        if mirror_disabled?
+          # Import data includes credentials that should be removed, when mirror is disabled.
+          project.remove_import_data
+        else
+          project.build_or_assign_import_data(credentials: params[:credentials])
+        end
 
         project.import_state&.assign_attributes(last_error: nil)
       end
 
       def mirror_disabled?
         allowed_attributes[:mirror] == false
+      end
+
+      def mirror_import_state_missing?
+        project.import_state.blank?
       end
 
       def allowed_attributes

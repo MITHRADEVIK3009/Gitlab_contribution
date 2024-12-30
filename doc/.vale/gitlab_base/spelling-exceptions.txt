@@ -183,6 +183,7 @@ colocate
 colocated
 colocating
 commit's
+Command Palette
 CommonMark
 compilable
 composable
@@ -220,7 +221,9 @@ CTAs
 CTEs
 CUnit
 customappsso
+CVE
 CVEs
+CVSS
 CWEs
 cybersecurity
 CycloneDX
@@ -326,9 +329,11 @@ enqueued
 enqueues
 enricher
 enrichers
+Entra
 enum
 enums
 Enviroments
+EPSS
 ESLint
 ESXi
 ETag
@@ -506,8 +511,10 @@ kanban
 kanbans
 kaniko
 Karma
+Kata
 KCachegrind
 Kerberos
+KEV
 Keycloak
 keyless
 keyset
@@ -759,6 +766,7 @@ pseudonymizer
 Pulumi
 Puma
 Pumble
+Pylint
 PyPI
 pytest
 Python
@@ -1009,6 +1017,7 @@ swimlane
 swimlanes
 syncable
 Sysbench
+Sysbox
 syscall
 syscalls
 syslog

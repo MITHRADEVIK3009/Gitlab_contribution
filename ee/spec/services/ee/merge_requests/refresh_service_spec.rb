@@ -183,28 +183,36 @@ RSpec.describe MergeRequests::RefreshService, feature_category: :code_review_wor
     end
 
     describe '#sync_any_merge_request_approval_rules' do
-      let(:irrelevant_merge_request) { another_merge_request }
-      let(:relevant_merge_request) { merge_request }
+      let(:merge_request_1) { merge_request }
+      let(:merge_request_2) { another_merge_request }
 
-      let!(:any_merge_request_approval_rule) do
-        create(:report_approver_rule, :any_merge_request, merge_request: relevant_merge_request)
-      end
+      let!(:scan_result_policy_read) { create(:scan_result_policy_read, :targeting_commits, project: project) }
 
-      it 'enqueues SyncAnyMergeRequestApprovalRulesWorker' do
+      it 'enqueues SyncAnyMergeRequestApprovalRulesWorker for all merge requests with the same source branch' do
         expect(Security::ScanResultPolicies::SyncAnyMergeRequestApprovalRulesWorker).to(
-          receive(:perform_async).with(relevant_merge_request.id)
+          receive(:perform_async).with(merge_request_1.id)
         )
-        expect(Security::ScanResultPolicies::SyncAnyMergeRequestApprovalRulesWorker).not_to(
-          receive(:perform_async).with(irrelevant_merge_request.id)
+        expect(Security::ScanResultPolicies::SyncAnyMergeRequestApprovalRulesWorker).to(
+          receive(:perform_async).with(merge_request_2.id)
         )
 
         subject
       end
 
-      context 'without any_merge_request rule' do
-        let!(:any_merge_request_approval_rule) { nil }
+      context 'when scan_result_policy_read does not target commits' do
+        let!(:scan_result_policy_read) { create(:scan_result_policy_read, project: project) }
 
-        it 'enqueues SyncAnyMergeRequestApprovalRulesWorker' do
+        it 'does not enqueue SyncAnyMergeRequestApprovalRulesWorker' do
+          expect(Security::ScanResultPolicies::SyncAnyMergeRequestApprovalRulesWorker).not_to receive(:perform_async)
+
+          subject
+        end
+      end
+
+      context 'without scan_result_policy_read' do
+        let!(:scan_result_policy_read) { nil }
+
+        it 'does not enqueue SyncAnyMergeRequestApprovalRulesWorker' do
           expect(Security::ScanResultPolicies::SyncAnyMergeRequestApprovalRulesWorker).not_to receive(:perform_async)
 
           subject
@@ -753,6 +761,62 @@ RSpec.describe MergeRequests::RefreshService, feature_category: :code_review_wor
       def reload_mrs
         merge_request.reload
         forked_merge_request.reload
+      end
+    end
+
+    context 'when user has requested changes' do
+      before do
+        create(:merge_request_requested_changes, merge_request: merge_request, project: merge_request.project,
+          user: current_user)
+      end
+
+      context 'when project does not have the right license' do
+        before do
+          stub_licensed_features(requested_changes_block_merge_request: false)
+        end
+
+        it 'does not call merge_request.destroy_requested_changes' do
+          expect { subject }.not_to change { merge_request.requested_changes.count }.from(1)
+        end
+      end
+
+      context 'when licensed feature is available' do
+        before do
+          stub_licensed_features(requested_changes_block_merge_request: true)
+        end
+
+        context 'when merge_requests_disable_committers_approval is disabled' do
+          before do
+            project.update!(merge_requests_disable_committers_approval: false)
+          end
+
+          it 'does not call merge_request.destroy_requested_changes' do
+            expect { subject }.not_to change { merge_request.requested_changes.count }.from(1)
+          end
+        end
+
+        context 'when merge_requests_disable_committers_approval is enabled' do
+          before do
+            project.update!(merge_requests_disable_committers_approval: true)
+          end
+
+          it 'calls merge_request.destroy_requested_changes' do
+            expect { subject }.to change { merge_request.requested_changes.count }.from(1).to(0)
+          end
+
+          context 'when user is a reviewer' do
+            before do
+              create(:merge_request_reviewer, merge_request: merge_request, reviewer: current_user, state: 'reviewed')
+              project.add_developer(current_user)
+            end
+
+            it 'updates reviewer state to unreviewed' do
+              subject
+
+              expect(merge_request.merge_request_reviewers.first).to be_unreviewed
+            end
+          end
+        end
       end
     end
   end

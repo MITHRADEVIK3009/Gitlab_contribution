@@ -778,6 +778,117 @@ RSpec.describe Security::OrchestrationPolicyConfiguration, feature_category: :se
               expect(errors.first).to match("property '/scan_execution_policy/0/rules/0/cadence' does not match pattern")
             end
           end
+
+          context "with time window" do
+            context "when the distribution and the value are valid" do
+              let(:rule) do
+                {
+                  type: 'schedule',
+                  branches: %w[master],
+                  cadence: '5 4 * * *',
+                  time_window: {
+                    distribution: 'random',
+                    value: 3600
+                  }
+                }
+              end
+
+              specify { expect(errors).to be_empty }
+            end
+
+            context "when the distribution is missing" do
+              let(:rule) do
+                {
+                  type: 'schedule',
+                  branches: %w[master],
+                  cadence: '5 4 * * *',
+                  time_window: {
+                    value: 3600
+                  }
+                }
+              end
+
+              specify do
+                expect(errors.count).to be(1)
+                expect(errors.first).to match("property '/scan_execution_policy/0/rules/0/time_window' is missing required keys: distribution")
+              end
+            end
+
+            context "when the distribution is invalid" do
+              let(:rule) do
+                {
+                  type: 'schedule',
+                  branches: %w[master],
+                  cadence: '5 4 * * *',
+                  time_window: {
+                    distribution: 'invalid distribution',
+                    value: 3600
+                  }
+                }
+              end
+
+              specify do
+                expect(errors.count).to be(1)
+                expect(errors.first).to match("property '/scan_execution_policy/0/rules/0/time_window/distribution' is not one of: [\"random\"]")
+              end
+            end
+
+            context "when the value is missing" do
+              let(:rule) do
+                {
+                  type: 'schedule',
+                  branches: %w[master],
+                  cadence: '5 4 * * *',
+                  time_window: {
+                    distribution: 'random'
+                  }
+                }
+              end
+
+              specify do
+                expect(errors.count).to be(1)
+                expect(errors.first).to match("property '/scan_execution_policy/0/rules/0/time_window' is missing required keys: value")
+              end
+            end
+
+            context "when the value is smaller than the minimum allowed" do
+              let(:rule) do
+                {
+                  type: 'schedule',
+                  branches: %w[master],
+                  cadence: '5 4 * * *',
+                  time_window: {
+                    distribution: 'random',
+                    value: 1
+                  }
+                }
+              end
+
+              specify do
+                expect(errors.count).to be(1)
+                expect(errors.first).to match("property '/scan_execution_policy/0/rules/0/time_window/value' is invalid: error_type=minimum")
+              end
+            end
+
+            context "when the value is greater than the maximum allowed" do
+              let(:rule) do
+                {
+                  type: 'schedule',
+                  branches: %w[master],
+                  cadence: '5 4 * * *',
+                  time_window: {
+                    distribution: 'random',
+                    value: 99999
+                  }
+                }
+              end
+
+              specify do
+                expect(errors.count).to be(1)
+                expect(errors.first).to match("property '/scan_execution_policy/0/rules/0/time_window/value' is invalid: error_type=maximum")
+              end
+            end
+          end
         end
 
         context "with schedule type and agent" do
@@ -1138,10 +1249,12 @@ RSpec.describe Security::OrchestrationPolicyConfiguration, feature_category: :se
 
             context "with role_approvers" do
               before do
-                action[:role_approvers] = %w[guest reporter]
+                action[:role_approvers] = ['guest', 'reporter', 123]
               end
 
-              specify { expect(errors).to be_empty }
+              specify do
+                expect(errors).to be_empty
+              end
 
               context "with invalid role" do
                 before do
@@ -1149,8 +1262,9 @@ RSpec.describe Security::OrchestrationPolicyConfiguration, feature_category: :se
                 end
 
                 specify do
-                  expect(errors.count).to be(1)
+                  expect(errors.count).to be(2)
                   expect(errors.first).to match("property '/#{type}/0/actions/0/role_approvers/0' is not one of")
+                  expect(errors.last).to match("property '/#{type}/0/actions/0/role_approvers/0' is not of type: integer")
                 end
               end
             end
@@ -1632,6 +1746,101 @@ RSpec.describe Security::OrchestrationPolicyConfiguration, feature_category: :se
           end
         end
       end
+
+      describe 'skip_ci' do
+        let(:policy) { { pipeline_execution_policy: [build(:pipeline_execution_policy)] } }
+
+        context 'when skip_ci is not provided' do
+          it 'does not return any errors' do
+            valid_policy = policy.deep_dup
+            valid_policy[:pipeline_execution_policy][0].delete(:skip_ci)
+
+            expect(security_orchestration_policy_configuration.policy_configuration_validation_errors(valid_policy)).to be_empty
+          end
+        end
+
+        context 'when skip_ci is allowed' do
+          it 'does not return any errors' do
+            valid_policy = policy.deep_dup
+            valid_policy[:pipeline_execution_policy][0][:skip_ci] = { allowed: true }
+
+            expect(security_orchestration_policy_configuration.policy_configuration_validation_errors(valid_policy)).to be_empty
+          end
+
+          context 'and has allowlist provided' do
+            it 'does not return any errors' do
+              valid_policy = policy.deep_dup
+              valid_policy[:pipeline_execution_policy][0][:skip_ci] = { allowed: true, allowlist: { users: [{ id: 123 }] } }
+
+              expect(security_orchestration_policy_configuration.policy_configuration_validation_errors(valid_policy)).to be_empty
+            end
+          end
+        end
+
+        context 'when skip_ci is disallowed' do
+          it 'does not return any errors' do
+            valid_policy = policy.deep_dup
+            valid_policy[:pipeline_execution_policy][0][:skip_ci] = { allowed: false }
+
+            expect(security_orchestration_policy_configuration.policy_configuration_validation_errors(valid_policy)).to be_empty
+          end
+
+          context 'and has allowlist provided' do
+            it 'does not return any errors' do
+              valid_policy = policy.deep_dup
+              valid_policy[:pipeline_execution_policy][0][:skip_ci] = { allowed: false, allowlist: { users: [{ id: 123 }] } }
+
+              expect(security_orchestration_policy_configuration.policy_configuration_validation_errors(valid_policy)).to be_empty
+            end
+          end
+        end
+
+        context 'when skip_ci is nil' do
+          it 'returns errors' do
+            valid_policy = policy.deep_dup
+            valid_policy[:pipeline_execution_policy][0][:skip_ci] = nil
+
+            expect(security_orchestration_policy_configuration.policy_configuration_validation_errors(valid_policy)).to contain_exactly(
+              "property '/pipeline_execution_policy/0/skip_ci' is not of type: object"
+            )
+          end
+        end
+
+        context 'when skip_ci is empty' do
+          it 'returns errors' do
+            valid_policy = policy.deep_dup
+            valid_policy[:pipeline_execution_policy][0][:skip_ci] = {}
+
+            expect(security_orchestration_policy_configuration.policy_configuration_validation_errors(valid_policy)).to contain_exactly(
+              "property '/pipeline_execution_policy/0/skip_ci' is missing required keys: allowed"
+            )
+          end
+        end
+
+        context 'when skip_ci is invalid' do
+          context 'when allowlist is in wrong format' do
+            it 'returns errors' do
+              valid_policy = policy.deep_dup
+              valid_policy[:pipeline_execution_policy][0][:skip_ci] = { allowed: 'invalid' }
+
+              expect(security_orchestration_policy_configuration.policy_configuration_validation_errors(valid_policy)).to contain_exactly(
+                "property '/pipeline_execution_policy/0/skip_ci/allowed' is not of type: boolean"
+              )
+            end
+          end
+
+          context 'when users id is in wrong format' do
+            it 'returns errors' do
+              valid_policy = policy.deep_dup
+              valid_policy[:pipeline_execution_policy][0][:skip_ci] = { allowed: false, allowlist: { users: [{ id: '123' }] } }
+
+              expect(security_orchestration_policy_configuration.policy_configuration_validation_errors(valid_policy)).to contain_exactly(
+                "property '/pipeline_execution_policy/0/skip_ci/allowlist/users/0/id' is not of type: integer"
+              )
+            end
+          end
+        end
+      end
     end
 
     context 'when file is valid' do
@@ -2014,11 +2223,12 @@ RSpec.describe Security::OrchestrationPolicyConfiguration, feature_category: :se
           build(:orchestration_policy_yaml,
             scan_execution_policy: [build(:scan_execution_policy, policy_scope: { compliance_frameworks: [{ id: 2 }, { id: 3 }] })],
             scan_result_policy: [build(:scan_result_policy, policy_scope: { compliance_frameworks: [{ id: 1 }, { id: 2 }] })],
-            pipeline_execution_policy: [build(:pipeline_execution_policy, policy_scope: { compliance_frameworks: [{ id: 1 }, { id: 3 }] })]
+            pipeline_execution_policy: [build(:pipeline_execution_policy, policy_scope: { compliance_frameworks: [{ id: 1 }, { id: 3 }] })],
+            vulnerability_management_policy: [build(:vulnerability_management_policy, policy_scope: { compliance_frameworks: [{ id: 2 }, { id: 3 }] })]
           )
         end
 
-        it { is_expected.to match_array([{ framework_ids: [1, 2], policy_index: 0 }, { framework_ids: [2, 3], policy_index: 1 }, { framework_ids: [1, 3], policy_index: 2 }]) }
+        it { is_expected.to match_array([{ framework_ids: [1, 2], policy_index: 0 }, { framework_ids: [2, 3], policy_index: 1 }, { framework_ids: [1, 3], policy_index: 2 }, { framework_ids: [2, 3], policy_index: 3 }]) }
       end
     end
   end
@@ -2071,7 +2281,6 @@ RSpec.describe Security::OrchestrationPolicyConfiguration, feature_category: :se
     subject(:delete_scan_finding_rules_for_project) { security_orchestration_policy_configuration.delete_scan_finding_rules_for_project(project.id) }
 
     let(:project) { security_orchestration_policy_configuration.project }
-    let(:merge_request) { create(:merge_request, target_project: project, source_project: project) }
     let(:security_orchestration_policy_configuration_id) { security_orchestration_policy_configuration.id }
 
     before do
@@ -2079,18 +2288,44 @@ RSpec.describe Security::OrchestrationPolicyConfiguration, feature_category: :se
         :scan_finding,
         project: project,
         security_orchestration_policy_configuration_id: security_orchestration_policy_configuration_id)
-      create(:report_approver_rule,
-        :scan_finding,
-        merge_request: merge_request,
-        security_orchestration_policy_configuration_id: security_orchestration_policy_configuration_id)
     end
 
     it 'deletes project approval rules' do
       expect { delete_scan_finding_rules_for_project }.to change(ApprovalProjectRule, :count).from(1).to(0)
     end
 
+    context 'with unrelated resources' do
+      let_it_be(:unrelated_project) { create(:project) }
+
+      before do
+        create(:approval_project_rule,
+          :scan_finding,
+          project: unrelated_project,
+          security_orchestration_policy_configuration_id: security_orchestration_policy_configuration_id)
+      end
+
+      it 'does not delete unrelated project approval rules' do
+        expect { delete_scan_finding_rules_for_project }.to change(ApprovalProjectRule, :count).from(2).to(1)
+      end
+    end
+  end
+
+  describe '#delete_merge_request_rules_for_project' do
+    subject(:delete_merge_request_rules_for_project) { security_orchestration_policy_configuration.delete_merge_request_rules_for_project(project.id) }
+
+    let(:project) { security_orchestration_policy_configuration.project }
+    let(:merge_request) { create(:merge_request, target_project: project, source_project: project) }
+    let(:security_orchestration_policy_configuration_id) { security_orchestration_policy_configuration.id }
+
+    before do
+      create(:report_approver_rule,
+        :scan_finding,
+        merge_request: merge_request,
+        security_orchestration_policy_configuration_id: security_orchestration_policy_configuration_id)
+    end
+
     it 'deletes merge request approval rules' do
-      expect { delete_scan_finding_rules_for_project }.to change(ApprovalMergeRequestRule, :count).from(1).to(0)
+      expect { delete_merge_request_rules_for_project }.to change(ApprovalMergeRequestRule, :count).from(1).to(0)
     end
 
     context 'with unrelated resources' do
@@ -2098,22 +2333,14 @@ RSpec.describe Security::OrchestrationPolicyConfiguration, feature_category: :se
       let(:unrelated_mr) { create(:merge_request, target_project: unrelated_project, source_project: unrelated_project) }
 
       before do
-        create(:approval_project_rule,
-          :scan_finding,
-          project: unrelated_project,
-          security_orchestration_policy_configuration_id: security_orchestration_policy_configuration_id)
         create(:report_approver_rule,
           :scan_finding,
           merge_request: unrelated_mr,
           security_orchestration_policy_configuration_id: security_orchestration_policy_configuration_id)
       end
 
-      it 'does not delete unrelated project approval rules' do
-        expect { delete_scan_finding_rules_for_project }.to change(ApprovalProjectRule, :count).from(2).to(1)
-      end
-
       it 'does not delete unrelated merge request approval rules' do
-        expect { delete_scan_finding_rules_for_project }.to change(ApprovalMergeRequestRule, :count).from(2).to(1)
+        expect { delete_merge_request_rules_for_project }.to change(ApprovalMergeRequestRule, :count).from(2).to(1)
       end
 
       it_behaves_like 'does not deletes merge request approval rules of merged MR'
@@ -2482,6 +2709,39 @@ RSpec.describe Security::OrchestrationPolicyConfiguration, feature_category: :se
     end
   end
 
+  describe '#active_pipeline_execution_schedule_policies' do
+    let(:policy_yaml) { fixture_file('security_orchestration.yml', dir: 'ee') }
+
+    subject(:active_pipeline_execution_schedule_policies) { security_orchestration_policy_configuration.active_pipeline_execution_schedule_policies }
+
+    before do
+      allow(security_policy_management_project).to receive(:repository).and_return(repository)
+      allow(repository).to receive(:blob_data_at).with(default_branch, Security::OrchestrationPolicyConfiguration::POLICY_PATH).and_return(policy_yaml)
+    end
+
+    it 'returns only enabled policies' do
+      expect(active_pipeline_execution_schedule_policies.pluck(:enabled).uniq).to contain_exactly(true)
+    end
+
+    it 'returns only 1 from all active policies' do
+      expect(active_pipeline_execution_schedule_policies.count).to be(1)
+    end
+
+    context 'when policy configuration is configured for namespace' do
+      let(:security_orchestration_policy_configuration) do
+        create(:security_orchestration_policy_configuration, :namespace, security_policy_management_project: security_policy_management_project)
+      end
+
+      it 'returns only enabled policies' do
+        expect(active_pipeline_execution_schedule_policies.pluck(:enabled).uniq).to contain_exactly(true)
+      end
+
+      it 'returns only 1 from all active policies' do
+        expect(active_pipeline_execution_schedule_policies.count).to be(1)
+      end
+    end
+  end
+
   describe '#active_ci_component_publishing_policies' do
     let(:ci_component_publishing_yaml) do
       build(:orchestration_policy_yaml, ci_component_publishing_policy: [build(:ci_component_publishing_policy)])
@@ -2715,6 +2975,16 @@ RSpec.describe Security::OrchestrationPolicyConfiguration, feature_category: :se
     context 'when pipeline execution policy has changed' do
       before do
         create(:security_policy, :pipeline_execution_policy, security_orchestration_policy_configuration: configuration)
+      end
+
+      it { is_expected.to be_truthy }
+    end
+
+    context 'when vulnerability management policy has changed' do
+      before do
+        create(:security_policy,
+          :vulnerability_management_policy,
+          security_orchestration_policy_configuration: configuration)
       end
 
       it { is_expected.to be_truthy }

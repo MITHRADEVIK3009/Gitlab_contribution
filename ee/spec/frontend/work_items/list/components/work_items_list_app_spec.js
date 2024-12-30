@@ -52,6 +52,7 @@ describeSkipVue3(skipReason, () => {
     isSignedIn: true,
     hasOkrsFeature: true,
     hasQualityManagementFeature: true,
+    hasIssuableHealthStatusFeature: true,
   };
 
   const mountComponent = ({
@@ -71,6 +72,11 @@ describeSkipVue3(skipReason, () => {
           bulkUpdateWorkItemsMutation: bulkUpdateMutationEnabled,
         },
         ...baseProvide,
+      },
+      stubs: {
+        EmptyStateWithoutAnyIssues: {
+          template: '<div></div>',
+        },
       },
     });
   };
@@ -104,6 +110,7 @@ describeSkipVue3(skipReason, () => {
       stubs: {
         IssuableItem: true,
         IssueCardTimeInfo: true,
+        IssueHealthStatus: true,
       },
     });
 

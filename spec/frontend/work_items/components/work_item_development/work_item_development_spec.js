@@ -1,21 +1,31 @@
 import Vue from 'vue';
-import { GlLoadingIcon } from '@gitlab/ui';
+import {
+  GlDisclosureDropdownGroup,
+  GlDisclosureDropdownItem,
+  GlDisclosureDropdown,
+} from '@gitlab/ui';
 import VueApollo from 'vue-apollo';
-import { shallowMountExtended } from 'helpers/vue_test_utils_helper';
+import { mountExtended, shallowMountExtended } from 'helpers/vue_test_utils_helper';
 import createMockApollo from 'helpers/mock_apollo_helper';
 import { createMockDirective } from 'helpers/vue_mock_directive';
 import workItemByIidQuery from '~/work_items/graphql/work_item_by_iid.query.graphql';
+import workItemDevelopmentQuery from '~/work_items/graphql/work_item_development.query.graphql';
+import workItemDevelopmentUpdatedSubscription from '~/work_items/graphql/work_item_development.subscription.graphql';
 import waitForPromises from 'helpers/wait_for_promises';
 import { STATE_CLOSED, STATE_OPEN } from '~/work_items/constants';
 
 import {
-  workItemResponseFactory,
+  workItemByIidResponseFactory,
   workItemDevelopmentFragmentResponse,
   workItemDevelopmentMRNodes,
+  workItemDevelopmentResponse,
 } from 'jest/work_items/mock_data';
 
 import WorkItemDevelopment from '~/work_items/components/work_item_development/work_item_development.vue';
 import WorkItemDevelopmentRelationshipList from '~/work_items/components/work_item_development/work_item_development_relationship_list.vue';
+import WorkItemCreateBranchMergeRequestModal from '~/work_items/components/work_item_development/work_item_create_branch_merge_request_modal.vue';
+import CrudComponent from '~/vue_shared/components/crud_component.vue';
+import WorkItemActionsSplitButton from '~/work_items/components/work_item_links/work_item_actions_split_button.vue';
 
 describe('WorkItemDevelopment CE', () => {
   Vue.use(VueApollo);
@@ -23,128 +33,68 @@ describe('WorkItemDevelopment CE', () => {
   let wrapper;
   let mockApollo;
 
-  const workItem = workItemResponseFactory({ developmentWidgetPresent: true, canUpdate: true });
-  const noUpdateWorkItem = workItemResponseFactory({
-    developmentWidgetPresent: true,
-    canUpdate: false,
-  });
-  const workItemWithOneMR = workItemResponseFactory({
-    developmentWidgetPresent: true,
-    developmentItems: workItemDevelopmentFragmentResponse(
-      [workItemDevelopmentMRNodes[0]],
-      true,
-      null,
-    ),
-  });
-  const workItemWithMRList = workItemResponseFactory({
-    developmentWidgetPresent: true,
-    developmentItems: workItemDevelopmentFragmentResponse(workItemDevelopmentMRNodes, true, null),
-  });
-
-  const projectWorkItemResponseWithMRList = {
-    data: {
-      workspace: {
-        __typename: 'Project',
-        id: 'gid://gitlab/Project/1',
-        workItem: workItem.data.workItem,
-      },
-    },
+  const workItemSucessQueryHandler = ({ state = STATE_OPEN } = {}) => {
+    return jest.fn().mockResolvedValue(workItemByIidResponseFactory({ canUpdate: true, state }));
   };
 
-  const noUpdateProjectWorkItemResponseWithMRList = {
-    data: {
-      workspace: {
-        __typename: 'Project',
-        id: 'gid://gitlab/Project/1',
-        workItem: noUpdateWorkItem.data.workItem,
-      },
-    },
-  };
-
-  const closedWorkItemWithAutoCloseFlagEnabled = {
-    data: {
-      workspace: {
-        __typename: 'Project',
-        id: 'gid://gitlab/Project/1',
-        workItem: {
-          ...workItemWithMRList.data.workItem,
-          state: STATE_CLOSED,
-        },
-      },
-    },
-  };
-
-  const openWorkItemWithAutoCloseFlagEnabledAndOneMR = {
-    data: {
-      workspace: {
-        __typename: 'Project',
-        id: 'gid://gitlab/Project/1',
-        workItem: workItemWithOneMR.data.workItem,
-      },
-    },
-  };
-
-  const openWorkItemWithAutoCloseFlagEnabledAndMRList = {
-    data: {
-      workspace: {
-        __typename: 'Project',
-        id: 'gid://gitlab/Project/1',
-        workItem: workItemWithMRList.data.workItem,
-      },
-    },
-  };
-
-  const successQueryHandler = jest.fn().mockResolvedValue(projectWorkItemResponseWithMRList);
-  const workItemWithEmptyMRList = workItemResponseFactory({
-    canUpdate: true,
-    developmentWidgetPresent: true,
-    developmentItems: workItemDevelopmentFragmentResponse([], false, null),
-  });
-  const workItemWithAutoCloseFlagEnabled = workItemResponseFactory({
-    developmentWidgetPresent: true,
-    developmentItems: workItemDevelopmentFragmentResponse(workItemDevelopmentMRNodes, true, null),
+  const devWidgetWithOneMR = workItemDevelopmentResponse({
+    developmentItems: workItemDevelopmentFragmentResponse({
+      mrNodes: [workItemDevelopmentMRNodes[0]],
+      willAutoCloseByMergeRequest: true,
+      featureFlagNodes: null,
+      branchNodes: [],
+      relatedMergeRequests: [],
+    }),
   });
 
-  const successQueryHandlerWithEmptyMRList = jest.fn().mockResolvedValue({
-    data: {
-      workspace: {
-        __typename: 'Project',
-        id: 'gid://gitlab/Project/1',
-        workItem: workItemWithEmptyMRList.data.workItem,
-      },
-    },
+  const devWidgetWithMoreThanOneMR = workItemDevelopmentResponse({
+    developmentItems: workItemDevelopmentFragmentResponse({
+      mrNodes: workItemDevelopmentMRNodes,
+      willAutoCloseByMergeRequest: true,
+      featureFlagNodes: null,
+      branchNodes: [],
+      relatedMergeRequests: [],
+    }),
   });
 
-  const successQueryHandlerWorkItemWithAutoCloseFlagEnabled = jest.fn().mockResolvedValue({
-    data: {
-      workspace: {
-        __typename: 'Project',
-        id: 'gid://gitlab/Project/1',
-        workItem: workItemWithAutoCloseFlagEnabled.data.workItem,
-      },
-    },
+  const devWidgetWithAutoCloseDisabled = workItemDevelopmentResponse({
+    developmentItems: workItemDevelopmentFragmentResponse({
+      mrNodes: workItemDevelopmentMRNodes,
+      willAutoCloseByMergeRequest: false,
+      featureFlagNodes: null,
+      branchNodes: [],
+      relatedMergeRequests: [],
+    }),
   });
 
-  const successQueryHandlerWithOneMR = jest
+  const devWidgetSuccessHandlerWithAutoCloseDisabled = jest
     .fn()
-    .mockResolvedValue(openWorkItemWithAutoCloseFlagEnabledAndOneMR);
-  const successQueryHandlerWithMRList = jest
+    .mockResolvedValue(devWidgetWithAutoCloseDisabled);
+  const devWidgetSuccessQueryHandlerWithOneMR = jest.fn().mockResolvedValue(devWidgetWithOneMR);
+  const devWidgeSuccessQueryHandlerWithMRList = jest
     .fn()
-    .mockResolvedValue(openWorkItemWithAutoCloseFlagEnabledAndMRList);
-  const successQueryHandlerWithClosedWorkItem = jest
+    .mockResolvedValue(devWidgetWithMoreThanOneMR);
+  const workItemDevelopmentUpdatedSubscriptionHandler = jest
     .fn()
-    .mockResolvedValue(closedWorkItemWithAutoCloseFlagEnabled);
+    .mockResolvedValue({ data: { workItemUpdated: null } });
 
   const createComponent = ({
+    mountFn = shallowMountExtended,
     workItemId = 'gid://gitlab/WorkItem/1',
     workItemIid = '1',
     workItemFullPath = 'full-path',
-    workItemQueryHandler = successQueryHandler,
+    workItemType = 'Issue',
+    workItemQueryHandler = workItemSucessQueryHandler(),
     workItemsAlphaEnabled = true,
+    workItemDevelopmentQueryHandler = devWidgetSuccessQueryHandlerWithOneMR,
   } = {}) => {
-    mockApollo = createMockApollo([[workItemByIidQuery, workItemQueryHandler]]);
+    mockApollo = createMockApollo([
+      [workItemByIidQuery, workItemQueryHandler],
+      [workItemDevelopmentQuery, workItemDevelopmentQueryHandler],
+      [workItemDevelopmentUpdatedSubscription, workItemDevelopmentUpdatedSubscriptionHandler],
+    ]);
 
-    wrapper = shallowMountExtended(WorkItemDevelopment, {
+    wrapper = mountFn(WorkItemDevelopment, {
       apolloProvider: mockApollo,
       directives: {
         GlModal: createMockDirective('gl-modal'),
@@ -154,89 +104,64 @@ describe('WorkItemDevelopment CE', () => {
         workItemId,
         workItemIid,
         workItemFullPath,
+        workItemType,
       },
       provide: {
         glFeatures: {
           workItemsAlpha: workItemsAlphaEnabled,
         },
       },
+      stubs: {
+        WorkItemCreateBranchMergeRequestModal: true,
+        GlDisclosureDropdown,
+        GlDisclosureDropdownItem,
+        GlDisclosureDropdownGroup,
+      },
     });
   };
 
-  const findLabel = () => wrapper.findByTestId('dev-widget-label');
-  const findAddButton = () => wrapper.findByTestId('add-item');
-  const findLoadingIcon = () => wrapper.findComponent(GlLoadingIcon);
-  const findCreateMRButton = () => wrapper.findByTestId('create-mr-button');
-  const findCreateBranchButton = () => wrapper.findByTestId('create-branch-button');
+  const findCrudComponent = () => wrapper.findComponent(CrudComponent);
+  const findAddButton = () => wrapper.findComponent(WorkItemActionsSplitButton);
   const findMoreInformation = () => wrapper.findByTestId('more-information');
   const findRelationshipList = () => wrapper.findComponent(WorkItemDevelopmentRelationshipList);
+  const findCreateOptionsDropdown = () => wrapper.findByTestId('create-options-dropdown');
+  const findCreateBranchMergeRequestModal = () =>
+    wrapper.findComponent(WorkItemCreateBranchMergeRequestModal);
+  const findDropdownGroups = () =>
+    findCreateOptionsDropdown().findAllComponents(GlDisclosureDropdownGroup);
+  const findWorkItemCreateMergeRequestModal = () =>
+    wrapper.findComponent(WorkItemCreateBranchMergeRequestModal);
 
   describe('Default', () => {
     it('should show the widget label', async () => {
       createComponent();
       await waitForPromises();
 
-      expect(findLabel().exists()).toBe(true);
+      expect(findCrudComponent().props('title')).toBe('Development');
     });
 
-    it('should render the add button when `canUpdate` is true and `workItemsAlpha` is on', async () => {
-      createComponent({ workItemsAlphaEnabled: true });
+    it('should render the add button when `canUpdate` is true', async () => {
+      createComponent({ mountFn: mountExtended });
       await waitForPromises();
 
       expect(findAddButton().exists()).toBe(true);
     });
 
-    it('should not render the add button when `canUpdate` is true and `workItemsAlpha` is off', async () => {
-      createComponent({ workItemsAlphaEnabled: false });
-      await waitForPromises();
+    it('does not render the modal when the queries are still loading', () => {
+      createComponent({ mountFn: mountExtended });
 
-      expect(findAddButton().exists()).toBe(false);
+      expect(findWorkItemCreateMergeRequestModal().exists()).toBe(false);
     });
 
-    it('should not render the add button when `canUpdate` is false and `workItemsAlpha` is off', async () => {
-      const handlerWithCanUpdateFalse = jest
-        .fn()
-        .mockResolvedValue(noUpdateProjectWorkItemResponseWithMRList);
-      createComponent({ workItemsAlphaEnabled: false, queryHandler: handlerWithCanUpdateFalse });
+    it('renders the modal when the queries are have loaded', async () => {
+      createComponent({ mountFn: mountExtended });
       await waitForPromises();
 
-      expect(findAddButton().exists()).toBe(false);
-    });
-  });
-
-  describe('when the query is loading', () => {
-    it('should show the loading icon', () => {
-      createComponent();
-      expect(findLoadingIcon().exists()).toBe(true);
+      expect(findWorkItemCreateMergeRequestModal().exists()).toBe(true);
     });
   });
 
   describe('when the response is successful', () => {
-    describe.each`
-      workItemsAlphaFFEnabled | shouldShowActionCtaButtons
-      ${true}                 | ${true}
-      ${false}                | ${false}
-    `(
-      'when the list of MRs is empty and workItemsAlpha is `$workItemsAlphaFFEnabled`',
-      ({ workItemsAlphaFFEnabled, shouldShowActionCtaButtons }) => {
-        beforeEach(async () => {
-          createComponent({
-            workItemQueryHandler: successQueryHandlerWithEmptyMRList,
-            workItemsAlphaEnabled: workItemsAlphaFFEnabled,
-          });
-          await waitForPromises();
-        });
-
-        it(`should ${shouldShowActionCtaButtons ? '' : 'not '} show the 'Create MR' button`, () => {
-          expect(findCreateMRButton().exists()).toBe(shouldShowActionCtaButtons);
-        });
-
-        it(`should ${shouldShowActionCtaButtons ? '' : 'not '} show the 'Create branch' button`, () => {
-          expect(findCreateBranchButton().exists()).toBe(shouldShowActionCtaButtons);
-        });
-      },
-    );
-
     describe('when there is a list of MR`s', () => {
       beforeEach(async () => {
         createComponent();
@@ -249,7 +174,9 @@ describe('WorkItemDevelopment CE', () => {
     });
 
     it('when auto close flag is disabled, should not show the "i" indicator', async () => {
-      createComponent();
+      createComponent({
+        workItemDevelopmentQueryHandler: devWidgetSuccessHandlerWithAutoCloseDisabled,
+      });
       await waitForPromises();
 
       expect(findMoreInformation().exists()).toBe(false);
@@ -257,7 +184,7 @@ describe('WorkItemDevelopment CE', () => {
 
     it('when auto close flag is enabled, should show the "i" indicator', async () => {
       createComponent({
-        workItemQueryHandler: successQueryHandlerWorkItemWithAutoCloseFlagEnabled,
+        workItemDevelopmentQueryHandler: devWidgetSuccessQueryHandlerWithOneMR,
       });
 
       await waitForPromises();
@@ -266,15 +193,16 @@ describe('WorkItemDevelopment CE', () => {
     });
 
     it.each`
-      queryHandler                             | message                                                            | workItemState   | linkedMRsNumber
-      ${successQueryHandlerWithOneMR}          | ${'This task will be closed when the following is merged.'}        | ${STATE_OPEN}   | ${1}
-      ${successQueryHandlerWithMRList}         | ${'This task will be closed when any of the following is merged.'} | ${STATE_OPEN}   | ${workItemDevelopmentMRNodes.length}
-      ${successQueryHandlerWithClosedWorkItem} | ${'The task was closed automatically when a branch was merged.'}   | ${STATE_CLOSED} | ${workItemDevelopmentMRNodes.length}
+      developmentWidgetQueryHandler            | message                                                            | workItemState   | linkedMRsNumber
+      ${devWidgetSuccessQueryHandlerWithOneMR} | ${'This task will be closed when the following is merged.'}        | ${STATE_OPEN}   | ${1}
+      ${devWidgeSuccessQueryHandlerWithMRList} | ${'This task will be closed when any of the following is merged.'} | ${STATE_OPEN}   | ${workItemDevelopmentMRNodes.length}
+      ${devWidgeSuccessQueryHandlerWithMRList} | ${'The task was closed automatically when a branch was merged.'}   | ${STATE_CLOSED} | ${workItemDevelopmentMRNodes.length}
     `(
       'when the workItemState is `$workItemState` and number of linked MRs is `$linkedMRsNumber` shows message `$message`',
-      async ({ queryHandler, message }) => {
+      async ({ developmentWidgetQueryHandler, message, workItemState }) => {
         createComponent({
-          workItemQueryHandler: queryHandler,
+          workItemQueryHandler: workItemSucessQueryHandler({ state: workItemState }),
+          workItemDevelopmentQueryHandler: developmentWidgetQueryHandler,
         });
 
         await waitForPromises();
@@ -282,5 +210,36 @@ describe('WorkItemDevelopment CE', () => {
         expect(findMoreInformation().attributes('aria-label')).toBe(message);
       },
     );
+  });
+
+  describe('Create branch/merge request flow', () => {
+    beforeEach(() => {
+      createComponent({ mountFn: mountExtended });
+      return waitForPromises();
+    });
+
+    it('should not show the create branch or merge request flow by default', () => {
+      expect(findCreateBranchMergeRequestModal().props('showModal')).toBe(false);
+    });
+
+    describe('Add button', () => {
+      it('should show the options in dropdown on click', () => {
+        const groups = findDropdownGroups();
+        const mergeRequestGroup = groups.at(0);
+        const branchGroup = groups.at(1);
+
+        expect(groups).toHaveLength(2);
+
+        expect(mergeRequestGroup.props('group').name).toBe('Merge request');
+        expect(mergeRequestGroup.props('group').items).toEqual([
+          expect.objectContaining({ text: 'Create merge request' }),
+        ]);
+
+        expect(branchGroup.props('group').name).toBe('Branch');
+        expect(branchGroup.props('group').items).toEqual([
+          expect.objectContaining({ text: 'Create branch' }),
+        ]);
+      });
+    });
   });
 });

@@ -1,5 +1,5 @@
 ---
-stage: Govern
+stage: Software Supply Chain Security
 group: Authentication
 info: To determine the technical writer assigned to the Stage/Group associated with this page, see https://handbook.gitlab.com/handbook/product/ux/technical-writing/#assignments
 ---
@@ -91,6 +91,10 @@ in a safe place.
 
 ### Enable a one-time password authenticator using FortiAuthenticator
 
+DETAILS:
+**Offering:** Self-managed
+
+FLAG:
 On self-managed GitLab, by default this feature is not available. To make it available per user, an administrator can
 [enable the feature flag](../../../administration/feature_flags.md) named `forti_authenticator`.
 On GitLab.com and GitLab Dedicated, this feature is not available.
@@ -152,10 +156,10 @@ Configure FortiAuthenticator in GitLab. On your GitLab server:
 
 ### Enable a one-time password authenticator using Cisco Duo
 
-> - [Introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/15760) in GitLab 15.10.
+DETAILS:
+**Offering:** Self-managed
 
-FLAG:
-On self-managed GitLab, by default this feature is available. On GitLab.com this feature is not available.
+> - [Introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/15760) in GitLab 15.10.
 
 You can use Cisco Duo as an OTP provider in GitLab.
 
@@ -277,6 +281,9 @@ Configure FortiToken Cloud in GitLab. On your GitLab server:
 
 ### Set up a WebAuthn device
 
+> - Optional one-time password authentication for WebAuthn devices [introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/378844) in GitLab 15.10 [with a feature flag](../../../administration/feature_flags.md) named `webauthn_without_totp`.
+> - [Generally available](https://gitlab.com/gitlab-org/gitlab/-/issues/396931) in GitLab 17.6. Feature flag `webauthn_without_totp` removed.
+
 WebAuthn is [supported by](https://caniuse.com/#search=webauthn) the following:
 
 - Desktop browsers:
@@ -368,6 +375,8 @@ A message displays indicating that your device responded to the authentication r
 in.
 
 ## Disable two-factor authentication
+
+> - Ability to disable OTP authenticator and WebAuthn devices individually or simultaneously [introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/393419) in GitLab 17.6.
 
 You can disable the OTP authenticator and WebAuthn devices individually or simultaneously. To disable them simultaneously:
 

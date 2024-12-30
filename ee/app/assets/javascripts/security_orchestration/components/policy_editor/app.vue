@@ -1,21 +1,18 @@
 <script>
-import { GlPath } from '@gitlab/ui';
 import { s__ } from '~/locale';
-import { getParameterByName, removeParams, visitUrl } from '~/lib/utils/url_utility';
-import glFeatureFlagMixin from '~/vue_shared/mixins/gl_feature_flags_mixin';
+import { getParameterByName } from '~/lib/utils/url_utility';
 import { POLICY_TYPE_COMPONENT_OPTIONS } from 'ee/security_orchestration/components/constants';
+import PageHeading from '~/vue_shared/components/page_heading.vue';
 import EditorWrapper from './editor_wrapper.vue';
 import PolicyTypeSelector from './policy_type_selector.vue';
 
 export default {
   components: {
-    GlPath,
     EditorWrapper,
     PolicyTypeSelector,
+    PageHeading,
   },
-  mixins: [glFeatureFlagMixin()],
   inject: {
-    namespaceType: { default: '' },
     existingPolicy: { default: null },
   },
   data() {
@@ -24,44 +21,18 @@ export default {
     };
   },
   computed: {
-    enableWizard() {
-      return !this.existingPolicy;
-    },
-    glPathItems() {
-      const hasPolicy = Boolean(this.selectedPolicy);
-
-      return [
-        {
-          title: this.$options.i18n.choosePolicyType,
-          selected: !hasPolicy,
-        },
-        {
-          title: this.$options.i18n.policyDetails,
-          selected: hasPolicy,
-          disabled: !hasPolicy,
-        },
-      ];
-    },
     title() {
-      if (this.existingPolicy) {
-        return (
-          this.$options.i18n.editTitles[this.selectedPolicy?.value] ||
-          this.$options.i18n.editTitles.fallBack
-        );
-      }
+      const titleType = this.existingPolicy
+        ? this.$options.i18n.editTitles
+        : this.$options.i18n.titles;
 
-      return this.$options.i18n.titles.default;
+      return titleType[this.selectedPolicy?.value] || titleType.default;
     },
   },
   created() {
     this.policyFromUrl(getParameterByName('type'));
   },
   methods: {
-    handlePathSelection({ title }) {
-      if (title === this.$options.i18n.choosePolicyType) {
-        visitUrl(removeParams(['type'], window.location.href));
-      }
-    },
     policyFromUrl() {
       const policyType = getParameterByName('type');
 
@@ -78,6 +49,9 @@ export default {
       [POLICY_TYPE_COMPONENT_OPTIONS.scanExecution.value]: s__(
         'SecurityOrchestration|New scan execution policy',
       ),
+      [POLICY_TYPE_COMPONENT_OPTIONS.pipelineExecution.value]: s__(
+        'SecurityOrchestration|New pipeline execution policy',
+      ),
       default: s__('SecurityOrchestration|New policy'),
     },
     editTitles: {
@@ -87,19 +61,17 @@ export default {
       [POLICY_TYPE_COMPONENT_OPTIONS.scanExecution.value]: s__(
         'SecurityOrchestration|Edit scan execution policy',
       ),
-      fallBack: s__('SecurityOrchestration|Edit policy'),
+      [POLICY_TYPE_COMPONENT_OPTIONS.pipelineExecution.value]: s__(
+        'SecurityOrchestration|Edit pipeline execution policy',
+      ),
+      default: s__('SecurityOrchestration|Edit policy'),
     },
-    choosePolicyType: s__('SecurityOrchestration|Step 1: Choose a policy type'),
-    policyDetails: s__('SecurityOrchestration|Step 2: Policy details'),
   },
 };
 </script>
 <template>
   <div>
-    <header class="gl-border-b-none gl-mb-4">
-      <h3 data-testid="title">{{ title }}</h3>
-      <gl-path v-if="enableWizard" :items="glPathItems" @selected="handlePathSelection" />
-    </header>
+    <page-heading :heading="title" />
     <policy-type-selector v-if="!selectedPolicy" />
     <editor-wrapper v-else :selected-policy-type="selectedPolicy.value" />
   </div>

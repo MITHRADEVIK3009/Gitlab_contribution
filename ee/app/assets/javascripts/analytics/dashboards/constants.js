@@ -6,17 +6,8 @@ import {
   VULNERABILITY_METRICS,
   MERGE_REQUEST_METRICS,
   CONTRIBUTOR_METRICS,
+  UNITS,
 } from '~/analytics/shared/constants';
-
-export const UNITS = {
-  COUNT: 'COUNT',
-  DAYS: 'DAYS',
-  PER_DAY: 'PER_DAY',
-  PERCENT: 'PERCENT',
-};
-
-// Limits the number of decimals we round values to
-export const MAX_METRIC_PRECISION = 4;
 
 export const SUPPORTED_DORA_METRICS = [
   DORA_METRICS.DEPLOYMENT_FREQUENCY,
@@ -43,7 +34,7 @@ export const SUPPORTED_VULNERABILITY_METRICS = [
 
 export const SUPPORTED_CONTRIBUTOR_METRICS = [CONTRIBUTOR_METRICS.COUNT];
 
-export const TABLE_METRICS = {
+export const DORA_TABLE_METRICS = {
   [DORA_METRICS.DEPLOYMENT_FREQUENCY]: {
     label: s__('DORA4Metrics|Deployment frequency'),
     units: UNITS.PER_DAY,
@@ -63,6 +54,10 @@ export const TABLE_METRICS = {
     invertTrendColor: true,
     units: UNITS.PERCENT,
   },
+};
+
+export const TABLE_METRICS = {
+  ...DORA_TABLE_METRICS,
   [FLOW_METRICS.LEAD_TIME]: {
     label: s__('DORA4Metrics|Lead time'),
     invertTrendColor: true,
@@ -138,6 +133,13 @@ export const DASHBOARD_LABELS_LOAD_ERROR = s__(
 export const RESTRICTED_METRIC_ERROR = s__(
   'DORA4Metrics|You have insufficient permissions to view',
 );
+export const GENERIC_DASHBOARD_ERROR = s__('DORA4Metrics|Failed to load dashboard panel.');
+export const UNSUPPORTED_PROJECT_NAMESPACE_ERROR = s__(
+  'DORA4Metrics|This visualization is not supported for project namespaces.',
+);
+export const DASHBOARD_NO_DATA_FOR_GROUP = s__(
+  'DORA4Metrics|No data available for Group: %{fullPath}',
+);
 
 export const CHART_GRADIENT = ['#499767', '#5252B5'];
 export const CHART_GRADIENT_INVERTED = [...CHART_GRADIENT].reverse();
@@ -166,16 +168,6 @@ export const BACKGROUND_AGGREGATION_DOCS_LINK = helpPagePath(
   'user/analytics/value_streams_dashboard.html',
   { anchor: 'enable-or-disable-overview-background-aggregation' },
 );
-
-// The URL name already in use is `value_streams_dashboard`,
-// the slug name for a dashboard must match the URL path that is used
-export const BUILT_IN_VALUE_STREAM_DASHBOARD = 'value_streams_dashboard';
-
-// The URL for shared analytics dashboards is based on the name of the YAML config
-// YAML configured VSD uses `/value_streams` for the custom file name
-export const CUSTOM_VALUE_STREAM_DASHBOARD = 'value_streams';
-
-export const AI_IMPACT_DASHBOARD = 'ai_impact';
 
 export const BUILT_IN_PRODUCT_ANALYTICS_DASHBOARDS = ['behavior', 'audience'];
 

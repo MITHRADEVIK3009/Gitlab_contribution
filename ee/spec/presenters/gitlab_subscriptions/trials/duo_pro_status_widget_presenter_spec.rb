@@ -3,8 +3,6 @@
 require 'spec_helper'
 
 RSpec.describe GitlabSubscriptions::Trials::DuoProStatusWidgetPresenter, :saas, feature_category: :acquisition do
-  include Rails.application.routes.url_helpers
-
   let(:user) { build(:user) }
   let(:group) { build(:group) }
   let(:add_on_purchase) do
@@ -13,9 +11,9 @@ RSpec.describe GitlabSubscriptions::Trials::DuoProStatusWidgetPresenter, :saas, 
 
   before do
     build(:gitlab_subscription, :ultimate, namespace: group)
-    allow(GitlabSubscriptions::Trials::DuoPro).to receive(:add_on_purchase_for_namespace)
+    allow(GitlabSubscriptions::Trials::DuoPro).to receive(:any_add_on_purchase_for_namespace)
     allow(GitlabSubscriptions::Trials::DuoPro)
-      .to receive(:add_on_purchase_for_namespace).with(group).and_return(add_on_purchase)
+      .to receive(:any_add_on_purchase_for_namespace).with(group).and_return(add_on_purchase)
   end
 
   describe '#attributes' do
@@ -37,7 +35,7 @@ RSpec.describe GitlabSubscriptions::Trials::DuoProStatusWidgetPresenter, :saas, 
             percentage_complete: 1.67,
             group_id: group.id,
             trial_discover_page_path: group_add_ons_discover_duo_pro_path(group),
-            purchase_now_url: group_settings_gitlab_duo_seat_utilization_index_path(group),
+            purchase_now_url: ::Gitlab::Routing.url_helpers.subscription_portal_add_saas_duo_pro_seats_url(group.id),
             feature_id: described_class::EXPIRED_TRIAL_WIDGET,
             dismiss_endpoint: group_callouts_path
           }

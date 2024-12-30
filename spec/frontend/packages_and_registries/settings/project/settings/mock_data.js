@@ -9,6 +9,19 @@ export const containerTagsExpirationPolicyData = () => ({
   nextRunAt: '2020-11-19T07:37:03.941Z',
 });
 
+export const expirationPolicyEnabledPayload = {
+  data: {
+    project: {
+      id: '1',
+      containerTagsExpirationPolicy: {
+        enabled: containerTagsExpirationPolicyData().enabled,
+        nextRunAt: containerTagsExpirationPolicyData().nextRunAt,
+        __typename: 'ContainerTagsExpirationPolicy',
+      },
+    },
+  },
+};
+
 export const expirationPolicyPayload = (override) => ({
   data: {
     project: {
@@ -171,13 +184,11 @@ export const containerProtectionRulesData = [
     id: `gid://gitlab/ContainerRegistry::Protection::Rule/${i}`,
     repositoryPathPattern: `@flight/flight/maintainer-${i}-*`,
     minimumAccessLevelForPush: 'MAINTAINER',
-    minimumAccessLevelForDelete: 'MAINTAINER',
   })),
   {
     id: 'gid://gitlab/ContainerRegistry::Protection::Rule/16',
     repositoryPathPattern: '@flight/flight/owner-16-*',
     minimumAccessLevelForPush: 'OWNER',
-    minimumAccessLevelForDelete: 'OWNER',
   },
 ];
 
@@ -194,7 +205,7 @@ export const containerProtectionRuleQueryPayload = ({
   data: {
     project: {
       id: '1',
-      containerRegistryProtectionRules: {
+      containerProtectionRepositoryRules: {
         nodes,
         pageInfo: { __typename: 'PageInfo', ...pageInfo },
       },
@@ -205,8 +216,8 @@ export const containerProtectionRuleQueryPayload = ({
 
 export const createContainerProtectionRuleMutationPayload = ({ override, errors = [] } = {}) => ({
   data: {
-    createContainerRegistryProtectionRule: {
-      containerRegistryProtectionRule: {
+    createContainerProtectionRepositoryRule: {
+      containerProtectionRepositoryRule: {
         ...containerProtectionRulesData[0],
         ...override,
       },
@@ -218,7 +229,6 @@ export const createContainerProtectionRuleMutationPayload = ({ override, errors 
 export const createContainerProtectionRuleMutationInput = {
   repositoryPathPattern: `@flight/flight-maintainer-14-*`,
   minimumAccessLevelForPush: 'MAINTAINER',
-  minimumAccessLevelForDelete: 'MAINTAINER',
 };
 
 export const createContainerProtectionRuleMutationPayloadErrors = [
@@ -227,27 +237,64 @@ export const createContainerProtectionRuleMutationPayloadErrors = [
 ];
 
 export const deleteContainerProtectionRuleMutationPayload = ({
-  containerRegistryProtectionRule = { ...containerProtectionRulesData[0] },
+  containerProtectionRepositoryRule = { ...containerProtectionRulesData[0] },
   errors = [],
 } = {}) => ({
   data: {
-    deleteContainerRegistryProtectionRule: {
-      containerRegistryProtectionRule,
+    deleteContainerProtectionRepositoryRule: {
+      containerProtectionRepositoryRule,
       errors,
     },
   },
 });
 
 export const updateContainerProtectionRuleMutationPayload = ({
-  containerRegistryProtectionRule = {
+  containerProtectionRepositoryRule = {
     ...containerProtectionRulesData[0],
     minimumAccessLevelForPush: 'OWNER',
   },
   errors = [],
 } = {}) => ({
   data: {
-    updateContainerRegistryProtectionRule: {
-      containerRegistryProtectionRule,
+    updateContainerProtectionRepositoryRule: {
+      containerProtectionRepositoryRule,
+      errors,
+    },
+  },
+});
+
+export const containerProtectionTagRulesData = [
+  ...Array.from(Array(4)).map((_e, i) => ({
+    id: `gid://gitlab/ContainerRegistry::Protection::TagRule/${i}`,
+    tagNamePattern: `@flight/flight/maintainer-${i}-*`,
+    minimumAccessLevelForPush: 'MAINTAINER',
+    minimumAccessLevelForDelete: 'ADMIN',
+  })),
+  {
+    id: 'gid://gitlab/ContainerRegistry::Protection::TagRule/5',
+    tagNamePattern: '@flight/flight/owner-5-*',
+    minimumAccessLevelForPush: 'OWNER',
+    minimumAccessLevelForDelete: 'OWNER',
+  },
+];
+
+export const containerProtectionTagRuleQueryPayload = ({
+  errors = [],
+  nodes = containerProtectionTagRulesData,
+  pageInfo = {
+    hasNextPage: false,
+    hasPreviousPage: false,
+    startCursor: '0',
+    endCursor: '10',
+  },
+} = {}) => ({
+  data: {
+    project: {
+      id: '1',
+      containerProtectionTagRules: {
+        nodes,
+        pageInfo: { __typename: 'PageInfo', ...pageInfo },
+      },
       errors,
     },
   },

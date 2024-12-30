@@ -1,6 +1,13 @@
 # frozen_string_literal: true
 
 module MigrationsHelpers
+  FINALIZE_FIRST_ERROR = <<ERROR
+Schema should not be specified for background migrations, finalize the migration first.
+The schema will be defaulted to the finalizing migration.
+
+See https://docs.gitlab.com/ee/development/database/batched_background_migrations.html#finalize-a-batched-background-migration
+ERROR
+
   def migration_out_of_test_window?(migration_class)
     # Skip unless database migration (e.g background migration)
     return false unless migration_class < Gitlab::Database::Migration[1.0]
@@ -20,13 +27,16 @@ module MigrationsHelpers
   end
 
   def active_record_base(database: nil)
-    database_name = database || self.class.metadata[:database] || :main
+    if database.present?
+      conn = Gitlab::Database.all_database_connections[database]
+      raise ArgumentError, "#{database} is not a valid argument" unless conn
 
-    unless ::Gitlab::Database.all_database_connections.include?(database_name)
-      raise ArgumentError, "#{database_name} is not a valid argument"
+      return conn.klass
     end
 
-    Gitlab::Database.database_base_models[database_name] || Gitlab::Database.database_base_models[:main]
+    migration_schema = self.class.metadata[:migration]
+    Gitlab::Database.schemas_to_base_models.dig(migration_schema, 0) ||
+      Gitlab::Database.database_base_models[:main]
   end
 
   def table(name, database: nil, primary_key: nil)
@@ -153,6 +163,8 @@ module MigrationsHelpers
     if metadata_schema == :latest
       migrations.last.version
     elsif self.class.metadata[:level] == :background_migration
+      raise FINALIZE_FIRST_ERROR if ENV['CI'].nil? && !metadata_schema.nil?
+
       metadata_schema || finalized_by_version || migrations.last.version
     else
       metadata_schema || previous_migration.version

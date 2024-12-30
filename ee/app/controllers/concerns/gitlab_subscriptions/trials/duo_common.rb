@@ -19,16 +19,30 @@ module GitlabSubscriptions
         before_action :check_trial_eligibility!
       end
 
+      private
+
+      def set_group_name
+        return unless namespace || GitlabSubscriptions::Trials.single_eligible_namespace?(eligible_namespaces)
+
+        @group_name = (namespace || eligible_namespaces.first).name # rubocop:disable Gitlab/ModuleWithInstanceVariables -- Acceptable use case
+      end
+
+      def check_feature_available!
+        render_404 unless ::Gitlab::Saas.feature_available?(:subscriptions_trials)
+      end
+
       def check_trial_eligibility!
-        return if eligible_namespaces_exist?
+        return if eligible_for_trial?
 
         render 'gitlab_subscriptions/trials/duo/access_denied', status: :forbidden
       end
 
-      def eligible_namespaces_exist?
-        return false if eligible_namespaces.none?
+      def eligible_for_trial?
+        eligible_namespaces.any? && namespace_in_params_eligible?
+      end
 
-        GitlabSubscriptions::Trials::AddOns.eligible_namespace?(general_params[:namespace_id], eligible_namespaces)
+      def namespace_in_params_eligible?
+        GitlabSubscriptions::Trials.eligible_namespace?(general_params[:namespace_id], eligible_namespaces)
       end
 
       def namespace
@@ -42,7 +56,7 @@ module GitlabSubscriptions
 
       def lead_params
         params.permit(
-          *::Onboarding::Status::GLM_PARAMS,
+          *::Onboarding::StatusPresenter::GLM_PARAMS,
           :company_name, :company_size, :first_name, :last_name, :phone_number,
           :country, :state, :website_url
         ).to_h

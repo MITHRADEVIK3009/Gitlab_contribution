@@ -80,9 +80,15 @@ RSpec.describe Arkose::DataExchangePayload, feature_category: :instance_resilien
       end
     end
 
-    context 'when arkose_labs_data_exchange feature flag is disabled' do
+    context 'with an invalid use_case' do
+      subject(:result) { described_class.new(request, use_case: 'invalid').build }
+
+      it { is_expected.to be_nil }
+    end
+
+    context 'when arkose_labs_data_exchange_enabled application setting is disabled' do
       before do
-        stub_feature_flags(arkose_labs_data_exchange: false)
+        stub_application_setting(arkose_labs_data_exchange_enabled: false)
       end
 
       it { is_expected.to be_nil }

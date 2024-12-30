@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe 'Registration with the email opt in value', :js, :saas_registration, :with_default_organization, feature_category: :onboarding do
+RSpec.describe 'Registration with the email opt in value', :js, :saas_registration, :with_current_organization, feature_category: :onboarding do
   shared_examples 'toggles email opt-in checkbox' do
     it 'toggles the omniauth form actions' do
       visit path
@@ -75,8 +75,8 @@ RSpec.describe 'Registration with the email opt in value', :js, :saas_registrati
 
     def email_opt_in_text
       _(
-        'I agree that by clicking continue or registering through a third party GitLab may contact me via email ' \
-          'and telephone about its product, services and events.'
+        'I agree that GitLab can contact me by email or ' \
+          'telephone about its product, services, or events.'
       )
     end
 

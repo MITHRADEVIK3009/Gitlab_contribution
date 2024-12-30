@@ -1,13 +1,15 @@
 <script>
-import { GlAlert } from '@gitlab/ui';
+import { GlAlert, GlFormInput, GlSprintf } from '@gitlab/ui';
 import { uniqueId } from 'lodash';
 import { GROUP_TYPE, ROLE_TYPE, USER_TYPE } from 'ee/security_orchestration/constants';
+import glFeatureFlagsMixin from '~/vue_shared/mixins/gl_feature_flags_mixin';
 import {
   APPROVER_TYPE_DICT,
   APPROVER_TYPE_LIST_ITEMS,
   removeAvailableApproverType,
   createActionFromApprovers,
   actionHasType,
+  getDefaultHumanizedTemplate,
 } from '../lib/actions';
 import SectionLayout from '../../section_layout.vue';
 import ApproverSelectionWrapper from './approver_selection_wrapper.vue';
@@ -16,9 +18,12 @@ export default {
   name: 'ApproverAction',
   components: {
     GlAlert,
+    GlFormInput,
+    GlSprintf,
     ApproverSelectionWrapper,
     SectionLayout,
   },
+  mixins: [glFeatureFlagsMixin()],
   inject: ['namespaceId'],
   props: {
     errors: {
@@ -33,6 +38,11 @@ export default {
     existingApprovers: {
       type: Object,
       required: true,
+    },
+    actionIndex: {
+      type: Number,
+      required: false,
+      default: 0,
     },
   },
   data() {
@@ -49,6 +59,32 @@ export default {
       approverTypeTracker: approverTypeTracker.length ? approverTypeTracker : [{ id: uniqueId() }],
       availableApproverTypes,
     };
+  },
+  computed: {
+    actionErrors() {
+      return this.errors.filter((error) => {
+        if ('index' in error) {
+          return error.index === this.actionIndex;
+        }
+
+        return error;
+      });
+    },
+    approvalsRequired() {
+      return this.initAction.approvals_required;
+    },
+    hasMultipleApproversActionsEnabled() {
+      return this.glFeatures.multipleApprovalActions;
+    },
+    humanizedTemplate() {
+      return getDefaultHumanizedTemplate(this.approvalsRequired);
+    },
+    isApproverFieldValid() {
+      return this.errors.every((error) => error.field !== 'approvers_ids');
+    },
+    selectedErrors() {
+      return this.hasMultipleApproversActionsEnabled ? this.actionErrors : this.errors;
+    },
   },
   created() {
     this.updateRoleApprovers();
@@ -120,6 +156,10 @@ export default {
       }
       this.handleUpdateApprovers(newApprovers);
     },
+    errorKey(error) {
+      const key = this.hasMultipleApproversActionsEnabled ? 'index' : 'message';
+      return error[key];
+    },
   },
 };
 </script>
@@ -127,8 +167,8 @@ export default {
 <template>
   <div>
     <gl-alert
-      v-for="(error, index) in errors"
-      :key="error.message"
+      v-for="(error, index) in selectedErrors"
+      :key="errorKey(error)"
       :class="{ 'gl-mb-3': index === errors.length - 1 }"
       :dismissible="false"
       :title="error.title"
@@ -142,22 +182,46 @@ export default {
       :show-remove-button="false"
     >
       <template #content>
+        <div class="gl-mb-3 gl-ml-5 gl-flex gl-items-center">
+          <gl-sprintf :message="humanizedTemplate">
+            <template #require="{ content }">
+              <strong>{{ content }}</strong>
+            </template>
+
+            <template #approvalsRequired>
+              <gl-form-input
+                :state="isApproverFieldValid"
+                :value="approvalsRequired"
+                data-testid="approvals-required-input"
+                type="number"
+                class="gl-mx-3 !gl-w-11"
+                :min="1"
+                :max="100"
+                @update="handleUpdateApprovalsRequired"
+              />
+            </template>
+
+            <template #approval="{ content }">
+              <strong class="gl-mr-3">{{ content }}</strong>
+            </template>
+          </gl-sprintf>
+        </div>
+
         <approver-selection-wrapper
           v-for="({ id, type }, i) in approverTypeTracker"
           :key="id"
           :approver-index="i"
           :available-types="availableApproverTypes"
           :approver-type="type"
-          :errors="errors"
+          :is-approver-field-valid="isApproverFieldValid"
           :num-of-approver-types="approverTypeTracker.length"
-          :approvals-required="initAction.approvals_required"
           :existing-approvers="existingApprovers"
-          :show-remove-button="i > 0"
+          :show-additional-approver-text="i < approverTypeTracker.length - 1"
+          :show-remove-button="approverTypeTracker.length > 1"
           @addApproverType="handleAddApproverType"
           @error="$emit('error')"
           @updateApprovers="handleUpdateApprovers"
           @updateApproverType="handleUpdateApproverType(i, $event)"
-          @updateApprovalsRequired="handleUpdateApprovalsRequired"
           @removeApproverType="handleRemoveApproverType(i, $event)"
         />
       </template>

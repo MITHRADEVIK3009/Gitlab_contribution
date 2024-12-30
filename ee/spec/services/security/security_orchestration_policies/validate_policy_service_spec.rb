@@ -30,14 +30,14 @@ RSpec.describe Security::SecurityOrchestrationPolicies::ValidatePolicyService, f
       it { expect(result[:status]).to eq(:success) }
     end
 
-    shared_examples 'sets validation errors' do |message:, field: described_class::DEFAULT_VALIDATION_ERROR_FIELD, level: :error, title: nil|
+    shared_examples 'sets validation errors' do |message:, field: described_class::DEFAULT_VALIDATION_ERROR_FIELD, level: :error, title: nil, index: 0|
       describe 'validation errors' do
         subject(:errors) { result[:validation_errors] }
 
         specify { expect(errors).to be_one }
 
         specify do
-          expect(errors.first).to include(field: field, level: level, message: message, title: title || anything)
+          expect(errors.first).to include(field: field, level: level, message: message, title: title || anything, index: index)
         end
       end
     end
@@ -266,9 +266,10 @@ RSpec.describe Security::SecurityOrchestrationPolicies::ValidatePolicyService, f
             end
 
             it_behaves_like 'sets validation errors',
-              field: :approvers_ids,
+              field: :actions,
               message: 'Required approvals exceed eligible approvers.',
-              title: 'Logic error'
+              title: 'Logic error',
+              index: 0
           end
 
           shared_examples 'passes validation' do
@@ -289,6 +290,61 @@ RSpec.describe Security::SecurityOrchestrationPolicies::ValidatePolicyService, f
             end
 
             it_behaves_like 'passes validation'
+          end
+
+          context 'with feature flag disabled with user_approvers' do
+            let(:action) do
+              {
+                type: 'require_approval',
+                user_approvers: [user.username]
+              }
+            end
+
+            before do
+              action[:approvals_required] = 2
+              stub_feature_flags(multiple_approval_actions: false)
+            end
+
+            it_behaves_like 'sets validation errors',
+              field: :approvers_ids,
+              message: 'Required approvals exceed eligible approvers.',
+              title: 'Logic error',
+              index: 0
+          end
+
+          context 'with multiple actions' do
+            subject(:errors) { result[:validation_errors] }
+
+            let(:action) do
+              {
+                type: 'require_approval',
+                user_approvers: [user.username]
+              }
+            end
+
+            before do
+              policy[:actions] = [action, action]
+            end
+
+            context 'with user_approvers with exceeding approvals_required' do
+              before do
+                action[:approvals_required] = 2
+              end
+
+              it 'fails validation for multiple errors' do
+                expect(errors.length).to eq(2)
+                expect(errors[0]).to include(field: :actions, level: :error, message: 'Required approvals exceed eligible approvers.', title: 'Logic error', index: 0)
+                expect(errors[1]).to include(field: :actions, level: :error, message: 'Required approvals exceed eligible approvers.', title: 'Logic error', index: 1)
+              end
+            end
+
+            context 'with sufficient approvals_required' do
+              before do
+                action[:approvals_required] = 1
+              end
+
+              it_behaves_like 'passes validation'
+            end
           end
 
           context 'with user_approvers' do
@@ -590,7 +646,11 @@ RSpec.describe Security::SecurityOrchestrationPolicies::ValidatePolicyService, f
 
     shared_examples 'checks scan execution policy action limit' do
       let(:limit) { Gitlab::CurrentSettings.scan_execution_policies_action_limit }
-      let(:action) { { scan: 'container_scanning' } }
+      let(:action) do
+        {
+          scan: 'container_scanning'
+        }
+      end
 
       context 'when below limit' do
         before do
@@ -602,7 +662,7 @@ RSpec.describe Security::SecurityOrchestrationPolicies::ValidatePolicyService, f
 
       context 'when exceeding limit' do
         before do
-          policy[:actions] = Array.new(limit + 1) { action }
+          policy[:actions] = [action] * (limit + 1)
         end
 
         it { expect(result[:status]).to eq(:error) }
@@ -627,6 +687,71 @@ RSpec.describe Security::SecurityOrchestrationPolicies::ValidatePolicyService, f
       end
     end
 
+    shared_examples 'checks merge request approval policy action limit' do
+      let(:policy_type) { 'approval_policy' }
+      let(:limit) { Security::ScanResultPolicy::APPROVERS_ACTIONS_LIMIT }
+      let_it_be(:group) { create(:group) }
+      let_it_be(:other_user) { create(:user) }
+      let(:action) do
+        {
+          type: 'require_approval',
+          group_approvers: [group.name],
+          user_approvers: [other_user.username]
+        }
+      end
+
+      context 'when below limit' do
+        before do
+          policy[:actions] = [action]
+        end
+
+        it { expect(result[:status]).to eq(:success) }
+      end
+
+      context 'without actions' do
+        before do
+          policy[:actions] = nil
+        end
+
+        it { expect(result[:status]).to eq(:success) }
+      end
+
+      context 'when equals to a limit' do
+        before do
+          policy[:actions] = [action] * limit
+        end
+
+        it { expect(result[:status]).to eq(:success) }
+      end
+
+      context 'when exceeding limit' do
+        before do
+          policy[:actions] = [action] * (limit + 1)
+        end
+
+        it { expect(result[:status]).to eq(:error) }
+
+        it_behaves_like 'sets validation errors', message: "Policy exceeds the maximum of 5 approver actions"
+
+        context 'with scan execution policy' do
+          let(:policy_type) { 'scan_execution_policy' }
+
+          it { expect(result[:status]).to eq(:success) }
+        end
+      end
+
+      context 'when exceeding limit when ff is disabled' do
+        before do
+          stub_feature_flags(multiple_approval_actions: false)
+          policy[:actions] = [action, action]
+        end
+
+        it { expect(result[:status]).to eq(:error) }
+
+        it_behaves_like 'sets validation errors', message: "Policy exceeds the maximum of 1 approver actions"
+      end
+    end
+
     shared_examples 'pipeline execution policy validation' do
       let(:policy_type) { 'pipeline_execution_policy' }
       let(:name) { 'New policy' }
@@ -647,6 +772,7 @@ RSpec.describe Security::SecurityOrchestrationPolicies::ValidatePolicyService, f
       it_behaves_like 'checks if vulnerability_age is valid'
       it_behaves_like 'checks if cadence is valid'
       it_behaves_like 'checks scan execution policy action limit'
+      it_behaves_like 'checks merge request approval policy action limit'
     end
 
     context 'when project is provided' do
@@ -702,6 +828,7 @@ RSpec.describe Security::SecurityOrchestrationPolicies::ValidatePolicyService, f
         it_behaves_like 'checks if cadence is valid'
         it_behaves_like 'checks if vulnerability_age is valid'
         it_behaves_like 'checks scan execution policy action limit'
+        it_behaves_like 'checks merge request approval policy action limit'
         it_behaves_like 'checks if branches exist for the provided branch_type' do
           where(:policy_type, :branch_type, :status) do
             :scan_execution_policy | 'all' | :success
@@ -800,6 +927,7 @@ RSpec.describe Security::SecurityOrchestrationPolicies::ValidatePolicyService, f
       it_behaves_like 'checks if cadence is valid'
       it_behaves_like 'checks if vulnerability_age is valid'
       it_behaves_like 'checks scan execution policy action limit'
+      it_behaves_like 'checks merge request approval policy action limit'
 
       it_behaves_like 'pipeline execution policy validation'
 

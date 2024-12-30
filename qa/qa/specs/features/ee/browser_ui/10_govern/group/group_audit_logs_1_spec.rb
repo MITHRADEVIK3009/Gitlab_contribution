@@ -1,16 +1,9 @@
 # frozen_string_literal: true
 
 module QA
-  RSpec.describe 'Govern',
-    :skip_live_env,
-    product_group: :compliance,
-    feature_flag: {
-      name: :show_role_details_in_drawer
-    } do
-    include Support::API
-
-    let(:api_client) { Runtime::API::Client.new(:gitlab) }
-
+  RSpec.describe 'Govern', :skip_live_env, product_group: :compliance, feature_flag: {
+    name: :show_role_details_in_drawer
+  } do
     shared_examples 'audit event' do |expected_events|
       it 'logs audit events for UI operations' do
         wait_for_audit_events(expected_events, group)
@@ -30,18 +23,15 @@ module QA
 
     describe 'Group' do
       let(:group) { create(:group, path: "test-group-#{SecureRandom.hex(8)}") }
-
       let(:project) { create(:project, name: 'project-shared-with-group') }
-      let(:user) do
-        Resource::User.fabricate_or_use(Runtime::Env.gitlab_qa_username_1, Runtime::Env.gitlab_qa_password_1)
-      end
+      let(:user) { Runtime::User::Store.additional_test_user }
 
       # rubocop:disable RSpec/InstanceVariable
       before do
         @event_count = get_audit_event_count(group)
       end
 
-      context 'for add group', :blocking,
+      context 'for add group',
         testcase: 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/347910' do
         before do
           @event_count = 0
@@ -54,7 +44,7 @@ module QA
         it_behaves_like 'audit event', ['Added group']
       end
 
-      context 'for change repository size limit', :requires_admin, :blocking,
+      context 'for change repository size limit', :requires_admin,
         testcase: 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/347908' do
         before do
           sign_in(as_admin: true)
@@ -69,7 +59,7 @@ module QA
         it_behaves_like 'audit event', ['Changed repository size limit']
       end
 
-      context 'for update group name', :blocking,
+      context 'for update group name',
         testcase: 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/347909' do
         before do
           sign_in
@@ -85,7 +75,7 @@ module QA
         it_behaves_like 'audit event', ['Changed name']
       end
 
-      context 'for add user, change access level, remove user', :blocking,
+      context 'for add user, change access level, remove user',
         testcase: 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/347911' do
         before do
           sign_in
@@ -102,7 +92,7 @@ module QA
           ['Added user access as Default role: Guest', 'Changed access level', 'Removed user access']
       end
 
-      context 'for add and remove project access', :blocking,
+      context 'for add and remove project access',
         testcase: 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/347912' do
         before do
           sign_in
@@ -136,8 +126,7 @@ module QA
     end
 
     def get_audit_event_count(group)
-      response = get Runtime::API::Request.new(api_client, "/groups/#{group.id}/audit_events").url
-      parse_body(response).length
+      group.audit_events.length
     end
 
     def wait_for_audit_events(expected_events, group)

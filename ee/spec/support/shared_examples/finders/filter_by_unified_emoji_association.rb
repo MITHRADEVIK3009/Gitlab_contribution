@@ -10,7 +10,7 @@ RSpec.shared_examples 'filter by unified emoji association' do
   end
 
   before_all do
-    create(:award_emoji, name: 'thumbsup', awardable: object1, user: user)
+    create(:award_emoji, name: AwardEmoji::THUMBS_UP, awardable: object1, user: user)
     create(:award_emoji, name: 'eyes', awardable: object1.sync_object, user: user)
     create(:award_emoji, name: 'rocket', awardable: object2.sync_object, user: user)
     create(:award_emoji, name: 'eyes', awardable: object3, user: user)
@@ -60,17 +60,5 @@ RSpec.shared_examples 'filter by unified emoji association' do
     end
 
     it { is_expected.to contain_exactly(object2) }
-  end
-
-  context 'when epic_and_work_item_unification is disabled' do
-    let(:filtering_params) { { my_reaction_emoji: 'eyes' } }
-
-    before do
-      stub_feature_flags(epic_and_work_item_associations_unification: false)
-    end
-
-    it 'ignores award emoji present on sync_object' do
-      is_expected.to contain_exactly(object3)
-    end
   end
 end

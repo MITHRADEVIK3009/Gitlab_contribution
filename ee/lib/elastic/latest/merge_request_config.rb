@@ -26,6 +26,7 @@ module Elastic
         indexes :state, type: :keyword
         indexes :project_id, type: :integer
         indexes :author_id, type: :integer
+        indexes :traversal_ids, type: :keyword
 
         indexes :target_branch, type: :keyword
         indexes :source_branch, type: :keyword
@@ -42,6 +43,7 @@ module Elastic
         indexes :merge_requests_access_level, type: :integer
         indexes :upvotes, type: :integer
         indexes :label_ids, type: :keyword
+        indexes :assignee_ids, type: :keyword
 
         indexes :hashed_root_namespace_id, type: :integer
         indexes :schema_version, type: :short

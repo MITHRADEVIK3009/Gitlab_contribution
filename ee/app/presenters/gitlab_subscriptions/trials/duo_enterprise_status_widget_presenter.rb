@@ -25,8 +25,8 @@ module GitlabSubscriptions
             days_remaining: trial_status.days_remaining,
             percentage_complete: trial_status.percentage_complete,
             group_id: namespace.id,
-            trial_discover_page_path: help_page_url('user/gitlab_duo/index'),
-            purchase_now_url: group_billings_path(namespace),
+            trial_discover_page_path: group_add_ons_discover_duo_enterprise_path(namespace),
+            purchase_now_url: subscription_portal_url,
             feature_id: EXPIRED_TRIAL_WIDGET,
             dismiss_endpoint: group_callouts_path
           }
@@ -36,7 +36,7 @@ module GitlabSubscriptions
       private
 
       def duo_enterprise_trial_add_on_purchase
-        GitlabSubscriptions::Trials::DuoEnterprise.add_on_purchase_for_namespace(namespace)
+        GitlabSubscriptions::Trials::DuoEnterprise.any_add_on_purchase_for_namespace(namespace)
       end
       strong_memoize_attr :duo_enterprise_trial_add_on_purchase
 

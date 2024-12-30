@@ -50,15 +50,22 @@ module Types
         field :location,
           type: VulnerabilityLocationType,
           null: true,
-          alpha: { milestone: '16.3' },
+          experiment: { milestone: '16.3' },
           description: 'Location of the vulnerability finding.'
 
         field :identifiers,
           type: [VulnerabilityIdentifierType],
           null: true,
-          alpha: { milestone: '16.3' },
+          experiment: { milestone: '16.3' },
           description: 'Identifiers of the vulnerability finding.',
           hash_key: "identifiers"
+
+        field :details,
+          type: [VulnerabilityDetailType],
+          null: false,
+          experiment: { milestone: '17.6' },
+          description: 'Details of the vulnerability finding.',
+          resolver: Resolvers::Vulnerabilities::DetailsResolver
 
         def found_by_pipeline_iid
           object.dig('found_by_pipeline', 'iid')

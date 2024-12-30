@@ -65,7 +65,7 @@ export default {
   },
 
   computed: {
-    ...mapState(['filter', 'repositories', 'defaultTargetNamespace', 'pageInfo', 'isLoadingRepos']),
+    ...mapState(['filter', 'repositories', 'pageInfo', 'isLoadingRepos']),
     ...mapGetters([
       'isImportingAnyRepo',
       'importingRepoCount',
@@ -132,7 +132,7 @@ export default {
 
 <template>
   <div>
-    <p class="gl-mt-3 gl-whitespace-nowrap gl-text-gray-900">
+    <p class="gl-mt-3 gl-whitespace-nowrap gl-text-default">
       {{ s__('ImportProjects|Select the repositories you want to import') }}
     </p>
     <template v-if="hasIncompatibleRepos">
@@ -204,7 +204,6 @@ export default {
             <provider-repo-table-row
               :key="repo.importSource.providerLink"
               :repo="repo"
-              :user-namespace="defaultTargetNamespace"
               :optional-stages="optionalStagesSelection"
               :cancelable="cancelable"
             />

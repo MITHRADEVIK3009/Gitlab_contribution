@@ -29,8 +29,10 @@ module EE
     override :project_permissions_panel_data
     def project_permissions_panel_data(project)
       super.merge({
+        canManageSecretManager: ::Feature.enabled?(:secrets_manager, project, type: :wip),
         requirementsAvailable: project.feature_available?(:requirements),
         licensedAiFeaturesAvailable: project.licensed_ai_features_available?,
+        amazonQAvailable: Ai::AmazonQ.connected?,
         duoFeaturesLocked: project.project_setting.duo_features_enabled_locked?,
         requestCveAvailable: ::Gitlab.com?,
         cveIdRequestHelpPath: help_page_path('user/application_security/cve_id_request.md'),
@@ -121,21 +123,17 @@ module EE
       can?(current_user, :read_security_orchestration_policies, project)
     end
 
-    def permanent_delete_message(project)
-      message = _('This action deletes %{codeOpen}%{project_path_with_namespace}%{codeClose} and everything this project contains. %{strongOpen}There is no going back.%{strongClose}')
-      ERB::Util.html_escape(message) % remove_message_data(project)
-    end
-
-    def marked_for_removal_message(project)
+    def delete_delayed_message(project)
       date = permanent_deletion_date_formatted(project, Time.now.utc)
 
       message = if project.feature_available?(:adjourned_deletion_for_projects_and_groups)
                   _("This action deletes %{codeOpen}%{project_path_with_namespace}%{codeClose} on %{date} and everything this project contains.")
                 else
+                  # This is a free project, it will use delayed deletion but can only be restored by an admin.
                   _("This action deletes %{codeOpen}%{project_path_with_namespace}%{codeClose} on %{date} and everything this project contains. %{strongOpen}There is no going back.%{strongClose}")
                 end
 
-      ERB::Util.html_escape(message) % remove_message_data(project).merge(date: date)
+      ERB::Util.html_escape(message) % delete_message_data(project).merge(date: date)
     end
 
     def permanent_deletion_date_formatted(project, date)
@@ -187,7 +185,7 @@ module EE
     end
 
     def size_limit_message(project)
-      repository_size_limit_link = link_to _('Learn more'), help_page_path('administration/settings/account_and_limit_settings.html', anchor: 'repository-size-limit')
+      repository_size_limit_link = link_to _('Learn more'), help_page_path('administration/settings/account_and_limit_settings.md', anchor: 'repository-size-limit')
       message = project.lfs_enabled? ? _("Max size of this project's repository, including LFS files. %{repository_size_limit_link}.") : _("Max size of this project's repository. %{repository_size_limit_link}.")
 
       safe_format(message, repository_size_limit_link: repository_size_limit_link)
@@ -303,8 +301,7 @@ module EE
     end
 
     def compliance_center_path(project)
-      group = project.root_ancestor
-      group_security_compliance_dashboard_path(group, vueroute: "frameworks")
+      project_security_compliance_dashboard_path(project, vueroute: "frameworks")
     end
 
     def scheduled_for_deletion?(project)
@@ -383,18 +380,15 @@ module EE
       )
     end
 
-    private
-
-    def remove_message_data(project)
-      {
-        project_path_with_namespace: project.path_with_namespace,
-        project: project.path,
-        strongOpen: '<strong>'.html_safe,
-        strongClose: '</strong>'.html_safe,
-        codeOpen: '<code>'.html_safe,
-        codeClose: '</code>'.html_safe
-      }
+    def project_delete_delayed_button_data(project)
+      project_delete_button_shared_data(project).merge({
+        restore_help_path: help_page_path('user/project/working_with_projects.md', anchor: 'restore-a-project'),
+        delayed_deletion_date: permanent_deletion_date_formatted(project, Time.now.utc).to_s,
+        form_path: project_path(project)
+      })
     end
+
+    private
 
     def security_dashboard_pipeline_data(project)
       pipeline = project.latest_ingested_security_pipeline
@@ -435,7 +429,7 @@ module EE
       {
         full: project.vulnerability_quota.full?.to_s,
         critical: project.vulnerability_quota.critical?.to_s,
-        enforced: project.vulnerability_quota.enforced?.to_s
+        exceeded: project.vulnerability_quota.exceeded?.to_s
       }
     end
 

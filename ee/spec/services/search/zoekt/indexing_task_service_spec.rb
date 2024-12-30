@@ -46,6 +46,7 @@ RSpec.describe Search::Zoekt::IndexingTaskService, feature_category: :global_sea
 
       context 'on low watermark' do
         before do
+          stub_feature_flags(zoekt_random_force_reindexing: false)
           allow(zoekt_index).to receive(:low_watermark_exceeded?).and_return(true)
         end
 
@@ -245,6 +246,26 @@ RSpec.describe Search::Zoekt::IndexingTaskService, feature_category: :global_sea
 
           repo = Search::Zoekt::Repository.find_by(project: project, zoekt_index: zoekt_index)
           expect(repo.tasks.last.task_type).to eq 'force_index_repo'
+        end
+      end
+
+      context 'when index is orphaned' do
+        before do
+          zoekt_index.orphaned!
+        end
+
+        it 'does not do anything' do
+          expect { service.execute }.not_to change { Search::Zoekt::Task.count }
+        end
+      end
+
+      context 'when index is pending deletion' do
+        before do
+          zoekt_index.pending_deletion!
+        end
+
+        it 'does not do anything' do
+          expect { service.execute }.not_to change { Search::Zoekt::Task.count }
         end
       end
     end

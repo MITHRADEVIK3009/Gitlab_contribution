@@ -9,6 +9,8 @@ module Search
 
       self.table_name = 'zoekt_repositories'
 
+      attribute :retries_left, default: 3
+
       belongs_to :zoekt_index, inverse_of: :zoekt_repositories, class_name: '::Search::Zoekt::Index'
 
       belongs_to :project, inverse_of: :zoekt_repositories, class_name: 'Project'
@@ -35,7 +37,9 @@ module Search
         failed: 255
       }
 
-      scope :non_ready, -> { where.not(state: :ready) }
+      scope :uncompleted, -> { where.not(state: %i[ready failed]) }
+
+      scope :pending_or_initializing, -> { where(state: %i[pending initializing]) }
 
       scope :for_project_id, ->(project_id) { where(project_identifier: project_id) }
 
@@ -58,7 +62,37 @@ module Search
           break if item.tasks.pending.exists?(zoekt_node_id: zoekt_index.zoekt_node_id, task_type: task_type)
           break if item.failed? && task_type != :delete_repo
 
+          item.initializing! if item.pending?
           item.tasks.create!(zoekt_node_id: zoekt_index.zoekt_node_id, task_type: task_type, perform_at: perform_at)
+        end
+      end
+
+      def self.create_bulk_tasks(task_type: :index_repo, perform_at: Time.zone.now)
+        scope = self
+        unless task_type.to_sym == :delete_repo
+          # Reject the failed repos for non delete_repo task_type
+          scope = scope.where.not(state: :failed)
+        end
+        # Reject the repo_ids which already have the pending tasks for the given task_type
+        scope = scope.where.not(
+          id: Search::Zoekt::Task.pending.where(
+            zoekt_repository_id: scope.select(:id), task_type: task_type
+          ).select(:zoekt_repository_id)
+        )
+        tasks = scope.includes(:zoekt_index).map do |zoekt_repo|
+          Search::Zoekt::Task.new(
+            zoekt_repository_id: zoekt_repo.id,
+            zoekt_node_id: zoekt_repo.zoekt_index.zoekt_node_id,
+            project_identifier: zoekt_repo.project_identifier,
+            task_type: task_type,
+            perform_at: perform_at,
+            created_at: Time.zone.now,
+            updated_at: Time.zone.now
+          )
+        end
+        ApplicationRecord.transaction do
+          scope.pending.update_all(state: :initializing)
+          Search::Zoekt::Task.bulk_insert!(tasks)
         end
       end
 

@@ -81,6 +81,9 @@ export default {
       this.totalAgents = number;
       this.loadingAgents = false;
     },
+    onKasDisabled($event) {
+      this.$emit('kasDisabled', $event);
+    },
     changeTab($event, tab) {
       $event.preventDefault();
       this.$emit('changeTab', tab);
@@ -93,7 +96,7 @@ export default {
     <gl-loading-icon v-if="isLoading" size="lg" />
     <div v-show="!isLoading" data-testid="clusters-cards-container">
       <gl-card
-        header-class="gl-bg-white gl-flex gl-items-center gl-justify-between gl-py-4"
+        header-class="gl-flex gl-items-center gl-justify-between"
         body-class="gl-pb-0 cluster-card-item"
         footer-class="gl-text-right"
       >
@@ -136,6 +139,7 @@ export default {
           :default-branch-name="defaultBranchName"
           :is-child-component="true"
           @onAgentsLoad="onAgentsLoad"
+          @kasDisabled="onKasDisabled"
         />
 
         <template #footer>
@@ -153,7 +157,7 @@ export default {
 
       <gl-card
         class="gl-mt-6"
-        header-class="gl-bg-white gl-flex gl-items-center gl-justify-between"
+        header-class="gl-flex gl-items-center gl-justify-between"
         body-class="gl-pb-0 cluster-card-item"
         footer-class="gl-text-right"
       >

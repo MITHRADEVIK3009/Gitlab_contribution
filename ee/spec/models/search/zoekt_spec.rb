@@ -31,30 +31,6 @@ RSpec.describe Search::Zoekt, feature_category: :global_search do
 
           it { is_expected.to eq(search) }
         end
-
-        context 'when feature flag zoekt_search_with_replica is disabled' do
-          before do
-            stub_feature_flags(zoekt_search_with_replica: false)
-          end
-
-          context 'when passed a namespace' do
-            let(:container) { group }
-
-            it { is_expected.to eq(search) }
-          end
-
-          context 'when passed a subgroup' do
-            let(:container) { subgroup }
-
-            it { is_expected.to eq(search) }
-          end
-
-          context 'when passed a root namespace id' do
-            let(:container) { group.id }
-
-            it { is_expected.to eq(search) }
-          end
-        end
       end
     end
 
@@ -146,6 +122,35 @@ RSpec.describe Search::Zoekt, feature_category: :global_search do
       let(:container) { unassigned_group }
 
       it { is_expected.to eq(false) }
+    end
+  end
+
+  describe '#enabled?' do
+    subject { described_class.enabled? }
+
+    context 'when license feature zoekt_code_search is disabled' do
+      before do
+        stub_licensed_features(zoekt_code_search: false)
+      end
+
+      it { is_expected.to eq(false) }
+    end
+
+    context 'when application setting zoekt_search_enabled? is disabled' do
+      before do
+        stub_ee_application_setting(zoekt_search_enabled: false)
+      end
+
+      it { is_expected.to eq(false) }
+    end
+
+    context 'when license feature zoekt_code_search and application setting zoekt_search_enabled is enabled' do
+      before do
+        stub_licensed_features(zoekt_code_search: true)
+        stub_ee_application_setting(zoekt_search_enabled: true)
+      end
+
+      it { is_expected.to eq(true) }
     end
   end
 

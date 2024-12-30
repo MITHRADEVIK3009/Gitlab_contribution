@@ -16,9 +16,7 @@ instrumentation_class: RedisHLLMetric
 options:
   events:
   - g_project_management_users_creating_epic_boards
-distribution:
-- ee
-tier:
+tiers:
 - premium
 - ultimate
 performance_indicator_type: []

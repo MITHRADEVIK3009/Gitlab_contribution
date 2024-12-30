@@ -40,14 +40,14 @@ exports[`DrawerLayout component enabled policy matches the snapshots 1`] = `
     label="Status"
   >
     <div
-      class="gl-text-green-500"
+      class="gl-text-success"
       data-testid="enabled-status-text"
     >
       <gl-icon-stub
         class="gl-mr-3"
         name="check-circle-filled"
         size="16"
-        variant="current"
+        variant="success"
       />
       Enabled
     </div>
@@ -72,7 +72,7 @@ exports[`DrawerLayout component not enabled policy matches the snapshots 1`] = `
     label="Description"
   >
     <div
-      class="gl-text-gray-500"
+      class="gl-text-subtle"
       data-testid="default-description-text"
     >
       No description
@@ -96,7 +96,7 @@ exports[`DrawerLayout component not enabled policy matches the snapshots 1`] = `
     label="Status"
   >
     <div
-      class="gl-text-gray-500"
+      class="gl-text-subtle"
       data-testid="not-enabled-status-text"
     >
       Not enabled

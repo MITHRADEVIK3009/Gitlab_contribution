@@ -35,9 +35,7 @@ module QA
       let(:premade_report_name) { "gl-container-scanning-report.json" }
       let(:premade_report_path) { "qa/ee/fixtures/secure_premade_reports/gl-container-scanning-report.json" }
       let(:commit_branch) { "new_branch_#{SecureRandom.hex(8)}" }
-      let!(:approver) do
-        Resource::User.fabricate_or_use(Runtime::Env.gitlab_qa_username_1, Runtime::Env.gitlab_qa_password_1)
-      end
+      let!(:approver) { Runtime::User::Store.additional_test_user }
 
       let(:scan_result_policy_commit) do
         EE::Resource::ScanResultPolicyCommit.fabricate_via_api! do |commit|
@@ -54,7 +52,14 @@ module QA
 
       before do
         project.add_member(approver)
-        scan_result_policy_commit # fabricate scan result policy commit
+        QA::Support::Waiter.wait_until(sleep_interval: 1,
+          message: "Waiting for approver user to be added as project member") do
+          project.find_member(approver.username)
+        end
+
+        QA::Support::Retrier.retry_on_exception(sleep_interval: 2, message: "Retrying Scan result policy commit") do
+          scan_result_policy_commit # fabricate scan result policy commit
+        end
 
         Flow::Login.sign_in
         project.visit!
@@ -64,7 +69,7 @@ module QA
         runner.remove_via_api!
       end
 
-      it 'requires approval when a pipeline report has findings matching the scan result policy', :blocking,
+      it 'requires approval when a pipeline report has findings matching the scan result policy',
         testcase: 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/365005' do
         # Make sure Scan result policy commit was successful before running examples
         expect(scan_result_policy_commit.api_response).to have_key(:branch)
@@ -85,7 +90,7 @@ module QA
         end
       end
 
-      it 'does not block merge when scan result policy does not apply for pipeline security findings', :blocking,
+      it 'does not block merge when scan result policy does not apply for pipeline security findings',
         testcase: 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/423412' do
         # Make sure Scan result policy commit was successful before running examples
         expect(scan_result_policy_commit.api_response).to have_key(:branch)

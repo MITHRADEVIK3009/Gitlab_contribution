@@ -12,10 +12,13 @@ module EE
     end
 
     def arkose_labs_data
+      path = data_exchange_payload_path if ::Feature.enabled?(:fetch_arkose_data_exchange_payload, :instance)
+
       data = {
-        api_key: Arkose::Settings.arkose_public_api_key,
-        domain: Arkose::Settings.arkose_labs_domain,
-        data_exchange_payload: signup_arkose_data_exchange_payload
+        api_key: ::AntiAbuse::IdentityVerification::Settings.arkose_public_api_key,
+        domain: ::AntiAbuse::IdentityVerification::Settings.arkose_labs_domain,
+        data_exchange_payload: arkose_data_exchange_payload(Arkose::DataExchangePayload::USE_CASE_SIGN_UP),
+        data_exchange_payload_path: path
       }
 
       data.compact
@@ -37,22 +40,15 @@ module EE
       )
     end
 
+    def display_password_requirements?
+      ::License.feature_available?(:password_complexity) &&
+        ::Feature.enabled?(:display_password_requirements, :instance, type: :wip)
+    end
+
     private
 
     def registration_objective_options
       localized_jobs_to_be_done_choices.dup
-    end
-
-    def signup_arkose_data_exchange_payload
-      use_case = Arkose::DataExchangePayload::USE_CASE_SIGN_UP
-      show_challenge =
-        PhoneVerification::Users::RateLimitService.daily_transaction_hard_limit_exceeded?
-
-      Arkose::DataExchangePayload.new(
-        request,
-        use_case: use_case,
-        require_challenge: show_challenge
-      ).build
     end
   end
 end

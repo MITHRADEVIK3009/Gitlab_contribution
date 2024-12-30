@@ -9,11 +9,6 @@ module QA
       let(:group) { create(:group, sandbox: root_group, path: "#{group_name}-#{SecureRandom.hex(4)}") }
       let(:project) { create(:project, name: "project-to-test-PrAT-#{SecureRandom.hex(8)}", group: group) }
 
-      after do |example|
-        # If a test fails leave the groups so we can investigate them
-        root_group.remove_via_api! unless example.exception
-      end
-
       shared_examples 'Group sync' do |testcases|
         it 'has LDAP users synced', testcase: testcases[0] do
           verify_users_synced(sync_users)
@@ -34,7 +29,7 @@ module QA
         end
       end
 
-      context 'with group cn method', :blocking do
+      context 'with group cn method' do
         let(:ldap_users) do
           [
             {
@@ -90,7 +85,7 @@ module QA
           https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/385266]
       end
 
-      context 'with user filter method', :blocking do
+      context 'with user filter method' do
         let(:ldap_users) do
           [
             {
@@ -164,7 +159,7 @@ module QA
       end
 
       def signin_as_user(user_name)
-        user = Struct.new(:ldap_username, :ldap_password).new(user_name, 'password')
+        user = Struct.new(:username, :password).new(user_name, 'password')
 
         Page::Main::Menu.perform(&:sign_out_if_signed_in)
         Runtime::Browser.visit(:gitlab, Page::Main::Login)

@@ -4,6 +4,7 @@ module Search
   module Zoekt
     class Node < ApplicationRecord
       self.table_name = 'zoekt_nodes'
+      include EachBatch
 
       DEFAULT_CONCURRENCY_LIMIT = 20
       MAX_CONCURRENCY_LIMIT = 200
@@ -11,10 +12,14 @@ module Search
       ONLINE_DURATION_THRESHOLD = 1.minute
       WATERMARK_LIMIT_LOW = 0.6
       WATERMARK_LIMIT_HIGH = 0.7
-      WATERMARK_LIMIT_CRITICAL = 0.85
+      WATERMARK_LIMIT_CRITICAL = 0.8
       TASK_PULL_FREQUENCY_DEFAULT = '10s'
       TASK_PULL_FREQUENCY_INCREASED = '500ms'
       DEBOUNCE_DELAY = 5.seconds
+
+      UNCLAIMED_STORAGE_BYTES_FORMULA = <<~SQL
+        (zoekt_nodes.total_bytes - zoekt_nodes.used_bytes + zoekt_nodes.indexed_bytes - COALESCE(sum(zoekt_indices.reserved_storage_bytes), 0))
+      SQL
 
       has_many :indices,
         foreign_key: :zoekt_node_id, inverse_of: :node, class_name: '::Search::Zoekt::Index'
@@ -33,7 +38,7 @@ module Search
       validates :total_bytes, presence: true
       validates :metadata, json_schema: { filename: 'zoekt_node_metadata' }
 
-      attribute :metadata, :ind_jsonb # for indifferent access
+      attribute :metadata, ::Gitlab::Database::Type::IndifferentJsonb.new # for indifferent access
 
       scope :by_name, ->(*names) { where("metadata->>'name' IN (?)", names) }
       scope :lost, -> { where(last_seen_at: ..LOST_DURATION_THRESHOLD.ago) }
@@ -43,6 +48,18 @@ module Search
         searchable.joins(:zoekt_repositories)
                   .merge(Repository.searchable)
                   .where(zoekt_repositories: { project: project })
+      end
+      scope :with_positive_unclaimed_storage_bytes, -> do
+        sql = <<~SQL
+          zoekt_nodes.*, #{UNCLAIMED_STORAGE_BYTES_FORMULA} AS unclaimed_storage_bytes
+        SQL
+        left_joins(:indices).group(:id).having("#{UNCLAIMED_STORAGE_BYTES_FORMULA} >= 0").select(sql)
+      end
+      scope :order_by_unclaimed_space, -> do
+        with_positive_unclaimed_storage_bytes.order('unclaimed_storage_bytes')
+      end
+      scope :negative_unclaimed_storage_bytes, -> do
+        left_joins(:indices).group(:id).having("#{UNCLAIMED_STORAGE_BYTES_FORMULA} < 0")
       end
 
       def self.find_or_initialize_by_task_request(params)
@@ -119,6 +136,14 @@ module Search
         used_bytes / total_bytes.to_f
       end
 
+      def unclaimed_storage_bytes
+        free_bytes - (reserved_storage_bytes - indexed_bytes)
+      end
+
+      def free_bytes
+        total_bytes - used_bytes
+      end
+
       def lost?
         last_seen_at <= LOST_DURATION_THRESHOLD.ago
       end
@@ -131,9 +156,15 @@ module Search
       end
 
       def save_debounce
-        return if persisted? && updated_at && (Time.current - updated_at) < DEBOUNCE_DELAY
+        return true if persisted? && updated_at && (Time.current - updated_at) < DEBOUNCE_DELAY
 
         save
+      end
+
+      private
+
+      def reserved_storage_bytes
+        indices.sum(:reserved_storage_bytes)
       end
     end
   end

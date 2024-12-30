@@ -1,7 +1,25 @@
 import { __, s__, sprintf } from '~/locale';
 import { helpPagePath } from '~/helpers/help_page_helper';
+import { DOCS_URL_IN_EE_DIR } from 'jh_else_ce/lib/utils/url_utility';
 
 export const maxNameLength = 255;
+export const maxControlsNumber = 5;
+export const requirementsDocsUrl = `${DOCS_URL_IN_EE_DIR}/user/compliance/compliance_center/compliance_standards_adherence_dashboard.html`;
+
+export const requirementEvents = Object.freeze({
+  create: 'create',
+  update: 'update',
+  delete: 'delete',
+});
+
+export const emptyRequirement = {
+  name: '',
+  description: '',
+};
+export const requirementDefaultValidationState = {
+  name: null,
+  description: null,
+};
 export const i18n = {
   basicInformation: s__('ComplianceFrameworks|Basic information'),
   basicInformationDescription: s__(
@@ -31,7 +49,7 @@ export const i18n = {
     `ComplianceFrameworks|To unlink this policy and framework, edit the policy's scope.`,
   ),
   policiesUnlinkedTooltip: s__(
-    `ComplianceFrameworks|To link this policy and framework,  edit  the policy's scope.`,
+    `ComplianceFrameworks|To link this policy and framework, edit the policy's scope.`,
   ),
 
   addFrameworkTitle: s__('ComplianceFrameworks|New compliance framework'),
@@ -41,7 +59,7 @@ export const i18n = {
 
   deleteButtonText: s__('ComplianceFrameworks|Delete framework'),
   deleteButtonLinkedPoliciesDisabledTooltip: s__(
-    "ComplianceFrameworks|Compliance frameworks that are linked to an active policy can't be deleted",
+    "ComplianceFrameworks|Compliance frameworks that have a scoped policy can't be deleted",
   ),
   deleteButtonDefaultFrameworkDisabledTooltip: s__(
     "ComplianceFrameworks|The default framework can't be deleted",
@@ -121,5 +139,9 @@ continue to take precedence over the new pipeline execution policy.`),
   ),
   projectsInfoText: s__(
     'ComplianceFrameworks|Go to the %{linkStart}compliance center / project page%{linkEnd} to apply projects for this framework.',
+  ),
+  requirementRemovedMessage: s__('ComplianceFrameworks|Requirement removed.'),
+  requirementDeleteError: s__(
+    'ComplianceFrameworks|An error occurred while deleting the requirement.',
   ),
 };

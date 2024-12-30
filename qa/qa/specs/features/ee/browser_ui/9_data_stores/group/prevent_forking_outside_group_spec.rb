@@ -19,8 +19,6 @@ module QA
 
       after do
         project.group.sandbox.update_group_setting(group_setting: 'prevent_forking_outside_group', value: false)
-        project.remove_via_api!
-        group_for_fork.remove_via_api!
       end
 
       context 'when disabled' do
@@ -28,7 +26,7 @@ module QA
           set_prevent_forking_outside_group('disabled')
         end
 
-        it 'allows forking outside of group', :blocking,
+        it 'allows forking outside of group',
           testcase: 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/347870' do
           project.visit!
 
@@ -45,7 +43,7 @@ module QA
           set_prevent_forking_outside_group('enabled')
         end
 
-        it 'does not allow forking outside of group', :blocking,
+        it 'does not allow forking outside of group',
           testcase: 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/347872' do
           project.visit!
 

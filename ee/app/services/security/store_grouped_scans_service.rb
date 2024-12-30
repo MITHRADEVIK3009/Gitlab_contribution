@@ -8,13 +8,15 @@ module Security
     LEASE_TRY_AFTER = 3.seconds
     LEASE_NAMESPACE = "store_grouped_scans"
 
-    def self.execute(artifacts)
-      new(artifacts).execute
+    def self.execute(artifacts, pipeline, file_type)
+      new(artifacts, pipeline, file_type).execute
     end
 
-    def initialize(artifacts)
+    def initialize(artifacts, pipeline, file_type)
       @artifacts = artifacts
+      @pipeline = pipeline
       @known_keys = Set.new
+      @file_type = file_type&.to_s
     end
 
     def execute
@@ -25,22 +27,19 @@ module Security
       end
     rescue Gitlab::Ci::Parsers::ParserError => error
       Gitlab::ErrorTracking.track_exception(error)
+    ensure
+      ::Ci::CompareSecurityReportsService.set_security_report_type_to_ready(
+        pipeline_id: pipeline.id,
+        report_type: file_type
+      )
     end
 
     private
 
-    attr_reader :artifacts, :known_keys
+    attr_reader :artifacts, :pipeline, :known_keys, :file_type
 
     def lease_key
-      "#{LEASE_NAMESPACE}:#{pipeline_id}:#{report_type}"
-    end
-
-    def pipeline_id
-      artifacts.first&.job&.pipeline_id
-    end
-
-    def report_type
-      artifacts.first&.file_type
+      "#{LEASE_NAMESPACE}:#{pipeline.id}:#{file_type}"
     end
 
     def sorted_artifacts

@@ -7,36 +7,36 @@ module CodeSuggestions
     # https://cloud.google.com/vertex-ai/docs/generative-ai/code/code-models-overview
     SUPPORTED_LANGUAGES = {
       "C" => %w[c],
-      "C++" => %w[cc cpp],
-      "C#" => %w[cs],
-      "Clojure" => %w[clj cljs cljc],
+      "C++" => %w[cc cpp cxx hpp hh],
+      "C#" => %w[cs csx],
+      "Clojure" => %w[clj cljs cljc edn],
       "Dart" => %w[dart],
-      "Elixir" => %w[ex],
-      "Erlang" => %w[erl],
-      "Fortran" => %w[f],
+      "Elixir" => %w[ex exs],
+      "Erlang" => %w[erl hrl],
+      "Fortran" => %w[f f90 f95 f03 f08],
       "Go" => %w[go],
-      "SQL" => %w[sql],
-      "Groovy" => %w[groovy],
-      "Haskell" => %w[hs],
-      "HTML" => %w[html],
+      "SQL" => %w[sql ddl dml],
+      "Groovy" => %w[groovy gvy gy gsh],
+      "Haskell" => %w[hs lhs],
+      "HTML" => %w[html htm xhtml],
       "Java" => %w[java],
-      "JavaScript" => %w[js],
-      "Kotlin" => %w[kt kts],
-      "Lean" => %w[lean],
-      "Objective-C" => %w[m],
-      "OCaml" => %w[ml],
-      "Perl" => %w[pl],
-      "PHP" => %w[php],
-      "Python" => %w[py],
-      "Ruby" => %w[rb],
-      "Rust" => %w[rs],
-      "Scala" => %w[scala],
-      "Shell" => %w[sh],
+      "JavaScript" => %w[js mjs cjs jsx vue],
+      "Kotlin" => %w[kt kts ktm],
+      "Lean" => %w[lean hlean],
+      "Objective-C" => %w[m mm],
+      "OCaml" => %w[ml mli],
+      "Perl" => %w[pl pm pod t],
+      "PHP" => %w[php phtml php3 php4 php5 php7 phps],
+      "Python" => %w[py ipynb pyw pyc pyo],
+      "Ruby" => %w[rb erb rake],
+      "Rust" => %w[rs toml],
+      "Scala" => %w[scala sc sbt],
+      "Shell" => %w[sh bash zsh ksh fish],
       "Solidity" => %w[sol],
       "Swift" => %w[swift],
-      "TypeScript" => %w[ts],
+      "TypeScript" => %w[ts tsx],
       "VBScript" => %w[vb vbs],
-      "Verilog" => %w[v]
+      "Verilog" => %w[v sv svh]
     }.freeze
 
     LANGUAGE_COMMENT_FORMATS = {
@@ -216,13 +216,14 @@ module CodeSuggestions
       examples.select { |example| example['trigger_type'] == type }
     end
 
-    def cursor_inside_empty_function?(content, suffix)
-      return false unless content
+    def cursor_inside_empty_function?(content_above_cursor, content_below_cursor)
+      return false unless content_above_cursor
 
       return false unless LANGUAGE_METHOD_PATTERNS.has_key?(@name)
 
-      LANGUAGE_METHOD_PATTERNS[@name]['empty_function'].match?(content.strip.lines.last) &&
-        (suffix.blank? || LANGUAGE_METHOD_PATTERNS[@name]['function'].match?(suffix.strip.lines.first))
+      LANGUAGE_METHOD_PATTERNS[@name]['empty_function'].match?(content_above_cursor.strip.lines.last) &&
+        (content_below_cursor.blank? || LANGUAGE_METHOD_PATTERNS[@name]['function'].match?(content_below_cursor
+          .strip.lines.first))
     end
 
     private

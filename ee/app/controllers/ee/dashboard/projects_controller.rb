@@ -14,6 +14,8 @@ module EE
 
       # rubocop:disable Gitlab/ModuleWithInstanceVariables
       def removed
+        return redirect_to inactive_dashboard_projects_path if ::Feature.enabled?(:your_work_projects_vue, current_user)
+
         @projects = load_projects(params.merge(projects_pending_deletion_params))
 
         respond_to do |format|
@@ -41,7 +43,7 @@ module EE
       end
 
       def projects_pending_deletion_params
-        finder_params = { aimed_for_deletion: true, include_hidden: true }
+        finder_params = { aimed_for_deletion: true }
 
         unless current_user.can_admin_all_resources?
           finder_params[:min_access_level] = ::Gitlab::Access::OWNER

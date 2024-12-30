@@ -15,6 +15,23 @@ query groupScanResultPolicies(
         enabled
         updatedAt
         deprecatedProperties
+        actionApprovers {
+          allGroups {
+            id
+            webUrl
+            fullPath
+          }
+          customRoles {
+            id
+            name
+          }
+          roles
+          users {
+            id
+            webUrl
+            name
+          }
+        }
         userApprovers {
           id
           name

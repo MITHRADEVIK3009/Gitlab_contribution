@@ -60,6 +60,10 @@ module GitlabSubscriptions
       raise NoMethodError, 'This method must be implemented in a subclass'
     end
 
+    def core_feature_two_header_text
+      nil
+    end
+
     def hero_thumbnail
       raise NoMethodError, 'This method must be implemented in a subclass'
     end
@@ -70,6 +74,10 @@ module GitlabSubscriptions
 
     def core_section_one_card_collection
       raise NoMethodError, 'This method must be implemented in a subclass'
+    end
+
+    def core_section_two_card_collection
+      []
     end
 
     def render_footer_link(link_path:, link_text:, track_action:, track_label:)
@@ -91,9 +99,10 @@ module GitlabSubscriptions
           label: trial_status_cta_label
         }.to_json,
         button_attributes: {
-          category: 'secondary',
+          category: buy_now_link ? 'secondary' : 'primary',
           variant: 'confirm',
-          class: 'gl-w-full sm:gl-w-auto'
+          class: 'gl-w-full sm:gl-w-auto',
+          'data-testid': 'trial-discover-hand-raise-lead-button'
         }.to_json
       }
     end
@@ -108,6 +117,14 @@ module GitlabSubscriptions
       else
         "#{trial_type}_expired_trial"
       end
+    end
+
+    def core_feature_one_grid_class
+      'md:gl-grid-cols-4'
+    end
+
+    def core_feature_two_grid_class
+      'md:gl-grid-cols-4'
     end
   end
 end

@@ -12,7 +12,6 @@ import createMockApollo from 'helpers/mock_apollo_helper';
 import {
   workItemResponseFactory,
   epicType,
-  issueType,
   mockParticipantWidget,
 } from 'jest/work_items/mock_data';
 import WorkItemParent from '~/work_items/components/work_item_parent.vue';
@@ -64,7 +63,7 @@ describe('EE WorkItemAttributesWrapper component', () => {
     workItem = workItemQueryResponse.data.workItem,
     handler = successHandler,
     confidentialityMock = [updateWorkItemMutation, jest.fn()],
-    featureFlags = { workItemsRolledupDates: true },
+    featureFlags = {},
     hasSubepicsFeature = true,
     workItemParticipantsQueryHandler = workItemParticipantsQuerySuccessHandler,
   } = {}) => {
@@ -120,42 +119,23 @@ describe('EE WorkItemAttributesWrapper component', () => {
   });
 
   describe('weight widget', () => {
-    describe.each`
-      description                               | editableWeightWidget | weightWidgetPresent | exists
-      ${'when widget is returned from API'}     | ${true}              | ${true}             | ${true}
-      ${'when widget is not returned from API'} | ${true}              | ${false}            | ${false}
-      ${'when widget is returned from API'}     | ${false}             | ${true}             | ${false}
-      ${'when widget is not returned from API'} | ${false}             | ${false}            | ${false}
-    `('$description', ({ weightWidgetPresent, exists, editableWeightWidget }) => {
-      it(`when the weight widget is ${editableWeightWidget ? 'editable' : 'not editable'} ${weightWidgetPresent && editableWeightWidget ? 'renders' : 'does not render'} weight component`, async () => {
-        const response = workItemResponseFactory({ weightWidgetPresent, editableWeightWidget });
-        createComponent({ workItem: response.data.workItem });
+    it('allows widget to render if it exists', async () => {
+      const response = workItemResponseFactory({ weightWidgetPresent: true });
+      createComponent({ workItem: response.data.workItem });
 
-        await waitForPromises();
+      await waitForPromises();
 
-        expect(findWorkItemWeight().exists()).toBe(exists);
-      });
+      expect(findWorkItemWeight().exists()).toBe(true);
     });
 
-    it.each`
-      workItemType | typeName   | description          | expected | editableWeightWidget
-      ${epicType}  | ${`Epic`}  | ${'does not render'} | ${false} | ${false}
-      ${issueType} | ${`Issue`} | ${'renders'}         | ${true}  | ${true}
-    `(
-      '$description WorkItemWeight when workItemType is $typeName',
-      async ({ workItemType, expected, editableWeightWidget }) => {
-        const response = workItemResponseFactory({
-          weightWidgetPresent: true,
-          workItemType,
-          editableWeightWidget,
-        });
-        createComponent({ workItem: response.data.workItem });
+    it('hides widget if data doesn"t exist', async () => {
+      const response = workItemResponseFactory({ weightWidgetPresent: false });
+      createComponent({ workItem: response.data.workItem });
 
-        await waitForPromises();
+      await waitForPromises();
 
-        expect(findWorkItemWeight().exists()).toBe(expected);
-      },
-    );
+      expect(findWorkItemWeight().exists()).toBe(false);
+    });
 
     it('emits an error event to the wrapper', async () => {
       const response = workItemResponseFactory({ weightWidgetPresent: true });
@@ -297,30 +277,25 @@ describe('EE WorkItemAttributesWrapper component', () => {
   });
 
   describe('rolledup dates widget', () => {
-    const createComponentWithRolledupDates = async ({ featureFlag = true } = {}) => {
+    const createComponentWithRolledupDates = async () => {
       const response = workItemResponseFactory({
-        rolledupDatesWidgetPresent: true,
-        datesWidgetPresent: false,
+        datesWidgetPresent: true,
         workItemType: epicType,
       });
 
       createComponent({
         workItem: response.data.workItem,
         handler: jest.fn().mockResolvedValue(workItemQueryResponse),
-        featureFlags: { workItemsRolledupDates: featureFlag },
+        featureFlags: {},
       });
 
       await waitForPromises();
     };
 
-    it.each`
-      description                                                              | featureFlag | exists
-      ${'renders rolledup dates widget when feature flag is enabled'}          | ${true}     | ${true}
-      ${'does not render rolledup dates widget when feature flag is disabled'} | ${false}    | ${false}
-    `('$description', async ({ featureFlag, exists }) => {
-      await createComponentWithRolledupDates({ featureFlag });
+    it('renders rolledup dates widget', async () => {
+      await createComponentWithRolledupDates();
 
-      expect(findWorkItemRolledupDates().exists()).toBe(exists);
+      expect(findWorkItemRolledupDates().exists()).toBe(true);
     });
   });
 });

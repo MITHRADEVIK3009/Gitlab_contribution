@@ -51,26 +51,23 @@ module EE
           requirements: %i[requirements],
           requirements_v2: %i[requirements],
           coverage_fuzzing: %i[coverage_fuzzing],
-          api_fuzzing: %i[api_fuzzing]
+          api_fuzzing: %i[api_fuzzing],
+          cyclonedx: %i[dependency_scanning container_scanning]
         }.freeze
 
         state_machine :status do
+          before_transition any => ::Ci::Pipeline.completed_with_manual_statuses do |pipeline|
+            ::Ci::CompareSecurityReportsService.set_security_mr_widget_to_polling(pipeline_id: pipeline.id)
+          end
+
           after_transition any => ::Ci::Pipeline.completed_with_manual_statuses do |pipeline|
             pipeline.run_after_commit do
               if pipeline.can_store_security_reports?
                 ::Security::StoreScansWorker.perform_async(pipeline.id)
               else
                 ::Sbom::ScheduleIngestReportsService.new(pipeline).execute
+                ::Ci::CompareSecurityReportsService.set_security_mr_widget_to_ready(pipeline_id: pipeline.id)
               end
-            end
-          end
-
-          after_transition any => ::Ci::Pipeline.completed_statuses do |pipeline|
-            next if ::Feature.enabled?(:ai_enable_internal_repository_xray_service, pipeline.project)
-            next unless pipeline.has_repository_xray_reports?
-
-            pipeline.run_after_commit do
-              ::Ai::StoreRepositoryXrayWorker.perform_async(pipeline.id)
             end
           end
 
@@ -80,7 +77,7 @@ module EE
             end
           end
 
-          after_transition any => ::Ci::Pipeline.completed_statuses do |pipeline|
+          after_transition any => ::Ci::Pipeline.completed_with_manual_statuses do |pipeline|
             pipeline.run_after_commit do
               ::Security::UnenforceablePolicyRulesPipelineNotificationWorker.perform_async(pipeline.id)
             end
@@ -114,7 +111,7 @@ module EE
       end
 
       def security_reports(report_types: [])
-        reports_scope = report_types.empty? ? ::Ci::JobArtifact.security_reports : ::Ci::JobArtifact.security_reports(file_types: report_types)
+        reports_scope = report_types.empty? ? ::Ci::JobArtifact.security_reports(project: project) : ::Ci::JobArtifact.security_reports(file_types: report_types, project: project)
         types_to_collect = report_types.empty? ? ::EE::Enums::Ci::JobArtifact.security_report_file_types : report_types
 
         ::Gitlab::Ci::Reports::Security::Reports.new(self).tap do |security_reports|
@@ -225,10 +222,6 @@ module EE
         @security_findings_partition_number ||= security_scans.first&.findings_partition_number || Security::Finding.active_partition_number
       end
 
-      def has_security_findings?
-        security_findings.exists?
-      end
-
       def has_security_findings_in_self_and_descendants?
         Security::Finding.by_project_id_and_pipeline_ids(project_id, self_and_project_descendants.pluck(:id)).exists?
       end
@@ -275,11 +268,11 @@ module EE
       def has_security_reports?
         security_and_license_scanning_file_types = EE::Enums::Ci::JobArtifact.security_report_file_types | %w[license_scanning]
 
-        complete_or_manual_and_has_reports?(::Ci::JobArtifact.with_file_types(security_and_license_scanning_file_types))
-      end
+        if ::Feature.enabled?(:dependency_scanning_for_pipelines_with_cyclonedx_reports, project)
+          security_and_license_scanning_file_types |= %w[cyclonedx]
+        end
 
-      def has_repository_xray_reports?
-        complete_and_has_reports?(::Ci::JobArtifact.repository_xray_reports)
+        complete_or_manual_and_has_reports?(::Ci::JobArtifact.with_file_types(security_and_license_scanning_file_types))
       end
 
       def has_all_security_policies_reports?
@@ -292,8 +285,8 @@ module EE
       end
 
       def merge_requests_as_base_pipeline
-        merge_request_diffs = ::MergeRequestDiff.where(project_id: project_id, base_commit_sha: sha)
-        project.merge_requests.opened.where(id: merge_request_diffs.select(:merge_request_id))
+        merge_request_diffs = ::MergeRequestDiff.where(project_id: project_id, base_commit_sha: sha).regular
+        project.merge_requests.opened.by_latest_merge_request_diffs(merge_request_diffs)
       end
 
       private

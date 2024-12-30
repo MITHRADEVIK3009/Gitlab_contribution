@@ -52,6 +52,10 @@ module EE
 
       private
 
+      def create_from_template?
+        super || ::Gitlab::Utils.to_boolean(params[:use_custom_template])
+      end
+
       attr_reader :mirror, :mirror_trigger_builds
 
       def remove_unallowed_params
@@ -92,6 +96,15 @@ module EE
         end
       end
 
+      override :execute_hooks
+      def execute_hooks
+        super
+        return unless project.has_active_hooks?(:project_hooks)
+
+        hook_data = ::Gitlab::HookData::ProjectBuilder.new(project).build(:create)
+        project.execute_hooks(hook_data, :project_hooks)
+      end
+
       def create_security_policy_configuration_if_exists
         return if security_policy_target.blank?
 
@@ -114,7 +127,7 @@ module EE
 
         configurations.each do |configuration|
           ::Security::ProcessScanResultPolicyWorker.perform_async(project.id, configuration.id)
-          ::Security::SyncProjectPoliciesWorker.perform_async(project.id, configuration.id) if configuration.persist_policies?
+          ::Security::SyncProjectPoliciesWorker.perform_async(project.id, configuration.id)
         end
       end
 

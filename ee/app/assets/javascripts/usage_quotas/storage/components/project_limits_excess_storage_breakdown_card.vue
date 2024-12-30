@@ -1,17 +1,9 @@
 <script>
-import {
-  GlIcon,
-  GlLink,
-  GlCard,
-  GlButton,
-  GlProgressBar,
-  GlModalDirective,
-  GlSkeletonLoader,
-} from '@gitlab/ui';
+import { GlCard, GlButton, GlProgressBar, GlModalDirective, GlSkeletonLoader } from '@gitlab/ui';
 import { sprintf, s__ } from '~/locale';
-import { usageQuotasHelpPaths } from '~/usage_quotas/storage/constants';
 import NumberToHumanSize from '~/vue_shared/components/number_to_human_size/number_to_human_size.vue';
-import { STORAGE_STATISTICS_USAGE_QUOTA_LEARN_MORE, BUY_STORAGE } from '../constants';
+import HelpPageLink from '~/vue_shared/components/help_page_link/help_page_link.vue';
+import HelpIcon from '~/vue_shared/components/help_icon/help_icon.vue';
 
 /**
  * ProjectLimitsExcessStorageBreakdownCard
@@ -25,8 +17,8 @@ import { STORAGE_STATISTICS_USAGE_QUOTA_LEARN_MORE, BUY_STORAGE } from '../const
 export default {
   name: 'ProjectLimitsExcessStorageBreakdownCard',
   components: {
-    GlIcon,
-    GlLink,
+    HelpIcon,
+    HelpPageLink,
     GlCard,
     GlButton,
     GlProgressBar,
@@ -68,11 +60,9 @@ export default {
       );
       return Math.min(usedRatio, 100);
     },
-    percentageRemaining() {
-      const percentageRemaining = Math.max(100 - this.percentageUsed, 0);
-
-      return sprintf(s__('UsageQuota|%{percentageRemaining}%% purchased storage remaining.'), {
-        percentageRemaining,
+    percentageUsedSubtitle() {
+      return sprintf(s__('UsageQuota|You have used %{percentageUsed}%% of your total storage.'), {
+        percentageUsed: this.percentageUsed,
       });
     },
     planStorageDescription() {
@@ -86,14 +76,11 @@ export default {
     },
   },
   i18n: {
-    PROJECT_ENFORCEMENT_PURCHASE_CARD_TITLE: s__('UsageQuota|Total excess storage'),
-    STORAGE_STATISTICS_USAGE_QUOTA_LEARN_MORE,
+    PROJECT_ENFORCEMENT_PURCHASE_CARD_TITLE: s__('UsageQuota|Excess storage usage'),
     PROJECT_ENFORCEMENT_PURCHASE_CARD_SUBTITLE: s__(
       'UsageQuota|This namespace is under project-level limits, so only repository and LFS storage usage above the limit included in the plan is counted as excess storage. You can increase excess storage limit by purchasing storage packages.',
     ),
-    BUY_STORAGE,
   },
-  usageQuotasHelpPaths,
 };
 </script>
 
@@ -109,14 +96,15 @@ export default {
         <div class="gl-font-bold" data-testid="purchased-storage-card-title">
           {{ $options.i18n.PROJECT_ENFORCEMENT_PURCHASE_CARD_TITLE }}
 
-          <gl-link
-            :href="$options.usageQuotasHelpPaths.usageQuotasProjectStorageLimit"
+          <help-page-link
+            href="user/storage_usage_quotas"
+            anchor="view-storage"
             target="_blank"
             class="gl-ml-2"
-            :aria-label="$options.i18n.STORAGE_STATISTICS_USAGE_QUOTA_LEARN_MORE"
+            :aria-label="s__('UsageQuota|Learn more about usage quotas.')"
           >
-            <gl-icon name="question-o" />
-          </gl-link>
+            <help-icon />
+          </help-page-link>
         </div>
         <template v-if="purchaseStorageUrl">
           <gl-button
@@ -128,7 +116,7 @@ export default {
             data-testid="purchase-more-storage"
             class="gl-absolute gl-right-4 gl-top-4"
           >
-            {{ $options.i18n.BUY_STORAGE }}
+            {{ s__('UsageQuota|Buy storage') }}
           </gl-button>
           <gl-button
             v-else
@@ -138,7 +126,7 @@ export default {
             data-testid="purchase-more-storage"
             class="gl-absolute gl-right-4 gl-top-4"
           >
-            {{ $options.i18n.BUY_STORAGE }}
+            {{ s__('UsageQuota|Buy storage') }}
           </gl-button>
         </template>
       </div>
@@ -158,8 +146,8 @@ export default {
       </div>
       <template v-if="showPercentageInfo">
         <gl-progress-bar :value="percentageUsed" class="gl-my-4" />
-        <div data-testid="purchased-storage-percentage-remaining">
-          {{ percentageRemaining }}
+        <div data-testid="purchased-storage-percentage-used">
+          {{ percentageUsedSubtitle }}
         </div>
       </template>
       <hr class="gl-my-4" />

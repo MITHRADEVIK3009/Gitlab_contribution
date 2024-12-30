@@ -3,16 +3,6 @@
 module EE
   module Groups
     module SettingsHelper
-      def saas_user_caps_help_text(group)
-        project_sharing_docs_url = help_page_path('user/group/access_and_permissions', anchor: 'prevent-a-project-from-being-shared-with-groups')
-        group_sharing_docs_url = help_page_path('user/group/access_and_permissions', anchor: 'prevent-group-sharing-outside-the-group-hierarchy')
-
-        project_sharing_docs_link_start = '<a href="%{url}" target="_blank" rel="noopener noreferrer">'.html_safe % { url: project_sharing_docs_url }
-        group_sharing_docs_link_start = '<a href="%{url}" target="_blank" rel="noopener noreferrer">'.html_safe % { url: group_sharing_docs_url }
-
-        ERB::Util.html_escape(saas_user_caps_i18n_string(group)) % { project_sharing_docs_link_start: project_sharing_docs_link_start, group_sharing_docs_link_start: group_sharing_docs_link_start, link_end: '</a>'.html_safe }
-      end
-
       def unique_project_download_limit_settings_data
         settings = @group.namespace_settings || ::NamespaceSetting.new
         limit = settings.unique_project_download_limit
@@ -32,13 +22,27 @@ module EE
       end
 
       def show_group_ai_settings?
-        @group.licensed_ai_features_available?
+        @group.licensed_ai_features_available? && show_gitlab_duo_settings_app?(@group)
       end
 
       def show_early_access_program_banner?
         return false unless ::Feature.enabled?(:early_access_program_toggle, @current_user)
 
         !current_user.user_preference.early_access_program_participant? && @group.experiment_features_enabled
+      end
+
+      def group_ai_general_settings_helper_data
+        {
+          on_general_settings_page: 'true',
+          configuration_settings_path: group_settings_gitlab_duo_path(@group)
+        }
+      end
+
+      def group_ai_configuration_settings_helper_data
+        {
+          on_general_settings_page: 'false',
+          redirect_path: group_settings_gitlab_duo_path(@group)
+        }.merge(group_ai_settings_helper_data)
       end
 
       def group_ai_settings_helper_data
@@ -50,10 +54,22 @@ module EE
           experiment_features_enabled: @group.namespace_settings.experiment_features_enabled.to_s,
           are_experiment_settings_allowed: @group.experiment_settings_allowed?.to_s,
           show_early_access_banner: show_early_access_program_banner?.to_s,
-          redirect_path: edit_group_path(@group),
           early_access_path: group_early_access_opt_in_path(@group),
           update_id: @group.id
         }
+      end
+
+      def group_amazon_q_settings_view_model_data
+        {
+          group_id: @group.id.to_s,
+          init_availability: @group.namespace_settings.duo_availability.to_s,
+          are_duo_settings_locked: @group.namespace_settings.duo_features_enabled_locked?,
+          cascading_settings_data: cascading_namespace_settings_tooltip_raw_data(:duo_features_enabled, @group, method(:edit_group_path))
+        }
+      end
+
+      def group_amazon_q_settings_view_model_json
+        ::Gitlab::Json.generate(group_amazon_q_settings_view_model_data.deep_transform_keys { |k| k.to_s.camelize(:lower) })
       end
 
       def seat_controls_disabled_help_text(group)

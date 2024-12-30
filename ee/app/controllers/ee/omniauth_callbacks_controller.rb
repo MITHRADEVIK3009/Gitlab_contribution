@@ -45,24 +45,22 @@ module EE
       if provider.to_sym.in?(::AuthHelper.providers_for_base_controller)
         ::Onboarding::StatusCreateService
           .new(
-            request.env.fetch('omniauth.params', {}).deep_symbolize_keys, session, user, onboarding_first_step_path
+            request.env.fetch('omniauth.params', {}).deep_symbolize_keys,
+            session['user_return_to'],
+            user,
+            onboarding_first_step_path
           ).execute
-        clear_memoization(:onboarding_status) # clear since registration_type is now set
+        clear_memoization(:onboarding_status_presenter) # clear since registration_type is now set
 
-        # We need to do this here since the subscription flow relies on what was set in the stored_location_for(:user)
-        # that was set on initial redirect from the SubscriptionsController#new and super will wipe that out.
+        # We need to do this here since the subscription flow relies on what was set
+        # in the stored_location_for(:user) that was set on initial redirect from
+        # the GitlabSubscriptions::SubscriptionsController#new and super will wipe that out.
         # Then the RegistrationsIdentityVerificationController#success will get
         # whatever is set in super instead of the subscription path we desire.
-        super unless onboarding_status.preserve_stored_location?
+        super unless onboarding_status_presenter.preserve_stored_location?
       else
         super
       end
-    end
-
-    def onboarding_params
-      # The sign in path for creating an account with sso will not have params as there are no
-      # leads that would start out there. So we need to protect for that here by using fetch
-      request.env.fetch('omniauth.params', {}).slice('glm_source', 'glm_content')
     end
 
     override :sign_in_and_redirect_or_verify_identity

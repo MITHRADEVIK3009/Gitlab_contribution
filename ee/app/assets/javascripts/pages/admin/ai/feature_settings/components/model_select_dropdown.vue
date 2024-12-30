@@ -3,6 +3,8 @@ import { GlCollapsibleListbox, GlButton } from '@gitlab/ui';
 import { s__, sprintf } from '~/locale';
 import { createAlert } from '~/alert';
 import updateAiFeatureSetting from '../graphql/mutations/update_ai_feature_setting.mutation.graphql';
+import getAiFeatureSettingsQuery from '../graphql/queries/get_ai_feature_settings.query.graphql';
+import getSelfHostedModelsQuery from '../../self_hosted_models/graphql/queries/get_self_hosted_models.query.graphql';
 
 const PROVIDERS = {
   DISABLED: 'disabled',
@@ -10,15 +12,12 @@ const PROVIDERS = {
   SELF_HOSTED: 'self_hosted',
 };
 
-const FEATURE_DISABLED = 'DISABLED';
-
 export default {
   name: 'ModelSelectDropdown',
   components: {
     GlCollapsibleListbox,
     GlButton,
   },
-  inject: ['newSelfHostedModelPath'],
   props: {
     aiFeatureSetting: {
       type: Object,
@@ -34,7 +33,7 @@ export default {
   data() {
     const { provider, selfHostedModel, validModels } = this.aiFeatureSetting;
 
-    const selectedOption = provider === PROVIDERS.DISABLED ? FEATURE_DISABLED : selfHostedModel?.id;
+    const selectedOption = provider === PROVIDERS.SELF_HOSTED ? selfHostedModel?.id : provider;
 
     return {
       provider,
@@ -46,31 +45,39 @@ export default {
   },
   computed: {
     dropdownItems() {
-      const modelOptions = this.compatibleModels.map((model) => ({
-        value: model.id,
-        text: `${model.name} (${model.model})`,
+      const modelOptions = this.compatibleModels.map(({ name, modelDisplayName, id }) => ({
+        value: id,
+        text: `${name} (${modelDisplayName})`,
       }));
 
       // Add an option to disable the feature
       const disableOption = {
-        value: FEATURE_DISABLED,
+        value: PROVIDERS.DISABLED,
         text: s__('AdminAIPoweredFeatures|Disabled'),
       };
 
-      return [...modelOptions, disableOption];
+      const vendoredOption = {
+        value: PROVIDERS.VENDORED,
+        text: s__('AdminAIPoweredFeatures|GitLab AI Vendor'),
+      };
+
+      return [...modelOptions, vendoredOption, disableOption];
     },
     selectedModel() {
       return this.compatibleModels.find((m) => m.id === this.selfHostedModelId);
     },
     dropdownToggleText() {
-      if (this.provider === PROVIDERS.VENDORED) {
-        return s__('AdminAIPoweredFeatures|Select a self-hosted model');
-      }
       if (this.provider === PROVIDERS.DISABLED) {
         return s__('AdminAIPoweredFeatures|Disabled');
       }
+      if (this.provider === PROVIDERS.VENDORED) {
+        return s__('AdminAIPoweredFeatures|GitLab AI Vendor');
+      }
+      if (this.selectedModel) {
+        return `${this.selectedModel.name} (${this.selectedModel.modelDisplayName})`;
+      }
 
-      return `${this.selectedModel.name} (${this.selectedModel.model})`;
+      return s__('AdminAIPoweredFeatures|Select a self-hosted model');
     },
   },
   methods: {
@@ -78,11 +85,17 @@ export default {
       this.isSaving = true;
 
       try {
-        const selectedOption = {
-          option,
-          provider: option === FEATURE_DISABLED ? PROVIDERS.DISABLED : PROVIDERS.SELF_HOSTED,
-          selfHostedModelId: option === FEATURE_DISABLED ? null : option,
-        };
+        const selectedOption = [PROVIDERS.DISABLED, PROVIDERS.VENDORED].includes(option)
+          ? {
+              option,
+              provider: option,
+              selfHostedModelId: null,
+            }
+          : {
+              option,
+              provider: PROVIDERS.SELF_HOSTED,
+              selfHostedModelId: option,
+            };
 
         const { data } = await this.$apollo.mutate({
           mutation: updateAiFeatureSetting,
@@ -93,6 +106,10 @@ export default {
               aiSelfHostedModelId: selectedOption.selfHostedModelId,
             },
           },
+          refetchQueries: [
+            { query: getSelfHostedModelsQuery },
+            { query: getAiFeatureSettingsQuery },
+          ],
         });
 
         if (data) {
@@ -134,7 +151,7 @@ export default {
 </script>
 <template>
   <gl-collapsible-listbox
-    class="gl-w-31"
+    class="md:gl-w-31"
     :selected="selectedOption"
     :items="dropdownItems"
     :toggle-text="dropdownToggleText"
@@ -146,11 +163,7 @@ export default {
   >
     <template #footer>
       <div class="gl-border-t-1 gl-border-t-dropdown !gl-p-2 gl-border-t-solid">
-        <gl-button
-          data-testid="add-self-hosted-model-button"
-          :href="newSelfHostedModelPath"
-          category="tertiary"
-        >
+        <gl-button data-testid="add-self-hosted-model-button" category="tertiary" to="new">
           {{ s__('AdminAIPoweredFeatures|Add self-hosted model') }}
         </gl-button>
       </div>

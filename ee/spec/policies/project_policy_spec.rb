@@ -66,6 +66,7 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
 
     it_behaves_like 'project policies as anonymous'
     it_behaves_like 'project policies as guest'
+    it_behaves_like 'project policies as planner'
     it_behaves_like 'project policies as reporter'
     it_behaves_like 'project policies as developer'
     it_behaves_like 'project policies as maintainer'
@@ -76,6 +77,9 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
     context 'auditor' do
       let(:current_user) { auditor }
       let(:auditor_permission_exclusions) { [:fork_project, :create_merge_request_in] }
+      let(:auditor_as_guest_exclusions) do
+        %i[create_note read_confidential_issues create_project create_issue create_note upload_file admin_issue_link]
+      end
 
       before do
         stub_licensed_features(security_dashboard: true, license_scanning: true)
@@ -87,6 +91,7 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
           is_expected.to be_disallowed(*maintainer_permissions)
           is_expected.to be_disallowed(*owner_permissions)
           is_expected.to be_disallowed(*(guest_permissions - auditor_permissions))
+          is_expected.to be_disallowed(*(planner_permissions - auditor_permissions - [:read_confidential_issues]))
           is_expected.to be_allowed(*auditor_permission_exclusions)
           is_expected.to be_allowed(*auditor_permissions)
         end
@@ -101,6 +106,7 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
             is_expected.to be_disallowed(*maintainer_permissions)
             is_expected.to be_disallowed(*owner_permissions)
             is_expected.to be_disallowed(*(guest_permissions - auditor_permissions))
+            is_expected.to be_disallowed(*(planner_permissions - auditor_permissions - [:read_confidential_issues]))
             is_expected.to be_disallowed(*auditor_permission_exclusions)
             is_expected.to be_allowed(*(auditor_permissions - auditor_permission_exclusions))
           end
@@ -116,6 +122,7 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
           is_expected.to be_disallowed(*(developer_permissions - auditor_permissions))
           is_expected.to be_disallowed(*maintainer_permissions)
           is_expected.to be_disallowed(*owner_permissions)
+          is_expected.to be_disallowed(*(planner_permissions - auditor_permissions - auditor_as_guest_exclusions))
           is_expected.to be_allowed(*(guest_permissions - auditor_permissions))
           is_expected.to be_allowed(*auditor_permissions)
         end
@@ -237,6 +244,7 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
 
         where(:the_user, :allowed, :disallowed) do
           ref(:developer)  | [:read_iteration, :create_iteration, :admin_iteration] | []
+          ref(:planner)    | [:read_iteration, :create_iteration, :admin_iteration] | []
           ref(:guest)      | [:read_iteration]                                      | [:create_iteration, :admin_iteration]
           ref(:non_member) | [:read_iteration]                                      | [:create_iteration, :admin_iteration]
           ref(:anonymous)  | [:read_iteration]                                      | [:create_iteration, :admin_iteration]
@@ -752,40 +760,20 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
         end
       end
 
-      context 'with owner' do
-        let(:current_user) { owner }
+      %w[owner maintainer].each do |role|
+        context "with #{role}" do
+          let(:current_user) { send(role) }
 
-        it { is_expected.to be_allowed(permission) }
+          it { is_expected.to be_allowed(permission) }
+        end
       end
 
-      context 'with maintainer' do
-        let(:current_user) { maintainer }
+      %w[anonymous non_member guest planner reporter].each do |role|
+        context "with #{role}" do
+          let(:current_user) { send(role) }
 
-        it { is_expected.to be_allowed(permission) }
-      end
-
-      context 'with reporter' do
-        let(:current_user) { reporter }
-
-        it { is_expected.to be_disallowed(permission) }
-      end
-
-      context 'with guest' do
-        let(:current_user) { guest }
-
-        it { is_expected.to be_disallowed(permission) }
-      end
-
-      context 'with non member' do
-        let(:current_user) { non_member }
-
-        it { is_expected.to be_disallowed(permission) }
-      end
-
-      context 'with anonymous' do
-        let(:current_user) { anonymous }
-
-        it { is_expected.to be_disallowed(permission) }
+          it { is_expected.to be_disallowed(permission) }
+        end
       end
     end
   end
@@ -971,7 +959,7 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
       end
 
       context 'with less than developer role' do
-        where(role: %w[reporter guest])
+        where(role: %w[reporter planner guest])
 
         with_them do
           let(:current_user) { public_send(role) }
@@ -1102,46 +1090,20 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
       end
     end
 
-    context 'with owner' do
-      let(:current_user) { owner }
+    %w[owner maintainer].each do |role|
+      context "with #{role}" do
+        let(:current_user) { send(role) }
 
-      it { is_expected.to be_allowed(:admin_software_license_policy) }
+        it { is_expected.to be_allowed(:admin_software_license_policy) }
+      end
     end
 
-    context 'with maintainer' do
-      let(:current_user) { maintainer }
+    %w[anonymous non_member guest planner reporter developer].each do |role|
+      context "with #{role}" do
+        let(:current_user) { send(role) }
 
-      it { is_expected.to be_allowed(:admin_software_license_policy) }
-    end
-
-    context 'with developer' do
-      let(:current_user) { developer }
-
-      it { is_expected.to be_disallowed(:admin_software_license_policy) }
-    end
-
-    context 'with reporter' do
-      let(:current_user) { reporter }
-
-      it { is_expected.to be_disallowed(:admin_software_license_policy) }
-    end
-
-    context 'with guest' do
-      let(:current_user) { guest }
-
-      it { is_expected.to be_disallowed(:admin_software_license_policy) }
-    end
-
-    context 'with non member' do
-      let(:current_user) { non_member }
-
-      it { is_expected.to be_disallowed(:admin_software_license_policy) }
-    end
-
-    context 'with anonymous' do
-      let(:current_user) { anonymous }
-
-      it { is_expected.to be_disallowed(:admin_software_license_policy) }
+        it { is_expected.to be_disallowed(:admin_software_license_policy) }
+      end
     end
   end
 
@@ -1194,46 +1156,20 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
           end
         end
 
-        context 'with owner' do
-          let(:current_user) { owner }
+        %w[owner maintainer developer reporter].each do |role|
+          context "with #{role}" do
+            let(:current_user) { send(role) }
 
-          it { is_expected.to be_allowed(:read_dependency) }
+            it { is_expected.to be_allowed(:read_dependency) }
+          end
         end
 
-        context 'with maintainer' do
-          let(:current_user) { maintainer }
+        %w[anonymous non_member guest planner].each do |role|
+          context "with #{role}" do
+            let(:current_user) { send(role) }
 
-          it { is_expected.to be_allowed(:read_dependency) }
-        end
-
-        context 'with developer' do
-          let(:current_user) { developer }
-
-          it { is_expected.to be_allowed(:read_dependency) }
-        end
-
-        context 'with reporter' do
-          let(:current_user) { reporter }
-
-          it { is_expected.to be_allowed(:read_dependency) }
-        end
-
-        context 'with guest' do
-          let(:current_user) { guest }
-
-          it { is_expected.to be_disallowed(:read_dependency) }
-        end
-
-        context 'with non member' do
-          let(:current_user) { non_member }
-
-          it { is_expected.to be_disallowed(:read_dependency) }
-        end
-
-        context 'with anonymous' do
-          let(:current_user) { anonymous }
-
-          it { is_expected.to be_disallowed(:read_dependency) }
+            it { is_expected.to be_disallowed(:read_dependency) }
+          end
         end
       end
     end
@@ -1278,22 +1214,12 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
           end
         end
 
-        context 'with guest' do
-          let(:current_user) { guest }
+        %w[anonymous non_member guest planner].each do |role|
+          context "with #{role}" do
+            let(:current_user) { send(role) }
 
-          it { is_expected.to be_disallowed(:read_licenses) }
-        end
-
-        context 'with non member' do
-          let(:current_user) { non_member }
-
-          it { is_expected.to be_disallowed(:read_licenses) }
-        end
-
-        context 'with anonymous' do
-          let(:current_user) { anonymous }
-
-          it { is_expected.to be_disallowed(:read_licenses) }
+            it { is_expected.to be_disallowed(:read_licenses) }
+          end
         end
       end
     end
@@ -1317,6 +1243,7 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
       where(:role, :admin_mode, :allowed) do
         :anonymous  | nil   | false
         :guest      | nil   | false
+        :planner    | nil   | false
         :reporter   | nil   | false
         :developer  | nil   | true
         :maintainer | nil   | true
@@ -1594,21 +1521,56 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
     it { is_expected.not_to be_allowed(:read_dora4_analytics) }
   end
 
-  describe ':read_ai_analytics' do
+  describe ':read_enterprise_ai_analytics' do
     let(:project) { private_project_in_group }
     let(:guest) { inherited_guest }
+    let(:planner) { inherited_planner }
     let(:reporter) { inherited_reporter }
 
     context 'when on SAAS', :saas do
       let(:subscription_purchase) { create(:gitlab_subscription_add_on_purchase, :duo_enterprise, namespace: group) }
 
-      it_behaves_like 'permission to :read_ai_analytics'
+      it_behaves_like 'ai permission to', :read_enterprise_ai_analytics
     end
 
     context 'when on self-managed' do
       let(:subscription_purchase) { create(:gitlab_subscription_add_on_purchase, :duo_enterprise, :self_managed) }
 
-      it_behaves_like 'permission to :read_ai_analytics'
+      it_behaves_like 'ai permission to', :read_enterprise_ai_analytics
+    end
+  end
+
+  describe ':read_pro_ai_analytics' do
+    let(:project) { private_project_in_group }
+    let(:guest) { inherited_guest }
+    let(:reporter) { inherited_reporter }
+
+    context 'when on SAAS', :saas do
+      context 'with pro subscription' do
+        let(:subscription_purchase) { create(:gitlab_subscription_add_on_purchase, :gitlab_duo_pro, namespace: group) }
+
+        it_behaves_like 'ai permission to', :read_pro_ai_analytics
+      end
+
+      context 'with enterprise subscription' do
+        let(:subscription_purchase) { create(:gitlab_subscription_add_on_purchase, :duo_enterprise, namespace: group) }
+
+        it_behaves_like 'ai permission to', :read_pro_ai_analytics
+      end
+    end
+
+    context 'when on self-managed' do
+      context 'with pro subscription' do
+        let(:subscription_purchase) { create(:gitlab_subscription_add_on_purchase, :gitlab_duo_pro, :self_managed) }
+
+        it_behaves_like 'ai permission to', :read_pro_ai_analytics
+      end
+
+      context 'with enterprise subscription' do
+        let(:subscription_purchase) { create(:gitlab_subscription_add_on_purchase, :duo_enterprise, :self_managed) }
+
+        it_behaves_like 'ai permission to', :read_pro_ai_analytics
+      end
     end
   end
 
@@ -1617,6 +1579,7 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
 
     where(:role, :admin_mode, :allowed) do
       :guest      | nil   | false
+      :planner    | nil   | true
       :reporter   | nil   | true
       :developer  | nil   | true
       :maintainer | nil   | true
@@ -1653,6 +1616,7 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
     context 'with merge request approvers rules available in license' do
       where(:role, :setting, :admin_mode, :allowed) do
         :guest      | true  | nil    | false
+        :planner    | true  | nil    | false
         :reporter   | true  | nil    | false
         :developer  | true  | nil    | false
         :maintainer | false | nil    | true
@@ -1681,6 +1645,7 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
     context 'with merge request approvers rules not available in license' do
       where(:role, :setting, :admin_mode, :allowed) do
         :guest      | true  | nil    | false
+        :planner    | true  | nil    | false
         :reporter   | true  | nil    | false
         :developer  | true  | nil    | false
         :maintainer | false | nil    | true
@@ -1711,7 +1676,8 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
     let(:project) { private_project }
 
     where(:role, :licensed, :allowed) do
-      :guest      | true  | false
+      :guest      | true | false
+      :planner    | true | false
       :reporter   | true  | false
       :developer  | true  | false
       :maintainer | false | false
@@ -1764,6 +1730,7 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
 
     where(:role, :admin_mode, :allowed) do
       :guest      | nil   | false
+      :planner    | nil   | true
       :reporter   | nil   | true
       :developer  | nil   | true
       :maintainer | nil   | true
@@ -1795,16 +1762,19 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
   shared_examples_for 'prevents CI cancellation ability' do
     context 'when feature is enabled' do
       where(:restricted_role, :actual_role, :allowed) do
+        :developer  | :planner    | false
         :developer  | :guest      | false
         :developer  | :reporter   | false
         :developer  | :developer  | true
         :developer  | :maintainer | true
         :developer  | :owner      | true
+        :maintainer | :planner    | false
         :maintainer | :guest      | false
         :maintainer | :reporter   | false
         :maintainer | :developer  | false
         :maintainer | :maintainer | true
         :maintainer | :owner      | true
+        :no_one     | :planner    | false
         :no_one     | :guest      | false
         :no_one     | :reporter   | false
         :no_one     | :developer  | false
@@ -1914,6 +1884,8 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
     where(:role, :feature_enabled, :admin_mode, :allowed) do
       :guest      | false | nil   | false
       :guest      | true  | nil   | false
+      :planner    | false | nil   | false
+      :planner    | true  | nil   | false
       :reporter   | false | nil   | false
       :reporter   | true  | nil   | false
       :developer  | false | nil   | false
@@ -1953,6 +1925,7 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
 
       where(:role, :admin_mode, :allowed) do
         :guest      | nil   | false
+        :planner    | nil   | false
         :reporter   | nil   | true
         :developer  | nil   | true
         :maintainer | nil   | true
@@ -1982,6 +1955,7 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
 
       where(:role, :admin_mode, :allowed) do
         :guest      | nil   | false
+        :planner    | nil   | false
         :reporter   | nil   | false
         :developer  | nil   | false
         :maintainer | nil   | true
@@ -2021,6 +1995,7 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
 
       where(:role, :admin_mode, :allowed) do
         :guest      | nil   | false
+        :planner    | nil   | false
         :reporter   | nil   | true
         :developer  | nil   | true
         :maintainer | nil   | true
@@ -2050,6 +2025,7 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
 
       where(:role, :admin_mode, :allowed) do
         :guest      | nil   | false
+        :planner    | nil   | false
         :reporter   | nil   | false
         :developer  | nil   | false
         :maintainer | nil   | true
@@ -2285,38 +2261,24 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
       context 'when analytics is disabled for the project' do
         let(:project) { project_with_analytics_disabled }
 
-        context 'for guest user' do
-          let(:current_user) { guest }
+        %w[guest planner developer admin auditor].each do |role|
+          context "for #{role} user" do
+            let(:current_user) { send(role) }
 
-          it { is_expected.to be_disallowed(*all_read_analytics_permissions) }
-        end
-
-        context 'for developer' do
-          let(:current_user) { developer }
-
-          it { is_expected.to be_disallowed(*all_read_analytics_permissions) }
-        end
-
-        context 'for admin', :enable_admin_mode do
-          let(:current_user) { admin }
-
-          it { is_expected.to be_disallowed(*all_read_analytics_permissions) }
-        end
-
-        context 'for auditor' do
-          let(:current_user) { auditor }
-
-          it { is_expected.to be_disallowed(*all_read_analytics_permissions) }
+            it { is_expected.to be_disallowed(*all_read_analytics_permissions) }
+          end
         end
       end
 
       context 'when analytics is private for the project' do
         let(:project) { project_with_analytics_private }
 
-        context 'for guest user' do
-          let(:current_user) { guest }
+        %w[guest planner].each do |role|
+          context "for #{role} user" do
+            let(:current_user) { send(role) }
 
-          it { is_expected.to be_disallowed(*all_read_analytics_permissions) }
+            it { is_expected.to be_disallowed(*all_read_analytics_permissions) }
+          end
         end
 
         context 'for developer' do
@@ -2341,13 +2303,15 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
       context 'when analytics is enabled for the project' do
         let(:project) { project_with_analytics_enabled }
 
-        context 'for guest user' do
-          let(:current_user) { guest }
+        %w[guest planner].each do |role|
+          context "for #{role} user" do
+            let(:current_user) { send(role) }
 
-          it { is_expected.to be_disallowed(:read_project_merge_request_analytics) }
-          it { is_expected.to be_disallowed(:read_code_review_analytics) }
-          it { is_expected.to be_disallowed(:read_cycle_analytics) }
-          it { is_expected.to be_allowed(:read_issue_analytics) }
+            it { is_expected.to be_disallowed(:read_project_merge_request_analytics) }
+            it { is_expected.to be_disallowed(:read_code_review_analytics) }
+            it { is_expected.to be_disallowed(:read_cycle_analytics) }
+            it { is_expected.to be_allowed(:read_issue_analytics) }
+          end
         end
 
         context 'for developer' do
@@ -2376,18 +2340,21 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
 
     where(:role, :project_visibility, :allowed) do
       :guest      | 'public'   | true
+      :planner    | 'public'   | true
       :reporter   | 'public'   | true
       :developer  | 'public'   | true
       :maintainer | 'public'   | true
       :owner      | 'public'   | true
       :admin      | 'public'   | true
       :guest      | 'internal' | true
+      :planner    | 'internal' | true
       :reporter   | 'internal' | true
       :developer  | 'internal' | true
       :maintainer | 'internal' | true
       :owner      | 'internal' | true
       :admin      | 'internal' | true
       :guest      | 'private'  | false
+      :planner    | 'private'  | false
       :reporter   | 'private'  | true
       :developer  | 'private'  | true
       :maintainer | 'private'  | true
@@ -2498,6 +2465,7 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
 
       where(:role, :allowed) do
         :guest      | false
+        :planner    | false
         :reporter   | false
         :developer  | false
         :maintainer | true
@@ -2662,6 +2630,7 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
 
     where(:role, :allowed) do
       :guest      | true
+      :planner    | true
       :reporter   | true
       :developer  | true
       :maintainer | true
@@ -2708,6 +2677,7 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
 
     where(:role, :allowed) do
       :guest      | true
+      :planner    | true
       :reporter   | true
       :developer  | true
       :maintainer | true
@@ -2903,7 +2873,8 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
           :destroy_vulnerability_feedback,
           :read_vulnerability,
           :read_vulnerability_feedback,
-          :update_vulnerability_feedback
+          :update_vulnerability_feedback,
+          :create_vulnerability_state_transition
         ]
       end
 
@@ -3030,10 +3001,48 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
       end
     end
 
-    context 'for a member role with `custom_compliance_frameworks` true' do
-      let(:licensed_features) { { compliance_framework: true } }
+    context 'for a custom role with the `admin_compliance_framework` ability' do
+      let(:licensed_features) do
+        {
+          compliance_framework: true,
+          project_level_compliance_dashboard: true,
+          project_level_compliance_adherence_report: true,
+          project_level_compliance_violations_report: true
+        }
+      end
+
       let(:member_role_abilities) { { admin_compliance_framework: true } }
-      let(:allowed_abilities) { [:admin_compliance_framework] }
+
+      let(:allowed_abilities) do
+        [
+          :admin_compliance_framework,
+          :read_compliance_dashboard,
+          :read_compliance_adherence_report,
+          :read_compliance_violations_report
+        ]
+      end
+
+      it_behaves_like 'custom roles abilities'
+    end
+
+    context 'for a custom role with the `read_compliance_dashboard` ability' do
+      let(:licensed_features) do
+        {
+          project_level_compliance_dashboard: true,
+          project_level_compliance_adherence_report: true,
+          project_level_compliance_violations_report: true
+        }
+      end
+
+      let(:member_role_abilities) { { read_compliance_dashboard: true } }
+
+      let(:allowed_abilities) do
+        [
+          :read_compliance_dashboard,
+          :read_compliance_adherence_report,
+          :read_compliance_violations_report
+        ]
+      end
 
       it_behaves_like 'custom roles abilities'
     end
@@ -3053,7 +3062,7 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
     end
 
     context 'for a custom role with the `manage_merge_request_settings` ability' do
-      let(:member_role_abilities) { { manage_merge_request_settings: true } }
+      let(:member_role_abilities) { { read_code: true, manage_merge_request_settings: true } }
       let(:allowed_abilities) do
         [
           :manage_merge_request_settings,
@@ -3397,6 +3406,24 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
           it { is_expected.to be_disallowed(:create_bot_pipeline) }
           it { is_expected.to be_disallowed(:build_download_code) }
         end
+      end
+    end
+
+    context 'when security policy bot is on the project' do
+      before do
+        project.add_guest(security_policy_bot)
+      end
+
+      context 'when security_dashboard is not enabled' do
+        it { is_expected.to be_disallowed(:create_vulnerability_state_transition) }
+      end
+
+      context 'when security_dashboard is enabled' do
+        before do
+          stub_licensed_features(security_dashboard: true)
+        end
+
+        it { is_expected.to be_allowed(:create_vulnerability_state_transition) }
       end
     end
   end
@@ -3784,8 +3811,25 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
       stub_licensed_features(security_dashboard: true)
     end
 
+    let(:expected_permissions) do
+      [
+        :admin_vulnerability,
+        :read_vulnerability,
+        :create_vulnerability_feedback,
+        :destroy_vulnerability_feedback,
+        :update_vulnerability_feedback,
+        :create_vulnerability_state_transition
+      ]
+    end
+
     context "with guest" do
       let(:current_user) { guest }
+
+      it { is_expected.to be_disallowed(:admin_vulnerability) }
+    end
+
+    context "with planner" do
+      let(:current_user) { planner }
 
       it { is_expected.to be_disallowed(:admin_vulnerability) }
     end
@@ -3805,18 +3849,19 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
     context "with maintainer" do
       let(:current_user) { maintainer }
 
-      it { is_expected.to be_allowed(:admin_vulnerability) }
+      it { is_expected.to be_allowed(*expected_permissions) }
     end
 
     context "with owner" do
       let(:current_user) { owner }
 
-      it { is_expected.to be_allowed(:admin_vulnerability) }
+      it { is_expected.to be_allowed(*expected_permissions) }
     end
   end
 
   describe 'generate_cube_query policy' do
     let(:current_user) { owner }
+    let(:authorizer) { instance_double(::Gitlab::Llm::FeatureAuthorizer) }
 
     where(:ai_global_switch, :flag_enabled, :licensed, :allowed) do
       true | true | true | true
@@ -3833,7 +3878,8 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
       before do
         stub_feature_flags(ai_global_switch: ai_global_switch)
         stub_feature_flags(generate_cube_query: flag_enabled)
-        stub_licensed_features(ai_generate_cube_query: licensed)
+        allow(::Gitlab::Llm::FeatureAuthorizer).to receive(:new).and_return(authorizer)
+        allow(authorizer).to receive(:allowed?).and_return(licensed)
       end
 
       it 'permits the correct abilities' do
@@ -3850,18 +3896,22 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
     where(:feature_flag_enabled, :licensed_feature, :current_user, :allowed) do
       true  | true  | ref(:owner)      | true
       true  | true  | ref(:reporter)   | true
+      true  | true  | ref(:planner)    | true
       true  | true  | ref(:guest)      | true
       true  | true  | ref(:non_member) | false
       true  | false | ref(:owner)      | false
       true  | false | ref(:reporter)   | false
+      true  | false | ref(:planner)    | false
       true  | false | ref(:guest)      | false
       true  | false | ref(:non_member) | false
       false | true  | ref(:owner)      | false
       false | true  | ref(:reporter)   | false
+      false | true  | ref(:planner)    | false
       false | true  | ref(:guest)      | false
       false | true  | ref(:non_member) | false
       false | false | ref(:owner)      | false
       false | false | ref(:reporter)   | false
+      false | false | ref(:planner)    | false
       false | false | ref(:guest)      | false
       false | false | ref(:non_member) | false
     end
@@ -3883,18 +3933,22 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
     where(:feature_flag_enabled, :licensed_feature, :current_user, :allowed) do
       true  | true  | ref(:owner)      | true
       true  | true  | ref(:reporter)   | true
+      true  | true  | ref(:planner)    | false
       true  | true  | ref(:guest)      | false
       true  | true  | ref(:non_member) | false
       true  | false | ref(:owner)      | false
       true  | false | ref(:reporter)   | false
+      true  | false | ref(:planner)    | false
       true  | false | ref(:guest)      | false
       true  | false | ref(:non_member) | false
       false | true  | ref(:owner)      | false
       false | true  | ref(:reporter)   | false
+      false | true  | ref(:planner)    | false
       false | true  | ref(:guest)      | false
       false | true  | ref(:non_member) | false
       false | false | ref(:owner)      | false
       false | false | ref(:reporter)   | false
+      false | false | ref(:planner)    | false
       false | false | ref(:guest)      | false
       false | false | ref(:non_member) | false
     end
@@ -3926,7 +3980,6 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
 
         context 'when user is a member of the group' do
           before do
-            stub_feature_flags(duo_chat_requires_licensed_seat: false)
             group.add_guest(current_user)
           end
 
@@ -3988,7 +4041,7 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
       end
 
       context 'when not on .org or .com' do
-        where(:licensed, :duo_features_enabled, :duo_chat_matcher) do
+        where(:enabled_for_user, :duo_features_enabled, :duo_chat_matcher) do
           true  | false | be_disallowed(policy)
           true  | true  | be_allowed(policy)
           false | false | be_disallowed(policy)
@@ -3998,8 +4051,9 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
         with_them do
           before do
             allow(::Gitlab).to receive(:org_or_com?).and_return(false)
-            stub_ee_application_setting(duo_features_enabled: duo_features_enabled)
-            stub_licensed_features(ai_chat: licensed)
+            stub_ee_application_setting(duo_features_enabled: duo_features_enabled, lock_duo_features_enabled: true)
+            allow(Ability).to receive(:allowed?).and_call_original
+            allow(Ability).to receive(:allowed?).with(current_user, :access_duo_chat).and_return(enabled_for_user)
           end
 
           it { is_expected.to duo_chat_matcher }
@@ -4026,6 +4080,27 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
       it do
         is_expected.to cs_matcher
       end
+    end
+  end
+
+  describe 'access to project for duo workflow' do
+    let_it_be_with_reload(:project) { public_project }
+
+    where(:current_user, :token_info, :duo_features_enabled, :cs_matcher) do
+      ref(:guest)      | nil                               | true  | be_allowed(:read_project)
+      ref(:guest)      | { token_scopes: [:ai_workflows] } | true  | be_allowed(:read_project)
+      ref(:guest)      | { token_scopes: [:ai_workflows] } | false | be_disallowed(:read_project, :admin_project)
+      ref(:guest)      | { token_scopes: [:other_scope] }  | true  | be_allowed(:read_project)
+      ref(:maintainer) | { token_scopes: [:ai_workflows] } | false | be_disallowed(:read_project, :admin_project)
+    end
+
+    with_them do
+      before do
+        project.update!(duo_features_enabled: duo_features_enabled)
+        ::Current.token_info = token_info
+      end
+
+      it { is_expected.to cs_matcher }
     end
   end
 
@@ -4079,6 +4154,30 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
     end
   end
 
+  describe 'read_runner_gke_provisioning_info policy' do
+    let(:current_user) { maintainer }
+
+    it { is_expected.to be_disallowed(:read_runner_gke_provisioning_info) }
+
+    context 'when SaaS-only feature is available' do
+      before do
+        stub_saas_features(google_cloud_support: true)
+      end
+
+      context 'the user is a maintainer' do
+        let(:current_user) { maintainer }
+
+        it { is_expected.to be_allowed(:read_runner_gke_provisioning_info) }
+      end
+
+      context 'the user is a guest' do
+        let(:current_user) { guest }
+
+        it { is_expected.to be_disallowed(:read_runner_gke_provisioning_info) }
+      end
+    end
+  end
+
   describe 'provision_cloud_runner policy' do
     let(:current_user) { maintainer }
 
@@ -4103,14 +4202,40 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
     end
   end
 
+  describe 'provision_gke_runner policy' do
+    let(:current_user) { maintainer }
+
+    it { is_expected.to be_disallowed(:provision_gke_runner) }
+
+    context 'when SaaS-only feature is available' do
+      before do
+        stub_saas_features(google_cloud_support: true)
+      end
+
+      context 'the user is a maintainer' do
+        let(:current_user) { maintainer }
+
+        it { is_expected.to be_allowed(:provision_gke_runner) }
+      end
+
+      context 'the user is a guest' do
+        let(:current_user) { guest }
+
+        it { is_expected.to be_disallowed(:provision_gke_runner) }
+      end
+    end
+  end
+
   describe 'read_google_cloud_artifact_registry' do
     where(:saas_feature_enabled, :current_user, :match_expected_result) do
       true  | ref(:owner)      | be_allowed(:read_google_cloud_artifact_registry)
       true  | ref(:reporter)   | be_allowed(:read_google_cloud_artifact_registry)
+      true  | ref(:planner)    | be_disallowed(:read_google_cloud_artifact_registry)
       true  | ref(:guest)      | be_disallowed(:read_google_cloud_artifact_registry)
       true  | ref(:non_member) | be_disallowed(:read_google_cloud_artifact_registry)
       false | ref(:owner)      | be_disallowed(:read_google_cloud_artifact_registry)
       false | ref(:reporter)   | be_disallowed(:read_google_cloud_artifact_registry)
+      false | ref(:planner)    | be_disallowed(:read_google_cloud_artifact_registry)
       false | ref(:guest)      | be_disallowed(:read_google_cloud_artifact_registry)
       false | ref(:non_member) | be_disallowed(:read_google_cloud_artifact_registry)
     end
@@ -4148,14 +4273,6 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
   context 'saved replies permissions' do
     let(:current_user) { owner }
 
-    context 'when project_saved_replies_flag feature flag is disabled' do
-      before do
-        stub_feature_flags(project_saved_replies_flag: false)
-      end
-
-      it { is_expected.to be_disallowed(:read_saved_replies, :create_saved_replies, :update_saved_replies, :destroy_saved_replies) }
-    end
-
     context 'when no license is present' do
       before do
         stub_licensed_features(project_saved_replies: false)
@@ -4171,6 +4288,22 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
 
       it { is_expected.to be_allowed(:read_saved_replies, :create_saved_replies, :update_saved_replies, :destroy_saved_replies) }
 
+      context 'when the user is a guest' do
+        let(:current_user) { guest }
+
+        it { is_expected.to be_allowed(:read_saved_replies) }
+
+        it { is_expected.to be_disallowed(:create_saved_replies, :update_saved_replies, :destroy_saved_replies) }
+      end
+
+      context 'when the user is a reporter' do
+        let(:current_user) { reporter }
+
+        it { is_expected.to be_allowed(:read_saved_replies) }
+
+        it { is_expected.to be_disallowed(:create_saved_replies, :update_saved_replies, :destroy_saved_replies) }
+      end
+
       context 'when the user is a developer' do
         let(:current_user) { developer }
 
@@ -4180,32 +4313,24 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
       context 'when the user is a guest member of the project' do
         let(:current_user) { guest }
 
-        it { is_expected.to be_disallowed(:read_saved_replies, :create_saved_replies, :update_saved_replies, :destroy_saved_replies) }
+        it { is_expected.to be_disallowed(:create_saved_replies, :update_saved_replies, :destroy_saved_replies) }
       end
     end
   end
 
   describe 'enable_pre_receive_secret_detection' do
-    where(:dedicated_instance, :pre_receive_secret_detection_actor, :current_user, :match_expected_result) do
-      false | project | ref(:owner)      | be_allowed(:enable_pre_receive_secret_detection)
-      false | project | ref(:maintainer) | be_allowed(:enable_pre_receive_secret_detection)
-      false | project | ref(:developer)  | be_disallowed(:enable_pre_receive_secret_detection)
-      false | project | ref(:non_member) | be_disallowed(:enable_pre_receive_secret_detection)
-      false | false   | ref(:owner)      | be_disallowed(:enable_pre_receive_secret_detection)
-      false | false   | ref(:maintainer) | be_disallowed(:enable_pre_receive_secret_detection)
-      false | false   | ref(:developer)  | be_disallowed(:enable_pre_receive_secret_detection)
-      false | false   | ref(:non_member) | be_disallowed(:enable_pre_receive_secret_detection)
-      true  | false   | ref(:owner)      | be_allowed(:enable_pre_receive_secret_detection)
-      true  | false   | ref(:maintainer) | be_allowed(:enable_pre_receive_secret_detection)
-      true  | false   | ref(:developer)  | be_disallowed(:enable_pre_receive_secret_detection)
-      true  | false   | ref(:non_member) | be_disallowed(:enable_pre_receive_secret_detection)
+    where(:current_user, :licensed, :match_expected_result) do
+      ref(:owner)      | true  | be_allowed(:enable_pre_receive_secret_detection)
+      ref(:maintainer) | true  | be_allowed(:enable_pre_receive_secret_detection)
+      ref(:developer)  | true  | be_disallowed(:enable_pre_receive_secret_detection)
+      ref(:owner)      | false | be_disallowed(:enable_pre_receive_secret_detection)
+      ref(:maintainer) | false | be_disallowed(:enable_pre_receive_secret_detection)
+      ref(:developer)  | false | be_disallowed(:enable_pre_receive_secret_detection)
     end
 
     with_them do
       before do
-        stub_licensed_features(pre_receive_secret_detection: true)
-        stub_feature_flags(pre_receive_secret_detection_push_check: pre_receive_secret_detection_actor)
-        stub_application_setting(gitlab_dedicated_instance: dedicated_instance)
+        stub_licensed_features(pre_receive_secret_detection: licensed)
       end
 
       it { is_expected.to match_expected_result }
@@ -4225,26 +4350,31 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
       true  | true  | true  | ref(:owner)      | be_allowed(:duo_workflow)
       true  | true  | true  | ref(:maintainer) | be_allowed(:duo_workflow)
       true  | true  | true  | ref(:developer)  | be_allowed(:duo_workflow)
+      true  | true  | true  | ref(:planner)    | be_disallowed(:duo_workflow)
       true  | true  | true  | ref(:guest)      | be_disallowed(:duo_workflow)
       true  | true  | true  | ref(:non_member) | be_disallowed(:duo_workflow)
       true  | false | true  | ref(:owner)      | be_disallowed(:duo_workflow)
       true  | false | true  | ref(:maintainer) | be_disallowed(:duo_workflow)
       true  | false | true  | ref(:developer)  | be_disallowed(:duo_workflow)
+      true  | false | true  | ref(:planner)    | be_disallowed(:duo_workflow)
       true  | false | true  | ref(:guest)      | be_disallowed(:duo_workflow)
       true  | false | true  | ref(:non_member) | be_disallowed(:duo_workflow)
       false | true  | true  | ref(:owner)      | be_disallowed(:duo_workflow)
       false | true  | true  | ref(:maintainer) | be_disallowed(:duo_workflow)
       false | true  | true  | ref(:developer)  | be_disallowed(:duo_workflow)
+      false | true  | true  | ref(:planner)    | be_disallowed(:duo_workflow)
       false | true  | true  | ref(:guest)      | be_disallowed(:duo_workflow)
       false | true  | true  | ref(:non_member) | be_disallowed(:duo_workflow)
       false | false | true  | ref(:owner)      | be_disallowed(:duo_workflow)
       false | false | true  | ref(:maintainer) | be_disallowed(:duo_workflow)
       false | false | true  | ref(:developer)  | be_disallowed(:duo_workflow)
+      false | false | true  | ref(:planner)    | be_disallowed(:duo_workflow)
       false | false | true  | ref(:guest)      | be_disallowed(:duo_workflow)
       false | false | true  | ref(:non_member) | be_disallowed(:duo_workflow)
       false | false | false | ref(:owner)      | be_disallowed(:duo_workflow)
       false | false | false | ref(:maintainer) | be_disallowed(:duo_workflow)
       false | false | false | ref(:developer)  | be_disallowed(:duo_workflow)
+      false | false | false | ref(:planner)    | be_disallowed(:duo_workflow)
       false | false | false | ref(:guest)      | be_disallowed(:duo_workflow)
       false | false | false | ref(:non_member) | be_disallowed(:duo_workflow)
     end
@@ -4299,6 +4429,7 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
       ref(:owner)      | be_allowed(:read_pre_receive_secret_detection_info)
       ref(:maintainer) | be_allowed(:read_pre_receive_secret_detection_info)
       ref(:developer)  | be_allowed(:read_pre_receive_secret_detection_info)
+      ref(:planner)    | be_disallowed(:read_pre_receive_secret_detection_info)
       ref(:guest)      | be_disallowed(:read_pre_receive_secret_detection_info)
       ref(:non_member) | be_disallowed(:read_pre_receive_secret_detection_info)
     end
@@ -4330,6 +4461,7 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
 
     where(:role, :allowed) do
       :guest      | false
+      :planner    | false
       :reporter   | false
       :developer  | false
       :maintainer | true
@@ -4351,6 +4483,55 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
 
   describe 'read_project_security_exclusions' do
     let(:policy) { :read_project_security_exclusions }
+
+    where(:role, :allowed) do
+      :guest      | false
+      :planner    | false
+      :reporter   | false
+      :developer  | true
+      :maintainer | true
+      :auditor    | true
+      :owner      | true
+      :admin      | true
+    end
+
+    with_them do
+      let(:current_user) { public_send(role) }
+
+      before do
+        enable_admin_mode!(current_user) if role == :admin
+      end
+
+      it { is_expected.to(allowed ? be_allowed(policy) : be_disallowed(policy)) }
+    end
+  end
+
+  describe 'manage_security_settings' do
+    let(:policy) { :manage_security_settings }
+
+    where(:role, :allowed) do
+      :guest      | false
+      :reporter   | false
+      :developer  | false
+      :maintainer | true
+      :auditor    | false
+      :owner      | true
+      :admin      | true
+    end
+
+    with_them do
+      let(:current_user) { public_send(role) }
+
+      before do
+        enable_admin_mode!(current_user) if role == :admin
+      end
+
+      it { is_expected.to(allowed ? be_allowed(policy) : be_disallowed(policy)) }
+    end
+  end
+
+  describe 'read_security_settings' do
+    let(:policy) { :read_security_settings }
 
     where(:role, :allowed) do
       :guest      | false
@@ -4392,12 +4573,14 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
         true  | ref(:maintainer) | true
         true  | ref(:developer)  | true
         true  | ref(:guest)      | false
+        true  | ref(:planner)    | false
         true  | ref(:reporter)   | false
         true  | ref(:non_member) | false
         false | ref(:owner)      | false
         false | ref(:maintainer) | false
         false | ref(:developer)  | false
         false | ref(:guest)      | false
+        false | ref(:planner)    | false
         false | ref(:reporter)   | false
         false | ref(:non_member) | false
       end
@@ -4411,6 +4594,27 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
 
         it { is_expected.to(allowed ? be_allowed(:access_security_scans_api) : be_disallowed(:access_security_scans_api)) }
       end
+    end
+  end
+
+  describe 'access_ai_review_mr' do
+    let(:current_user) { owner }
+
+    where(:duo_features_enabled, :allowed_to_use, :enabled_for_user) do
+      true  | false | be_disallowed(:access_ai_review_mr)
+      false | true  | be_disallowed(:access_ai_review_mr)
+      true  | true  | be_allowed(:access_ai_review_mr)
+    end
+
+    with_them do
+      before do
+        allow(project).to receive(:duo_features_enabled).and_return(duo_features_enabled)
+
+        allow(current_user).to receive(:allowed_to_use?)
+          .with(:review_merge_request, licensed_feature: :ai_review_mr).and_return(allowed_to_use)
+      end
+
+      it { is_expected.to enabled_for_user }
     end
   end
 end

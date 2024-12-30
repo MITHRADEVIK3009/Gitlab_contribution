@@ -6,12 +6,17 @@ module QA
       let(:admin_api_client) { Runtime::API::Client.as_admin }
       let(:default_stage_names) { %w[Issue Plan Code Test Review Staging] }
 
-      context "without pre-existing dashboard", :blocking do
+      context "without pre-existing dashboard" do
         shared_examples "value stream analytics" do
           it "shows vsa dashboard" do
             EE::Page::Group::ValueStreamAnalytics.perform do |vsa_page|
               expect(vsa_page).to have_stages(stage_names)
-              expect(vsa_page).to have_text("'#{vsa_name}' is collecting the data. This can take a few minutes.")
+
+              if vsa_page.collecting_data?
+                expect(vsa_page).to have_text("'#{vsa_name}' is collecting the data. This can take a few minutes.")
+              else
+                expect(vsa_page).to have_text("'#{vsa_name}' Value Stream has been successfully created.")
+              end
             end
           end
         end
@@ -73,7 +78,7 @@ module QA
       end
 
       context "with pre-existing dashboard", only: { subdomain: :staging } do
-        let!(:user) { Runtime::User.admin }
+        let!(:user) { Runtime::User::Store.admin_user }
 
         let!(:group) { build(:sandbox, api_client: admin_api_client, path: 'optimize-vsa-test').reload! }
 
@@ -106,7 +111,7 @@ module QA
             vsa_page.select_custom_date_range(from: "2023-06-10", to: "2023-07-10")
             aggregate_failures "Checking lifecycle metrics" do
               expect(vsa_page.lifecycle_metric(:lead_time)).to eq("852.7 days")
-              expect(vsa_page.lifecycle_metric(:cycle_time)).to eq("1.4 days")
+              expect(vsa_page.lifecycle_metric(:cycle_time)).to eq("1.41 days")
               expect(vsa_page.lifecycle_metric(:issues)).to eq(33)
               expect(vsa_page.lifecycle_metric(:commits)).to eq(86)
               expect(vsa_page.lifecycle_metric(:deploys)).to eq(4)

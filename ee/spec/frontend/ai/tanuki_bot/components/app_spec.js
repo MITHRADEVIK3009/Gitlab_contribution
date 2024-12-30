@@ -1,4 +1,4 @@
-import { GlDuoChat } from '@gitlab/ui';
+import { DuoChat } from '@gitlab/duo-ui';
 import Vue, { nextTick } from 'vue';
 import { v4 as uuidv4 } from 'uuid';
 // eslint-disable-next-line no-restricted-imports
@@ -9,7 +9,7 @@ import TanukiBotChatApp from 'ee/ai/tanuki_bot/components/app.vue';
 import DuoChatCallout from 'ee/ai/components/global_callout/duo_chat_callout.vue';
 import TanukiBotSubscriptions from 'ee/ai/tanuki_bot/components/tanuki_bot_subscriptions.vue';
 import { GENIE_CHAT_RESET_MESSAGE, GENIE_CHAT_CLEAR_MESSAGE } from 'ee/ai/constants';
-import { TANUKI_BOT_TRACKING_EVENT_NAME } from 'ee/ai/tanuki_bot/constants';
+import { TANUKI_BOT_TRACKING_EVENT_NAME, WIDTH_OFFSET } from 'ee/ai/tanuki_bot/constants';
 import chatMutation from 'ee/ai/graphql/chat.mutation.graphql';
 import duoUserFeedbackMutation from 'ee/ai/graphql/duo_user_feedback.mutation.graphql';
 import getAiMessages from 'ee/ai/graphql/get_ai_messages.query.graphql';
@@ -20,6 +20,7 @@ import { mockTracking, unmockTracking } from 'helpers/tracking_helper';
 import waitForPromises from 'helpers/wait_for_promises';
 import { duoChatGlobalState } from '~/super_sidebar/constants';
 import { describeSkipVue3, SkipReason } from 'helpers/vue3_conditional';
+import getAiSlashCommands from 'ee/ai/graphql/get_ai_slash_commands.query.graphql';
 
 import {
   MOCK_USER_MESSAGE,
@@ -58,6 +59,7 @@ describeSkipVue3(skipReason, () => {
   const chatMutationHandlerMock = jest.fn().mockResolvedValue(MOCK_TANUKI_BOT_MUTATATION_RES);
   const duoUserFeedbackMutationHandlerMock = jest.fn().mockResolvedValue({});
   const queryHandlerMock = jest.fn().mockResolvedValue(MOCK_CHAT_CACHED_MESSAGES_RES);
+  const slashCommandsQueryHandlerMock = jest.fn().mockResolvedValue(MOCK_SLASH_COMMANDS);
 
   const feedbackData = {
     feedbackChoices: ['useful', 'not_relevant'],
@@ -80,6 +82,7 @@ describeSkipVue3(skipReason, () => {
   const createComponent = ({
     initialState = {},
     propsData = { userId: MOCK_USER_ID, resourceId: MOCK_RESOURCE_ID },
+    glFeatures = { duoChatDynamicDimension: false },
   } = {}) => {
     const store = new Vuex.Store({
       actions: actionSpies,
@@ -92,16 +95,20 @@ describeSkipVue3(skipReason, () => {
       [chatMutation, chatMutationHandlerMock],
       [duoUserFeedbackMutation, duoUserFeedbackMutationHandlerMock],
       [getAiMessages, queryHandlerMock],
+      [getAiSlashCommands, slashCommandsQueryHandlerMock],
     ]);
 
     wrapper = shallowMountExtended(TanukiBotChatApp, {
       store,
       apolloProvider,
       propsData,
+      provide: {
+        glFeatures,
+      },
     });
   };
 
-  const findGlDuoChat = () => wrapper.findComponent(GlDuoChat);
+  const findDuoChat = () => wrapper.findComponent(DuoChat);
 
   beforeEach(() => {
     uuidv4.mockImplementation(() => UUIDMOCK);
@@ -112,9 +119,6 @@ describeSkipVue3(skipReason, () => {
     jest.clearAllMocks();
     duoChatGlobalState.commands = [];
     duoChatGlobalState.isShown = false;
-    if (wrapper) {
-      wrapper.destroy();
-    }
   });
 
   it('generates unique `clientSubscriptionId` using v4', () => {
@@ -154,16 +158,42 @@ describeSkipVue3(skipReason, () => {
     });
 
     it('renders the DuoChat component', () => {
-      expect(findGlDuoChat().exists()).toBe(true);
+      expect(findDuoChat().exists()).toBe(true);
     });
 
     it('sets correct `badge-type` and `badge-help-page-url` props on the chat component', () => {
-      expect(findGlDuoChat().props('badgeType')).toBe(null);
+      expect(findDuoChat().props('badgeType')).toBe(null);
     });
 
-    it('passes the correct slashCommands prop to GlDuoChat', () => {
+    it('calls the slash commands GraphQL query when component loads', () => {
+      expect(slashCommandsQueryHandlerMock).toHaveBeenCalledWith({
+        url: 'http://test.host/',
+      });
+    });
+
+    it('passes the correct slash commands to the DuoChat component', async () => {
       createComponent();
-      expect(findGlDuoChat().props('slashCommands')).toEqual(MOCK_SLASH_COMMANDS);
+      await waitForPromises();
+
+      const duoChat = findDuoChat();
+
+      expect(duoChat.props('slashCommands')).toEqual([
+        {
+          description: 'Reset conversation and ignore previous messages.',
+          name: '/reset',
+          shouldSubmit: true,
+        },
+        {
+          description: 'Delete all messages in the current conversation.',
+          name: '/clear',
+          shouldSubmit: true,
+        },
+        {
+          description: 'Learn what Duo Chat can do.',
+          name: '/help',
+          shouldSubmit: true,
+        },
+      ]);
     });
 
     it('renders the duo-chat-callout component', () => {
@@ -208,13 +238,13 @@ describeSkipVue3(skipReason, () => {
 
     describe('@chat-hidden', () => {
       beforeEach(async () => {
-        findGlDuoChat().vm.$emit('chat-hidden');
+        findDuoChat().vm.$emit('chat-hidden');
         await nextTick();
       });
 
       it('closes the chat on @chat-hidden', () => {
         expect(duoChatGlobalState.isShown).toBe(false);
-        expect(findGlDuoChat().exists()).toBe(false);
+        expect(findDuoChat().exists()).toBe(false);
       });
     });
 
@@ -229,12 +259,12 @@ describeSkipVue3(skipReason, () => {
       });
 
       it('does set loading to `true` for a message other than the reset or clear messages', () => {
-        findGlDuoChat().vm.$emit('send-chat-prompt', MOCK_USER_MESSAGE.content);
+        findDuoChat().vm.$emit('send-chat-prompt', MOCK_USER_MESSAGE.content);
         expect(actionSpies.setLoading).toHaveBeenCalled();
       });
 
       it('starts the performance measurement when sending a prompt', () => {
-        findGlDuoChat().vm.$emit('send-chat-prompt', MOCK_USER_MESSAGE.content);
+        findDuoChat().vm.$emit('send-chat-prompt', MOCK_USER_MESSAGE.content);
         expect(performance.mark).toHaveBeenCalledWith('prompt-sent');
       });
 
@@ -243,7 +273,7 @@ describeSkipVue3(skipReason, () => {
           propsData: { userId: MOCK_USER_ID, resourceId: null, projectId: 'project-123' },
         });
 
-        findGlDuoChat().vm.$emit('send-chat-prompt', MOCK_USER_MESSAGE.content);
+        findDuoChat().vm.$emit('send-chat-prompt', MOCK_USER_MESSAGE.content);
 
         await nextTick();
 
@@ -260,7 +290,7 @@ describeSkipVue3(skipReason, () => {
           propsData: { userId: MOCK_USER_ID, resourceId: MOCK_RESOURCE_ID, projectId: null },
         });
 
-        findGlDuoChat().vm.$emit('send-chat-prompt', MOCK_USER_MESSAGE.content);
+        findDuoChat().vm.$emit('send-chat-prompt', MOCK_USER_MESSAGE.content);
 
         await nextTick();
 
@@ -276,7 +306,7 @@ describeSkipVue3(skipReason, () => {
         'does not set loading to `true` for "%s" message',
         async (msg) => {
           actionSpies.setLoading.mockReset();
-          findGlDuoChat().vm.$emit('send-chat-prompt', msg);
+          findDuoChat().vm.$emit('send-chat-prompt', msg);
           await nextTick();
           expect(actionSpies.setLoading).not.toHaveBeenCalled();
         },
@@ -289,7 +319,7 @@ describeSkipVue3(skipReason, () => {
       `(`with resourceId = $resourceId`, ({ resourceId, expectedResourceId }) => {
         it('calls correct GraphQL mutation with fallback to userId when input is submitted', async () => {
           createComponent({ propsData: { userId: MOCK_USER_ID, resourceId } });
-          findGlDuoChat().vm.$emit('send-chat-prompt', MOCK_USER_MESSAGE.content);
+          findDuoChat().vm.$emit('send-chat-prompt', MOCK_USER_MESSAGE.content);
 
           await nextTick();
 
@@ -312,7 +342,7 @@ describeSkipVue3(skipReason, () => {
           queryHandlerMock.mockClear();
           actionSpies.addDuoChatMessage.mockClear();
 
-          findGlDuoChat().vm.$emit('send-chat-prompt', prompt);
+          findDuoChat().vm.$emit('send-chat-prompt', prompt);
 
           await waitForPromises();
 
@@ -334,7 +364,7 @@ describeSkipVue3(skipReason, () => {
 
         it('tracks the submission for prompts by default', async () => {
           createComponent();
-          findGlDuoChat().vm.$emit('send-chat-prompt', MOCK_USER_MESSAGE.content);
+          findDuoChat().vm.$emit('send-chat-prompt', MOCK_USER_MESSAGE.content);
 
           await waitForPromises();
           expect(trackingSpy).toHaveBeenCalled();
@@ -343,7 +373,7 @@ describeSkipVue3(skipReason, () => {
           'does not track if the sent message is "%s"',
           async (msg) => {
             createComponent();
-            findGlDuoChat().vm.$emit('send-chat-prompt', msg);
+            findDuoChat().vm.$emit('send-chat-prompt', msg);
 
             await waitForPromises();
             expect(trackingSpy).not.toHaveBeenCalled();
@@ -373,7 +403,7 @@ describeSkipVue3(skipReason, () => {
         expect(performance.mark).toHaveBeenCalledWith('response-received');
 
         expect(trackingSpy).toHaveBeenCalledWith(undefined, 'ai_response_time', {
-          property: 'request-id-123',
+          requestId: 'request-id-123',
           value: 123,
         });
       });
@@ -390,7 +420,7 @@ describeSkipVue3(skipReason, () => {
     describe('@track-feedback', () => {
       it('calls the feedback GraphQL mutation when message is passed', async () => {
         createComponent();
-        findGlDuoChat().vm.$emit('track-feedback', feedbackData);
+        findDuoChat().vm.$emit('track-feedback', feedbackData);
 
         await waitForPromises();
         expect(duoUserFeedbackMutationHandlerMock).toHaveBeenCalledWith({
@@ -413,7 +443,7 @@ describeSkipVue3(skipReason, () => {
 
       it('updates Vuex store correctly when message is passed', async () => {
         createComponent();
-        findGlDuoChat().vm.$emit('track-feedback', feedbackData);
+        findDuoChat().vm.$emit('track-feedback', feedbackData);
 
         await waitForPromises();
         expect(actionSpies.addDuoChatMessage).toHaveBeenCalledWith(
@@ -451,7 +481,7 @@ describeSkipVue3(skipReason, () => {
         duoChatGlobalState.isShown = true;
         createComponent();
         await waitForPromises();
-        findGlDuoChat().vm.$emit('send-chat-prompt', MOCK_USER_MESSAGE.content);
+        findDuoChat().vm.$emit('send-chat-prompt', MOCK_USER_MESSAGE.content);
         await waitForPromises();
 
         expect(actionSpies.addDuoChatMessage).toHaveBeenCalledWith(
@@ -473,9 +503,6 @@ describeSkipVue3(skipReason, () => {
   describe('Subscription Component', () => {
     afterEach(() => {
       duoChatGlobalState.isShown = false;
-      if (wrapper) {
-        wrapper.destroy();
-      }
       jest.clearAllMocks();
     });
 
@@ -586,6 +613,79 @@ describeSkipVue3(skipReason, () => {
         // commands have been cleared out
         expect(duoChatGlobalState.commands).toHaveLength(0);
       });
+    });
+  });
+
+  describe('Resizable Dimensions', () => {
+    beforeEach(() => {
+      duoChatGlobalState.isShown = true;
+      createComponent();
+    });
+
+    it('initializes `left` as undefined in dimensions before mounted lifecycle alters it', () => {
+      const setDimensionsSpy = jest
+        .spyOn(TanukiBotChatApp.methods, 'setDimensions')
+        .mockImplementation(() => {});
+      createComponent();
+      expect(wrapper.vm.dimensions.left).toBe(null);
+      setDimensionsSpy.mockRestore();
+    });
+
+    it('initializes dimensions correctly on mount', () => {
+      createComponent();
+      expect(wrapper.vm.width).toBe(400);
+      expect(wrapper.vm.height).toBe(window.innerHeight);
+      expect(wrapper.vm.maxWidth).toBe(window.innerWidth - WIDTH_OFFSET);
+      expect(wrapper.vm.maxHeight).toBe(window.innerHeight);
+    });
+
+    it('updates dimensions correctly when `chat-resize` event is emitted', async () => {
+      const newWidth = 600;
+      const newHeight = 500;
+      const chat = findDuoChat();
+      chat.vm.$emit('chat-resize', { width: newWidth, height: newHeight });
+      await nextTick();
+
+      expect(wrapper.vm.width).toBe(newWidth);
+      expect(wrapper.vm.height).toBe(newHeight);
+    });
+
+    it('ensures dimensions do not exceed maxWidth or maxHeight', async () => {
+      const newWidth = window.innerWidth + 100;
+      const newHeight = window.innerHeight + 100;
+      const chat = findDuoChat();
+
+      chat.vm.$emit('chat-resize', { width: newWidth, height: newHeight });
+      await nextTick();
+
+      expect(wrapper.vm.width).toBe(window.innerWidth - WIDTH_OFFSET);
+      expect(wrapper.vm.height).toBe(window.innerHeight);
+    });
+
+    it('updates dimensions when the window is resized', async () => {
+      createComponent();
+      window.innerWidth = 1200;
+      window.innerHeight = 800;
+
+      window.dispatchEvent(new Event('resize'));
+      await nextTick();
+
+      expect(wrapper.vm.maxWidth).toBe(1200 - WIDTH_OFFSET);
+      expect(wrapper.vm.maxHeight).toBe(800);
+    });
+
+    it('renders DuoChat with shouldRenderResizable=false when duoChatDynamicDimension flag is false', () => {
+      createComponent({ glFeatures: { duoChatDynamicDimension: false } });
+      const duoChat = findDuoChat();
+      expect(duoChat.exists()).toBe(true);
+      expect(duoChat.props('shouldRenderResizable')).toBe(false);
+    });
+
+    it('renders DuoChat with shouldRenderResizable=true when duoChatDynamicDimension flag is true', () => {
+      createComponent({ glFeatures: { duoChatDynamicDimension: true } });
+      const duoChat = findDuoChat();
+      expect(duoChat.exists()).toBe(true);
+      expect(duoChat.props('shouldRenderResizable')).toBe(true);
     });
   });
 });

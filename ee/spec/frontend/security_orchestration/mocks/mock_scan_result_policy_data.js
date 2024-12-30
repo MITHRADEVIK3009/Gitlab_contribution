@@ -34,6 +34,33 @@ actions:
     enabled: true
 `;
 
+export const mockAllApprovalTypesManifest = `type: approval_policy
+name: critical vulnerability CS approvals
+description: This policy enforces critical vulnerability CS approvals
+enabled: true
+rules:
+  - type: scan_finding
+    branches: []
+    scanners:
+      - container_scanning
+    vulnerabilities_allowed: 1
+    severity_levels:
+      - critical
+    vulnerability_states:
+      - newly_detected
+actions:
+  - type: require_approval
+    approvals_required: 1
+    user_approvers:
+      - the.one
+    group_approvers_ids:
+      - 29
+    role_approvers:
+      - owner
+  - type: send_bot_message
+    enabled: true
+`;
+
 export const mockDefaultBranchesScanResultManifest =
   mockNoFallbackScanResultManifest.concat(`fallback_behavior:
   fail: open
@@ -67,6 +94,18 @@ export const mockDefaultBranchesScanResultObject = {
   fallback_behavior: {
     fail: 'open',
   },
+};
+
+export const mockDefaultBranchesScanResultObjectWithoutBotAction = {
+  ...mockDefaultBranchesScanResultObject,
+  actions: [
+    {
+      type: 'require_approval',
+      approvals_required: 1,
+      user_approvers: ['the.one'],
+      id: actionId,
+    },
+  ],
 };
 
 export const mockDeprecatedScanResultManifest = `type: scan_result_policy
@@ -126,21 +165,38 @@ export const zeroActionsScanResultObject = {
   ],
 };
 
-export const tooManyActionsScanResultManifest = zeroActionsScanResultManifest.concat(`
+export const multipleApproverActionsScanResultManifest = zeroActionsScanResultManifest.concat(`
 actions:
   - type: require_approval
     approvals_required: 1
   - type: send_bot_message
     enabled: true
-  - type: other_type
+  - type: require_approval
+    approvals_required: 1
 `);
 
-export const duplicateActionsScanResultManifest = zeroActionsScanResultManifest.concat(`actions:
-  - type: require_approval
-    approvals_required: 1
-  - type: require_approval
-    approvals_required: 1
-`);
+export const multipleApproverActionsScanResultObject = {
+  type: 'approval_policy',
+  name: 'critical vulnerability CS approvals',
+  description: 'This policy enforces critical vulnerability CS approvals',
+  enabled: true,
+  rules: [
+    {
+      type: 'scan_finding',
+      branches: [],
+      scanners: ['container_scanning'],
+      vulnerabilities_allowed: 1,
+      severity_levels: ['critical'],
+      vulnerability_states: ['newly_detected'],
+      id: ruleId,
+    },
+  ],
+  actions: [
+    { type: 'require_approval', approvals_required: 1, id: actionId },
+    { type: 'send_bot_message', enabled: true, id: actionId },
+    { type: 'require_approval', approvals_required: 1, id: actionId },
+  ],
+};
 
 export const enabledSendBotMessageActionScanResultManifest = zeroActionsScanResultManifest.concat(`
 actions:
@@ -188,6 +244,7 @@ export const mockProjectScanResultPolicy = {
   deprecatedProperties: [],
   editPath: '/policies/policy-name/edit?type="approval_policy"',
   enabled: false,
+  actionApprovers: [],
   userApprovers: [],
   allGroupApprovers: [],
   roleApprovers: [],
@@ -208,6 +265,7 @@ export const mockGroupScanResultPolicy = {
   deprecatedProperties: [],
   editPath: '/policies/policy-name/edit?type="approval_policy"',
   enabled: mockDefaultBranchesScanResultObject.enabled,
+  actionApprovers: [],
   userApprovers: [],
   allGroupApprovers: [],
   roleApprovers: [],
@@ -263,6 +321,42 @@ export const mockApprovalSettingsScanResultObject = {
   approval_settings: {
     block_branch_modification: true,
     prevent_pushing_and_force_pushing: true,
+    prevent_approval_by_author: true,
+  },
+};
+
+export const allowDenyScanResultLicenseObject = {
+  name: 'This policy has license packages with exceptions',
+  description: 'This policy license packages with exceptions',
+  enabled: true,
+  rules: [
+    {
+      type: 'license_finding',
+      id: 'rule_0',
+      match_on_inclusion_license: true,
+      license_types: [],
+      license_states: [],
+      branch_type: 'protected',
+      licenses: {
+        allowed: [],
+      },
+    },
+  ],
+  actions: [
+    {
+      type: 'require_approval',
+      approvals_required: 1,
+      id: 'action_0',
+    },
+  ],
+};
+
+export const mockDisabledApprovalSettingsScanResultObject = {
+  ...mockDefaultBranchesScanResultObject,
+  approval_settings: {
+    block_branch_modification: false,
+    prevent_pushing_and_force_pushing: false,
+    block_group_branch_modification: false,
   },
 };
 
@@ -276,6 +370,38 @@ export const mockApprovalSettingsPermittedInvalidScanResultObject = {
   fallback_behavior: { fail: 'open' },
 };
 
+export const allowDenyScanResultLicenseNonEmptyManifest = `---
+name: This policy has license packages with exceptions
+description: This policy license packages with exceptions
+enabled: true
+rules:
+  - type: license_finding
+    match_on_inclusion_license: true
+    license_types: []
+    license_states:
+      - detected
+    branch_type: protected
+    licenses:
+      allowed:
+        - license:
+            value: mit
+            text: MIT
+          exceptions: []
+        - license:
+            value: npm
+            text: NPM
+          exceptions:
+            - file: pkg:npm40angular/animation
+              fullPath: 12.3.1
+              value: pkg:npm40angular/animation@12.3.1
+            - file: pkg:npm/foobar
+              fullPath: 12.3.1
+              value: pkg:npm/foobar@12.3.1
+actions:
+  - type: require_approval
+    approvals_required: 1
+`;
+
 export const collidingKeysScanResultManifest = `---
 name: This policy has colliding keys
 description: This policy has colliding keys
@@ -288,6 +414,23 @@ rules:
     vulnerabilities_allowed: 0
     severity_levels: []
     vulnerability_states: []
+actions:
+  - type: require_approval
+    approvals_required: 1
+`;
+
+export const allowDenyScanResultLicenseManifest = `---
+name: This policy has license packages with exceptions
+description: This policy license packages with exceptions
+enabled: true
+rules:
+  - type: license_finding
+    match_on_inclusion_license: true
+    license_types: []
+    license_states: []
+    branch_type: protected
+    licenses:
+      allowed: []
 actions:
   - type: require_approval
     approvals_required: 1
@@ -322,6 +465,7 @@ export const mockProjectWithBranchesScanResultPolicy = {
   yaml: mockWithBranchesScanResultManifest,
   editPath: '/policies/policy-name/edit?type="approval_policy"',
   enabled: true,
+  actionApprovers: [],
   userApprovers: [{ name: 'the.one' }],
   allGroupApprovers: [],
   roleApprovers: [],
@@ -340,9 +484,13 @@ export const mockProjectWithAllApproverTypesScanResultPolicy = {
   yaml: mockDefaultBranchesScanResultManifest,
   editPath: '/policies/policy-name/edit?type="approval_policy"',
   enabled: false,
-  userApprovers: [{ name: 'the.one' }],
-  allGroupApprovers: [{ fullPath: 'the.one.group' }],
-  roleApprovers: ['OWNER'],
+  actionApprovers: [
+    {
+      users: [{ name: 'the.one' }],
+      allGroups: [{ fullPath: 'the.one.group' }],
+      roles: ['OWNER'],
+    },
+  ],
   source: {
     __typename: 'ProjectSecurityPolicySource',
     project: {
@@ -361,12 +509,25 @@ export const mockProjectFallbackClosedScanResultObject = {
   },
 };
 
+export const mockProjectPolicyTuningScanResultManifest =
+  mockDefaultBranchesScanResultManifest.concat(
+    `policy_tuning:\n  unblock_rules_using_execution_policies: true`,
+  );
+
+export const mockProjectPolicyTuningScanResultObject = {
+  ...mockDefaultBranchesScanResultObject,
+  policy_tuning: {
+    unblock_rules_using_execution_policies: true,
+  },
+};
+
 export const mockProjectApprovalSettingsScanResultManifest = mockDefaultBranchesScanResultManifest
   .concat(
     `
 approval_settings:
   block_branch_modification: true
   prevent_pushing_and_force_pushing: true
+  prevent_approval_by_author: true
 `,
   )
   .concat(`fallback_behavior:\n  fail: open`);
@@ -417,7 +578,11 @@ export const mockProjectApprovalSettingsScanResultPolicy = {
   ...defaultScanResultPolicy,
   name: 'low vulnerability SAST approvals',
   yaml: mockProjectApprovalSettingsScanResultManifest,
-  approval_settings: { block_branch_modification: true, prevent_pushing_and_force_pushing: true },
+  approval_settings: {
+    block_branch_modification: true,
+    prevent_pushing_and_force_pushing: true,
+    prevent_approval_by_author: true,
+  },
 };
 
 export const mockScanResultPoliciesResponse = [
@@ -425,26 +590,37 @@ export const mockScanResultPoliciesResponse = [
   mockGroupScanResultPolicy,
 ];
 
-export const createRequiredApprovers = (count) => {
-  const approvers = [];
-  for (let i = 1; i <= count; i += 1) {
-    let approver = { webUrl: `webUrl${i}` };
-    if (i % 3 === 0) {
-      approver = 'Owner';
-    } else if (i % 2 === 0) {
-      // eslint-disable-next-line no-underscore-dangle
-      approver.__typename = 'UserCore';
-      approver.name = `username${i}`;
-      approver.id = `gid://gitlab/User/${i}`;
-    } else {
-      // eslint-disable-next-line no-underscore-dangle
-      approver.__typename = 'Group';
-      approver.fullPath = `grouppath${i}`;
-      approver.id = `gid://gitlab/Group/${i}`;
-    }
-    approvers.push(approver);
-  }
-  return approvers;
+export const createApprovers = ({
+  group = false,
+  user = false,
+  role = false,
+  customRole = false,
+}) => {
+  const mockUser = {
+    webUrl: `webUrl1`,
+    __typename: 'UserCore',
+    name: `username1`,
+    id: `gid://gitlab/User/1`,
+  };
+
+  const mockGroup = {
+    webUrl: `webUrl2`,
+    __typename: 'Group',
+    fullPath: `grouppath2`,
+    id: `gid://gitlab/Group/2`,
+  };
+
+  const mockCustomRole = {
+    __typename: 'MemberRole',
+    name: `Custom`,
+    id: `gid://gitlab/MemberRole/3`,
+  };
+
+  return []
+    .concat(group ? mockGroup : [])
+    .concat(user ? mockUser : [])
+    .concat(role ? 'Owner' : [])
+    .concat(customRole ? mockCustomRole : []);
 };
 
 export const mockFallbackInvalidScanResultManifest = mockDefaultBranchesScanResultManifest.concat(

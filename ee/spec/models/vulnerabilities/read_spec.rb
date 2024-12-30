@@ -355,6 +355,38 @@ RSpec.describe Vulnerabilities::Read, type: :model, feature_category: :vulnerabi
     end
   end
 
+  describe '.with_identifier_names' do
+    let_it_be(:vulnerability_read_with_identifier) do
+      create(:vulnerability_read, :with_identifer_name, identifier_names: ['CVE-2018-1234'])
+    end
+
+    let_it_be(:vulnerability_read_with_different_identifier) do
+      create(:vulnerability_read, :with_identifer_name, identifier_names: ['CVE-2019-5678'])
+    end
+
+    let_it_be(:vulnerability_read_without_identifier) { create(:vulnerability_read) }
+
+    subject(:vulnerability_reads) { described_class.with_identifier_name(identifier_name) }
+
+    context 'when a matching identifier exists' do
+      let(:identifier_name) { vulnerability_read_with_different_identifier.identifier_names.first }
+
+      it { is_expected.to contain_exactly(vulnerability_read_with_different_identifier) }
+    end
+
+    context 'when no matching identifier exists' do
+      let(:identifier_name) { 'CVE-2020-9999' }
+
+      it { is_expected.to be_empty }
+    end
+
+    context 'when identifier name is nil' do
+      let(:identifier_name) { nil }
+
+      it { is_expected.to be_empty }
+    end
+  end
+
   describe '.with_scanner_external_ids' do
     let!(:vulnerability_1) { create(:vulnerability, :with_finding, project: project) }
     let!(:vulnerability_2) { create(:vulnerability, :with_finding, project: project) }
@@ -365,6 +397,31 @@ RSpec.describe Vulnerabilities::Read, type: :model, feature_category: :vulnerabi
 
     it 'returns vulnerabilities matching the given scanner external IDs' do
       is_expected.to contain_exactly(vulnerability_1.vulnerability_read, vulnerability_3.vulnerability_read)
+    end
+  end
+
+  describe 'avoid N+1 sql queries' do
+    let!(:scanner) { create(:vulnerabilities_scanner, project: project) }
+    let!(:identifier) { create(:vulnerabilities_identifier, project: project) }
+    let!(:vulnerability) { create(:vulnerability, project: project) }
+    let!(:finding) { create_finding(vulnerability: vulnerability, primary_identifier: identifier) }
+
+    subject { described_class.new }
+
+    it '.with_findings_scanner_and_identifiers' do
+      recorder = ActiveRecord::QueryRecorder.new do
+        described_class.with_findings_scanner_and_identifiers.to_a
+      end
+
+      expect(recorder.count).to eq(5)
+    end
+
+    it '.with_export_entities' do
+      recorder = ActiveRecord::QueryRecorder.new do
+        described_class.with_export_entities.to_a
+      end
+
+      expect(recorder.count).to eq(9)
     end
   end
 
@@ -782,6 +839,19 @@ RSpec.describe Vulnerabilities::Read, type: :model, feature_category: :vulnerabi
     subject(:unarchived) { described_class.unarchived }
 
     it { is_expected.to contain_exactly(unarchived_vulnerability_read) }
+  end
+
+  describe '.unresolved' do
+    let_it_be(:resolved_vulnerability) { create(:vulnerability_read, state: :resolved, project: project) }
+    let_it_be(:unresolved_vulnerabilities) do
+      ::Enums::Vulnerability.vulnerability_states.except(:resolved).keys.map do |state|
+        create(:vulnerability_read, state: state, project: project)
+      end
+    end
+
+    subject(:unresolved) { described_class.unresolved }
+
+    it { is_expected.to match_array(unresolved_vulnerabilities) }
   end
 
   describe '.order_traversal_ids_asc' do

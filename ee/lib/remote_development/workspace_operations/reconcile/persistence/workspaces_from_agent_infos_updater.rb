@@ -9,7 +9,7 @@ module RemoteDevelopment
           # @return [Hash]
           def self.update(context)
             context => {
-              agent: agent, # Skip type checking to avoid coupling to Rails monolith
+              agent: agent, # Skip type checking so we can use fast_spec_helper in the unit test spec
               workspace_agent_infos_by_name: Hash => workspace_agent_infos_by_name,
             }
 
@@ -46,14 +46,6 @@ module RemoteDevelopment
             # See: https://gitlab.com/gitlab-org/remote-development/gitlab-remote-development-docs/blob/main/doc/architecture.md?plain=0#possible-desired_state-values
             if persisted_workspace.desired_state == States::RESTART_REQUESTED && actual_state == States::STOPPED
               persisted_workspace.desired_state = States::RUNNING
-            end
-
-            # Ensure workspaces are terminated after max time-to-live. This is a temporary approach, we eventually want
-            # to replace this with some mechanism to detect workspace activity and only shut down inactive workspaces.
-            # Until then, this is the workaround to ensure workspaces don't live indefinitely.
-            # See https://gitlab.com/gitlab-org/gitlab/-/issues/390597
-            if (persisted_workspace.created_at + persisted_workspace.max_hours_before_termination.hours).past?
-              persisted_workspace.desired_state = States::TERMINATED
             end
 
             persisted_workspace.actual_state = actual_state

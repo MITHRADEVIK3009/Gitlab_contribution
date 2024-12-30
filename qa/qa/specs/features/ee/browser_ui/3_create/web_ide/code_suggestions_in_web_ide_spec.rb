@@ -6,12 +6,14 @@ module QA
   RSpec.describe 'Create', product_group: :code_creation do
     describe 'Code Suggestions in Web IDE' do
       include_context "Web IDE test prep"
-      let(:project) { create(:project, :with_readme, name: 'webide-code-suggestions-project') }
+
+      let(:api_client) { Runtime::User::Store.default_api_client }
+      let(:project) { create(:project, :with_readme, name: 'webide-code-suggestions-project', api_client: api_client) }
       let(:file_name) { 'new_file.rb' }
       let(:prompt_data) { 'def reverse_string' }
 
       before do
-        create(:commit, project: project, actions: [
+        create(:commit, project: project, api_client: api_client, actions: [
           { action: 'create', file_path: file_name, content: '# test' }
         ])
         load_web_ide(file_name)
@@ -80,24 +82,27 @@ module QA
       end
 
       context 'on Self-managed', :orchestrated do
+        let(:api_client) { Runtime::User::Store.admin_api_client }
+        let(:user) { Runtime::User::Store.admin_user }
+
         context 'with a valid license' do
-          context 'with a Duo Pro add-on' do
-            context 'when seat is assigned', :blocking, :ai_gateway do
+          context 'with a Duo Enterprise add-on' do
+            context 'when seat is assigned', :ai_gateway do
               it_behaves_like 'a code completion suggestion',
                 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/439625'
             end
 
-            context 'when seat is not assigned', :blocking, :ai_gateway_no_seat_assigned do
+            context 'when seat is not assigned', :ai_gateway_no_seat_assigned do
               it_behaves_like 'unauthorized', 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/451486'
             end
           end
 
-          context 'with no Duo Pro add-on', :blocking, :ai_gateway_no_add_on do
+          context 'with no Duo Enterprise add-on', :ai_gateway_no_add_on do
             it_behaves_like 'unauthorized', 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/452450'
           end
         end
 
-        context 'with no license', :blocking, :ai_gateway_no_license do
+        context 'with no license', :ai_gateway_no_license do
           it_behaves_like 'unauthorized', 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/448662'
         end
       end

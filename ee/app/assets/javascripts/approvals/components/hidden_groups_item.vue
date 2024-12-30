@@ -1,9 +1,11 @@
 <script>
 import { GlTooltipDirective, GlIcon } from '@gitlab/ui';
+import HelpIcon from '~/vue_shared/components/help_icon/help_icon.vue';
 
 export default {
   components: {
     GlIcon,
+    HelpIcon,
   },
   directives: {
     GlTooltip: GlTooltipDirective,
@@ -17,12 +19,10 @@ export default {
       <gl-icon name="folder" :size="16" variant="subtle" data-testid="folder-icon" />
     </div>
     <span>{{ __('Private group(s)') }}</span>
-    <gl-icon
+    <help-icon
       v-gl-tooltip
       :title="__('One or more groups that you don\'t have access to.')"
-      class="gl-ml-2 gl-text-gray-500"
-      name="question-o"
-      :size="16"
+      class="gl-ml-2"
       data-testid="help-icon"
     />
   </div>

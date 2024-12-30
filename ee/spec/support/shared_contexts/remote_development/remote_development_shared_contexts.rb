@@ -310,14 +310,7 @@ RSpec.shared_context 'with remote development shared fixtures' do
   end
 
   def create_config_to_apply(workspace:, **args)
-    latest_desired_config_generator_version =
-      ::RemoteDevelopment::WorkspaceOperations::DesiredConfigGeneratorVersion::LATEST_VERSION
-
-    desired_config_generator_version = if workspace.respond_to?(:desired_config_generator_version)
-                                         workspace.desired_config_generator_version
-                                       else
-                                         latest_desired_config_generator_version
-                                       end
+    desired_config_generator_version = workspace.desired_config_generator_version
 
     method_name = "create_config_to_apply_v#{desired_config_generator_version}"
     send(method_name, workspace: workspace, **args)
@@ -345,7 +338,9 @@ RSpec.shared_context 'with remote development shared fixtures' do
     agent_labels: {},
     agent_annotations: {},
     project_name: "test-project",
-    namespace_path: "test-group"
+    namespace_path: "test-group",
+    image_pull_secrets: [],
+    core_resources_only: false
   )
     desired_config_generator_version = RemoteDevelopment::WorkspaceOperations::DesiredConfigGeneratorVersion::VERSION_3
     spec_replicas = started == true ? 1 : 0
@@ -390,7 +385,8 @@ RSpec.shared_context 'with remote development shared fixtures' do
       default_resources_per_workspace_container: default_resources_per_workspace_container,
       allow_privilege_escalation: allow_privilege_escalation,
       use_kubernetes_user_namespaces: use_kubernetes_user_namespaces,
-      default_runtime_class: default_runtime_class
+      default_runtime_class: default_runtime_class,
+      desired_config_generator_version: desired_config_generator_version
     )
 
     workspace_service = workspace_service(
@@ -450,16 +446,31 @@ RSpec.shared_context 'with remote development shared fixtures' do
       max_resources_per_workspace: max_resources_per_workspace
     )
 
+    workspace_service_account = workspace_service_account(
+      name: workspace.name,
+      namespace: workspace.namespace,
+      image_pull_secrets: image_pull_secrets,
+      labels: labels,
+      annotations: annotations
+    )
+
     resources = []
     resources << workspace_inventory if include_inventory
     resources << workspace_deployment
     resources << workspace_service
     resources << workspace_pvc
-    resources << workspace_network_policy if include_network_policy
-    resources << workspace_resource_quota if include_all_resources && !max_resources_per_workspace.blank?
-    resources << workspace_secrets_inventory if include_all_resources && include_inventory
-    resources << workspace_secret_environment if include_all_resources
-    resources << workspace_secret_file if include_all_resources
+
+    unless core_resources_only
+      resources << workspace_service_account
+      resources << workspace_network_policy if include_network_policy
+
+      if include_all_resources
+        resources << workspace_resource_quota unless max_resources_per_workspace.blank?
+        resources << workspace_secrets_inventory if include_inventory
+        resources << workspace_secret_environment
+        resources << workspace_secret_file
+      end
+    end
 
     resources.map do |resource|
       yaml = YAML.dump(Gitlab::Utils.deep_sort_hash(resource).deep_stringify_keys)
@@ -513,6 +524,7 @@ RSpec.shared_context 'with remote development shared fixtures' do
       labels: labels,
       annotations: annotations,
       spec_replicas: spec_replicas,
+      desired_config_generator_version: desired_config_generator_version,
       default_resources_per_workspace_container: {},
       allow_privilege_escalation: false,
       use_kubernetes_user_namespaces: false,
@@ -605,6 +617,7 @@ RSpec.shared_context 'with remote development shared fixtures' do
 
     if desired_config_generator_version ==
         RemoteDevelopment::WorkspaceOperations::DesiredConfigGeneratorVersion::VERSION_2
+      # noinspection RubyMismatchedArgumentType -- RubyMine incorrectly detecting String#delete instead of Hash#delete
       configmap[:metadata].delete(:annotations)
     end
 
@@ -620,7 +633,8 @@ RSpec.shared_context 'with remote development shared fixtures' do
     default_resources_per_workspace_container:,
     allow_privilege_escalation:,
     use_kubernetes_user_namespaces:,
-    default_runtime_class:
+    default_runtime_class:,
+    desired_config_generator_version:
   )
     variables_file_mount_path = RemoteDevelopment::WorkspaceOperations::FileMounts::VARIABLES_FILE_DIR
     container_security_context = {
@@ -693,7 +707,7 @@ RSpec.shared_context 'with remote development shared fixtures' do
                   },
                   {
                     name: "GL_EDITOR_ENABLE_MARKETPLACE",
-                    value: "true"
+                    value: "false"
                   },
                   {
                     name: "PROJECTS_ROOT",
@@ -824,7 +838,7 @@ RSpec.shared_context 'with remote development shared fixtures' do
                 ],
                 image: "alpine/git:2.45.2",
                 imagePullPolicy: "Always",
-                name: "gl-cloner-injector-gl-cloner-injector-command-1",
+                name: "gl-project-cloner-gl-project-cloner-command-1",
                 resources: {
                   limits: {
                     cpu: "500m",
@@ -902,6 +916,7 @@ RSpec.shared_context 'with remote development shared fixtures' do
                 ]
               }
             ],
+            serviceAccountName: workspace_name.to_s,
             volumes: [
               {
                 name: "gl-workspace-data",
@@ -937,6 +952,11 @@ RSpec.shared_context 'with remote development shared fixtures' do
 
     deployment[:spec][:template][:spec].delete(:runtimeClassName) if default_runtime_class.empty?
     deployment[:spec][:template][:spec].delete(:hostUsers) unless use_kubernetes_user_namespaces
+
+    if desired_config_generator_version ==
+        RemoteDevelopment::WorkspaceOperations::DesiredConfigGeneratorVersion::VERSION_2
+      deployment[:spec][:template][:spec].delete(:serviceAccountName)
+    end
 
     deployment
   end
@@ -1098,6 +1118,29 @@ RSpec.shared_context 'with remote development shared fixtures' do
     }
   end
 
+  def workspace_service_account(
+    name:,
+    namespace:,
+    image_pull_secrets:,
+    labels:,
+    annotations:
+  )
+
+    image_pull_secrets_names = image_pull_secrets.map { |secret| { name: secret.symbolize_keys.fetch(:name) } }
+    {
+      kind: 'ServiceAccount',
+      apiVersion: 'v1',
+      metadata: {
+        name: name,
+        namespace: namespace,
+        annotations: annotations,
+        labels: labels
+      },
+      automountServiceAccountToken: false,
+      imagePullSecrets: image_pull_secrets_names
+    }
+  end
+
   def workspace_secrets_inventory(
     workspace_name:,
     workspace_namespace:,
@@ -1120,6 +1163,7 @@ RSpec.shared_context 'with remote development shared fixtures' do
 
     if desired_config_generator_version ==
         RemoteDevelopment::WorkspaceOperations::DesiredConfigGeneratorVersion::VERSION_2
+      # noinspection RubyMismatchedArgumentType -- RubyMine incorrectly detecting String#delete instead of Hash#delete
       configmap[:metadata].delete(:annotations)
     end
 
@@ -1187,21 +1231,37 @@ RSpec.shared_context 'with remote development shared fixtures' do
     "${PORT}-#{workspace_name}.#{dns_zone}"
   end
 
+  def yaml_safe_load_symbolized(yaml)
+    YAML.safe_load(yaml).to_h.deep_symbolize_keys
+  end
+
+  def example_devfile_yaml
+    read_devfile_yaml('example.devfile.yaml')
+  end
+
   def example_devfile
-    read_devfile('example.devfile.yaml')
+    yaml_safe_load_symbolized(example_devfile_yaml)
+  end
+
+  def example_flattened_devfile_yaml
+    read_devfile_yaml("example.flattened-devfile.yaml")
   end
 
   def example_flattened_devfile
-    read_devfile('example.flattened-devfile.yaml')
+    yaml_safe_load_symbolized(example_flattened_devfile_yaml)
+  end
+
+  def example_processed_devfile_yaml(project_name: "test-project", namespace_path: "test-group")
+    read_devfile_yaml("example.processed-devfile.yaml", project_name: project_name, namespace_path: namespace_path)
   end
 
   def example_processed_devfile(project_name: "test-project", namespace_path: "test-group")
-    read_devfile('example.processed-devfile.yaml', project_name: project_name, namespace_path: namespace_path)
+    yaml_safe_load_symbolized(
+      example_processed_devfile_yaml(project_name: project_name, namespace_path: namespace_path)
+    )
   end
 
-  # TODO: Rename this method and all methods which use it to end in `_yaml`, to clearly distinguish between
-  #       a String YAML representation of a devfile, and a devfile which has been converted to a Hash.
-  def read_devfile(filename, project_name: "test-project", namespace_path: "test-group")
+  def read_devfile_yaml(filename, project_name: "test-project", namespace_path: "test-group")
     devfile_contents = File.read(Rails.root.join('ee/spec/fixtures/remote_development', filename).to_s)
     devfile_contents.gsub!('http://localhost/', root_url)
     devfile_contents.gsub!('test-project', project_name)

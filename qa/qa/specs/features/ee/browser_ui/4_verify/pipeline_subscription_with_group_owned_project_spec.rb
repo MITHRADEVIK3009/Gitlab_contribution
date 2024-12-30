@@ -37,13 +37,11 @@ module QA
       end
 
       after do
-        [runner, upstream_project, downstream_project, group].each do |item|
-          item.remove_via_api!
-        end
+        runner.remove_via_api!
       end
 
       context 'when upstream project new tag pipeline finishes' do
-        it 'triggers pipeline in downstream project', :blocking,
+        it 'triggers pipeline in downstream project',
           testcase: 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/347998' do
           # Downstream project should have one pipeline at this time
           Support::Waiter.wait_until { downstream_project.pipelines.size == 1 }

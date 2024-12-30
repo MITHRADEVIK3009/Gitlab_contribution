@@ -11,9 +11,7 @@ instrumentation_class: CountSecurePipelinesMetric
 options:
   scan_type: coverage_fuzzing
 data_category: operational
-distribution:
-- ee
-tier:
+tiers:
 - ultimate
 milestone: "<13.9"
 introduced_by_url: https://gitlab.com/gitlab-org/gitlab/-/merge_requests/54332

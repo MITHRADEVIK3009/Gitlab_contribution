@@ -7,12 +7,6 @@ module EE
         extend ActiveSupport::Concern
         extend ::Gitlab::Utils::Override
 
-        def initialize(issuable, user, params)
-          @synced_work_item = params.delete(:synced_work_item)
-
-          super
-        end
-
         def execute
           if params[:link_type].present? && !link_type_available?
             return error(_('Blocked work items are not available for the current subscription tier'), 403)
@@ -21,7 +15,9 @@ module EE
           result = if sync_related_epic_link?
                      ApplicationRecord.transaction do
                        response = super
-                       raise ::WorkItems::SyncAsEpic::SyncAsEpicError, response[:message] if response[:status] == :error
+                       if response[:status] == :error
+                         raise ::WorkItems::SyncAsEpic::SyncAsEpicError.new(response[:message], response[:http_status])
+                       end
 
                        create_synced_related_epic_link!
                        response
@@ -40,32 +36,16 @@ module EE
         rescue ::WorkItems::SyncAsEpic::SyncAsEpicError => error
           ::Gitlab::ErrorTracking.track_exception(error, work_item_id: issuable.id)
 
-          error(error.message, 422)
+          error(error.message, error.http_status || 422)
         end
 
         private
-
-        attr_reader :synced_work_item
-
-        override :create_notes_async
-        def create_notes_async
-          return if synced_work_item
-
-          super
-        end
 
         # This override prevents calling :create_notes_async
         # inside a transaction.
         # Can be removed after migration of epics to work_items.
         override :after_execute
         def after_execute; end
-
-        override :can_admin_work_item_link?
-        def can_admin_work_item_link?(work_item)
-          return true if synced_work_item
-
-          super
-        end
 
         def link_type_available?
           return true unless [link_class::TYPE_BLOCKS, link_class::TYPE_IS_BLOCKED_BY].include?(params[:link_type])
@@ -81,35 +61,33 @@ module EE
         end
 
         def create_synced_related_epic_link!
-          return unless referenced_synced_epics.any?
+          new_links.each do |work_item_link|
+            # RelatedEpicLink can only link an epic to an epic. We therefore need to skip the links where not both
+            # work items are epics.
+            next if work_item_link.source.synced_epic.nil?
+            next if work_item_link.target.synced_epic.nil?
 
-          sync_params = {
-            link_type: params[:link_type],
-            target_issuable: referenced_synced_epics,
-            synced_epic: true
-          }
+            epic_link = ::Epic::RelatedEpicLink.find_or_initialize_from_work_item_link(work_item_link)
 
-          result =
-            ::Epics::RelatedEpicLinks::CreateService.new(issuable.synced_epic, current_user, sync_params).execute
+            log_and_raise_sync_error!(epic_link) unless epic_link.save
+          end
+        end
 
-          return result if result[:status] == :success
+        def log_and_raise_sync_error!(epic_link)
+          error_message = epic_link.errors&.full_messages&.to_sentence
+          return unless error_message
 
           ::Gitlab::EpicWorkItemSync::Logger.error(
             message: "Not able to create related epic links",
-            error_message: result[:message],
+            error_message: error_message,
             group_id: issuable.namespace.id,
             work_item_id: issuable.id
           )
-          raise ::WorkItems::SyncAsEpic::SyncAsEpicError, result[:message]
-        end
-
-        def referenced_synced_epics
-          referenced_issuables.filter_map(&:synced_epic)
+          raise ::WorkItems::SyncAsEpic::SyncAsEpicError, error_message
         end
 
         def sync_related_epic_link?
-          !synced_work_item &&
-            issuable.epic_work_item? &&
+          issuable.epic_work_item? &&
             issuable.synced_epic.present?
         end
       end

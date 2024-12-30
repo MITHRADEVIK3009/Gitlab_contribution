@@ -33,7 +33,16 @@ module EE
       scope :grouped_by_work_item, -> { group(:id) }
 
       scope :preload_indexing_data, -> do
-        includes(:namespace, :sync_object, :work_item_type, project: :project_feature)
+        preloaded_data = includes(:namespace,
+          :sync_object,
+          ::Gitlab::Issues::TypeAssociationGetter.call,
+          project: :project_feature)
+
+        if ::Feature.enabled?(:search_work_items_index_notes, ::Feature.current_request)
+          preloaded_data = preloaded_data.includes(:notes)
+        end
+
+        preloaded_data
       end
     end
 
@@ -72,8 +81,6 @@ module EE
 
     override :use_elasticsearch?
     def use_elasticsearch?
-      return super unless ::Elastic::DataMigrationService.migration_has_finished?(:create_work_items_index)
-
       namespace.use_elasticsearch?
     end
 

@@ -29,17 +29,6 @@ RSpec.configure do |config|
     metadata[:without_license] = true
   end
 
-  config.before do |example|
-    if example.metadata.fetch(:stub_feature_flags, true)
-      # Specs should not require cut_off_date to be expired by default for cloud connector features.
-      stub_feature_flags(cloud_connector_cut_off_date_expired: false)
-
-      # We do not want to lock work item epics by default in tests as it should be the default experience.
-      # This feature flag is only used to prevent changes through work items in case of a problem in production.
-      stub_feature_flags(lock_work_item_epics: false)
-    end
-  end
-
   config.before(:context, :with_license) do
     License.destroy_all # rubocop: disable Cop/DestroyAll
     TestLicense.init
@@ -82,5 +71,30 @@ RSpec.configure do |config|
 
     stub_application_setting(snowplow_enabled: true)
     stub_application_setting(snowplow_app_id: 'gitlab-test')
+  end
+
+  config.include SecretsManagement::GitlabSecretsManagerHelpers, :gitlab_secrets_manager
+
+  config.before do |example|
+    if example.metadata.fetch(:stub_feature_flags, true)
+      # This feature flag toggles the UI for Secrets Manager and is disabled by default.
+      # It requires setting up openbao with gdk. Openbao integration and MVC development are still in progress.
+      # We are running a temporary experiment where the Secrets Manager UI is located in the CI/CD settings for now
+      # (which affects tests within that page) but it will eventually be moved to its own page for the MVC.
+      # See https://gitlab.com/groups/gitlab-org/-/epics/14243.
+      stub_feature_flags(ci_tanukey_ui: false)
+    end
+  end
+
+  config.before(:example, :gitlab_secrets_manager) do
+    SecretsManagement::OpenbaoTestSetup.start_server_and_proxy
+  end
+
+  config.after(:example, :gitlab_secrets_manager) do
+    # For now we'll just clean up kv secrets engines because that's
+    # all we're handling in the secrets manager for now. We can add more
+    # things to clean up here later on as we add more features.
+    clean_all_kv_secrets_engines
+    clean_all_policies
   end
 end

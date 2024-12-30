@@ -10,6 +10,7 @@ import {
 } from '@gitlab/ui';
 import { uniqueId } from 'lodash';
 import LocalStorageSync from '~/vue_shared/components/local_storage_sync.vue';
+import HelpIcon from '~/vue_shared/components/help_icon/help_icon.vue';
 import {
   TABLE_SORT_BY_STORAGE_KEY,
   TABLE_SORT_DESC_STORAGE_KEY,
@@ -38,7 +39,7 @@ const formatter = (value, key, item) => {
   return 0;
 };
 
-const thClass = ['!gl-bg-white', 'gl-text-gray-400'];
+const thClass = ['!gl-bg-white', 'gl-text-subtle'];
 
 const fieldOptions = {
   thClass,
@@ -59,6 +60,7 @@ export default {
     GlIcon,
     GlBadge,
     GlLink,
+    HelpIcon,
   },
   directives: {
     GlTooltip: GlTooltipDirective,
@@ -148,18 +150,16 @@ export default {
       :items="enabledNamespaces"
       :sort-by.sync="sortBy"
       :sort-desc.sync="sortDesc"
-      thead-class="gl-border-t-0 gl-border-b-solid gl-border-b-1 gl-border-b-gray-100"
+      thead-class="gl-border-t-0 gl-border-b-solid gl-border-b-1 gl-border-b-default"
       stacked="sm"
     >
       <template v-for="header in tableHeaderFields" #[headerSlotName(header.key)]>
         <div :key="header.key" class="gl-flex gl-items-center">
           <span>{{ header.label }}</span>
-          <gl-icon
+          <help-icon
             v-if="header.tooltip"
             v-gl-tooltip.hover="header.tooltip"
-            name="question-o"
-            class="gl-ml-3 gl-text-blue-600"
-            :size="16"
+            class="gl-ml-3"
             data-testid="question-icon"
           />
         </div>
@@ -169,20 +169,20 @@ export default {
         <div data-testid="namespace">
           <template v-if="item.latestSnapshot">
             <template v-if="isCurrentGroup(item)">
-              <span class="gl-font-bold gl-text-gray-500">{{ item.namespace.fullName }}</span>
+              <span class="gl-font-bold gl-text-subtle">{{ item.namespace.fullName }}</span>
               <gl-badge class="gl-ml-1" variant="info">{{ __('This group') }}</gl-badge>
             </template>
             <gl-link
               v-else
               :href="getGroupAdoptionPath(item.namespace.fullPath)"
-              class="gl-font-bold gl-text-gray-500"
+              class="gl-font-bold gl-text-subtle"
             >
               {{ item.namespace.fullName }}
             </gl-link>
           </template>
           <template v-else>
-            <span class="gl-text-gray-400">{{ item.namespace.fullName }}</span>
-            <gl-icon name="hourglass" class="gl-text-gray-400" />
+            <span class="gl-text-subtle">{{ item.namespace.fullName }}</span>
+            <gl-icon name="hourglass" variant="subtle" />
           </template>
         </div>
       </template>

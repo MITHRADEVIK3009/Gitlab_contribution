@@ -9,7 +9,7 @@ import { BASE_ROLES_WITHOUT_MINIMAL_ACCESS } from '~/access_level/constants';
 import { createMockDirective, getBinding } from 'helpers/vue_mock_directive';
 import { visitUrl } from '~/lib/utils/url_utility';
 import createMockApollo from 'helpers/mock_apollo_helper';
-import memberRoleQuery from 'ee/roles_and_permissions/graphql/member_role.query.graphql';
+import memberRoleQuery from 'ee/roles_and_permissions/graphql/role_details/member_role.query.graphql';
 import waitForPromises from 'helpers/wait_for_promises';
 import { mockMemberRole, getMemberRoleQueryResponse } from '../../mock_data';
 
@@ -133,7 +133,7 @@ describe('Role details', () => {
     beforeEach(() => createWrapper());
 
     it('shows button', () => {
-      expect(findEditButton().attributes('href')).toBe('role/edit/path');
+      expect(findEditButton().attributes('href')).toBe('role/path/1/edit');
       expect(findEditButton().props('icon')).toBe('pencil');
     });
 
@@ -144,31 +144,28 @@ describe('Role details', () => {
 
   describe('delete button', () => {
     describe.each`
-      membersCount | disabled | expectedTooltip
-      ${0}         | ${false} | ${'Delete role'}
-      ${1}         | ${true}  | ${{ delay: 0, title: 'To delete custom role, remove role from all users.' }}
-    `(
-      `when the role members count is $membersCount`,
-      ({ membersCount, disabled, expectedTooltip }) => {
-        beforeEach(() => {
-          const memberRole = { ...mockMemberRole, membersCount };
-          return createWrapper({ memberRoleHandler: getMemberRoleHandler(memberRole) });
-        });
+      usersCount | disabled | expectedTooltip
+      ${0}       | ${false} | ${'Delete role'}
+      ${1}       | ${true}  | ${{ delay: 0, title: 'To delete custom role, remove role from all users.' }}
+    `(`when the role users count is usersCount`, ({ usersCount, disabled, expectedTooltip }) => {
+      beforeEach(() => {
+        const memberRole = { ...mockMemberRole, usersCount };
+        return createWrapper({ memberRoleHandler: getMemberRoleHandler(memberRole) });
+      });
 
-        it('shows button', () => {
-          expect(findDeleteButton().props()).toMatchObject({
-            icon: 'remove',
-            category: 'secondary',
-            variant: 'danger',
-            disabled,
-          });
+      it('shows button', () => {
+        expect(findDeleteButton().props()).toMatchObject({
+          icon: 'remove',
+          category: 'secondary',
+          variant: 'danger',
+          disabled,
         });
+      });
 
-        it('shows button tooltip on wrapper', () => {
-          expect(getTooltip(findDeleteButtonWrapper).value).toEqual(expectedTooltip);
-        });
-      },
-    );
+      it('shows button tooltip on wrapper', () => {
+        expect(getTooltip(findDeleteButtonWrapper).value).toEqual(expectedTooltip);
+      });
+    });
   });
 
   describe('delete role modal', () => {

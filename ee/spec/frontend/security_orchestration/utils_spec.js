@@ -20,7 +20,6 @@ const userApprover = {
 };
 
 const groupApprover = {
-  avatar_url: null,
   id: 2,
   name: null,
   fullName: null,
@@ -28,7 +27,7 @@ const groupApprover = {
   webUrl: null,
 };
 
-const allApprovers = [userApprover, groupApprover];
+const allApprovers = [{ users: [userApprover], groups: [groupApprover] }];
 
 describe('getPolicyType', () => {
   it.each`
@@ -48,22 +47,24 @@ describe('getPolicyType', () => {
 describe('decomposeApprovers', () => {
   describe('with mixed approvers', () => {
     it('returns a copy of the input values with their proper type attribute', () => {
-      expect(decomposeApprovers(allApprovers)).toStrictEqual({
-        [GROUP_TYPE]: [
-          {
-            ...groupApprover,
-            type: GROUP_TYPE,
-            value: convertToGraphQLId(TYPENAME_GROUP, groupApprover.id),
-          },
-        ],
-        [USER_TYPE]: [
-          {
-            ...userApprover,
-            type: USER_TYPE,
-            value: convertToGraphQLId(TYPENAME_USER, userApprover.id),
-          },
-        ],
-      });
+      expect(decomposeApprovers(allApprovers)).toStrictEqual([
+        {
+          [GROUP_TYPE]: [
+            {
+              ...groupApprover,
+              type: GROUP_TYPE,
+              value: convertToGraphQLId(TYPENAME_GROUP, groupApprover.id),
+            },
+          ],
+          [USER_TYPE]: [
+            {
+              ...userApprover,
+              type: USER_TYPE,
+              value: convertToGraphQLId(TYPENAME_USER, userApprover.id),
+            },
+          ],
+        },
+      ]);
     });
 
     it.each`
@@ -71,34 +72,38 @@ describe('decomposeApprovers', () => {
       ${USER_TYPE}  | ${userApprover}
       ${GROUP_TYPE} | ${groupApprover}
     `('sets types depending on whether the approver has $type', ({ type, approver }) => {
-      expect(decomposeApprovers(allApprovers)[type].find(({ id }) => id === approver.id)).toEqual(
-        expect.objectContaining({ type }),
-      );
+      expect(
+        decomposeApprovers(allApprovers)[0][type].find(({ id }) => id === approver.id),
+      ).toEqual(expect.objectContaining({ type }));
     });
   });
 
   it('sets group as a type for group related approvers', () => {
-    expect(decomposeApprovers([groupApprover])).toStrictEqual({
-      [GROUP_TYPE]: [
-        {
-          ...groupApprover,
-          type: GROUP_TYPE,
-          value: convertToGraphQLId(TYPENAME_GROUP, groupApprover.id),
-        },
-      ],
-    });
+    expect(decomposeApprovers([{ groups: [groupApprover] }])).toStrictEqual([
+      {
+        [GROUP_TYPE]: [
+          {
+            ...groupApprover,
+            type: GROUP_TYPE,
+            value: convertToGraphQLId(TYPENAME_GROUP, groupApprover.id),
+          },
+        ],
+      },
+    ]);
   });
 
   it('sets user as a type for user related approvers', () => {
-    expect(decomposeApprovers([userApprover])).toStrictEqual({
-      [USER_TYPE]: [
-        {
-          ...userApprover,
-          type: USER_TYPE,
-          value: convertToGraphQLId(TYPENAME_USER, userApprover.id),
-        },
-      ],
-    });
+    expect(decomposeApprovers([{ users: [userApprover] }])).toStrictEqual([
+      {
+        [USER_TYPE]: [
+          {
+            ...userApprover,
+            type: USER_TYPE,
+            value: convertToGraphQLId(TYPENAME_USER, userApprover.id),
+          },
+        ],
+      },
+    ]);
   });
 });
 

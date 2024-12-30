@@ -4,7 +4,7 @@ require 'spec_helper'
 
 RSpec.describe Gitlab::Tracking::AiTracking, feature_category: :value_stream_management do
   describe '.track_event', :freeze_time, :click_house do
-    subject(:track_event) { described_class.track_event(event_name, event_context) }
+    subject(:track_event) { described_class.track_event(event_name, **event_context) }
 
     let(:current_user) { build_stubbed(:user) }
 
@@ -13,7 +13,6 @@ RSpec.describe Gitlab::Tracking::AiTracking, feature_category: :value_stream_man
 
     before do
       allow(Gitlab::ClickHouse).to receive(:globally_enabled_for_analytics?).and_return(true)
-      stub_feature_flags(code_suggestions_usage_events_in_pg: true)
     end
 
     context 'for unknown event' do
@@ -48,6 +47,12 @@ RSpec.describe Gitlab::Tracking::AiTracking, feature_category: :value_stream_man
         expect_next_instance_of(model_class, expected_event_hash) do |instance|
           expect(instance).to receive(:store_to_clickhouse).once
         end
+
+        track_event
+      end
+
+      it 'creates an event with correct attributes' do
+        expect(model_class).to receive(:new).with(expected_event_hash)
 
         track_event
       end

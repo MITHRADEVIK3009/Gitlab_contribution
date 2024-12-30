@@ -12,13 +12,15 @@ module Security
 
     belongs_to :merge_request, inverse_of: :scan_result_policy_violations
     belongs_to :approval_policy_rule, class_name: 'Security::ApprovalPolicyRule', inverse_of: :violations
+    has_one :security_policy, class_name: 'Security::Policy', through: :approval_policy_rule
 
     validates :scan_result_policy_id, uniqueness: { scope: %i[merge_request_id] }
     validates :violation_data, json_schema: { filename: 'scan_result_policy_violation_data' }, allow_blank: true
 
     enum status: {
       running: 0,
-      completed: 1
+      failed: 1,
+      warn: 2
     }
 
     scope :including_scan_result_policy_reads, -> { includes(:scan_result_policy_read) }
@@ -33,6 +35,7 @@ module Security
 
     ERRORS = {
       scan_removed: 'SCAN_REMOVED',
+      target_pipeline_missing: 'TARGET_PIPELINE_MISSING',
       artifacts_missing: 'ARTIFACTS_MISSING'
     }.freeze
 

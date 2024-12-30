@@ -29,7 +29,7 @@ export default {
       return { 'gl-p-0 gl-pb-1': !this.isActive };
     },
     titleClasses() {
-      const borderClasses = 'gl-pb-5 gl-border-1 gl-border-b-solid gl-border-gray-100';
+      const borderClasses = 'gl-pb-5 gl-border-1 gl-border-b-solid gl-border-default';
       const defaultClasses = 'gl-text-base gl-my-2 gl-flex gl-justify-between';
       return { [borderClasses]: this.isActive, [defaultClasses]: true };
     },
@@ -40,7 +40,7 @@ export default {
 };
 </script>
 <template>
-  <gl-card class="gl-mb-3" header-class="gl-bg-white gl-border-b-0" :body-class="cardBodyClasses">
+  <gl-card class="gl-mb-3" header-class="gl-border-b-0" :body-class="cardBodyClasses">
     <template #header>
       <h3 :class="titleClasses">
         {{ title }}

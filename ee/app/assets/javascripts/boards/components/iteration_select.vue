@@ -98,7 +98,7 @@ export default {
       return this.anyIteration ? ANY_ITERATION.title : this.selected.title;
     },
     iterationTitleClass() {
-      return this.anyIteration ? 'gl-text-secondary' : 'gl-font-bold';
+      return this.anyIteration ? 'gl-text-subtle' : 'gl-font-bold';
     },
     isLoading() {
       return this.$apollo.queries.iterations.loading;
@@ -185,8 +185,8 @@ export default {
     },
     iterationOptionText(iteration) {
       return iteration.title
-        ? `${iteration.title}: ${getIterationPeriod(iteration, null, true)}`
-        : getIterationPeriod(iteration, null, true);
+        ? `${iteration.title}: ${getIterationPeriod(iteration)}`
+        : getIterationPeriod(iteration);
     },
     isSelected(option) {
       const isIterationSelected = this.selected && option.id && this.selected.id === option.id;

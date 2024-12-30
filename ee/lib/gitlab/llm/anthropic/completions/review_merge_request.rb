@@ -5,30 +5,45 @@ module Gitlab
     module Anthropic
       module Completions
         class ReviewMergeRequest < Gitlab::Llm::Completions::Base
+          include Gitlab::Utils::StrongMemoize
+
           DRAFT_NOTES_COUNT_LIMIT = 50
           OUTPUT_TOKEN_LIMIT = 8000
           PRIORITY_THRESHOLD = 3
 
           def execute
-            create_progress_note
+            update_review_state('review_started')
 
-            # Initialize ivar that will be populated as AI review diff hunks
-            @draft_notes_by_priority = []
-            mr_diff_refs = merge_request.diff_refs
+            if merge_request.ai_reviewable_diff_files.blank?
+              create_no_reviewable_files_note
+            else
+              create_progress_note
 
-            merge_request.ai_reviewable_diff_files.each do |diff_file|
-              # NOTE: perhaps we should fall back to hunk when diff_file is too large?
-              # I'm just ignoring this for now
-              review_prompt = generate_review_prompt(diff_file, {})
+              # Initialize ivar that will be populated as AI review diff hunks
+              @draft_notes_by_priority = []
+              mr_diff_refs = merge_request.diff_refs
 
-              next unless review_prompt.present?
+              merge_request.ai_reviewable_diff_files.each do |diff_file|
+                # NOTE: perhaps we should fall back to hunk when diff_file is too large?
+                # I'm just ignoring this for now
+                review_prompt = generate_review_prompt(diff_file, {})
 
-              response = review_response_for(review_prompt)
+                next unless review_prompt.present?
 
-              build_draft_notes(response, diff_file, mr_diff_refs)
+                response = review_response_for(review_prompt)
+
+                build_draft_notes(response, diff_file, mr_diff_refs)
+              end
+
+              publish_draft_notes
             end
+          rescue StandardError => error
+            Gitlab::ErrorTracking.track_exception(error)
 
-            publish_draft_notes
+            update_progress_note_with_error
+
+          ensure
+            update_review_state('reviewed')
           end
 
           private
@@ -74,21 +89,21 @@ module Gitlab
           def build_draft_notes(response_modifier, diff_file, diff_refs)
             return if note_not_required?(response_modifier)
 
-            response = Nokogiri::XML.parse(response_modifier.response_body)
-            response.css('review comment').each do |comment|
-              next unless comment['line'].present? && comment['priority'].present?
+            parsed_body = ResponseBodyParser.new(response_modifier.response_body)
 
-              # Occasionally LLM gets the line number wrong and it seems that
-              # it's be safer for us to try to match them as much as we can.
-              new_line = comment['line'].to_i
-              line = diff_file.diff_lines.find { |line| line.new_line == new_line }
+            parsed_body.comments.each do |comment|
+              # NOTE: LLM may return invalid line numbers sometimes so we should double check the existence of the line.
+              line = diff_file.diff_lines.find do |line|
+                line.old_line == comment.old_line && line.new_line == comment.new_line
+              end
+
               next unless line.present?
 
               draft_note_params = build_draft_note_params(comment.content, diff_file, line, diff_refs)
               next unless draft_note_params.present?
 
               @draft_notes_by_priority << [
-                comment['priority'].to_i,
+                comment.priority,
                 draft_note_params
               ]
             end
@@ -126,6 +141,15 @@ module Gitlab
               .any? { |pos| pos.to_h >= position }
           end
 
+          def create_no_reviewable_files_note
+            @progress_note = Notes::CreateService.new(
+              merge_request.project,
+              review_bot,
+              noteable: merge_request,
+              note: s_("DuoCodeReview|:wave: There's nothing for me to review.")
+            ).execute
+          end
+
           def create_progress_note
             @progress_note = Notes::CreateService.new(
               merge_request.project,
@@ -134,6 +158,14 @@ module Gitlab
               note: s_("DuoCodeReview|Hey :wave: I'm starting to review your merge request and " \
                 "I will let you know when I'm finished.")
             ).execute
+          end
+
+          def update_progress_note_with_error
+            Notes::UpdateService.new(
+              merge_request.project,
+              review_bot,
+              note: error_note
+            ).execute(@progress_note)
           end
 
           def update_progress_note_with_review_summary(draft_notes)
@@ -151,15 +183,19 @@ module Gitlab
               response = summary_response_for(draft_notes)
 
               if response.errors.any? || response.response_body.blank?
-                s_("DuoCodeReview|I have encountered some issues while I was reviewing. Please try again later.")
+                error_note
               else
                 response.response_body
               end
             end
           end
 
+          def error_note
+            s_("DuoCodeReview|I have encountered some problems while I was reviewing. Please try again later.")
+          end
+
           # rubocop: disable CodeReuse/ActiveRecord -- NOT a ActiveRecord object
-          def sorted_and_trimmed_draft_note_params
+          def trimmed_draft_note_params
             # Filter out lower priority comments (< 3) and take only a limited
             # number of reviews to minimize the review volume
             @draft_notes_by_priority
@@ -178,7 +214,7 @@ module Gitlab
 
             return unless Ability.allowed?(user, :create_note, merge_request)
 
-            draft_notes = sorted_and_trimmed_draft_note_params.map do |params|
+            draft_notes = trimmed_draft_note_params.map do |params|
               DraftNote.new(params)
             end
 
@@ -194,6 +230,16 @@ module Gitlab
               ).execute(executing_user: user)
 
             update_progress_note_with_review_summary(draft_notes)
+          end
+
+          def update_review_state_service
+            ::MergeRequests::UpdateReviewerStateService
+              .new(project: merge_request.project, current_user: review_bot)
+          end
+          strong_memoize_attr :update_review_state_service
+
+          def update_review_state(state)
+            update_review_state_service.execute(merge_request, state)
           end
         end
       end

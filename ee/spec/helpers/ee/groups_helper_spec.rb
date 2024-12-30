@@ -449,6 +449,34 @@ RSpec.describe GroupsHelper, feature_category: :source_code_management do
     end
   end
 
+  describe '#duo_home_app_data' do
+    let(:namespace_settings) { group.namespace_settings }
+
+    subject(:duo_home_app_data) { helper.duo_home_app_data(group) }
+
+    before do
+      allow(helper).to receive(:group_settings_gitlab_duo_seat_utilization_index_path).with(group).and_return('/groups/my-group/-/settings/gitlab_duo/seat_utilization')
+      allow(helper).to receive(:group_settings_gitlab_duo_configuration_index_path).with(group).and_return('/groups/my-group/-/settings/gitlab_duo/configuration')
+      allow(helper).to receive(:code_suggestions_usage_app_data).and_return({ code_suggestions: 'data' })
+    end
+
+    it 'returns a hash with expected values and merges the result of code_suggestions_usage_app_data' do
+      namespace_settings.update!(
+        duo_availability: 'default_on',
+        experiment_features_enabled: true
+      )
+
+      expect(helper.duo_home_app_data(group)).to eq({
+        duo_seat_utilization_path: '/groups/my-group/-/settings/gitlab_duo/seat_utilization',
+        duo_availability: 'default_on',
+        experiment_features_enabled: 'true',
+        duo_configuration_path: '/groups/my-group/-/settings/gitlab_duo/configuration',
+        code_suggestions: 'data',
+        are_experiment_settings_allowed: 'true'
+      })
+    end
+  end
+
   describe '#code_suggestions_usage_app_data' do
     subject(:code_suggestions_usage_app_data) { helper.code_suggestions_usage_app_data(group) }
 
@@ -464,7 +492,8 @@ RSpec.describe GroupsHelper, feature_category: :source_code_management do
         add_duo_pro_href: ::Gitlab::Routing.url_helpers.subscription_portal_add_saas_duo_pro_seats_url(group.id),
         hand_raise_lead: helper.code_suggestions_usage_app_hand_raise_lead_data,
         is_free_namespace: group.has_free_or_no_subscription?.to_s,
-        buy_subscription_path: group_billings_path(group)
+        buy_subscription_path: group_billings_path(group),
+        duo_page_path: group_settings_gitlab_duo_path(group)
       }.merge(trial_link)
     end
 
@@ -472,29 +501,10 @@ RSpec.describe GroupsHelper, feature_category: :source_code_management do
       allow(GitlabSubscriptions::DuoPro)
         .to receive(:no_add_on_purchase_for_namespace?).with(group).and_return(include_trial_link)
       allow(GitlabSubscriptions::DuoPro)
-        .to receive(:namespace_eligible?).with(group, current_user).and_return(include_trial_link)
+        .to receive(:namespace_eligible?).with(group).and_return(include_trial_link)
     end
 
     context 'when duo pro bulk assignment is available' do
-      before do
-        allow(helper).to receive(:duo_pro_bulk_user_assignment_available?).and_return(true)
-      end
-
-      it { is_expected.to eql(data.merge(duo_pro_bulk_user_assignment_available: 'true')) }
-    end
-
-    context 'when duo pro bulk assignment is not available' do
-      before do
-        allow(helper).to receive(:duo_pro_bulk_user_assignment_available?).and_return(false)
-      end
-
-      it { is_expected.to eql(data.merge(duo_pro_bulk_user_assignment_available: 'false')) }
-    end
-
-    context 'when duo_enterprise_trials is disabled' do
-      let(:include_trial_link) { false }
-      let(:trial_link) { {} }
-
       it { is_expected.to eql(data.merge(duo_pro_bulk_user_assignment_available: 'true')) }
     end
   end
@@ -522,23 +532,38 @@ RSpec.describe GroupsHelper, feature_category: :source_code_management do
     end
   end
 
-  describe '#active_duo_pro_trial_data' do
-    context 'when an active duo pro trial exists' do
+  describe '#active_duo_add_on_data' do
+    context 'when an active duo add on is a trial' do
       let(:trial_add_on) { create(:gitlab_subscription_add_on_purchase, :gitlab_duo_pro, :trial, namespace: group) }
 
       it 'returns the trial start date and end date' do
         trial_add_on
 
-        expect(helper.active_duo_pro_trial_data(group)).to eq({
-          duo_pro_active_trial_start_date: trial_add_on.started_at,
-          duo_pro_active_trial_end_date: trial_add_on.expires_on
+        expect(helper.active_duo_add_on_data(group)).to eq({
+          duo_add_on_is_trial: 'true',
+          duo_add_on_start_date: trial_add_on.started_at,
+          duo_add_on_end_date: trial_add_on.expires_on
         })
       end
     end
 
-    context 'when an active duo pro trial does not exist' do
+    context 'when an active duo add on is not a trial' do
+      let(:add_on) { create(:gitlab_subscription_add_on_purchase, :gitlab_duo_pro, namespace: group) }
+
+      it 'returns the trial start date and end date' do
+        add_on
+
+        expect(helper.active_duo_add_on_data(group)).to eq({
+          duo_add_on_is_trial: 'false',
+          duo_add_on_start_date: add_on.started_at,
+          duo_add_on_end_date: add_on.expires_on
+        })
+      end
+    end
+
+    context 'when an active duo add on does not exist' do
       it 'returns empty' do
-        expect(helper.active_duo_pro_trial_data(group)).to eq({})
+        expect(helper.active_duo_add_on_data(group)).to eq({})
       end
     end
   end

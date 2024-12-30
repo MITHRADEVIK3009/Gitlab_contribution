@@ -15,5 +15,5 @@ events:
     label: delete_issue
 distribution:
   - ee
-tier:
+tiers:
   - ultimate

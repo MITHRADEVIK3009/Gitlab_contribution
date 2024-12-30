@@ -11,7 +11,7 @@ RSpec.describe EE::Groups::SettingsHelper do
       auto_ban_user_on_excessive_projects_download: true)
   end
 
-  let(:group) { build(:group, namespace_settings: namespace_settings) }
+  let(:group) { build(:group, namespace_settings: namespace_settings, id: 7) }
   let(:current_user) { build(:user) }
 
   before do
@@ -33,6 +33,33 @@ RSpec.describe EE::Groups::SettingsHelper do
     end
   end
 
+  describe '#group_ai_general_settings_helper_data' do
+    subject(:group_ai_general_settings_helper_data) { helper.group_ai_general_settings_helper_data }
+
+    it 'returns the expected data' do
+      expect(group_ai_general_settings_helper_data).to include(
+        on_general_settings_page: 'true',
+        configuration_settings_path: helper.group_settings_gitlab_duo_path(group)
+      )
+    end
+  end
+
+  describe '#group_ai_configuration_settings_helper_data' do
+    subject(:group_ai_configuration_settings_helper_data) { helper.group_ai_configuration_settings_helper_data }
+
+    before do
+      allow(helper).to receive(:group_ai_settings_helper_data).and_return({ base_data: 'data' })
+    end
+
+    it 'returns the expected data' do
+      expect(group_ai_configuration_settings_helper_data).to include(
+        on_general_settings_page: 'false',
+        redirect_path: group_settings_gitlab_duo_path(group),
+        base_data: 'data'
+      )
+    end
+  end
+
   describe 'group_ai_settings_helper_data' do
     subject { helper.group_ai_settings_helper_data }
 
@@ -49,10 +76,39 @@ RSpec.describe EE::Groups::SettingsHelper do
           experiment_features_enabled: group.namespace_settings.experiment_features_enabled.to_s,
           are_experiment_settings_allowed: group.experiment_settings_allowed?.to_s,
           show_early_access_banner: "true",
-          redirect_path: edit_group_path(group),
           early_access_path: group_early_access_opt_in_path(group),
           update_id: group.id
         }
+      )
+    end
+  end
+
+  describe 'group_amazon_q_settings_view_model_data' do
+    subject(:group_amazon_q_settings_view_model_data) { helper.group_amazon_q_settings_view_model_data }
+
+    it 'returns the expected data' do
+      is_expected.to eq(
+        {
+          group_id: group.id.to_s,
+          init_availability: group.namespace_settings.duo_availability.to_s,
+          cascading_settings_data: { locked_by_application_setting: false, locked_by_ancestor: false },
+          are_duo_settings_locked: group.namespace_settings.duo_features_enabled_locked?
+        }
+      )
+    end
+  end
+
+  describe 'group_amazon_q_settings_view_model_json' do
+    subject(:group_amazon_q_settings_view_model_json) { helper.group_amazon_q_settings_view_model_json }
+
+    it 'returns the expected data' do
+      is_expected.to eq(
+        {
+          groupId: "7",
+          initAvailability: "default_on",
+          areDuoSettingsLocked: false,
+          cascadingSettingsData: { lockedByApplicationSetting: false, lockedByAncestor: false }
+        }.to_json
       )
     end
   end
@@ -61,17 +117,22 @@ RSpec.describe EE::Groups::SettingsHelper do
     using RSpec::Parameterized::TableSyntax
     subject { helper.show_group_ai_settings? }
 
-    where(:ai_chat_enabled, :ai_features_enabled, :result) do
-      true  | true  | true
-      true  | false | true
-      false | true  | true
-      false | false | false
+    where(:ai_chat_enabled, :ai_features_enabled, :show_gitlab_duo_settings_app, :result) do
+      true  | true  | true | true
+      true  | true  | false | false
+      true  | false | true | true
+      true  | false | false | false
+      false | true  | true | true
+      false | true  | false | false
+      false | false | true | false
+      false | false | false | false
     end
 
     with_them do
       before do
         allow(group).to receive(:licensed_feature_available?).with(:ai_chat).and_return(ai_chat_enabled)
         allow(group).to receive(:licensed_feature_available?).with(:ai_features).and_return(ai_features_enabled)
+        allow(helper).to receive(:show_gitlab_duo_settings_app?).with(group).and_return(show_gitlab_duo_settings_app)
       end
 
       it "returns expected result" do

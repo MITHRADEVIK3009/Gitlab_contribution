@@ -5,9 +5,8 @@ module QA
     describe 'User with minimal access to group', :requires_admin, product_group: :authentication do
       include QA::Support::Helpers::Project
 
-      let(:admin_api_client) { Runtime::API::Client.as_admin }
-      let(:user_with_minimal_access) { create(:user, api_client: admin_api_client) }
-      let(:user_api_client) { Runtime::API::Client.new(:gitlab, user: user_with_minimal_access) }
+      let(:user_with_minimal_access) { create(:user, :with_personal_access_token) }
+      let(:user_api_client) { user_with_minimal_access.api_client }
       let(:group) { create(:group, path: "group-for-minimal-access-#{SecureRandom.hex(8)}") }
       let!(:project) { create(:project, :with_readme, name: 'project-for-minimal-access', group: group) }
 
@@ -17,17 +16,7 @@ module QA
         group.sandbox.add_member(user_with_minimal_access, Resource::Members::AccessLevel::MINIMAL_ACCESS)
       end
 
-      after do
-        user_with_minimal_access&.remove_via_api!
-        project&.remove_via_api!
-        begin
-          group&.remove_via_api!
-        rescue Resource::ApiFabricator::ResourceNotDeletedError
-          # It is ok if the group is already marked for deletion by another test
-        end
-      end
-
-      it 'is not allowed to push code via the CLI', :blocking,
+      it 'is not allowed to push code via the CLI',
         testcase: 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/347873' do
         expect do
           Resource::Repository::Push.fabricate! do |push|
@@ -41,7 +30,7 @@ module QA
         end.to raise_error(QA::Support::Run::CommandError, /You are not allowed to push code to this project/)
       end
 
-      it 'is not allowed to create a file via the API', :blocking,
+      it 'is not allowed to create a file via the API',
         testcase: 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/347874' do
         expect do
           create(:file,

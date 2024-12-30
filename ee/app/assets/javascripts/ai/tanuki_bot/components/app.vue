@@ -1,7 +1,7 @@
 <script>
 // eslint-disable-next-line no-restricted-imports
 import { mapActions, mapState } from 'vuex';
-import { GlDuoChat } from '@gitlab/ui';
+import { DuoChat } from '@gitlab/duo-ui';
 import { v4 as uuidv4 } from 'uuid';
 import { __, s__ } from '~/locale';
 import { renderGFM } from '~/behaviors/markdown/render_gfm';
@@ -14,7 +14,9 @@ import chatMutation from 'ee/ai/graphql/chat.mutation.graphql';
 import duoUserFeedbackMutation from 'ee/ai/graphql/duo_user_feedback.mutation.graphql';
 import Tracking from '~/tracking';
 import { i18n, GENIE_CHAT_RESET_MESSAGE, GENIE_CHAT_CLEAR_MESSAGE } from 'ee/ai/constants';
-import { TANUKI_BOT_TRACKING_EVENT_NAME, SLASH_COMMANDS, MESSAGE_TYPES } from '../constants';
+import getAiSlashCommands from 'ee/ai/graphql/get_ai_slash_commands.query.graphql';
+import glFeatureFlagsMixin from '~/vue_shared/mixins/gl_feature_flags_mixin';
+import { TANUKI_BOT_TRACKING_EVENT_NAME, MESSAGE_TYPES, WIDTH_OFFSET } from '../constants';
 import TanukiBotSubscriptions from './tanuki_bot_subscriptions.vue';
 
 export default {
@@ -35,14 +37,13 @@ export default {
       __('How do I create a template?'),
     ],
   },
-  SLASH_COMMANDS,
-  helpPagePath: helpPagePath('policy/experiment-beta-support', { anchor: 'beta' }),
+  helpPagePath: helpPagePath('policy/development_stages_support', { anchor: 'beta' }),
   components: {
-    GlDuoChat,
+    DuoChat,
     DuoChatCallout,
     TanukiBotSubscriptions,
   },
-  mixins: [Tracking.mixin()],
+  mixins: [Tracking.mixin(), glFeatureFlagsMixin()],
   provide() {
     return {
       renderGFM,
@@ -77,6 +78,22 @@ export default {
         this.onError(err);
       },
     },
+    aiSlashCommands: {
+      query: getAiSlashCommands,
+      variables() {
+        return {
+          url: typeof window !== 'undefined' && window.location ? window.location.href : '',
+        };
+      },
+      result({ data }) {
+        if (data?.aiSlashCommands) {
+          this.aiSlashCommands = data.aiSlashCommands;
+        }
+      },
+      error(err) {
+        this.onError(err);
+      },
+    },
   },
   data() {
     return {
@@ -87,6 +104,14 @@ export default {
       isResponseTracked: false,
       cancelledRequestIds: [],
       completedRequestId: null,
+      aiSlashCommands: [],
+      width: 400,
+      height: window.innerHeight,
+      minWidth: 400,
+      minHeight: 400,
+      // Explicitly initializing `left` as null to ensure Vue makes it reactive.
+      // This allows computed properties and watchers dependent on `left` to work correctly.
+      left: null,
     };
   },
   computed: {
@@ -97,6 +122,21 @@ export default {
       }
 
       return this.resourceId || this.userId;
+    },
+    shouldRenderResizable() {
+      return this.glFeatures.duoChatDynamicDimension;
+    },
+    dimensions() {
+      return {
+        width: this.width,
+        height: this.height,
+        top: this.top,
+        maxHeight: this.maxHeight,
+        maxWidth: this.maxWidth,
+        minWidth: this.minWidth,
+        minHeight: this.minHeight,
+        left: this.left,
+      };
     },
     hasCommands() {
       return this.duoChatGlobalState.commands.length > 0;
@@ -112,8 +152,34 @@ export default {
       },
     },
   },
+  mounted() {
+    this.setDimensions();
+    window.addEventListener('resize', this.onWindowResize);
+  },
+  beforeDestroy() {
+    // Remove the event listener when the component is destroyed
+    window.removeEventListener('resize', this.onWindowResize);
+  },
   methods: {
     ...mapActions(['addDuoChatMessage', 'setMessages', 'setLoading']),
+    setDimensions() {
+      this.updateDimensions();
+    },
+    updateDimensions(width, height) {
+      this.maxWidth = window.innerWidth - WIDTH_OFFSET;
+      this.maxHeight = window.innerHeight;
+
+      this.width = Math.min(width || this.width, this.maxWidth);
+      this.height = Math.min(height || this.height, this.maxHeight);
+      this.top = window.innerHeight - this.height;
+      this.left = window.innerWidth - this.width;
+    },
+    onChatResize(e) {
+      this.updateDimensions(e.width, e.height);
+    },
+    onWindowResize() {
+      this.updateDimensions();
+    },
     isClearOrResetMessage(question) {
       return [GENIE_CHAT_CLEAR_MESSAGE, GENIE_CHAT_RESET_MESSAGE].includes(question);
     },
@@ -144,7 +210,7 @@ export default {
       const [{ duration }] = performance.getEntriesByName('prompt-to-response');
 
       this.track('ai_response_time', {
-        property: requestId,
+        requestId,
         value: duration,
       });
 
@@ -256,13 +322,15 @@ export default {
         @error="onError"
       />
 
-      <gl-duo-chat
+      <duo-chat
         id="duo-chat"
-        :slash-commands="$options.SLASH_COMMANDS"
+        :slash-commands="aiSlashCommands"
         :title="$options.i18n.gitlabChat"
+        :dimensions="dimensions"
         :messages="messages"
         :error="error"
         :is-loading="loading"
+        :should-render-resizable="shouldRenderResizable"
         :predefined-prompts="$options.i18n.predefinedPrompts"
         :badge-type="null"
         :tool-name="toolName"
@@ -272,6 +340,7 @@ export default {
         @send-chat-prompt="onSendChatPrompt"
         @chat-hidden="onChatClose"
         @track-feedback="onTrackFeedback"
+        @chat-resize="onChatResize"
       />
     </div>
     <duo-chat-callout @callout-dismissed="onCalloutDismissed" />

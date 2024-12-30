@@ -61,7 +61,7 @@ module QA
         runner&.remove_via_api! if runner
       end
 
-      it 'dependency list has empty state', :blocking,
+      it 'dependency list has empty state',
         testcase: 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/348004' do
         Page::Project::Menu.perform(&:go_to_dependency_list)
 

@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe TodosFinder, feature_category: :team_planning do
+RSpec.describe TodosFinder, feature_category: :notifications do
   describe '#execute' do
     let_it_be(:user) { create(:user) }
     let_it_be(:group) { create(:group) }
@@ -198,11 +198,13 @@ RSpec.describe TodosFinder, feature_category: :team_planning do
           let!(:todo2) { create(:todo, user: user, group: group, target: issue, state: :done, author: banned_user) }
           let!(:todo3) { create(:todo, user: user, group: group, target: issue, state: :pending) }
           let!(:todo4) { create(:todo, user: user, group: group, target: issue, state: :pending, author: banned_user) }
+          let!(:todo5) { create(:todo, user: user, group: group, target: issue, state: :pending, snoozed_until: 1.hour.from_now) }
+          let!(:todo6) { create(:todo, user: user, group: group, target: issue, state: :pending, snoozed_until: 1.hour.ago) }
 
           it 'returns the expected items when no state is provided' do
             todos = finder.new(user, {}).execute
 
-            expect(todos).to match_array([todo3])
+            expect(todos).to match_array([todo3, todo6])
           end
 
           it 'returns the expected items when a state is provided' do
@@ -214,7 +216,31 @@ RSpec.describe TodosFinder, feature_category: :team_planning do
           it 'returns the expected items when multiple states are provided' do
             todos = finder.new(user, { state: [:pending, :done] }).execute
 
-            expect(todos).to match_array([todo1, todo2, todo3])
+            expect(todos).to match_array([todo1, todo2, todo3, todo5, todo6])
+          end
+        end
+
+        context 'by snoozed state' do
+          let_it_be(:todo1) { create(:todo, user: user, group: group, target: issue, state: :pending) }
+          let_it_be(:todo2) { create(:todo, user: user, group: group, target: issue, state: :pending, snoozed_until: 1.hour.from_now) }
+          let_it_be(:todo3) { create(:todo, user: user, group: group, target: issue, state: :pending, snoozed_until: 1.hour.ago) }
+
+          it 'returns the snoozed todos only' do
+            todos = finder.new(user, { is_snoozed: true }).execute
+
+            expect(todos).to match_array([todo2])
+          end
+
+          context 'when todos_snoozing feature flag is disabled' do
+            before do
+              stub_feature_flags(todos_snoozing: false)
+            end
+
+            it 'returns all pending todos' do
+              todos = finder.new(user, { is_snoozed: true }).execute
+
+              expect(todos).to match_array([todo1, todo2, todo3])
+            end
           end
         end
 
@@ -276,10 +302,14 @@ RSpec.describe TodosFinder, feature_category: :team_planning do
       context 'by date' do
         let!(:todo1) { create(:todo, user: user, project: project) }
         let!(:todo2) { create(:todo, user: user, project: project) }
-        let!(:todo3) { create(:todo, user: user, project: project) }
+        # Todos are created sequentially, so id is a reasonable proxy for created_at
+        # We use this fact to optimize the performance of the finder
+        # In this test we are purposefully setting the created_at to be before the todo1
+        # in order to show that we are actually sorting by id
+        let!(:todo3) { create(:todo, user: user, project: project, created_at: 3.hours.ago) }
 
         it 'sorts with oldest created first' do
-          todos = finder.new(user, { sort: 'id_asc' }).execute
+          todos = finder.new(user, { sort: :created_asc }).execute
 
           expect(todos.first).to eq(todo1)
           expect(todos.second).to eq(todo2)
@@ -287,7 +317,7 @@ RSpec.describe TodosFinder, feature_category: :team_planning do
         end
 
         it 'sorts with newest created first' do
-          todos = finder.new(user, { sort: 'id_desc' }).execute
+          todos = finder.new(user, { sort: :created_desc }).execute
 
           expect(todos.first).to eq(todo3)
           expect(todos.second).to eq(todo2)
@@ -326,13 +356,13 @@ RSpec.describe TodosFinder, feature_category: :team_planning do
 
         project_2.add_developer(user)
 
-        todos_asc_1 = finder.new(user, { sort: 'priority' }).execute
+        todos_asc_1 = finder.new(user, { sort: :priority }).execute
         expect(todos_asc_1).to eq([todo_3, todo_5, todo_4, todo_2, todo_1])
 
-        todos_asc_2 = finder.new(user, { sort: 'label_priority_asc' }).execute
+        todos_asc_2 = finder.new(user, { sort: :label_priority_asc }).execute
         expect(todos_asc_2).to eq([todo_3, todo_5, todo_4, todo_2, todo_1])
 
-        todos_desc = finder.new(user, { sort: 'label_priority_desc' }).execute
+        todos_desc = finder.new(user, { sort: :label_priority_desc }).execute
         expect(todos_desc).to eq([todo_1, todo_2, todo_4, todo_5, todo_3])
       end
     end

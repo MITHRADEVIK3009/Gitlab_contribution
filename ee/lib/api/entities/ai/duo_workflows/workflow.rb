@@ -6,9 +6,13 @@ module API
       module DuoWorkflows
         class Workflow < Grape::Entity
           expose :id
+          expose :agent_privileges
+          expose :agent_privileges_names
 
-          expose :pipeline do |_, opts|
-            opts[:pipeline_id]
+          def agent_privileges_names
+            object.agent_privileges.map do |privilege|
+              ::Ai::DuoWorkflows::Workflow::AgentPrivileges::ALL_PRIVILEGES[privilege][:name]
+            end
           end
         end
       end

@@ -36,9 +36,8 @@ RSpec.describe Search::GlobalService, feature_category: :global_search do
 
     with_them do
       before do
-        allow(search_service).to receive(:scope).and_return(scope)
-        allow(search_service).to receive(:use_zoekt?).and_return(use_zoekt)
-        allow(search_service).to receive(:use_elasticsearch?).and_return(use_elasticsearch)
+        allow(search_service).to receive_messages(scope: scope, use_zoekt?: use_zoekt,
+          use_elasticsearch?: use_elasticsearch)
       end
 
       it { is_expected.to eq(expected_type) }
@@ -95,7 +94,7 @@ RSpec.describe Search::GlobalService, feature_category: :global_search do
     let(:user) { create_user_from_membership(project, membership) }
     let(:user_in_group) { create_user_from_membership(group, membership) }
 
-    context 'on merge request', :sidekiq_inline do
+    context 'on merge request' do
       let!(:merge_request) { create :merge_request, target_project: project, source_project: project }
       let(:scope) { 'merge_requests' }
       let(:search) { merge_request.title }
@@ -174,10 +173,10 @@ RSpec.describe Search::GlobalService, feature_category: :global_search do
       end
     end
 
-    context 'on issue' do
-      let(:scope) { 'issues' }
+    context 'on issue', :sidekiq_inline do # sidekiq needed for ElasticAssociationIndexerWorker
+      let_it_be(:work_item) { create :work_item, project: project }
 
-      let!(:work_item) { create :work_item, project: project }
+      let(:scope) { 'issues' }
       let(:search) { work_item.title }
 
       where(:project_level, :feature_access_level, :membership, :admin_mode, :expected_count) do
@@ -185,11 +184,16 @@ RSpec.describe Search::GlobalService, feature_category: :global_search do
       end
 
       with_them do
+        before do
+          Elastic::ProcessInitialBookkeepingService.track!(work_item)
+          ensure_elasticsearch_index!
+        end
+
         it_behaves_like 'search respects visibility'
       end
     end
 
-    context 'on epic', :sidekiq_inline do
+    context 'on epic', :sidekiq_inline do # sidekiq is needed for the group association worker updates
       let(:scope) { 'epics' }
       let(:search) { 'chosen epic title' }
       let!(:epic) do
@@ -208,30 +212,6 @@ RSpec.describe Search::GlobalService, feature_category: :global_search do
           ensure_elasticsearch_index!
           expect_search_results(user_in_group, scope, expected_count: expected_count) do |user|
             described_class.new(user, search: search).execute
-          end
-        end
-      end
-
-      context "when we have ff disabled" do
-        let!(:epic) { create(:epic, group: group, title: 'chosen epic title') }
-
-        before do
-          stub_feature_flags(search_epics_uses_work_items_index: false)
-        end
-
-        where(:group_level, :membership, :admin_mode, :expected_count) do
-          permission_table_for_epics_access
-        end
-
-        with_them do
-          it 'respects visibility' do
-            enable_admin_mode!(user_in_group) if admin_mode
-
-            group.update!(visibility_level: Gitlab::VisibilityLevel.level_value(group_level.to_s))
-            ensure_elasticsearch_index!
-            expect_search_results(user_in_group, scope, expected_count: expected_count) do |user|
-              described_class.new(user, search: search).execute
-            end
           end
         end
       end
@@ -300,6 +280,11 @@ RSpec.describe Search::GlobalService, feature_category: :global_search do
     context 'on milestone', :sidekiq_inline do
       let_it_be_with_reload(:milestone) { create :milestone, project: project }
 
+      before do
+        Elastic::ProcessInitialBookkeepingService.track!(milestone)
+        ensure_elasticsearch_index!
+      end
+
       where(:project_level, :issues_access_level, :merge_requests_access_level, :membership, :admin_mode,
         :expected_count) do
         permission_table_for_milestone_access
@@ -328,10 +313,9 @@ RSpec.describe Search::GlobalService, feature_category: :global_search do
       end
 
       with_them do
-        it "respects visibility" do
+        it 'respects visibility' do
           project.update!(visibility_level: Gitlab::VisibilityLevel.level_value(project_level.to_s))
 
-          ElasticCommitIndexerWorker.new.perform(project.id)
           ensure_elasticsearch_index!
 
           expected_objects = expected_count == 1 ? [project] : []

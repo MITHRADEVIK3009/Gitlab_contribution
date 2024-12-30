@@ -107,14 +107,8 @@ RSpec.describe ProjectsHelper, feature_category: :shared do
   end
 
   describe '#compliance_center_path' do
-    let(:group) { create(:group) }
-
-    before do
-      project.update!(namespace: group)
-    end
-
-    it 'returns the path to the group security compliance dashboard' do
-      expect(helper.compliance_center_path(project)).to eq(group_security_compliance_dashboard_path(group, vueroute: "frameworks"))
+    it 'returns the path to the project security compliance dashboard' do
+      expect(helper.compliance_center_path(project)).to eq(project_security_compliance_dashboard_path(project, vueroute: "frameworks"))
     end
   end
 
@@ -418,7 +412,7 @@ RSpec.describe ProjectsHelper, feature_category: :shared do
           hide_third_party_offers: 'false',
           vulnerability_quota: {
             critical: 'true',
-            enforced: 'false',
+            exceeded: 'false',
             full: 'false'
           }
         }
@@ -557,8 +551,8 @@ RSpec.describe ProjectsHelper, feature_category: :shared do
     end
   end
 
-  describe '#marked_for_removal_message' do
-    subject { helper.marked_for_removal_message(project) }
+  describe '#delete_delayed_message' do
+    subject { helper.delete_delayed_message(project) }
 
     before do
       allow(project).to receive(:feature_available?).with(:adjourned_deletion_for_projects_and_groups).and_return(feature_available)
@@ -655,6 +649,19 @@ RSpec.describe ProjectsHelper, feature_category: :shared do
 
     it { is_expected.to include(expected_data) }
 
+    context "if AmazonQ is connected" do
+      where(connected: [true, false])
+      with_them do
+        before do
+          allow(::Ai::AmazonQ).to receive(:connected?).and_return(connected)
+        end
+
+        it 'sets amazonQAvailable to the correct value' do
+          expect(subject[:amazonQAvailable]).to eq(connected)
+        end
+      end
+    end
+
     context "if in Gitlab.com" do
       where(is_gitlab_com: [true, false])
       with_them do
@@ -694,6 +701,18 @@ RSpec.describe ProjectsHelper, feature_category: :shared do
         end
 
         it { is_expected.to include(sppRepositoryPipelineAccessLocked: true) }
+      end
+    end
+
+    describe 'Secret Manager settings' do
+      it { is_expected.to include(canManageSecretManager: true) }
+
+      context 'returns false for canManageSecretManager when FF secrets_manager is disabled' do
+        before do
+          stub_feature_flags(secrets_manager: false)
+        end
+
+        it { is_expected.to include(canManageSecretManager: false) }
       end
     end
   end
@@ -1040,6 +1059,28 @@ RSpec.describe ProjectsHelper, feature_category: :shared do
       subject { helper.compliance_framework_data_attributes(project) }
 
       it { is_expected.to eq(expected) }
+    end
+  end
+
+  describe '#project_delete_delayed_button_data', time_travel_to: '2025-02-02' do
+    before do
+      stub_application_setting(deletion_adjourned_period: 7)
+    end
+
+    subject { helper.project_delete_delayed_button_data(project) }
+
+    it 'returns expected hash' do
+      expect(subject).to match({
+        restore_help_path: help_page_path('user/project/working_with_projects.md', anchor: 'restore-a-project'),
+        delayed_deletion_date: '2025-02-09',
+        form_path: project_path(project),
+        confirm_phrase: project.path_with_namespace,
+        is_fork: 'false',
+        issues_count: '0',
+        merge_requests_count: '0',
+        forks_count: '0',
+        stars_count: '0'
+      })
     end
   end
 end

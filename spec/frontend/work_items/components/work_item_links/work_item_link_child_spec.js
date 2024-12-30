@@ -22,11 +22,13 @@ import {
 import {
   workItemTask,
   workItemObjectiveWithChild,
+  workItemObjectiveWithClosedChild,
   workItemEpic,
   workItemHierarchyTreeResponse,
   workItemHierarchyPaginatedTreeResponse,
   workItemHierarchyTreeFailureResponse,
   workItemHierarchyNoChildrenTreeResponse,
+  workItemHierarchyTreeSingleClosedItemResponse,
 } from '../../mock_data';
 
 jest.mock('~/alert');
@@ -61,6 +63,7 @@ describe('WorkItemLinkChild', () => {
     workItemTreeQueryHandler = getWorkItemTreeQueryHandler,
     isExpanded = false,
     showTaskWeight = false,
+    showClosed = true,
     props = {},
   } = {}) => {
     const mockApollo = createMockApollo([[getWorkItemTreeQuery, workItemTreeQueryHandler]], {
@@ -87,6 +90,7 @@ describe('WorkItemLinkChild', () => {
         workItemType,
         workItemFullPath,
         showTaskWeight,
+        showClosed,
         ...props,
       },
       stubs: {
@@ -102,7 +106,7 @@ describe('WorkItemLinkChild', () => {
   describe('when clicking on expand button', () => {
     it('fetches and displays children of item when clicking on expand button', async () => {
       createComponent();
-      await findExpandButton().vm.$emit('click');
+      await findExpandButton().vm.$emit('click', { stopPropagation: jest.fn() });
 
       expect(findExpandButton().props('loading')).toBe(true);
       await waitForPromises();
@@ -113,7 +117,7 @@ describe('WorkItemLinkChild', () => {
 
     it('does not render border on `WorkItemLinkChildContents` container', async () => {
       createComponent();
-      await findExpandButton().vm.$emit('click');
+      await findExpandButton().vm.$emit('click', { stopPropagation: jest.fn() });
 
       expect(findWorkItemLinkChildContentsContainer().classes()).not.toContain('!gl-border-b-1');
     });
@@ -130,8 +134,8 @@ describe('WorkItemLinkChild', () => {
       const childrenNodes = getChildrenNodes();
       expect(findTreeChildren().props('children')).toEqual(childrenNodes);
 
-      await findExpandButton().vm.$emit('click'); // Collapse
-      findExpandButton().vm.$emit('click'); // Expand again
+      await findExpandButton().vm.$emit('click', { stopPropagation: jest.fn() }); // Collapse
+      await findExpandButton().vm.$emit('click', { stopPropagation: jest.fn() }); // Expand again
       await waitForPromises();
 
       expect(getWorkItemTreeQueryHandler).toHaveBeenCalledTimes(1); // ensure children were fetched only once.
@@ -171,6 +175,12 @@ describe('WorkItemLinkChild', () => {
       expect(findTreeChildren().exists()).toBe(false);
     });
 
+    it('do not displays expand button when children are all closed', () => {
+      createComponent({ showClosed: false, childItem: workItemObjectiveWithClosedChild });
+
+      expect(findExpandButton().exists()).toBe(false);
+    });
+
     it('calls createAlert when children fetch request fails on clicking expand button', async () => {
       const getWorkItemTreeQueryFailureHandler = jest
         .fn()
@@ -180,7 +190,7 @@ describe('WorkItemLinkChild', () => {
         workItemTreeQueryHandler: getWorkItemTreeQueryFailureHandler,
       });
 
-      findExpandButton().vm.$emit('click');
+      await findExpandButton().vm.$emit('click', { stopPropagation: jest.fn() });
       await waitForPromises();
 
       expect(createAlert).toHaveBeenCalledWith({
@@ -238,6 +248,22 @@ describe('WorkItemLinkChild', () => {
           expect(findWorkItemLinkChildContents().props('showWeight')).toEqual(showWeight);
         },
       );
+    });
+
+    it('filters closed children', async () => {
+      createComponent({
+        workItemTreeQueryHandler: jest
+          .fn()
+          .mockRejectedValue(workItemHierarchyTreeSingleClosedItemResponse),
+        workItemType: WORK_ITEM_TYPE_VALUE_OBJECTIVE,
+        isExpanded: true,
+      });
+      await findExpandButton().vm.$emit('click', { stopPropagation: jest.fn() });
+
+      await waitForPromises();
+
+      expect(findTreeChildren().exists()).toBe(true);
+      expect(findTreeChildren().props('children')).toHaveLength(0);
     });
 
     describe('pagination', () => {
@@ -340,5 +366,27 @@ describe('WorkItemLinkChild', () => {
         expect(findTreeChildren().exists()).toBe(showChildrenDropzone);
       },
     );
+  });
+
+  describe('active state', () => {
+    it('applies blue background when child item is active', () => {
+      createComponent({
+        props: {
+          activeChildItemId: workItemObjectiveWithChild.id,
+        },
+      });
+
+      expect(findWorkItemLinkChildContents().classes()).toContain('gl-bg-blue-50');
+    });
+
+    it('does not apply blue background when child item is not active', () => {
+      createComponent({
+        props: {
+          activeChildItemId: 'gid://gitlab/WorkItem/3',
+        },
+      });
+
+      expect(findWorkItemLinkChildContents().classes()).not.toContain('gl-bg-blue-50');
+    });
   });
 });

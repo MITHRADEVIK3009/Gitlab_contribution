@@ -950,6 +950,7 @@ export default {
       @deleteWorkItemError="issuesError = __('An error occurred while deleting an issuable.')"
       @workItemDeleted="deleteIssuable"
       @promotedToObjective="promoteToObjective"
+      @workItemTypeChanged="updateIssuablesCache($event)"
     />
     <issuable-list
       v-if="hasAnyIssues"
@@ -1023,7 +1024,7 @@ export default {
           <gl-button
             v-if="canBulkUpdate"
             :disabled="isBulkEditButtonDisabled"
-            class="gl-grow"
+            class="gl-shrink-0 gl-grow"
             @click="handleBulkUpdateClick"
           >
             {{ __('Bulk edit') }}

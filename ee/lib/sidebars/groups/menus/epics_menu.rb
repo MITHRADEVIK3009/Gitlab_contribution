@@ -37,20 +37,16 @@ module Sidebars
           true
         end
 
-        override :pill_count
-        def pill_count
-          strong_memoize(:pill_count) do
-            count_service = ::Groups::EpicsCountService
-            count = count_service.new(context.group, context.current_user).count
-
-            format_cached_count(count_service::CACHED_COUNT_THRESHOLD, count)
-          end
+        override :pill_count_field
+        def pill_count_field
+          'openEpicsCount'
         end
 
         override :serialize_as_menu_item_args
         def serialize_as_menu_item_args
           super.merge({
             pill_count: pill_count,
+            pill_count_field: pill_count_field,
             has_pill: has_pill?,
             super_sidebar_parent: ::Sidebars::Groups::SuperSidebarMenus::PlanMenu,
             item_id: :group_epic_list

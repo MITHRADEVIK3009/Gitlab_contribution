@@ -531,9 +531,9 @@ export default {
       this.squashCommitMessage = val;
       this.squashCommitMessageIsTouched = true;
     },
-    appendCommitMessage(val) {
-      this.commitMessage = `${this.commitMessage}\n\n${val}`;
-      this.commitMessageIsTouched = true;
+    appendCommitMessage(messageType, val) {
+      this[`${messageType}Message`] = `${this[`${messageType}Message`]}\n\n${val}`;
+      this[`${messageType}MessageIsTouched`] = true;
     },
     updateRemoveSourceBranchSettings(checked) {
       this.removeSourceBranch = checked;
@@ -560,9 +560,9 @@ export default {
 
 <template>
   <div
-    :class="{ 'gl-bg-gray-10': isNeitherClosedNorMerged }"
+    :class="{ 'gl-bg-subtle': isNeitherClosedNorMerged }"
     data-testid="ready_to_merge_state"
-    class="gl-border-t-1 gl-border-gray-100 gl-pl-7 gl-border-t-solid"
+    class="gl-border-t gl-border-t-section gl-bg-subtle gl-pl-7"
   >
     <div v-if="loading" class="mr-widget-body">
       <div class="mr-ready-to-merge-loader gl-w-full">
@@ -617,15 +617,20 @@ export default {
                 <ul class="border-top commits-list flex-list gl-list-none gl-p-0 gl-pt-4">
                   <commit-edit
                     v-if="shouldShowSquashEdit"
-                    v-model="squashCommitMessage"
                     :label="__('Squash commit message')"
+                    :value="squashCommitMessage"
                     input-id="squash-message-edit"
                     class="!gl-m-0 !gl-p-0"
-                    data-testid="squash-commit-message"
                     @input="setSquashCommitMessage"
                   >
                     <template #header>
-                      <commit-message-dropdown :commits="commits" @input="setSquashCommitMessage" />
+                      <commit-message-dropdown
+                        :ai-commit-message-enabled="mr.aiCommitMessageEnabled"
+                        :mr-id="mr.id"
+                        :commits="commits"
+                        @append="(val) => appendCommitMessage('squashCommit', val)"
+                        @input="setSquashCommitMessage"
+                      />
                     </template>
                   </commit-edit>
                   <commit-edit
@@ -641,12 +646,12 @@ export default {
                       <ai-commit-message
                         v-if="mr.aiCommitMessageEnabled"
                         :id="mr.id"
-                        @update="appendCommitMessage"
+                        @update="(val) => appendCommitMessage('commit', val)"
                       />
                     </template>
                   </commit-edit>
                   <li class="!gl-m-0 !gl-p-0">
-                    <p class="form-text text-muted">
+                    <p class="form-text gl-text-subtle">
                       <gl-sprintf :message="commitTemplateHintText">
                         <template #link="{ content }">
                           <gl-link
@@ -661,7 +666,7 @@ export default {
                   </li>
                 </ul>
               </div>
-              <div class="mr-widget-merge-details gl-mb-3 gl-w-full gl-text-gray-500">
+              <div class="mr-widget-merge-details gl-mb-3 gl-w-full gl-text-subtle">
                 <template v-if="sourceHasDivergedFromTarget">
                   <gl-sprintf :message="$options.i18n.sourceDivergedFromTargetText">
                     <template #link>
@@ -707,13 +712,10 @@ export default {
                   v-gl-tooltip.hover.focus="__('Select merge moment')"
                   :disabled="isMergeButtonDisabled"
                   variant="confirm"
-                  class="gl-mr-0"
                   data-testid="merge-immediately-dropdown"
-                  icon="chevron-down"
                   toggle-class="btn-icon js-merge-moment"
                   :toggle-text="__('Select a merge moment')"
                   text-sr-only
-                  no-caret
                 >
                   <gl-disclosure-dropdown-item
                     v-if="
@@ -731,7 +733,7 @@ export default {
                   >
                     <template #list-item>
                       <strong>{{ __(`Merge now and restart train`) }}</strong>
-                      <p class="gl-mb-0 gl-text-sm gl-text-gray-400">
+                      <p class="gl-mb-0 gl-text-sm gl-text-subtle">
                         {{ __('Restart merge train pipelines with the merged changes.') }}
                       </p>
                     </template>
@@ -743,7 +745,7 @@ export default {
                   >
                     <template #list-item>
                       <strong>{{ __(`Merge now and don't restart train`) }}</strong>
-                      <p class="gl-mb-0 gl-text-sm gl-text-gray-400">
+                      <p class="gl-mb-0 gl-text-sm gl-text-subtle">
                         {{ __('Merge train pipelines continue without the merged changes.') }}
                       </p>
                     </template>
@@ -751,10 +753,7 @@ export default {
                 </gl-disclosure-dropdown>
               </gl-button-group>
               <template v-if="showAutoMergeHelperText">
-                <div
-                  class="gl-ml-4 gl-text-sm gl-text-gray-500"
-                  data-testid="auto-merge-helper-text"
-                >
+                <div class="gl-ml-4 gl-text-sm gl-text-subtle" data-testid="auto-merge-helper-text">
                   {{ autoMergeHelperText }}
                 </div>
                 <help-popover
@@ -781,10 +780,10 @@ export default {
               class="mr-widget-merge-details -gl-order-1 gl-w-full"
               data-testid="merged-status-content"
             >
-              <p v-if="showMergeDetailsHeader" class="gl-mb-2 gl-text-gray-900">
+              <p v-if="showMergeDetailsHeader" class="gl-mb-2 gl-text-default">
                 {{ __('Merge details') }}
               </p>
-              <ul class="gl-mb-0 gl-ml-3 gl-pl-4 gl-text-gray-600">
+              <ul class="gl-mb-0 gl-ml-3 gl-pl-4 gl-text-subtle">
                 <li v-if="sourceHasDivergedFromTarget" class="gl-leading-normal">
                   <gl-sprintf :message="$options.i18n.sourceDivergedFromTargetText">
                     <template #link>

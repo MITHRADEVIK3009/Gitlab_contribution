@@ -194,7 +194,7 @@ export default {
 </script>
 
 <template>
-  <gl-card ref="ruleContainer" class="gl-relative gl-mb-3 gl-border-0 gl-bg-gray-10">
+  <gl-card ref="ruleContainer" class="gl-relative gl-mb-3 gl-border-0">
     <gl-button
       v-if="index !== 0"
       category="tertiary"
@@ -267,8 +267,9 @@ export default {
                 v-gl-tooltip
                 :title="$options.i18n.fields.rules.noSchedules"
                 name="information-o"
-                class="gl-ml-3 gl-text-gray-500"
+                class="gl-ml-3"
                 data-testid="no-schedules-info-icon"
+                variant="subtle"
               />
             </template>
             <user-select

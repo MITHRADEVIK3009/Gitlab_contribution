@@ -16,8 +16,17 @@ RSpec.describe Gitlab::Llm::Templates::ReviewMergeRequest, feature_category: :co
       expect(user_prompt).to include(new_path)
     end
 
-    it 'includes diff' do
-      expect(user_prompt).to include(diff)
+    it 'includes diff lines' do
+      expect(user_prompt).to include(
+        <<~CONTENT
+          <line old_line="1" new_line="1"># NEW</line>
+          <line old_line="2" new_line="2"></line>
+          <line old_line="3" new_line="">Welcome</line>
+          <line old_line="4" new_line="">This is a new file</line>
+          <line old_line="" new_line="3">Welcome!</line>
+          <line old_line="" new_line="4">This is a new file.</line>
+        CONTENT
+      )
     end
 
     it 'uses Claude 3.5 Sonnet' do

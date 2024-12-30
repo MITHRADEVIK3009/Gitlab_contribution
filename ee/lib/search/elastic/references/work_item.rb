@@ -6,7 +6,8 @@ module Search
       class WorkItem < Reference
         include Search::Elastic::Concerns::DatabaseReference
 
-        SCHEMA_VERSION = 24_08
+        SCHEMA_VERSION = 24_47
+        NOTES_MAXIMUM_BYTES = 512.kilobytes
 
         override :serialize
         def self.serialize(record)
@@ -17,14 +18,8 @@ module Search
         def self.instantiate(string)
           _, id, routing = delimit(string)
 
-          return unless work_item_index_available?
-
           # this puts the record in the work items index
           new(id, routing)
-        end
-
-        def self.work_item_index_available?
-          ::Elastic::DataMigrationService.migration_has_finished?(:create_work_items_index)
         end
 
         override :preload_indexing_data
@@ -73,6 +68,19 @@ module Search
 
         private
 
+        def populate_notes(target, data)
+          notes_internal, notes = target.notes.user.partition(&:internal)
+
+          internal_notes = notes_internal.sort_by(&:created_at).reverse.map(&:note).join("\n").presence
+          data['notes_internal'] = internal_notes.truncate_bytes(NOTES_MAXIMUM_BYTES) if internal_notes
+
+          notes = notes.sort_by(&:created_at).reverse.map(&:note).join("\n").presence
+          data['notes'] = notes.truncate_bytes(NOTES_MAXIMUM_BYTES) if notes
+
+          data
+        end
+
+        # rubocop: disable Metrics/AbcSize -- it's above the limit because we have feature flags that we will remove
         def build_indexed_json(target)
           data = {}
 
@@ -94,17 +102,26 @@ module Search
 
           data['label_ids'] = target.label_ids.map(&:to_s)
           data['hidden'] = target.hidden?
-          if ::Elastic::DataMigrationService.migration_has_finished?(:add_root_namespace_id_to_work_item)
-            data['root_namespace_id'] = target.namespace.root_ancestor.id
-          end
-
+          data['root_namespace_id'] = target.namespace.root_ancestor.id
           data['traversal_ids'] = target.namespace.elastic_namespace_ancestry
           data['hashed_root_namespace_id'] = target.namespace.hashed_root_namespace_id
           data['work_item_type_id'] = target.work_item_type_id
-          data['upvotes'] = target.upvotes_count
-          data['namespace_visibility_level'] = target.namespace.visibility_level
 
-          data['namespace_id'] = target.namespace_id if target.namespace.group_namespace?
+          if ::Elastic::DataMigrationService.migration_has_finished?(:add_work_item_type_correct_id)
+            data['correct_work_item_type_id'] = target.correct_work_item_type_id
+          end
+
+          if ::Feature.enabled?(:search_work_items_index_notes, ::Feature.current_request) &&
+              ::Elastic::DataMigrationService.migration_has_finished?(:add_notes_to_work_items)
+            data = populate_notes(target, data)
+          end
+
+          data['upvotes'] = target.upvotes_count
+
+          if target.namespace.group_namespace?
+            data['namespace_visibility_level'] = target.namespace.visibility_level
+            data['namespace_id'] = target.namespace_id
+          end
 
           if target.project.present?
             data['archived'] = target.project.archived?
@@ -123,6 +140,7 @@ module Search
 
           data
         end
+        # rubocop: enable Metrics/AbcSize
       end
     end
   end

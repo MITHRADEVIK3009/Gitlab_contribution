@@ -68,12 +68,15 @@ RSpec.describe Gitlab::Llm::Chain::Tools::EpicReader::Executor, feature_category
     context 'when epic is identified' do
       let_it_be(:epic1) { create(:epic, group: group) }
       let_it_be(:epic2) { create(:epic, group: group) }
+
+      let(:ai_request_double) { instance_double(Gitlab::Llm::Chain::Requests::AiGateway) }
+
       let(:context) do
         Gitlab::Llm::Chain::GitlabContext.new(
           container: group,
           resource: epic1,
           current_user: user,
-          ai_request: double
+          ai_request: ai_request_double
         )
       end
 
@@ -190,6 +193,14 @@ RSpec.describe Gitlab::Llm::Chain::Tools::EpicReader::Executor, feature_category
           let(:identifier) { epic2.iid }
           let(:ai_response) { "iid\", \"ResourceIdentifier\": #{identifier}}" }
           let(:resource) { epic2 }
+
+          it_behaves_like 'success response'
+        end
+
+        context 'when ai response is a fully formed json' do
+          let(:identifier) { Gitlab::Saas.com_url + Gitlab::Routing.url_helpers.group_epic_path(group, epic2) }
+          let(:resource) { epic2 }
+          let(:ai_response) { "{\"ResourceIdentifierType\": \"url\", \"ResourceIdentifier\": \"#{identifier}\"}```" }
 
           it_behaves_like 'success response'
         end

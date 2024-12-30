@@ -54,19 +54,39 @@ RSpec.describe Security::ProcessScanResultPolicyWorker, feature_category: :secur
       allow(repository).to receive(:blob_data_at).and_return(policies.to_yaml)
       allow(repository).to receive(:last_commit_for_path)
     end
+
+    stub_feature_flags(use_approval_policy_rules_for_approval_rules: false)
   end
 
   describe '#perform' do
     subject(:worker) { described_class.new }
 
     describe 'metrics' do
-      let(:histograms) { Security::SecurityOrchestrationPolicies::ObserveHistogramsService::HISTOGRAMS }
-      let(:description) { histograms.dig(described_class::HISTOGRAM, :description) }
-
       specify do
-        hist = Security::SecurityOrchestrationPolicies::ObserveHistogramsService.histogram(described_class::HISTOGRAM)
+        described_class::HISTOGRAMS.each_value do |histogram|
+          hist = Security::SecurityOrchestrationPolicies::ObserveHistogramsService.histogram(histogram)
 
-        expect(hist).to receive(:observe).with({}, kind_of(Float)).and_call_original
+          expect(hist)
+            .to receive(:observe).with({}, kind_of(Float)).and_call_original
+        end
+
+        worker.perform(configuration.project_id, configuration.id)
+      end
+    end
+
+    describe 'logging' do
+      it 'logs duration, project ID and configuration ID for each event' do
+        allow(Gitlab::AppJsonLogger).to receive(:debug)
+
+        described_class::HISTOGRAMS.each_key do |event|
+          expect(Gitlab::AppJsonLogger).to receive(:debug).with(
+            hash_including(
+              "class" => described_class.name,
+              "duration" => kind_of(Float),
+              "event" => event,
+              "project_id" => configuration.project_id,
+              "configuration_id" => configuration.id))
+        end
 
         worker.perform(configuration.project_id, configuration.id)
       end
@@ -329,6 +349,19 @@ RSpec.describe Security::ProcessScanResultPolicyWorker, feature_category: :secur
         worker.perform(configuration.project_id, configuration.id)
 
         expect(ApprovalMergeRequestRule.find(approval_merge_request_rule.id).scan_result_policy_id).to be_nil
+      end
+    end
+
+    context 'when use_approval_policy_rules_for_approval_rules is enabled' do
+      before do
+        stub_feature_flags(use_approval_policy_rules_for_approval_rules: true)
+      end
+
+      it 'does not call service' do
+        expect(Security::SecurityOrchestrationPolicies::ProcessScanResultPolicyService).not_to receive(:execute)
+        expect(Security::SecurityOrchestrationPolicies::SyncOpenedMergeRequestsService).not_to receive(:execute)
+
+        worker.perform(configuration.project_id, configuration.id)
       end
     end
   end

@@ -56,6 +56,12 @@ class Gitlab::Seeder::Projects
 
   BATCH_SIZE = 100_000
 
+  attr_reader :organization
+
+  def initialize(organization:)
+    @organization = organization
+   end
+
   def seed!
     Sidekiq::Testing.inline! do
       create_real_projects!
@@ -65,10 +71,11 @@ class Gitlab::Seeder::Projects
 
   def self.insert_project_namespaces_sql(type:, range:)
     <<~SQL
-          INSERT INTO namespaces (name, path, parent_id, owner_id, type, visibility_level, created_at, updated_at)
+          INSERT INTO namespaces (name, path, organization_id, parent_id, owner_id, type, visibility_level, created_at, updated_at)
           SELECT
             'Seed project ' || seq || ' ' || ('{#{Gitlab::Seeder::Projects.visibility_per_user}}'::text[])[seq] AS project_name,
             '#{Gitlab::Seeder::MASS_INSERT_PROJECT_START}' || ('{#{Gitlab::Seeder::Projects.visibility_per_user}}'::text[])[seq] || '_' || seq AS namespace_path,
+            n.organization_id as organization_id,
             n.id AS parent_id,
             n.owner_id AS owner_id,
             'Project' AS type,
@@ -85,11 +92,12 @@ class Gitlab::Seeder::Projects
 
   def self.insert_projects_sql(type:, range:)
     <<~SQL
-          INSERT INTO projects (name, path, creator_id, namespace_id, project_namespace_id, visibility_level, created_at, updated_at)
+          INSERT INTO projects (name, path, creator_id, organization_id, namespace_id, project_namespace_id, visibility_level, created_at, updated_at)
           SELECT
             n.name AS project_name,
             n.path AS project_path,
             n.owner_id AS creator_id,
+            n.organization_id AS organization_id,
             n.parent_id AS namespace_id,
             n.id AS project_namespace_id,
             n.visibility_level AS visibility_level,
@@ -104,7 +112,7 @@ class Gitlab::Seeder::Projects
     SQL
   end
 
-  def self.create_real_project!(url: nil, force_latest_storage: false, project_path: nil, group_path: nil)
+  def self.create_real_project!(organization:, url: nil, force_latest_storage: false, project_path: nil, group_path: nil)
     if url
       group_path, project_path = url.split('/')[-2..-1]
     end
@@ -114,7 +122,8 @@ class Gitlab::Seeder::Projects
     unless group
       group = Group.new(
         name: group_path.titleize,
-        path: group_path
+        path: group_path,
+        organization: organization
       )
       group.description = FFaker::Lorem.sentence
       group.save!
@@ -133,6 +142,7 @@ class Gitlab::Seeder::Projects
 
     params = {
       import_url: url,
+      organization_id: organization.id,
       namespace_id: group.id,
       name: project_path.titleize,
       description: FFaker::Lorem.sentence,
@@ -176,7 +186,7 @@ class Gitlab::Seeder::Projects
     size = ENV['SIZE'].present? ? ENV['SIZE'].to_i : 8
 
     PROJECT_URLS.first(size).each_with_index do |url, i|
-      self.class.create_real_project!(url: url, force_latest_storage: i.even?)
+      self.class.create_real_project!(url: url, force_latest_storage: i.even?, organization: organization)
     end
   end
 
@@ -184,7 +194,7 @@ class Gitlab::Seeder::Projects
     return unless ENV['LARGE_PROJECTS'].present?
 
     LARGE_PROJECT_URLS.each do |url|
-      self.class.create_real_project!(url: url)
+      self.class.create_real_project!(url: url, organization: organization)
     end
 
     if ENV['FORK'].present?
@@ -241,6 +251,6 @@ class Gitlab::Seeder::Projects
 end
 
 Gitlab::Seeder.quiet do
-  projects = Gitlab::Seeder::Projects.new
+  projects = Gitlab::Seeder::Projects.new(organization: Organizations::Organization.default_organization)
   projects.seed!
 end

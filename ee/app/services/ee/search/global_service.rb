@@ -61,7 +61,7 @@ module EE
           if current_user&.can_read_all_resources?
             :any
           elsif current_user
-            current_user.authorized_projects.pluck(:id) # rubocop: disable CodeReuse/ActiveRecord
+            current_user.authorized_projects.pluck_primary_key
           else
             []
           end

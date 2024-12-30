@@ -24,7 +24,7 @@ RSpec.describe 'Project elastic search', :js, :elastic, :disable_rate_limiter, f
       ensure_elasticsearch_index!
 
       submit_dashboard_search('Test')
-      select_search_scope('Issues')
+      select_search_scope('Issue')
 
       expect(page).to have_selector('.results', text: 'Test searching for an issue')
     end
@@ -112,7 +112,8 @@ RSpec.describe 'Project elastic search', :js, :elastic, :disable_rate_limiter, f
 
       it 'displays that exact code search is disabled' do
         expect(page).to have_content('Advanced search is disabled')
-        expect(page).to have_link('Learn more.', href: help_page_path('user/search/advanced_search', anchor: 'syntax'))
+        expect(page).to have_link('Learn more.',
+          href: help_page_path('user/search/advanced_search.md', anchor: 'syntax'))
       end
     end
 
@@ -159,14 +160,19 @@ RSpec.describe 'Project elastic search', :js, :elastic, :disable_rate_limiter, f
     let(:results) { Search::Zoekt::SearchResults.new(user, query, ::Project.id_in(project.id), node_id: zoekt_node.id) }
 
     before do
+      sign_in(user)
+      # this tests tests only non-multimatch search
+      # multimatch search is tested in jest
+      stub_feature_flags(zoekt_multimatch_frontend: false)
+
       allow_next_instance_of(SearchService) do |service|
         allow(service).to receive(:search_service).and_return(search_service)
         allow(service).to receive(:show_epics?).and_return(false)
         allow(service).to receive(:search_results).and_return(results)
-        allow(::Gitlab::Search::Zoekt::Client.instance).to receive(:search)
-          .and_return(Gitlab::Search::Zoekt::Response.new({ Error: 'failed to parse query' }))
       end
 
+      allow(::Gitlab::Search::Zoekt::Client.instance).to receive(:search)
+          .and_return(Gitlab::Search::Zoekt::Response.new({ Error: 'failed to parse query' }))
       visit search_path(search: query, project_id: project.id)
     end
 

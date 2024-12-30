@@ -48,6 +48,8 @@ RSpec.describe 'Merge request > User sees status checks widget', :js, feature_ca
 
   context 'user is authorized' do
     before do
+      stub_feature_flags(mr_reports_tab: false)
+
       project.add_maintainer(user)
       sign_in(user)
 
@@ -60,12 +62,12 @@ RSpec.describe 'Merge request > User sees status checks widget', :js, feature_ca
 
     where(:check, :icon_class) do
       lazy { check_pending } | '.gl-text-gray-400'
-      lazy { check_passed } | '.gl-text-green-500'
+      lazy { check_passed } | '.gl-text-success'
       lazy { check_failed } | '.gl-text-red-500'
     end
 
     with_them do
-      it 'is rendered correctly', :aggregate_failures do
+      it 'is rendered correctly', :aggregate_failures, quarantine: 'https://gitlab.com/gitlab-org/gitlab/-/issues/439546' do
         within_testid('info-status-checks') do
           find_by_testid('toggle-button').click
         end

@@ -8,9 +8,7 @@ status: active
 time_frame: all
 data_source: database
 instrumentation_class: EpicsDeepestRelationshipLevelMetric
-distribution:
-- ee
-tier:
+tiers:
 - premium
 - ultimate
 performance_indicator_type:

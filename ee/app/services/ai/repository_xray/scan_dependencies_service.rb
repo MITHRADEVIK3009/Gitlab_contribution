@@ -35,52 +35,51 @@ module Ai
         valid_config_files = config_files.select(&:valid?)
         invalid_config_files = config_files - valid_config_files
 
-        success_messages = valid_config_files.map do |config_file|
-          payload = config_file.payload
-          "Found #{payload[:libs].size} dependencies in `#{payload[:fileName]}` (#{class_name(config_file)})"
-        end
-
-        error_messages = invalid_config_files.map do |config_file|
-          "#{config_file.error_message} (#{class_name(config_file)})"
-        end
-
         save_xray_reports(valid_config_files) if valid_config_files.any?
 
-        build_response(success_messages, error_messages)
+        build_response(valid_config_files, invalid_config_files)
       end
 
       def save_xray_reports(config_files)
         config_files_by_lang = config_files.group_by { |cf| cf.class.lang }
-        # TODO: `file_checksum` to be removed in https://gitlab.com/gitlab-org/gitlab/-/issues/479185.
-        file_checksum = config_files.first.payload[:checksum]
 
         reports_array = config_files_by_lang.map do |(lang, config_files)|
           {
             project_id: project.id,
             payload: merge_payloads(config_files),
-            lang: lang,
-            file_checksum: file_checksum
+            lang: lang
           }
         end
 
         Projects::XrayReport.upsert_all(reports_array, unique_by: [:project_id, :lang])
       end
 
-      # TODO: We're not concerned with the value of `fileName` nor `checksum` because they are
-      # not utilized and will be removed in https://gitlab.com/gitlab-org/gitlab/-/issues/479185.
       def merge_payloads(config_files)
         config_files.each_with_object({ file_paths: [], libs: [] }) do |config_file, merged|
           merged[:libs].concat(config_file.payload[:libs])
-          merged[:file_paths] << config_file.payload[:fileName]
+          merged[:file_paths] << config_file.payload[:file_path]
         end
       end
 
-      def build_response(success_messages, error_messages)
+      def build_response(valid_config_files, invalid_config_files)
+        dependency_counts = []
+
+        success_messages = valid_config_files.map do |config_file|
+          payload = config_file.payload
+          dependency_counts << payload[:libs].size
+          "Found #{dependency_counts.last} dependencies in `#{payload[:file_path]}` (#{class_name(config_file)})"
+        end
+
+        error_messages = invalid_config_files.map do |config_file|
+          "#{config_file.error_message} (#{class_name(config_file)})"
+        end
+
         response_hash = {
           message: "Found #{(success_messages + error_messages).size} dependency config files",
           payload: {
             success_messages: success_messages,
-            error_messages: error_messages
+            error_messages: error_messages,
+            max_dependency_count: dependency_counts.max.to_i
           }
         }
 

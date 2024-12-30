@@ -21,9 +21,11 @@ module ResourceAccessTokens
 
       return error(s_('AccessTokens|Access token limit reached')) if reached_access_token_limit?
 
-      user = create_user
+      response = create_user
 
-      return error(user.errors.full_messages.to_sentence) unless user.persisted?
+      return error(response.message) if response.error?
+
+      user = response.payload[:user]
 
       user.update!(external: true) if current_user.external?
 
@@ -85,7 +87,8 @@ module ResourceAccessTokens
         username: username_and_email_generator.username,
         user_type: :project_bot,
         skip_confirmation: true, # Bot users should always have their emails confirmed.
-        organization_id: resource.organization_id
+        organization_id: resource.organization_id,
+        bot_namespace: bot_namespace
       }
     end
 
@@ -101,7 +104,8 @@ module ResourceAccessTokens
         name: params[:name] || "#{resource_type}_bot",
         impersonation: false,
         scopes: params[:scopes] || default_scopes,
-        expires_at: pat_expiration
+        expires_at: pat_expiration,
+        description: params[:description]
       }
     end
 
@@ -125,6 +129,12 @@ module ResourceAccessTokens
       end
 
       nil
+    end
+
+    def bot_namespace
+      return resource if resource_type == 'group'
+
+      resource.project_namespace
     end
 
     def log_event(token)

@@ -6,9 +6,23 @@ module EE
     extend ::Gitlab::Utils::Override
 
     prepended do
+      DORMANT_REVIEW_PERIOD = 18.hours.ago
+
       cascading_attr :duo_features_enabled
 
+      scope :requiring_dormant_member_review, ->(limit) do
+        # look for settings that have not been reviewed in more than
+        # 18 hours (catering for 6-hourly review schedule)
+        where(remove_dormant_members: true)
+          .where('last_dormant_member_review_at < ? OR last_dormant_member_review_at IS NULL', DORMANT_REVIEW_PERIOD)
+          .limit(limit)
+      end
       scope :duo_features_set, ->(setting) { where(duo_features_enabled: setting) }
+      scope :order_by_last_dormant_member_review_asc, -> do
+        order("last_dormant_member_review_at ASC NULLS FIRST")
+      end
+
+      belongs_to :default_compliance_framework, optional: true, class_name: "ComplianceManagement::Framework"
 
       validates :unique_project_download_limit,
         numericality: { only_integer: true, greater_than_or_equal_to: 0, less_than_or_equal_to: 10_000 },
@@ -33,6 +47,9 @@ module EE
 
       validate :user_cap_allowed, if: -> { enabling_user_cap? }
       validate :experiment_features_allowed
+      validates :remove_dormant_members, inclusion: { in: [false] }, if: :subgroup?
+      validates :remove_dormant_members_period,
+        numericality: { only_integer: true, greater_than_or_equal_to: 90, less_than_or_equal_to: 1827 } # 90d - ~5 years
 
       enum enterprise_users_extensions_marketplace_opt_in_status:
         ::Enums::WebIde::ExtensionsMarketplaceOptInStatus.statuses, _prefix: :enterprise_users_extensions_marketplace
@@ -68,17 +85,17 @@ module EE
         end
 
         define_method("#{attribute}?") do |inherit_group_setting: false|
-          if inherit_group_setting
-            result = public_send(attribute.to_s) || public_send("#{attribute}_of_parent_group") # rubocop:disable GitlabSecurity/PublicSend
-          else
-            result = public_send(attribute.to_s) # rubocop:disable GitlabSecurity/PublicSend
-          end
+          result = if inherit_group_setting
+                     public_send(attribute.to_s) || public_send("#{attribute}_of_parent_group")
+                   else
+                     public_send(attribute.to_s)
+                   end
 
           !!result
         end
 
         define_method("#{attribute}_locked?") do
-          !!public_send("#{attribute}_of_parent_group") # rubocop:disable GitlabSecurity/PublicSend
+          !!public_send("#{attribute}_of_parent_group")
         end
       end
 

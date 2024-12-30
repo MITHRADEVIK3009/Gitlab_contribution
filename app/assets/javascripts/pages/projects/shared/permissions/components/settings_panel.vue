@@ -1,7 +1,7 @@
 <script>
-import { GlButton, GlIcon, GlSprintf, GlLink, GlFormCheckbox, GlToggle } from '@gitlab/ui';
+import { GlButton, GlSprintf, GlLink, GlFormCheckbox, GlFormSelect, GlToggle } from '@gitlab/ui';
+import SecretManagerSettings from 'ee_component/pages/projects/shared/permissions/components/secret_manager_settings.vue';
 import ConfirmDanger from '~/vue_shared/components/confirm_danger/confirm_danger.vue';
-import glFeatureFlagMixin from '~/vue_shared/mixins/gl_feature_flags_mixin';
 import settingsMixin from 'ee_else_ce/pages/projects/shared/permissions/mixins/settings_pannel_mixin';
 import { __, s__ } from '~/locale';
 import {
@@ -20,6 +20,7 @@ import {
   modelExperimentsHelpPath,
   modelRegistryHelpPath,
   duoHelpPath,
+  amazonQHelpPath,
   pipelineExecutionPoliciesHelpPath,
 } from '../constants';
 import { toggleHiddenClassBySelector } from '../external';
@@ -27,12 +28,12 @@ import ProjectFeatureSetting from './project_feature_setting.vue';
 import ProjectSettingRow from './project_setting_row.vue';
 import CiCatalogSettings from './ci_catalog_settings.vue';
 
-const FEATURE_ACCESS_LEVEL_ANONYMOUS = [30, s__('ProjectSettings|Everyone')];
+const FEATURE_ACCESS_LEVEL_ANONYMOUS = { value: 30, label: s__('ProjectSettings|Everyone') };
 
 const PACKAGE_REGISTRY_ACCESS_LEVEL_DEFAULT_BY_PROJECT_VISIBILITY = {
   [VISIBILITY_LEVEL_PRIVATE_INTEGER]: featureAccessLevel.PROJECT_MEMBERS,
   [VISIBILITY_LEVEL_INTERNAL_INTEGER]: featureAccessLevel.EVERYONE,
-  [VISIBILITY_LEVEL_PUBLIC_INTEGER]: FEATURE_ACCESS_LEVEL_ANONYMOUS[0],
+  [VISIBILITY_LEVEL_PUBLIC_INTEGER]: FEATURE_ACCESS_LEVEL_ANONYMOUS.value,
 };
 
 export default {
@@ -77,8 +78,6 @@ export default {
     releasesHelpText: s__(
       'ProjectSettings|Combine git tags with release notes, release evidence, and assets to create a release.',
     ),
-    duoLabel: s__('ProjectSettings|GitLab Duo'),
-    duoHelpText: s__('ProjectSettings|Use AI-powered features in this project.'),
     securityAndComplianceLabel: s__('ProjectSettings|Security and compliance'),
     snippetsLabel: s__('ProjectSettings|Snippets'),
     wikiLabel: s__('ProjectSettings|Wiki'),
@@ -105,7 +104,6 @@ export default {
   VISIBILITY_LEVEL_PUBLIC_INTEGER,
   modelExperimentsHelpPath,
   modelRegistryHelpPath,
-  duoHelpPath,
   pipelineExecutionPoliciesHelpPath,
   components: {
     CiCatalogSettings,
@@ -113,18 +111,19 @@ export default {
     ProjectSettingRow,
     CascadingLockIcon,
     GlButton,
-    GlIcon,
     GlSprintf,
     GlLink,
     GlFormCheckbox,
+    GlFormSelect,
     GlToggle,
     ConfirmDanger,
+    SecretManagerSettings,
     OtherProjectSettings: () =>
       import(
         'jh_component/pages/projects/shared/permissions/components/other_project_settings.vue'
       ),
   },
-  mixins: [settingsMixin, glFeatureFlagMixin()],
+  mixins: [settingsMixin],
   inject: ['cascadingSettingsData'],
   props: {
     requestCveAvailable: {
@@ -133,6 +132,11 @@ export default {
       default: false,
     },
     canAddCatalogResource: {
+      type: Boolean,
+      required: false,
+      default: false,
+    },
+    canManageSecretManager: {
       type: Boolean,
       required: false,
       default: false,
@@ -186,6 +190,11 @@ export default {
       default: false,
     },
     licensedAiFeaturesAvailable: {
+      type: Boolean,
+      required: false,
+      default: false,
+    },
+    amazonQAvailable: {
       type: Boolean,
       required: false,
       default: false,
@@ -339,22 +348,18 @@ export default {
 
     return { ...defaults, ...this.currentSettings };
   },
-
   computed: {
-    featureAccessLevelOptions() {
-      const options = [featureAccessLevelMembers];
-      if (this.visibilityLevel !== VISIBILITY_LEVEL_PRIVATE_INTEGER) {
-        options.push(featureAccessLevelEveryone);
-      }
-      return options;
+    isProjectPrivate() {
+      return this.visibilityLevel === VISIBILITY_LEVEL_PRIVATE_INTEGER;
     },
-
+    featureAccessLevelOptions() {
+      return [featureAccessLevelMembers, featureAccessLevelEveryone];
+    },
     repoFeatureAccessLevelOptions() {
       return this.featureAccessLevelOptions.filter(
-        ([value]) => value <= this.repositoryAccessLevel,
+        ({ value }) => value <= this.repositoryAccessLevel,
       );
     },
-
     pagesFeatureAccessLevelOptions() {
       const options = [featureAccessLevelMembers];
 
@@ -398,7 +403,7 @@ export default {
     },
 
     repositoryHelpText() {
-      if (this.visibilityLevel === VISIBILITY_LEVEL_PRIVATE_INTEGER) {
+      if (this.isProjectPrivate) {
         return s__('ProjectSettings|View and edit files in this project.');
       }
 
@@ -419,7 +424,7 @@ export default {
       return this.packageRegistryAccessLevel > featureAccessLevel.NOT_ENABLED;
     },
     packageRegistryApiForEveryoneEnabled() {
-      return this.packageRegistryAccessLevel === FEATURE_ACCESS_LEVEL_ANONYMOUS[0];
+      return this.packageRegistryAccessLevel === FEATURE_ACCESS_LEVEL_ANONYMOUS.value;
     },
     packageRegistryApiForEveryoneEnabledShown() {
       return (
@@ -428,7 +433,7 @@ export default {
       );
     },
     monitorOperationsFeatureAccessLevelOptions() {
-      return this.featureAccessLevelOptions.filter(([value]) => value <= this.monitorAccessLevel);
+      return this.featureAccessLevelOptions.filter(({ value }) => value <= this.monitorAccessLevel);
     },
     findDiffPreviewValue: {
       get() {
@@ -444,6 +449,28 @@ export default {
         this.cascadingSettingsData &&
         Object.keys(this.cascadingSettingsData).length
       );
+    },
+    wasProjectInitiallyPrivate() {
+      return this.currentSettings.visibilityLevel === VISIBILITY_LEVEL_PRIVATE_INTEGER;
+    },
+    duoEnabledSetting() {
+      // TODO(Q): What if both Amazon Q and Duo are available??
+      if (this.amazonQAvailable) {
+        return {
+          label: s__('ProjectSettings|Amazon Q'),
+          helpText: s__('ProjectSettings|This project can use Amazon Q.'),
+          helpPath: amazonQHelpPath,
+        };
+      }
+      if (this.licensedAiFeaturesAvailable) {
+        return {
+          label: s__('ProjectSettings|GitLab Duo'),
+          helpText: s__('ProjectSettings|Use AI-powered features in this project.'),
+          helpPath: duoHelpPath,
+        };
+      }
+
+      return null;
     },
   },
   watch: {
@@ -564,11 +591,10 @@ export default {
         value === VISIBILITY_LEVEL_PUBLIC_INTEGER &&
         this.packageRegistryAccessLevel === featureAccessLevel.EVERYONE
       ) {
-        // eslint-disable-next-line prefer-destructuring
-        this.packageRegistryAccessLevel = FEATURE_ACCESS_LEVEL_ANONYMOUS[0];
+        this.packageRegistryAccessLevel = FEATURE_ACCESS_LEVEL_ANONYMOUS.value;
       } else if (
         value === VISIBILITY_LEVEL_INTERNAL_INTEGER &&
-        this.packageRegistryAccessLevel === FEATURE_ACCESS_LEVEL_ANONYMOUS[0]
+        this.packageRegistryAccessLevel === FEATURE_ACCESS_LEVEL_ANONYMOUS.value
       ) {
         this.packageRegistryAccessLevel = featureAccessLevel.EVERYONE;
       }
@@ -600,7 +626,7 @@ export default {
     },
     onPackageRegistryApiForEveryoneEnabledToggle(value) {
       this.packageRegistryAccessLevel = value
-        ? FEATURE_ACCESS_LEVEL_ANONYMOUS[0]
+        ? FEATURE_ACCESS_LEVEL_ANONYMOUS.value
         : this.packageRegistryAccessLevelDefault();
     },
     packageRegistryAccessLevelDefault() {
@@ -616,7 +642,7 @@ export default {
 <template>
   <div>
     <div
-      class="project-visibility-setting gl-border-1 gl-border-solid gl-border-gray-100 gl-px-5 gl-py-3"
+      class="project-visibility-setting gl-border-1 gl-border-solid gl-border-default gl-px-5 gl-py-3"
     >
       <project-setting-row
         ref="project-visibility-settings"
@@ -627,50 +653,38 @@ export default {
         "
       >
         <div class="project-feature-controls gl-mx-0 gl-my-3 gl-flex gl-items-center">
-          <div class="select-wrapper gl-grow">
-            <select
-              v-model="visibilityLevel"
-              :disabled="!canChangeVisibilityLevel"
-              name="project[visibility_level]"
-              class="form-control select-control"
-              data-testid="project-visibility-dropdown"
+          <gl-form-select
+            v-model="visibilityLevel"
+            :disabled="!canChangeVisibilityLevel"
+            name="project[visibility_level]"
+            data-testid="project-visibility-dropdown"
+          >
+            <option
+              :value="$options.VISIBILITY_LEVEL_PRIVATE_INTEGER"
+              :disabled="!visibilityAllowed($options.VISIBILITY_LEVEL_PRIVATE_INTEGER)"
             >
-              <option
-                :value="$options.VISIBILITY_LEVEL_PRIVATE_INTEGER"
-                :disabled="!visibilityAllowed($options.VISIBILITY_LEVEL_PRIVATE_INTEGER)"
-              >
-                {{ s__('ProjectSettings|Private') }}
-              </option>
-              <option
-                :value="$options.VISIBILITY_LEVEL_INTERNAL_INTEGER"
-                :disabled="!visibilityAllowed($options.VISIBILITY_LEVEL_INTERNAL_INTEGER)"
-              >
-                {{ s__('ProjectSettings|Internal') }}
-              </option>
-              <option
-                :value="$options.VISIBILITY_LEVEL_PUBLIC_INTEGER"
-                :disabled="!visibilityAllowed($options.VISIBILITY_LEVEL_PUBLIC_INTEGER)"
-              >
-                {{ s__('ProjectSettings|Public') }}
-              </option>
-            </select>
-            <gl-icon
-              name="chevron-down"
-              data-hidden="true"
-              class="gl-absolute gl-right-3 gl-top-3 gl-text-gray-500"
-            />
-          </div>
+              {{ s__('ProjectSettings|Private') }}
+            </option>
+            <option
+              :value="$options.VISIBILITY_LEVEL_INTERNAL_INTEGER"
+              :disabled="!visibilityAllowed($options.VISIBILITY_LEVEL_INTERNAL_INTEGER)"
+            >
+              {{ s__('ProjectSettings|Internal') }}
+            </option>
+            <option
+              :value="$options.VISIBILITY_LEVEL_PUBLIC_INTEGER"
+              :disabled="!visibilityAllowed($options.VISIBILITY_LEVEL_PUBLIC_INTEGER)"
+            >
+              {{ s__('ProjectSettings|Public') }}
+            </option>
+          </gl-form-select>
         </div>
-        <span
-          v-if="!visibilityAllowed(visibilityLevel)"
-          class="gl-mt-2 gl-block gl-text-gray-500"
-          >{{
-            s__(
-              'ProjectSettings|Visibility options for this fork are limited by the current visibility of the source project.',
-            )
-          }}</span
-        >
-        <span class="gl-mt-2 gl-block gl-text-gray-500">
+        <span v-if="!visibilityAllowed(visibilityLevel)" class="gl-mt-2 gl-block gl-text-subtle">{{
+          s__(
+            'ProjectSettings|Visibility options for this fork are limited by the current visibility of the source project.',
+          )
+        }}</span>
+        <span class="gl-mt-2 gl-block gl-text-subtle">
           <gl-sprintf :message="visibilityLevelDescription">
             <template #membersPageLink="{ content }">
               <gl-link class="gl-link" :href="membersPagePath">{{ content }}</gl-link>
@@ -702,7 +716,7 @@ export default {
             />
             <input v-model="enforceAuthChecksOnUploads" type="checkbox" />
             {{ s__('ProjectSettings|Require authentication to view media files') }}
-            <span class="-gl-mt-3 gl-ml-5 gl-block gl-text-gray-500">{{
+            <span class="-gl-mt-3 gl-ml-5 gl-block gl-text-subtle">{{
               s__('ProjectSettings|Prevents direct linking to potentially sensitive media files')
             }}</span>
           </label>
@@ -710,7 +724,7 @@ export default {
       </project-setting-row>
     </div>
     <div
-      class="gl-mb-5 gl-border-1 gl-border-t-0 gl-border-solid gl-border-gray-100 gl-bg-gray-10 gl-px-5 gl-py-3"
+      class="gl-mb-5 gl-flex gl-flex-col gl-gap-6 gl-border-1 gl-border-t-0 gl-border-solid gl-border-default gl-bg-gray-10 gl-px-5 gl-py-3"
     >
       <project-setting-row
         ref="issues-settings"
@@ -726,10 +740,12 @@ export default {
           v-model="issuesAccessLevel"
           :label="$options.i18n.issuesLabel"
           :options="featureAccessLevelOptions"
+          :disabled-select-input="isProjectPrivate"
           name="project[project_feature_attributes][issues_access_level]"
         />
         <project-setting-row
           v-if="requestCveAvailable"
+          class="gl-mt-4 gl-pl-5 md:gl-pl-7"
           :help-path="cveIdRequestHelpPath"
           :help-text="$options.i18n.cve_request_toggle_label"
         >
@@ -753,10 +769,11 @@ export default {
           v-model="repositoryAccessLevel"
           :label="$options.i18n.repositoryLabel"
           :options="featureAccessLevelOptions"
+          :disabled-select-input="isProjectPrivate"
           name="project[project_feature_attributes][repository_access_level]"
         />
       </project-setting-row>
-      <div class="project-feature-setting-group gl-pl-5 md:gl-pl-7">
+      <div class="project-feature-setting-group gl-flex gl-flex-col gl-gap-5 gl-pl-5 md:gl-pl-7">
         <project-setting-row
           ref="merge-request-settings"
           :label="$options.i18n.mergeRequestsLabel"
@@ -767,6 +784,7 @@ export default {
             :label="$options.i18n.mergeRequestsLabel"
             :options="repoFeatureAccessLevelOptions"
             :disabled-input="!repositoryEnabled"
+            :disabled-select-input="isProjectPrivate"
             name="project[project_feature_attributes][merge_requests_access_level]"
           />
         </project-setting-row>
@@ -780,6 +798,7 @@ export default {
             :label="$options.i18n.forksLabel"
             :options="featureAccessLevelOptions"
             :disabled-input="!repositoryEnabled"
+            :disabled-select-input="isProjectPrivate"
             name="project[project_feature_attributes][forking_access_level]"
           />
         </project-setting-row>
@@ -832,6 +851,7 @@ export default {
             :label="$options.i18n.ciCdLabel"
             :options="repoFeatureAccessLevelOptions"
             :disabled-input="!repositoryEnabled"
+            :disabled-select-input="isProjectPrivate"
             name="project[project_feature_attributes][builds_access_level]"
           />
         </project-setting-row>
@@ -845,7 +865,7 @@ export default {
           s__('ProjectSettings|Every project can have its own space to store its Docker images')
         "
       >
-        <div v-if="showContainerRegistryPublicNote" class="text-muted">
+        <div v-if="showContainerRegistryPublicNote" class="gl-text-subtle">
           <gl-sprintf
             :message="
               s__(
@@ -861,6 +881,7 @@ export default {
         <project-feature-setting
           v-model="containerRegistryAccessLevel"
           :options="featureAccessLevelOptions"
+          :disabled-select-input="isProjectPrivate"
           :label="$options.i18n.containerRegistryLabel"
           name="project[project_feature_attributes][container_registry_access_level]"
         />
@@ -874,6 +895,7 @@ export default {
           v-model="analyticsAccessLevel"
           :label="$options.i18n.analyticsLabel"
           :options="featureAccessLevelOptions"
+          :disabled-select-input="isProjectPrivate"
           name="project[project_feature_attributes][analytics_access_level]"
         />
       </project-setting-row>
@@ -887,6 +909,7 @@ export default {
           v-model="requirementsAccessLevel"
           :label="$options.i18n.requirementsLabel"
           :options="featureAccessLevelOptions"
+          :disabled-select-input="isProjectPrivate"
           name="project[project_feature_attributes][requirements_access_level]"
         />
       </project-setting-row>
@@ -898,6 +921,7 @@ export default {
           v-model="securityAndComplianceAccessLevel"
           :label="$options.i18n.securityAndComplianceLabel"
           :options="featureAccessLevelOptions"
+          :disabled-select-input="isProjectPrivate"
           name="project[project_feature_attributes][security_and_compliance_access_level]"
         />
       </project-setting-row>
@@ -910,6 +934,7 @@ export default {
           v-model="wikiAccessLevel"
           :label="$options.i18n.wikiLabel"
           :options="featureAccessLevelOptions"
+          :disabled-select-input="isProjectPrivate"
           name="project[project_feature_attributes][wiki_access_level]"
         />
       </project-setting-row>
@@ -922,6 +947,7 @@ export default {
           v-model="snippetsAccessLevel"
           :label="$options.i18n.snippetsLabel"
           :options="featureAccessLevelOptions"
+          :disabled-select-input="isProjectPrivate"
           name="project[project_feature_attributes][snippets_access_level]"
         />
       </project-setting-row>
@@ -975,6 +1001,7 @@ export default {
           v-model="modelExperimentsAccessLevel"
           :label="$options.i18n.modelExperimentsLabel"
           :options="featureAccessLevelOptions"
+          :disabled-select-input="isProjectPrivate"
           name="project[project_feature_attributes][model_experiments_access_level]"
         />
       </project-setting-row>
@@ -988,6 +1015,7 @@ export default {
           v-model="modelRegistryAccessLevel"
           :label="$options.i18n.modelRegistryLabel"
           :options="featureAccessLevelOptions"
+          :disabled-select-input="isProjectPrivate"
           name="project[project_feature_attributes][model_registry_access_level]"
         />
       </project-setting-row>
@@ -1020,6 +1048,7 @@ export default {
           v-model="monitorAccessLevel"
           :label="$options.i18n.monitorLabel"
           :options="featureAccessLevelOptions"
+          :disabled-select-input="isProjectPrivate"
           name="project[project_feature_attributes][monitor_access_level]"
         />
       </project-setting-row>
@@ -1033,6 +1062,7 @@ export default {
           v-model="environmentsAccessLevel"
           :label="$options.i18n.environmentsLabel"
           :options="featureAccessLevelOptions"
+          :disabled-select-input="isProjectPrivate"
           name="project[project_feature_attributes][environments_access_level]"
         />
       </project-setting-row>
@@ -1046,6 +1076,7 @@ export default {
           v-model="featureFlagsAccessLevel"
           :label="$options.i18n.featureFlagsLabel"
           :options="featureAccessLevelOptions"
+          :disabled-select-input="isProjectPrivate"
           name="project[project_feature_attributes][feature_flags_access_level]"
         />
       </project-setting-row>
@@ -1059,6 +1090,7 @@ export default {
           v-model="infrastructureAccessLevel"
           :label="$options.i18n.infrastructureLabel"
           :options="featureAccessLevelOptions"
+          :disabled-select-input="isProjectPrivate"
           name="project[project_feature_attributes][infrastructure_access_level]"
         />
       </project-setting-row>
@@ -1072,15 +1104,16 @@ export default {
           v-model="releasesAccessLevel"
           :label="$options.i18n.releasesLabel"
           :options="featureAccessLevelOptions"
+          :disabled-select-input="isProjectPrivate"
           name="project[project_feature_attributes][releases_access_level]"
         />
       </project-setting-row>
       <project-setting-row
-        v-if="licensedAiFeaturesAvailable"
+        v-if="duoEnabledSetting"
         data-testid="duo-settings"
-        :label="$options.i18n.duoLabel"
-        :help-text="$options.i18n.duoHelpText"
-        :help-path="$options.duoHelpPath"
+        :label="duoEnabledSetting.label"
+        :help-text="duoEnabledSetting.helpText"
+        :help-path="duoEnabledSetting.helpPath"
         :locked="duoFeaturesLocked"
       >
         <template #label-icon>
@@ -1097,7 +1130,7 @@ export default {
           v-model="duoFeaturesEnabled"
           class="gl-mb-4 gl-mt-2"
           :disabled="duoFeaturesLocked"
-          :label="$options.i18n.duoLabel"
+          :label="duoEnabledSetting.label"
           label-position="hidden"
           name="project[project_setting_attributes][duo_features_enabled]"
           data-testid="duo_features_enabled_toggle"
@@ -1170,6 +1203,11 @@ export default {
     </project-setting-row>
     <ci-catalog-settings
       v-if="canAddCatalogResource"
+      class="gl-mb-5"
+      :full-path="confirmationPhrase"
+    />
+    <secret-manager-settings
+      v-if="canManageSecretManager"
       class="gl-mb-5"
       :full-path="confirmationPhrase"
     />

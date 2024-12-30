@@ -81,13 +81,15 @@ RSpec.describe TrialRegistrationsController, :with_current_organization, feature
       it 'onboards the user' do
         post_create
 
-        expect(response).to redirect_to(users_sign_up_welcome_path(glm_params))
+        expect(response).to redirect_to(users_sign_up_welcome_path)
         created_user = User.find_by_email(new_user_email)
         expect(created_user).to be_onboarding_in_progress
-        expect(created_user.onboarding_status_step_url).to eq(users_sign_up_welcome_path(glm_params))
+        expect(created_user.onboarding_status_step_url).to eq(users_sign_up_welcome_path)
         expect(created_user.onboarding_status_initial_registration_type).to eq('trial')
         expect(created_user.onboarding_status_registration_type).to eq('trial')
         expect(created_user.onboarding_status_email_opt_in).to be(true)
+        expect(created_user.onboarding_status_glm_content).to eq('_glm_content_')
+        expect(created_user.onboarding_status_glm_source).to eq('_glm_source_')
       end
     end
 
@@ -197,7 +199,7 @@ RSpec.describe TrialRegistrationsController, :with_current_organization, feature
           expect_snowplow_event(
             category: 'Gitlab::Tracking::Helpers::InvalidUserErrorEvent',
             action: 'track_trial_registration_error',
-            label: 'password_must_not_contain_commonly_used_combinations_of_words_and_letters'
+            label: 'failed_creating_user'
           )
         end
       end

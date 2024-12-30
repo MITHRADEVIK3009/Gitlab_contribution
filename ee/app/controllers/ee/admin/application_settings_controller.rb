@@ -37,8 +37,8 @@ module EE
         urgency :low, [:advanced_search, :seat_link_payload]
 
         def elasticsearch_reindexing_task
-          @last_elasticsearch_reindexing_task = Elastic::ReindexingTask.last
-          @elasticsearch_reindexing_task = Elastic::ReindexingTask.new
+          @last_elasticsearch_reindexing_task = ::Search::Elastic::ReindexingTask.last
+          @elasticsearch_reindexing_task = ::Search::Elastic::ReindexingTask.new
         end
 
         def elasticsearch_index_settings
@@ -134,7 +134,8 @@ module EE
           group_ip_restriction: :globally_allowed_ips,
           service_accounts: [:service_access_tokens_expiration_enforced,
                              :allow_top_level_group_owners_to_create_service_accounts],
-          disable_personal_access_tokens: :disable_personal_access_tokens
+          disable_personal_access_tokens: :disable_personal_access_tokens,
+          integrations_allow_list: :allowed_integrations_raw
         }.each do |license_feature, attribute_names|
           if License.feature_available?(license_feature)
             attrs += Array.wrap(attribute_names)
@@ -176,11 +177,8 @@ module EE
           attrs << :make_profile_private
         end
 
-        if promotion_management_available?
-          attrs << :enable_member_promotion_management
-        end
-
         attrs << :new_user_signups_cap
+        attrs << :seat_control
         attrs << :namespace_storage_forks_cost_factor
 
         if License.feature_available?(:code_owner_approval_required)
@@ -234,7 +232,7 @@ module EE
       end
 
       def new_license
-        @new_license ||= License.new(data: params[:trial_key]) # rubocop:disable Gitlab/ModuleWithInstanceVariables
+        @new_license ||= License.new(data: params[:trial_key])
       end
 
       def sync_cloud_connector_access_data

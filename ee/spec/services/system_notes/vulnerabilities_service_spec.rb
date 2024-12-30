@@ -8,7 +8,7 @@ RSpec.describe SystemNotes::VulnerabilitiesService, feature_category: :vulnerabi
 
   let(:vulnerability) { create(:vulnerability, project: project) }
   let(:noteable) { vulnerability }
-  let(:service) { described_class.new(noteable: vulnerability, project: project, author: author) }
+  let(:service) { described_class.new(noteable: vulnerability, container: project, author: author) }
 
   describe '#change_vulnerability_state' do
     subject { service.change_vulnerability_state }
@@ -82,7 +82,7 @@ RSpec.describe SystemNotes::VulnerabilitiesService, feature_category: :vulnerabi
       end
 
       it 'creates the note text correctly' do
-        expect(subject.note).to eq('reverted vulnerability status to Detected and the following comment: "test"')
+        expect(subject.note).to eq('reverted vulnerability status to Detected with the following comment: "test"')
       end
     end
 

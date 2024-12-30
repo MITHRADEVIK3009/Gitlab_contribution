@@ -12,13 +12,12 @@ RSpec.describe ::RemoteDevelopment::WorkspaceOperations::Create::Main, :freeze_t
 
   let(:user) { create(:user) }
   let(:group) { create(:group, name: 'test-group', developers: user) }
-  let(:current_user) { user }
   let(:random_string) { 'abcdef' }
   let(:devfile_ref) { 'master' }
   let(:devfile_path) { '.devfile.yaml' }
   let(:devfile_fixture_name) { 'example.devfile.yaml' }
-  let(:devfile_yaml) { read_devfile(devfile_fixture_name) }
-  let(:expected_processed_devfile) { YAML.safe_load(example_processed_devfile).to_h }
+  let(:devfile_yaml) { read_devfile_yaml(devfile_fixture_name) }
+  let(:expected_processed_devfile) { example_processed_devfile }
   let(:workspace_root) { '/projects' }
   let(:dns_zone) { 'dns.zone.me' }
   let(:variables) do
@@ -60,7 +59,7 @@ RSpec.describe ::RemoteDevelopment::WorkspaceOperations::Create::Main, :freeze_t
     {
       service_url: "https://open-vsx.org/vscode/gallery",
       item_url: "https://open-vsx.org/vscode/item",
-      resource_url_template: "https://open-vsx.org/vscode/unpkg/{publisher}/{name}/{version}/{path}"
+      resource_url_template: "https://open-vsx.org/vscode/asset/{publisher}/{name}/{version}/Microsoft.VisualStudio.Code.WebResources/{path}"
     }
   end
 
@@ -71,12 +70,15 @@ RSpec.describe ::RemoteDevelopment::WorkspaceOperations::Create::Main, :freeze_t
     }
   end
 
+  let(:vscode_extensions_gallery_metadata_enabled) { false }
+
   let(:context) do
     {
-      current_user: current_user,
+      user: user,
       params: params,
       settings: settings,
-      vscode_extensions_gallery: vscode_extensions_gallery
+      vscode_extensions_gallery: vscode_extensions_gallery,
+      vscode_extensions_gallery_metadata: { enabled: vscode_extensions_gallery_metadata_enabled }
     }
   end
 
@@ -117,6 +119,7 @@ RSpec.describe ::RemoteDevelopment::WorkspaceOperations::Create::Main, :freeze_t
         expect(workspace.workspaces_agent_config_version).to eq(expected_workspaces_agent_config_version)
         expect(workspace.url).to eq(URI::HTTPS.build({
           host: "60001-#{workspace.name}.#{dns_zone}",
+          path: '/',
           query: {
             folder: "#{workspace_root}/#{project.path}"
           }.to_query
@@ -124,7 +127,7 @@ RSpec.describe ::RemoteDevelopment::WorkspaceOperations::Create::Main, :freeze_t
         # noinspection RubyResolve
         expect(workspace.devfile).to eq(devfile_yaml)
 
-        actual_processed_devfile = YAML.safe_load(workspace.processed_devfile).to_h
+        actual_processed_devfile = yaml_safe_load_symbolized(workspace.processed_devfile)
         expect(actual_processed_devfile).to eq(expected_processed_devfile)
 
         variables.each do |variable|
@@ -140,7 +143,7 @@ RSpec.describe ::RemoteDevelopment::WorkspaceOperations::Create::Main, :freeze_t
 
       context 'with versioned workspaces_agent_configs behavior' do
         before do
-          agent.workspaces_agent_config.touch
+          agent.unversioned_latest_workspaces_agent_config.touch
         end
 
         let(:expected_workspaces_agent_config_version) { 2 }
@@ -194,7 +197,7 @@ RSpec.describe ::RemoteDevelopment::WorkspaceOperations::Create::Main, :freeze_t
 
       it 'does not create the workspace and returns error' do
         # sanity check on fixture
-        expect(agent.workspaces_agent_config).to be_nil
+        expect(agent.unversioned_latest_workspaces_agent_config).to be_nil
 
         expect { response }.not_to change { RemoteDevelopment::Workspace.count }
 
@@ -207,19 +210,17 @@ RSpec.describe ::RemoteDevelopment::WorkspaceOperations::Create::Main, :freeze_t
     end
   end
 
-  context "when allow_extensions_marketplace_in_workspace feature flag is disabled" do
+  context "when vscode_extensions_gallery_metadata Web IDE setting is disabled" do
     let(:tools_injector_image_from_settings) { 'my/awesome/image:42' }
-
-    before do
-      stub_feature_flags(allow_extensions_marketplace_in_workspace: false)
-    end
+    let(:vscode_extensions_gallery_metadata_enabled) { false }
 
     it 'uses image override' do
       workspace = response.fetch(:payload).fetch(:workspace)
-      processed_devfile = YAML.safe_load(workspace.processed_devfile).to_h
-      image_from_processed_devfile = processed_devfile["components"]
-                                       &.find { |component| component['name'] == 'gl-tools-injector' }
-                                       &.dig('container', 'image')
+      processed_devfile = yaml_safe_load_symbolized(workspace.processed_devfile)
+      image_from_processed_devfile =
+        processed_devfile.fetch(:components)
+          .find { |component| component.fetch(:name) == "gl-tools-injector" }
+          .dig(:container, :image)
       expect(image_from_processed_devfile).to eq(tools_injector_image_from_settings)
     end
   end

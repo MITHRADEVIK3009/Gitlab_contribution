@@ -428,6 +428,7 @@ RSpec.describe QuickActions::InterpretService, feature_category: :team_planning 
       let_it_be(:root_group) { create(:group, :private) }
       let_it_be(:group) { create(:group, :private, parent: root_group) }
       let_it_be(:project) { create(:project, :private, :repository, group: group) }
+      let_it_be_with_reload(:work_item_issue) { create(:work_item, project: project) }
 
       context 'when iterations are enabled' do
         before do
@@ -451,11 +452,27 @@ RSpec.describe QuickActions::InterpretService, feature_category: :team_planning 
               expect(message).to eq(_("Could not apply iteration command. Failed to find the referenced iteration."))
             end
 
-            it 'assigns an iteration to an issue' do
-              _, updates, message = service.execute(content, issue)
+            shared_examples 'assigns iteration' do |factory|
+              let(:issuable) do
+                factory == :issue ? issue : build(factory, project: project)
+              end
 
-              expect(updates).to eq(iteration: iteration)
-              expect(message).to eq("Set the iteration to #{iteration.to_reference}.")
+              it 'assigns an iteration' do
+                _, updates, message = service.execute(content, issuable)
+
+                expect(updates).to eq(iteration: iteration)
+                expect(message).to eq("Set the iteration to #{iteration.to_reference}.")
+              end
+            end
+
+            it_behaves_like 'assigns iteration', :issue
+
+            context 'when issuable is a work item' do
+              it_behaves_like 'assigns iteration', :work_item
+            end
+
+            context 'when issuable is an incident' do
+              it_behaves_like 'assigns iteration', :incident
             end
 
             context 'when iteration is started' do
@@ -463,23 +480,7 @@ RSpec.describe QuickActions::InterpretService, feature_category: :team_planning 
                 iteration.start!
               end
 
-              it 'assigns an iteration to an issue' do
-                _, updates, message = service.execute(content, issue)
-
-                expect(updates).to eq(iteration: iteration)
-                expect(message).to eq("Set the iteration to #{iteration.to_reference}.")
-              end
-            end
-
-            context 'when issuable is an incident' do
-              let(:incident) { create(:incident, project: project) }
-
-              it 'assigns an iteration' do
-                _, updates, message = service.execute(content, incident)
-
-                expect(updates).to eq(iteration: iteration)
-                expect(message).to eq("Set the iteration to #{iteration.to_reference}.")
-              end
+              it_behaves_like 'assigns iteration', :issue
             end
           end
 
@@ -487,13 +488,16 @@ RSpec.describe QuickActions::InterpretService, feature_category: :team_planning 
             before do
               allow(current_user).to receive(:can?).with(:use_quick_actions).and_return(true)
               allow(current_user).to receive(:can?).with(:admin_issue, project).and_return(false)
+              allow(current_user).to receive(:can?).with(:admin_work_item, project).and_return(false)
             end
 
             it 'returns an error message' do
-              _, updates, message = service.execute(content, issue)
+              [issue, work_item_issue].each do |issuable|
+                _, updates, message = service.execute(content, issuable)
 
-              expect(updates).to be_empty
-              expect(message).to eq('Could not apply iteration command.')
+                expect(updates).to be_empty
+                expect(message).to eq('Could not apply iteration command.')
+              end
             end
           end
         end
@@ -653,35 +657,43 @@ RSpec.describe QuickActions::InterpretService, feature_category: :team_planning 
           issue.update!(iteration: iteration)
         end
 
-        it 'removes an assigned iteration from an issue' do
-          _, updates, message = service.execute(content, issue)
-
-          expect(updates).to eq(iteration: nil)
-          expect(message).to eq("Removed #{iteration.to_reference} iteration.")
-        end
-
-        context 'when issuable is an incident' do
-          let(:incident) { create(:incident, project: project, iteration: iteration) }
+        shared_examples 'removes iteration' do |factory|
+          let(:issuable) { create(factory, project: project, iteration: iteration) }
 
           it 'removes an assigned iteration' do
-            _, updates, message = service.execute(content, incident)
+            _, updates, message = service.execute(content, issuable)
 
             expect(updates).to eq(iteration: nil)
             expect(message).to eq("Removed #{iteration.to_reference} iteration.")
           end
         end
 
+        it_behaves_like 'removes iteration', :issue
+
+        context 'when issuable is a work item' do
+          it_behaves_like 'removes iteration', :work_item
+        end
+
+        context 'when issuable is an incident' do
+          it_behaves_like 'removes iteration', :incident
+        end
+
         context 'when the user does not have enough permissions' do
           before do
             allow(current_user).to receive(:can?).with(:use_quick_actions).and_return(true)
             allow(current_user).to receive(:can?).with(:admin_issue, project).and_return(false)
+            allow(current_user).to receive(:can?).with(:admin_work_item, project).and_return(false)
           end
 
-          it 'returns an error message' do
-            _, updates, message = service.execute(content, issue)
+          let_it_be(:work_item_issue) { create(:work_item, :issue, project: project, iteration: iteration) }
 
-            expect(updates).to be_empty
-            expect(message).to eq('Could not apply remove_iteration command.')
+          it 'returns an error message' do
+            [issue, work_item_issue].each do |issuable|
+              _, updates, message = service.execute(content, issuable)
+
+              expect(updates).to be_empty
+              expect(message).to eq('Could not apply remove_iteration command.')
+            end
           end
         end
       end
@@ -1231,50 +1243,30 @@ RSpec.describe QuickActions::InterpretService, feature_category: :team_planning 
           expect(message).to eq('Scheduled to merge this merge request (Merge when checks pass).')
         end
       end
-
-      context 'when "merge_when_checks_pass" is disabled' do
-        before do
-          stub_feature_flags(merge_when_checks_pass: false)
-        end
-
-        it_behaves_like 'failed command', 'Could not apply merge command.' do
-          let(:issuable) { merge_request }
-        end
-      end
     end
 
     context 'when the merge request is blocked' do
       let(:content) { '/merge' }
+      let(:service) do
+        described_class.new(
+          container: project,
+          current_user: current_user,
+          params: { merge_request_diff_head_sha: issuable.diff_head_sha }
+        )
+      end
+
       let(:issuable) { create(:merge_request, :blocked, source_project: project) }
 
       before do
         stub_licensed_features(blocking_merge_requests: true)
       end
 
-      context 'when merge_when_checks_pass is enabled' do
-        let(:service) do
-          described_class.new(
-            container: project,
-            current_user: current_user,
-            params: { merge_request_diff_head_sha: issuable.diff_head_sha }
-          )
-        end
+      it 'runs merge command and returns merge message' do
+        _, updates, message = service.execute(content, issuable)
 
-        it 'runs merge command and returns merge message' do
-          _, updates, message = service.execute(content, issuable)
+        expect(updates).to eq(merge: issuable.diff_head_sha)
 
-          expect(updates).to eq(merge: issuable.diff_head_sha)
-
-          expect(message).to eq('Scheduled to merge this merge request (Merge when checks pass).')
-        end
-      end
-
-      context 'when merge_when_checks_pass id disabled' do
-        before do
-          stub_feature_flags(merge_when_checks_pass: false)
-        end
-
-        it_behaves_like 'failed command', 'Could not apply merge command.'
+        expect(message).to eq('Scheduled to merge this merge request (Merge when checks pass).')
       end
     end
 
@@ -1402,7 +1394,7 @@ RSpec.describe QuickActions::InterpretService, feature_category: :team_planning 
       shared_examples 'command applied successfully' do
         it 'executes command successfully' do
           expect { unlink_issues }.to change { IssueLink.count }.by(-1)
-          expect(unlink_issues[2]).to eq("Removed link with #{other_issue.to_reference(issue)}.")
+          expect(unlink_issues[2]).to eq("Removed linked item #{other_issue.to_reference(issue)}.")
           expect(issue.notes.last.note).to eq("removed the relation with #{other_issue.to_reference}")
           expect(other_issue.notes.last.note).to eq("removed the relation with #{issue.to_reference}")
         end
@@ -1435,8 +1427,10 @@ RSpec.describe QuickActions::InterpretService, feature_category: :team_planning 
     it_behaves_like 'quick actions that change work item type ee'
 
     context 'duo_code_review command' do
+      let(:merge_request) { create(:merge_request, reviewers: [user]) }
       let(:content) { '/duo_code_review' }
       let(:allowed?) { true }
+      let(:bot_user) { ::Users::Internal.duo_code_review_bot }
 
       before do
         allow(merge_request)
@@ -1445,37 +1439,42 @@ RSpec.describe QuickActions::InterpretService, feature_category: :team_planning 
           .and_return(allowed?)
       end
 
-      it 'calls Llm::ReviewMergeRequestService#execute' do
-        expect_next_instance_of(Llm::ReviewMergeRequestService, current_user, merge_request) do |svc|
-          expect(svc).to receive(:execute)
-        end
-
-        _, _, message = service.execute(content, merge_request)
+      it 'assigns merge request to Duo Code Review bot' do
+        _, updates, message = service.execute(content, merge_request)
 
         expect(message).to eq _('Request for a Duo Code Review queued.')
+        expect(updates[:reviewer_ids]).to include(bot_user.id)
       end
 
-      context 'when user is not allowed to execute quick action' do
-        let(:allowed?) { false }
+      it 'keeps original reviewers assigned' do
+        _, updates = service.execute(content, merge_request)
 
-        it 'does not call Llm::ReviewMergeRequestService#execute' do
-          expect(Llm::ReviewMergeRequestService).not_to receive(:new)
+        expect(updates[:reviewer_ids]).to include(bot_user.id)
+        expect(updates[:reviewer_ids]).to include(user.id)
+      end
+
+      context 'when merge request is asigned to Duo Code Review bot for review' do
+        let(:merge_request) { create(:merge_request, reviewers: [bot_user]) }
+
+        it 'calls ::MergeRequests::RequestReviewService' do
+          expect_next_instance_of(
+            MergeRequests::RequestReviewService,
+            project: merge_request.project, current_user: current_user
+          ) do |service|
+            expect(service).to receive(:execute).with(merge_request, bot_user)
+          end
 
           service.execute(content, merge_request)
         end
       end
 
-      context 'when merge_request has no diff files to review' do
-        before do
-          allow(merge_request).to receive(:ai_reviewable_diff_files).and_return([])
-        end
+      context 'when user is not allowed to execute quick action' do
+        let(:allowed?) { false }
 
-        it 'does not call Llm::ReviewMergeRequestService#execute' do
-          expect(Llm::ReviewMergeRequestService).not_to receive(:new)
+        it 'does not assign merge request to Duo Code Review bot' do
+          _, updates = service.execute(content, merge_request)
 
-          _, _, message = service.execute(content, merge_request)
-
-          expect(message).to eq _("GitLab Duo didn't find any reviewable files. Code Review request skipped.")
+          expect(updates).to be_empty
         end
       end
     end
@@ -1542,11 +1541,13 @@ RSpec.describe QuickActions::InterpretService, feature_category: :team_planning 
       end
     end
 
-    describe 'blocking issues commands' do
+    describe 'linked items commands' do
       let_it_be(:guest) { create(:user) }
       let_it_be(:restricted_project) { create(:project) }
       let_it_be(:ref1) { create(:issue, project: project).to_reference }
       let_it_be(:ref2) { create(:issue, project: project).to_reference }
+      let_it_be(:ref3) { create(:work_item, project: project).to_reference }
+      let_it_be(:ref4) { create(:work_item, :epic, namespace: group).to_reference }
 
       let(:target) { issue }
 
@@ -1555,7 +1556,7 @@ RSpec.describe QuickActions::InterpretService, feature_category: :team_planning 
       end
 
       context 'with /blocks' do
-        let(:blocks_command) { "/blocks #{ref1} #{ref2}" }
+        let(:blocks_command) { "/blocks #{ref1} #{ref2} #{ref3} #{ref4}" }
 
         context 'with sufficient permissions' do
           before do
@@ -1565,7 +1566,18 @@ RSpec.describe QuickActions::InterpretService, feature_category: :team_planning 
           it '/blocks is available' do
             _, explanations = service.explain(blocks_command, issue)
 
-            expect(explanations).to contain_exactly("Set this issue as blocking #{[ref1, ref2].to_sentence}.")
+            expect(explanations).to contain_exactly("Set this issue as blocking #{[ref1, ref2, ref3, ref4].to_sentence}.")
+          end
+
+          context 'with task as target' do
+            let_it_be(:task) { create(:work_item, :task, project: project) }
+            let(:target) { task }
+
+            it 'replaces issue in explanation with task' do
+              _, explanations = service.explain(blocks_command, task)
+
+              expect(explanations).to contain_exactly("Set this task as blocking #{[ref1, ref2, ref3, ref4].to_sentence}.")
+            end
           end
 
           context 'when licensed feature is not available' do
@@ -1591,8 +1603,77 @@ RSpec.describe QuickActions::InterpretService, feature_category: :team_planning 
         end
       end
 
+      context 'with /relate' do
+        let(:relate_command) { "/relate #{ref1} #{ref2} #{ref3} #{ref4}" }
+
+        context 'with sufficient permissions' do
+          before do
+            issue.project.add_developer(current_user)
+          end
+
+          it '/relate is available' do
+            _, explanations = service.explain(relate_command, issue)
+
+            expect(explanations).to contain_exactly(
+              "Added #{[ref1, ref2, ref3, ref4].to_sentence} as a linked item related to this issue."
+            )
+          end
+
+          it '/relate execution method' do
+            _, _, message = service.execute(relate_command, issue)
+
+            expect(message).to eq(
+              "Added #{[ref1, ref2, ref3, ref4].to_sentence} as a linked item related to this issue."
+            )
+          end
+
+          context 'when target is not an issue' do
+            let(:target) { create(:epic, group: group) }
+
+            it_behaves_like 'quick action is unavailable', :relate
+          end
+        end
+
+        context 'with insufficient permissions' do
+          let_it_be(:target) { create(:issue, project: restricted_project) }
+          let(:current_user) { guest }
+
+          it_behaves_like 'quick action is unavailable', :relate
+        end
+      end
+
+      context 'with /unlink' do
+        let(:unlink_command) { "/unlink #{ref1}" }
+
+        context 'with sufficient permissions' do
+          before do
+            issue.project.add_guest(current_user)
+          end
+
+          it '/unlink is available' do
+            _, explanations = service.explain(unlink_command, issue)
+
+            expect(explanations)
+              .to contain_exactly("Removes linked item #{project.issues.second.to_reference(issue)}.")
+          end
+
+          context 'when target is not an issue' do
+            let(:target) { create(:epic, group: group) }
+
+            it_behaves_like 'quick action is unavailable', :unlink
+          end
+        end
+
+        context 'with insufficient permissions' do
+          let_it_be(:target) { create(:issue, project: restricted_project) }
+          let(:current_user) { guest }
+
+          it_behaves_like 'quick action is unavailable', :blocks
+        end
+      end
+
       context 'with /blocked_by' do
-        let(:blocked_by_command) { "/blocked_by #{ref1} #{ref2}" }
+        let(:blocked_by_command) { "/blocked_by #{ref1} #{ref2} #{ref3} #{ref4}" }
 
         context 'with sufficient permissions' do
           before do
@@ -1603,7 +1684,7 @@ RSpec.describe QuickActions::InterpretService, feature_category: :team_planning 
             _, explanations = service.explain(blocked_by_command, issue)
 
             expect(explanations)
-              .to contain_exactly("Set this issue as blocked by #{[ref1, ref2].to_sentence}.")
+              .to contain_exactly("Set this issue as blocked by #{[ref1, ref2, ref3, ref4].to_sentence}.")
           end
 
           context 'when licensed feature is not available' do
@@ -1634,11 +1715,26 @@ RSpec.describe QuickActions::InterpretService, feature_category: :team_planning 
       let(:content) { '/promote_to objective' }
 
       context 'when work item supports promotion' do
-        let_it_be(:key_result) { build(:work_item, :key_result, project: project) }
+        context 'with key result' do
+          let_it_be(:key_result) { build(:work_item, :key_result, project: project) }
 
-        it 'includes the value' do
-          _, explanations = service.explain(content, key_result)
-          expect(explanations).to eq(['Promotes item to objective.'])
+          it 'includes the value' do
+            _, explanations = service.explain(content, key_result)
+            expect(explanations).to eq(['Promotes item to objective.'])
+          end
+        end
+
+        context 'with issue' do
+          let_it_be(:issue) { build(:work_item, :issue, project: project) }
+
+          where(type: %w[incident epic])
+
+          with_them do
+            it 'includes the type in the explanation' do
+              _, explanations = service.explain("/promote_to #{type}", issue)
+              expect(explanations).to eq(["Promotes item to #{type}."])
+            end
+          end
         end
       end
 

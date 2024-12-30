@@ -14,14 +14,17 @@ export default {
     };
   },
   props: {
+    modelPath: {
+      type: String,
+      required: true,
+    },
     projectPath: {
       type: String,
       required: true,
     },
     canWriteModelRegistry: {
       type: Boolean,
-      required: false,
-      default: false,
+      required: true,
     },
     maxAllowedFileSize: {
       type: Number,
@@ -49,5 +52,6 @@ export default {
     v-if="canWriteModelRegistry"
     :project-path="projectPath"
     :markdown-preview-path="markdownPreviewPath"
+    :model-path="modelPath"
   />
 </template>

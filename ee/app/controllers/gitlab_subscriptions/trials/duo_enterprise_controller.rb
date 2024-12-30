@@ -28,11 +28,9 @@ module GitlabSubscriptions
 
         if @result.success?
           # lead and trial created
-          flash[:success] = success_flash_message(
-            GitlabSubscriptions::Trials::DuoEnterprise.add_on_purchase_for_namespace(@result.payload[:namespace])
-          )
+          flash[:success] = success_flash_message(@result.payload[:add_on_purchase])
 
-          redirect_to group_settings_gitlab_duo_seat_utilization_index_path(@result.payload[:namespace])
+          redirect_to group_settings_gitlab_duo_path(@result.payload[:namespace])
         elsif @result.reason == GitlabSubscriptions::Trials::CreateDuoEnterpriseService::NO_SINGLE_NAMESPACE
           # lead created, but we now need to select namespace and then apply a trial
           redirect_to new_trials_duo_enterprise_path(@result.payload[:trial_selection_params])
@@ -53,24 +51,11 @@ module GitlabSubscriptions
 
       private
 
-      def set_group_name
-        return unless namespace || GitlabSubscriptions::Trials.single_eligible_namespace?(eligible_namespaces)
-
-        @group_name = (namespace || eligible_namespaces.first).name
-      end
-
       def eligible_namespaces
         @eligible_namespaces = Users::AddOnTrialEligibleNamespacesFinder
                                  .new(current_user, add_on: :duo_enterprise).execute
       end
       strong_memoize_attr :eligible_namespaces
-
-      def check_feature_available!
-        unless ::Gitlab::Saas.feature_available?(:subscriptions_trials) &&
-            Feature.enabled?(:duo_enterprise_trials, current_user)
-          render_404
-        end
-      end
 
       def track_event(action)
         Gitlab::InternalEvents
@@ -78,7 +63,7 @@ module GitlabSubscriptions
       end
 
       def trial_params
-        params.permit(*::Onboarding::Status::GLM_PARAMS, :namespace_id).to_h
+        params.permit(*::Onboarding::StatusPresenter::GLM_PARAMS, :namespace_id).to_h
       end
 
       def success_flash_message(add_on_purchase)

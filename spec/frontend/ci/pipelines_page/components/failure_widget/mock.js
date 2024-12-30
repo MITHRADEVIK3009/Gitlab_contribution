@@ -32,7 +32,7 @@ export const allowedToFailJob = {
   allowFailure: true,
 };
 
-export const createFailedJobsMockCount = ({ count = 4, active = false } = {}) => {
+export const createFailedJobsMockCount = (count = 4, active = false) => {
   return {
     data: {
       project: {
@@ -56,6 +56,7 @@ const createFailedJobsMock = (nodes, active = false) => {
         id: 'gid://gitlab/Project/20',
         pipeline: {
           active,
+          troubleshootJobWithAi: true,
           id: 'gid://gitlab/Pipeline/20',
           jobs: {
             count: nodes.length,
@@ -73,3 +74,6 @@ export const failedJobsMockEmpty = createFailedJobsMock([]);
 export const activeFailedJobsMock = createFailedJobsMock([allowedToFailJob, job], true);
 
 export const failedJobsMock2 = createFailedJobsMock([job]);
+
+export const failedJobsCountMock = createFailedJobsMockCount();
+export const failedJobsCountMockActive = createFailedJobsMockCount(4, true);

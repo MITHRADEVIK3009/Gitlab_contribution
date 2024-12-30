@@ -17,7 +17,7 @@ module EE
         #
         # Only EE subscriptions should be declared in this module.
         override :configure!
-        def configure!(store) # rubocop:disable Metrics/AbcSize -- This is basically a configuration file
+        def configure!(store)
           super(store)
 
           ###
@@ -38,6 +38,7 @@ module EE
           store.subscribe ::MergeRequests::ProcessAutoMergeFromEventWorker,
             to: ::MergeRequests::OverrideRequestedChangesStateEvent
           store.subscribe ::MergeRequests::ProcessAutoMergeFromEventWorker, to: ::MergeRequests::ApprovedEvent
+          store.subscribe ::MergeRequests::ProcessAutoMergeFromEventWorker, to: ::MergeRequests::ViolationsUpdatedEvent
           store.subscribe ::Search::ElasticDefaultBranchChangedWorker,
             to: ::Repositories::DefaultBranchChangedEvent,
             if: ->(_) { ::Gitlab::CurrentSettings.elasticsearch_indexing? }
@@ -51,7 +52,6 @@ module EE
           store.subscribe ::PackageMetadata::GlobalAdvisoryScanWorker, to: ::PackageMetadata::IngestedAdvisoryEvent
           store.subscribe ::Sbom::ProcessVulnerabilitiesWorker, to: ::Sbom::SbomIngestedEvent
           store.subscribe ::Llm::NamespaceAccessCacheResetWorker, to: ::NamespaceSettings::AiRelatedSettingsChangedEvent
-          store.subscribe ::Llm::NamespaceAccessCacheResetWorker, to: ::Members::MembersAddedEvent
           store.subscribe ::Security::RefreshProjectPoliciesWorker,
             to: ::ProjectAuthorizations::AuthorizationsChangedEvent,
             delay: 1.minute
@@ -81,8 +81,14 @@ module EE
           subscribe_to_work_item_events(store)
           subscribe_to_milestone_events(store)
           subscribe_to_zoekt_events(store)
+          subscribe_to_members_added_event(store)
           subscribe_to_users_activity_events(store)
+          subscribe_to_member_destroyed_events(store)
           subscribe_to_merge_events(store)
+        end
+
+        def subscribe_to_member_destroyed_events(store)
+          store.subscribe ::GitlabSubscriptions::Members::DestroyedWorker, to: ::Members::DestroyedEvent
         end
 
         def register_security_policy_subscribers(store)
@@ -99,6 +105,9 @@ module EE
           store.subscribe ::Vulnerabilities::ProcessTransferEventsWorker, to: ::Projects::ProjectTransferedEvent
           store.subscribe ::Vulnerabilities::ProcessTransferEventsWorker, to: ::Groups::GroupTransferedEvent
           store.subscribe ::Vulnerabilities::ProcessArchivedEventsWorker, to: ::Projects::ProjectArchivedEvent
+
+          store.subscribe ::Vulnerabilities::NamespaceHistoricalStatistics::ProcessTransferEventsWorker,
+            to: ::Groups::GroupTransferedEvent
         end
 
         def subscribe_to_epic_events(store)
@@ -179,17 +188,32 @@ module EE
           store.subscribe ::Search::Zoekt::RepoMarkedAsToDeleteEventWorker,
             to: ::Search::Zoekt::RepoMarkedAsToDeleteEvent
 
-          store.subscribe ::Search::Zoekt::IndexOverWatermarkEventWorker,
-            to: ::Search::Zoekt::IndexOverWatermarkEvent
+          store.subscribe ::Search::Zoekt::IndexWatermarkChangedEventWorker,
+            to: ::Search::Zoekt::IndexWatermarkChangedEvent
 
           store.subscribe ::Search::Zoekt::InitialIndexingEventWorker,
             to: ::Search::Zoekt::InitialIndexingEvent
 
-          store.subscribe ::Search::Zoekt::UpdateIndexUsedBytesWorker,
-            to: ::Search::Zoekt::TaskSucceededEvent
-
           store.subscribe ::Search::Zoekt::LostNodeEventWorker,
             to: ::Search::Zoekt::LostNodeEvent
+
+          store.subscribe ::Search::Zoekt::RepoToIndexEventWorker,
+            to: ::Search::Zoekt::RepoToIndexEvent
+
+          store.subscribe ::Search::Zoekt::IndexToEvictEventWorker,
+            to: ::Search::Zoekt::IndexToEvictEvent
+
+          store.subscribe ::Search::Zoekt::AdjustIndicesReservedStorageBytesEventWorker,
+            to: ::Search::Zoekt::AdjustIndicesReservedStorageBytesEvent
+
+          store.subscribe ::Search::Zoekt::NodeWithNegativeUnclaimedStorageEventWorker,
+            to: ::Search::Zoekt::NodeWithNegativeUnclaimedStorageEvent
+        end
+
+        def subscribe_to_members_added_event(store)
+          store.subscribe ::Llm::NamespaceAccessCacheResetWorker, to: ::Members::MembersAddedEvent
+
+          store.subscribe ::GitlabSubscriptions::Members::AddedWorker, to: ::Members::MembersAddedEvent
         end
 
         def subscribe_to_users_activity_events(store)
@@ -197,22 +221,15 @@ module EE
             to: ::Users::ActivityEvent,
             if: ->(event) {
               namespace_id = event.data[:namespace_id]
-              actor = ::Namespace.actor_from_id(namespace_id)
-              ::Feature.enabled?(:track_member_activity, actor) &&
-                !GitlabSubscriptions::Members::ActivityService.lease_taken?(
-                  namespace_id, event.data[:user_id]
-                )
+
+              !GitlabSubscriptions::Members::ActivityService.lease_taken?(
+                namespace_id, event.data[:user_id]
+              )
             }
         end
 
         def subscribe_to_merge_events(store)
-          store.subscribe ::MergeRequests::ProcessMergeAuditEventWorker,
-            to: ::MergeRequests::MergedEvent,
-            if: ->(event) {
-              mr = ::MergeRequest.find_by_id(event.data[:merge_request_id])
-              actor = ::Project.actor_from_id(mr&.project)
-              ::Feature.enabled? :ff_compliance_audit_mr_merge, actor
-            }
+          store.subscribe ::MergeRequests::ProcessMergeAuditEventWorker, to: ::MergeRequests::MergedEvent
         end
       end
     end

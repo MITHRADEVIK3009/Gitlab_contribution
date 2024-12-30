@@ -13,7 +13,7 @@ class WebHookLog < ApplicationRecord
 
   self.primary_key = :id
 
-  partitioned_by :created_at, strategy: :monthly, retain_for: 3.months
+  partitioned_by :created_at, strategy: :monthly, retain_for: 1.month
 
   belongs_to :web_hook
 
@@ -59,8 +59,7 @@ class WebHookLog < ApplicationRecord
   end
 
   def request_headers
-    super unless web_hook.token?
-    super if self[:request_headers]['X-Gitlab-Token'] == _('[REDACTED]')
+    return super unless self[:request_headers]['X-Gitlab-Token']
 
     self[:request_headers].merge('X-Gitlab-Token' => _('[REDACTED]'))
   end

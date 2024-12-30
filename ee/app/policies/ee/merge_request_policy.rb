@@ -15,7 +15,8 @@ module EE
         ::Feature.enabled?(:summarize_my_code_review, @user) &&
           ::Gitlab::Llm::FeatureAuthorizer.new(
             container: @subject.project,
-            feature_name: :summarize_review
+            feature_name: :summarize_review,
+            user: @user
           ).allowed?
       end
 
@@ -59,8 +60,7 @@ module EE
       end
 
       condition(:generate_commit_message_enabled) do
-        ::Feature.enabled?(:generate_commit_message_flag, @user) &&
-          subject.project.project_setting.duo_features_enabled?
+        subject.project.project_setting.duo_features_enabled?
       end
 
       condition(:user_allowed_to_use_generate_commit_message) do

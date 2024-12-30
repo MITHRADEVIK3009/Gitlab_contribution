@@ -29,13 +29,12 @@ module Search
           end
 
           def settings
-            ::Elastic::Latest::Config.settings.to_hash.deep_merge(
-              index: ::Elastic::Latest::Config.separate_index_specific_settings(index_name)
-            )
+            settings = base_settings
+            opensearch_settings(settings)
           end
 
           def elasticsearch_8_plus_mappings(mappings = {})
-            return mappings unless helper.matching_distribution?(:elasticsearch, min_version: '8.0.0')
+            return mappings unless helper.vectors_supported?(:elasticsearch)
 
             mappings.merge({
               embedding_0: {
@@ -48,7 +47,7 @@ module Search
           end
 
           def opensearch_mappings(mappings = {})
-            return mappings unless helper.matching_distribution?(:opensearch)
+            return mappings unless helper.vectors_supported?(:opensearch)
 
             mappings.merge({
               embedding_0: {
@@ -56,6 +55,7 @@ module Search
                 dimension: VERTEX_TEXT_EMBEDDING_DIMENSION,
                 method: {
                   name: 'hnsw',
+                  engine: 'nmslib',
                   space_type: 'cosinesimil',
                   parameters: {
                     ef_construction: OPENSEARCH_EF_CONSTRUCTION,
@@ -67,6 +67,12 @@ module Search
           end
 
           private
+
+          def opensearch_settings(settings)
+            return settings unless helper.vectors_supported?(:opensearch)
+
+            settings.deep_merge({ index: { knn: true } })
+          end
 
           def base_mappings
             {
@@ -96,10 +102,17 @@ module Search
               label_ids: { type: 'keyword' },
               hashed_root_namespace_id: { type: 'integer' },
               work_item_type_id: { type: 'integer' },
+              correct_work_item_type_id: { type: 'long' },
               schema_version: { type: 'short' },
               notes: { type: :text, index_options: 'positions', analyzer: :code_analyzer },
               notes_internal: { type: :text, index_options: 'positions', analyzer: :code_analyzer }
             }
+          end
+
+          def base_settings
+            ::Elastic::Latest::Config.settings.to_hash.deep_merge(
+              index: ::Elastic::Latest::Config.separate_index_specific_settings(index_name)
+            )
           end
 
           def helper

@@ -18,35 +18,27 @@ module Ai
           return error_response("Can not update workflow", :unauthorized)
         end
 
-        case @status_event
-        when "finish"
-          unless @workflow.can_finish?
-            return error_response("Can not finish workflow that has status #{@workflow.human_status_name}")
-          end
+        handle_status_event
+      end
 
-          @workflow.finish
-        when "drop"
-          unless @workflow.can_drop?
-            return error_response("Can not drop workflow that has status #{@workflow.human_status_name}")
-          end
+      private
 
-          @workflow.drop
-        when "start"
-          unless @workflow.can_start?
-            return error_response("Can not start workflow that has status #{@workflow.human_status_name}")
-          end
-
-          @workflow.start
-        else
+      def handle_status_event
+        workflow_events = ::Ai::DuoWorkflows::Workflow.state_machines[:status].events.map { |event| event.name.to_s }
+        unless workflow_events.include?(@status_event)
           return error_response("Can not update workflow status, unsupported event: #{@status_event}")
         end
+
+        unless @workflow.status_events.include?(@status_event.to_sym)
+          return error_response("Can not #{@status_event} workflow that has status #{@workflow.human_status_name}")
+        end
+
+        @workflow.fire_status_event(@status_event)
 
         GraphqlTriggers.workflow_events_updated(@workflow.checkpoints.last) if @workflow.checkpoints.any?
 
         ServiceResponse.success(payload: { workflow: @workflow }, message: "Workflow status updated")
       end
-
-      private
 
       def error_response(message, reason = :bad_request)
         ServiceResponse.error(message: message, reason: reason)

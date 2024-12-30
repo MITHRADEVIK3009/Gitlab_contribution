@@ -14,8 +14,9 @@ export const parseProvideData = (el) => {
     isStandalonePage,
     isFreeNamespace,
     buySubscriptionPath,
-    duoProActiveTrialStartDate,
-    duoProActiveTrialEndDate,
+    duoAddOnIsTrial,
+    duoAddOnStartDate,
+    duoAddOnEndDate,
     subscriptionName,
     subscriptionStartDate,
     subscriptionEndDate,
@@ -23,6 +24,7 @@ export const parseProvideData = (el) => {
     handRaiseLeadProductInteraction,
     handRaiseLeadButtonAttributes,
     handRaiseLeadCtaTracking,
+    duoPagePath,
   } = el.dataset;
 
   let handRaiseLeadButtonAttributesParsed;
@@ -42,10 +44,11 @@ export const parseProvideData = (el) => {
 
   return {
     fullPath,
-    groupId,
+    groupId: parseInt(groupId, 10),
     duoProTrialHref,
-    duoProActiveTrialStartDate,
-    duoProActiveTrialEndDate,
+    duoAddOnIsTrial: parseBoolean(duoAddOnIsTrial),
+    duoAddOnStartDate,
+    duoAddOnEndDate,
     addDuoProHref,
     isSaaS: true,
     isStandalonePage: parseBoolean(isStandalonePage),
@@ -61,6 +64,7 @@ export const parseProvideData = (el) => {
       buttonAttributes: handRaiseLeadButtonAttributesParsed,
       ctaTracking: handRaiseLeadCtaTrackingParsed,
     },
+    duoPagePath,
   };
 };
 

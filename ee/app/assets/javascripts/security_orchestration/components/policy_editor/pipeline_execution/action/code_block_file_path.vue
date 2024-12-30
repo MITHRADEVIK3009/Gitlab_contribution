@@ -12,7 +12,6 @@ import {
 import { s__, __ } from '~/locale';
 import { BV_SHOW_TOOLTIP, BV_HIDE_TOOLTIP } from '~/lib/utils/constants';
 import { getIdFromGraphQLId } from '~/graphql_shared/utils';
-import glFeatureFlagMixin from '~/vue_shared/mixins/gl_feature_flags_mixin';
 import RefSelector from '~/ref/components/ref_selector.vue';
 import GroupProjectsDropdown from 'ee/security_orchestration/components/shared/group_projects_dropdown.vue';
 import { isGroup } from 'ee/security_orchestration/components/utils';
@@ -70,7 +69,6 @@ export default {
     SuffixSelector,
   },
   directives: { GlTooltip: GlTooltipDirective },
-  mixins: [glFeatureFlagMixin()],
   inject: ['namespacePath', 'rootNamespacePath', 'namespaceType'],
   props: {
     strategy: {
@@ -105,6 +103,11 @@ export default {
       default: SUFFIX_ON_CONFLICT,
     },
   },
+  data() {
+    return {
+      dirty: false,
+    };
+  },
   computed: {
     fileBlockMessage() {
       return this.$options.i18n.pipelineFilePathCopy[this.strategy];
@@ -120,7 +123,10 @@ export default {
       return !this.isValidFilePath || this.doesFileExist;
     },
     filePathState() {
-      return this.isValidFilePath && this.doesFileExist;
+      if (this.isValidFilePath) {
+        return this.doesFileExist;
+      }
+      return !this.dirty;
     },
     filePathValidationError() {
       if (!this.isValidFilePath) {
@@ -155,6 +161,7 @@ export default {
   },
   methods: {
     updatedFilePath(value) {
+      this.dirty = true;
       this.$emit('update-file-path', value);
     },
     setStrategy(strategy) {
@@ -193,6 +200,7 @@ export default {
         <template #projectSelector>
           <group-projects-dropdown
             class="gl-max-w-20"
+            data-testid="pipeline-execution-project-dropdown"
             :group-full-path="groupProjectsPath"
             :selected="selectedProjectId"
             :multiple="false"
@@ -235,6 +243,7 @@ export default {
           <gl-form-group
             class="gl-mb-0 gl-w-full"
             label-sr-only
+            data-testid="ci-file-path-text"
             :label="$options.i18n.formGroupLabel"
             :optional="false"
             :invalid-feedback="filePathValidationError"
@@ -256,7 +265,7 @@ export default {
                     id: $options.SELECTED_PROJECT_TOOLTIP,
                     title: selectedProjectTooltip,
                   }"
-                  :class="{ 'gl-border-gray-100': !selectedProjectId }"
+                  :class="{ 'gl-border-default': !selectedProjectId }"
                   class="!gl-max-h-full gl-max-w-26"
                 >
                   <gl-truncate :text="selectedProjectFullPath" position="start" />

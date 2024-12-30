@@ -2,6 +2,7 @@ import {
   BREAKING_CHANGES_POPOVER_CONTENTS,
   POLICY_SOURCE_OPTIONS,
   POLICY_TYPE_FILTER_OPTIONS,
+  VULNERABILITY_MANAGEMENT_FILTER_OPTION,
 } from 'ee/security_orchestration/components/policies/constants';
 import { fromYaml } from 'ee/security_orchestration/components/policy_editor/scan_execution/lib';
 import { sprintf } from '~/locale';
@@ -27,7 +28,15 @@ const validateFilter = (allowedValues, value, lowerCase = false) => {
  * @returns {boolean}
  */
 export const validateTypeFilter = (value) => {
-  return validateFilter(POLICY_TYPE_FILTER_OPTIONS, value, true);
+  const { vulnerabilityManagementPolicyType, vulnerabilityManagementPolicyTypeGroup } =
+    window.gon.features || {};
+
+  let options = POLICY_TYPE_FILTER_OPTIONS;
+  if (vulnerabilityManagementPolicyType || vulnerabilityManagementPolicyTypeGroup) {
+    options = { ...options, ...VULNERABILITY_MANAGEMENT_FILTER_OPTION };
+  }
+
+  return validateFilter(options, value, true);
 };
 
 /**
@@ -69,7 +78,7 @@ export const extractSourceParameter = (source) =>
  */
 export const exceedsActionLimit = ({ policyType, yaml, maxScanExecutionPolicyActions } = {}) => {
   if (policyType === POLICY_TYPE_COMPONENT_OPTIONS.scanExecution.text) {
-    const policy = fromYaml({ manifest: yaml });
+    const { policy } = fromYaml({ manifest: yaml });
 
     const { actions = [] } = policy;
     return actions.length > maxScanExecutionPolicyActions;

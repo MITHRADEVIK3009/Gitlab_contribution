@@ -6,7 +6,7 @@ module Projects
 
     belongs_to :project
 
-    validates :project, :payload, :lang, :file_checksum, presence: true
+    validates :project, :payload, :lang, presence: true
     validates :lang, uniqueness: { scope: :project }
     validates :payload, json_schema: { filename: 'xray_report' }
 

@@ -4,17 +4,18 @@ module Ai
   module Context
     module Dependencies
       module ConfigFiles
-        # This class represents a dependency manager config file. It contains logic
-        # to parse and extract libraries from the file content. To support a new
-        # config file type/language, create a new class that inherits from this Base.
-        # Then append the new class name to ConfigFiles::Constants::CONFIG_FILE_CLASSES.
+        # This class represents a dependency manager config file. It contains
+        # logic to parse, extract, and process libraries from the file content.
+        #
+        # To support a new config file type/language:
+        # 1. Create a new child class that inherits from this Base. The file name should be in
+        #    the format: `<lang>_<dependency_manager_name>(_<additional_file_identifier>)`
+        #    The additional file identifier should be "lock" when applicable.
+        # 2. Add the new class to `ConfigFiles::Constants::CONFIG_FILE_CLASSES` and update
+        #    the corresponding documentation (see comments in ConfigFiles::Constants.)
+        #
         class Base
-          include Gitlab::Utils::StrongMemoize
-
-          # This value is supposed to indicate the version of Repository X-Ray we are using;
-          # however, it's not applicable here so we just set it to a placeholder value.
-          # It may be removed entirely in https://gitlab.com/gitlab-org/gitlab/-/issues/479185.
-          SCANNER_VERSION = '0.0.0'
+          EXPECTED_LIB_VERSION_TYPES = [String, Integer, Float, NilClass].freeze
 
           ParsingError = Class.new(StandardError)
 
@@ -55,10 +56,10 @@ module Ai
           def parse!
             return error('file empty') if content.blank?
 
-            @libs = sanitize_libs(extract_libs)
+            @libs = process_libs(extract_libs)
 
             # Default error message if there are no other errors
-            error('format not recognized or dependencies not present') if libs.blank? && errors.empty?
+            error('unexpected format or dependencies not present') if libs.blank? && errors.empty?
           rescue ParsingError => e
             error(e)
           end
@@ -69,9 +70,7 @@ module Ai
 
             {
               libs: formatted_libs,
-              checksum: checksum,
-              fileName: path,
-              scannerVersion: SCANNER_VERSION
+              file_path: path
             }
           end
 
@@ -94,17 +93,25 @@ module Ai
             raise NotImplementedError
           end
 
-          def sanitize_libs(libs)
+          def process_libs(libs)
             Array.wrap(libs).filter_map do |lib|
               next if lib.name.blank?
+              raise ParsingError, "unexpected dependency name type `#{lib.name.class}`" unless lib.name.is_a?(String)
+
+              unless lib.version.class.in?(EXPECTED_LIB_VERSION_TYPES)
+                raise ParsingError, "unexpected dependency version type `#{lib.version.class}`"
+              end
 
               lib.name = lib.name.strip
-              lib.version = lib.version&.strip
+              lib.version = lib.version.to_s.strip
               lib
             end
-          rescue NoMethodError
-            # Raised when `.strip` is called on a non-string
-            raise ParsingError, 'dependency name or version is an invalid type'
+          end
+
+          def sanitize_content(content)
+            content
+              .encode('UTF-8', invalid: :replace, undef: :replace, replace: '')
+              .delete("\u0000") # NULL byte is not permitted in JSON nor in PostgreSQL text-based columns
           end
 
           def formatted_libs
@@ -115,20 +122,9 @@ module Ai
             end
           end
 
-          def sanitize_content(content)
-            content
-              .encode('UTF-8', invalid: :replace, undef: :replace, replace: '')
-              .delete("\u0000") # NULL byte is not permitted in JSON nor in PostgreSQL text-based columns
-          end
-
           def error(message)
             @errors << message
           end
-
-          def checksum
-            Digest::SHA256.hexdigest(blob.data)
-          end
-          strong_memoize_attr :checksum
 
           # dig() throws a generic error in certain cases, e.g. when accessing an array with
           # a string key or calling it on an integer or nil. This method wraps dig() so that
@@ -136,7 +132,7 @@ module Ai
           def dig_in(obj, *keys)
             obj.dig(*keys)
           rescue NoMethodError, TypeError
-            raise ParsingError, 'encountered invalid node'
+            raise ParsingError, 'encountered unexpected node'
           end
         end
       end

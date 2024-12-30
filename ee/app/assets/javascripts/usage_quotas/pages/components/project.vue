@@ -2,6 +2,7 @@
 import { GlCard, GlTableLite, GlIcon, GlBadge, GlSprintf, GlLink, GlAvatar } from '@gitlab/ui';
 import NumberToHumanSize from '~/vue_shared/components/number_to_human_size/number_to_human_size.vue';
 import { SHORT_DATE_FORMAT_WITH_TIME } from '~/vue_shared/constants';
+import { PROJECT_VIEW_TYPE } from '~/usage_quotas/constants';
 import UserDate from '~/vue_shared/components/user_date.vue';
 import { joinPaths } from '~/lib/utils/url_utility';
 import { s__, sprintf } from '~/locale';
@@ -21,6 +22,7 @@ export default {
     GlLink,
     GlAvatar,
   },
+  inject: ['viewType'],
   props: {
     project: {
       type: Object,
@@ -28,6 +30,7 @@ export default {
     },
   },
   static: {
+    PROJECT_VIEW_TYPE,
     SHORT_DATE_FORMAT_WITH_TIME,
   },
   i18n: {
@@ -50,7 +53,7 @@ export default {
     deleteScheduledAtLabel: s__('Pages|Scheduled for deletion at'),
     deleteBtnLabel: s__('Pages|Delete'),
     restoreBtnLabel: s__('Pages|Restore'),
-    moreDeloymentsMessage: s__('Pages|+ %{n} more deployments'),
+    moreDeploymentsMessage: s__('Pages|+ %{n} more deployments'),
   },
   fields: [
     {
@@ -85,6 +88,9 @@ export default {
     },
   ],
   computed: {
+    isSingleProjectView() {
+      return this.viewType === this.$options.static.PROJECT_VIEW_TYPE;
+    },
     pagesUrl() {
       return joinPaths(gon.relative_url_root || '', '/', this.project.fullPath, 'pages');
     },
@@ -95,7 +101,7 @@ export default {
       return this.deploymentsTotalCount - this.project.pagesDeployments.nodes.length;
     },
     moreDeploymentsMessage() {
-      return sprintf(this.$options.i18n.moreDeloymentsMessage, {
+      return sprintf(this.$options.i18n.moreDeploymentsMessage, {
         n: this.deploymentsNotShownCount,
       });
     },
@@ -115,7 +121,7 @@ export default {
 
 <template>
   <gl-card body-class="gl-p-0">
-    <template #header>
+    <template v-if="!isSingleProjectView" #header>
       <div class="gl-flex gl-items-center gl-justify-between" data-testid="project-name">
         <gl-link :href="pagesUrl" class="gl-flex gl-items-center gl-no-underline">
           <gl-avatar
@@ -126,7 +132,7 @@ export default {
             fallback-on-error
             class="mr-2"
           />
-          <span class="gl-font-bold gl-text-primary">{{ project.name }}</span>
+          <span class="gl-font-bold gl-text-default">{{ project.name }}</span>
         </gl-link>
         <div>
           <gl-sprintf :message="$options.i18n.extraDeploymentsLabel">
@@ -160,32 +166,32 @@ export default {
           </gl-badge>
         </template>
         <template #cell(environment)="{ item }">
-          <gl-icon name="environment" class="mr-1 gl-text-secondary" />
+          <gl-icon name="environment" class="mr-1" variant="subtle" />
           <span data-testid="path-prefix">{{ item.pathPrefix }}</span>
         </template>
         <template #cell(url)="{ item }">
           <gl-link v-if="item.active" :href="item.url" target="_blank" data-testid="url">
             {{ item.url }}
           </gl-link>
-          <span v-else class="gl-text-secondary" data-testid="url">
+          <span v-else class="gl-text-subtle" data-testid="url">
             {{ item.url }}
           </span>
         </template>
         <template #cell(createdAt)="{ item }">
-          <gl-icon name="play" class="mr-1 gl-text-secondary" />
+          <gl-icon name="play" class="mr-1" variant="subtle" />
           <user-date
             :date="item.createdAt"
             :date-format="$options.static.SHORT_DATE_FORMAT_WITH_TIME"
           />
         </template>
         <template #cell(ciBuildId)="{ item }">
-          <gl-icon name="deployments" class="mr-1 gl-text-secondary" />
+          <gl-icon name="deployments" class="mr-1" variant="subtle" />
           <gl-link :href="getBuildUrl(item.ciBuildId)" data-testid="ci-build">
             {{ item.ciBuildId }}
           </gl-link>
         </template>
         <template #cell(size)="{ item }">
-          <gl-icon name="disk" class="mr-1 gl-text-secondary" />
+          <gl-icon name="disk" class="mr-1" variant="subtle" />
           <number-to-human-size :value="item.size" />
         </template>
         <template #cell(delete)="{ item }">

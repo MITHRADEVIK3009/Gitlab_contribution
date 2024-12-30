@@ -23,7 +23,11 @@ RSpec.describe Gitlab::Geo, :geo, :request_store, feature_category: :geo_replica
   end
 
   describe '.current_node' do
-    it 'returns a GeoNode instance', quarantine: 'https://gitlab.com/gitlab-org/gitlab/-/issues/444693' do
+    before do
+      described_class.clear_memoization(:current_node)
+    end
+
+    it 'returns a GeoNode instance' do
       expect(GeoNode).to receive(:current_node).and_return(primary_node)
 
       expect(described_class.current_node).to eq(primary_node)
@@ -826,7 +830,7 @@ RSpec.describe Gitlab::Geo, :geo, :request_store, feature_category: :geo_replica
       it 'returns the total capacity' do
         allow(described_class).to receive(:verification_enabled_replicator_classes).and_return(['a replicator class'])
 
-        expect(described_class.verification_max_capacity_per_replicator_class).to eq(verification_max_capacity / 1)
+        expect(described_class.verification_max_capacity_per_replicator_class).to eq(verification_max_capacity)
       end
     end
 

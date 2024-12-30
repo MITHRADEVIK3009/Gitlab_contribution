@@ -2,11 +2,11 @@
 import { GlButton, GlLink, GlSprintf } from '@gitlab/ui';
 import isString from 'lodash/isString';
 import * as Sentry from '~/sentry/sentry_browser_wrapper';
-import { isEmptyPanelData } from 'ee/vue_shared/components/customizable_dashboard/utils';
+import { isEmptyPanelData } from '~/vue_shared/components/customizable_dashboard/utils';
 import { VARIANT_DANGER, VARIANT_INFO, VARIANT_WARNING } from '~/alert';
 import { HTTP_STATUS_BAD_REQUEST } from '~/lib/utils/http_status';
 import { __, s__, sprintf } from '~/locale';
-import PanelsBase from 'ee/vue_shared/components/customizable_dashboard/panels_base.vue';
+import PanelsBase from '~/vue_shared/components/customizable_dashboard/panels_base.vue';
 import dataSources from '../data_sources';
 import { PANEL_TROUBLESHOOTING_URL } from '../constants';
 
@@ -32,6 +32,10 @@ export default {
     DoraPerformersScore: () =>
       import(
         'ee/analytics/analytics_dashboards/components/visualizations/dora_performers_score.vue'
+      ),
+    DoraProjectsComparison: () =>
+      import(
+        'ee/analytics/analytics_dashboards/components/visualizations/dora_projects_comparison.vue'
       ),
     AiImpactTable: () =>
       import('ee/analytics/analytics_dashboards/components/visualizations/ai_impact_table.vue'),
@@ -187,10 +191,12 @@ export default {
           title: this.title,
           projectId: this.namespaceId,
           namespace: this.namespace,
+          isProject: this.isProject,
           query,
           queryOverrides,
           visualizationType: this.visualization.type,
           visualizationOptions: this.visualization.options,
+          setAlerts: this.setAlerts,
           filters,
           onRequestDelayed: () => {
             this.loadingDelayed = true;
@@ -279,11 +285,11 @@ export default {
     :editing="editing"
   >
     <template #body>
-      <span v-if="isErrorAlert" class="gl-text-secondary" data-testid="alert-body">
+      <span v-if="isErrorAlert" class="gl-text-subtle" data-testid="alert-body">
         {{ s__('Analytics|Something went wrong.') }}
       </span>
 
-      <span v-else-if="showEmptyState" class="gl-text-secondary">
+      <span v-else-if="showEmptyState" class="gl-text-subtle">
         {{ s__('Analytics|No results match your query or filter.') }}
       </span>
 

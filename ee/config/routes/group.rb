@@ -21,8 +21,10 @@ constraints(::Constraints::GroupUrlConstrainer.new) do
       resource :merge_requests, only: [:update]
       resources :roles_and_permissions, only: [:index, :new, :edit, :show]
       resource :analytics, only: [:show, :update]
+      resource :gitlab_duo, only: [:show], controller: 'gitlab_duo'
       namespace :gitlab_duo do
         resources :seat_utilization, only: [:index]
+        resources :configuration, only: [:index]
       end
 
       get '/gitlab_duo_usage', to: redirect('groups/%{group_id}/-/settings/gitlab_duo/seat_utilization')
@@ -30,6 +32,8 @@ constraints(::Constraints::GroupUrlConstrainer.new) do
       scope module: 'remote_development' do
         get 'workspaces', action: :show, controller: 'workspaces'
       end
+
+      resource :issues, only: [:show], controller: 'work_items'
     end
 
     resource :early_access_opt_in, only: %i[create show], controller: 'early_access_opt_in'
@@ -194,6 +198,9 @@ constraints(::Constraints::GroupUrlConstrainer.new) do
       resource :compliance_dashboard, path: 'compliance_dashboard(/*vueroute)', only: [:show]
       resource :discover, only: [:show], controller: :discover
       resources :credentials, only: [:index, :destroy] do
+        resources :resources, only: [] do
+          put :revoke, controller: :credentials
+        end
         member do
           put :revoke
         end
@@ -213,6 +220,7 @@ constraints(::Constraints::GroupUrlConstrainer.new) do
 
     namespace :add_ons do
       resource :discover_duo_pro, only: [:show], controller: :discover_duo_pro
+      resource :discover_duo_enterprise, only: [:show], controller: :discover_duo_enterprise
     end
 
     resources :dependencies, only: [:index] do

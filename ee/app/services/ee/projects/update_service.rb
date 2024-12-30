@@ -54,6 +54,7 @@ module EE
           sync_wiki_on_enable if !wiki_was_enabled && project.wiki_enabled?
           project.import_state.force_import_job! if params[:mirror].present? && project.mirror?
           project.remove_import_data if project.previous_changes.include?('mirror') && !project.mirror?
+          update_amazon_q_service_account!
 
           if suggested_reviewers_already_enabled
             trigger_project_deregistration
@@ -101,10 +102,6 @@ module EE
       override :remove_unallowed_params
       def remove_unallowed_params
         super
-
-        if params[:project_setting_attributes].present? && !can?(current_user, :pages_multiple_versions, project)
-          params[:project_setting_attributes].delete(:pages_multiple_versions_enabled)
-        end
 
         unless project.licensed_feature_available?(:external_status_checks)
           params.delete(:only_allow_merge_if_all_status_checks_passed)
@@ -175,12 +172,9 @@ module EE
       def shared_runners_setting
         return unless params[:shared_runners_enabled]
         return if project.shared_runners_enabled
+        return if user_can_enable_shared_runners?
 
-        if !current_user.has_required_credit_card_to_enable_shared_runners?(project)
-          project.errors.add(:shared_runners_enabled, _('cannot be enabled until a valid credit card is on file'))
-        elsif !user_can_enable_shared_runners?
-          project.errors.add(:shared_runners_enabled, _('cannot be enabled until identity verification is completed'))
-        end
+        project.errors.add(:shared_runners_enabled, _('cannot be enabled until identity verification is completed'))
       end
 
       def user_can_enable_shared_runners?
@@ -211,7 +205,7 @@ module EE
       end
 
       def log_audit_events
-        Audit::ProjectChangesAuditor.new(current_user, project).execute
+        ::Projects::ProjectChangesAuditor.new(current_user, project).execute
       end
 
       def sync_wiki_on_enable
@@ -222,6 +216,20 @@ module EE
         return unless project.merge_pipelines_were_disabled?
 
         MergeTrains::Train.all_for_project(project).each(&:refresh_async)
+      end
+
+      def update_amazon_q_service_account!
+        duo_features_enabled = params.dig(:project_setting_attributes, :duo_features_enabled)
+
+        return unless duo_features_enabled.present? && ::Ai::AmazonQ.connected?
+
+        service = if duo_features_enabled == 'true'
+                    ::Ai::AmazonQ::ServiceAccountMemberAddService.new(project)
+                  else
+                    ::Ai::AmazonQ::ServiceAccountMemberRemoveService.new(current_user, project)
+                  end
+
+        service.execute
       end
     end
   end

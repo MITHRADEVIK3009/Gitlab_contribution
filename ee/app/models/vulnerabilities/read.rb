@@ -7,19 +7,18 @@ module Vulnerabilities
     include UnnestedInFilters::Dsl
     include FromUnion
     include SafelyChangeColumnDefault
-    include IgnorableColumns
 
-    ignore_column :namespace_id, remove_with: '17.6', remove_after: '2024-11-21'
+    ignore_column :namespace_id, remove_with: '17.7', remove_after: '2024-11-21'
 
     declarative_enum DismissalReasonEnum
 
     SEVERITY_COUNT_LIMIT = 1001
+    OWASP_TOP_10_DEFAULT = -1
 
     self.table_name = "vulnerability_reads"
     self.primary_key = :vulnerability_id
 
     columns_changing_default :owasp_top_10
-    ignore_column :identifier_external_ids, remove_with: '17.6', remove_after: '2024-10-14'
 
     belongs_to :vulnerability, inverse_of: :vulnerability_read
     belongs_to :project
@@ -42,7 +41,9 @@ module Vulnerabilities
     enum state: ::Enums::Vulnerability.vulnerability_states
     enum report_type: ::Enums::Vulnerability.report_types
     enum severity: ::Enums::Vulnerability.severity_levels, _prefix: :severity
-    enum owasp_top_10: ::Enums::Vulnerability.owasp_top_10
+    enum owasp_top_10: ::Enums::Vulnerability.owasp_top_10.merge('undefined' => OWASP_TOP_10_DEFAULT)
+
+    after_initialize :set_default_values, if: :new_record?
 
     scope :by_uuid, ->(uuids) { where(uuid: uuids) }
     scope :by_vulnerabilities, ->(vulnerabilities) { where(vulnerability: vulnerabilities) }
@@ -69,6 +70,7 @@ module Vulnerabilities
     scope :traversal_ids_gteq, ->(traversal_ids) { where(arel_table[:traversal_ids].gteq(traversal_ids)) }
     scope :traversal_ids_lt, ->(traversal_ids) { where(arel_table[:traversal_ids].lt(traversal_ids)) }
     scope :unarchived, -> { where(archived: false) }
+    scope :unresolved, -> { with_states(::Enums::Vulnerability.vulnerability_states.except(:resolved).values) }
     scope :order_traversal_ids_asc, -> do
       reorder(Gitlab::Pagination::Keyset::Order.build([
         Gitlab::Pagination::Keyset::ColumnOrderDefinition.new(
@@ -90,6 +92,13 @@ module Vulnerabilities
     scope :with_severities, ->(severities) { where(severity: severities) }
     scope :with_states, ->(states) { where(state: states) }
     scope :with_owasp_top_10, ->(owasp_top_10) { where(owasp_top_10: owasp_top_10) }
+    scope :with_identifier_name, ->(name) do
+      where("EXISTS (
+        SELECT 1
+        FROM unnest(vulnerability_reads.identifier_names) AS idt_names
+        WHERE idt_names ILIKE ?
+      )", name)
+    end
     scope :with_container_image, ->(images) { where(location_image: images) }
     scope :with_container_image_starting_with, ->(image) { where(arel_table[:location_image].matches("#{image}%")) }
     scope :with_cluster_agent_ids, ->(agent_ids) { where(cluster_agent_id: agent_ids) }
@@ -98,14 +107,14 @@ module Vulnerabilities
     scope :with_issues, ->(has_issues = true) { where(has_issues: has_issues) }
     scope :with_merge_request, ->(has_merge_request = true) { where(has_merge_request: has_merge_request) }
     scope :with_remediations, ->(has_remediations = true) { where(has_remediations: has_remediations) }
-    scope :with_scanner_external_ids, ->(scanner_external_ids) do
-      joins(:scanner).merge(::Vulnerabilities::Scanner.with_external_id(scanner_external_ids))
-        .allow_cross_joins_across_databases(url: 'https://gitlab.com/gitlab-org/gitlab/-/issues/477558')
-    end
-    scope :with_findings_scanner_and_identifiers, -> do
-      includes(vulnerability: { findings: [:scanner, :identifiers, { finding_identifiers: :identifier }] })
-        .allow_cross_joins_across_databases(url: 'https://gitlab.com/gitlab-org/gitlab/-/issues/477558')
-    end
+    scope :with_scanner_external_ids,
+      ->(scanner_external_ids) {
+        joins(:scanner).merge(::Vulnerabilities::Scanner.with_external_id(scanner_external_ids))
+      }
+    scope :with_findings_scanner_and_identifiers,
+      -> {
+        includes(vulnerability: { findings: [:scanner, :identifiers, { finding_identifiers: :identifier }] })
+      }
     scope :resolved_on_default_branch, -> { where('resolved_on_default_branch IS TRUE') }
     scope :with_dismissal_reason, ->(dismissal_reason) { where(dismissal_reason: dismissal_reason) }
     scope :with_export_entities, -> do
@@ -116,7 +125,7 @@ module Vulnerabilities
             notes: [:updated_by, :author],
             findings: [:scanner, :identifiers] }
         ]
-      ).allow_cross_joins_across_databases(url: 'https://gitlab.com/gitlab-org/gitlab/-/issues/477558')
+      )
     end
 
     scope :as_vulnerabilities, -> do
@@ -224,6 +233,10 @@ module Vulnerabilities
                 .serialize(traversal_ids)
                 .then { |serialized_array| self.class.connection.quote(serialized_array) }
                 .then { |quoted_array| Arel::Nodes::SqlLiteral.new(quoted_array) }
+    end
+
+    def set_default_values
+      self.owasp_top_10 = 'undefined'
     end
   end
 end

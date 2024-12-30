@@ -7,7 +7,8 @@ import MergeRequestsFilters from '~/search/sidebar/components/merge_requests_fil
 import StatusFilter from '~/search/sidebar/components/status_filter/index.vue';
 import ArchivedFilter from '~/search/sidebar/components/archived_filter/index.vue';
 import SourceBranchFilter from '~/search/sidebar/components/source_branch_filter/index.vue';
-import { SEARCH_TYPE_ADVANCED, SEARCH_TYPE_BASIC } from '~/search/sidebar/constants';
+import LabelFilter from '~/search/sidebar/components/label_filter/index.vue';
+import AuthorFilter from '~/search/sidebar/components/author_filter/index.vue';
 
 Vue.use(Vuex);
 
@@ -21,12 +22,17 @@ describe('GlobalSearch MergeRequestsFilters', () => {
 
   const createComponent = (
     initialState = {},
-    provide = { glFeatures: { searchMrFilterSourceBranch: true } },
+    provide = {
+      glFeatures: {
+        searchMrFilterSourceBranch: true,
+        searchMrFilterAuthor: true,
+      },
+    },
   ) => {
     const store = new Vuex.Store({
       state: {
         urlQuery: MOCK_QUERY,
-        searchType: SEARCH_TYPE_ADVANCED,
+        searchType: 'advanced',
         groupInitialJson: {
           id: 1,
         },
@@ -44,8 +50,10 @@ describe('GlobalSearch MergeRequestsFilters', () => {
   const findStatusFilter = () => wrapper.findComponent(StatusFilter);
   const findArchivedFilter = () => wrapper.findComponent(ArchivedFilter);
   const findSourceBranchFilter = () => wrapper.findComponent(SourceBranchFilter);
+  const findLabelFilter = () => wrapper.findComponent(LabelFilter);
+  const findAuthorFilter = () => wrapper.findComponent(AuthorFilter);
 
-  describe('Renders correctly with Archived Filter', () => {
+  describe('When renders correctly with Archived Filter', () => {
     beforeEach(() => {
       createComponent();
     });
@@ -58,14 +66,22 @@ describe('GlobalSearch MergeRequestsFilters', () => {
       expect(findArchivedFilter().exists()).toBe(true);
     });
 
-    it('renders sourceBranchFilter', () => {
+    it('renders SourceBranchFilter', () => {
       expect(findSourceBranchFilter().exists()).toBe(true);
+    });
+
+    it('renders LabelFilter', () => {
+      expect(findLabelFilter().exists()).toBe(true);
+    });
+
+    it('renders AuthorFilter', () => {
+      expect(findAuthorFilter().exists()).toBe(true);
     });
   });
 
-  describe('Renders correctly with basic search', () => {
+  describe('When renders correctly with basic search', () => {
     beforeEach(() => {
-      createComponent({ searchType: SEARCH_TYPE_BASIC });
+      createComponent({ searchType: 'basic' });
     });
 
     it('renders StatusFilter', () => {
@@ -76,39 +92,46 @@ describe('GlobalSearch MergeRequestsFilters', () => {
       expect(findArchivedFilter().exists()).toBe(true);
     });
 
-    it('renders sourceBranchFilter', () => {
+    it('renders SourceBranchFilter', () => {
       expect(findSourceBranchFilter().exists()).toBe(true);
+    });
+
+    it('will not render LabelFilter', () => {
+      expect(findLabelFilter().exists()).toBe(false);
+    });
+
+    it('will not render AuthorFilter', () => {
+      expect(findAuthorFilter().exists()).toBe(false);
     });
   });
 
-  describe.each([true, false])(
-    'When feature flag search_mr_filter_source_branch is',
-    (searchMrFilterSourceBranch) => {
-      beforeEach(() => {
-        createComponent(null, { glFeatures: { searchMrFilterSourceBranch } });
-      });
+  describe('When feature flag search_mr_filter_source_branch is disabled', () => {
+    beforeEach(() => {
+      createComponent(null, { glFeatures: { searchMrFilterSourceBranch: false } });
+    });
 
-      it('renders StatusFilter', () => {
-        expect(findStatusFilter().exists()).toBe(true);
-      });
+    it(`will not render SourceBranchFilter`, () => {
+      expect(findSourceBranchFilter().exists()).toBe(false);
+    });
+  });
 
-      it('renders ArchivedFilter', () => {
-        expect(findArchivedFilter().exists()).toBe(true);
-      });
+  describe('When feature flag search_mr_filter_author is disabled', () => {
+    beforeEach(() => {
+      createComponent(null, { glFeatures: { searchMrFilterAuthor: false } });
+    });
 
-      it('renders sourceBranchFilter', () => {
-        expect(findSourceBranchFilter().exists()).toBe(searchMrFilterSourceBranch);
-      });
-    },
-  );
+    it(`will not render AuthorFilter`, () => {
+      expect(findAuthorFilter().exists()).toBe(false);
+    });
+  });
 
-  describe('hasMissingProjectContext getter', () => {
+  describe('#hasMissingProjectContext getter', () => {
     beforeEach(() => {
       defaultGetters.hasMissingProjectContext = () => false;
       createComponent();
     });
 
-    it('hides archived filter', () => {
+    it('hides ArchivedFilter', () => {
       expect(findArchivedFilter().exists()).toBe(false);
     });
   });

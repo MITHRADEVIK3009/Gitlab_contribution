@@ -560,19 +560,8 @@ RSpec.describe WorkItem, :elastic_helpers, feature_category: :team_planning do
     let_it_be(:namespace) { create(:namespace) }
     let_it_be(:work_item) { create(:work_item, namespace: namespace) }
 
-    context 'when migration is not complete' do
-      before do
-        set_elasticsearch_migration_to :create_work_items_index, including: false
-      end
-
-      it 'returns false' do
-        expect(work_item.use_elasticsearch?).to be_falsey
-      end
-    end
-
     context 'when namespace does not use elasticsearch' do
       it 'returns false' do
-        set_elasticsearch_migration_to :create_work_items_index, including: true
         stub_ee_application_setting(elasticsearch_indexing: true, elasticsearch_limit_indexing: true)
 
         expect(work_item.use_elasticsearch?).to be_falsey
@@ -581,7 +570,6 @@ RSpec.describe WorkItem, :elastic_helpers, feature_category: :team_planning do
 
     context 'when work_item index is available and namesapce uses elasticsearch' do
       before do
-        set_elasticsearch_migration_to :create_work_items_index, including: true
         stub_ee_application_setting(elasticsearch_indexing: true, elasticsearch_limit_indexing: false)
       end
 
@@ -666,14 +654,26 @@ RSpec.describe WorkItem, :elastic_helpers, feature_category: :team_planning do
   describe '#preload_indexing_data' do
     let_it_be(:work_item) { create(:work_item) }
 
-    it 'preloads for indexing  and avoid N+1 queries' do
+    it 'preloads for indexing and avoid N+1 queries' do
       work_item = described_class.preload_indexing_data.first
       recorder = ActiveRecord::QueryRecorder.new do
         work_item.namespace
         work_item.labels
         work_item.project.project_feature
+        work_item.notes
       end
       expect(recorder.count).to be_zero
+    end
+
+    context 'when search_work_items_index_notes feature flag is false' do
+      before do
+        stub_feature_flags(search_work_items_index_notes: false)
+      end
+
+      it 'does not preload notes' do
+        work_item = described_class.preload_indexing_data.first
+        expect(work_item.notes).not_to be_loaded
+      end
     end
   end
 
@@ -716,22 +716,7 @@ RSpec.describe WorkItem, :elastic_helpers, feature_category: :team_planning do
       let_it_be(:work_item) { epic.work_item }
       let_it_be(:epic_subscription) { create(:subscription, user: user, subscribable: epic, subscribed: true) }
 
-      context 'when subscriptions are read from the work item itself' do
-        before do
-          stub_feature_flags(epic_and_work_item_associations_unification: false)
-        end
-
-        it 'returns only work item subscriptions' do
-          expect(epic.reload.subscriptions).to contain_exactly(epic_subscription)
-          expect(work_item.reload.subscriptions).to be_empty
-        end
-      end
-
       context 'when subscriptions are read from the epic and the epic work item' do
-        before do
-          stub_feature_flags(epic_and_work_item_associations_unification: true)
-        end
-
         it 'returns subscriptions from both' do
           expect(epic.reload.subscriptions).to contain_exactly(epic_subscription)
           expect(work_item.reload.subscriptions).to contain_exactly(epic_subscription)

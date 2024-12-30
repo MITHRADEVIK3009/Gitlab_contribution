@@ -13,9 +13,7 @@ module Mutations
         private
 
         def check_feature_access!
-          raise_resource_not_available_error! unless Feature.enabled?(:ai_custom_model) # rubocop:disable Gitlab/FeatureFlagWithoutActor -- The feature flag is global
-
-          raise_resource_not_available_error! unless Ability.allowed?(current_user, :manage_ai_settings)
+          raise_resource_not_available_error! unless Ability.allowed?(current_user, :manage_self_hosted_models_settings)
         end
       end
       # rubocop: enable GraphQL/GraphqlName

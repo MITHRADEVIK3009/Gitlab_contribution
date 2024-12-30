@@ -1,7 +1,9 @@
 # frozen_string_literal: true
+
 module EE
   module SearchHelper
     extend ::Gitlab::Utils::Override
+    include SafeFormatHelper
 
     SWITCH_TO_BASIC_SEARCHABLE_TABS = %w[projects issues merge_requests milestones users epics].freeze
     PLACEHOLDER = '_PLACEHOLDER_'
@@ -38,7 +40,7 @@ module EE
       if @project
         path
       else
-        (project.full_name + ': ' + content_tag(:i, path)).html_safe
+        "#{project.full_name}: #{content_tag(:i, path)}".html_safe
       end
     end
 
@@ -63,9 +65,11 @@ module EE
       return super unless gitlab_com_snippet_db_search?
 
       if collection.total_pages > 1
-        s_("SearchResults|Showing %{from} - %{to} of %{count} %{scope} for %{term_element} in your personal and project snippets").html_safe
+        safe_format(s_("SearchResults|Showing %{from} - %{to} of %{count} %{scope} for %{term_element} in your " \
+          "personal and project snippets"), from: from, to: to, count: count, scope: scope, term_element: term_element)
       else
-        s_("SearchResults|Showing %{count} %{scope} for %{term_element} in your personal and project snippets").html_safe
+        safe_format(s_("SearchResults|Showing %{count} %{scope} for %{term_element} in your personal and project " \
+          "snippets"), count: count, scope: scope, term_element: term_element)
       end
     end
 
@@ -122,6 +126,17 @@ module EE
       return false if scope != 'blobs' || search_type != 'zoekt'
 
       @group.present? || (@project.present? && @project.default_branch == repository_ref(@project)) || super
+    end
+
+    override :blob_data_oversize_message
+    def blob_data_oversize_message
+      return super unless ::Gitlab::CurrentSettings.elasticsearch_search?
+
+      max_file_size_indexed = ::Gitlab::CurrentSettings.elasticsearch_indexed_file_size_limit_kb.kilobytes
+      format(
+        _('The file could not be displayed because it is empty or larger than the ' \
+          'maximum file size indexed (%{size}).'), size: number_to_human_size(max_file_size_indexed)
+      )
     end
 
     private

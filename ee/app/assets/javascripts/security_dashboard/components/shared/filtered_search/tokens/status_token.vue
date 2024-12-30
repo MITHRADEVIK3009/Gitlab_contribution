@@ -19,7 +19,7 @@ export default {
   DEFAULT_VALUES: [detected.searchParamValue, confirmed.searchParamValue],
   VALID_VALUES: OPTIONS.map(({ value }) => value),
   GROUPS,
-
+  queryStringDefaultValues: [ALL_STATUS_VALUE],
   components: {
     GlFilteredSearchToken,
     GlDropdownDivider,
@@ -173,6 +173,7 @@ export default {
     querystring-key="state"
     :value="querySyncValues"
     :valid-values="$options.VALID_VALUES"
+    :default-values="$options.queryStringDefaultValues"
     @input="updateSelectedFromQS"
   >
     <gl-filtered-search-token
@@ -198,7 +199,6 @@ export default {
           :value="status.value"
           :selected="isStatusSelected(status.value)"
           :data-testid="`suggestion-${status.value}`"
-          name="status"
         />
         <gl-dropdown-divider />
         <gl-dropdown-section-header>{{
@@ -211,7 +211,6 @@ export default {
           :value="status.value"
           :selected="isStatusSelected(status.value)"
           :data-testid="`suggestion-${status.value}`"
-          name="status"
         />
       </template>
     </gl-filtered-search-token>

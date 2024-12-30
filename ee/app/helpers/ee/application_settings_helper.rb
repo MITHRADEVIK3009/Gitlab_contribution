@@ -8,6 +8,8 @@ module EE
     override :visible_attributes
     def visible_attributes
       super + [
+        :allow_all_integrations,
+        :allowed_integrations,
         :allow_group_owners_to_manage_ldap,
         :automatic_purchased_storage_allocation,
         :check_namespace_plan,
@@ -28,6 +30,7 @@ module EE
         :elasticsearch_namespace_ids,
         :elasticsearch_pause_indexing,
         :elasticsearch_project_ids,
+        :elasticsearch_retry_on_failure,
         :elasticsearch_replicas,
         :elasticsearch_search,
         :elasticsearch_shards,
@@ -83,9 +86,12 @@ module EE
         :zoekt_indexing_paused,
         :zoekt_search_enabled,
         :duo_workflow_oauth_application_id,
-        :scan_execution_policies_action_limit
+        :scan_execution_policies_action_limit,
+        :secret_detection_service_auth_token,
+        :secret_detection_service_url
       ].tap do |settings|
         settings.concat(identity_verification_attributes)
+        settings.concat(enable_promotion_management_attributes)
       end
     end
 
@@ -146,6 +152,8 @@ module EE
           service_access_tokens_expiration_enforced
           disabled_direct_code_suggestions
           allow_top_level_group_owners_to_create_service_accounts
+          secret_detection_service_auth_token
+          secret_detection_service_url
         ]
     end
 
@@ -201,7 +209,10 @@ module EE
         })
       end
 
-      promotion_management_available = promotion_management_available?
+      licensed_users_count = ::License.current&.restricted_user_count
+      form_data[:licensed_user_count] = licensed_users_count ? licensed_users_count.to_s : ''
+
+      promotion_management_available = member_promotion_management_feature_available?
       form_data[:promotion_management_available] = promotion_management_available.to_s
       if promotion_management_available
         form_data[:enable_member_promotion_management] = @application_setting[:enable_member_promotion_management].to_s
@@ -210,6 +221,8 @@ module EE
             .execute.empty?.to_s
         form_data[:role_promotion_requests_path] = admin_role_promotion_requests_path
       end
+
+      form_data[:seat_control] = @application_setting[:seat_control].to_s
 
       form_data
     end
@@ -306,12 +319,23 @@ module EE
       %i[
         arkose_labs_client_secret
         arkose_labs_client_xid
+        arkose_labs_enabled
+        arkose_labs_data_exchange_enabled
         arkose_labs_namespace
         arkose_labs_private_api_key
         arkose_labs_public_api_key
+        ci_requires_identity_verification_on_free_plan
+        credit_card_verification_enabled
+        phone_verification_enabled
         telesign_api_key
         telesign_customer_xid
       ]
+    end
+
+    def enable_promotion_management_attributes
+      return [] if ::Gitlab::Saas.feature_available?(:gitlab_com_subscriptions)
+
+      %i[enable_member_promotion_management]
     end
   end
 end

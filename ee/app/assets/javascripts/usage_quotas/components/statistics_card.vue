@@ -1,22 +1,18 @@
 <script>
-import {
-  GlLink,
-  GlIcon,
-  GlTooltipDirective,
-  GlButton,
-  GlProgressBar,
-  GlSkeletonLoader,
-} from '@gitlab/ui';
+import { GlLink, GlTooltipDirective, GlButton, GlProgressBar, GlSkeletonLoader } from '@gitlab/ui';
+import { isNil } from 'lodash';
+import HelpIcon from '~/vue_shared/components/help_icon/help_icon.vue';
+import { formatNumber } from '~/locale';
 
 export default {
   name: 'StatisticsCard',
-  components: { GlLink, GlIcon, GlButton, GlProgressBar, GlSkeletonLoader },
+  components: { GlLink, GlButton, GlProgressBar, GlSkeletonLoader, HelpIcon },
   directives: {
     GlTooltip: GlTooltipDirective,
   },
   props: {
     usageValue: {
-      type: String,
+      type: [Number, String],
       required: false,
       default: null,
     },
@@ -26,7 +22,7 @@ export default {
       default: null,
     },
     totalValue: {
-      type: String,
+      type: [Number, String],
       required: false,
       default: null,
     },
@@ -34,6 +30,11 @@ export default {
       type: String,
       required: false,
       default: null,
+    },
+    summaryDataTestid: {
+      type: String,
+      required: false,
+      default: 'denominator',
     },
     description: {
       type: String,
@@ -81,12 +82,18 @@ export default {
       default: false,
     },
   },
+  methods: {
+    isNil,
+    formatValue(input) {
+      return Number.isInteger(input) ? formatNumber(input) : input;
+    },
+  },
 };
 </script>
 
 <template>
   <div
-    class="gl-rounded-base gl-border-1 gl-border-solid gl-border-gray-100 gl-bg-white gl-p-6"
+    class="gl-rounded-base gl-border-1 gl-border-solid gl-border-default gl-bg-white gl-p-6"
     data-testid="container"
     :class="cssClass"
   >
@@ -99,17 +106,17 @@ export default {
     <template v-else>
       <div class="gl-flex gl-justify-between">
         <p
-          v-if="usageValue"
+          v-if="!isNil(usageValue) && usageValue !== ''"
           class="gl-mb-3 gl-text-size-h-display gl-font-bold"
-          data-testid="denominator"
+          :data-testid="summaryDataTestid"
         >
-          {{ usageValue }}
+          {{ formatValue(usageValue) }}
           <span v-if="usageUnit" data-testid="denominator-usage-unit" class="gl-text-lg">{{
             usageUnit
           }}</span>
           <span v-if="totalValue" data-testid="denominator-total">
             /
-            {{ totalValue }}
+            {{ formatValue(totalValue) }}
             <span v-if="totalUnit" class="gl-text-lg" data-testid="denominator-total-unit">{{
               totalUnit
             }}</span>
@@ -138,7 +145,7 @@ export default {
           :title="helpTooltip"
           :aria-label="helpLabel"
         >
-          <gl-icon name="question-o" />
+          <help-icon />
         </gl-link>
       </p>
       <gl-progress-bar v-if="percentage !== null" class="gl-mt-5" :value="percentage" />

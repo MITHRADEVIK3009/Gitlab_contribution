@@ -10,8 +10,12 @@ GitLab Duo Chat can be turned on and off, and availability changed.
 
 ## For GitLab.com
 
-For a limited time, GitLab Duo Chat is automatically available for all GitLab.com users
-who are members of at least one group with a Premium or Ultimate subscription.
+In GitLab 16.11 and later, GitLab Duo Chat is:
+
+- Generally available.
+- Available to any user with an assigned GitLab Duo seat.
+
+If you [turn on or turn off GitLab Duo](../gitlab_duo/turn_on_off.md), you turn on or turn off Duo Chat as well.
 
 ## For self-managed
 
@@ -23,7 +27,7 @@ Prerequisites:
 - GitLab Duo requires GitLab 17.2 and later for the best user experience and results. Earlier versions may continue to work, however the experience may be degraded.
 - You must have a Premium or Ultimate subscription that is [synchronized with GitLab](https://about.gitlab.com/pricing/licensing-faq/cloud-licensing/). To make sure GitLab Duo Chat works immediately, administrators can
   [manually synchronize your subscription](#manually-synchronize-your-subscription).
-- You must have [enabled network connectivity](../gitlab_duo/turn_on_off.md#configure-gitlab-duo-on-a-self-managed-instance).
+- You must have [enabled network connectivity](../gitlab_duo/setup.md).
 - [Silent Mode](../../administration/silent_mode/index.md) must not be turned on.
 - All of the users in your instance must have the latest version of their IDE extension.
 
@@ -31,10 +35,10 @@ Then, depending on the version of GitLab you have, you can enable GitLab Duo Cha
 
 ### In GitLab 16.11 and later
 
-In GitLab 16.11 and later, GitLab Duo Chat is generally available
-and automatically enabled for all users who have a subscription to the Premium or Ultimate tier.
+In GitLab 16.11 and later, GitLab Duo Chat is:
 
-You do not need to do anything to enable GitLab Duo Chat if you have GitLab 16.11 or later.
+- Generally available.
+- Available to any user with an assigned GitLab Duo seat.
 
 ### In earlier GitLab versions
 

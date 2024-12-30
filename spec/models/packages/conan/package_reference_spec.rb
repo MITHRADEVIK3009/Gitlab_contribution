@@ -4,20 +4,25 @@ require 'spec_helper'
 
 RSpec.describe Packages::Conan::PackageReference, type: :model, feature_category: :package_registry do
   describe 'associations' do
-    it do
+    it 'belongs to package' do
       is_expected.to belong_to(:package).class_name('Packages::Conan::Package').inverse_of(:conan_package_references)
     end
 
-    it do
+    it 'belongs to recipe_revision' do
       is_expected.to belong_to(:recipe_revision).class_name('Packages::Conan::RecipeRevision')
         .inverse_of(:conan_package_references)
     end
 
     it { is_expected.to belong_to(:project) }
 
-    it do
+    it 'has many package_revisions' do
       is_expected.to have_many(:package_revisions).inverse_of(:package_reference)
         .class_name('Packages::Conan::PackageRevision')
+    end
+
+    it 'has many file_metadata' do
+      is_expected.to have_many(:file_metadata).inverse_of(:package_reference)
+        .class_name('Packages::Conan::FileMetadatum')
     end
   end
 
@@ -28,10 +33,48 @@ RSpec.describe Packages::Conan::PackageReference, type: :model, feature_category
     it { is_expected.to validate_presence_of(:project) }
     it { is_expected.to validate_presence_of(:reference) }
 
-    it do
-      # ignore case, same revision string with different case are converted to same hexa binary
-      is_expected.to validate_uniqueness_of(:reference).scoped_to([:package_id,
-        :recipe_revision_id]).case_insensitive
+    describe 'uniqueness of reference' do
+      let_it_be(:conan_package) { create(:conan_package, without_package_files: true) }
+      let_it_be(:existing_reference) { create(:conan_package_reference, package: conan_package) }
+
+      context 'when recipe_revision_id is not nil' do
+        it 'validates uniqueness scoped to package_id and recipe_revision_id', :aggregate_failures do
+          duplicate_reference = build(:conan_package_reference, package_id: existing_reference.package_id,
+            recipe_revision_id: existing_reference.recipe_revision_id, reference: existing_reference.reference)
+
+          expect(duplicate_reference).not_to be_valid
+          expect(duplicate_reference.errors[:reference]).to include('has already been taken')
+        end
+
+        it 'is valid if the reference is unique' do
+          new_reference = build(:conan_package_reference, package_id: existing_reference.package_id,
+            recipe_revision_id: existing_reference.recipe_revision_id,
+            reference: Digest::SHA1.hexdigest('new_unique_reference')) # rubocop:disable Fips/SHA1 -- The conan registry is not FIPS compliant
+
+          expect(new_reference).to be_valid
+        end
+      end
+
+      context 'when recipe_revision_id is nil' do
+        let_it_be(:existing_nil_revision_reference) do
+          create(:conan_package_reference, package: conan_package, recipe_revision_id: nil)
+        end
+
+        it 'validates uniqueness scoped to package_id when both have nil recipe_revision_id', :aggregate_failures do
+          duplicate_reference = build(:conan_package_reference, package_id: existing_nil_revision_reference.package_id,
+            recipe_revision_id: nil, reference: existing_nil_revision_reference.reference)
+
+          expect(duplicate_reference).not_to be_valid
+          expect(duplicate_reference.errors[:reference]).to include('has already been taken')
+        end
+
+        it 'is valid if existing reference has a non-nil recipe_revision_id' do
+          duplicate_reference = build(:conan_package_reference, package_id: existing_reference.package_id,
+            recipe_revision_id: nil, reference: existing_reference.reference)
+
+          expect(duplicate_reference).to be_valid
+        end
+      end
     end
 
     context 'on reference' do
@@ -102,6 +145,22 @@ RSpec.describe Packages::Conan::PackageReference, type: :model, feature_category
           )
         end
       end
+    end
+  end
+
+  describe '.for_package_id_and_reference' do
+    let_it_be(:package_reference) { create(:conan_package_reference) }
+
+    let(:reference) { package_reference.reference }
+
+    subject { described_class.for_package_id_and_reference(package_reference.package_id, reference) }
+
+    it { is_expected.to contain_exactly(package_reference) }
+
+    context 'when no match is found' do
+      let(:reference) { 'non_existent_reference' }
+
+      it { is_expected.to be_empty }
     end
   end
 end

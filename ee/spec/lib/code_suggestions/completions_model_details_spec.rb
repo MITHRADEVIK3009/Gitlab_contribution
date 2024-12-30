@@ -3,24 +3,30 @@
 require 'spec_helper'
 
 RSpec.describe CodeSuggestions::CompletionsModelDetails, feature_category: :code_suggestions do
-  describe '#current_model' do
-    let(:user) { create(:user) }
-    let(:completions_model_details) { described_class.new(current_user: user) }
+  let(:user) { create(:user) }
+  let(:completions_model_details) { described_class.new(current_user: user) }
 
+  describe '#current_model' do
     subject(:model_details) { completions_model_details.current_model }
 
-    it 'returns the current code completions model metadata' do
-      expected_medata = {
-        model_provider: 'vertex-ai',
-        model_name: 'codestral@2405'
-      }
+    context 'when fireworks qwen FF is enabled' do
+      before do
+        stub_feature_flags(fireworks_qwen_code_completion: true)
+      end
 
-      expect(model_details).to eq(expected_medata)
+      it 'returns the correct code completions model metadata' do
+        expected_medata = {
+          model_provider: 'fireworks_ai',
+          model_name: 'qwen2p5-coder-7b'
+        }
+
+        expect(model_details).to eq(expected_medata)
+      end
     end
 
-    context 'when use_codestral_for_code_completions FF is disabled' do
+    context 'when code completions FFs are disabled' do
       before do
-        stub_feature_flags(use_codestral_for_code_completions: false)
+        stub_feature_flags(fireworks_qwen_code_completion: false)
       end
 
       it 'returns an empty hash' do

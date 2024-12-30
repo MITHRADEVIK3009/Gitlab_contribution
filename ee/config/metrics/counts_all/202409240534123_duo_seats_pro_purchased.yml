@@ -15,7 +15,7 @@ options:
   seats_type: purchased
 distribution:
   - ee
-tier:
+tiers:
   - premium
   - ultimate
 performance_indicator_type: []

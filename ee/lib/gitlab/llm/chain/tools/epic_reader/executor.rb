@@ -40,8 +40,7 @@ module Gitlab
 
             PROVIDER_PROMPT_CLASSES = {
               ai_gateway: ::Gitlab::Llm::Chain::Tools::EpicReader::Prompts::Anthropic,
-              anthropic: ::Gitlab::Llm::Chain::Tools::EpicReader::Prompts::Anthropic,
-              vertex_ai: ::Gitlab::Llm::Chain::Tools::EpicReader::Prompts::VertexAi
+              anthropic: ::Gitlab::Llm::Chain::Tools::EpicReader::Prompts::Anthropic
             }.freeze
 
             SYSTEM_PROMPT = Utils::Prompt.as_system(
@@ -123,6 +122,14 @@ module Gitlab
               Utils::Prompt.as_assistant("%<suggestions>s"),
               Utils::Prompt.as_user("Question: %<input>s")
             ].freeze
+
+            def use_ai_gateway_agent_prompt?
+              true
+            end
+
+            def unit_primitive
+              'epic_reader'
+            end
 
             private
 

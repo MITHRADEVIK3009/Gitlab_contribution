@@ -11,6 +11,7 @@ module GitlabSubscriptions
     # For all other features, use `project.feature_available?` or `namespace.feature_available?` when possible.
     GLOBAL_FEATURES = %i[
       admin_audit_log
+      amazon_q
       auditor_user
       custom_file_templates
       custom_project_templates
@@ -23,6 +24,7 @@ module GitlabSubscriptions
       geo
       git_abuse_rate_limit
       instance_level_scim
+      integrations_allow_list
       ldap_group_sync
       ldap_group_sync_filter
       multiple_ldap_servers
@@ -42,11 +44,13 @@ module GitlabSubscriptions
       product_analytics_usage_quotas
       zoekt_code_search
       disable_private_profiles
+      observability_alerts
     ].freeze
 
     STARTER_FEATURES = %i[
       audit_events
       blocked_issues
+      blocked_work_items
       board_iteration_lists
       code_owners
       code_review_analytics
@@ -74,7 +78,6 @@ module GitlabSubscriptions
       product_analytics_usage_quotas
       wip_limits
       zoekt_code_search
-      blocked_work_items
     ].freeze
 
     PREMIUM_FEATURES = %i[
@@ -110,6 +113,7 @@ module GitlabSubscriptions
       disable_name_update_for_users
       disable_personal_access_tokens
       domain_verification
+      epic_colors
       epics
       extended_audit_events
       external_authorization_service_api_management
@@ -132,6 +136,7 @@ module GitlabSubscriptions
       instance_level_scim
       jira_issues_integration
       ldap_group_sync_filter
+      linked_items_epics
       merge_request_performance_metrics
       admin_merge_request_approvers_rules
       merge_trains
@@ -150,6 +155,7 @@ module GitlabSubscriptions
       protected_environments
       reject_non_dco_commits
       reject_unsigned_commits
+      related_epics
       remote_development
       saml_group_sync
       service_accounts
@@ -177,19 +183,21 @@ module GitlabSubscriptions
       requested_changes_block_merge_request
       project_saved_replies
       default_roles_assignees
+      ci_component_usages_in_projects
+      branch_rule_squash_options
     ].freeze
 
     ULTIMATE_FEATURES = %i[
+      ai_agents
       ai_config_chat
       ai_features
-      ai_workflows
-      glab_ask_git_command
-      ai_agents
       ai_review_mr
+      ai_workflows
+      amazon_q
       api_discovery
       api_fuzzing
       auto_rollback
-      breach_and_attack_simulation
+      glab_ask_git_command
       cluster_receptive_agents
       cluster_image_scanning
       external_status_checks
@@ -201,7 +209,6 @@ module GitlabSubscriptions
       dast
       dependency_scanning
       dora4_analytics
-      epic_colors
       enterprise_templates
       environment_alerts
       evaluate_group_level_compliance_pipeline
@@ -223,6 +230,7 @@ module GitlabSubscriptions
       incident_management
       inline_codequality
       insights
+      integrations_allow_list
       issuable_health_status
       issues_completed_analytics
       jira_vulnerabilities_integration
@@ -236,7 +244,6 @@ module GitlabSubscriptions
       project_quality_summary
       project_level_analytics_dashboard
       quality_management
-      related_epics
       release_evidence_test_artifacts
       report_approver_rules
       required_ci_templates
@@ -273,6 +280,8 @@ module GitlabSubscriptions
       container_scanning_for_registry
       security_exclusions
       security_scans_api
+      observability_alerts
+      measure_comment_temperature
     ].freeze
 
     STARTER_FEATURES_WITH_USAGE_PING = %i[

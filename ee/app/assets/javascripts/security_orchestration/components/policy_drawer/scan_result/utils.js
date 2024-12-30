@@ -1,4 +1,5 @@
 import { sprintf, s__, n__, __ } from '~/locale';
+
 import {
   ANY_COMMIT,
   ANY_UNSIGNED_COMMIT,
@@ -281,6 +282,8 @@ const humanizeRule = (rule) => {
   const branchExceptionsString = buildBranchExceptionsString(rule.branch_exceptions);
 
   if (rule.type === LICENSE_FINDING) {
+    const { excludeLicensePackages = false } = window.gon?.features || {};
+
     const summaryText = rule[MATCH_ON_INCLUSION_LICENSE]
       ? s__(
           'SecurityOrchestration|When license scanner finds any license matching %{licenses}%{detection} in an open merge request %{targeting}%{branches}%{branchExceptionsString}',
@@ -298,6 +301,7 @@ const humanizeRule = (rule) => {
       }),
       branchExceptions,
       licenses: rule.license_types,
+      ...(excludeLicensePackages ? { denyAllowList: rule.licenses || [] } : {}),
     };
   }
 
@@ -382,9 +386,39 @@ const humanizeRule = (rule) => {
  * @param rules {Array} [{type: 'scan_finding', branches: ['master'], scanners: ['container_scanning'], vulnerabilities_allowed: 1, severity_levels: ['critical']}]
  * @returns {Array} [{summary: '', criteriaList: []}]
  */
-export const humanizeRules = (rules) => {
+export const humanizeRules = (rules = []) => {
   const humanizedRules = rules.reduce((acc, curr) => {
     return [...acc, humanizeRule(curr)];
   }, []);
   return humanizedRules.length ? humanizedRules : [{ summary: NO_RULE_MESSAGE }];
+};
+
+/**
+ * Map approver object to flat array
+ * @param approvers
+ * @returns {*[]}
+ */
+export const mapApproversToArray = (approvers) => {
+  if (approvers === undefined) {
+    return [];
+  }
+
+  const { allGroups = [], customRoles = [], roles = [], users = [] } = approvers || {};
+
+  return [
+    ...allGroups,
+    ...customRoles,
+    ...roles
+      .map((role) => {
+        return {
+          GUEST: __('Guest'),
+          REPORTER: __('Reporter'),
+          DEVELOPER: __('Developer'),
+          MAINTAINER: __('Maintainer'),
+          OWNER: __('Owner'),
+        }[role];
+      })
+      .filter(Boolean),
+    ...users,
+  ];
 };

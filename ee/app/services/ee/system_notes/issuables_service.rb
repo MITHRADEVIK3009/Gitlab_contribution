@@ -150,10 +150,39 @@ module EE
         counter.track_epic_cross_referenced(author: author, namespace: noteable.group)
       end
 
+      override :cross_reference_disallowed?
+      def cross_reference_disallowed?(mentioned_in)
+        epic_self_reference?(mentioned_in) || super
+      end
+
+      # Called when an Amazon Q command is successfully sent to the AI gateway
+      #
+      # noteable_ref - Referenced noteable object
+      # event - The type of command executed by the user
+      #
+      # Example Note text:
+      #
+      #   "sent dev request to Amazon Q"
+      #
+      # Returns the created Note object
+      def amazon_q_called(event)
+        body = "sent #{event} request to Amazon Q"
+
+        track_issue_event(:track_issue_related_action)
+
+        create_note(NoteSummary.new(noteable, project, author, body, action: 'notify_service'))
+      end
+
       private
 
       def block_message(issuable_type, noteable_reference, type)
         "marked this #{issuable_type} as #{type} #{noteable_reference}"
+      end
+
+      def epic_self_reference?(mentioned_in)
+        noteable.is_a?(Epic) &&
+          (mentioned_in.is_a?(Issue) || mentioned_in.is_a?(WorkItem)) &&
+          noteable == mentioned_in&.synced_epic
       end
     end
   end

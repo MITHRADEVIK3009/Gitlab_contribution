@@ -5,9 +5,9 @@ require 'spec_helper'
 RSpec.describe 'registrations/welcome/show', feature_category: :onboarding do
   let(:hide_setup_for_company_field?) { false }
   let(:show_joining_project?) { true }
-  let(:onboarding_status) do
+  let(:onboarding_status_presenter) do
     instance_double(
-      ::Onboarding::Status,
+      ::Onboarding::StatusPresenter,
       hide_setup_for_company_field?: hide_setup_for_company_field?,
       setup_for_company_label_text: '_text_',
       setup_for_company_help_text: '_help_text_',
@@ -18,10 +18,8 @@ RSpec.describe 'registrations/welcome/show', feature_category: :onboarding do
   end
 
   before do
-    allow(view).to receive(:onboarding_status).and_return(onboarding_status)
+    allow(view).to receive(:onboarding_status_presenter).and_return(onboarding_status_presenter)
     allow(view).to receive(:current_user).and_return(build_stubbed(:user))
-    controller.params[:glm_content] = '_glm_content_'
-    controller.params[:glm_source] = '_glm_source_'
 
     render
   end
@@ -30,8 +28,10 @@ RSpec.describe 'registrations/welcome/show', feature_category: :onboarding do
 
   context 'with basic form items' do
     it do
-      is_expected.to have_css('form[action="/users/sign_up/welcome?glm_content=_glm_content_&glm_source=_glm_source_"]')
+      is_expected.to have_css('form[action="/users/sign_up/welcome"]')
     end
+
+    it { is_expected.to have_tracking(action: 'render', label: 'free_registration') }
 
     it 'the text for the :setup_for_company label' do
       is_expected.to have_selector('label[for="user_setup_for_company"]', text: '_text_')
@@ -41,8 +41,9 @@ RSpec.describe 'registrations/welcome/show', feature_category: :onboarding do
       is_expected.to have_button('_button_text_')
     end
 
-    it 'has the joining_project fields' do
-      is_expected.to have_selector('#joining_project_true')
+    it 'has the joining_project fields', :aggregate_failures do
+      is_expected.to have_selector('#user_onboarding_status_joining_project_true')
+      is_expected.to have_selector('#user_onboarding_status_joining_project_false')
     end
 
     it 'renders a select and text field for additional information' do

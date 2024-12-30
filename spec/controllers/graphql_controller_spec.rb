@@ -338,6 +338,7 @@ RSpec.describe GraphqlController, feature_category: :integrations do
 
           expect(app_context['meta.auth_fail_reason']).to eq('token_expired')
           expect(app_context['meta.auth_fail_token_id']).to eq("PersonalAccessToken/#{token.id}")
+          expect(app_context['meta.auth_fail_requested_scopes']).to include('api read_api')
         end
       end
 
@@ -351,6 +352,7 @@ RSpec.describe GraphqlController, feature_category: :integrations do
 
           expect(app_context['meta.auth_fail_reason']).to eq('token_revoked')
           expect(app_context['meta.auth_fail_token_id']).to eq("PersonalAccessToken/#{token.id}")
+          expect(app_context['meta.auth_fail_requested_scopes']).to include('api read_api')
         end
       end
 
@@ -462,7 +464,9 @@ RSpec.describe GraphqlController, feature_category: :integrations do
         subject
 
         expect(app_context).to include('meta.user' => user.username)
-        expect(app_context.keys).not_to include('meta.auth_fail_reason', 'meta.auth_fail_token_id')
+        expect(app_context.keys).not_to include('meta.auth_fail_reason',
+          'meta.auth_fail_token_id',
+          'meta.auth_fail_requested_scopes')
       end
 
       it 'calls the track api when trackable method' do
@@ -543,7 +547,9 @@ RSpec.describe GraphqlController, feature_category: :integrations do
         subject
 
         expect(app_context.key?('meta.user')).to be false
-        expect(app_context.keys).not_to include('meta.auth_fail_reason', 'meta.auth_fail_token_id')
+        expect(app_context.keys).not_to include('meta.auth_fail_reason',
+          'meta.auth_fail_token_id',
+          'meta.auth_fail_requested_scopes')
       end
     end
 
@@ -584,20 +590,6 @@ RSpec.describe GraphqlController, feature_category: :integrations do
       context 'in env different from dev or test' do
         before do
           allow(Gitlab).to receive(:dev_or_test_env?).and_return(false)
-        end
-
-        context 'with legacy introspection query' do
-          let_it_be(:legacy_query) { CachedIntrospectionQuery.legacy_query_string }
-
-          it 'caches the legacy and non-legacy query separately' do
-            expect(GitlabSchema).to receive(:execute).exactly(:twice)
-
-            post :execute, params: { query: query, operationName: 'IntrospectionQuery' }
-            post :execute, params: { query: query, operationName: 'IntrospectionQuery' }
-
-            post :execute, params: { query: legacy_query, operationName: 'IntrospectionQuery' }
-            post :execute, params: { query: legacy_query, operationName: 'IntrospectionQuery' }
-          end
         end
 
         it 'caches IntrospectionQuery even when operationName is not given' do

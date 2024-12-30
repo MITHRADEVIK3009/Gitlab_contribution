@@ -302,14 +302,21 @@ RSpec.describe Group, feature_category: :groups_and_projects do
 
   describe 'validations' do
     context 'max_personal_access_token_lifetime' do
+      before do
+        stub_feature_flags(buffered_token_expiration_limit: false)
+      end
+
       it { is_expected.to allow_value(1).for(:max_personal_access_token_lifetime) }
       it { is_expected.to allow_value(nil).for(:max_personal_access_token_lifetime) }
       it { is_expected.to allow_value(10).for(:max_personal_access_token_lifetime) }
-      it { is_expected.to allow_value(365).for(:max_personal_access_token_lifetime) }
       it { is_expected.not_to allow_value("value").for(:max_personal_access_token_lifetime) }
       it { is_expected.not_to allow_value(2.5).for(:max_personal_access_token_lifetime) }
       it { is_expected.not_to allow_value(-5).for(:max_personal_access_token_lifetime) }
-      it { is_expected.not_to allow_value(366).for(:max_personal_access_token_lifetime) }
+      it { is_expected.not_to allow_value(401).for(:max_personal_access_token_lifetime) }
+    end
+
+    context 'extended lifetime is selected' do
+      it { is_expected.to allow_value(400).for(:max_personal_access_token_lifetime) }
     end
 
     context 'validates if custom_project_templates_group_id is allowed' do
@@ -564,9 +571,9 @@ RSpec.describe Group, feature_category: :groups_and_projects do
         end
       end
 
-      context 'when user is reporter' do
+      context 'when user is planner' do
         before do
-          private_subgroup_1.add_reporter(user)
+          private_subgroup_1.add_planner(user)
         end
 
         it_behaves_like 'a filter for permissioned groups' do
@@ -574,11 +581,11 @@ RSpec.describe Group, feature_category: :groups_and_projects do
         end
       end
 
-      context 'when user is reporter via shared group' do
-        let(:shared_group_access) { GroupMember::REPORTER }
+      context 'when user is planner via shared group' do
+        let(:shared_group_access) { GroupMember::PLANNER }
 
         before do
-          shared_with_group.add_reporter(user)
+          shared_with_group.add_planner(user)
         end
 
         it_behaves_like 'a filter for permissioned groups' do
@@ -760,24 +767,62 @@ RSpec.describe Group, feature_category: :groups_and_projects do
   end
 
   describe '#vulnerability_historical_statistics' do
-    subject do
-      ::Gitlab::Database::QueryAnalyzers::GitlabSchemasValidateConnection.with_suppressed do
+    context 'when using project based historical statistics' do
+      subject do
         group.vulnerability_historical_statistics
+      end
+
+      before do
+        stub_feature_flags(use_namespace_historical_statistics_for_group_security_dashboard: false)
+      end
+
+      let(:subgroup) { create(:group, parent: group) }
+      let(:group_project) { build(:project, namespace: group) }
+      let(:subgroup_project) { build(:project, namespace: subgroup) }
+      let(:archived_project) { build(:project, :archived, namespace: group) }
+      let(:deleted_project) { build(:project, pending_delete: true, namespace: group) }
+      let!(:group_vulnerability_historical_statistic) { create(:vulnerability_historical_statistic, project: group_project) }
+      let!(:subgroup_vulnerability_historical_statistic) { create(:vulnerability_historical_statistic, project: subgroup_project) }
+      let!(:archived_vulnerability_historical_statistic) { create(:vulnerability_historical_statistic, project: archived_project) }
+      let!(:deleted_vulnerability_historical_statistic) { create(:vulnerability_historical_statistic, project: deleted_project) }
+
+      it 'returns vulnerability historical statistics for all non-archived, non-deleted projects in the group and its subgroups' do
+        is_expected.to contain_exactly(group_vulnerability_historical_statistic, subgroup_vulnerability_historical_statistic)
       end
     end
 
-    let(:subgroup) { create(:group, parent: group) }
-    let(:group_project) { create(:project, namespace: group) }
-    let(:subgroup_project) { create(:project, namespace: subgroup) }
-    let(:archived_project) { create(:project, :archived, namespace: group) }
-    let(:deleted_project) { create(:project, pending_delete: true, namespace: group) }
-    let!(:group_vulnerability_historical_statistic) { create(:vulnerability_historical_statistic, project: group_project) }
-    let!(:subgroup_vulnerability_historical_statistic) { create(:vulnerability_historical_statistic, project: subgroup_project) }
-    let!(:archived_vulnerability_historical_statistic) { create(:vulnerability_historical_statistic, project: archived_project) }
-    let!(:deleted_vulnerability_historical_statistic) { create(:vulnerability_historical_statistic, project: deleted_project) }
+    context 'when using namespace based historical statistics' do
+      before do
+        stub_feature_flags(use_namespace_historical_statistics_for_group_security_dashboard: true)
+      end
 
-    it 'returns vulnerability historical statistics for all non-archived, non-deleted projects in the group and its subgroups' do
-      is_expected.to contain_exactly(group_vulnerability_historical_statistic, subgroup_vulnerability_historical_statistic)
+      let(:date_1) { Date.new(2020, 8, 10) }
+      let(:root_group) { build(:group, traversal_ids: [1]) }
+      let(:group) { create(:group, parent: root_group, traversal_ids: [1, 2]) }
+      let(:sub_group) { create(:group, parent: group, traversal_ids: [1, 2, 3]) }
+      let!(:root_vulnerability_namespace_historical_statistic) do
+        create(:vulnerability_namespace_historical_statistic, namespace: root_group, date: date_1,
+          traversal_ids: root_group.traversal_ids)
+      end
+
+      let!(:group_vulnerability_namespace_historical_statistic) do
+        create(:vulnerability_namespace_historical_statistic, namespace: group, date: date_1,
+          traversal_ids: group.traversal_ids)
+      end
+
+      let!(:sub_group_vulnerability_namespace_historical_statistic) do
+        create(:vulnerability_namespace_historical_statistic, namespace: sub_group, date: date_1,
+          traversal_ids: sub_group.traversal_ids)
+      end
+
+      subject do
+        root_group.vulnerability_historical_statistics
+      end
+
+      it 'returns vulnerability namespace historical statistics for the group and its subgroup' do
+        is_expected.to contain_exactly(root_vulnerability_namespace_historical_statistic,
+          group_vulnerability_namespace_historical_statistic, sub_group_vulnerability_namespace_historical_statistic)
+      end
     end
   end
 
@@ -3202,6 +3247,7 @@ RSpec.describe Group, feature_category: :groups_and_projects do
         {
           "Minimal Access" => 5,
           "Guest" => 10,
+          "Planner" => 15,
           "Reporter" => 20,
           "Developer" => 30,
           "Maintainer" => 40,
@@ -3910,21 +3956,21 @@ RSpec.describe Group, feature_category: :groups_and_projects do
       end
 
       it 'returns false when there are not enough seats if the custom role is billable' do
-        custom_role = create(:member_role, base_access_level: ::Gitlab::Access::GUEST, permissions: { remove_project: true })
+        custom_role = create(:member_role, :guest, :remove_project)
         user_ids = %w[1 2 3]
 
         expect(group.seats_available_for?(user_ids, ::Gitlab::Access::GUEST, custom_role.id)).to eq(false)
       end
 
       it 'returns true even if there are not enough seats if the custom role is not billable' do
-        custom_role = create(:member_role, base_access_level: ::Gitlab::Access::GUEST, permissions: { read_code: true })
+        custom_role = create(:member_role, :guest, :read_code)
         user_ids = %w[1 2 3]
 
         expect(group.seats_available_for?(user_ids, ::Gitlab::Access::GUEST, custom_role.id)).to eq(true)
       end
 
       it 'returns false when there are not enough seats if the custom role is billable and uses minimal access as its base' do
-        custom_role = create(:member_role, base_access_level: ::Gitlab::Access::MINIMAL_ACCESS, permissions: { remove_project: true })
+        custom_role = create(:member_role, :minimal_access, :remove_project)
         user_ids = %w[1 2 3]
 
         expect(group.seats_available_for?(user_ids, ::Gitlab::Access::MINIMAL_ACCESS, custom_role.id)).to eq(false)
@@ -4041,57 +4087,6 @@ RSpec.describe Group, feature_category: :groups_and_projects do
 
         expect(root_group.enable_auto_assign_gitlab_duo_pro_seats?).to be_falsey
       end
-    end
-  end
-
-  describe '#epic_and_work_item_associations_unification_enabled?' do
-    let_it_be(:root_group) { create(:group) }
-    let_it_be(:sub_group) { create(:group, parent: root_group) }
-    let_it_be(:other_group) { create(:group) }
-
-    context 'for the sub group' do
-      subject { sub_group.epic_and_work_item_associations_unification_enabled? }
-
-      context 'when epic_and_work_item_associations_unification enabled' do
-        before do
-          stub_feature_flags(epic_and_work_item_associations_unification: root_group)
-        end
-
-        it { is_expected.to eq(true) }
-
-        context 'for the other group not in the hierarchy' do
-          subject { other_group.epic_and_work_item_associations_unification_enabled? }
-
-          it { is_expected.to eq(false) }
-        end
-      end
-
-      context 'when epic_and_work_item_associations_unification disabled' do
-        before do
-          stub_feature_flags(epic_and_work_item_associations_unification: false)
-        end
-
-        it { is_expected.to eq(false) }
-      end
-    end
-
-    context 'for the root group' do
-      subject { root_group.epic_and_work_item_associations_unification_enabled? }
-
-      context 'when epic_and_work_item_associations_unification enabled' do
-        before do
-          stub_feature_flags(epic_and_work_item_associations_unification: root_group)
-        end
-
-        it { is_expected.to eq(true) }
-      end
-    end
-  end
-
-  describe '#work_items_rolledup_dates_feature_flag_enabled?' do
-    it_behaves_like 'checks self and root ancestor feature flag' do
-      let(:feature_flag) { :work_items_rolledup_dates }
-      let(:feature_flag_method) { :work_items_rolledup_dates_feature_flag_enabled? }
     end
   end
 
@@ -4260,7 +4255,7 @@ RSpec.describe Group, feature_category: :groups_and_projects do
       it { is_expected.to eq(false) }
     end
 
-    context 'when disalbed for root ancestor' do
+    context 'when disabled for root ancestor' do
       before do
         stub_feature_flags(work_item_epics_ssot: false)
       end
@@ -4289,6 +4284,51 @@ RSpec.describe Group, feature_category: :groups_and_projects do
       end
 
       it { is_expected.to eq(expected) }
+    end
+  end
+
+  describe "#active_compliance_frameworks?" do
+    let_it_be(:framework) { create :compliance_framework }
+    let_it_be(:group) { framework.namespace }
+
+    context 'without default framework' do
+      context 'without assigned projects' do
+        it 'returns false' do
+          expect(group.active_compliance_frameworks?).to be false
+        end
+      end
+
+      context 'with assigned projects' do
+        let_it_be(:project) { create :project, namespace: group }
+
+        it 'returns true' do
+          ComplianceManagement::ComplianceFramework::ProjectSettings.find_or_create_by_project(project, framework)
+
+          expect(group.reset.active_compliance_frameworks?).to be true
+        end
+      end
+    end
+
+    context 'with default framework' do
+      before do
+        group.namespace_settings.update!(default_compliance_framework_id: framework.id)
+      end
+
+      context 'without assigned projects' do
+        it 'returns false' do
+          expect(group.active_compliance_frameworks?).to be false
+        end
+      end
+
+      context 'with assigned projects' do
+        let_it_be(:project) { create :project, namespace: group }
+
+        it 'returns true' do
+          ComplianceManagement::ComplianceFramework::ProjectSettings.find_or_create_by_project(project, framework)
+
+          expect(group.reset.active_compliance_frameworks?).to be true
+        end
+      end
     end
   end
 

@@ -53,8 +53,12 @@ module EE
         :onboarding_status_registration_type, :onboarding_status_registration_type=,
         :onboarding_status_email_opt_in, :onboarding_status_email_opt_in=, :onboarding_status, :onboarding_status=,
         :onboarding_status_initial_registration_type, :onboarding_status_initial_registration_type=,
+        :onboarding_status_glm_content, :onboarding_status_glm_content=,
+        :onboarding_status_glm_source, :onboarding_status_glm_source=,
+        :onboarding_status_joining_project, :onboarding_status_joining_project=,
+        :onboarding_status_role, :onboarding_status_role=,
         :enterprise_group, :enterprise_group=,
-        :enterprise_group_id, :enterprise_group_id=,
+        :enterprise_group_id, :enterprise_group_id=, :enterprise_group_associated_at, :enterprise_group_associated_at=,
         to: :user_detail, allow_nil: true
 
       delegate :enabled_zoekt?, :enabled_zoekt, :enabled_zoekt=,
@@ -63,15 +67,15 @@ module EE
       has_many :epics,                    foreign_key: :author_id
       has_many :test_reports,             foreign_key: :author_id, inverse_of: :author, class_name: 'RequirementsManagement::TestReport'
       has_many :assigned_epics,           foreign_key: :assignee_id, class_name: "Epic"
-      has_many :path_locks,               dependent: :destroy # rubocop: disable Cop/ActiveRecordDependent
+      has_many :path_locks,               dependent: :destroy
       has_many :vulnerability_feedback, foreign_key: :author_id, class_name: 'Vulnerabilities::Feedback'
       has_many :vulnerability_state_transitions, foreign_key: :author_id, class_name: 'Vulnerabilities::StateTransition', inverse_of: :author
       has_many :commented_vulnerability_feedback, foreign_key: :comment_author_id, class_name: 'Vulnerabilities::Feedback'
       has_many :boards_epic_user_preferences, class_name: 'Boards::EpicUserPreference', inverse_of: :user
       has_many :epic_board_recent_visits, class_name: 'Boards::EpicBoardRecentVisit', inverse_of: :user
 
-      has_many :approvals,                dependent: :destroy # rubocop: disable Cop/ActiveRecordDependent
-      has_many :approvers,                dependent: :destroy # rubocop: disable Cop/ActiveRecordDependent
+      has_many :approvals,                dependent: :destroy
+      has_many :approvers,                dependent: :destroy
 
       has_many :minimal_access_group_members, -> { where(access_level: [::Gitlab::Access::MINIMAL_ACCESS]) }, class_name: 'GroupMember'
       has_many :minimal_access_groups, through: :minimal_access_group_members, source: :group
@@ -86,9 +90,9 @@ module EE
       has_many :group_saml_providers, through: :group_saml_identities, source: :saml_provider
 
       # Protected Branch Access
-      has_many :protected_branch_merge_access_levels, dependent: :destroy, class_name: "::ProtectedBranch::MergeAccessLevel" # rubocop:disable Cop/ActiveRecordDependent
-      has_many :protected_branch_push_access_levels, dependent: :destroy, class_name: "::ProtectedBranch::PushAccessLevel" # rubocop:disable Cop/ActiveRecordDependent
-      has_many :protected_branch_unprotect_access_levels, dependent: :destroy, class_name: "::ProtectedBranch::UnprotectAccessLevel" # rubocop:disable Cop/ActiveRecordDependent
+      has_many :protected_branch_merge_access_levels, dependent: :destroy, class_name: "::ProtectedBranch::MergeAccessLevel"
+      has_many :protected_branch_push_access_levels, dependent: :destroy, class_name: "::ProtectedBranch::PushAccessLevel"
+      has_many :protected_branch_unprotect_access_levels, dependent: :destroy, class_name: "::ProtectedBranch::UnprotectAccessLevel"
 
       has_many :deployment_approvals, class_name: 'Deployments::Approval'
 
@@ -120,6 +124,12 @@ module EE
         inverse_of: :user
 
       has_many :country_access_logs, class_name: 'Users::CountryAccessLog', inverse_of: :user
+
+      has_one :pipl_user, class_name: 'ComplianceManagement::PiplUser'
+
+      has_many :user_member_roles, class_name: 'Users::UserMemberRole'
+
+      has_many :ai_conversation_threads, class_name: 'Ai::Conversation::Thread', foreign_key: :user_id
 
       scope :auditors, -> { where('auditor IS true') }
       scope :managed_by, ->(group) { where(managing_group: group) }
@@ -241,7 +251,7 @@ module EE
       end
 
       def user_cap_reached?
-        return false unless user_cap_max.present?
+        return false unless ::Gitlab::CurrentSettings.seat_control_user_cap?
 
         billable.limit(user_cap_max + 1).count >= user_cap_max
       end
@@ -416,7 +426,7 @@ module EE
     def owns_group_without_trial?
       owned_groups
         .include_gitlab_subscription
-        .where(parent_id: nil)
+        .top_level
         .where(gitlab_subscriptions: { trial_ends_on: nil })
         .any?
     end
@@ -451,10 +461,6 @@ module EE
         .any?
     end
 
-    def manageable_namespaces_eligible_for_trial
-      owned_groups.eligible_for_trial.ordered_by_name
-    end
-
     override :has_current_license?
     def has_current_license?
       License.current.present?
@@ -487,6 +493,16 @@ module EE
         .assigned_to_user(self).exists?
     end
 
+    def assigned_to_duo_pro?(container)
+      namespace = ::Gitlab::Saas.feature_available?(:gitlab_duo_saas_only) ? container.root_ancestor : nil
+
+      GitlabSubscriptions::AddOnPurchase
+        .for_duo_pro_or_duo_enterprise
+        .active
+        .by_namespace(namespace)
+        .assigned_to_user(self).exists?
+    end
+
     def group_sso?(group)
       return false unless group
 
@@ -510,7 +526,7 @@ module EE
     def managed_by_user?(user, group: user_detail.enterprise_group)
       return false unless user && group
 
-      managed_by_group?(group) && group.owned_by?(user)
+      managed_by_group?(group) && Ability.allowed?(user, :owner_access, group)
     end
 
     override :ldap_sync_time
@@ -596,16 +612,6 @@ module EE
       !password_automatically_set?
     end
 
-    def has_required_credit_card_to_run_pipelines?(project)
-      has_valid_credit_card? || !requires_credit_card_to_run_pipelines?(project)
-    end
-
-    # This is like has_required_credit_card_to_run_pipelines? except that
-    # former checks whether shared runners are enabled, and this method does not.
-    def has_required_credit_card_to_enable_shared_runners?(project)
-      has_valid_credit_card? || !requires_credit_card_to_enable_shared_runners?(project)
-    end
-
     def activate_based_on_user_cap?
       !blocked_auto_created_oauth_ldap_user? &&
         blocked_pending_approval? &&
@@ -614,10 +620,6 @@ module EE
 
     def blocked_auto_created_oauth_ldap_user?
       identities.any? && block_auto_created_users?
-    end
-
-    def has_valid_credit_card?
-      credit_card_validated_at.present?
     end
 
     def privatized_by_abuse_automation?
@@ -744,37 +746,6 @@ module EE
       end
     end
 
-    def created_after_credit_card_release_day?(project)
-      created_at >= ::Users::CreditCardValidation::RELEASE_DAY ||
-        ::Feature.enabled?(:ci_require_credit_card_for_old_users, project)
-    end
-
-    def requires_credit_card_to_run_pipelines?(project)
-      return false unless project.shared_runners_enabled
-
-      requires_credit_card?(project)
-    end
-
-    def requires_credit_card_to_enable_shared_runners?(project)
-      requires_credit_card?(project)
-    end
-
-    def requires_credit_card?(project)
-      return false unless ::Gitlab.com?
-      return false unless created_after_credit_card_release_day?(project)
-
-      root_namespace = project.root_namespace
-      ci_usage = root_namespace.ci_minutes_usage
-
-      return false if ci_usage.quota_enabled? && ci_usage.quota.any_purchased?
-
-      if root_namespace.trial?
-        ::Feature.enabled?(:ci_require_credit_card_on_trial_plan, project)
-      else
-        false
-      end
-    end
-
     def paid_namespaces(plans: ::Plan::PAID_HOSTED_PLANS, exclude_trials: false)
       paid_hosted_plans = ::Plan::PAID_HOSTED_PLANS & plans
 
@@ -798,7 +769,7 @@ module EE
       ::Gitlab::SQL::Union.new(
         [
           ::Namespace.select(select).where(type: ::Namespaces::UserNamespace.sti_name, owner: self),
-          owned_groups.select(select).where(parent_id: nil)
+          owned_groups.select(select).top_level
         ]).to_sql
     end
 
@@ -806,7 +777,7 @@ module EE
       ::Gitlab::SQL::Union.new(
         [
           ::Namespace.select(select).where(type: ::Namespaces::UserNamespace.sti_name, owner: self),
-          reporter_developer_maintainer_owned_groups.select(select).where(parent_id: nil)
+          reporter_developer_maintainer_owned_groups.select(select).top_level
         ]).to_sql
     end
 

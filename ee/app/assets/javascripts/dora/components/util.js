@@ -5,12 +5,10 @@ import {
   nDaysAfter,
   getStartOfDay,
   humanizeTimeInterval,
-  SECONDS_IN_DAY,
 } from '~/lib/utils/datetime_utility';
 import { median } from '~/lib/utils/number_utils';
 import { dateFormats } from '~/analytics/shared/constants';
-import { linearRegression } from 'ee/analytics/shared/utils';
-import { buildForecast } from '../graphql/api';
+import { formatAsPercentageWithoutSymbol } from '~/analytics/shared/utils';
 
 /**
  * Converts the raw data fetched from the
@@ -98,17 +96,6 @@ export const seriesToMedianSeries = (chartSeriesData, seriesName) => {
 };
 
 /**
- * Converts a time in seconds to number of days, with variable precision
- *
- * @param {Number} seconds Time in seconds
- * @param {Number} precision Specifies the number of digits after the decimal
- *
- * @returns {Float} The number of days
- */
-export const secondsToDays = (seconds, precision = 1) =>
-  (seconds / SECONDS_IN_DAY).toFixed(precision);
-
-/**
  * Generates the tooltip text and value for time interval series
  *
  * @param {Object} params An object containing a time series and median data
@@ -159,19 +146,6 @@ export const extractTimeSeriesTooltip = (params, seriesName, formatter = humaniz
  *
  * @returns {string} Returns a formatted string multiplied by 100
  */
-export const formatAsPercentageWithoutSymbol = (decimalValue = 0, precision = 1) => {
-  const parsed = Number.isNaN(Number(decimalValue)) ? 0 : decimalValue;
-  return (parsed * 100).toFixed(precision);
-};
-
-/**
- * Formats any valid number as percentage
- *
- * @param {number|string} decimalValue Decimal value between 0 and 1 to be converted to a percentage
- * @param {number} precision The number of decimal places to round to
- *
- * @returns {string} Returns a formatted string multiplied by 100
- */
 export const formatAsPercentage = (decimalValue = 0, precision = 1) => {
   return `${formatAsPercentageWithoutSymbol(decimalValue, precision)}%`;
 };
@@ -209,34 +183,4 @@ export const forecastDataToSeries = ({
 
   // Add the last point from the data series so the chart visually joins together
   return [...dataSeries.slice(-1), ...data];
-};
-
-/**
- * @typedef {Object} ForecastDataItem
- * @property {Date} date - YYYY-MM-DD date for the datapoint
- * @property {Number} value - Forecasted value
- */
-
-/**
- * Returns a data forecast for the given time horizon
- * - with `useHoltWintersForecast=true` flag set, an API request will be made to build the forecast
- *   using the Holt winters smoothing model
- * - with `useHoltWintersForecast=false` will calculate a linear regression
- *
- * @param {Object} options An object containing the context needed for the forecast request
- * @param {Boolean} options.useHoltWintersForecast - Toggle between Holt winters and Linear regression
- * @param {String} options.forecastHorizon - Number of days to be returned in the forecast
- * @param {String} options.contextId - Context used to generate the holt winters forecast
- * @param {Array} options.rawApiData - Historical data used for generating the linear regression
- * @returns {ForecastDataItem[]}
- */
-export const calculateForecast = ({
-  useHoltWintersForecast = false,
-  forecastHorizon,
-  contextId,
-  rawApiData,
-}) => {
-  return useHoltWintersForecast
-    ? buildForecast(contextId, forecastHorizon)
-    : linearRegression(rawApiData, forecastHorizon);
 };

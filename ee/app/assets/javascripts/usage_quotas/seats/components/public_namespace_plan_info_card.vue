@@ -25,7 +25,7 @@ export default {
       query: getGitlabSubscriptionQuery,
       variables() {
         return {
-          namespaceId: this.parsedNamespaceId,
+          namespaceId: this.namespaceId,
         };
       },
       update: (data) => ({
@@ -37,9 +37,6 @@ export default {
   computed: {
     isLoading() {
       return this.$apollo.loading;
-    },
-    parsedNamespaceId() {
-      return parseInt(this.namespaceId, 10);
     },
     planName() {
       return this.plan.name || capitalizeFirstCharacter(this.plan.code);
@@ -64,7 +61,7 @@ export default {
 };
 </script>
 <template>
-  <div class="gl-rounded-base gl-border-1 gl-border-solid gl-border-gray-100 gl-bg-white gl-p-6">
+  <div class="gl-rounded-base gl-border-1 gl-border-solid gl-border-default gl-bg-white gl-p-6">
     <usage-statistics>
       <template #actions>
         <gl-button

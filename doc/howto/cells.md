@@ -168,12 +168,12 @@ gdk config set gitlab_http_router.port 9393
 
 #### Routing rules configuration
 
-The Routing Service requires choosing a routing rule set. It supports three rule sets: `passthrough`, `firstcell`, and `session_prefix`, with `passthrough` being the default.
+The Routing Service requires choosing a routing rule set. It supports four rule sets: `passthrough`, `firstcell`, `session_prefix`, and `session_token`, with `session_prefix` being the default.
 
 You can configure the router to use a different rule with the following commands:
 
 ```shell
-gdk config set gitlab_http_router.gitlab_rules_config session_prefix
+gdk config set gitlab_http_router.gitlab_rules_config session_token
 ```
 
 **note**: When using `session_prefix`, the `unique_cookie_key_postfix` variable must be set to `false` (default).

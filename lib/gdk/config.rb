@@ -747,9 +747,9 @@ module GDK
         bool(:enabled) { false }
       end
 
-      integer(:__port) { config.gitlab_http_router? ? config.nginx.http.port : config.port }
+      integer(:__port) { config.gitlab_http_router? ? http.port : config.port }
       string(:__listen_address) do
-        "#{config.nginx.listen_address}:#{config.nginx.__port}"
+        "#{listen_address}:#{__port}"
       end
 
       array(:__request_buffering_off_routes) do

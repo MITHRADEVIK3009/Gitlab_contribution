@@ -12,11 +12,9 @@ RSpec.describe Gitlab::Git::Blame, feature_category: :source_code_management do
   subject(:blame) { described_class.new(repository, sha, path, range: range) }
 
   let(:result) do
-    [].tap do |data|
-      blame.each do |commit, line, previous_path, span|
-        data << { commit: commit, line: line, previous_path: previous_path, span: span }
+    data = blame.map do |commit, line, previous_path, span|
+        { commit: commit, line: line, previous_path: previous_path, span: span }
       end
-    end
   end
 
   describe 'blaming a file' do

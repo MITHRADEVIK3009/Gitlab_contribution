@@ -103,11 +103,9 @@ module Gitlab
 
             def descriptor_fields(descriptor)
               strong_memoize_with(:descriptor_fields, descriptor) do
-                keys = []
-                descriptor.each do |field|
-                  keys << field.name.to_sym
+                keys = descriptor.map do |field|
+                  field.name.to_sym
                 end
-                keys
               end
             end
           end

@@ -29,8 +29,7 @@ RSpec.describe Gitlab::ColorSchemes do
 
   describe '.each' do
     it 'passes the block to the SCHEMES Array' do
-      ids = []
-      described_class.each { |scheme| ids << scheme.id }
+      ids = described_class.map { |scheme| scheme.id }
       expect(ids).not_to be_empty
     end
   end

@@ -34,10 +34,8 @@ module Gitlab
           # element into an Array of strings. A response body is usually
           # an array of Strings so that the response can be sent in
           # chunks.
-          body = []
           # each_with_object doesn't work with Rack::BodyProxy
-          response_body.each { |chunk| body << chunk.to_s }
-          body
+          body = response_body.map { |chunk| chunk.to_s }
         end
 
         def bad_request?(request)

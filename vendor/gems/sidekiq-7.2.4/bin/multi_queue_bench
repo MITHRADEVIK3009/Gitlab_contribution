@@ -221,9 +221,8 @@ end
 def run(number_of_processes, total_queues)
   read_stream, write_stream = IO.pipe
 
-  queues = []
-  (0..total_queues-1).each do |idx|
-    queues.push("queue:q#{idx}")
+  queues = (0..total_queues-1).map do |idx|
+    "queue:q#{idx}"
   end
 
   Sidekiq.logger.info("Queues are: #{queues}")

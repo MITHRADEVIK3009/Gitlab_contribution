@@ -43,8 +43,7 @@ RSpec.describe Gitlab::Themes, :lib do
 
   describe '.each' do
     it 'passes the block to the THEMES Array' do
-      ids = []
-      described_class.each { |theme| ids << theme.id }
+      ids = described_class.map { |theme| theme.id }
       expect(ids).not_to be_empty
     end
   end

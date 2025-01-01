@@ -109,34 +109,33 @@ RSpec.describe Packages::Pypi::CreatePackageService, :aggregate_failures, featur
     end
 
     context 'with a very long metadata field' do
-      where(:field_name, :param_name, :max_length) do
-        :required_python          | :requires_python | ::Packages::Pypi::Metadatum::MAX_REQUIRED_PYTHON_LENGTH
-        :keywords                 | nil              | ::Packages::Pypi::Metadatum::MAX_KEYWORDS_LENGTH
-        :metadata_version         | nil              | ::Packages::Pypi::Metadatum::MAX_METADATA_VERSION_LENGTH
-        :description              | nil              | ::Packages::Pypi::Metadatum::MAX_DESCRIPTION_LENGTH
-        :summary                  | nil              | ::Packages::Pypi::Metadatum::MAX_SUMMARY_LENGTH
-        :description_content_type | nil              | ::Packages::Pypi::Metadatum::MAX_DESCRIPTION_CONTENT_TYPE_LENGTH
-        :author_email             | nil              | ::Packages::Pypi::Metadatum::MAX_AUTHOR_EMAIL_LENGTH
+      let(:params) do
+        super().merge(
+          requires_python: super_long_field,
+          keywords: super_long_field,
+          metadata_version: super_long_field,
+          description: super_long_field,
+          summary: super_long_field,
+          description_content_type: super_long_field,
+          author_email: super_long_field
+        )
       end
 
-      with_them do
-        let(:truncated_field) { ('x' * (max_length + 1)).truncate(max_length) }
-
-        before do
-          key = param_name || field_name
-
-          params.merge!(
-            { key.to_sym => 'x' * (max_length + 1) }
-          )
-        end
-
-        it 'truncates the field and creates the package and its metadata' do
-          expect { service_response }.to change { Packages::Package.pypi.count }.by(1)
-                                    .and change { Packages::Pypi::Metadatum.count }.by(1)
-
-          expect(created_package.pypi_metadatum.public_send(field_name)).to eq(truncated_field)
-        end
+      let(:expected_pypi_metadata) do
+        super().merge(
+          required_python: super_long_field.truncate(::Packages::Pypi::Metadatum::MAX_REQUIRED_PYTHON_LENGTH),
+          keywords: super_long_field.truncate(::Packages::Pypi::Metadatum::MAX_KEYWORDS_LENGTH),
+          metadata_version: super_long_field.truncate(::Packages::Pypi::Metadatum::MAX_METADATA_VERSION_LENGTH),
+          description: super_long_field.truncate(::Packages::Pypi::Metadatum::MAX_DESCRIPTION_LENGTH),
+          summary: super_long_field.truncate(::Packages::Pypi::Metadatum::MAX_SUMMARY_LENGTH),
+          description_content_type: super_long_field.truncate(::Packages::Pypi::Metadatum::MAX_DESCRIPTION_CONTENT_TYPE_LENGTH),
+          author_email: super_long_field.truncate(::Packages::Pypi::Metadatum::MAX_AUTHOR_EMAIL_LENGTH)
+        )
       end
+
+      let(:super_long_field) { 'x' * 10000 }
+
+      it_behaves_like 'a success response for valid package'
     end
 
     context 'with an existing package' do

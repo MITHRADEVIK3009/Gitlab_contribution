@@ -1,0 +1,164 @@
+#!/usr/bin/env bash
+
+set -eo pipefail
+
+PROJECT=$1
+
+install_common_deps() {
+  echo "Installing common dependencies..."
+  gem install gitlab-sdk sentry-ruby zeitwerk tty-spinner
+}
+
+install_macos_deps() {
+  echo "Installing macOS dependencies..."
+  brew install libyaml
+}
+
+install_linux_deps() {
+  echo "Installing Linux dependencies..."
+  apt-get update && apt-get install -y ruby3.1
+}
+
+install_gitaly_deps() {
+  echo "Installing Gitaly-specific dependencies..."
+
+  if [[ "$BUILD_OS" == "darwin" ]]; then
+    asdf plugin add markdownlint-cli2 https://github.com/paulo-ferraz-oliveira/asdf-markdownlint-cli2.git
+  elif [[ "$BUILD_OS" == "linux" ]]; then
+    apt-get install -y libcurl4-openssl-dev libpcre2-dev libssl-dev libz-dev
+  fi
+}
+
+install_os_deps() {
+  if [[ "$BUILD_OS" == "darwin" ]]; then
+    install_macos_deps
+  elif [[ "$BUILD_OS" == "linux" ]]; then
+    install_linux_deps
+  fi
+
+  if [[ "$PROJECT" == "gitaly" ]]; then
+    install_gitaly_deps
+  fi
+}
+
+clone_repository() {
+  local repo_url=$1
+  local branch=$2
+  local work_dir=$3
+
+  echo "Cloning $repo_url..."
+  git clone --branch "$branch" --depth 1 --single-branch "$repo_url"
+  cd "$work_dir" || exit 1
+}
+
+setup_build_environment() {
+  echo "Setting up build environment..."
+  mkdir -p build
+
+  if [[ "$BUILD_OS" == "darwin" ]]; then
+    echo "Running asdf install for macOS..."
+    asdf install
+  fi
+}
+
+generate_checksums() {
+  echo "Generating checksums..."
+  find build -type f -print0 | xargs -0 sha256sum > checksums.txt
+}
+
+compile_gitaly() {
+  local version
+  version=$(curl --url "$GITALY_SERVER_VERSION_FILE_URL")
+
+  clone_repository "https://gitlab.com/gitlab-org/gitaly.git" "master" "gitaly"
+  setup_build_environment
+
+  echo "Building Gitaly..."
+  git checkout "$version"
+  GOOS=$BUILD_OS GOARCH=$BUILD_ARCH make WITH_BUNDLED_GIT=YesPlease BUNDLE_FLAGS=--no-deployment
+
+  echo "Cleaning up unnecessary binaries..."
+  rm _build/bin/gitaly-git*
+  rm _build/bin/gitaly-{ssh,hooks,lfs-smudge,gpg}
+
+  echo "Moving binaries to build directory..."
+  mv _build/bin/* build
+
+  generate_checksums
+
+  cd "$CI_PROJECT_DIR" || exit 1
+    
+  echo "Uploading Gitaly package..."
+  support/package-helper gitaly upload
+}
+
+compile_gitlab_shell() {
+  local version
+  version=$(curl --url "$GITLAB_SHELL_VERSION_FILE_URL")
+
+  clone_repository "https://gitlab.com/gitlab-org/gitlab-shell.git" "v$version" "gitlab-shell"
+  setup_build_environment
+
+  echo "Building GitLab Shell..."
+  CGO_ENABLED=0 GOOS=$BUILD_OS GOARCH=$BUILD_ARCH make build
+
+  echo "Moving binaries to build directory..."
+  mv bin/* build
+
+  generate_checksums
+
+  cd "$CI_PROJECT_DIR" || exit 1
+    
+  echo "Uploading GitLab Shell package..."
+  support/package-helper gitlab_shell upload
+}
+
+compile_workhorse() {
+  clone_repository "https://gitlab.com/gitlab-org/gitlab.git" "master" "gitlab/workhorse"
+  setup_build_environment
+
+  echo "Building GitLab Workhorse..."
+  GOOS=$BUILD_OS GOARCH=$BUILD_ARCH make
+
+  echo "Moving binaries to build directory..."
+  mv gitlab-* build
+
+  generate_checksums
+
+  cd "$CI_PROJECT_DIR" || exit 1
+    
+  echo "Uploading GitLab Workhorse package..."
+  support/package-helper workhorse upload
+}
+
+main() {
+  required_vars=(PROJECT BUILD_OS BUILD_ARCH)
+
+  for var in "${required_vars[@]}"; do
+    if [[ -z "${!var}" ]]; then
+      echo "Error: $var environment variable is not set"
+      exit 1
+    fi
+  done
+
+  install_os_deps
+  install_common_deps
+
+  case "$PROJECT" in
+    gitaly)
+      compile_gitaly
+      ;;
+    gitlab-shell)
+      compile_gitlab_shell
+      ;;
+    workhorse)
+      compile_workhorse
+      ;;
+    *)
+      echo "Usage: $0 [gitaly|gitlab-shell|workhorse]"
+      exit 1
+      ;;
+  esac
+}
+
+main "$@"

@@ -186,7 +186,8 @@ RSpec.describe 'Issue Sidebar', feature_category: :team_planning do
         wait_for_all_requests
       end
 
-      it 'selects and updates the right iteration', :aggregate_failures do
+      it 'selects and updates the right iteration', :aggregate_failures,
+        quarantine: 'https://gitlab.com/gitlab-org/gitlab/-/issues/511235' do
         find_and_click_edit_iteration
 
         within_testid('iteration-edit') do

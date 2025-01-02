@@ -49,7 +49,7 @@ module GDK
         diagnostics.map do |diagnostic|
           Thread.new do
             Thread.current[:results] = perform_diagnosis_for(diagnostic)
-            out.print('.', stderr: true)
+            out.print(output_dot, stderr: true)
           end
         end
       end
@@ -57,6 +57,7 @@ module GDK
       def perform_diagnosis_for(diagnostic)
         diagnostic.message unless diagnostic.success?
       rescue StandardError => e
+        Thread.current[:unexpected_error] = true
         @unexpected_error = true
         diagnostic.message(([e.message] + e.backtrace).join("\n"))
       end
@@ -79,6 +80,13 @@ module GDK
         diagnostic_results.each do |result|
           out.puts(result)
         end
+      end
+
+      def output_dot
+        return out.wrap_in_color('E', Output::COLOR_CODE_RED) if Thread.current[:unexpected_error]
+        return out.wrap_in_color('W', Output::COLOR_CODE_YELLOW) if Thread.current[:results]
+
+        out.wrap_in_color('.', Output::COLOR_CODE_GREEN)
       end
     end
   end

@@ -21,7 +21,7 @@ RSpec.describe 'User views iteration', feature_category: :team_planning do
 
   RSpec.shared_examples 'render iteration page' do
     context 'view an iteration' do
-      it 'shows iteration info' do
+      it 'shows iteration info', quarantine: 'https://gitlab.com/gitlab-org/gitlab/-/issues/511235' do
         aggregate_failures 'shows iteration info and dates' do
           expect(page).to have_content(iteration.title)
           expect(page).to have_content(iteration.description)

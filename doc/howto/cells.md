@@ -87,7 +87,6 @@ You should not manually modify generated cell configuration.
 
 All configuration settings are inherited from main GDK configuration except for these settings:
 
-- `cells.port_offset`: calculated dynamically.
 - `cells.enabled`: disabled inside follower cells.
 - `gitlab_http_router.enabled`: disabled inside follower cells.
 - `gitlab_topology_service.enabled`: disabled inside follower cells.

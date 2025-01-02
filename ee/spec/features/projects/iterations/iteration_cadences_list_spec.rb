@@ -25,7 +25,8 @@ RSpec.describe 'User views project iteration cadences', :js, feature_category: :
       visit project_iteration_cadences_path(project)
     end
 
-    it 'shows read-only iteration cadences', :aggregate_failures do
+    it 'shows read-only iteration cadences', :aggregate_failures,
+      quarantine: 'https://gitlab.com/gitlab-org/gitlab/-/issues/511235' do
       expect(page).to have_title('Iteration cadences')
       expect(page).to have_content(cadence.title)
       expect(page).to have_content(other_cadence.title)

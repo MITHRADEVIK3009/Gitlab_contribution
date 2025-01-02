@@ -24,6 +24,11 @@
     expire_in: 2 days
     when: always
   timeout: 2h
+  parallel:
+    matrix:
+      - TOOL_VERSIONS_MANAGER:
+        - "asdf"
+        - "mise"
 
 start:
   extends: .verify-base-job

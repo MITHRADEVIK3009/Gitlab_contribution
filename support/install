@@ -50,7 +50,13 @@ clone_gdk_if_needed() {
   if [[ -d ${GDK_INSTALL_DIR} ]]; then
     echo "INFO: A ${GDK_INSTALL_DIR} directory already exists in the current working directory, resuming.."
   else
-    git clone "${GDK_REPO_URL}" "${GDK_INSTALL_DIR}"
+      git clone "${GDK_REPO_URL}" "${GDK_INSTALL_DIR}"
+  fi
+
+  if [[ "${TOOL_VERSIONS_MANAGER}" == "mise" ]]; then
+      echo "INFO: Configuring environment for mise"
+
+      echo -e "---\nasdf:\n  opt_out: true\nmise:\n  enabled: true\n" > /home/gdk/gdk/gdk.yml
   fi
 }
 
@@ -65,7 +71,11 @@ bootstrap() {
 
 gdk_install() {
   # shellcheck disable=SC1090
-  source "${ASDF_SH_PATH}"
+
+  if [[ -z ${USE_MISE} ]]; then
+    source "${ASDF_SH_PATH}"
+  fi
+
   gdk install gitlab_repo="$GITLAB_REPO_URL" telemetry_user="$GITLAB_USERNAME"
 }
 

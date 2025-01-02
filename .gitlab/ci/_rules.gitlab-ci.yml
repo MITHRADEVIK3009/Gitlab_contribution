@@ -31,17 +31,6 @@
 ####################
 # Changes patterns #
 ####################
-.docs-changes: &docs-changes
-  - "**/*.{md}"
-  - "{doc}/**/*"
-  - ".markdownlint.yml"
-  - "package.json"
-  - "yarn.lock"
-
-.ruby-version-changes: &ruby-version-changes
-  - ".ruby-version"
-  - ".tool-versions"
-
 .code-changes: &code-changes
   - "**/*.{rb,erb,sh,yml,example,types}"
   - "{lib,gem,bin}/**/*"
@@ -63,6 +52,13 @@
   - "Vagrantfile"
   - "gitlab-openldap/**/*"
   - "vagrant/assets/**/*"
+
+.docs-changes: &docs-changes
+  - "**/*.{md}"
+  - "{doc}/**/*"
+  - ".markdownlint.yml"
+  - "package.json"
+  - "yarn.lock"
 
 .docs-code-changes: &docs-code-changes
   - "**/*.{md}"
@@ -86,43 +82,23 @@
   - "gitlab-openldap/**/*"
   - "vagrant/assets/**/*"
 
+.gitlab-remote-code-changes: &gitlab-remote-code-changes
+  - "packages_debian.txt"
+  - "support/gitlab-remote-development/**/*"
+
 .gitpod-code-changes: &gitpod-code-changes
   - "support/gitpod/**/*"
   - "support/ci/verify-gitpod-docker-image"
   - ".gitlab-ci.yml"
   - ".gitlab/ci/{build,deploy,verify}.gitlab-ci.yml"
 
-.gitlab-remote-code-changes: &gitlab-remote-code-changes
-  - "packages_debian.txt"
-  - "support/gitlab-remote-development/**/*"
+.ruby-version-changes: &ruby-version-changes
+  - ".ruby-version"
+  - ".tool-versions"
 
 #########
 # Rules #
 #########
-.rules:docs-changes:
-  rules:
-    - changes: *docs-changes
-
-.rules:ruby-version-changes:
-  rules:
-    - changes: *ruby-version-changes
-
-.rules:code-changes-verify:
-  rules:
-    - <<: *if-release-image
-      when: never
-    - <<: *if-merge-request-expedited
-      when: never
-    - <<: *if-default-branch-schedule
-    - changes: *code-changes
-
-.rules:code-changes:
-  rules:
-    - <<: *if-release-image
-      when: never
-    - <<: *if-default-branch-schedule
-    - changes: *code-changes
-
 .rules:build-integration-image:
   rules:
     - !reference [.rules:code-changes-verify, rules]
@@ -133,6 +109,67 @@
     - <<: *if-merge-request
       changes: *code-changes
       when: manual
+
+.rules:code-changes:
+  rules:
+    - <<: *if-release-image
+      when: never
+    - <<: *if-default-branch-schedule
+    - changes: *code-changes
+
+.rules:code-changes-verify:
+  rules:
+    - <<: *if-release-image
+      when: never
+    - <<: *if-merge-request-expedited
+      when: never
+    - <<: *if-default-branch-schedule
+    - changes: *code-changes
+
+.rules:compile-binary:
+  rules:
+    - <<: *if-fork
+      when: never
+    - <<: *if-run-compile-jobs-label
+    - <<: *if-default-branch-schedule
+    - <<: *if-merge-request
+      when: never
+    - changes: *code-changes
+
+.rules:deploy-image:
+  rules:
+    - <<: *if-release-image
+
+.rules:deploy-pages:
+  rules:
+    - <<: *if-release-image
+      when: never
+    - <<: *if-default-branch-schedule
+      when: never
+    - <<: *if-default-branch-refs
+      changes: *code-changes
+
+.rules:docs-changes:
+  rules:
+    - changes: *docs-changes
+
+.rules:docs-code-changes:
+  rules:
+    - changes: *docs-code-changes
+
+.rules:gitlab-remote-code-changes:
+  rules:
+    - <<: *if-release-image
+    - <<: *if-merge-request
+      changes: *gitlab-remote-code-changes
+
+.rules:gitpod-code-changes:
+  rules:
+    - <<: *if-release-image
+    - <<: *if-merge-request-expedited
+      when: never
+    - <<: *if-merge-request
+      changes: *gitpod-code-changes
 
 # This rule is for Golang upgrades using mise.
 # Since we don't have a Docker image with mise pre-installed yet, the job needs to install mise every time it runs.
@@ -149,16 +186,6 @@
       when: manual
       allow_failure: true
 
-.rules:compile-binary:
-  rules:
-    - <<: *if-fork
-      when: never
-    - <<: *if-run-compile-jobs-label
-    - <<: *if-default-branch-schedule
-    - <<: *if-merge-request
-      when: never
-    - changes: *code-changes
-
 .rules:packages-cleanup:
   rules:
     - <<: *if-merge-request
@@ -167,33 +194,6 @@
       when: never
     - <<: *if-default-branch-schedule-maintenance
 
-.rules:docs-code-changes:
+.rules:ruby-version-changes:
   rules:
-    - changes: *docs-code-changes
-
-.rules:gitpod-code-changes:
-  rules:
-    - <<: *if-release-image
-    - <<: *if-merge-request-expedited
-      when: never
-    - <<: *if-merge-request
-      changes: *gitpod-code-changes
-
-.rules:gitlab-remote-code-changes:
-  rules:
-    - <<: *if-release-image
-    - <<: *if-merge-request
-      changes: *gitlab-remote-code-changes
-
-.rules:deploy-image:
-  rules:
-    - <<: *if-release-image
-
-.rules:deploy-pages:
-  rules:
-    - <<: *if-release-image
-      when: never
-    - <<: *if-default-branch-schedule
-      when: never
-    - <<: *if-default-branch-refs
-      changes: *code-changes
+    - changes: *ruby-version-changes

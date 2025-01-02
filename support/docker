@@ -91,6 +91,7 @@ case "$1" in
           --build-arg NODE_PATH="${NODE_PATH}" \
           --build-arg PUMA_SINGLE_MODE="${PUMA_SINGLE_MODE}" \
           --build-arg GDK_DEBUG="${GDK_DEBUG}" \
+          --build-arg TOOL_VERSIONS_MANAGER="${TOOL_VERSIONS_MANAGER}" \
           --file="support/ci/Dockerfile.verify" \
           --tag "${VERIFY_IMAGE}" \
           --push \

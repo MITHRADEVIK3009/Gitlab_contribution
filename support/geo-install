@@ -97,7 +97,11 @@ bootstrap() {
 
 gdk_install() {
   # shellcheck disable=SC1090
-  source "${ASDF_SH_PATH}"
+
+  if [[ -z ${USE_MISE} ]]; then
+    source "${ASDF_SH_PATH}"
+  fi
+
   gdk install
 }
 

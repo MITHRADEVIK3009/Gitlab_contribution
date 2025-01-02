@@ -9,6 +9,7 @@ ENV LC_ALL=en_US.UTF-8
 ENV LANG=en_US.UTF-8
 ENV LANGUAGE=en_US.UTF-8
 ENV USE_MISE=true
+ENV PATH="/home/gdk/.local/bin:/home/gdk/.local/share/mise/bin:/home/gdk/.local/share/mise/shims:${PATH}"
 
 ARG MISE_VERSION_TO_INSTALL=v2024.12.6
 
@@ -26,8 +27,7 @@ COPY --chown=gdk . .
 
 SHELL ["/bin/bash", "-c"]
 
-RUN curl https://mise.run | sh \
-    && eval "$(/home/gdk/.local/bin/mise activate bash)" \
+RUN curl https://mise.run | bash \
     && echo "eval \"\$(/home/gdk/.local/bin/mise activate bash)\"" >> ~/.bashrc
 
 # Perform bootstrap
@@ -36,8 +36,7 @@ RUN curl https://mise.run | sh \
 # Remove build caches
 # Note: We cannot remove all of "$HOME/gdk/gitaly/_build/*" because we need to keep the compiled binaries in "$HOME/gdk/gitaly/_build/bin"
 #
-RUN eval "$(~/.local/bin/mise activate bash)" \
-    && ./support/bootstrap \
+RUN ./support/bootstrap \
     && sudo apt-get purge software-properties-common -y \
     && sudo apt-get clean -y \
     && sudo apt-get autoremove -y \

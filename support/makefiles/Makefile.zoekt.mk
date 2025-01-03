@@ -37,9 +37,9 @@ else
 endif
 
 zoekt/.git:
-	$(Q)GIT_REVISION="${zoekt_version}" CLONE_DIR=zoekt support/component-git-clone ${git_params} ${zoekt_repo} zoekt
+	$(Q)GIT_REVISION="${zoekt_version}" support/component-git-clone ${git_params} ${zoekt_repo} zoekt
 
-zoekt/bin/%: zoekt/.git zoekt-asdf-install
+zoekt/bin/%: zoekt/.git/pull zoekt-asdf-install
 	@echo
 	@echo "${DIVIDER}"
 	@echo "Building $@ version ${zoekt_version}"

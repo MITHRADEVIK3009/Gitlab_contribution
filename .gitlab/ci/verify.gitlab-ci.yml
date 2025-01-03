@@ -95,7 +95,6 @@ gitpod-docker-image:
     paths:
       - ./artifacts/log/*
     expire_in: 2 days
-    when: on_failure
   timeout: 1h
 
 geo-install:

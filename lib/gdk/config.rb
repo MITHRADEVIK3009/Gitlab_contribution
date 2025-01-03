@@ -161,7 +161,6 @@ module GDK
       settings :experimental do
         bool(:quiet) { config.gdk.quiet? }
         bool(:auto_reconfigure) { config.gdk.auto_reconfigure? }
-        bool(:ruby_services) { true }
       end
       bool(:overwrite_changes) { false }
       bool(:system_packages_opt_out) { false }

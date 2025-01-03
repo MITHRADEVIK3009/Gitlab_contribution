@@ -254,7 +254,6 @@ Experimental settings may be promoted to stable settings or they may be deprecat
 |---------|---------|-------------|
 | `gdk.experimental.auto_reconfigure` | `true`  | Set this to `true` to automatically run a `gdk reconfigure` after a successful `gdk update`. |
 | `gdk.experimental.quiet` | `true`  | Set this to `true` to reduce the level of output when updating the GDK. |
-| `gdk.experimental.ruby_services` | `true` | Set this to `true` to use pure Ruby services instead of relying upon the `Procfile`. |
 
 ##### Hooks
 

@@ -24,17 +24,13 @@ module Runit
 
     runit_config = Runit::Config.new(GDK.root)
 
-    if GDK.config.gdk.experimental.ruby_services?
-      # To make transition easier, we merge legacy services that haven't been migrated yet
-      # so that using experimental ruby services will always working even when partially migrated
-      services = GDK::Services.enabled
-      new_services = services.map(&:name)
-      legacy_services = runit_config.services_from_procfile.reject { |legacy| new_services.include?(legacy.name) }
+    # To make transition easier, we merge legacy services that haven't been migrated yet
+    # so that using Ruby services will always working even when partially migrated
+    services = GDK::Services.enabled
+    new_services = services.map(&:name)
+    legacy_services = runit_config.services_from_procfile.reject { |legacy| new_services.include?(legacy.name) }
 
-      runit_config.render(services: services + legacy_services)
-    else
-      runit_config.render
-    end
+    runit_config.render(services: services + legacy_services)
 
     # It is important that we use an absolute path with `runsvdir`: this
     # allows us to distinguish processes belonging to different GDK

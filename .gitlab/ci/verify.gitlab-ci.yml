@@ -35,11 +35,6 @@ start:
   script:
     - run_timed_command "support/ci/verify-start"
 
-start-legacy:
-  extends: .verify-base-job
-  script:
-    - run_timed_command "support/ci/verify-start-legacy"
-
 doctor:
   extends: .verify-base-job
   script:

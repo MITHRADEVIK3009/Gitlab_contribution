@@ -216,23 +216,6 @@ RSpec.describe Gitlab::Auth::Ldap::User do
         expect(ldap_user.gl_user.user_synced_attributes_metadata.provider).to eql 'ldapmain'
       end
     end
-
-    # TODO: figure out if this test is relevant
-    # currently fails because deleting the image
-    # doesn't set the image_synced attribute to false
-    # context "when LDAP doesn't set a user avatar" do
-    #  before do
-    #    info.delete(:image)
-    #  end
-
-    #  it "has user avatar set as not synced" do
-    #    expect(ldap_user.gl_user.user_synced_attributes_metadata.image_synced).to be_falsey
-    #  end
-
-    #  it "does not have user avatar set as read-only" do
-    #    expect(ldap_user.gl_user.read_only_attribute?(:image)).to be_falsey
-    #  end
-    # end
   end
 
   describe 'blocking' do

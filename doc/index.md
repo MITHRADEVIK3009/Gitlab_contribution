@@ -106,6 +106,7 @@ Before [using GDK to install GitLab](#use-gdk-to-install-gitlab), you must insta
 software, either:
 
 - [Using `asdf`](#install-dependencies-using-asdf).
+- [Using `mise`](#install-dependencies-using-mise)
 - [Manually](#install-dependencies-manually).
 
 If you've previously [managed your own dependencies](advanced.md), you can [migrate to `asdf`](migrate_to_asdf.md)
@@ -138,6 +139,41 @@ sure to [install `asdf`](https://asdf-vm.com/guide/getting-started.html#_3-insta
 1. If migrating from other version managers like RVM or rbenv, you can set
    [`legacy_version_file`](https://asdf-vm.com/manage/configuration.html#legacy-version-file) in `.asdfrc` to load the
    Ruby version from a different configuration file like `.ruby-version`.
+
+#### Install dependencies using `mise`
+
+Installing and managing dependencies automatically lets GDK manage dependencies for you using
+[`mise`](https://mise.jdx.dev/).
+
+1. Clone the `gitlab-development-kit` repository into your preferred location, if you haven't previously:
+
+   ```shell
+   git clone https://gitlab.com/gitlab-org/gitlab-development-kit.git gdk
+   ```
+
+1. Change into the GDK project directory:
+
+   ```shell
+   cd gdk
+   ```
+
+1. Configure GDK to use `mise` instead of `asdf`:
+
+   ```shell
+   cat << EOF > gdk.yml
+   ---
+   asdf:
+      opt_out: true
+   mise:
+      enabled: true
+   EOF
+   ```
+
+1. Install all dependencies using `mise`:
+
+   ```shell
+   make bootstrap
+   ```
 
 #### Install dependencies manually
 

@@ -20,6 +20,6 @@ module EnforcesStepUpAuthentication
     return if session.dig(:omniauth_step_up_auth, :step_up_auth_authenticated)
 
     current_user_mode.disable_admin_mode! if current_user_mode.admin_mode?
-    redirect_to(new_admin_session_path, notice: "Step-up auth not successful")
+    redirect_to(new_admin_session_path, notice: _("Step-up auth not successful"))
   end
 end

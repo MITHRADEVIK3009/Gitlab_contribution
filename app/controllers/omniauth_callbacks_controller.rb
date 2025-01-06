@@ -163,7 +163,7 @@ class OmniauthCallbacksController < Devise::OmniauthCallbacksController
       set_session_active_since(oauth['provider']) if ::AuthHelper.saml_providers.include?(oauth['provider'].to_sym)
       track_event(current_user, oauth['provider'], 'succeeded')
 
-      set_omniauth_step_up_auth_in_session
+      handle_step_up_auth
 
       if Gitlab::CurrentSettings.admin_mode
         return admin_mode_flow(auth_module::User) if current_user_mode.admin_mode_requested?
@@ -410,17 +410,16 @@ class OmniauthCallbacksController < Devise::OmniauthCallbacksController
     end
   end
 
-  def set_omniauth_step_up_auth_in_session
+  def handle_step_up_auth
     return if Feature.disabled?(:omniauth_step_up_auth_for_admin_mode, current_user)
-    return unless ::Gitlab::Auth::OAuth::StepUpAuthentication.config_exists?(oauth: oauth, scope: :admin_mode)
 
-    result_step_up_auth_succeeded =
-      ::Gitlab::Auth::OAuth::StepUpAuthentication.conditions_fulfilled?(oauth: oauth, scope: :admin_mode)
+    step_up_auth_flow =
+      ::Gitlab::Auth::Oidc::StepUpAuthentication.build_flow(session: session, provider: oauth.provider)
 
-    session[:omniauth_step_up_auth] = {
-      provider: oauth.provider,
-      step_up_auth_authenticated: result_step_up_auth_succeeded
-    }
+    return unless step_up_auth_flow.enabled_by_config?
+    return unless step_up_auth_flow.requested?
+
+    step_up_auth_flow.evaluate!(oauth.extra.raw_info)
   end
 
   def admin_mode_flow(auth_user_class)

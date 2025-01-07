@@ -330,6 +330,16 @@ KAS:
 gdk restart gitlab-k8s-agent
 ```
 
+## (Optional) Run KAS manually
+
+When working on KAS, it can be convenient to run KAS manually instead of running it through the GDK `Procfile`. 
+For example, this method can be ideal if you want to run KAS with a debugger, directly from the IDE, or run multiple KAS replicas.
+
+```shell
+gdk config set gitlab_k8s_agent.configure_only true
+gdk reconfigure
+```
+
 ## (Optional) Disable automatic repository updates
 
 When working on the agent, you probably want to manage the repository on your

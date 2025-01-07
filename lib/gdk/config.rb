@@ -478,6 +478,7 @@ module GDK
     settings :gitlab_k8s_agent do
       bool(:enabled) { false }
       bool(:auto_update) { true }
+      bool(:configure_only) { false }
 
       string(:agent_listen_network) { 'tcp' }
       string(:agent_listen_address) { "#{config.listen_address}:8150" }

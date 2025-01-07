@@ -60,13 +60,14 @@ checkmake:
   extends:
     - .test-job
     - .rules:code-changes
-  needs:
-    - release-image
-  image: $DEFAULT_BRANCH_IMAGE
-  before_script:
-    - gem install gitlab-sdk sentry-ruby tty-spinner
+  image:
+    name: golang:latest
   script:
-    - make checkmake
+    - go install github.com/mikefarah/yq/v4@latest
+    - CHECKMAKE_VERSION=$(yq '.dev.checkmake.version' < gdk.example.yml)
+    - go install "github.com/mrtazz/checkmake/cmd/checkmake@$CHECKMAKE_VERSION"
+    - cat Makefile support/makefiles/*.mk > tmp/.makefile_combined
+    - checkmake tmp/.makefile_combined && echo -e "\b\bOK"
 
 gdk-example-yml:
   extends:

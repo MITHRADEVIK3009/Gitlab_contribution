@@ -4,10 +4,6 @@
 pre-push:
   parallel: true
   commands:
-    checkmake:
-      files: git diff --name-only --diff-filter=d $(git merge-base origin/main HEAD)..HEAD
-      glob: '*.mk'
-      run: make checkmake
     markdownlint:
       files: git diff --name-only --diff-filter=d $(git merge-base origin/main HEAD)..HEAD
       glob: '*.md'

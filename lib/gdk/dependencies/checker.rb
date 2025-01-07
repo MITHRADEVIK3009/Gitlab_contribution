@@ -3,7 +3,6 @@
 module GDK
   module Dependencies
     class Checker
-      EXPECTED_GO_VERSION = '1.20'
       EXPECTED_YARN_VERSION = '1.22.5'
       EXPECTED_NODEJS_VERSION = '20.12.2'
       EXPECTED_POSTGRESQL_VERSION = GDK::Postgresql.target_version.to_s
@@ -22,7 +21,6 @@ module GDK
 
       def check_all
         check_ruby_version
-        check_go_version
         check_nodejs_version
         check_yarn_version
         check_postgresql_version
@@ -60,20 +58,6 @@ module GDK
         expected = Gem::Version.new(GitlabVersions.new.ruby_version)
 
         @error_messages << require_minimum_version('Ruby', actual, expected) if actual < expected
-      end
-
-      def check_go_version
-        return unless check_binary('go')
-
-        current_version = Checker.parse_version(`go version`, prefix: 'go')
-        expected = Gem::Version.new(EXPECTED_GO_VERSION)
-
-        raise MissingDependency unless current_version
-
-        actual = Gem::Version.new(current_version)
-        @error_messages << require_minimum_version('Go', actual, expected) if actual < expected
-      rescue Errno::ENOENT, MissingDependency
-        @error_messages << missing_dependency('Go', minimum_version: EXPECTED_GO_VERSION)
       end
 
       def check_nodejs_version

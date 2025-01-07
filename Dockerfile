@@ -9,7 +9,7 @@ ENV LANG=en_US.UTF-8
 ENV LANGUAGE=en_US.UTF-8
 
 RUN apt-get update && apt-get install -y sudo locales locales-all software-properties-common \
-    && add-apt-repository ppa:git-core/ppa -y
+  && add-apt-repository ppa:git-core/ppa -y
 
 RUN useradd --user-group --create-home --groups sudo gdk
 RUN echo "gdk ALL=(ALL) NOPASSWD: ALL" > /etc/sudoers.d/gdk_no_password
@@ -24,7 +24,7 @@ ENV PATH="/home/gdk/.asdf/shims:/home/gdk/.asdf/bin:${PATH}"
 
 RUN bash ./support/bootstrap \
   # simple tests that tools work
-  && bash -lec "asdf version; go version; yarn --version; node --version; ruby --version" \
+  && bash -lec "asdf version; yarn --version; node --version; ruby --version" \
   # Remove unneeded packages
   && sudo apt-get purge software-properties-common -y \
   && sudo apt-get clean -y \

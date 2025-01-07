@@ -56,11 +56,9 @@ gdk:
   debug: false
   experimental:
     auto_reconfigure: true
-    quiet: true
   overwrite_changes: false
   preflight_checks_opt_out: false
   protected_config_files: []
-  quiet: true
   rubygems_update_opt_out: false
   runit_wait_secs: 20
   start_hooks:

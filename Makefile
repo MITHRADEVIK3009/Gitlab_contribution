@@ -26,8 +26,6 @@ $(error "ERROR: Cannot find 'rake'. Please run 'make bootstrap'.")
 endif
 endif
 
-export GDK_QUIET = $(gdk_quiet)
-
 ###############################################################################
 # Include all support/makefiles/*.mk files here                               #
 ###############################################################################

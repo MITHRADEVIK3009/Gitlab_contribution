@@ -2967,13 +2967,6 @@ RSpec.describe GDK::Config do
       end
     end
 
-    describe '#quiet' do
-      it 'defaults to true' do
-        expect(config.gdk.quiet).to be(true)
-        expect(config.gdk.quiet?).to be(true)
-      end
-    end
-
     describe '#auto_reconfigure' do
       it 'defaults to true' do
         expect(config.gdk.auto_reconfigure).to be(true)

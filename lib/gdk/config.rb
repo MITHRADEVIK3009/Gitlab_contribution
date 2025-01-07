@@ -154,12 +154,10 @@ module GDK
       bool(:debug) { false }
       bool(:__debug) { ENV.fetch('GDK_DEBUG', 'false') == 'true' || config.gdk.debug? }
       integer(:runit_wait_secs) { 20 }
-      bool(:quiet) { true }
       bool(:auto_reconfigure) { true }
       bool(:auto_rebase_projects) { false }
       bool(:use_bash_shim) { false }
       settings :experimental do
-        bool(:quiet) { config.gdk.quiet? }
         bool(:auto_reconfigure) { config.gdk.auto_reconfigure? }
       end
       bool(:overwrite_changes) { false }

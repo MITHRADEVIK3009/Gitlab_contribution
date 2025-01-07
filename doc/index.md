@@ -262,7 +262,7 @@ errors. If these errors occur:
 - Run `gdk doctor`, which can detect problems and offer possible solutions.
 - Refer to the [troubleshooting page](troubleshooting/index.md).
 - [Open an issue in the GDK tracker](https://gitlab.com/gitlab-org/gitlab-development-kit/issues).
-- Run `gdk pristine` to restore your GDK to a pristine state.
+- Run [`gdk pristine`](gdk_commands.md#gdk-pristine) to reinstall dependencies, remove temporary files, and clear caches.
 
 ## Use GitLab Enterprise features
 

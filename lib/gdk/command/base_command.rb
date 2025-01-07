@@ -54,7 +54,7 @@ module GDK
             see if there are known issues.
 
           - Run 'gdk reset-data' if appropriate.
-          - Run 'gdk pristine' which will restore your GDK to a pristine state.
+          - Run 'gdk pristine' to reinstall dependencies, remove temporary files, and clear caches.
         HELP_MESSAGE
         out.divider(length: 55)
       end

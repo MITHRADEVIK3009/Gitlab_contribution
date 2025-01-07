@@ -76,14 +76,11 @@ shellcheck:
 	@support/dev/shellcheck
 
 .PHONY: checkmake
-checkmake: ${dev_checkmake_binary}
+checkmake:
 	@echo -n "Checkmake:   "
 	@cat Makefile support/makefiles/*.mk > tmp/.makefile_combined
 	@${dev_checkmake_binary} tmp/.makefile_combined && echo -e "\b\bOK"
 	@rm -f tmp/.makefile_combined
-
-${dev_checkmake_binary}:
-	@support/dev/checkmake-install
 
 .PHONY: verify-gdk-example-yml
 verify-gdk-example-yml:

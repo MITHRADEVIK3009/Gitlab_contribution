@@ -32,9 +32,6 @@ RSpec.describe GDK::Command::Pristine do
         # gdk_tmp_clean
         expect_gdk_shellout_command(described_class::GIT_CLEAN_TMP_CMD, chdir: config.gdk_root).and_return(shellout_double)
 
-        # go_clean_cache
-        expect_gdk_shellout_command(described_class::GO_CLEAN_CACHE_CMD, chdir: config.gdk_root).and_return(shellout_double)
-
         # gdk_bundle
         expect_gdk_shellout_command(subject.bundle_install_cmd, chdir: config.gdk_root).and_return(shellout_double)
         expect_gdk_shellout_command(described_class::BUNDLE_PRISTINE_CMD, chdir: config.gdk_root).and_return(shellout_double)

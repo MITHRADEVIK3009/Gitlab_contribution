@@ -17,6 +17,7 @@ module GDK
         command += %W[-config "#{config_file}"]
         command += %W[-listenAddr "#{listen_address}"]
         command += %w[-logFormat json]
+        command += %W[-apiCiLongPollingDuration "#{ci_long_polling_duration}"]
         command += %W[-prometheusListenAddr "#{prometheus_listen_addr}"] if config.prometheus.enabled?
         command += auth_backend_option
 
@@ -59,6 +60,10 @@ module GDK
 
       def listen_address
         config.workhorse.__command_line_listen_addr
+      end
+
+      def ci_long_polling_duration
+        "#{config.workhorse.ci_long_polling_seconds}s"
       end
 
       def prometheus_listen_addr

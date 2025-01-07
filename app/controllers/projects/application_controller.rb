@@ -3,6 +3,7 @@
 class Projects::ApplicationController < ApplicationController
   include CookiesHelper
   include RoutableActions
+  include EnforcesNamespaceStepUpAuthentication
   include ChecksCollaboration
 
   skip_before_action :authenticate_user!
@@ -19,6 +20,25 @@ class Projects::ApplicationController < ApplicationController
   rescue_from Gitlab::Template::Finders::RepoTemplateFinder::FileNotFoundError do |exception|
     log_exception(exception)
     render_404
+  end
+
+  protected
+
+  # def step_up_auth_protected_namespace
+  #   return project&.namespace if project&.namespace.present?
+
+  #   Namespace.find(params[:namespace_id]) if params[:namespace_id].present?
+  #   params[:namespace_id].present?
+  # end
+
+  def authenticate_user!
+    super
+
+    enforce_step_up_auth_for_namespace
+  end
+
+  def enforce_step_up_auth_for_namespace
+    enforce_step_up_auth_for(project&.namespace)
   end
 
   private

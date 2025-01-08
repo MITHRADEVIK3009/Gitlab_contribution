@@ -266,6 +266,7 @@ module GDK
       bool(:skip_compile) { config.__supports_precompiled_binaries }
       bool(:skip_setup) { false }
       port(:configured_port, 'workhorse')
+      integer(:ci_long_polling_seconds) { 0 }
 
       settings :__listen_settings do
         string(:__type) do

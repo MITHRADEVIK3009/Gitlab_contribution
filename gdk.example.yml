@@ -577,6 +577,7 @@ webpack:
   vendor_dll: false
   vue_version: 2
 workhorse:
+  ci_long_polling_seconds: 0
   configured_port: 3333
   skip_compile: true
   skip_setup: false

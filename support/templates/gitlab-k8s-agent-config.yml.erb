@@ -39,3 +39,17 @@ observability:
     otlp_token_secret_file: "<%= config.gitlab_k8s_agent.otlp_token_secret_file %>"
     otlp_ca_certificate_file: "<%= config.gitlab_k8s_agent.otlp_ca_certificate_file %>"
   <%- end %>
+<%- if config.gitlab_k8s_agent.autoflow.enabled? %>
+autoflow:
+  http_client:
+    allowed_ips: <%= config.gitlab_k8s_agent.autoflow.__http_client.allowed_ips %>
+    allowed_ports: <%= config.gitlab_k8s_agent.autoflow.__http_client.allowed_ports %>
+  temporal:
+    host_port: '<%= config.gitlab_k8s_agent.autoflow.temporal.host_port %>'
+    namespace: '<%= config.gitlab_k8s_agent.autoflow.temporal.namespace %>'
+    <%- if config.gitlab_k8s_agent.autoflow.temporal.enable_tls %>
+    enable_tls: true
+    certificate_file: '<% config.gitlab_k8s_agent.autoflow.temporal.certificate_file %>'
+    key_file: '<% config.gitlab_k8s_agent.autoflow.temporal.key_file %>'
+    <%- end %>
+<%- end %>

@@ -492,7 +492,8 @@ RSpec.describe GDK::Config do
       let(:raw_yaml) { "---\ngdk:\n  debug" }
 
       it 'raises an exception' do
-        expect { described_class.load_from_file.gdk.validate! }.to raise_error(/undefined method `fetch' for "debug":String/)
+        # Ruby 3.3 warns with 'an instance of String'
+        expect { described_class.load_from_file.gdk.validate! }.to raise_error(/undefined method `fetch' for ("debug":String|an instance of String)/)
       end
     end
 

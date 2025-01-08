@@ -40,7 +40,7 @@ _gdk()
     if [ -n "$root" ]; then
       case "$action" in
         start|stop|status|restart|tail)
-          words=$(awk -F: '/^[^#:]+:/ { print $1 }' "$root/Procfile")
+          words=$(ls "$root/services")
           ;;
         psql)
           if [ "$index" = 2 ]; then

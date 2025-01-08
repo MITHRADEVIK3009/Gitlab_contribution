@@ -27,8 +27,7 @@ module Runit
     # To make transition easier, we merge legacy services that haven't been migrated yet
     # so that using Ruby services will always working even when partially migrated
     services = GDK::Services.enabled
-    new_services = services.map(&:name)
-    legacy_services = runit_config.services_from_procfile.reject { |legacy| new_services.include?(legacy.name) }
+    legacy_services = runit_config.services_from_procfile
 
     runit_config.render(services: services + legacy_services)
 

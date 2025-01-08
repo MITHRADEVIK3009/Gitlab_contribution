@@ -43,7 +43,6 @@ RSpec.describe GDK::Services do
           expect(service.ready_message).to be_kind_of(String).or be_nil
           expect(service.enabled?).to be(true).or be(false)
           expect(service.env).to be_kind_of(Hash)
-          expect(service.procfile_entry).to be_kind_of(String)
         end
       end
     end

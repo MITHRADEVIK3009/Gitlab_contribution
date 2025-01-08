@@ -560,6 +560,36 @@ module GDK
       string(:otlp_endpoint) { '' }
       string(:otlp_ca_certificate_file) { '' }
       string(:otlp_token_secret_file) { '' }
+
+      settings :autoflow do
+        bool(:enabled) { false }
+
+        settings :__http_client do
+          array(:allowed_ips) do
+            [
+              config.listen_address
+            ]
+          end
+          array(:allowed_ports) do
+            [
+              80,
+              443,
+              config.port
+            ]
+          end
+        end
+
+        settings :temporal do
+          # localhost:7233 is the default host:port for the Temporal dev server.
+          string(:host_port) { 'localhost:7233' }
+          # "default" is the default namespace of the Temporal dev server.
+          string(:namespace) { 'default' }
+          # The following settings are for Temporal Cloud mTLS authentication.
+          bool(:enable_tls) { false }
+          string(:certificate_file) { '' }
+          string(:key_file) { '' }
+        end
+      end
     end
 
     settings :omniauth do

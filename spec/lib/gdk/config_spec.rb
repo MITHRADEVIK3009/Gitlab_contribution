@@ -2200,6 +2200,36 @@ RSpec.describe GDK::Config do
         expect(config.gitlab_k8s_agent.otlp_ca_certificate_file).to be('')
       end
     end
+
+    describe 'autoflow' do
+      it 'is disabled by default' do
+        expect(config.gitlab_k8s_agent.autoflow.enabled).to be(false)
+      end
+
+      describe '__http_client' do
+        it 'allows listen address' do
+          expect(config.gitlab_k8s_agent.autoflow.__http_client.allowed_ips).to include('127.0.0.1')
+        end
+
+        it 'allows listen port' do
+          expect(config.gitlab_k8s_agent.autoflow.__http_client.allowed_ports).to include(3000)
+        end
+
+        it 'allows standard HTTP and HTTPS ports' do
+          expect(config.gitlab_k8s_agent.autoflow.__http_client.allowed_ports).to include(80, 443)
+        end
+      end
+
+      describe 'temporal' do
+        it 'configures Temporal dev server host port by default' do
+          expect(config.gitlab_k8s_agent.autoflow.temporal.host_port).to eq('localhost:7233')
+        end
+
+        it 'configures Temporal dev server namespace by default' do
+          expect(config.gitlab_k8s_agent.autoflow.temporal.namespace).to eq('default')
+        end
+      end
+    end
   end
 
   describe 'nginx' do

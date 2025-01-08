@@ -190,6 +190,14 @@ gitlab_k8s_agent:
   agent_listen_address: 127.0.0.1:8150
   agent_listen_network: tcp
   auto_update: true
+  autoflow:
+    enabled: false
+    temporal:
+      certificate_file: ''
+      enable_tls: false
+      host_port: localhost:7233
+      key_file: ''
+      namespace: default
   configure_only: false
   enabled: false
   internal_api_listen_address: 127.0.0.1:8153

@@ -20,7 +20,9 @@ NO_RAKE_REQUIRED := bootstrap bootstrap-packages lint
 # Generate a Makefile from Ruby and include it
 ifeq (,$(filter $(NO_RAKE_REQUIRED), $(MAKECMDGOALS)))
 ifdef RAKE
+ifndef SKIP_GENERATE_GDK_CONFIG_MK
 include $(shell rake gdk-config.mk)
+endif
 else
 $(error "ERROR: Cannot find 'rake'. Please run 'make bootstrap'.")
 endif

@@ -157,10 +157,14 @@ module AuthHelper
   def step_up_auth_params(provider_name, step_up_auth_scope)
     return {} if Feature.disabled?(:omniauth_step_up_auth_for_admin_mode, current_user)
 
-    provider_config_step_up_auth_params =
-      Gitlab::Auth::OAuth::Provider.config_for(provider_name)
-      &.dig('step_up_auth', step_up_auth_scope.to_s, 'params') || {}
-    provider_config_step_up_auth_params.transform_values { |v| v.is_a?(Hash) ? v.to_json : v }
+    provider_config_step_up_auth_scope =
+      Gitlab::Auth::OAuth::Provider.config_for(provider_name)&.dig('step_up_auth', step_up_auth_scope.to_s).to_h
+
+    return {} if provider_config_step_up_auth_scope.blank?
+
+    { step_up_auth_scope: step_up_auth_scope }
+      .merge!(provider_config_step_up_auth_scope['params'].to_h)
+      .transform_values { |v| v.is_a?(Hash) ? v.to_json : v }
   end
 
   def provider_image_tag(provider, size = 64)

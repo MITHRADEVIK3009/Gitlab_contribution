@@ -4,9 +4,24 @@ module Gitlab
   module Auth
     module OAuth
       module StepUpAuthentication
+        def self.required_for_admin_mode?
+          oauth_providers.any? { |provider| config_exists_by_name?(oauth_provider_name: provider, scope: :admin_mode) }
+        end
+
+        def self.authenticated_for_admin_mode?(session)
+          (session[:omniauth_step_up_auth] || {}).any? do |_, step_up_auth_state|
+            step_up_auth_state&.dig(:admin_mode, :state) == :authenticated
+          end
+        end
+
         def self.config_exists?(oauth:, scope: :admin_mode)
           get_id_token_claims_required_conditions(oauth.provider, scope).present? ||
             get_id_token_claims_included_conditions(oauth.provider, scope).present?
+        end
+
+        def self.config_exists_by_name?(oauth_provider_name:, scope: :admin_mode)
+          get_id_token_claims_required_conditions(oauth_provider_name, scope).present? ||
+            get_id_token_claims_included_conditions(oauth_provider_name, scope).present?
         end
 
         def self.conditions_fulfilled?(oauth:, scope: :admin_mode)
@@ -47,6 +62,10 @@ module Gitlab
           oauth_extra_raw_info = oauth.extra.raw_info.presence || {}
 
           oauth_extra_raw_info >= id_token_claims_required_conditions
+        end
+
+        private_class_method def self.oauth_providers
+          Gitlab::Auth::OAuth::Provider.providers || []
         end
       end
     end

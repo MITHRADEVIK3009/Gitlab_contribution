@@ -721,25 +721,26 @@ RSpec.describe OmniauthCallbacksController, type: :controller, feature_category:
           mock_auth_hash(provider, extern_uid, user.email, additional_info: { extra: { raw_info: mock_auth_hash_extra_raw_info } })
 
           request.env['omniauth.auth'] = Rails.application.env_config['omniauth.auth']
+          session['omniauth_step_up_auth'] = { 'openid_connect' => { admin_mode: { state: :requested } } }
 
           stub_omniauth_setting(enabled: true, auto_link_user: true, block_auto_created_users: false, providers: [ommiauth_provider_config_with_step_up_auth])
         end
 
         where(:included_id_token_claims, :required_id_token_claims, :mock_auth_hash_extra_raw_info, :step_up_auth_authenticated) do
-          nil                          | { claim_1: 'gold' } | { claim_1: 'gold' }                         | true
-          nil                          | { claim_1: 'gold' } | { claim_1: 'silver' }                       | false
-          nil                          | { claim_1: 'gold' } | {}                                          | false
-          nil                          | { claim_1: 'gold' } | { claim_1: nil }                            | false
-          nil                          | { claim_1: 'gold' } | { claim_3: 'other_value' }                  | false
-          { claim_2: %w[mfa fpt] }     | nil                 | { claim_2: 'mfa', claim_3: 'other_value' }  | true
-          { claim_2: %w[mfa fpt] }     | nil                 | { claim_2: 'fpt' }                          | true
-          { claim_2: %w[mfa fpt] }     | nil                 | { claim_2: 'other_amr' }                    | false
-          { claim_1: ['gold'] }        | { claim_1: 'gold' } | { claim_1: 'gold' }                         | true
-          { claim_1: %w[gold silver] } | { claim_1: 'gold' } | { claim_1: 'silver' }                       | true
-          { claim_2: %w[mfa fpt] }     | { claim_1: 'gold' } | { claim_1: 'gold', claim_2: 'mfa' }         | true
-          { claim_2: %w[mfa fpt] }     | { claim_1: 'gold' } | { claim_1: 'silver', claim_2: 'mfa' }       | true
-          { claim_2: %w[mfa fpt] }     | { claim_1: 'gold' } | { claim_1: 'gold', claim_2: 'other_amr' }   | true
-          { claim_2: %w[mfa fpt] }     | { claim_1: 'gold' } | { claim_1: 'silver', claim_2: 'other_amr' } | false
+          nil                          | { claim_1: 'gold' } | { claim_1: 'gold' }                         | :authenticated
+          nil                          | { claim_1: 'gold' } | { claim_1: 'silver' }                       | :rejected
+          nil                          | { claim_1: 'gold' } | {}                                          | :rejected
+          nil                          | { claim_1: 'gold' } | { claim_1: nil }                            | :rejected
+          nil                          | { claim_1: 'gold' } | { claim_3: 'other_value' }                  | :rejected
+          { claim_2: %w[mfa fpt] }     | nil                 | { claim_2: 'mfa', claim_3: 'other_value' }  | :authenticated
+          { claim_2: %w[mfa fpt] }     | nil                 | { claim_2: 'fpt' }                          | :authenticated
+          { claim_2: %w[mfa fpt] }     | nil                 | { claim_2: 'other_amr' }                    | :rejected
+          { claim_1: ['gold'] }        | { claim_1: 'gold' } | { claim_1: 'gold' }                         | :authenticated
+          { claim_1: %w[gold silver] } | { claim_1: 'gold' } | { claim_1: 'silver' }                       | :authenticated
+          { claim_2: %w[mfa fpt] }     | { claim_1: 'gold' } | { claim_1: 'gold', claim_2: 'mfa' }         | :authenticated
+          { claim_2: %w[mfa fpt] }     | { claim_1: 'gold' } | { claim_1: 'silver', claim_2: 'mfa' }       | :authenticated
+          { claim_2: %w[mfa fpt] }     | { claim_1: 'gold' } | { claim_1: 'gold', claim_2: 'other_amr' }   | :authenticated
+          { claim_2: %w[mfa fpt] }     | { claim_1: 'gold' } | { claim_1: 'silver', claim_2: 'other_amr' } | :rejected
         end
 
         with_them do
@@ -752,14 +753,18 @@ RSpec.describe OmniauthCallbacksController, type: :controller, feature_category:
               get provider
 
               expect(session.to_h).to include('omniauth_step_up_auth' => {
-                provider: 'openid_connect',
-                step_up_auth_authenticated: step_up_auth_authenticated
+                'openid_connect' => {
+                  admin_mode: {
+                    state: step_up_auth_authenticated
+                  }
+                }
               })
             end
 
             context 'when feature flag :omniauth_step_up_auth_for_admin_mode disabled' do
               before do
                 stub_feature_flags(omniauth_step_up_auth_for_admin_mode: false)
+                session.delete 'omniauth_step_up_auth'
               end
 
               it 'does not store step-up authentication evaluation result in session' do
@@ -771,6 +776,10 @@ RSpec.describe OmniauthCallbacksController, type: :controller, feature_category:
           end
 
           context 'when user is not signed in' do
+            before do
+              session.delete 'omniauth_step_up_auth'
+            end
+
             it 'does not store step-up authentication evaluation result in session' do
               get provider
 

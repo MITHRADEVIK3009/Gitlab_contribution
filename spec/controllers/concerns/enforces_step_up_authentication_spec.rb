@@ -30,28 +30,6 @@ RSpec.describe EnforcesStepUpAuthentication, feature_category: :system_access do
 
   shared_examples 'redirecting to new_admin_session_path' do
     it { is_expected.to redirect_to(new_admin_session_path) }
-  end
-
-  describe '#check_step_up_authentication_succeeded' do
-    it_behaves_like 'passing check for step up authentication'
-
-    context 'when omniauth_step_up_auth session is available' do
-      using RSpec::Parameterized::TableSyntax
-
-      before do
-        session[:omniauth_step_up_auth] =
-          { provider: 'openid_connect', step_up_auth_authenticated: step_up_auth_authenticated }
-      end
-
-      where(:step_up_auth_authenticated, :expected_examples) do
-        true  | 'passing check for step up authentication'
-        false | 'redirecting to new_admin_session_path'
-      end
-
-      with_them do
-        it_behaves_like params[:expected_examples]
-      end
-    end
 
     context 'when feature flag :omniauth_step_up_auth_for_admin_mode is disabled' do
       before do
@@ -59,6 +37,52 @@ RSpec.describe EnforcesStepUpAuthentication, feature_category: :system_access do
       end
 
       it_behaves_like 'passing check for step up authentication'
+    end
+  end
+
+  describe '#check_step_up_authentication_succeeded' do
+    using RSpec::Parameterized::TableSyntax
+
+    let(:provider_without_step_up_auth) { GitlabSettings::Options.new(name: 'google_oauth2') }
+    let(:provider_with_step_up_auth) do
+      GitlabSettings::Options.new(
+        name: 'openid_connect',
+        step_up_auth: {
+          admin_mode: {
+            id_token: {
+              required: {
+                acr: 'gold'
+              }
+            }
+          }
+        }
+      )
+    end
+
+    let(:step_up_auth_session_authenticated) { { 'openid_connect' => { 'admin_mode' => { state: :authenticated } } } }
+    let(:step_up_auth_session_rejected) { { 'openid_connect' => { 'admin_mode' => { state: :rejected } } } }
+
+    before do
+      stub_omniauth_setting(enabled: true, providers: oauth_providers)
+
+      session.merge!(omniauth_step_up_auth: step_up_auth_session)
+    end
+
+    # rubocop:disable Layout/LineLength -- Avoid formatting table to keep oneline table syntax
+    where(:oauth_providers, :step_up_auth_session, :expected_examples) do
+      []                                                                      | nil                                      | 'passing check for step up authentication'
+      []                                                                      | ref(:step_up_auth_session_authenticated) | 'passing check for step up authentication'
+      []                                                                      | ref(:step_up_auth_session_rejected)      | 'passing check for step up authentication'
+      [ref(:provider_without_step_up_auth)]                                   | nil                                      | 'passing check for step up authentication'
+
+      [ref(:provider_with_step_up_auth), ref(:provider_without_step_up_auth)] | nil                                      | 'redirecting to new_admin_session_path'
+      [ref(:provider_with_step_up_auth)]                                      | ref(:step_up_auth_session_authenticated) | 'passing check for step up authentication'
+      [ref(:provider_with_step_up_auth)]                                      | ref(:step_up_auth_session_rejected)      | 'redirecting to new_admin_session_path'
+    end
+    # rubocop:enable Layout/LineLength
+
+    with_them do
+      it_behaves_like params[:expected_examples]
     end
   end
 end

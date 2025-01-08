@@ -576,7 +576,8 @@ RSpec.describe AuthHelper, feature_category: :system_access do
     end
 
     let(:oidc_setting_without_step_up_auth_params) do
-      GitlabSettings::Options.new(name: "openid_connect", step_up_auth: { admin_mode: {} })
+      GitlabSettings::Options.new(name: "openid_connect",
+        step_up_auth: { admin_mode: { id_token: { required: { acr: 'gold' } } } })
     end
 
     let(:oidc_setting_without_step_up_auth) do
@@ -592,15 +593,15 @@ RSpec.describe AuthHelper, feature_category: :system_access do
 
     # rubocop:disable Layout/LineLength -- Ensure one-line table syntax for better readability
     where(:omniauth_setting_providers, :provider_name, :scope, :expected_result) do
-      [ref(:oidc_setting_with_step_up_auth)]           | 'openid_connect'        | :admin_mode  | { "claims" => "{\"acr_values\":\"gold\"}", "prompt" => "login" }
-      [ref(:oidc_setting_with_step_up_auth)]           | 'openid_connect'        | 'admin_mode' | { "claims" => "{\"acr_values\":\"gold\"}", "prompt" => "login" }
+      [ref(:oidc_setting_with_step_up_auth)]           | 'openid_connect'        | :admin_mode  | { step_up_auth_scope: :admin_mode, 'claims' => '{"acr_values":"gold"}', 'prompt' => 'login' }
+      [ref(:oidc_setting_with_step_up_auth)]           | 'openid_connect'        | 'admin_mode' | { step_up_auth_scope: 'admin_mode', 'claims' => '{"acr_values":"gold"}', 'prompt' => 'login' }
       [ref(:oidc_setting_with_step_up_auth)]           | 'openid_connect'        | nil          | {}
       [ref(:oidc_setting_with_step_up_auth)]           | 'missing_provider_name' | :admin_mode  | {}
       [ref(:oidc_setting_with_step_up_auth)]           | nil                     | nil          | {}
 
       []                                               | 'openid_connect'        | :admin_mode  | {}
       [ref(:oidc_setting_without_step_up_auth)]        | 'openid_connect'        | :admin_mode  | {}
-      [ref(:oidc_setting_without_step_up_auth_params)] | 'openid_connect'        | :admin_mode  | {}
+      [ref(:oidc_setting_without_step_up_auth_params)] | 'openid_connect'        | :admin_mode  | { step_up_auth_scope: :admin_mode }
     end
     # rubocop:enable Layout/LineLength
 

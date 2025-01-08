@@ -45,9 +45,17 @@ clone_repository() {
   local repo_url=$1
   local branch=$2
   local work_dir=$3
+  local depth=${4:-1}
 
   echo "Cloning $repo_url..."
-  git clone --branch "$branch" --depth 1 --single-branch "$repo_url"
+
+  local clone_args=("--branch" "$branch" "--single-branch")
+
+  if [ "$depth" != "full" ]; then
+    clone_args+=("--depth" "$depth")
+  fi
+
+  git clone "${clone_args[@]}" "$repo_url"
   cd "$work_dir" || exit 1
 }
 
@@ -70,7 +78,7 @@ compile_gitaly() {
   local version
   version=$(curl --url "$GITALY_SERVER_VERSION_FILE_URL")
 
-  clone_repository "https://gitlab.com/gitlab-org/gitaly.git" "master" "gitaly"
+  clone_repository "https://gitlab.com/gitlab-org/gitaly.git" "master" "gitaly" full
   setup_build_environment
 
   echo "Building Gitaly..."

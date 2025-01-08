@@ -188,7 +188,6 @@ test_url() {
 
   status
 
-  # QUIET=false support/test_url || QUIET=false support/test_url
   support/ci/test_url
 }
 

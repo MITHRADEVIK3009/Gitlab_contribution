@@ -240,7 +240,6 @@ There are also a few settings that configure the behavior of GDK itself:
 | `gdk.overwrite_changes`           | `false` | When set to `true`, `gdk reconfigure` overwrites files and move the old version to `.backups`.|
 | `gdk.protected_config_files`      | `[]`    | Contains file names / globs of configuration files GDK should not overwrite. |
 | `gdk.runit_wait_secs`             | `20`    | The number of seconds `runit` waits. `runit` is used behind the scenes for `gdk stop/start/restart`. |
-| `gdk.quiet`                       | `true`  | Set this to `false` to increase the level of output when updating the GDK. |
 | `gdk.auto_reconfigure`            | `true`  | Set this to `false` to not run a `gdk reconfigure` after a successful `gdk update`. |
 | `gdk.auto_rebase_projects`        | `false` | Set this to `true` to automatically rebase projects as part of a `gdk update`. |
 | `gdk.system_packages_opt_out`     | `false` | Set this to `true` if you don't want GDK to manage installation of system packages. |
@@ -253,7 +252,6 @@ Experimental settings may be promoted to stable settings or they may be deprecat
 | Setting | Default | Description |
 |---------|---------|-------------|
 | `gdk.experimental.auto_reconfigure` | `true`  | Set this to `true` to automatically run a `gdk reconfigure` after a successful `gdk update`. |
-| `gdk.experimental.quiet` | `true`  | Set this to `true` to reduce the level of output when updating the GDK. |
 
 ##### Hooks
 

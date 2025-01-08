@@ -5,7 +5,6 @@ set -euo pipefail
 CDPATH=''
 ROOT_PATH="$(cd "$(dirname "${BASH_SOURCE[${#BASH_SOURCE[@]} - 1]}")/.." || exit ; pwd -P)"
 
-GDK_QUIET="${GDK_QUIET:-false}"
 ASDF_AVAILABLE=$("${ROOT_PATH}/support/asdf-available")
 ASDF_RUBY_VERSION="$(grep -E '^ruby ' "${ROOT_PATH}/.tool-versions" | awk '{ print $2 }')"
 

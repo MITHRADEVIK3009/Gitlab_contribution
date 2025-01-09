@@ -12,7 +12,7 @@ RSpec.describe 'User views iteration cadences', :js, feature_category: :team_pla
   let_it_be(:other_cadence) { create(:iterations_cadence, group: group) }
   let_it_be(:subgroup_cadence) { create(:iterations_cadence, group: subgroup) }
   let_it_be(:iteration_in_cadence) { create(:iteration, iterations_cadence: cadence) }
-  let_it_be(:closed_iteration_in_cadence) { create(:iteration, iterations_cadence: cadence, start_date: 2.weeks.ago, due_date: 1.week.ago) }
+  let_it_be(:closed_iteration_in_cadence) { create(:iteration, iterations_cadence: cadence, start_date: '2024-12-01', due_date: '2024-12-20') }
   let_it_be(:iteration_in_other_cadence) { create(:iteration, iterations_cadence: other_cadence) }
 
   before do

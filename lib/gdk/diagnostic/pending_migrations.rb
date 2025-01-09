@@ -6,7 +6,9 @@ module GDK
       TITLE = 'Database Migrations'
 
       def success?
-        db_migrations_shellout.execute(display_output: false, display_error: false).success?
+        applied_migration_versions.all? do |versions|
+          (existing_migration_versions - versions).empty?
+        end
       end
 
       def detail
@@ -21,8 +23,26 @@ module GDK
 
       private
 
-      def db_migrations_shellout
-        @db_migrations_shellout ||= Shellout.new(%W[#{config.gdk_root}/support/bundle-exec rails db:abort_if_pending_migrations], chdir: config.gitlab.dir.to_s)
+      def existing_migration_versions
+        @existing_migration_versions ||= Dir["#{config.gitlab.dir}/db/schema_migrations/*"].map { |path| File.basename(path) }
+      end
+
+      def applied_migration_versions
+        suffixes = config.gitlab.rails.databases.attributes.keys.filter_map do |key|
+          db = config.gitlab.rails.databases[key]
+
+          "_#{key}" if db.__enabled && !db[:use_main_database]
+        end
+        suffixes.push('') # main
+
+        @applied_migration_versions ||=
+          suffixes.map { |suffix| select_versions_for("gitlabhq_development#{suffix}") }
+      end
+
+      def select_versions_for(database)
+        args = ['--no-align', '--tuples-only', '--command', 'select version from schema_migrations']
+        command = *GDK::Postgresql.new.psql_cmd(args, database: database)
+        GDK::Shellout.new(command, chdir: GDK.root).execute(display_output: false).read_stdout.split("\n")
       end
     end
   end

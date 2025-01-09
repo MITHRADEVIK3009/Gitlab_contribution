@@ -91,7 +91,7 @@ development:
         use_tcp: true
     <%- end -%>
 <%- end -%>
-<%- if config.gitlab.rails.databases.embedding.enabled -%>
+<%- if config.gitlab.rails.databases.embedding.__enabled -%>
   embedding:
     adapter: postgresql
     encoding: unicode
@@ -180,7 +180,7 @@ test: &test
     variables:
       statement_timeout: 120s
 <%- end -%>
-<%- if config.gitlab.rails.databases.embedding.enabled -%>
+<%- if config.gitlab.rails.databases.embedding.__enabled -%>
   embedding:
     adapter: postgresql
     encoding: unicode

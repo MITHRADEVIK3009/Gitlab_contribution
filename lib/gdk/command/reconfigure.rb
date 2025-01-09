@@ -38,7 +38,7 @@ module GDK
       end
 
       def run_rake_gdk_config
-        Rake::Task['gdk-config.mk'].invoke(silent: true)
+        Rake::Task['gdk-config.mk'].invoke
         true
       rescue RuntimeError => e
         out.error(e.message)

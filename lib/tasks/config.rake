@@ -24,10 +24,8 @@ end
 
 # Define as a task instead of a file, so it's built unconditionally
 desc nil
-task 'gdk-config.mk', [:silent] => 'support/templates/makefiles/gdk-config.mk.erb' do |t, args|
+task 'gdk-config.mk' => 'support/templates/makefiles/gdk-config.mk.erb' do |t|
   GDK::Templates::ErbRenderer.new(t.source).render(t.name)
-  # Print the filename, so make can include it
-  puts t.name unless args[:silent]
 end
 
 tasks = GDK::TaskHelpers::ConfigTasks.build

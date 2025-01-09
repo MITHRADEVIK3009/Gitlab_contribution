@@ -13,18 +13,16 @@ module GDK
       end
 
       def enabled?
-        if config.vite?
-          if config.webpack?
-            raise GDK::ConfigSettings::UnsupportedConfiguration, <<~MSG.strip
-              Running vite and webpack at the same time is unsupported.
-              Consider running `gdk config set webpack.enabled false` to disable webpack
-            MSG
-          end
+        config.vite.enabled?
+      end
 
-          true
-        else
-          false
-        end
+      def validate!
+        return unless config.vite? && config.webpack?
+
+        raise GDK::ConfigSettings::UnsupportedConfiguration, <<~MSG.strip
+          Running vite and webpack at the same time is unsupported.
+          Consider running `gdk config set webpack.enabled false` to disable webpack
+        MSG
       end
 
       def env

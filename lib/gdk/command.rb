@@ -92,7 +92,7 @@ module GDK
       GDK::Services.enabled.each(&:validate!)
       nil
     rescue StandardError => e
-      GDK::Output.error("Your gdk.yml is invalid.\n\n", e)
+      GDK::Output.error("Your GDK configuration is invalid.\n\n", e)
       GDK::Output.puts(e.message, stderr: true)
       abort('')
     end

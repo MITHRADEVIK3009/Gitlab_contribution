@@ -198,6 +198,7 @@ RSpec.describe CellManager do
             stub_cell_exists('cell-2', exists: false)
             stub_cell_exists('cell-2', sub_directory: 'gitlab', exists: false)
             expect_gdk_command('git', 'clone', GDK.root.to_s, "#{CellManager::CELL_ROOT}/cell-2")
+            expect_gdk_command(*%w[git remote set-url origin https://gitlab.com/gitlab-org/gitlab-development-kit.git], chdir: "#{CellManager::CELL_ROOT}/cell-2")
             expect_gdk_cells_shellout('cell-2', "install gitlab_repo=#{GDK.root}/gitlab")
             expect_gdk_cells_shellout('cell-2', 'reconfigure')
             expect_gdk_config('cell-2', cell_2_config)
@@ -205,6 +206,7 @@ RSpec.describe CellManager do
             stub_cell_exists('cell-3', exists: false)
             stub_cell_exists('cell-3', sub_directory: 'gitlab', exists: false)
             expect_gdk_command('git', 'clone', GDK.root.to_s, "#{CellManager::CELL_ROOT}/cell-3")
+            expect_gdk_command(*%w[git remote set-url origin https://gitlab.com/gitlab-org/gitlab-development-kit.git], chdir: "#{CellManager::CELL_ROOT}/cell-3")
             expect_gdk_cells_shellout('cell-3', "install gitlab_repo=#{GDK.root}/gitlab")
             expect_gdk_cells_shellout('cell-3', 'reconfigure')
             expect_gdk_config('cell-3', cell_3_config)
@@ -212,6 +214,7 @@ RSpec.describe CellManager do
             stub_cell_exists('cell-4', exists: false)
             stub_cell_exists('cell-4', sub_directory: 'gitlab', exists: false)
             expect_gdk_command('git', 'clone', GDK.root.to_s, "#{CellManager::CELL_ROOT}/cell-4")
+            expect_gdk_command(*%w[git remote set-url origin https://gitlab.com/gitlab-org/gitlab-development-kit.git], chdir: "#{CellManager::CELL_ROOT}/cell-4")
             expect_gdk_cells_shellout('cell-4', "install gitlab_repo=#{GDK.root}/gitlab")
             expect_gdk_cells_shellout('cell-4', 'reconfigure')
             expect_gdk_config('cell-4', cell_4_config)
@@ -446,10 +449,12 @@ RSpec.describe CellManager do
     expect(shellout_double).to receive(:execute).with(display_output: !quiet).and_return(true)
   end
 
-  def expect_gdk_command(*commands, success: true)
+  def expect_gdk_command(*commands, success: true, chdir: nil)
     shellout_double = gdk_shellout_double(success?: success)
 
-    expect_gdk_shellout_command(*commands).and_return(shellout_double)
+    args = {}
+    args[:chdir] = chdir if chdir
+    expect_gdk_shellout_command(*commands, **args).and_return(shellout_double)
     expect(shellout_double).to receive(:execute).and_return(success)
   end
 

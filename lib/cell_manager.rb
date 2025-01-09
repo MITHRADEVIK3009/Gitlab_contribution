@@ -135,8 +135,11 @@ class CellManager
       write_cell_config(cell_gdk_root, cell)
     else
       GDK::Output.info("Cloning into GDK for #{cell[:name]}")
-      # TODO: use YAML value, or default
       sh = GDK::Shellout.new(*%W[git clone #{GDK.root} #{cell_gdk_root}])
+      sh.execute
+      return false unless sh.success?
+
+      sh = GDK::Shellout.new(*%w[git remote set-url origin https://gitlab.com/gitlab-org/gitlab-development-kit.git], chdir: cell_gdk_root)
       sh.execute
       return false unless sh.success?
 

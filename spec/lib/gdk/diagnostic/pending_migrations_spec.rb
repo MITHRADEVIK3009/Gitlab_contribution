@@ -40,12 +40,21 @@ RSpec.describe GDK::Diagnostic::PendingMigrations do
   end
 
   def stub_pending_migrations(success)
-    shellout_double = gdk_shellout_double(success?: success)
-    cmd = %w[/home/git/gdk/support/bundle-exec rails db:abort_if_pending_migrations]
+    sh = gdk_shellout_double(run: '/usr/local/bin/psql')
+    allow_gdk_shellout_command(%w[pg_config --bindir], chdir: GDK.root).and_return(sh)
 
-    allow_gdk_shellout_command(cmd, chdir: '/home/git/gdk/gitlab').and_return(shellout_double)
-    allow(shellout_double).to receive(:execute).and_return(shellout_double)
+    all_migrations = %w[1 2 3]
 
-    shellout_double
+    sh = gdk_shellout_double(read_stdout: success ? all_migrations.join("\n") : all_migrations[..2].join("^\n"))
+    allow(sh).to receive(:execute).with(display_output: false).and_return(sh)
+    allow_gdk_shellout_command(get_psql_command('gitlabhq_development'), chdir: GDK.root).and_return(sh)
+    allow_gdk_shellout_command(get_psql_command('gitlabhq_development_ci'), chdir: GDK.root).and_return(sh)
+
+    schema_migrations_dir = "#{GDK.config.gdk_root.join('gitlab')}/db/schema_migrations"
+    expect(Dir).to receive(:[]).with("#{schema_migrations_dir}/*").and_return(all_migrations.map { |m| "#{schema_migrations_dir}/#{m}" })
+  end
+
+  def get_psql_command(database_names)
+    ["/usr/local/bin/psql/psql", "--host=/home/git/gdk/postgresql", "--port=5432", "--dbname=#{database_names}", "--no-align", "--tuples-only", "--command", "select version from schema_migrations"]
   end
 end

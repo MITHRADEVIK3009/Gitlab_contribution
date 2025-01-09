@@ -14,8 +14,8 @@ module GDK
       @config = config
     end
 
-    def psql_cmd(args)
-      pg_cmd(args, database: default_database).flatten
+    def psql_cmd(args, database: default_database)
+      pg_cmd(args, database: database).flatten
     end
 
     def current_data_dir

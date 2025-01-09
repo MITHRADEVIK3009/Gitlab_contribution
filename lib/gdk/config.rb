@@ -1208,6 +1208,7 @@ module GDK
 
           settings :embedding do
             bool(:enabled) { false }
+            bool(:__enabled) { enabled }
           end
         end
 

@@ -32,6 +32,7 @@ import {
   I18N_SIZE,
   I18N_CREATED,
   I18N_ARTIFACTS_COUNT,
+  I18N_CHECKBOX,
   INITIAL_CURRENT_PAGE,
   INITIAL_PREVIOUS_PAGE_CURSOR,
   INITIAL_NEXT_PAGE_CURSOR,
@@ -149,7 +150,7 @@ export default {
         return [
           {
             key: 'checkbox',
-            label: '',
+            label: I18N_CHECKBOX,
             thClass: 'gl-w-1/20',
           },
           ...this.$options.fields,

@@ -15,6 +15,7 @@ export const I18N_JOB = __('Job');
 export const I18N_SIZE = __('Size');
 export const I18N_CREATED = __('Created');
 export const I18N_ARTIFACTS_COUNT = (count) => n__('%d file', '%d files', count);
+export const I18N_CHECKBOX = __('Checkbox');
 
 export const I18N_MODAL_TITLE = (artifactName) =>
   sprintf(s__('Artifacts|Delete %{name}?'), { name: artifactName });

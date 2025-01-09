@@ -199,6 +199,16 @@ gitlab_k8s_agent:
       host_port: localhost:7233
       key_file: ''
       namespace: default
+      workflow_data_encryption:
+        codec_server:
+          authorized_user_emails: []
+          listen:
+            address: 127.0.0.1:8142
+            network: tcp
+          nginx_url_path: "/-/autoflow/codec-server/"
+          temporal_oidc_url: https://login.tmprl.cloud/.well-known/openid-configuration
+          temporal_web_ui_url: https://cloud.temporal.io
+        enabled: false
   configure_only: false
   enabled: false
   internal_api_listen_address: 127.0.0.1:8153

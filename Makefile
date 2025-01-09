@@ -182,7 +182,7 @@ self-update: unlock-dependency-installers
 .PHONY: touch-examples
 touch-examples:
 	$(Q)touch \
-	$$(find support/templates -name "*.erb" -not -path "*/gitlab-pages-secret.erb" -not -path "*/gitlab-kas-websocket-token-secret.erb") > /dev/null 2>&1 || true
+	$$(find support/templates -name "*.erb" -not -path "*/gitlab-pages-secret.erb" -not -path "*/gitlab-kas-websocket-token-secret.erb" -not -path "*/gitlab-kas-autoflow-temporal-workflow-data-encryption-secret.erb") > /dev/null 2>&1 || true
 
 unlock-dependency-installers:
 	$(Q)rm -f \

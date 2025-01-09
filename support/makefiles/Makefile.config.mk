@@ -100,6 +100,10 @@ gitlab-k8s-agent-config.yml:
 gitlab-kas-websocket-token-secret: 
 	$(Q)rake gitlab-kas-websocket-token-secret
 
+.PHONY: gitlab-kas-autoflow-temporal-workflow-data-encryption-secret
+gitlab-kas-autoflow-temporal-workflow-data-encryption-secret: 
+	$(Q)rake gitlab-kas-autoflow-temporal-workflow-data-encryption-secret
+
 .PHONY: gitlab-pages/gitlab-pages.conf
 gitlab-pages/gitlab-pages.conf: gitlab-pages/.git/pull
 	$(Q)rake gitlab-pages/gitlab-pages.conf

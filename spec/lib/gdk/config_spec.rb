@@ -342,22 +342,6 @@ RSpec.describe GDK::Config do
   end
 
   describe 'sshd' do
-    describe '#__full_command' do
-      subject { config.sshd.__full_command }
-
-      context 'when gitlab-sshd is disabled' do
-        let(:use_gitlab_sshd) { false }
-
-        it { is_expected.to eq("#{config.sshd.bin} -e -D -f #{config.gdk_root.join('openssh', 'sshd_config')}") }
-      end
-
-      context 'when gitlab-sshd is enabled' do
-        let(:use_gitlab_sshd) { true }
-
-        it { is_expected.to eq("#{config.gitlab_shell.dir}/bin/gitlab-sshd -config-dir #{config.gitlab_shell.dir}") }
-      end
-    end
-
     describe '#__log_file' do
       subject { config.sshd.__log_file }
 

@@ -25,9 +25,9 @@ RSpec.describe GDK::Command do
 
           it "delegates execution to #{command_klass}" do
             if validating_config.include?(command_klass)
-              expect(described_class).to receive(:validate_yaml!).and_call_original
+              expect(described_class).to receive(:validate_config!).and_call_original
             else
-              expect(described_class).not_to receive(:validate_yaml!)
+              expect(described_class).not_to receive(:validate_config!)
             end
 
             expect_any_instance_of(command_klass).to receive(:run).and_return(true)
@@ -53,7 +53,7 @@ RSpec.describe GDK::Command do
     end
   end
 
-  describe '.validate_yaml!' do
+  describe '.validate_config!' do
     let(:raw_yaml) { nil }
 
     before do
@@ -69,7 +69,7 @@ RSpec.describe GDK::Command do
       let(:raw_yaml) { "---\ngdk:\n  debug: true" }
 
       it 'returns nil' do
-        expect(described_class.validate_yaml!).to be_nil
+        expect(described_class.validate_config!).to be_nil
       end
     end
 
@@ -78,7 +78,7 @@ RSpec.describe GDK::Command do
         expect(GDK::Output).to receive(:error).with("Your gdk.yml is invalid.\n\n", StandardError)
         expect(GDK::Output).to receive(:puts).with(error_message, stderr: true)
 
-        expect { described_class.validate_yaml! }.to raise_error(SystemExit).and output("\n").to_stderr
+        expect { described_class.validate_config! }.to raise_error(SystemExit).and output("\n").to_stderr
       end
     end
 

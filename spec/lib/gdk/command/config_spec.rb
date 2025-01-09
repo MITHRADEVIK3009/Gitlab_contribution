@@ -8,6 +8,12 @@ RSpec.describe GDK::Command::Config do
     stub_backup
   end
 
+  describe '.validate_config?' do
+    subject { described_class.validate_config? }
+
+    it { is_expected.to be(false) }
+  end
+
   context 'with no extra argument' do
     it 'aborts execution and returns usage instructions' do
       expect { subject.run([]) }.to raise_error(SystemExit).and output(/Usage:/).to_stderr

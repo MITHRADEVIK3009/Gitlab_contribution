@@ -9,6 +9,12 @@ module GDK
     # - get <config key>
     # - set <config key> <value>
     class Config < BaseCommand
+      # We need to handle conflicting configuration (Vite vs. webpack).
+      # Config is validated before saving.
+      def self.validate_config?
+        false
+      end
+
       def run(args = [])
         case args.shift
         when 'get'
@@ -45,6 +51,8 @@ module GDK
         value_stored_in_gdk_yml = config.user_defined?(*slug)
         old_value = config.dig(*slug)
         new_value = config.bury!(slug, value)
+
+        Command.validate_config!
 
         if old_value == new_value && value_stored_in_gdk_yml
           GDK::Output.warn("'#{slug}' is already set to '#{old_value}'")

@@ -9,6 +9,7 @@ module GDK
     class Base
       def initialize
         validate_env_keys!
+        validate!
       end
 
       # Name of the service
@@ -42,6 +43,11 @@ module GDK
       def enabled?
         false
       end
+
+      # Validate the configuration.
+      #
+      # @raise [ConfigSettings::UnsupportedConfiguration] Indicate configuration conflicts.
+      def validate!; end
 
       # Environment variables
       #

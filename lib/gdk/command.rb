@@ -62,7 +62,7 @@ module GDK
         klass = command.call
 
         check_gem_version!
-        validate_yaml! if klass.validate_config?
+        validate_config! if klass.validate_config?
         result = GDK::Telemetry.with_telemetry(name) { klass.new.run(argv) }
         GDK::Telemetry.flush_events
 
@@ -87,11 +87,12 @@ module GDK
       end
     end
 
-    def self.validate_yaml!
+    def self.validate_config!
       GDK.config.validate!
+      GDK::Services.enabled.each(&:validate!)
       nil
     rescue StandardError => e
-      GDK::Output.error("Your gdk.yml is invalid.\n\n", e)
+      GDK::Output.error("Your GDK configuration is invalid.\n\n", e)
       GDK::Output.puts(e.message, stderr: true)
       abort('')
     end

@@ -1,6 +1,8 @@
 # frozen_string_literal: true
 
 RSpec.describe GDK::Services::Vite do
+  subject(:service) { described_class.new }
+
   describe '#name' do
     it { expect(subject.name).to eq 'vite' }
   end
@@ -12,55 +14,75 @@ RSpec.describe GDK::Services::Vite do
   end
 
   describe '#enabled?' do
-    it 'is false by default' do
-      config = {
-        'vault' => {
-          'enabled' => false
-        }
-      }
+    before do
+      webpack = { 'webpack' => { 'enabled' => false } }
 
-      stub_gdk_yaml(config)
-
-      expect(subject.enabled?).to be(false)
+      stub_gdk_yaml(config.merge(webpack))
     end
 
-    context 'when vite enabled' do
+    subject { service.enabled? }
+
+    context 'when enabled' do
+      let(:config) { { 'vite' => { 'enabled' => true } } }
+
+      it { is_expected.to be(true) }
+    end
+
+    context 'when disabled' do
+      let(:config) { { 'vite' => { 'enabled' => false } } }
+
+      it { is_expected.to be(false) }
+    end
+  end
+
+  describe '#validate!' do
+    shared_examples 'validation success' do
+      it { expect { subject }.not_to raise_error }
+    end
+
+    shared_examples 'validation fails due to config conflict' do
+      specify do
+        expected_error = <<~ERROR.strip
+          Running vite and webpack at the same time is unsupported.
+          Consider running `gdk config set webpack.enabled false` to disable webpack
+        ERROR
+
+        expect { subject }.to raise_error(GDK::ConfigSettings::UnsupportedConfiguration, expected_error)
+      end
+    end
+
+    before do
+      stub_gdk_yaml(config)
+    end
+
+    subject { service.validate! }
+
+    context 'with default config' do
+      let(:config) { {} }
+
+      include_examples 'validation success'
+    end
+
+    context 'with vite enabled and webpack disabled' do
       let(:config) do
         {
-          'vite' => {
-            'enabled' => true
-          }
+          'vite' => { 'enabled' => true },
+          'webpack' => { 'enabled' => false }
         }
       end
 
-      context 'and webpack is enabled as well' do
-        before do
-          config['webpack'] = { 'enabled' => true }
-        end
+      include_examples 'validation success'
+    end
 
-        it 'raises UnsupportedConfiguration error' do
-          stub_gdk_yaml(config)
-
-          expected_error = <<~ERROR.strip
-            Running vite and webpack at the same time is unsupported.
-            Consider running `gdk config set webpack.enabled false` to disable webpack
-          ERROR
-
-          expect { subject.enabled? }.to raise_error(GDK::ConfigSettings::UnsupportedConfiguration, expected_error)
-        end
+    context 'when vite and webpack are enabled' do
+      let(:config) do
+        {
+          'vite' => { 'enabled' => true },
+          'webpack' => { 'enabled' => true }
+        }
       end
 
-      context 'and webpack is disabled' do
-        before do
-          config['webpack'] = { 'enabled' => false }
-        end
-
-        it 'is true' do
-          stub_gdk_yaml(config)
-
-          expect(subject.enabled?).to be(true)
-        end
-      end
+      include_examples 'validation fails due to config conflict'
     end
   end
 end

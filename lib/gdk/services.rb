@@ -9,6 +9,7 @@ module GDK
     # This are the classes in Services modules that are used as base classes for services
     SERVICE_BASE_CLASSES = %i[
       Base
+      Legacy
       Required
       InvalidEnvironmentKeyError
     ].freeze
@@ -48,5 +49,54 @@ module GDK
     def self.enabled
       all.select(&:enabled?)
     end
+
+    # Returns an Array of legacy services defined in +Procfile+.
+    #
+    # @return [Array<Class>] legacy services
+    def self.legacy
+      Legacy.new(GDK.root).all
+    end
+
+    # Legacy services.
+    #
+    # @deprecated This class will be removed when all services have been converted to GDK::Services
+    # @see https://gitlab.com/gitlab-org/gitlab-development-kit/-/issues/904
+    class Legacy
+      Mock = Struct.new(:name, :command, :enabled, :env) do
+        alias_method :enabled?, :enabled
+      end
+
+      def initialize(gdk_root)
+        @procfile_path = gdk_root.join('Procfile')
+      end
+
+      # Load a list of services from Procfile
+      def all
+        GDK::Output.abort 'GDK services appear missing, have you run `gdk install`?' unless @procfile_path.exist?
+
+        @procfile_path.readlines.filter_map do |line|
+          line.chomp!
+
+          name, command = line.split(': ', 2)
+          next unless name && command
+
+          commented = name.sub!(/^\s*#\s*/, '')
+          delete_exec_prefix!(name, command)
+
+          Mock.new(name, command, !commented, {})
+        end
+      end
+
+      private
+
+      def delete_exec_prefix!(service, command)
+        exec_prefix = 'exec '
+        abort "fatal: Procfile command for service #{service} does not start with 'exec'" unless command.start_with?(exec_prefix)
+
+        command.delete_prefix!(exec_prefix)
+      end
+    end
+
+    private_constant :Legacy
   end
 end

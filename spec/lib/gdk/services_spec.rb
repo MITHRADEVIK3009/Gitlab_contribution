@@ -45,6 +45,10 @@ RSpec.describe GDK::Services do
           expect(service.enabled?).to be(true).or be(false)
           expect(service.env).to be_kind_of(Hash)
         end
+
+        it 'has name a proper format' do
+          expect(service.name).to match(/^[a-z0-9-]+/)
+        end
       end
     end
   end

@@ -10,6 +10,16 @@ RSpec.describe GDK::Diagnostic::StaleServices do
     STALE_PROCESSES
   end
 
+  let(:service_mock) { Struct.new(:name) }
+  let(:service_names) { %w[rails-web] }
+  let(:services) { service_names.map { |name| service_mock.new(name) } }
+  let(:legacy_service_names) { %w[rails-actioncable] }
+  let(:legacy_services) { legacy_service_names.map { |name| service_mock.new(name) } }
+
+  before do
+    allow(GDK::Services).to receive_messages(all: services, legacy: legacy_services)
+  end
+
   describe '#success?' do
     before do
       stub_ps(output, exit_code: exit_code)
@@ -85,7 +95,7 @@ RSpec.describe GDK::Diagnostic::StaleServices do
 
   def stub_ps(result, exit_code: true)
     shellout = gdk_shellout_double(read_stdout: result, exit_code: exit_code)
-    full_command = %(pgrep -l -P 1 -f "runsv (elasticsearch|geo-cursor|gitaly|gitlab-docs|gitlab-k8s-agent|gitlab-pages|gitlab-ui|gitlab-workhorse|grafana|jaeger|mattermost|minio|nginx|openldap|postgresql|postgresql-geo|postgresql-replica|praefect|prometheus|rails-background-jobs|rails-web|redis|registry|runner|snowplow-micro|sshd|webpack|sleep)")
+    full_command = %(pgrep -l -P 1 -f "runsv (#{(service_names + legacy_service_names).join('|')})")
     allow_gdk_shellout_command(full_command).and_return(shellout)
     allow(shellout).to receive(:execute).and_return(shellout)
   end

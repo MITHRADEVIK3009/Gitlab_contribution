@@ -19,11 +19,12 @@ RSpec.describe Runit::Config do
   describe '#stale_service_links' do
     it 'removes unknown symlinks from the services directory' do
       services_dir = gdk_root.join('services')
+      service_mock = Struct.new(:name)
 
       enabled_service_names = %w[svc1 svc2]
       all_services = %w[svc1 svc2 stale]
 
-      enabled_services = enabled_service_names.map { |name| Runit::Config::Service.new(name, '/usr/bin/false') }
+      enabled_services = enabled_service_names.map { |name| service_mock.new(name) }
 
       FileUtils.mkdir_p(services_dir)
 

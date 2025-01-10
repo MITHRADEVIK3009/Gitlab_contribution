@@ -7,8 +7,6 @@ module Runit
   class Config
     attr_reader :gdk_root
 
-    Service = Struct.new(:name, :command, :env)
-
     # @deprecated we should move this to `GDK::Service` when cleaning up Procfile based services
     TERM_SIGNAL = {
       'webpack' => 'KILL'
@@ -38,7 +36,7 @@ module Runit
       gdk_root.join('sv', service.name)
     end
 
-    def render(services: services_from_procfile)
+    def render(services:)
       FileUtils.mkdir_p(services_dir)
       FileUtils.mkdir_p(log_dir)
 
@@ -70,40 +68,6 @@ module Runit
 
         path
       end
-    end
-
-    # Load a list of services from Procfile
-    #
-    # @deprecated This will be removed when all services have been converted to GDK::Services
-    def services_from_procfile
-      GDK::Output.abort 'GDK services appear missing, have you run `gdk install` ?' unless procfile_path.exist?
-
-      procfile_path.readlines.filter_map do |line|
-        line.chomp!
-        next if line.start_with?('#')
-
-        name, command = line.split(': ', 2)
-        next unless name && command
-
-        delete_exec_prefix!(name, command)
-
-        Service.new(name, command, {})
-      end
-    end
-
-    private
-
-    # @deprecated should be removed when Procfile based services is not supported anymore
-    def procfile_path
-      @procfile_path ||= gdk_root.join('Procfile')
-    end
-
-    # @deprecated should be removed when Procfile based services is not supported anymore
-    def delete_exec_prefix!(service, command)
-      exec_prefix = 'exec '
-      abort "fatal: Procfile command for service #{service} does not start with 'exec'" unless command.start_with?(exec_prefix)
-
-      command.delete_prefix!(exec_prefix)
     end
 
     # Create runit `run` executable

@@ -36,36 +36,7 @@ module GDK
       end
 
       def service_names
-        %w[
-          elasticsearch
-          geo-cursor
-          gitaly
-          gitlab-docs
-          gitlab-k8s-agent
-          gitlab-pages
-          gitlab-ui
-          gitlab-workhorse
-          grafana
-          jaeger
-          mattermost
-          minio
-          nginx
-          openldap
-          postgresql
-          postgresql-geo
-          postgresql-replica
-          praefect
-          prometheus
-          rails-background-jobs
-          rails-web
-          redis
-          registry
-          runner
-          snowplow-micro
-          sshd
-          webpack
-          sleep
-        ]
+        (GDK::Services.all + GDK::Services.legacy).map(&:name).uniq
       end
 
       def stale_processes

@@ -26,7 +26,6 @@ end
 desc nil
 task 'gdk-config.mk' => 'support/templates/makefiles/gdk-config.mk.erb' do |t|
   GDK::Templates::ErbRenderer.new(t.source).render(t.name)
-  puts t.name # Print the filename, so make can include it
 end
 
 tasks = GDK::TaskHelpers::ConfigTasks.build

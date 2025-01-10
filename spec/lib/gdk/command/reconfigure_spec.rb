@@ -7,6 +7,9 @@ RSpec.describe GDK::Command::Reconfigure do
     allow(GDK::Diagnostic::Configuration)
       .to receive_message_chain(:new, :config_diff)
       .and_return(config_diff)
+    allow(Rake::Task).to receive(:[]).with('gdk-config.mk') do
+      instance_double(Rake::Task, invoke: nil)
+    end
   end
 
   context 'when reconfiguration fails' do

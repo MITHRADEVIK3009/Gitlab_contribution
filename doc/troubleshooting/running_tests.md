@@ -3,6 +3,19 @@
 There may be times when running spinach feature tests or Ruby Capybara RSpec
 tests (tests that are located in the `spec/features` directory) fails.
 
+## Normal test runs
+
+```shell
+make test
+```
+
+This runs all checks, including linters and RSpec tests. To run a specific RSpec
+test, use bundler. For example:
+
+```shell
+bundle exec rspec spec/lib/gdk/diagnostic/praefect_spec.rb
+```
+
 ## `pcre2.h` problems
 
 `rspec` tests can fail with the error `'pcre2.h' file not found`. This error can occur on `arm64` macOS systems that

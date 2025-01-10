@@ -430,8 +430,8 @@ setup_platform() {
 
   echo "INFO: Setting up '$platform' platform.."
   if checksum_matches "${GDK_PLATFORM_SETUP_FILE}"; then
-    echo "INFO: This GDK has already had platform packages installed."
-    echo "INFO: Remove '${GDK_PLATFORM_SETUP_FILE}' to force execution."
+    echo "INFO: This GDK has already had platform packages installed"
+    echo "INFO: (remove '${GDK_PLATFORM_SETUP_FILE}' to force installation)"
 
     return 0
   fi

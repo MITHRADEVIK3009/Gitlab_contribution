@@ -45,7 +45,7 @@ Available for [supported platforms](#supported-platforms).
 
 | Operating system | Versions                       |
 |:-----------------|:-------------------------------|
-| macOS            | 14, 13, 12 (1)                 |
+| macOS            | 15, 14, 13 (1)                 |
 | Ubuntu           | 24.04, 22.04                   |
 | Fedora           | 40                             |
 | Debian           | 13, 12                         |

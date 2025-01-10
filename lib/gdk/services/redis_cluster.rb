@@ -3,7 +3,7 @@
 module GDK
   module Services
     # Redis server in cluster mode
-    class RedisCluster < Required
+    class RedisCluster < Base
       def name
         'redis-cluster'
       end

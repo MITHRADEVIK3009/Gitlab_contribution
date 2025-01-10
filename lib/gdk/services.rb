@@ -10,7 +10,6 @@ module GDK
     SERVICE_BASE_CLASSES = %i[
       Base
       Legacy
-      Required
       InvalidEnvironmentKeyError
     ].freeze
 

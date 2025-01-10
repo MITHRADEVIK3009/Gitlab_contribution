@@ -3,13 +3,17 @@
 module GDK
   module Services
     # Redis server
-    class Redis < Required
+    class Redis < Base
       def name
         'redis'
       end
 
       def command
         %(redis-server #{redis_config})
+      end
+
+      def enabled?
+        config.redis.enabled?
       end
 
       private

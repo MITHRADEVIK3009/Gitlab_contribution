@@ -19,6 +19,7 @@ RSpec.describe GDK::Services::PostgresqlReplica do
           /usr/local/bin/postgres
           -D /home/git/gdk/postgresql-replica/data
           -k /home/git/gdk/postgresql-replica -h ''
+          -c max_connections=100
         ].join(' ')
       )
     end

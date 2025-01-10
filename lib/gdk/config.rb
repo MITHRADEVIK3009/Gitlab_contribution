@@ -954,14 +954,6 @@ module GDK
     end
 
     settings :sshd do
-      string(:__full_command) do
-        if config.sshd.use_gitlab_sshd?
-          "#{config.gitlab_shell.dir}/bin/gitlab-sshd -config-dir #{config.gitlab_shell.dir}"
-        else
-          "#{config.sshd.bin} -e -D -f #{config.gdk_root.join('openssh', 'sshd_config')}"
-        end
-      end
-
       string(:__log_file) do
         if config.sshd.use_gitlab_sshd?
           "/dev/stdout"

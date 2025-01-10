@@ -23,6 +23,7 @@ RSpec.describe GDK::Services do
       Redis
       RedisCluster
       Vite
+      Sshd
     ]
   end
 
@@ -69,7 +70,8 @@ RSpec.describe GDK::Services do
         GDK::Services::Postgresql,
         GDK::Services::RailsBackgroundJobs,
         GDK::Services::RailsWeb,
-        GDK::Services::Redis
+        GDK::Services::Redis,
+        GDK::Services::Sshd
       ]
 
       expect(services.enabled.map(&:class)).to match_array(service_classes)

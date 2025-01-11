@@ -74,10 +74,31 @@ module EE
       return if expires_at.blank?
       return unless expires_at > max_expiry_date
 
+      existing_error = errors[:expires_at].find { |e| e.include?("must be before") }
+
+      if existing_error
+        existing_date = extract_date_from_error(existing_error)
+        if existing_date && max_expiry_date < existing_date
+          errors.delete(:expires_at)
+          add_expiry_error
+        end
+      else
+        add_expiry_error
+      end
+    end
+
+    def add_expiry_error
       errors.add(
         :expires_at,
         format(_("must be before %{expiry_date}"), expiry_date: max_expiry_date)
       )
+    end
+
+    def extract_date_from_error(error)
+      date_string = error.split("must be before").last.strip
+      Date.parse(date_string)
+    rescue Date::Error
+      nil
     end
 
     def expiration_policy_licensed?

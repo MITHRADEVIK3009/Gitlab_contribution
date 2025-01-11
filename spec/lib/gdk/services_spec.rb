@@ -24,6 +24,7 @@ RSpec.describe GDK::Services do
       RedisCluster
       Vite
       Sshd
+      Elasticsearch
     ]
   end
 

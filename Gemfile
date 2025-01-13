@@ -5,7 +5,7 @@ source 'https://rubygems.org'
 gemspec path: 'gem/'
 
 group :development do
-  gem 'lefthook', '~> 1.10.1', require: false
+  gem 'lefthook', '~> 1.10.3', require: false
   gem 'rubocop', require: false
   gem "rubocop-rake", "~> 0.6.0", require: false
   gem 'yard', '~> 0.9.37', require: false
@@ -21,6 +21,6 @@ group :test do
 end
 
 group :development, :test, :danger do
-  gem 'gitlab-dangerfiles', '~> 4.8.0', require: false
+  gem 'gitlab-dangerfiles', '~> 4.8.1', require: false
   gem 'resolv', '~> 0.6.0', require: false
 end

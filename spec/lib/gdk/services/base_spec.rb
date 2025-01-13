@@ -16,8 +16,8 @@ RSpec.describe GDK::Services::Base do
   end
 
   describe '#enabled?' do
-    it 'is disabled by default' do
-      expect(base_service.enabled?).to be(false)
+    it 'needs to be implemented' do
+      expect { base_service.enabled? }.to raise_error(NotImplementedError)
     end
   end
 

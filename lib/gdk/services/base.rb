@@ -39,9 +39,10 @@ module GDK
 
       # Is service enabled?
       #
+      # @abstract to be implemented by the subclass
       # @return [Boolean] whether is enabled or not
       def enabled?
-        false
+        raise NotImplementedError
       end
 
       # Validate the configuration.

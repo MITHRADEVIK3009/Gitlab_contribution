@@ -15,7 +15,7 @@ YARN := $(shell command -v yarn 2> /dev/null)
 # Speed up Go module downloads
 export GOPROXY ?= https://proxy.golang.org|https://proxy.golang.org
 
-NO_RAKE_TARGETS := bootstrap bootstrap-packages lint
+NO_RAKE_TARGETS := bootstrap bootstrap-packages lint list
 RAKE_REQUIRED := $(filter-out $(NO_RAKE_TARGETS), $(MAKECMDGOALS))
 
 # Generate a Makefile from Ruby and include it

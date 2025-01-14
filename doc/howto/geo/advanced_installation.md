@@ -119,8 +119,7 @@ make geo-secondary-setup
 
 #### Praefect on a Geo secondary
 
-After you change the setting of `geo.secondary` in your GDK configuration, you must recreate the Praefect
-Praefect database. For more information, see the [Praefect documentation](../gitaly.md#praefect-on-a-geo-secondary).
+After you change the setting of `geo.secondary` in your GDK configuration, you must recreate the Praefect database. For more information, see the [Praefect documentation](../gitaly.md#praefect-on-a-geo-secondary).
 
 ### Database replication
 

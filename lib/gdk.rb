@@ -57,7 +57,7 @@ module GDK
   #
   # @return [Pathname] path to GDK base directory
   def self.root
-    Pathname.new($gdk_root || Pathname.new(__dir__).parent) # rubocop:disable Style/GlobalVars
+    Pathname.new(__dir__).parent
   end
 
   def self.make(*targets, env: {})

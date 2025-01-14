@@ -71,7 +71,7 @@ GEM
     gitlab (4.20.1)
       httparty (~> 0.20)
       terminal-table (>= 1.5.1)
-    gitlab-dangerfiles (4.8.0)
+    gitlab-dangerfiles (4.8.1)
       danger (>= 9.3.0)
       danger-gitlab (>= 8.0.0)
       rake (~> 13.0)
@@ -104,7 +104,7 @@ GEM
     kramdown-parser-gfm (1.1.0)
       kramdown (~> 2.0)
     language_server-protocol (3.17.0.3)
-    lefthook (1.10.1)
+    lefthook (1.10.3)
     method_source (1.0.0)
     mini_mime (1.1.5)
     minitest (5.24.1)
@@ -246,11 +246,11 @@ PLATFORMS
   ruby
 
 DEPENDENCIES
-  gitlab-dangerfiles (~> 4.8.0)
+  gitlab-dangerfiles (~> 4.8.1)
   gitlab-development-kit!
   gitlab-styles (~> 13.0.2)
   irb (~> 1.14.3)
-  lefthook (~> 1.10.1)
+  lefthook (~> 1.10.3)
   pry-byebug
   resolv (~> 0.6.0)
   rspec (~> 3.13.0)

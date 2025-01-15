@@ -117,6 +117,12 @@
     - <<: *if-default-branch-schedule
     - changes: *code-changes
 
+.rules:geo-install:
+  rules:
+    - <<: *if-fork
+      when: never
+    - !reference [.rules:code-changes-verify, rules]
+
 .rules:code-changes-verify:
   rules:
     - <<: *if-release-image

@@ -17,6 +17,8 @@ libffi-devel
 libicu-devel
 libuuid-devel
 libyaml-devel
+meson
+ninja-build
 openssl
 openssl-devel
 openssl-libs

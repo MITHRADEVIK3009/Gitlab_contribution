@@ -8,7 +8,9 @@ git-lfs
 go
 graphicsmagick
 lychee
+meson
 minio
+ninja
 npm
 openssh
 perl-image-exiftool

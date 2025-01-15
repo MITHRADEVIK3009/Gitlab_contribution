@@ -93,7 +93,9 @@ gitpod-docker-image:
   timeout: 1h
 
 geo-install:
-  extends: .verify-base-job
+  extends:
+    - .verify-base-job
+    - .rules:geo-install
   tags:
     - saas-linux-large-amd64
   script:

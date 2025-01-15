@@ -24,8 +24,10 @@ end
 
 # Define as a task instead of a file, so it's built unconditionally
 desc nil
-task 'gdk-config.mk' => 'support/templates/makefiles/gdk-config.mk.erb' do |t|
-  GDK::Templates::ErbRenderer.new(t.source).render(t.name)
+task 'gdk-config.mk' do |t|
+  source = GDK.config.gdk_root.join('support/templates/makefiles/gdk-config.mk.erb')
+  target = GDK.config.gdk_root.join(t.name)
+  GDK::Templates::ErbRenderer.new(source).render(target)
 end
 
 tasks = GDK::TaskHelpers::ConfigTasks.build

@@ -3,13 +3,17 @@
 module GDK
   module Services
     # PostgreSQL server
-    class Postgresql < Required
+    class Postgresql < Base
       def name
         'postgresql'
       end
 
       def command
         %(support/postgresql-signal-wrapper #{postgresql_bin} -D #{postgresql_data_dir} -k #{postgresql_dir} -h '#{postgresql_active_host}' -c max_connections=#{postgresql_max_connections})
+      end
+
+      def enabled?
+        config.postgresql.enabled?
       end
 
       private

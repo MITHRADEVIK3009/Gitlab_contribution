@@ -2,13 +2,17 @@
 
 module GDK
   module Services
-    class RailsBackgroundJobs < Required
+    class RailsBackgroundJobs < Base
       def name
         'rails-background-jobs'
       end
 
       def command
         %(support/exec-cd gitlab bin/background_jobs start_foreground --timeout #{config.gitlab.rails_background_jobs.timeout})
+      end
+
+      def enabled?
+        config.gitlab.rails_background_jobs.enabled?
       end
 
       def env

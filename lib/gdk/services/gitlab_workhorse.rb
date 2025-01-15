@@ -3,7 +3,7 @@
 module GDK
   module Services
     # GitLab Workhorse service
-    class GitlabWorkhorse < Required
+    class GitlabWorkhorse < Base
       def name
         'gitlab-workhorse'
       end
@@ -22,6 +22,10 @@ module GDK
         command += auth_backend_option
 
         command.join(' ')
+      end
+
+      def enabled?
+        config.workhorse.enabled?
       end
 
       private

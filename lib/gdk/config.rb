@@ -263,6 +263,7 @@ module GDK
     end
 
     settings :workhorse do
+      bool(:enabled) { true }
       bool(:skip_compile) { config.__supports_precompiled_binaries }
       bool(:skip_setup) { false }
       port(:configured_port, 'workhorse')
@@ -797,6 +798,7 @@ module GDK
     end
 
     settings :postgresql do
+      bool(:enabled) { true }
       port(:port, 'postgresql')
       path(:bin_dir) { GDK::PostgresqlUpgrader.new.bin_path_or_fallback || '/usr/local/bin' }
       path(:bin) { config.postgresql.bin_dir.join('postgres') }
@@ -1231,6 +1233,7 @@ module GDK
       end
 
       settings :rails_background_jobs do
+        bool(:enabled) { true }
         bool(:verbose) { false }
         integer(:timeout) { config.gdk.runit_wait_secs / 2 }
         bool(:sidekiq_exporter_enabled) { false }
@@ -1255,6 +1258,7 @@ module GDK
     end
 
     settings :redis do
+      bool(:enabled) { true }
       path(:dir) { config.gdk_root.join('redis') }
       path(:__socket_file) { dir.join('redis.socket') }
 

@@ -151,6 +151,7 @@ gitlab:
       session_cookie_token_prefix: cell-1
       unique_cookie_key_postfix: false
   rails_background_jobs:
+    enabled: true
     sidekiq_exporter_enabled: false
     sidekiq_exporter_port: 3807
     sidekiq_health_check_enabled: false
@@ -379,6 +380,7 @@ postgresql:
   bin_dir: "/usr/local/bin"
   data_dir: "/home/git/gdk/postgresql/data"
   dir: "/home/git/gdk/postgresql"
+  enabled: true
   geo:
     dir: "/home/git/gdk/postgresql-geo"
     host: "/home/git/gdk/postgresql-geo"
@@ -445,6 +447,7 @@ redis:
       shared_state: 10
       trace_chunks: 13
   dir: "/home/git/gdk/redis"
+  enabled: true
 redis_cluster:
   dev_port_1: 6000
   dev_port_2: 6001
@@ -579,6 +582,7 @@ webpack:
 workhorse:
   ci_long_polling_seconds: 0
   configured_port: 3333
+  enabled: true
   skip_compile: true
   skip_setup: false
 zoekt:

@@ -344,7 +344,7 @@
     }
   }
 
-  a:not(.btn) {
+  a:not(.wiki-sidebar-link):not(.btn) {
     color: inherit;
 
     &:hover {

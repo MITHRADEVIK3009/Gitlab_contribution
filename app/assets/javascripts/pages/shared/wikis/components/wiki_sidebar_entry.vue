@@ -68,7 +68,7 @@ export default {
     <local-storage-sync v-model="isCollapsed" :storage-key="`wiki:${page.path}:collapsed`" />
     <span
       ref="entry"
-      class="wiki-list gl-relative gl-flex gl-cursor-pointer gl-items-center gl-rounded-base gl-px-3"
+      class="wiki-list gl-relative gl-mx-2 gl-mb-px gl-flex gl-min-h-8 gl-cursor-pointer gl-items-center gl-rounded-base gl-px-3"
       data-testid="wiki-list"
       :class="{ active: page.path === currentPath }"
       @click="toggleCollapsed"
@@ -76,7 +76,7 @@ export default {
       <gl-link
         v-safe-html:[$options.safeHtmlConfig]="highlight(pageTitle)"
         :href="page.path"
-        class="gl-str-truncated"
+        class="wiki-sidebar-link gl-str-truncated"
         :data-qa-page-name="pageTitle"
         :data-testid="page.children.length ? 'wiki-dir-page-link' : 'wiki-page-link'"
         @click.stop
@@ -97,7 +97,6 @@ export default {
         v-if="page.children.length"
         :name="isCollapsed ? 'chevron-right' : 'chevron-down'"
         class="gl-absolute gl-right-2 gl-ml-2"
-        variant="subtle"
       />
     </span>
     <ul v-if="page.children.length && !isCollapsed" dir="auto" class="!gl-pl-5">

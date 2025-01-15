@@ -27,19 +27,10 @@
   }
 
   li > .wiki-list {
-    min-height: 30px;
-    @apply gl-mx-2;
-    margin-bottom: 1px;
+    @include gl-action-neutral-colors;
 
-    &:hover,
     &.active {
-      background: var(--gray-50, $gray-50);
-    }
-
-    &:hover {
-      a {
-        color: var(--gl-text-color-default);
-      }
+      @include gl-action-selected-colors;
     }
 
     &:hover, &:focus, &:focus-within {

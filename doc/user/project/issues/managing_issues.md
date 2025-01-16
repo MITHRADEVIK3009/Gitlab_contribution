@@ -340,6 +340,8 @@ To reorder list items, when viewing an issue:
 1. Drag the row to the new position in the list.
 1. Release the grip icon.
 
+To cancel reordering, press <kbd>Esc</kbd> before releasing the grip icon.
+
 ## Close an issue
 
 {{< history >}}

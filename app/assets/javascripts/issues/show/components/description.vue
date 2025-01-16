@@ -11,6 +11,7 @@ import { createAlert } from '~/alert';
 import { TYPE_ISSUE } from '~/issues/constants';
 import { __, s__, sprintf } from '~/locale';
 import { getSortableDefaultOptions, isDragging } from '~/sortable/utils';
+import { installRevertOnEscapePlugin } from '~/sortable/plugins/revert_on_escape';
 import TaskList from '~/task_list';
 import { addHierarchyChild, removeHierarchyChild } from '~/work_items/graphql/cache_utils';
 import createWorkItemMutation from '~/work_items/graphql/create_work_item.mutation.graphql';
@@ -149,6 +150,7 @@ export default {
     eventHub.$on('convert-task-list-item', this.convertTaskListItem);
     eventHub.$on('delete-task-list-item', this.deleteTaskListItem);
 
+    installRevertOnEscapePlugin();
     this.renderGFM();
   },
   beforeDestroy() {
@@ -207,6 +209,7 @@ export default {
           Sortable.create(
             list,
             getSortableDefaultOptions({
+              revertOnEscape: true,
               handle: '.drag-icon',
               onUpdate: (event) => {
                 const description = convertDescriptionWithNewSort(this.descriptionText, event.to);

@@ -14,6 +14,7 @@ import {
   insertNextToTaskListItemText,
 } from '~/issues/show/utils';
 import { getSortableDefaultOptions, isDragging } from '~/sortable/utils';
+import { installRevertOnEscapePlugin } from '~/sortable/plugins/revert_on_escape';
 import { handleLocationHash } from '~/lib/utils/common_utils';
 import { getLocationHash } from '~/lib/utils/url_utility';
 import SafeHtml from '~/vue_shared/directives/safe_html';
@@ -137,6 +138,7 @@ export default {
     this.sortables = [];
   },
   async mounted() {
+    installRevertOnEscapePlugin();
     eventHub.$on('convert-task-list-item', this.convertTaskListItem);
     eventHub.$on('delete-task-list-item', this.deleteTaskListItem);
     window.addEventListener('hashchange', (e) => this.truncateOrScrollToAnchor(e));
@@ -217,6 +219,7 @@ export default {
           Sortable.create(
             list,
             getSortableDefaultOptions({
+              revertOnEscape: true,
               handle: '.drag-icon',
               onUpdate: (event) => {
                 const description = convertDescriptionWithNewSort(this.descriptionText, event.to);

@@ -56,6 +56,7 @@ to learn how to contribute to GitLab.
 - [Preview and test the documentation site locally](gitlab_docs.md)
 - [Preview GitLab changes](preview_gitlab_changes.md)
 - [Product Analytics](product_analytics.md)
+- [Repository graph](repository_graph.md)
 - [SSH](ssh.md)
 - [Serverless (Knative)](serverless.md)
 - [Service Desk and MailRoom](service_desk_mail_room.md)

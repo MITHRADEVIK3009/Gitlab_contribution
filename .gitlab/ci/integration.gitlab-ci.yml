@@ -99,31 +99,11 @@ integration:update-from-gitlab:
     - run_timed_command "gdk start"
     - run_timed_command "test_url"
 
-integration:golang-upgrade-from-gdk-via-asdf:
-  extends: .integration-base-job
-  variables:
-    TOOL_VERSIONS_PATH: .tool-versions
-  script:
-    - *golang-upgrade-common-script
-    - *asdf-setup
-    - *golang-upgrade-script
-
-integration:golang-upgrade-from-gdk-via-mise:
-  extends:
-    - .integration-base-job
-    - .rules:golang-upgrade-mise
-  variables:
-    TOOL_VERSIONS_PATH: .tool-versions
-  script:
-    - *golang-upgrade-common-script
-    - *mise-setup
-    - *golang-upgrade-script
-
 integration:golang-upgrade-from-gitlab-via-asdf:
   extends: .integration-base-job
   variables:
     TOOL_VERSIONS_PATH: gitlab/workhorse/.tool-versions
-    UDPATE_PATH: gitlab
+    UPDATE_PATH: gitlab/workhorse
   script:
     - *golang-upgrade-common-script
     - *asdf-setup
@@ -135,7 +115,7 @@ integration:golang-upgrade-from-gitlab-via-mise:
     - .rules:golang-upgrade-mise
   variables:
     TOOL_VERSIONS_PATH: gitlab/workhorse/.tool-versions
-    UDPATE_PATH: gitlab
+    UPDATE_PATH: gitlab/workhorse
   script:
     - *golang-upgrade-common-script
     - *mise-setup

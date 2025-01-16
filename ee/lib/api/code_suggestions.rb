@@ -121,8 +121,6 @@ module API
           unauthorized_with_origin_header! if task.feature_disabled?
 
           service = CloudConnector::AvailableServices.find_by_name(task.feature_name)
-
-          # CHAT-POC
           unless current_user.allowed_to_use?(:code_suggestions, service_name: task.feature_name,
             licensed_feature: task.licensed_feature
           )

@@ -74,8 +74,11 @@ module EE
         end
 
         if ::Ai::AmazonQ.connected?
-          next @user.allowed_to_use?(:code_suggestions, service_name: :amazon_q_integration, licensed_feature: :amazon_q)
+
+          next @user.allowed_to_use?(:code_suggestions, service_name: :amazon_q_integration,
+            licensed_feature: :amazon_q)
         end
+
         false
       end
 

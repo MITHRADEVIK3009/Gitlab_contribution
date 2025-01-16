@@ -19,12 +19,35 @@ gitlab-http-router/.git:
 gitlab-http-router-common-setup: touch-examples gitlab-http-router/wrangler.gdk.toml gitlab-http-router-npm-install
 
 .PHONY: gitlab-http-router-npm-install
-gitlab-http-router-npm-install:
+gitlab-http-router-npm-install: gitlab-http-router-asdf-install
 	@echo
 	@echo "${DIVIDER}"
 	@echo "Performing npm steps for ${gitlab_http_router_dir}"
 	@echo "${DIVIDER}"
 	$(Q)cd ${gitlab_http_router_dir} && npm install
+
+.PHONY: gitlab-http-router-asdf-install
+gitlab-http-router-asdf-install:
+ifneq ($(wildcard ${gitlab_http_router_dir}/.tool-versions),)
+ifeq ($(asdf_opt_out),false)
+	@echo
+	@echo "${DIVIDER}"
+	@echo "Installing asdf tools from ${gitlab_http_router_dir}/.tool-versions"
+	@echo "${DIVIDER}"
+	$(Q)cd ${gitlab_http_router_dir} && ASDF_DEFAULT_TOOL_VERSIONS_FILENAME="${gitlab_http_router_dir}/.tool-versions" asdf install
+	$(Q)cd ${gitlab_http_router_dir} && asdf reshim
+else ifeq ($(mise_enabled),true)
+	@echo
+	@echo "${DIVIDER}"
+	@echo "Installing mise tools from ${gitlab_http_router_dir}/.tool-versions"
+	@echo "${DIVIDER}"
+	$(Q)cd ${gitlab_http_router_dir} && mise install -y
+else
+	@true
+endif
+else
+	@true
+endif
 
 .PHONY: gitlab-http-router-update
 ifeq ($(gitlab_http_router_enabled),true)

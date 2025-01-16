@@ -740,6 +740,16 @@ To import existing repositories into the new metadata database registry:
 
 1. Restart the registry using the `gdk restart registry` command.
 
+#### Reset registry database
+
+To clean up existing Registry PostgreSQL data and reinstate a fresh registry database:
+
+1. Run the following command:
+
+   ```shell
+   gdk reset-registry-data
+   ```
+
 ### Troubleshooting
 
 #### Missing container repositories in the UI

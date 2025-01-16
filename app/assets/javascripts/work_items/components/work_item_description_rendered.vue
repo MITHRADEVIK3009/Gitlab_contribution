@@ -125,10 +125,16 @@ export default {
     },
     isUpdating: {
       handler(isUpdating) {
-        this.sortable?.option('disabled', isUpdating);
+        this.sortables.forEach((sortable) => {
+          sortable.option('disabled', isUpdating);
+        });
         this.disableCheckboxes(isUpdating);
       },
     },
+  },
+  created() {
+    // This property is intentionally not reactive.
+    this.sortables = [];
   },
   async mounted() {
     eventHub.$on('convert-task-list-item', this.convertTaskListItem);
@@ -143,6 +149,7 @@ export default {
     eventHub.$off('delete-task-list-item', this.deleteTaskListItem);
     window.removeEventListener('hashchange', this.truncateOrScrollToAnchor);
     this.removeAllPointerEventListeners();
+    this.destroySortableLists();
   },
   methods: {
     async renderGFM() {
@@ -154,6 +161,7 @@ export default {
       if (this.canEdit) {
         this.initCheckboxes();
         this.removeAllPointerEventListeners();
+        this.destroySortableLists();
         this.renderSortableLists();
         this.renderTaskListItemActions();
       }
@@ -184,6 +192,11 @@ export default {
         this.truncateLongDescription();
       }
     },
+    destroySortableLists() {
+      while (this.sortables.length > 0) {
+        this.sortables.pop().destroy();
+      }
+    },
     renderSortableLists() {
       // We exclude GLFM table of contents which have a `section-nav` class on the root `ul`.
       const lists = this.$el.querySelectorAll?.(
@@ -200,15 +213,17 @@ export default {
           this.addPointerEventListeners(listItem, '.drag-icon');
         });
 
-        this.sortable = Sortable.create(
-          list,
-          getSortableDefaultOptions({
-            handle: '.drag-icon',
-            onUpdate: (event) => {
-              const description = convertDescriptionWithNewSort(this.descriptionText, event.to);
-              this.$emit('descriptionUpdated', description);
-            },
-          }),
+        this.sortables.push(
+          Sortable.create(
+            list,
+            getSortableDefaultOptions({
+              handle: '.drag-icon',
+              onUpdate: (event) => {
+                const description = convertDescriptionWithNewSort(this.descriptionText, event.to);
+                this.$emit('descriptionUpdated', description);
+              },
+            }),
+          ),
         );
       });
     },

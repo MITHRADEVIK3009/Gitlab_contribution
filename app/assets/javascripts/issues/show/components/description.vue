@@ -141,6 +141,10 @@ export default {
       this.renderGFM();
     },
   },
+  created() {
+    // This property is intentionally not reactive.
+    this.sortables = [];
+  },
   mounted() {
     eventHub.$on('convert-task-list-item', this.convertTaskListItem);
     eventHub.$on('delete-task-list-item', this.deleteTaskListItem);
@@ -151,6 +155,7 @@ export default {
     eventHub.$off('convert-task-list-item', this.convertTaskListItem);
     eventHub.$off('delete-task-list-item', this.deleteTaskListItem);
 
+    this.destroySortableLists();
     this.removeAllPointerEventListeners();
   },
   methods: {
@@ -172,8 +177,14 @@ export default {
         });
 
         this.removeAllPointerEventListeners();
+        this.destroySortableLists();
         this.renderSortableLists();
         this.renderTaskListItemActions();
+      }
+    },
+    destroySortableLists() {
+      while (this.sortables.length > 0) {
+        this.sortables.pop().destroy();
       }
     },
     renderSortableLists() {
@@ -192,15 +203,17 @@ export default {
           this.addPointerEventListeners(listItem, '.drag-icon');
         });
 
-        Sortable.create(
-          list,
-          getSortableDefaultOptions({
-            handle: '.drag-icon',
-            onUpdate: (event) => {
-              const description = convertDescriptionWithNewSort(this.descriptionText, event.to);
-              this.$emit('saveDescription', description);
-            },
-          }),
+        this.sortables.push(
+          Sortable.create(
+            list,
+            getSortableDefaultOptions({
+              handle: '.drag-icon',
+              onUpdate: (event) => {
+                const description = convertDescriptionWithNewSort(this.descriptionText, event.to);
+                this.$emit('saveDescription', description);
+              },
+            }),
+          ),
         );
       });
     },

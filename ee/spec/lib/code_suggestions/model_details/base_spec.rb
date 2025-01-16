@@ -42,5 +42,15 @@ RSpec.describe CodeSuggestions::ModelDetails::Base, feature_category: :code_sugg
         expect(completions_model_details.base_url).to eq(url)
       end
     end
+
+    context 'when Amazon Q is connected' do
+      it 'returns correct feature name and licensed feature' do
+        stub_licensed_features(amazon_q: true)
+        Ai::Setting.instance.update!(amazon_q_ready: true)
+
+        expect(completions_model_details.feature_name).to eq(:amazon_q_integration)
+        expect(completions_model_details.licensed_feature).to eq(:amazon_q)
+      end
+    end
   end
 end

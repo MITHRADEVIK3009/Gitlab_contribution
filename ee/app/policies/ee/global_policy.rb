@@ -65,9 +65,18 @@ module EE
         next false unless @user
         next true if @user.allowed_to_use?(:code_suggestions)
 
-        next false unless ::Ai::FeatureSetting.code_suggestions_self_hosted?
+        # CHAT-POC
+        # next false unless ::Ai::FeatureSetting.code_suggestions_self_hosted?
 
-        @user.allowed_to_use?(:code_suggestions, service_name: :self_hosted_models)
+        # @user.allowed_to_use?(:code_suggestions, service_name: :self_hosted_models)
+        if ::Ai::FeatureSetting.code_suggestions_self_hosted?
+          next @user.allowed_to_use?(:code_suggestions, service_name: :self_hosted_models)
+        end
+
+        if ::Ai::AmazonQ.connected?
+          next @user.allowed_to_use?(:code_suggestions, service_name: :amazon_q_integration, licensed_feature: :amazon_q)
+        end
+        false
       end
 
       condition(:ai_features_enabled) do
@@ -83,6 +92,11 @@ module EE
       end
 
       condition(:duo_chat_enabled_for_user) do
+        # CHAT-POC
+        if ::Ai::AmazonQ.connected?
+          next @user.allowed_to_use?(:duo_chat, service_name: :agent_quick_actions, licensed_feature: :amazon_q)
+        end
+
         if duo_chat_self_hosted?
           self_hosted_models_available_for?(@user)
         else

@@ -819,6 +819,18 @@ RSpec.describe API::CodeSuggestions, feature_category: :code_suggestions do
                 expect(response).to have_gitlab_http_status(:bad_request)
               end
             end
+
+            context 'when Amazon Q is connected' do
+              let(:service_name) { :amazon_q_integration }
+              before do
+                stub_licensed_features(amazon_q: true)
+                Ai::Setting.instance.update!(amazon_q_ready: true)
+              end
+              it 'is authorized' do
+                post_api
+                expect(response).to have_gitlab_http_status(:ok)
+              end
+            end
           end
 
           it_behaves_like 'code completions endpoint'

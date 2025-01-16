@@ -29,7 +29,7 @@ You must have [Git](https://git-scm.com/downloads) and `make` installed to insta
 
 ### macOS
 
-The macOS installation requires Homebrew as well as Git and `make`. Git and `make` are installed by default, but
+The macOS installation requires Homebrew, Git, and `make`. Git and `make` are installed by default, but
 Homebrew must be installed manually. Follow the guide at [brew.sh](https://brew.sh/).
 
 If you have upgraded macOS, install the Command Line Tools package for Git to work:

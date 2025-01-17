@@ -76,3 +76,9 @@ RSpec/PredicateMatcher:
 
 RSpec/NamedSubject:
   Enabled: false
+
+Style/ArgumentsForwarding:
+  Enabled: false
+
+Naming/BlockForwarding:
+  Enabled: false

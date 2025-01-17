@@ -26,9 +26,9 @@
   timeout: 2h
   parallel:
     matrix:
-      - TOOL_VERSIONS_MANAGER:
-        - "asdf"
+      - TOOL_VERSION_MANAGER:
         - "mise"
+        - "asdf"
 
 start:
   extends: .verify-base-job

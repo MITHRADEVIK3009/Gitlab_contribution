@@ -8,10 +8,8 @@ ENV DEBIAN_FRONTEND=noninteractive
 ENV LC_ALL=en_US.UTF-8
 ENV LANG=en_US.UTF-8
 ENV LANGUAGE=en_US.UTF-8
-ENV USE_MISE=true
 ENV PATH="/home/gdk/.local/bin:/home/gdk/.local/share/mise/bin:/home/gdk/.local/share/mise/shims:${PATH}"
-
-ARG MISE_VERSION_TO_INSTALL=v2024.12.6
+ENV TOOL_VERSION_MANAGER=mise
 
 RUN apt-get update && apt-get install -y curl libssl-dev locales locales-all pkg-config software-properties-common sudo \
     && add-apt-repository ppa:git-core/ppa -y
@@ -27,8 +25,7 @@ COPY --chown=gdk . .
 
 SHELL ["/bin/bash", "-c"]
 
-RUN curl https://mise.run | bash \
-    && echo "eval \"\$(/home/gdk/.local/bin/mise activate bash)\"" >> ~/.bashrc
+RUN curl https://mise.run | bash
 
 # Perform bootstrap
 # Remove unneeded packages

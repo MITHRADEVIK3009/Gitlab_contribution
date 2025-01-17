@@ -12,9 +12,9 @@ build-verify-image:
     - ./support/docker ci-build-verify-image
   parallel:
     matrix:
-      - TOOL_VERSIONS_MANAGER:
-        - "asdf"
+      - TOOL_VERSION_MANAGER:
         - "mise"
+        - "asdf"
 
 build-integration-image:
   stage: pre-verify

@@ -7,7 +7,10 @@ Docker image, both to test instance-wide SAML and the multi-tenant Group SAML us
 
 ### GitLab configuration
 
-Group SAML requires [HTTPS](nginx.md) to be set up for GitLab.
+To use Group SAML with GDK, you must:
+
+- Set up [HTTPS](./nginx.md) for GitLab.
+- Have a [Premium or Ultimate](/doc/index.md#use-gitlab-enterprise-features) subscription tier.
 
 You also need to enable Group SAML in your `gdk.yml`:
 
@@ -37,7 +40,7 @@ For example, an identity provider for the "zebra" group can be ran using the fol
 
 ```shell
 docker run --name=gitlab_saml_idp -p 8080:8080 -p 8443:8443 \
-  --platform linux/amd64 \ 
+  --platform linux/amd64 \
   -e SIMPLESAMLPHP_SP_ENTITY_ID=https://<gitlab-host>:<gitlab-port>/groups/<group-name> \
   -e SIMPLESAMLPHP_SP_ASSERTION_CONSUMER_SERVICE=https://<gitlab-host>:<gitlab-port>/groups/<group-name>/-/saml/callback \
   -d jamedjo/test-saml-idp
@@ -89,18 +92,19 @@ docker run --name=instance_saml_idp -p 8080:8080 -p 8443:8443 \
 In addition, you need to configure the `idp_sso_target_url` and `idp_cert_fingerprint` to match the values provided by the Docker image:
 
 ```yaml
-omniauth:
-  providers:
-  - {
-      name: 'saml',
-      args: {
-        assertion_consumer_service_url: 'http://<gitlab-host>:<gitlab-port>/users/auth/saml/callback',
-        idp_cert_fingerprint: '11:9b:9e:02:79:59:cd:b7:c6:62:cf:d0:75:d9:e2:ef:38:4e:44:5f',
-        idp_sso_target_url: 'https://<gitlab-host>:8443/simplesaml/saml2/idp/SSOService.php',
-        issuer: 'http://<gitlab-host>:<gitlab-port>',
-        name_identifier_format: 'urn:oasis:names:tc:SAML:2.0:nameid-format:persistent'
+development:
+  omniauth:
+    providers:
+    - {
+        name: 'saml',
+        args: {
+          assertion_consumer_service_url: 'http://<gitlab-host>:<gitlab-port>/users/auth/saml/callback',
+          idp_cert_fingerprint: '11:9b:9e:02:79:59:cd:b7:c6:62:cf:d0:75:d9:e2:ef:38:4e:44:5f',
+          idp_sso_target_url: 'https://<gitlab-host>:8443/simplesaml/saml2/idp/SSOService.php',
+          issuer: 'http://<gitlab-host>:<gitlab-port>',
+          name_identifier_format: 'urn:oasis:names:tc:SAML:2.0:nameid-format:persistent'
+        }
       }
-    }
 ```
 
 ## Credentials

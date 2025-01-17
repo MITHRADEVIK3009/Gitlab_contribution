@@ -71,7 +71,24 @@ setup_build_environment() {
 
 generate_checksums() {
   echo "Generating checksums..."
-  find build -type f -print0 | xargs -0 sha256sum > checksums.txt
+  find build -type f -print0 | xargs -0 sha256sum > "$1/checksums.txt"
+}
+
+generate_metadata() {
+  local output="$1/metadata.txt"
+
+  echo "Generating metadata..."
+
+  {
+    echo "Timestamp: $(date)"
+    echo "uname: $(uname -a)"
+    echo "CI_JOB_STARTED_AT: ${CI_JOB_STARTED_AT}"
+    echo "CI_COMMIT_SHA: ${CI_COMMIT_SHA}"
+    echo "CI_JOB_ID: ${CI_JOB_ID}"
+    echo "CI_JOB_URL: ${CI_JOB_URL}"
+    echo "BUILD_ARCH: ${BUILD_ARCH}"
+    echo "BUILD_OS: ${BUILD_OS}"
+  } >> "$output"
 }
 
 compile_gitaly() {
@@ -92,10 +109,11 @@ compile_gitaly() {
   echo "Moving binaries to build directory..."
   mv _build/bin/* build
 
-  generate_checksums
+  generate_metadata build
+  generate_checksums build
 
   cd "$CI_PROJECT_DIR" || exit 1
-    
+
   echo "Uploading Gitaly package..."
   support/package-helper gitaly upload
 }
@@ -113,10 +131,11 @@ compile_gitlab_shell() {
   echo "Moving binaries to build directory..."
   mv bin/* build
 
-  generate_checksums
+  generate_metadata build
+  generate_checksums build
 
   cd "$CI_PROJECT_DIR" || exit 1
-    
+
   echo "Uploading GitLab Shell package..."
   support/package-helper gitlab_shell upload
 }
@@ -131,10 +150,11 @@ compile_workhorse() {
   echo "Moving binaries to build directory..."
   mv gitlab-* build
 
-  generate_checksums
+  generate_metadata build
+  generate_checksums build
 
   cd "$CI_PROJECT_DIR" || exit 1
-    
+
   echo "Uploading GitLab Workhorse package..."
   support/package-helper workhorse upload
 }

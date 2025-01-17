@@ -11,6 +11,7 @@ variables:
     when: on_success
     paths:
       - '**/checksums.txt'
+      - '**/metadata.txt'
     expire_in: 14d
 
 .compile-on-linux-base:

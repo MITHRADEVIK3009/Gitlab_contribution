@@ -28,7 +28,7 @@ export default {
       query: projectPathQuery,
     },
   },
-  inject: ['refType'],
+  inject: ['refType', 'projectViewArrangement'],
   props: {
     path: {
       type: String,
@@ -188,6 +188,8 @@ export default {
 
 <template>
   <div>
+    <file-preview v-if="projectViewArrangement === 'readme_above_files' && readme" :blob="readme" />
+
     <file-table
       :path="path"
       :entries="entries"
@@ -198,6 +200,7 @@ export default {
       @showMore="handleShowMore"
       @row-appear="handleRowAppear"
     />
-    <file-preview v-if="readme" :blob="readme" />
+
+    <file-preview v-if="projectViewArrangement === 'files' && readme" :blob="readme" />
   </div>
 </template>

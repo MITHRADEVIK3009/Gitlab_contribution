@@ -25,6 +25,7 @@
       - add_page_startup_graphql_call('repository/path_last_commit', { projectPath: @project.full_path, ref: current_ref, path: current_route_path || "" })
 
     - view_path = @project.default_view
+    - view_path = "files" if view_path == "readme_above_files"
 
     %div{ class: project_child_container_class(view_path) }
-      = render view_path, is_project_overview: true
+      = render view_path, is_project_overview: true, project_view_arrangement: @project.default_view

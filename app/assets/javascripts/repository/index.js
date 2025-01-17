@@ -44,6 +44,7 @@ export default function setupVueRepositoryList() {
     userId,
     explainCodeAvailable,
     targetBranch,
+    projectViewArrangement,
   } = dataset;
   const router = createRouter(projectPath, escapedRef);
 
@@ -283,6 +284,7 @@ export default function setupVueRepositoryList() {
       targetBranch,
       explainCodeAvailable: parseBoolean(explainCodeAvailable),
       highlightWorker: new HighlightWorker(),
+      projectViewArrangement,
     },
     render(h) {
       return h(App);

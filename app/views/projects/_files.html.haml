@@ -1,6 +1,7 @@
 - ref = local_assigns.fetch(:ref) { current_ref }
 - project = local_assigns.fetch(:project) { @project }
 - pipeline = local_assigns.fetch(:pipeline, nil)
+- project_view_arrangement = local_assigns[:project_view_arrangement]
 - add_page_startup_api_call logs_file_project_ref_path(@project, ref, @path, format: "json", offset: 0, ref_type: @ref_type)
 - if readme_path = @project.repository.readme_path
   - add_page_startup_api_call project_blob_path(@project, tree_join(@ref, readme_path), viewer: "rich", format: "json")
@@ -24,4 +25,4 @@
     - if project.licensed_feature_available?(:code_owners)
       #js-code-owners.gl-hidden.sm:gl-flex{ data: { branch: @ref, can_view_branch_rules: can_view_branch_rules?, branch_rules_path: branch_rules_path } }
 
-  #js-tree-list{ data: vue_file_list_data(project, ref) }
+  #js-tree-list{ data: vue_file_list_data(project, ref), "data-project-view-arrangement": project_view_arrangement }

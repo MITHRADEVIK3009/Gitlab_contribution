@@ -51,6 +51,7 @@ module PreferencesHelper
   def project_view_choices
     [
       [s_('ProjectView|Files and Readme (default)'), :files],
+      [s_('ProjectView|Readme and Files'), :readme_above_files],
       [s_('ProjectView|Activity'), :activity],
       [s_('ProjectView|Readme'), :readme],
       [s_('ProjectView|Wiki'), :wiki]

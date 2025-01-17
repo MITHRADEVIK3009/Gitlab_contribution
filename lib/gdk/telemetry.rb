@@ -31,7 +31,8 @@ module GDK
         environment: environment,
         platform: GDK::Machine.platform,
         architecture: GDK::Machine.architecture,
-        version_manager: version_manager
+        version_manager: version_manager,
+        team_member: team_member?
       })
 
       result
@@ -109,12 +110,21 @@ module GDK
         environment: environment,
         platform: GDK::Machine.platform,
         architecture: GDK::Machine.architecture,
-        version_manager: version_manager
+        version_manager: version_manager,
+        team_member: team_member?
       })
     end
 
     def self.telemetry_enabled?
       GDK.config.telemetry.enabled
+    end
+
+    # Returns true if the user has configured a @gitlab.com email for git.
+    #
+    # This should only be used for telemetry and NEVER for authentication.
+    def self.team_member?
+      Shellout.new(%w[git config --get user.email], chdir: GDK.config.gdk_root)
+        .run.include?('@gitlab.com')
     end
 
     def self.update_settings(username)

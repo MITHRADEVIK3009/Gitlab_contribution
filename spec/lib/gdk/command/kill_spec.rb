@@ -70,7 +70,7 @@ RSpec.describe GDK::Command::Kill, :hide_stdout do
 
     it "runs 'gdk stop'" do
       expect(GDK::Output).to receive(:info).with("Running 'gdk stop' to be sure..")
-      expect(Runit).to receive(:stop).with(quiet: true).and_return(true)
+      expect(Runit).to receive(:stop).and_return(true)
       expect(GDK::Output).to receive(:success).with("All 'runsv' processes have been terminated.")
 
       expect(subject.run).to be(true)

@@ -1,5 +1,6 @@
-# shellcheck shell=bash
-FROM registry.gitlab.com/gitlab-org/gitlab-development-kit/asdf-bootstrapped-gdk-installed:main
+# shellcheck disable=SC2086,SC2154 shell=bash
+ARG from_image
+FROM ${from_image}
 
 ARG GITLAB_CI_CACHE_DIR
 ARG GITLAB_CI_CACHE_GO_DIR

@@ -27,6 +27,11 @@
     when: always
   timeout: 2h
   allow_failure: true
+  parallel:
+    matrix:
+      - TOOL_VERSION_MANAGER:
+        - "mise"
+        - "asdf"
 
 ##################
 # Shared scripts #

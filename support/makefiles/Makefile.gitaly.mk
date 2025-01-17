@@ -28,6 +28,7 @@ gitaly-git-pull: gitaly-git-pull-timed
 
 .PHONY: gitaly-git-pull-run
 gitaly-git-pull-run:
+	@echo
 	@echo "${DIVIDER}"
 	@echo "Updating gitlab-org/gitaly to ${gitaly_version}"
 	@echo "${DIVIDER}"

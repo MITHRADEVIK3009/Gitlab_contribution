@@ -15,5 +15,5 @@ gdk cells up
 gdk cells start
 gdk cells status
 
-cd gitlab-cells/cell-1
-./support/test_url
+export GDK_DIR="/home/gdk/gdk/gitlab-cells/cell-2"
+support/ci/test_url

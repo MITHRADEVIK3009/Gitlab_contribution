@@ -1,7 +1,7 @@
 # Using GitLab Runner with GDK
 
 Most features of [GitLab CI/CD](http://docs.gitlab.com/ee/ci/) need a
-[runner](http://docs.gitlab.com/ee/ci/runners/README.html) to be registered with
+[runner](https://docs.gitlab.com/runner/) to be registered with
 the GitLab installation. This how-to takes you through the necessary steps to
 do so when GitLab is running under GDK.
 

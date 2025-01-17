@@ -13,7 +13,7 @@ variables:
       - '**/checksums.txt'
     expire_in: 14d
 
-.compile-on-linux:
+.compile-on-linux-base:
   extends:
     - .compile-job-base
   image: golang:1.22.4
@@ -21,11 +21,29 @@ variables:
     - gitlab-org
   variables:
     BUILD_OS: "linux"
+
+.compile-on-linux:
+  extends:
+    - .compile-on-linux-base
   parallel:
     matrix:
       - BUILD_ARCH:
         - "amd64"
         - "arm64"
+
+.compile-on-linux-x86:
+  extends:
+    - .compile-on-linux-base
+  variables:
+    BUILD_ARCH: "amd64"
+
+.compile-on-linux-arm64:
+  extends:
+    - .compile-on-linux-base
+  tags:
+    - saas-linux-medium-arm64
+  variables:
+    BUILD_ARCH: "arm64"
 
 .compile-on-macos:
   extends:
@@ -62,9 +80,17 @@ compile:macos:gitlab-workhorse:
   script:
     - support/ci/setup-compile workhorse
 
-compile:linux:gitaly:
+# Gitaly compiles `git` binaries, so it's easier to use an arm64
+# runner than set up for cross-compiling.
+compile:linux-x86:gitaly:
   extends:
-    - .compile-on-linux
+    - .compile-on-linux-x86
+  script:
+    - support/ci/setup-compile gitaly
+
+compile:linux-arm64:gitaly:
+  extends:
+    - .compile-on-linux-arm64
   script:
     - support/ci/setup-compile gitaly
 

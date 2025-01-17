@@ -15,8 +15,9 @@ _() {
 set -eo pipefail
 
 DEFAULT_GDK_INSTALL_DIR="gdk"
-DEFAULT_GITLAB_REPO_URL="https://gitlab.com/gitlab-org/gitlab.git"
 DEFAULT_GDK_REPO_URL="https://gitlab.com/gitlab-org/gitlab-development-kit.git"
+DEFAULT_GITLAB_REPO_URL="https://gitlab.com/gitlab-org/gitlab.git"
+DEFAULT_TOOL_VERSION_MANAGER="asdf"
 CURRENT_ASDF_DIR="${ASDF_DIR:-${HOME}/.asdf}"
 ASDF_SH_PATH="${CURRENT_ASDF_DIR}/asdf.sh"
 ASDF_FISH_PATH="${CURRENT_ASDF_DIR}/asdf.fish"
@@ -52,17 +53,41 @@ clone_gdk_if_needed() {
   else
       git clone "${GDK_REPO_URL}" "${GDK_INSTALL_DIR}"
   fi
-
-  if [[ "${TOOL_VERSIONS_MANAGER}" == "mise" ]]; then
-      echo "INFO: Configuring environment for mise"
-
-      echo -e "---\nasdf:\n  opt_out: true\nmise:\n  enabled: true\n" > /home/gdk/gdk/gdk.yml
-  fi
 }
 
 ensure_gdk_clone_branch_checked_out() {
   git -C "${PWD}/${GDK_INSTALL_DIR}" fetch origin "${GDK_CLONE_BRANCH}"
   git -C "${PWD}/${GDK_INSTALL_DIR}" checkout "${GDK_CLONE_BRANCH}"
+}
+
+setup_tool_version_manager() {
+  local gdk_yml="${PWD}/gdk.yml"
+
+  echo "INFO: Setting up tool version manager: ${TOOL_VERSION_MANAGER}"
+
+  mkdir -p "$(dirname "${gdk_yml}")"
+
+  if [[ "${TOOL_VERSION_MANAGER}" == "mise" ]]; then
+    cat << EOF > "${gdk_yml}"
+---
+asdf:
+  opt_out: true
+mise:
+  enabled: true
+EOF
+  else
+    cat << EOF > "${gdk_yml}"
+---
+asdf:
+  opt_out: false
+EOF
+  fi
+
+  local full_path
+  full_path=$(readlink -f "${gdk_yml}")
+
+  echo "INFO: Tool version manager settings saved to ${full_path}:"
+  cat "${gdk_yml}"
 }
 
 bootstrap() {
@@ -72,7 +97,8 @@ bootstrap() {
 gdk_install() {
   # shellcheck disable=SC1090
 
-  if [[ -z ${USE_MISE} ]]; then
+  if [[ "${TOOL_VERSION_MANAGER}" == "asdf" ]]; then
+    echo "INFO: Sourcing asdf.sh to activate asdf"
     source "${ASDF_SH_PATH}"
   fi
 
@@ -98,20 +124,37 @@ if [ $# -eq 1 ]; then
   echo "If you'd prefer to use your own repository, please ensure that its visibility is set to public."
   read -r GITLAB_REPO_URL </dev/tty
   echo
+  echo "Which tool version manager would you like to use?"
+  echo "1) asdf (default)"
+  echo "2) mise"
+  echo "Enter your choice [1]: "
+  read -r choice </dev/tty
+  case "$choice" in
+    1|"") TOOL_VERSION_MANAGER="asdf" ;;
+    2)    TOOL_VERSION_MANAGER="mise" ;;
+    *)    echo "Invalid choice. Defaulting to ${DEFAULT_TOOL_VERSION_MANAGER}."; TOOL_VERSION_MANAGER=${DEFAULT_TOOL_VERSION_MANAGER} ;;
+  esac
+  echo
   echo "To improve GDK, GitLab would like to collect basic error and usage data. Please choose one of the following options:"
   echo
   echo "- To send data to GitLab, enter your GitLab username."
   echo "- To send data to GitLab anonymously, leave blank."
   echo "- To avoid sending data to GitLab, enter a period ('.')."
   read -r GITLAB_USERNAME </dev/tty
+  echo
 else
+  # Note: Passing arguments this way is meant for CI.
+  # If you're running this manually, don't rely on the argument order as it may change.
   GDK_INSTALL_DIR="${2-gdk}"
   GDK_CLONE_BRANCH="${3-main}"
-  GITLAB_USERNAME="${4-.}"
+  TOOL_VERSION_MANAGER="${4-asdf}"
+  GITLAB_USERNAME="${5-.}"
 fi
 
+# Set defaults for any unset variables.
 GDK_INSTALL_DIR=${GDK_INSTALL_DIR:-${DEFAULT_GDK_INSTALL_DIR}}
 GDK_CLONE_BRANCH=${GDK_CLONE_BRANCH:-main}
+TOOL_VERSION_MANAGER=${TOOL_VERSION_MANAGER:-${DEFAULT_TOOL_VERSION_MANAGER}}
 GITLAB_REPO_URL=${GITLAB_REPO_URL:-${DEFAULT_GITLAB_REPO_URL}}
 GDK_REPO_URL=${GDK_REPO_URL:-${DEFAULT_GDK_REPO_URL}}
 
@@ -123,26 +166,27 @@ ensure_required_commands_exist
 clone_gdk_if_needed
 ensure_gdk_clone_branch_checked_out
 cd "${GDK_INSTALL_DIR}" || exit
+setup_tool_version_manager
 bootstrap
 gdk_install
 
-echo
+if [[ ${TOOL_VERSION_MANAGER} == "asdf" ]]; then
+  echo "INFO: To make sure GDK commands are available in this shell, please run the command corresponding to your shell."
+  echo
+  echo "sh / bash / zsh:"
+  echo "source \"${ASDF_SH_PATH}\""
+  echo
+  echo "fish:"
+  echo "source \"${ASDF_FISH_PATH}\""
+  echo
+  echo "elvish:"
+  echo "source \"${ASDF_ELVISH_PATH}\""
+  echo
+  echo "nushell:"
+  echo "source \"${ASDF_NUSHELL_PATH}\""
+  echo
+fi
 
-echo "INFO: To make sure GDK commands are available in this shell, please run the command corresponding to your shell."
-echo
-echo "sh / bash / zsh:"
-echo "source \"${ASDF_SH_PATH}\""
-echo
-echo "fish:"
-echo "source \"${ASDF_FISH_PATH}\""
-echo
-echo "elvish:"
-echo "source \"${ASDF_ELVISH_PATH}\""
-echo
-echo "nushell:"
-echo "source \"${ASDF_NUSHELL_PATH}\""
-
-echo
 echo "INFO: To ensure you're in the newly installed GDK directory, please run:"
 echo "cd ${GDK_INSTALL_DIR}"
 echo

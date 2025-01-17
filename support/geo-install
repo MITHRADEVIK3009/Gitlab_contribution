@@ -94,11 +94,11 @@ ensure_gdk_clone_branch_checked_out() {
 setup_tool_version_manager() {
   local gdk_yml="${PWD}/gdk.yml"
 
-  echo "INFO: Setting up tool version manager: ${TOOL_VERSIONS_MANAGER}"
+  echo "INFO: Setting up tool version manager: ${TOOL_VERSION_MANAGER}"
 
   mkdir -p "$(dirname "${gdk_yml}")"
 
-  if [[ "${TOOL_VERSIONS_MANAGER}" == "mise" ]]; then
+  if [[ "${TOOL_VERSION_MANAGER}" == "mise" ]]; then
     cat << EOF > "${gdk_yml}"
 ---
 asdf:
@@ -128,7 +128,7 @@ bootstrap() {
 gdk_install() {
   # shellcheck disable=SC1090
 
-  if [[ -z ${USE_MISE} ]]; then
+  if [[ "${TOOL_VERSION_MANAGER}" == "asdf" ]]; then
     source "${ASDF_SH_PATH}"
   fi
 
@@ -162,7 +162,7 @@ cd gitlab || error "gdk install should have created gitlab directory."
 bin/rails runner 'License.create!(data: ENV["GITLAB_LICENSE_KEY"])'
 
 echo
-if [[ ${TOOL_VERSIONS_MANAGER} == "asdf" ]]; then
+if [[ ${TOOL_VERSION_MANAGER} == "asdf" ]]; then
   echo "INFO: To make sure GDK commands are available in this shell and ensure you're"
   echo "INFO: in the newly installed GDK directory, please run the command corresponding to your shell."
   echo
@@ -193,7 +193,7 @@ cd "../${GDK_PRIMARY_INSTALL_DIR}" || error "Sanity check for ${GDK_PRIMARY_INST
 ./support/geo-add-secondary --secondary_port 3001 --primary . "../${GDK_SECONDARY_INSTALL_DIR}"
 
 echo
-if [[ ${TOOL_VERSIONS_MANAGER} == "asdf" ]]; then
+if [[ ${TOOL_VERSION_MANAGER} == "asdf" ]]; then
   echo "INFO: To make sure GDK commands are available in this shell and ensure you're"
   echo "INFO: in the newly installed GDK directory, please run the command corresponding to your shell."
   echo

@@ -142,10 +142,10 @@ mise_is_available() {
 }
 
 mise_enabled() {
-  # USE_MISE is used when building Docker images because gdk.yml isn't available
+  # TOOL_VERSION_MANAGER is used when building Docker images because gdk.yml isn't available
   # at the time the support/bootstrap script runs.
-  if [[ "${USE_MISE:-false}" == "true" ]]; then
-    echo "INFO: USE_MISE is set. Forcing mise to be enabled."
+  if [[ "${TOOL_VERSION_MANAGER:-asdf}" == "mise" ]]; then
+    echo "INFO: TOOL_VERSION_MANAGER is set to mise. Forcing mise to be enabled."
     return 0
   fi
 

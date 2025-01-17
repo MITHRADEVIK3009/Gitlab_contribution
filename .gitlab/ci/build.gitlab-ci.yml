@@ -19,9 +19,9 @@ release-image:
         RETAG_LATEST_RELEASE: "true"
   parallel:
     matrix:
-      - TOOL_VERSIONS_MANAGER:
-        - "asdf"
+      - TOOL_VERSION_MANAGER:
         - "mise"
+        - "asdf"
 
 build-gitpod-workspace-image:
   extends:

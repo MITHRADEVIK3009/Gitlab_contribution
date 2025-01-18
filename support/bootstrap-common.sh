@@ -87,9 +87,13 @@ asdf_configure() {
 }
 
 asdf_install_update_plugins() {
-  cut -d ' ' -f 1 .tool-versions | grep -Ev "^#|^$" | while IFS= read -r plugin
-  do
-    asdf plugin update "${plugin}" || asdf plugin add "${plugin}"
+  plugins=$(cut -d ' ' -f 1 .tool-versions | grep -Ev "^#|^$")
+  if ! echo "$plugins" | grep -q "^golang$"; then
+    plugins="$plugins"$'\n'"golang"
+  fi
+
+  echo "$plugins" | while IFS= read -r plugin; do
+    asdf plugin update "$plugin" || asdf plugin add "$plugin"
   done
 
   # Install Node.js' OpenPGP key

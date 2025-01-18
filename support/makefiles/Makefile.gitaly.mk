@@ -39,8 +39,9 @@ gitaly-asdf-install:
 ifeq ($(asdf_opt_out),false)
 	@echo
 	@echo "${DIVIDER}"
-	@echo "Installing asdf tools from ${gitaly_dir}/.tool-versions"
+	@echo "Installing nodejs first (required by markdownlint-cli2), then remaining tools from ${gitaly_dir}/.tool-versions"
 	@echo "${DIVIDER}"
+	$(Q)cd ${gitaly_dir} && egrep '^nodejs ' .tool-versions | awk '{ print $$1 " " $$2 }' | xargs -L 1 asdf install
 	$(Q)cd ${gitaly_dir} && ASDF_DEFAULT_TOOL_VERSIONS_FILENAME="${gitaly_dir}/.tool-versions" asdf install
 else ifeq ($(mise_enabled),true)
 	@echo

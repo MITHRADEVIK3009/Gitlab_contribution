@@ -52,6 +52,7 @@ import {
   TOKEN_TITLE_MY_REACTION,
   TOKEN_TITLE_SEARCH_WITHIN,
   TOKEN_TITLE_TYPE,
+  TOKEN_TITLE_STATUS,
   TOKEN_TYPE_ASSIGNEE,
   TOKEN_TYPE_AUTHOR,
   TOKEN_TYPE_CONFIDENTIAL,
@@ -61,6 +62,7 @@ import {
   TOKEN_TYPE_MY_REACTION,
   TOKEN_TYPE_SEARCH_WITHIN,
   TOKEN_TYPE_TYPE,
+  TOKEN_TYPE_STATUS,
 } from '~/vue_shared/components/filtered_search_bar/constants';
 import IssuableList from '~/vue_shared/issuable/list/components/issuable_list_root.vue';
 import WorkItemDrawer from '~/work_items/components/work_item_drawer.vue';
@@ -125,6 +127,10 @@ export default {
       type: Boolean,
       required: false,
       default: false,
+    },
+    withTabs: {
+      type: Boolean,
+      default: true,
     },
   },
   data() {
@@ -370,6 +376,21 @@ export default {
         });
       }
 
+      if (!this.withTabs) {
+        tokens.push({
+          type: TOKEN_TYPE_STATUS,
+          title: TOKEN_TITLE_STATUS,
+          icon: 'issue-open-m',
+          unique: true,
+          token: GlFilteredSearchToken,
+          operators: OPERATORS_IS,
+          options: [
+            { value: 'opened', title: __('Open') },
+            { value: 'closed', title: __('Closed') },
+          ],
+        });
+      }
+
       tokens.sort((a, b) => a.title.localeCompare(b.title));
 
       return tokens;
@@ -415,6 +436,12 @@ export default {
           ? this.activeItem?.workItemType?.name
           : this.activeItem?.workItemType;
       return this.workItemType || activeWorkItemTypeName;
+    },
+    tabs() {
+      if (this.withTabs) {
+        return this.$options.issuableListTabs;
+      }
+      return [];
     },
   },
   watch: {
@@ -487,6 +514,7 @@ export default {
     },
     handleFilter(tokens) {
       this.filterTokens = tokens;
+      this.updateState(tokens);
       this.pageParams = getInitialPageParams(this.pageSize);
 
       this.$router.push({ query: this.urlParams });
@@ -580,7 +608,7 @@ export default {
       // Trigger pageSize UI component update based on URL changes
       this.pageSize = this.pageParams.firstPageSize;
       this.sortKey = deriveSortKey({ sort, sortMap: urlSortParams });
-      this.state = state || STATUS_OPEN;
+      this.state = state || (this.withTabs ? STATUS_OPEN : STATUS_ALL);
     },
     checkDrawerParams() {
       const queryParam = getParameterByName(DETAIL_VIEW_QUERY_PARAM_NAME);
@@ -603,6 +631,11 @@ export default {
             url: removeParams([DETAIL_VIEW_QUERY_PARAM_NAME]),
           });
         }
+      }
+    },
+    updateState(tokens) {
+      if (!this.withTabs) {
+        this.state = tokens.find(token => token.type === 'status')?.value.data || STATUS_ALL;
       }
     },
   },
@@ -647,7 +680,7 @@ export default {
       :sort-options="$options.sortOptions"
       sync-filter-and-sort
       :tab-counts="tabCounts"
-      :tabs="$options.issuableListTabs"
+      :tabs="tabs"
       use-keyset-pagination
       :prevent-redirect="workItemDrawerEnabled"
       @click-tab="handleClickTab"

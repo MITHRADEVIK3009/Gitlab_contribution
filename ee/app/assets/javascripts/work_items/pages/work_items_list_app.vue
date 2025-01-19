@@ -43,6 +43,7 @@ export default {
       workItemUpdateCount: 0,
       bulkEditInProgress: false,
       showBulkEditSidebar: false,
+      withTabs: true,
     };
   },
   apollo: {
@@ -133,6 +134,7 @@ export default {
   <work-items-list-app
     :show-bulk-edit-sidebar="showBulkEditSidebar"
     :ee-work-item-update-count="workItemUpdateCount"
+    :with-tabs="withTabs"
   >
     <template v-if="hasEpicsFeature && showNewIssueLink" #nav-actions>
       <div class="gl-flex gl-gap-3">

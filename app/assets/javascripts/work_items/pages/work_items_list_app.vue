@@ -130,6 +130,7 @@ export default {
     },
     withTabs: {
       type: Boolean,
+      required: false,
       default: true,
     },
   },

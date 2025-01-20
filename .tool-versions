@@ -26,5 +26,5 @@ ruby 3.2.4 3.3.6
 shellcheck 0.10.0
 
 # For linting GDK documentation
-markdownlint-cli2 0.14.0
+markdownlint-cli2 0.17.1
 vale 3.9.3

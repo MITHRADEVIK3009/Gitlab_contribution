@@ -16,11 +16,13 @@ if [ -z "${GITLAB_LAST_VERIFIED_SHA_PATH}" ]; then
     exit 1
 fi
 
+TEST_URL="http://$(gdk config get hostname):$(gdk config get port)/users/sign_in"
+
 # Try for (120 * 8) / 60 = 16 minutes
 for i in $(seq 1 ${MAX_ATTEMPTS})
 do
   TIMESTAMP=$(date "+%Y-%m-%d_%H:%M:%S")
-  if curl --head --show-error --silent --fail "http://$(gdk config get hostname):$(gdk config get port)/users/sign_in"; then
+  if curl --head --show-error --silent --fail "$TEST_URL"; then
     SHA=$(git -C "${GITLAB_DIR}" rev-parse HEAD)
     echo "${TIMESTAMP} : Success on GDK attempt #${i}. Writing GitLab commit SHA ${SHA} into ${GITLAB_LAST_VERIFIED_SHA_PATH}."
     echo "{\"gitlab_last_verified_sha\": \"${SHA}\"}" > "${GITLAB_LAST_VERIFIED_SHA_PATH}"

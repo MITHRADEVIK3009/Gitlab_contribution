@@ -2,15 +2,59 @@
 
 set -euo pipefail
 
+download_ssh_key () {
+  curl --clobber "https://gitlab.com/gitlab-org/gitlab-development-kit/-/raw/main/support/gdk-in-a-box/gdk.local_rsa" -o ~/.ssh/gdk.local_rsa
+  chmod 600 ~/.ssh/gdk.local_rsa
+  echo "SSH key imported."
+}
+
 if [ -f ~/.ssh/gdk.local_rsa ]; then
-    echo "SSH key previously imported."
+  echo "SSH key previously imported."
+  echo "Do you want to:"
+  echo "  1. Overwrite the existing key"
+  echo "  2. Skip this step"
+  echo "  3. Exit"
+  read -r answer </dev/tty
+  if [ "$answer" == "1" ]; then
+    download_ssh_key
+  elif [ "$answer" == "2" ]; then
+    echo "Skipping this step."
+  elif [ "$answer" == "3" ]; then
     exit 0
+  else
+    echo "Invalid option - please rerun the script!"
+    exit 1
+  fi
+else
+  download_ssh_key
 fi
 
-curl "https://gitlab.com/gitlab-org/gitlab-development-kit/-/raw/main/support/gdk-in-a-box/gdk.local_rsa" -o ~/.ssh/gdk.local_rsa
-chmod 600 ~/.ssh/gdk.local_rsa
-echo >> ~/.ssh/config
-echo "Host gdk.local" >> ~/.ssh/config
-echo "IdentityFile ~/.ssh/gdk.local_rsa" >> ~/.ssh/config
-echo "User debian" >> ~/.ssh/config
-echo "SSH key imported."
+echo "Select the installation type:"
+echo "  1. Container"
+echo "  2. Virtual Machine (UTM or Virtualbox)"
+
+read -r answer </dev/tty
+if [ "$answer" == "1" ]; then
+  echo "Adding SSH config for the container to ~/.ssh/config"
+  {
+    echo ""
+    echo "# Added by GDK in a box"
+    echo "Host gdk.local"
+    echo "  Hostname localhost"
+    echo "  IdentityFile ~/.ssh/gdk.local_rsa"
+    echo "  User gdk"
+    echo "  Port 2022"
+  } >> ~/.ssh/config
+elif [ "$answer" == "2" ]; then
+  echo "Adding SSH config for the VM to ~/.ssh/config"
+  {
+    echo ""
+    echo "# Added by GDK in a box"
+    echo "Host gdk.local"
+    echo "  IdentityFile ~/.ssh/gdk.local_rsa"
+    echo "  User debian"
+  } >> ~/.ssh/config
+else
+  echo "Invalid option - please rerun the script!"
+  exit 1
+fi

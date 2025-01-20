@@ -66,6 +66,23 @@ function lineAfterSelection(text, textArea) {
   return split[0];
 }
 
+function characterBeforeSelection(text, textArea) {
+  return text.substring(Math.max(0, textArea.selectionStart - 1), textArea.selectionStart);
+}
+function characterAfterSelection(text, textArea) {
+  return text.substring(textArea.selectionEnd, textArea.selectionEnd + 1);
+}
+function isSelectionBracketed(text, textArea) {
+  const before = characterBeforeSelection(text, textArea);
+  const after = characterAfterSelection(text, textArea);
+  const pairedBrackets = {
+    '{': '}',
+    '[': ']',
+    '(': ')',
+  };
+  return pairedBrackets[before] === after;
+}
+
 /**
  * Returns the text lines that encompass the current selection
  *
@@ -125,6 +142,20 @@ function setNewSelectionRange(
   }
 
   textArea.setSelectionRange(newStart, newEnd);
+}
+
+function isURL(text) {
+  if (URL) {
+    try {
+      const url = new URL(text);
+      if (url.origin !== 'null' || url.origin === null) {
+        return true;
+      }
+    } catch (e) {
+      // ignore - no valid url
+    }
+  }
+  return false;
 }
 
 function convertMonacoSelectionToAceFormat(sel) {
@@ -293,17 +324,9 @@ export function insertMarkdownText({
   // check for link pattern and selected text is an URL
   // if so fill in the url part instead of the text part of the pattern.
   if (tag === LINK_TAG_PATTERN) {
-    if (URL) {
-      try {
-        const url = new URL(selected);
-
-        if (url.origin !== 'null' || url.origin === null) {
-          tag = '[text]({text})';
-          select = 'text';
-        }
-      } catch (e) {
-        // ignore - no valid url
-      }
+    if (isURL(selected)) {
+      tag = '[text]({text})';
+      select = 'text';
     }
   }
 
@@ -530,6 +553,36 @@ function handleSurroundSelectedText(e, textArea) {
     });
   }
 }
+
+function createPasteHandler(textInserter) {
+  return (e) => {
+    const textArea = e.target;
+    // Do we want a new pref/flag to control this?
+    // if (!gon.markdown_autopaste_link) return;
+    if (textArea.selectionStart === textArea.selectionEnd) return;
+    const text = textArea.value;
+    // If the user has selected [text](_url_), we want to do a simple paste,
+    // not add an additional markdown wrapper.
+    if (isSelectionBracketed(text, textArea)) return;
+
+    const pastedText = (e.clipboardData || window.clipboardData).getData('text');
+    if (isURL(pastedText)) {
+      e.preventDefault();
+      const selected = selectedText(text, textArea);
+
+      const textToInsert = `[${selected}](${pastedText})`;
+      // avoiding updateText/insertMarkdownText for now
+      // updateText({tag, textArea, cursorOffset: 0, blockTag: '', wrap: true, select, tagContext: ''});
+      textInserter(textArea, textToInsert);
+    }
+    // If it wasn't a URL, just let default paste happen
+  };
+}
+
+// This is gross, and I hate everything about it, but I want to write
+// tests for the paste handler.
+export const pasteHandlerTestHarness = { createPasteHandler };
+const handlePaste = createPasteHandler(insertText);
 /* eslint-enable @gitlab/require-i18n-strings */
 
 /**
@@ -658,6 +711,8 @@ export function addMarkdownListeners(form) {
     .on('compositionend', compositionEndNoteText)
     .each(function attachTextareaShortcutHandlers() {
       Shortcuts.initMarkdownEditorShortcuts($(this), updateTextForToolbarBtn);
+      // Binding via jquery wasn't giving access to the clipboard
+      $(this).get(0).addEventListener('paste', handlePaste);
     });
 
   const $allToolbarBtns = $(form)
@@ -698,6 +753,7 @@ export function removeMarkdownListeners(form) {
     .off('compositionend', compositionEndNoteText)
     .each(function removeTextareaShortcutHandlers() {
       Shortcuts.removeMarkdownEditorShortcuts($(this));
+      $(this).get(0).removeEventListener('paste', handlePaste);
     });
 
   // eslint-disable-next-line @gitlab/no-global-event-off

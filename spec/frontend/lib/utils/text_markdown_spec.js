@@ -8,6 +8,7 @@ import {
   updateTextForToolbarBtn,
   resolveSelectedImage,
   repeatCodeBackticks,
+  pasteHandlerTestHarness,
 } from '~/lib/utils/text_markdown';
 import { HTTP_STATUS_OK } from '~/lib/utils/http_status';
 import '~/lib/utils/jquery_at_who';
@@ -735,6 +736,74 @@ describe('init markdown', () => {
           });
 
           expect(textArea.value).toEqual(`before \n${selected}\nafter `);
+        });
+      });
+      describe('and clipboard being pasted', () => {
+        const synthPasteEvent = (textBeingPasted) => {
+          return {
+            target: textArea,
+            clipboardData: {
+              getData: jest.fn((type) => {
+                if (type === 'text') {
+                  return textBeingPasted;
+                }
+                throw new Error('should only request text');
+              }),
+            },
+            dataType: 'text/plain',
+            preventDefault: jest.fn(),
+          };
+        };
+        const parseTextSpec = (t) => {
+          // quick and dirty, because I control the input.
+          // toss all underscores, and use the (translated) indices
+          // of the first two as the selectionBounds
+          const selectionStart = t.indexOf('_');
+          return {
+            text: t.replaceAll('_', ''),
+            selectionStart,
+            selectionEnd: selectionStart + t.substring(selectionStart + 1).indexOf('_'),
+          };
+        };
+        const insertTextMock = jest.fn();
+        const handlePaste = pasteHandlerTestHarness.createPasteHandler(insertTextMock);
+        const pasteMatchesExpectation = ({ textSpec, pastedValue, expectedInsert }) => {
+          // Originally tried mocking through the textArea, but my synthetic paste event
+          // wasn't triggering any updates to the textarea.
+          const pasteEvent = synthPasteEvent(pastedValue);
+          const { text: thisText, selectionStart, selectionEnd } = parseTextSpec(textSpec);
+          textArea.value = thisText;
+          textArea.setSelectionRange(selectionStart, selectionEnd);
+          handlePaste(pasteEvent);
+          if (expectedInsert !== null) {
+            expect(pasteEvent.preventDefault.mock.calls).toHaveLength(1);
+            expect(insertTextMock.mock.calls).toHaveLength(1);
+            expect(insertTextMock.mock.calls[0][0]).toEqual(textArea);
+            expect(insertTextMock.mock.calls[0][1]).toEqual(expectedInsert);
+          } else {
+            expect(pasteEvent.preventDefault.mock.calls).toHaveLength(0);
+            expect(insertTextMock.mock.calls).toHaveLength(0);
+          }
+        };
+        describe('contains a URL', () => {
+          const url = 'http://example.com';
+
+          it.each`
+            textSpec              | pastedValue | expectedInsert
+            ${'_link_'}           | ${`${url}`} | ${`[link](${url})`}
+            ${'[_text_](url)'}    | ${`${url}`} | ${null}
+            ${'[text](_url_)'}    | ${`${url}`} | ${null}
+            ${'[s_ubtext_](url)'} | ${`${url}`} | ${`[ubtext](${url})`}
+          `('uses selected text as markdown link text', pasteMatchesExpectation);
+        });
+        describe('does not contain a URL', () => {
+          it.each`
+            textSpec              | pastedValue            | expectedInsert
+            ${'_link_'}           | ${'/path/but/not/url'} | ${null}
+            ${'[_text_](url)'}    | ${'/path/but/not/url'} | ${null}
+            ${'[text](_url_)'}    | ${'/path/but/not/url'} | ${null}
+            ${'[s_ubtext_](url)'} | ${'/path/but/not/url'} | ${null}
+          `('handlePaste inserts nothing, and does not prevent default', pasteMatchesExpectation);
         });
       });
     });

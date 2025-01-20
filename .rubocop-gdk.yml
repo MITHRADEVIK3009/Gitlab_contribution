@@ -9,7 +9,7 @@ require:
 
 AllCops:
   NewCops: enable
-  TargetRubyVersion: 3.0
+  TargetRubyVersion: 3.2
   Exclude:
     - 'GDK_ROOT'
     - '.backups/**/*'
@@ -75,4 +75,10 @@ RSpec/PredicateMatcher:
   Enabled: false
 
 RSpec/NamedSubject:
+  Enabled: false
+
+Style/ArgumentsForwarding:
+  Enabled: false
+
+Naming/BlockForwarding:
   Enabled: false

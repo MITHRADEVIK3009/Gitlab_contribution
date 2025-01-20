@@ -34,7 +34,7 @@ module GDK
       end
 
       def print_help(args)
-        return false unless (args & ['-h', '--help']).any?
+        return false unless args.intersect?(['-h', '--help'])
 
         out.puts(help)
 

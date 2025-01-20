@@ -7,6 +7,15 @@ require 'snowplow-tracker'
 
 # rubocop:disable RSpec/ExpectInHook
 RSpec.describe GDK::Telemetry do
+  include ShelloutHelper
+
+  let(:git_email) { 'cool-contributor@gmail.com' }
+
+  before do
+    sh = gdk_shellout_double(run: git_email)
+    allow_gdk_shellout_command(%w[git config --get user.email], chdir: GDK.config.gdk_root).and_return(sh)
+  end
+
   describe '.with_telemetry' do
     let(:command) { 'test_command' }
     let(:args) { %w[arg1 arg2] }
@@ -39,7 +48,7 @@ RSpec.describe GDK::Telemetry do
 
     it 'tracks the finish of the command' do
       expect(client).to receive(:identify).with('testuser')
-      expect(client).to receive(:track).with(a_string_starting_with('Finish'), hash_including(:duration, :environment, :platform, :architecture, :version_manager))
+      expect(client).to receive(:track).with(a_string_starting_with('Finish'), hash_including(:duration, :environment, :platform, :architecture, :version_manager, :team_member))
 
       described_class.with_telemetry(command) { true }
     end
@@ -47,7 +56,7 @@ RSpec.describe GDK::Telemetry do
     context 'when the block returns false' do
       it 'tracks the failure of the command' do
         expect(client).to receive(:identify).with('testuser')
-        expect(client).to receive(:track).with(a_string_starting_with('Failed'), hash_including(:duration, :environment, :platform, :architecture, :version_manager))
+        expect(client).to receive(:track).with(a_string_starting_with('Failed'), hash_including(:duration, :environment, :platform, :architecture, :version_manager, :team_member))
 
         described_class.with_telemetry(command) { false }
       end
@@ -152,6 +161,16 @@ RSpec.describe GDK::Telemetry do
     end
   end
 
+  describe '.team_member?' do
+    it { expect(described_class.team_member?).to be(false) }
+
+    context 'when using an @gitlab.com email in Git' do
+      let(:git_email) { 'tanuki@gitlab.com' }
+
+      it { expect(described_class.team_member?).to be(true) }
+    end
+  end
+
   describe '.update_settings' do
     before do
       expect(GDK.config).to receive(:save_yaml!)
@@ -230,7 +249,7 @@ RSpec.describe GDK::Telemetry do
           expect(exception).to be_a(RuntimeError)
           expect(exception.message).to eq(raised.message)
           expect(exception.backtrace.first).not_to include(__FILE__)
-          expect(options[:extra]).to include(:environment, :platform, :architecture, :version_manager)
+          expect(options[:extra]).to include(:environment, :platform, :architecture, :version_manager, :team_member)
         end
       end
     end
@@ -245,7 +264,7 @@ RSpec.describe GDK::Telemetry do
           expect(exception).to be_a(StandardError)
           expect(exception.message).to eq(message)
           expect(exception.backtrace.first).not_to include(__FILE__)
-          expect(options[:extra]).to include(:environment, :platform, :architecture, :version_manager)
+          expect(options[:extra]).to include(:environment, :platform, :architecture, :version_manager, :team_member)
         end
       end
     end

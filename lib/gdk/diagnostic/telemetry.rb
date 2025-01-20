@@ -32,8 +32,7 @@ module GDK
       end
 
       def team_member?
-        Shellout.new(%w[git config --get user.email], chdir: config.gdk_root).run
-          .include?('@gitlab.com')
+        GDK::Telemetry.team_member?
       end
 
       def diagnostic_opt_out?

@@ -23,6 +23,7 @@ install_gitaly_deps() {
   echo "Installing Gitaly-specific dependencies..."
 
   if [[ "$BUILD_OS" == "darwin" ]]; then
+    asdf plugin add nodejs https://github.com/asdf-vm/asdf-nodejs.git
     asdf plugin add markdownlint-cli2 https://github.com/paulo-ferraz-oliveira/asdf-markdownlint-cli2.git
   elif [[ "$BUILD_OS" == "linux" ]]; then
     apt-get install -y libcurl4-openssl-dev libpcre2-dev libssl-dev libz-dev
@@ -64,6 +65,11 @@ setup_build_environment() {
   mkdir -p build
 
   if [[ "$BUILD_OS" == "darwin" ]]; then
+    if [[ -f .tool-versions ]]; then
+      echo "Installing nodejs first if necessary (required by markdownlint-cli2)"
+      grep -E '^nodejs ' .tool-versions | awk '{ print $1 " " $2 }' | xargs -r -L 1 asdf install || true
+    fi
+
     echo "Running asdf install for macOS..."
     asdf install
   fi

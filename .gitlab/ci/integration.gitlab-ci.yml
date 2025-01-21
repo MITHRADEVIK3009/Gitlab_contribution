@@ -17,6 +17,15 @@
   before_script:
     - cd /home/gdk/gdk
     - !reference [.default-before_script, before_script]
+    - |
+      echo "Using ${TOOL_VERSION_MANAGER} for tool version manager"
+      if [ "${TOOL_VERSION_MANAGER}" == "mise" ]; then
+        gdk config set asdf.opt_out true
+        gdk config set mise.enabled true
+      else
+        gdk config set asdf.opt_out false
+        gdk config set mise.enabled false
+      fi
   after_script:
     - !reference [.default-after_script, after_script]
   artifacts:
@@ -36,19 +45,6 @@
 ##################
 # Shared scripts #
 ##################
-
-.asdf-setup: &asdf-setup
-  - gdk config set asdf.opt_out false
-  - gdk config set mise.enabled false
-
-.mise-setup: &mise-setup
-  - gdk config set asdf.opt_out true
-  - gdk config set mise.enabled true
-  - curl https://mise.run | sh
-  - export PATH="/home/gdk/.local/bin:/home/gdk/.local/share/mise/shims:$PATH"
-  - mise install
-  - rm /home/gdk/gdk/.cache/.gdk_bootstrapped
-  - make bootstrap
 
 .golang-upgrade-common-script: &golang-upgrade-common-script
   - |
@@ -104,24 +100,11 @@ integration:update-from-gitlab:
     - run_timed_command "gdk start"
     - run_timed_command "test_url"
 
-integration:golang-upgrade-from-gitlab-via-asdf:
+integration:golang-upgrade-from-gitlab:
   extends: .integration-base-job
   variables:
     TOOL_VERSIONS_PATH: gitlab/workhorse/.tool-versions
     UPDATE_PATH: gitlab/workhorse
   script:
     - *golang-upgrade-common-script
-    - *asdf-setup
-    - *golang-upgrade-script
-
-integration:golang-upgrade-from-gitlab-via-mise:
-  extends:
-    - .integration-base-job
-    - .rules:golang-upgrade-mise
-  variables:
-    TOOL_VERSIONS_PATH: gitlab/workhorse/.tool-versions
-    UPDATE_PATH: gitlab/workhorse
-  script:
-    - *golang-upgrade-common-script
-    - *mise-setup
     - *golang-upgrade-script

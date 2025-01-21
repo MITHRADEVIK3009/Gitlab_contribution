@@ -148,7 +148,7 @@ export default {
             <template #cell(description)="{ item }">
               <span data-testid="input-description">{{ item.description }}</span>
             </template>
-            <template #cell(description)="{ item }">
+            <template #cell(descriptionHtml)="{ item }">
               <div v-if="item.descriptionHtml" v-safe-html="item.descriptionHtml"></div>
             </template>
             <template #cell(default)="{ item }">

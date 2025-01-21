@@ -99,7 +99,7 @@ RSpec.describe 'Query.ciCatalogResource', feature_category: :pipeline_compositio
           type: 'array'
         },
         website: {
-          description: 'The website',
+          description: '**The website**',
           regex: '^https'
         }
       }
@@ -127,6 +127,7 @@ RSpec.describe 'Query.ciCatalogResource', feature_category: :pipeline_compositio
                     inputs {
                       default
                       description
+                      descriptionHtml
                       name
                       regex
                       required
@@ -165,7 +166,10 @@ RSpec.describe 'Query.ciCatalogResource', feature_category: :pipeline_compositio
             a_graphql_entity_for(
               name: 'website',
               required: true,
-              description: 'The website',
+              description: '**The website**',
+              # rubocop:disable Layout/LineLength -- The rendered html of the field must be single line to match
+              description_html: '<p data-sourcepos="1:1-1:15" dir="auto"><strong data-sourcepos="1:1-1:15">The website</strong></p>',
+              # rubocop:enable Layout/LineLength
               regex: '^https',
               type: 'STRING'
             ),

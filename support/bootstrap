@@ -54,13 +54,30 @@ generic_install_tools() {
   install_command=$1
   arch_opts=${2:-}
 
+  # Install Rust before Ruby to ensure YJIT is available.
+  echo "INFO: Installing Rust before Ruby..."
+  export RUST_WITHOUT=rust-docs
+  grep -E '^rust' .tool-versions | awk '{ print $1 " " $2 }' | xargs -I {} sh -c "${install_command} {}"
+  rust_version=$(grep -E '^rust' .tool-versions | awk '{ print $2 }')
+
+  # Ruby attempts to find a rustc in the PATH, but the version has to be
+  # set for asdf or mise to use it. Setting the version in the
+  # environment avoids the need to set this in ~/.tool-versions.
+  if [[ "${install_command}" == asdf* ]]; then
+      echo "INFO: Setting ASDF_RUST_VERSION to ${rust_version}"
+      export ASDF_RUST_VERSION=${rust_version}
+  elif [[ "${install_command}" == mise* ]]; then
+      echo "INFO: Setting MISE_RUST_VERSION to ${rust_version}"
+      export MISE_RUST_VERSION=${rust_version}
+  fi
+
   # We need to manually install Ruby patches for now as it's not supported to
   # set version specific patches e.g. https://github.com/asdf-vm/asdf-ruby/pull/202
   #
   # shellcheck disable=SC2034
   MISC_RUBY_PATCHES_3_2_4=$'https://gitlab.com/gitlab-org/gitlab-build-images/-/raw/d95e4efae87d5e3696f22d12a6c4e377a22f3c95/patches/ruby/3.2/thread-memory-allocations.patch'
   # shellcheck disable=SC2034
-  MISC_RUBY_PATCHES_3_3_6=$'https://gitlab.com/gitlab-org/gitlab-build-images/-/raw/e1be2ad5ff2a0bf0b27f86ef75b73824790b4b26/patches/ruby/3.3/thread-memory-allocations.patch'
+  MISC_RUBY_PATCHES_3_3_7=$'https://gitlab.com/gitlab-org/gitlab-build-images/-/raw/e1be2ad5ff2a0bf0b27f86ef75b73824790b4b26/patches/ruby/3.3/thread-memory-allocations.patch'
 
   grep -E "^ruby " ".tool-versions" | while IFS= read -r line
   do

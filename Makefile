@@ -45,8 +45,9 @@ endif
 support_bundle_install = $(gitlab_development_root)/support/bundle-install
 support_bundle_exec = $(gitlab_development_root)/support/bundle-exec
 
-# Borrowed from https://git.kernel.org/pub/scm/linux/kernel/git/torvalds/linux.git/tree/Makefile#n87
-#
+# `make` verbosity mode, borrowed from
+# https://git.kernel.org/pub/scm/linux/kernel/git/torvalds/linux.git/tree/Makefile#n87
+# To show more messages, run it as `make [target] gdk_debug=true`
 ifeq ($(gdk_debug),true)
 	Q =
 	QQ =

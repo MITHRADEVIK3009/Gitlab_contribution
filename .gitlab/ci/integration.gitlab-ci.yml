@@ -14,6 +14,7 @@
     - gitlab-org-docker
   variables:
     GIT_STRATEGY: none
+    FF_USE_INIT_WITH_DOCKER_EXECUTOR: "true"
   before_script:
     - cd /home/gdk/gdk
     - !reference [.default-before_script, before_script]

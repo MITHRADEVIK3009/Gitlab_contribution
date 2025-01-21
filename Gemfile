@@ -18,6 +18,7 @@ group :test do
   gem 'rspec', '~> 3.13.0', require: false
   gem 'rspec_junit_formatter', '~> 0.6.0', require: false
   gem 'simplecov-cobertura', '~> 2.1.0', require: false
+  gem 'webmock', '~> 3.24', require: false
 end
 
 group :development, :test, :danger do

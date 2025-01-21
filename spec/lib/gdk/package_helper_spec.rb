@@ -147,26 +147,32 @@ RSpec.describe GDK::PackageHelper do
     let(:response) { instance_double(Net::HTTPSuccess) }
     let(:current_sha) { 'abc123' }
     let(:stored_sha) { 'def456' }
+    let(:fixture_path) { File.join(File.dirname(__FILE__), '..', '..', 'fixtures', 'package.tar.gz') }
+    let(:content) { File.read(fixture_path) }
+    let(:tmpdir) { Dir.mktmpdir }
 
     before do
+      package_config[:download_path] = tmpdir
+      allow(package_helper).to receive(:sha_file_root).and_return(File.join(tmpdir, 'sha_file_root'))
       allow(package_helper).to receive_messages(current_commit_sha: current_sha, stored_commit_sha: stored_sha)
-      allow(Net::HTTP).to receive(:get_response).with(uri).and_return(response)
-      allow(response).to receive(:is_a?).with(Net::HTTPSuccess).and_return(true)
-      allow(response).to receive(:body).and_return('package content')
-      allow(File).to receive(:write).with('test_package.tar.gz', 'package content')
     end
 
     shared_examples 'downloads the package successfully' do
+      before do
+        stub_request(:get, uri.to_s).to_return(body: content)
+      end
+
       it 'downloads the package' do
         expect(GDK::Output).to receive(:info).with(include('Downloading package from'))
-        expect(Net::HTTP).to receive(:get_response).with(uri)
         expect(GDK::Output).to receive(:success).with(include('Package downloaded successfully'))
-        expect(package_helper).to receive(:extract_package)
-        expect(FileUtils).to receive(:mkdir_p).with(GDK.config.gdk_root.join('.cache').to_s)
-        expect(File).to receive(:write).with(
-          GDK.config.gdk_root.join('.cache', ".#{expected_package_name.gsub(/[^a-z0-9]+/i, '_')}_commit_sha"), current_sha)
+        expect(GDK::Output).to receive(:success).with(include('Package extracted successfully'))
 
         package_helper.download_package
+
+        expect(Dir.children(tmpdir)).to match_array(%w[hello-world.sh sha_file_root])
+        sha_file_path = File.join(tmpdir, 'sha_file_root', '.cache')
+        expect(Dir.children(sha_file_path)).to eq([expected_commit_sha_name])
+        expect(File.read(File.join(sha_file_path, expected_commit_sha_name))).to eq(current_sha)
       end
     end
 
@@ -221,10 +227,11 @@ RSpec.describe GDK::PackageHelper do
     context 'when download fails' do
       let(:platform_specific) { false }
 
-      it 'raises an error' do
-        allow(response).to receive(:is_a?).with(Net::HTTPSuccess).and_return(false)
-        allow(response).to receive(:body).and_return('Error message')
+      before do
+        stub_request(:get, uri.to_s).to_return(status: 502, body: 'Error message')
+      end
 
+      it 'raises an error' do
         expect(GDK::Output).to receive(:info).with(include('Downloading package from'))
         expect { package_helper.download_package }.to raise_error(RuntimeError, /Download failed: Error message/)
       end
@@ -232,6 +239,10 @@ RSpec.describe GDK::PackageHelper do
 
     context 'when extract_package fails', :hide_output do
       let(:platform_specific) { false }
+
+      before do
+        stub_request(:get, uri.to_s).to_return(body: content)
+      end
 
       it 'raises an error' do
         allow(package_helper).to receive(:extract_package).and_raise(StandardError, 'Error message')
@@ -249,5 +260,9 @@ RSpec.describe GDK::PackageHelper do
 
   def expected_package_name
     platform_specific ? 'test_package-linux-amd64' : 'test_package'
+  end
+
+  def expected_commit_sha_name
+    platform_specific ? '.test_package_linux_amd64_commit_sha' : '.test_package_commit_sha'
   end
 end

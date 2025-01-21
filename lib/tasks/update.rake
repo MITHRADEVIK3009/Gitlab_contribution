@@ -5,7 +5,7 @@ require 'net/http'
 
 desc 'Update your GDK'
 spinner_task update: %w[
-  update:make:gdk_bundle_install
+  update:gdk_bundle_install
   update:gitlab
   update:platform
   preflight-checks
@@ -23,6 +23,12 @@ namespace :update do
       success = GDK.make(make_task.target).success?
       raise "make #{make_task.target} failed" unless success
     end
+  end
+
+  desc 'Install gems for GDK'
+  task :gdk_bundle_install do
+    sh = GDK::Shellout.new(%w[bundle install], chdir: GDK.config.gdk_root).execute
+    raise StandardError, 'bundle install failed to succeed' unless sh.success?
   end
 
   desc 'Download GraphQL schema'

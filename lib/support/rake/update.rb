@@ -6,7 +6,6 @@ module Support
   module Rake
     class Update
       CORE_TARGETS = %w[
-        gdk_bundle_install
         gitlab-git-pull
         gitlab-setup
         postgresql

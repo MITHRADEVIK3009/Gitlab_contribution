@@ -25,17 +25,15 @@ RSpec.describe Emails::Admin, feature_category: :notifications do
     let_it_be(:user) { build_stubbed(:user, :blocked_pending_approval) }
     let_it_be(:admins) { build_stubbed_list(:admin, 12, :with_sign_ins) }
 
-    subject { notification.new_instance_access_request(user) }
-
     before do
       reset_delivered_emails!
       stub_application_setting(require_admin_approval_after_user_signup: true)
     end
 
-    it 'sends notification only to a maximum of ten most recently active instance admins' do
+    it 'sends notification only to a maximum of ten most recently active instance admins' do # rubocop:disable RSpec/NoExpectationExample -- Expectation in should_only_email
       ten_most_recently_active_instance_admins = User.admins.active.sort_by(&:current_sign_in_at).last(10)
 
-      subject
+      notification.new_instance_access_request(user)
 
       should_only_email(*ten_most_recently_active_instance_admins)
     end

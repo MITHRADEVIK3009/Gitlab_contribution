@@ -37,6 +37,7 @@ rspec:
     RSPEC_ARGS: "--format doc --format RspecJunitFormatter --out rspec.xml"
   script:
     - make rspec
+    - git diff --exit-code
   artifacts:
     paths:
       - rspec.xml

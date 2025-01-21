@@ -906,7 +906,7 @@ module GDK
             path_style = !!connection['path_style']
             region_endpoint = connection.slice('region', 'endpoint')
             other_params = "&#{URI.encode_www_form(region_endpoint)}" unless region_endpoint.empty?
-            "s3://#{bucket}?awssdk=v1&disableSSL=#{disable_ssl}&s3ForcePathStyle=#{path_style}#{other_params}"
+            "s3://#{bucket}?awssdk=v2&disable_https=#{disable_ssl}&use_path_style=#{path_style}#{other_params}"
           when 'AzureRM'
             storage_account = connection['azure_storage_account_name']
             "azblob://#{bucket}?storage_account=#{storage_account}"

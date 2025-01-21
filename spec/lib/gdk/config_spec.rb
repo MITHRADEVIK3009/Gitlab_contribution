@@ -2592,7 +2592,7 @@ RSpec.describe GDK::Config do
         end
 
         it 'configures Gitaly backup URL' do
-          expect(config.gitaly.backup.go_cloud_url).to eq("s3://gitaly-backups?awssdk=v1&disableSSL=true&s3ForcePathStyle=true&region=gdk&endpoint=http%3A%2F%2F127.0.0.1%3A9000")
+          expect(config.gitaly.backup.go_cloud_url).to eq("s3://gitaly-backups?awssdk=v2&disable_https=true&use_path_style=true&region=gdk&endpoint=http%3A%2F%2F127.0.0.1%3A9000")
         end
       end
 
@@ -2622,7 +2622,7 @@ RSpec.describe GDK::Config do
         end
 
         it 'configures Gitaly backup URL' do
-          expect(config.gitaly.backup.go_cloud_url).to eq("s3://gitaly-backups?awssdk=v1&disableSSL=false&s3ForcePathStyle=false")
+          expect(config.gitaly.backup.go_cloud_url).to eq("s3://gitaly-backups?awssdk=v2&disable_https=false&use_path_style=false")
         end
       end
 

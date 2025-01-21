@@ -1,9 +1,9 @@
 # Troubleshooting GDK
 
-Before attempting the specific troubleshooting steps documented below, many problems can be resolved
-by:
+Many problems caused by switching branches can be resolved by updating Node.js
+modules, Ruby gems, and performing database migrations.
 
-- Running the following commands:
+Before attempting the specific troubleshooting steps documented below, try running the following commands first:
 
   ```shell
   cd <gdk-dir>/gitlab
@@ -11,12 +11,18 @@ by:
   bundle exec rails db:migrate RAILS_ENV=development
   ```
 
-  This installs required Node.js modules and Ruby gems, and performs database migrations, which can
-  fix errors caused by switching branches.
+For more information about how to update GDK, see [Update GDK](../../doc/gdk_commands.md#update-gdk). 
 
-- [Updating GDK](../index.md#update-gdk).
+## Get the debug output
 
-## Sections
+The `gdk_debug` setting turns on debugging mode, which provides verbose output logs to help you fix errors.
+To get the debug output from `make` commands, append `gdk_debug=true`:
+
+  ```shell
+  make gdk_debug=true
+  ```
+
+## Specific problems
 
 GDK troubleshooting information is available for the following:
 

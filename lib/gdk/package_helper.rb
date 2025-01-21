@@ -14,6 +14,7 @@ module GDK
     API_V4_URL = 'https://gitlab.com/api/v4'
     GDK_PROJECT_ID = '74823'
     SUPPORTED_ARCHS = %w[darwin-arm64 linux-amd64 linux-arm64].freeze
+    EXCLUDED_FILES = %w[build/metadata.txt build/checksums.txt].freeze
 
     def self.supported_os_arch?(os_arch_name = GDK::Machine.package_platform)
       SUPPORTED_ARCHS.include?(os_arch_name)
@@ -161,12 +162,18 @@ module GDK
 
       return unless entry.file?
 
+      return if EXCLUDED_FILES.any? { |excluded| entry.full_name.end_with?(excluded) }
+
       File.binwrite(target_path, entry.read)
       File.chmod(entry.header.mode, target_path)
     end
 
     def sha_file_path
-      GDK.config.gdk_root.join('.cache', ".#{package_name.gsub(/[^a-z0-9]+/i, '_')}_commit_sha")
+      File.join(sha_file_root, '.cache', ".#{package_name.gsub(/[^a-z0-9]+/i, '_')}_commit_sha")
+    end
+
+    def sha_file_root
+      GDK.config.gdk_root
     end
 
     def store_commit_sha(commit_sha)

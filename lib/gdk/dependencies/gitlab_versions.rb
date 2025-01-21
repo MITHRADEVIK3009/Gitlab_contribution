@@ -40,9 +40,13 @@ module GDK
       # @param [String] filename
       # @return [String,False] version or false
       def read_gitlab_local_file(filename)
-        file = GDK.root.join('gitlab', filename)
+        file = Pathname.new(File.join(gitlab_root, filename))
 
         file.exist? ? file.read.strip : false
+      end
+
+      def gitlab_root
+        GDK.root.join('gitlab')
       end
 
       # Read content from a file in `gitlab` remote repository

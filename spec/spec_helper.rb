@@ -4,6 +4,7 @@ require 'simplecov-cobertura'
 require 'tzinfo'
 require 'tmpdir'
 require 'tempfile'
+require 'webmock/rspec'
 
 SimpleCov.formatters = SimpleCov::Formatter::MultiFormatter.new([
   SimpleCov::Formatter::SimpleFormatter,

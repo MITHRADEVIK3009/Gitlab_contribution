@@ -26,6 +26,7 @@ RSpec.describe GDK::Services do
       Vite
       Sshd
       Elasticsearch
+      Nginx
     ]
   end
 

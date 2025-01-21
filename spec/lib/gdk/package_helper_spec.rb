@@ -155,6 +155,10 @@ RSpec.describe GDK::PackageHelper do
       package_config[:download_path] = tmpdir
       allow(package_helper).to receive(:sha_file_root).and_return(File.join(tmpdir, 'sha_file_root'))
       allow(package_helper).to receive_messages(current_commit_sha: current_sha, stored_commit_sha: stored_sha)
+      allow(File).to receive(:write).and_call_original
+      allow(File).to receive(:write).with('test_package.tar.gz', content)
+      allow(File).to receive(:open).and_call_original
+      allow(File).to receive(:open).with('test_package.tar.gz', 'rb').and_yield(StringIO.new(content))
     end
 
     shared_examples 'downloads the package successfully' do

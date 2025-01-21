@@ -11,23 +11,6 @@ module Emails
       email_with_layout(to: @user.notification_email_or_default, subject: subject("Account was created for you"))
     end
 
-    def instance_access_request_email(user, recipient)
-      @user = user
-      @recipient = recipient
-
-      email_with_layout(
-        to: recipient.notification_email_or_default,
-        subject: subject(_("GitLab Account Request")))
-    end
-
-    def user_admin_rejection_email(name, email)
-      @name = name
-
-      email_with_layout(
-        to: email,
-        subject: subject(_("GitLab account request rejected")))
-    end
-
     def user_deactivated_email(name, email)
       @name = name
       @host = Gitlab.config.gitlab.host

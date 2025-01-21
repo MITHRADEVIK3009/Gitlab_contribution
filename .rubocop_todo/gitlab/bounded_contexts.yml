@@ -618,6 +618,7 @@ Gitlab/BoundedContexts:
     - 'app/mailers/application_mailer.rb'
     - 'app/mailers/devise_mailer.rb'
     - 'app/mailers/email_rejection_mailer.rb'
+    - 'app/mailers/emails/admin.rb'
     - 'app/mailers/emails/admin_notification.rb'
     - 'app/mailers/emails/auto_devops.rb'
     - 'app/mailers/emails/groups.rb'

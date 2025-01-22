@@ -42,8 +42,12 @@ export const i18n = {
     close_issue: s__('NotificationEvent|Issue is closed'),
     close_merge_request: s__('NotificationEvent|Merge request is closed'),
     failed_pipeline: s__('NotificationEvent|Pipeline fails'),
+    failed_pipeline_for_service_account: s__('NotificationEvent|Pipeline by Service Account fails'),
     fixed_pipeline: s__('NotificationEvent|Pipeline is fixed'),
-    issue_due: s__('NotificationEvent|Issue is due tomorrow'),
+    fixed_pipeline_for_service_account: s__(
+      'NotificationEvent|Pipeline by Service Account is fixed',
+    ),
+    issue_due: s__('NotificationEvent|Issue is due soon'),
     merge_merge_request: s__('NotificationEvent|Merge request is merged'),
     merge_when_pipeline_succeeds: s__('NotificationEvent|Merge request is set to auto-merge'),
     moved_project: s__('NotificationEvent|Project is moved'),
@@ -58,5 +62,9 @@ export const i18n = {
     reopen_issue: s__('NotificationEvent|Issue is reopened'),
     reopen_merge_request: s__('NotificationEvent|Merge request is reopened'),
     success_pipeline: s__('NotificationEvent|Pipeline is successful'),
+    success_pipeline_for_service_account: s__(
+      'NotificationEvent|Pipeline by Service Account is successful',
+    ),
+    approver: s__('NotificationEvent|You are added as an approver on a merge request'),
   },
 };

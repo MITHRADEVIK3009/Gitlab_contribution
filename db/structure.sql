@@ -18247,7 +18247,10 @@ CREATE TABLE notification_settings (
     moved_project boolean DEFAULT true NOT NULL,
     change_reviewer_merge_request boolean,
     merge_when_pipeline_succeeds boolean DEFAULT false NOT NULL,
-    approver boolean DEFAULT false NOT NULL
+    approver boolean DEFAULT false NOT NULL,
+    failed_pipeline_for_service_account boolean DEFAULT false NOT NULL,
+    success_pipeline_for_service_account boolean DEFAULT false NOT NULL,
+    fixed_pipeline_for_service_account boolean DEFAULT false NOT NULL
 );
 
 CREATE SEQUENCE notification_settings_id_seq

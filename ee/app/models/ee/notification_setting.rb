@@ -5,9 +5,15 @@ module EE
     extend ActiveSupport::Concern
 
     EMAIL_EVENTS_MAPPING = {
-      ::Group => [:new_epic],
+      ::Group => [:new_epic,
+        :failed_pipeline_for_service_account,
+        :success_pipeline_for_service_account,
+        :fixed_pipeline_for_service_account],
       ::User => [:approver],
-      ::Project => [:approver]
+      ::Project => [:approver,
+        :failed_pipeline_for_service_account,
+        :success_pipeline_for_service_account,
+        :fixed_pipeline_for_service_account]
     }.freeze
     FULL_EMAIL_EVENTS = EMAIL_EVENTS_MAPPING.values.flatten.freeze
 

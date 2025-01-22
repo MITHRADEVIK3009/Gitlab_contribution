@@ -501,6 +501,7 @@ repositories:
   omnibus_gitlab: https://gitlab.com/gitlab-org/omnibus-gitlab.git
   openbao: https://github.com/openbao/openbao.git
   registry: https://gitlab.com/gitlab-org/container-registry.git
+  siphon: https://gitlab.com/gitlab-org/analytics-section/siphon.git
   zoekt: https://github.com/sourcegraph/zoekt.git
 repositories_root: "/home/git/gdk/repositories"
 repository_storages: "/home/git/gdk/repository_storages"
@@ -519,6 +520,12 @@ runner:
   network_mode_host: false
   pull_policy: if-not-present
   token: 'DEFAULT TOKEN: Register your runner to get a valid token'
+siphon:
+  auto_update: true
+  enabled: false
+  tables:
+  - namespaces
+  - projects
 smartcard:
   enabled: false
   hostname: smartcard.gdk.test

@@ -41,6 +41,7 @@ RSpec.describe Support::Rake::Reconfigure do
         postgresql-replica-2-setup
         openbao-setup
         gdk-reconfigure-task
+        siphon-setup
       ])
     end
   end

@@ -84,6 +84,12 @@ module GDK
       bool(:auto_update) { true }
     end
 
+    settings :siphon do
+      bool(:enabled) { false }
+      bool(:auto_update) { true }
+      array(:tables) { %w[namespaces projects] }
+    end
+
     settings :gitlab_topology_service do
       bool(:enabled) { true }
       bool(:auto_update) { true }
@@ -122,6 +128,7 @@ module GDK
       string(:registry) { 'https://gitlab.com/gitlab-org/container-registry.git' }
       string(:zoekt) { 'https://github.com/sourcegraph/zoekt.git' }
       string(:gitlab_observability_backend) { 'git@gitlab.com:gitlab-org/opstrace/opstrace.git' }
+      string(:siphon) { 'https://gitlab.com/gitlab-org/analytics-section/siphon.git' }
       string(:duo_workflow_service) { 'https://gitlab.com/gitlab-org/duo-workflow/duo-workflow-service.git' }
       string(:duo_workflow_executor) { 'https://gitlab.com/gitlab-org/duo-workflow/duo-workflow-executor.git' }
     end

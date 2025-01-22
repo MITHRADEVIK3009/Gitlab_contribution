@@ -115,6 +115,8 @@ module GDK
         tasks.add_template(name: 'clickhouse/config.d/openssl.xml')
         tasks.add_template(name: 'clickhouse/config.d/user-directories.xml')
         tasks.add_template(name: 'clickhouse/users.d/gdk.xml')
+        tasks.add_template(name: 'siphon/config.yml', no_op_condition: 'siphon_enabled')
+        tasks.add_template(name: 'siphon/consumer.yml', no_op_condition: 'siphon_enabled')
         tasks.add_template(name: 'elasticsearch/config/elasticsearch.yml', template: 'support/templates/elasticsearch/config/elasticsearch.yml', no_op_condition: 'elasticsearch_enabled')
         tasks.add_template(name: 'elasticsearch/config/jvm.options.d/custom.options', template: 'support/templates/elasticsearch/config/jvm.options.d/custom.options', no_op_condition: 'elasticsearch_enabled')
         tasks.add_template(name: 'pgbouncers/pgbouncer-replica-1.ini', template: 'support/templates/pgbouncer/pgbouncer-replica.ini.erb', erb_extra_args: { host: GDK.config.postgresql.replica.host, port: GDK.config.postgresql.replica.port1 })

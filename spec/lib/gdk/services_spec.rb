@@ -25,6 +25,8 @@ RSpec.describe GDK::Services do
       RedisCluster
       Vite
       Sshd
+      SiphonProducerMainDb
+      SiphonClickhouseConsumer
       Elasticsearch
       Nginx
     ]

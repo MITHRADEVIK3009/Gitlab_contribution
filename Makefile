@@ -117,6 +117,7 @@ openldap-setup \
 pgvector-setup \
 prom-setup \
 snowplow-micro-setup \
+siphon-setup \
 zoekt-setup \
 duo-workflow-service-setup \
 duo-workflow-executor-setup \

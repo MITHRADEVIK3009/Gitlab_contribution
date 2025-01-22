@@ -49,7 +49,7 @@ module GDK
 
       def gdk_stop_succeeded?
         GDK::Output.info("Running 'gdk stop' to be sure..")
-        Runit.stop(quiet: true) && wait && runsv_processes_to_kill.empty?
+        Runit.stop && wait && runsv_processes_to_kill.empty?
       end
 
       def pkill_runsv_succeeded?

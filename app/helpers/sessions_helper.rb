@@ -14,7 +14,8 @@ module SessionsHelper
 
   def session_expire_modal_data
     { session_timeout: Gitlab::Redis::Sessions.with do |redis|
-      redis.pttl(ActiveSession.key_name(current_user.id, ActiveSession.list(current_user).first.session_private_id))
+      current_session = ActiveSession.list(current_user).map { |session| session if session.current? }
+      redis.pttl(ActiveSession.key_name(current_user.id, current_session.first.session_private_id))
     end }
   end
 

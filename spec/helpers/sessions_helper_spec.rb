@@ -134,4 +134,22 @@ RSpec.describe SessionsHelper, feature_category: :system_access do
       end
     end
   end
+
+  describe '#session_expire_modal_data' do
+    let(:rack_session) { Rack::Session::SessionId.new('6919a6f1bb119dd7396fadc38fd18d0d') }
+    let(:session) { instance_double(ActionDispatch::Request::Session, id: rack_session, '[]': {}) }
+    let(:user) do
+      build_stubbed(:user).tap do |user|
+        user.current_sign_in_at = Time.current
+      end
+    end
+
+    subject { helper.session_expire_modal_data }
+
+    it 'is expected to correspond to current session' do
+      active_session = ActiveSession.new(session_private_id: rack_session.private_id)
+      active_tll = redis.pttl(ActiveSession.key_name(user.id, active_session.session_private_id))
+      it { is_expected.to eq { active_tll } }
+    end
+  end
 end

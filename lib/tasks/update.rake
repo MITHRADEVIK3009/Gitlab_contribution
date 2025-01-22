@@ -79,5 +79,6 @@ namespace :update do
     make:openbao-update
     make:gitlab-runner-update
     make:duo-workflow-service-update
+    make:siphon-update
   ]
 end

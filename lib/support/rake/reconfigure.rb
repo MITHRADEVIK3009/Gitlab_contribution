@@ -38,6 +38,7 @@ module Support
         postgresql-replica-setup
         postgresql-replica-2-setup
         openbao-setup
+        siphon-setup
         gdk-reconfigure-task
       ].freeze
 

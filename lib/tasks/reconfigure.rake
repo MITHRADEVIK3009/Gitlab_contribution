@@ -49,6 +49,7 @@ namespace :reconfigure do
     postgresql-replica-setup
     postgresql-replica-2-setup
     openbao-setup
+    siphon-setup
   ].map { |task| "make:#{task}" }
 
   desc nil

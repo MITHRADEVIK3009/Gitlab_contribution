@@ -200,6 +200,22 @@ clickhouse/config.d/user-directories.xml:
 clickhouse/users.d/gdk.xml: 
 	$(Q)rake clickhouse/users.d/gdk.xml
 
+.PHONY: siphon/config.yml
+siphon/config.yml: 
+ifeq ($(siphon_enabled),true)
+	$(Q)rake siphon/config.yml
+else
+	@true
+endif
+
+.PHONY: siphon/consumer.yml
+siphon/consumer.yml: 
+ifeq ($(siphon_enabled),true)
+	$(Q)rake siphon/consumer.yml
+else
+	@true
+endif
+
 .PHONY: elasticsearch/config/elasticsearch.yml
 elasticsearch/config/elasticsearch.yml: 
 ifeq ($(elasticsearch_enabled),true)

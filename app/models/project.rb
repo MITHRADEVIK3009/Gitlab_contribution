@@ -2390,6 +2390,10 @@ class Project < ApplicationRecord
     project.update!(pages_https_only: value)
   end
 
+  def set_pages_use_unique_domain(value)
+    project.update!(pages_use_unique_domain: value)
+  end
+
   def after_import
     repository.expire_content_cache
     repository.remove_prohibited_refs

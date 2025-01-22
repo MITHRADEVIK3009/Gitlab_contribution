@@ -60,9 +60,9 @@ class NotificationService
   # it won't be sent to internal users like the
   # ghost user or the EE support bot.
   def new_key(key)
-    if key.user&.can?(:receive_notifications)
-      mailer.new_ssh_key_email(key.id).deliver_later
-    end
+    return unless key.user&.can?(:receive_notifications)
+
+    mailer.new_ssh_key_email(key.id).deliver_later
   end
 
   # Always notify the user about gpg key added
@@ -70,9 +70,9 @@ class NotificationService
   # This is a security email so it will be sent even if the user disabled
   # notifications
   def new_gpg_key(gpg_key)
-    if gpg_key.user&.can?(:receive_notifications)
-      mailer.new_gpg_key_email(gpg_key.id).deliver_later
-    end
+    return unless gpg_key.user&.can?(:receive_notifications)
+
+    mailer.new_gpg_key_email(gpg_key.id).deliver_later
   end
 
   def bot_resource_access_token_about_to_expire(bot_user, token_name, params = {})
@@ -272,7 +272,8 @@ class NotificationService
   end
 
   def change_in_merge_request_draft_status(merge_request, current_user)
-    recipients = NotificationRecipients::BuildService.build_recipients(merge_request, current_user, action: "draft_status_change")
+    recipients = NotificationRecipients::BuildService.build_recipients(merge_request, current_user,
+      action: "draft_status_change")
 
     recipients.each do |recipient|
       mailer.send(
@@ -362,7 +363,8 @@ class NotificationService
   end
 
   def review_requested_of_merge_request(merge_request, current_user, reviewer)
-    recipients = NotificationRecipients::BuildService.build_requested_review_recipients(merge_request, current_user, reviewer)
+    recipients = NotificationRecipients::BuildService.build_requested_review_recipients(merge_request, current_user,
+      reviewer)
 
     deliver_option = review_request_deliver_options(merge_request.project)
 
@@ -414,7 +416,8 @@ class NotificationService
       action: "resolve_all_discussions")
 
     recipients.each do |recipient|
-      mailer.resolved_all_discussions_email(recipient.user.id, merge_request.id, current_user.id, recipient.reason).deliver_later
+      mailer.resolved_all_discussions_email(recipient.user.id, merge_request.id, current_user.id,
+        recipient.reason).deliver_later
     end
   end
 
@@ -438,7 +441,7 @@ class NotificationService
   end
 
   def send_new_note_notifications(note)
-    notify_method = "note_#{note.noteable_ability_name}_email".to_sym
+    notify_method = :"note_#{note.noteable_ability_name}_email"
 
     recipients = NotificationRecipients::BuildService.build_new_note_recipients(note)
     recipients.each do |recipient|
@@ -594,7 +597,19 @@ class NotificationService
       [pipeline.user], :watch,
       custom_action: :"#{status}_pipeline",
       target: pipeline
-    ).map do |user|
+    )
+
+    binding.pry_shell # rubocop:disable Lint/Debugger
+
+    if pipeline.user.service_account?
+
+      finder = MembersFinder.new(project)
+      finder.execute.preload_user_and_notification_settings.map(&:user)
+      recipients += NotificationRecipients::Builder::Base.add_recipients(notifiable_users(finder), nil, nil)
+
+    end
+
+    recipients.map do |user|
       user.notification_email_for(pipeline.project.group)
     end
 
@@ -854,7 +869,8 @@ class NotificationService
     )
 
     recipients.each do |recipient|
-      mailer.send(method, recipient.user.id, target.id, current_user.id, reason: recipient.reason, closed_via: closed_via).deliver_later
+      mailer.send(method, recipient.user.id, target.id, current_user.id, reason: recipient.reason,
+        closed_via: closed_via).deliver_later
     end
   end
 
@@ -922,7 +938,8 @@ class NotificationService
   end
 
   def unapprove_mr_email(merge_request, project, current_user)
-    recipients = ::NotificationRecipients::BuildService.build_recipients(merge_request, current_user, action: 'unapprove')
+    recipients = ::NotificationRecipients::BuildService.build_recipients(merge_request, current_user,
+      action: 'unapprove')
 
     recipients.each do |recipient|
       mailer.unapproved_merge_request_email(recipient.user.id, merge_request.id, current_user.id).deliver_later
@@ -1021,7 +1038,8 @@ class NotificationService
   end
 
   def warn_skipping_notifications(user, object)
-    Gitlab::AppLogger.warn(message: "Skipping sending notifications", user: user.id, klass: object.class.to_s, object_id: object.id)
+    Gitlab::AppLogger.warn(message: "Skipping sending notifications", user: user.id, klass: object.class.to_s,
+      object_id: object.id)
   end
 
   def new_review_deliver_options(review)

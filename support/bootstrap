@@ -33,6 +33,7 @@ asdf_add_initializer() {
 }
 
 asdf_install_tools() {
+  header_print "Installing asdf tools..."
   # Install all tools specified in .tool-versions
   local asdf_arch_opts
 
@@ -97,16 +98,25 @@ generic_install_tools() {
   return $?
 }
 
-mise_install_tools() {
+mise_install() {
+  if ! [[ -d "$HOME/.local/share/mise" ]]; then
+    header_print "Installing mise..."
+    curl -fsSL https://mise.run | bash
+  fi
+}
+
+mise_activate() {
   if [[ ! "$PATH" =~ "mise/shims" ]] && [[ -z "${CI:-}" ]]; then
-    # We need to enable shims here so mise picks up new tools as they're added
-    # We need this as we're not running interactively
+    # We need to enable shims here so mise picks up new tools as they're added,
+    # since this script is running non-interactively.
     # https://mise.jdx.dev/dev-tools/shims.html#shims-vs-path
     eval "$(mise activate bash --shims)"
   fi
+}
 
+mise_install_tools() {
+  header_print "Installing mise tools..."
   generic_install_tools "mise install -y"
-
   return $?
 }
 
@@ -115,10 +125,10 @@ gdk_mark_bootstrapped() {
   touch "${GDK_BOOTSTRAPPED_FILE}"
 
   echo
-  echo "INFO: Bootstrap successful!"
+  info "Bootstrap successful!"
 
   if ! asdf_opt_out; then
-    echo "INFO: To make sure GDK commands are available in this shell, please run the command corresponding to your shell."
+    info "To make sure GDK commands are available in this shell, please run the command corresponding to your shell."
     echo
     echo "sh / bash / zsh:"
     echo "source \"${CURRENT_ASDF_DIR}/asdf.sh\""
@@ -137,8 +147,8 @@ gdk_mark_bootstrapped() {
 ###############################################################################
 
 if [[ -f "${GDK_BOOTSTRAPPED_FILE}" ]]; then
-  echo "INFO: This GDK has already been bootstrapped."
-  echo "INFO: Remove '${GDK_BOOTSTRAPPED_FILE}' to re-bootstrap."
+  info "This GDK has already been bootstrapped."
+  info "Remove '${GDK_BOOTSTRAPPED_FILE}' to re-bootstrap."
   exit 0
 fi
 
@@ -151,23 +161,24 @@ if ! setup_platform; then
 fi
 
 if mise_enabled; then
-  echo "INFO: Installing mise tools"
+  if ! mise_install; then
+    error "Failed to install mise." >&2
+  fi
+
+  mise_activate
 
   if ! mise_install_tools; then
     error "Failed to install some mise tools." >&2
   fi
-elif ! asdf_opt_out; then
-  echo "INFO: Installing asdf.."
+else
   if ! asdf_install; then
     error "Failed to install asdf." >&2
   fi
 
-  echo "INFO: Installing/updating asdf plugins.."
   if ! asdf_install_update_plugins; then
     error "Failed to install some asdf plugins." >&2
   fi
 
-  echo "INFO: Installing asdf tools.."
   if ! asdf_install_tools; then
     error "Failed to install some asdf tools." >&2
   fi
@@ -177,7 +188,6 @@ if ! gdk_install_gdk_clt; then
   error "Failed to run gdk_install_gdk_clt()." >&2
 fi
 
-echo "INFO: Configuring Ruby.."
 if ! configure_ruby; then
   error "Failed to configure Ruby." >&2
 fi

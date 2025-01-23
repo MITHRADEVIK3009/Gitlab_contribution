@@ -14,8 +14,6 @@ Before configuring Siphon to run in GDK, you must:
   [ClickHouse within GitLab](https://docs.gitlab.com/ee/development/database/clickhouse/clickhouse_within_gitlab.html).
 - Configure a Docker runtime. Only Docker Desktop is supported, but other container runtimes might work.
 
-## Get started
-
 ## Enable logical replication in PostgreSQL
 
 To use Siphon, you must enable logical replication for GDK's main PostgreSQL database:
@@ -57,7 +55,7 @@ To start and configure Siphon:
    gdk config set siphon.enabled true
    ```
 
-1. Run `gdk reconfigure` to generate config files.
+1. Run `gdk reconfigure` to generate configuration files.
 1. Optional. In GitLab Rails directory (`gitlab`), run the Siphon migration generator to generate a table. The migration generator creates a migration to create a table
    in ClickHouse.
 

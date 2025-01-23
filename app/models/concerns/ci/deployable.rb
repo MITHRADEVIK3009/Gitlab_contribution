@@ -104,7 +104,7 @@ module Ci
       return unless namespace.present?
 
       strong_memoize(:expanded_kubernetes_namespace) do
-        ExpandVariables.expand(namespace, -> { simple_variables })
+        ExpandVariables.expand(namespace, -> { simple_variables.sort_and_expand_all })
       end
     end
 

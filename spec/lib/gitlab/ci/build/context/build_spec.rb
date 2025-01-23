@@ -155,8 +155,8 @@ RSpec.describe Gitlab::Ci::Build::Context::Build, feature_category: :pipeline_co
 
       let(:default_cluster_kubernetes) { create(:cluster_platform_kubernetes, token: 'default-AAA') }
 
-      it 'does not expand the nested variable' do
-        is_expected.to include('KUBE_NAMESPACE' => "k8s-nested-$CI_PROJECT_PATH")
+      it 'expands nested variable' do
+        is_expected.to include('KUBE_NAMESPACE' => "k8s-nested-#{project.full_path}")
       end
     end
   end

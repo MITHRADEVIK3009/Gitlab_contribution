@@ -51,7 +51,7 @@ module Gitlab
 
             return unless namespace.present?
 
-            ExpandVariables.expand(namespace, -> { simple_variables })
+            ExpandVariables.expand(namespace, -> { simple_variables.sort_and_expand_all })
           end
 
           def simple_variables

@@ -102,7 +102,7 @@ mise_install_tools() {
     # We need to enable shims here so mise picks up new tools as they're added
     # We need this as we're not running interactively
     # https://mise.jdx.dev/dev-tools/shims.html#shims-vs-path
-    eval "$(mise activate --shims)"
+    eval "$(mise activate bash --shims)"
   fi
 
   generic_install_tools "mise install -y"

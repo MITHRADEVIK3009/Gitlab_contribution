@@ -36,9 +36,7 @@ module NotificationRecipients
     def self.build_requested_review_recipients(...)
       ::NotificationRecipients::Builder::RequestReview.new(...).notification_recipients
     end
-
-    def self.build_service_account_recipients(...)
-      ::NotificationRecipients::Builder::ServiceAccount.new(...).build!.map(&:user)
-    end
   end
 end
+
+NotificationRecipients::BuildService.prepend_mod

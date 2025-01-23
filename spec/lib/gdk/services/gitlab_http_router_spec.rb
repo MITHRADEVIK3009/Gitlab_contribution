@@ -96,8 +96,12 @@ RSpec.describe GDK::Services::GitlabHttpRouter do
   end
 
   describe '#env' do
-    it 'is empty by default' do
-      expect(subject.env).to eq({})
+    let(:wrangler_log_path) { Pathname.new(GDK.config.gdk_root.join('tmp/log/gitlab-http-router.log')) }
+
+    it 'contains WRANGLER_LOG_PATH by default' do
+      expect(subject.env).to eq({
+        WRANGLER_LOG_PATH: wrangler_log_path
+      })
     end
 
     context 'when `https` enabled' do
@@ -112,14 +116,20 @@ RSpec.describe GDK::Services::GitlabHttpRouter do
       end
 
       it 'returns environment variables' do
-        expect(subject.env).to eq({ NODE_EXTRA_CA_CERTS: "#{GDK.root}/rootCA.pem" })
+        expect(subject.env).to eq({
+          NODE_EXTRA_CA_CERTS: "#{GDK.root}/rootCA.pem",
+          WRANGLER_LOG_PATH: wrangler_log_path
+        })
       end
 
       it 'uses the mkcert CA root when mkcert is present on the system', :aggregate_failures do
         instance = subject
         allow(Utils).to receive(:executable_exist?).with('mkcert').and_return(true)
         expect(instance).to receive(:mkcert_ca_root_dir).and_return("/path/to/ca_root/")
-        expect(instance.env).to eq({ NODE_EXTRA_CA_CERTS: '/path/to/ca_root/rootCA.pem' })
+        expect(instance.env).to eq({
+          NODE_EXTRA_CA_CERTS: '/path/to/ca_root/rootCA.pem',
+          WRANGLER_LOG_PATH: wrangler_log_path
+        })
       end
     end
   end

@@ -599,13 +599,14 @@ class NotificationService
       target: pipeline
     )
 
-    binding.pry_shell # rubocop:disable Lint/Debugger
+    
 
     if pipeline.user.service_account?
 
-      finder = MembersFinder.new(project)
-      finder.execute.preload_user_and_notification_settings.map(&:user)
-      recipients += NotificationRecipients::Builder::Base.add_recipients(notifiable_users(finder), nil, nil)
+      finder = MembersFinder.new(pipeline.project, nil)
+      users = finder.execute.preload_user_and_notification_settings.map(&:user)
+      binding.pry_shell # rubocop:disable Lint/Debugger
+      recipients += NotificationRecipients::Builder::ServiceAccount.new(pipeline.project, pipeline.user).add_recipients(users, :custom, nil)
 
     end
 

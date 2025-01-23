@@ -35,7 +35,15 @@ module GDK
       end
 
       def env
-        return super unless config.https?
+        {
+          WRANGLER_LOG_PATH: config.gdk_root.join('tmp/log/gitlab-http-router.log')
+        }.merge(https_env)
+      end
+
+      private
+
+      def https_env
+        return {} unless config.https?
 
         root_ca_dir =
           if Utils.executable_exist?('mkcert')
@@ -48,8 +56,6 @@ module GDK
           NODE_EXTRA_CA_CERTS: File.join(root_ca_dir, 'rootCA.pem')
         }
       end
-
-      private
 
       def mkcert_ca_root_dir
         GDK::Shellout.new(%w[mkcert -CAROOT]).run.chomp

@@ -48,9 +48,18 @@ This documentation is the manual process for creating the GDK-in-a-box virtual m
    1. Configure the grub boot loader so that it does not wait:
       - `sudo nano /etc/default/grub`.
       - Set **GRUB_TIMEOUT** to `0`.
+      - Append `ipv6.disable=1` to **GRUB_CMDLINE_LINUX_DEFAULT**.
       - Save and exit.
       - Update grub: ```sudo update-grub```.
    1. Remove Gnome/desktop/UI: ```sudo tasksel```.
+   1. Modify `/etc/issue`:
+
+      ```plaintext
+      Console login: debian/debian
+      Access GDK @ http://gdk.local:3000
+      GitLab login: root/5iveL!fe
+      ```
+
    1. Install pre-requisites:
 
       ```shell
@@ -72,9 +81,18 @@ This documentation is the manual process for creating the GDK-in-a-box virtual m
    ```
 
 1. Log in with SSH to `debian@gdk.local`. You do not need a password to log in.
+   1. Install mise: ```curl "https://mise.run" | sh```.
+   1. Configure shell to automatically activate mise: ```echo 'eval "$(~/.local/bin/mise activate bash)"' >> ~/.bashrc```.
+   1. Start a new shell (to activate mise).
    1. Install GDK using the one-line installation method: ```curl "https://gitlab.com/gitlab-org/gitlab-development-kit/-/raw/main/support/install" | bash```.
-   1. When prompted, configure GDK to use the GitLab community fork, and telemetry with anonymous user: `gdk-in-a-box`.
-   1. Load asdf into your shell: ```source "/home/debian/.asdf/asdf.sh"```.
+   1. When prompted, configure GDK to:
+      - Choose to install to `gitlab-development-kit` not `gdk`.
+      - Use the GitLab community fork.
+      - Use the `mise` tool version manager.
+      - Use telemetry with anonymous user: `gdk-in-a-box`.
+   1. After bootstrapping, the install will error out.
+   1. Change to the GDK directory: ```cd gitlab-development-kit```.
+   1. Install GDK: ```gdk install gitlab_repo="https://gitlab.com/gitlab-community/gitlab.git" telemetry_user="gdk-in-a-box"```.
    1. Enable Vite:
 
       ```shell
@@ -85,7 +103,7 @@ This documentation is the manual process for creating the GDK-in-a-box virtual m
    1. Configure GDK to listen outside on the local network:
 
       ```shell
-      gdk config set hostname gdk.local
+      gdk config set gitlab.rails.allowed_hosts gdk.local
       gdk config set listen_address 0.0.0.0
       ```
 
@@ -102,6 +120,25 @@ This documentation is the manual process for creating the GDK-in-a-box virtual m
    When prompted to set a new password, enter `5iveL!fe` to keep the existing credentials.
 1. Run `bin/rspec spec/services/releases/create_service_spec.rb`.
    This ensures all dependencies are downloaded, compiled, and installed.
+1. Create a GDK service `/etc/systemd/system/gdk.service`:
+
+   ```plaintext
+   [Unit]
+   Description=GitLab Development Kit (GDK)
+   
+   [Service]
+   Type=simple
+   User=debian
+   WorkingDirectory=/home/debian/gitlab-development-kit
+   ExecStart=/bin/bash -c '/home/debian/.local/bin/mise x -- gdk start'
+   KillSignal=SIGHUP
+   KillMode=process
+   
+   [Install]
+   WantedBy=multi-user.target
+   ```
+
+1. Enable the GDK service: ```sudo systemctl enable gdk```.
 1. Shutdown the virtual machine: `sudo shutdown -h now`.
 
 ## Publish

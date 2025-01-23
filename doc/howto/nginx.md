@@ -99,6 +99,14 @@ ensures your browser and OS trust the certificate.
 mkcert gdk.test
 ```
 
+On Linux (e.g. GDK-in-a-box), you'll need `sudo` to install mkcert's generated CA certificate
+in the system's trust store (`/usr/local/share/ca-certificates`). Also, you need to preserve your
+user's `HOME` environment variable so it will install the rootCA.pem from your `$HOME`, not `/root`.
+
+```shell
+sudo --preserve-env=HOME mkcert -install
+```
+
 ## Update `gdk.yml` for HTTP/2 (optional)
 
 Place the following settings in your `gdk.yml`:

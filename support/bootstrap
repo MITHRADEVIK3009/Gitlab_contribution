@@ -99,7 +99,18 @@ generic_install_tools() {
 }
 
 mise_install() {
-  if ! [[ -d "$MISE_INSTALL_PATH" ]] && ! command -v mise &> /dev/null; then
+  if [[ "${OSTYPE}" == "darwin"* ]]; then
+    if ! command -v mise &> /dev/null; then
+      MISE_BREW_PATH="$(brew --prefix mise)/bin/mise"
+      if [[ -x "$MISE_BREW_PATH" ]]; then
+        info "mise is installed via Homebrew but not in your PATH. Adding it now..."
+        # shellcheck disable=SC2155
+        export PATH="$(brew --prefix mise)/bin:$PATH"
+      else
+        error "mise is not installed. Installing it with: brew install mise"
+      fi
+    fi
+  elif ! [[ -d "$MISE_INSTALL_PATH" ]] && ! command -v mise &> /dev/null; then
     header_print "Installing mise..."
     curl -fsSL https://mise.run | bash
   fi

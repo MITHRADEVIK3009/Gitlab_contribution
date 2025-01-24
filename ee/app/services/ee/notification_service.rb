@@ -116,13 +116,13 @@ module EE
       status = pipeline_notification_status(ref_status, pipeline)
       email_template = email_template_name(status)
 
-      recipients = NotificationRecipients::BuildService.build_service_account_recipients(pipeline.project, pipeline.user, status)
+      recipients = NotificationRecipients::BuildService
+        .build_service_account_recipients(pipeline.project, pipeline.user, status)
 
       recipients.uniq.map do |user|
         recipient = user.notification_email_for(pipeline.project.group)
-        mailer.public_send(email_template, pipeline, recipient).deliver_later
+        mailer.public_send(email_template, pipeline, recipient).deliver_later # rubocop:disable GitlabSecurity/PublicSend -- not a security issue
       end
-
     end
 
     private

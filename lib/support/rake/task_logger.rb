@@ -26,7 +26,7 @@ module Support
       end
 
       def file
-        @file ||= File.open(@file_path, 'w')
+        @file ||= File.open(@file_path, 'w').tap { |file| file.sync = true }
       end
 
       def cleanup!(delete: true)
@@ -68,6 +68,7 @@ module Kernel
         $stdout = logger.file
         $stderr = logger.file
         __send__(name, *args)
+      ensure
         $stdout = STDOUT
         $stderr = STDERR
       end

@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-module NotificationRecipients
+module NotificationRecipients # rubocop:disable Gitlab/BoundedContexts -- Existing module structure
   module Builder
     class ServiceAccount < Base
       attr_reader :project, :current_user, :pipeline_status
@@ -17,15 +17,13 @@ module NotificationRecipients
         return if notification_by_sources.blank?
 
         user_ids = NotificationSetting.from_union(notification_by_sources).select(:user_id)
-        add_recipients(user_scope.where(id: user_ids), :custom, nil)
+        add_recipients(user_scope.by_ids(user_ids), :custom, nil)
       end
 
-      def target
-        
-      end
+      def target; end
 
       def custom_action
-        @custom_action ||= "#{pipeline_status}_pipeline_for_service_account".to_sym
+        @custom_action ||= :"#{pipeline_status}_pipeline_for_service_account"
       end
     end
   end

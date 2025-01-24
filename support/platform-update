@@ -7,8 +7,6 @@ parent_path=$(dirname "$0")
 # shellcheck source=support/bootstrap-common.sh
 source "${parent_path}"/bootstrap-common.sh
 
-ASDF_AVAILABLE=$("${ROOT_PATH}/support/asdf-available")
-
 asdf_update() {
   header_print "Configuring asdf with $HOME/.default-gems"
   if ! asdf_configure; then
@@ -24,6 +22,13 @@ asdf_update() {
   fi
 }
 
+mise_update() {
+  header_print "Updating mise plugins"
+  if ! mise_update_plugins; then
+    error "Failed to update some mise plugins." >&2
+  fi
+}
+
 ###############################################################################
 
 if ! common_preflight_checks; then
@@ -35,8 +40,10 @@ if ! setup_platform; then
   error "Failed to install platform software." >&2
 fi
 
-if [[ "${ASDF_AVAILABLE}" == "true" ]]; then
+if asdf_enabled; then
   asdf_update
+elif mise_enabled; then
+  mise_update
 fi
 
 if ! gdk_install_gdk_clt; then

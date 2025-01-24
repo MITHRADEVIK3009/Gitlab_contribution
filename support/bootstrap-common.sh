@@ -92,9 +92,16 @@ asdf_install_update_plugins() {
     plugins="$plugins"$'\n'"golang"
   fi
 
+  installed_plugins=$(asdf plugin list)
+
   echo "$plugins" | while IFS= read -r plugin; do
-    asdf plugin update "$plugin" || asdf plugin add "$plugin"
+    if ! grep -q "^$plugin$" <<< "$installed_plugins"; then
+        asdf plugin add "$plugin"
+    fi
   done
+
+  # We may have added plugins from other projects, so update them all here.
+  asdf plugin update --all
 
   # Install Node.js' OpenPGP key
   if [[ ! -f "${HOME}/.gnupg/asdf-nodejs.gpg" ]]; then
@@ -155,6 +162,10 @@ mise_enabled() {
 
   # Otherwise, check the gdk.yml and ensure mise is available.
   mise_config_enabled && mise_is_available
+}
+
+mise_update_plugins() {
+  mise plugins update -y
 }
 
 mise_command_enabled() {

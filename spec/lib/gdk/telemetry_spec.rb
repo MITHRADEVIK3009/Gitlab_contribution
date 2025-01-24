@@ -6,7 +6,7 @@ require 'sentry-ruby'
 require 'snowplow-tracker'
 
 # rubocop:disable RSpec/ExpectInHook
-RSpec.describe GDK::Telemetry do
+RSpec.describe GDK::Telemetry, :with_telemetry do
   include ShelloutHelper
 
   let(:git_email) { 'cool-contributor@gmail.com' }
@@ -215,7 +215,7 @@ RSpec.describe GDK::Telemetry do
     end
   end
 
-  describe '.capture_exception', :with_telemetry do
+  describe '.capture_exception' do
     let(:telemetry_enabled) { true }
 
     before do

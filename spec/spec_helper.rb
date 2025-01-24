@@ -78,6 +78,8 @@ RSpec.configure do |config|
         block.call
       end
       allow(GDK::Telemetry).to receive(:capture_exception).with(anything)
+      allow(GDK::Telemetry).to receive(:send_telemetry)
+      allow(GDK::Telemetry).to receive(:flush_events)
     end
   end
 end

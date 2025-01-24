@@ -75,6 +75,10 @@ module HasRepository
     repository.empty?
   end
 
+  def empty_repo_without_tags?
+    empty_repo? && repository.tags.empty?
+  end
+
   def default_branch
     @default_branch ||= repository.empty? ? default_branch_from_preferences : repository.root_ref
   end

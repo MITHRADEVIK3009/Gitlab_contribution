@@ -31,7 +31,7 @@ module Resolvers
     def resolve(paths:, ref:, ref_type:)
       authorize!(repository.container)
 
-      return [] if repository.empty?
+      return [] if repository.empty? && repository.tags.empty?
 
       ref ||= repository.root_ref
       validate_ref(ref)

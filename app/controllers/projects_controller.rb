@@ -387,7 +387,15 @@ class ProjectsController < Projects::ApplicationController
       return render 'projects/no_repo' unless @project.repository_exists?
       return render 'projects/missing_default_branch', status: :service_unavailable if @ref == ''
 
-      render 'projects/empty' if @project.empty_repo?
+      if @project.empty_repo?
+        latest_tag = @project.repository.tags.last
+        if latest_tag
+          @id = @ref = latest_tag.name
+          redirect_to project_tree_path(@project, @ref, ref_type: 'tags')
+        else
+          render 'projects/empty'
+        end
+      end
     else
       if can?(current_user, :read_wiki, @project)
         @wiki = @project.wiki

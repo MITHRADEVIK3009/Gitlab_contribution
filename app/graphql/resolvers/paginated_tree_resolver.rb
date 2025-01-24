@@ -24,7 +24,7 @@ module Resolvers
     alias_method :repository, :object
 
     def resolve(**args)
-      return if repository.empty?
+      return if repository.empty? && repository.tags.empty?
 
       cursor = args.delete(:after)
 

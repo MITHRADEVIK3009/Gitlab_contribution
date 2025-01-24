@@ -106,8 +106,10 @@ mise_install() {
         info "mise is installed via Homebrew but not in your PATH. Adding it now..."
         # shellcheck disable=SC2155
         export PATH="$(brew --prefix mise)/bin:$PATH"
+        info "mise has been added to your PATH. Please restart your terminal and run: make bootstrap"
+        exit 1
       else
-        error "mise is not installed. Installing it with: brew install mise"
+        error "mise is not installed. Install it with: brew install mise"
       fi
     fi
   elif ! [[ -d "$MISE_INSTALL_PATH" ]] && ! command -v mise &> /dev/null; then

@@ -7,17 +7,17 @@ module Mutations
 
       argument :id,
         ::Types::GlobalIDType[Project],
-        null: false,
+        required: true,
         description: "Indicates the id of the project."
 
       argument :value,
         GraphQL::Types::Boolean,
-        null: false,
+        required: true,
         description: "Indicates if user want to use unique subdomain for their pages."
 
       field :project,
         ::Types::ProjectType,
-        null: false,
+        null: true,
         description: "All information of the project."
 
       authorize :admin_project

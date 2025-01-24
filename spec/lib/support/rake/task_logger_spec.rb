@@ -58,7 +58,7 @@ RSpec.describe Support::Rake::TaskLogger do
 
   describe '#file' do
     it 'opens a file based on the task name once' do
-      f = instance_double(File, size: 1)
+      f = file_double(size: 1)
       expect(File).to receive(:open).with(expected_path, 'w').once.and_return(f)
 
       expect(subject.file).to be(f)
@@ -69,7 +69,7 @@ RSpec.describe Support::Rake::TaskLogger do
   describe '#cleanup!' do
     context 'when the log file was created' do
       let(:written_bytes) { 0 }
-      let(:file) { instance_double(File, size: written_bytes) }
+      let(:file) { file_double(size: written_bytes) }
 
       before do
         closed = false
@@ -138,7 +138,7 @@ RSpec.describe Support::Rake::TaskLogger do
     let(:buffer) { StringIO.new }
 
     before do
-      f = instance_double(File)
+      f = file_double
       allow(File).to receive(:open).with(expected_path, 'w').once.and_return(f)
       allow(f).to receive(:write) { |d| buffer.write(d) }
       allow(f).to receive(:size).and_return(buffer.size)
@@ -168,5 +168,9 @@ RSpec.describe Support::Rake::TaskLogger do
         expect { warn "hi" }.to output("hi\n").to_stderr
       end.not_to change { buffer.string }
     end
+  end
+
+  def file_double(**args)
+    instance_double(File, :sync= => true, **args)
   end
 end

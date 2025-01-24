@@ -27,3 +27,45 @@ To fix this run the following command from your GDK's root directory:
 ```shell
 cd gitlab && yarn
 ```
+
+If you still have issues, try running vite directly from a terminal, as that can show errors not
+captured in logs. In the case motivating this suggestion, the UI showed the error above, and `log/vite/current`
+showed:
+
+```plaintext
+2025-01-23_14:50:31.29582 vite                    : TypeError: Cannot read properties of undefined (reading 'join')
+2025-01-23_14:50:31.29583 vite                    :     at file:///gitlab-gdk/gitlab-development-kit/gitlab/node_modules/vite/dist/node/chunks/dep-BJP6rrE_.js:18049:13
+2025-01-23_14:50:31.29584 vite                    :     at async file:///gitlab-gdk/gitlab-development-kit/gitlab/node_modules/vite/dist/node/chunks/dep-BJP6rrE_.js:51643:28
+```
+
+The error in the log was also visible in a GDK that was working, so it was not the root cause.
+
+To run vite in the terminal, run the followingrom your GDK's root directory:
+
+```shell
+gdk stop vite
+cd gitlab && bundle exec bin/vite dev
+```
+
+## Error: ENOSPC
+
+When running vite locally to debug issues, you may see this error:
+
+```plaintext
+node:internal/fs/watchers:247
+    const error = new UVException({
+                  ^
+
+Error: ENOSPC: System limit for number of file watchers reached, watch '/gitlab-gdk/gitlab-development-kit/gitlab/app/assets/stylesheets/highlight/hljs.scss'
+```
+
+Especially when running the full GDK and editing the source with VS Code, the system is going to be creating a lot of inotify handles. The default
+on your linux installation may not be enough to handle the load, which can cause vite to crash. Use the commands below to check your current limit,
+and increase if necessary.
+
+```shell
+cat /proc/sys/fs/inotify/max_user_watches      # Check current value, e.g. 65536
+sudo sysctl fs.inotify.max_user_watches=131070 # Write new value for immediate use
+echo 'fs.inotify.max_user_watches=131072' |    # Persist change for future reboots
+    sudo tee -a /etc/sysctl.d/local.conf
+```

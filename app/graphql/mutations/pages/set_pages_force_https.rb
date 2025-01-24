@@ -7,23 +7,23 @@ module Mutations
 
       argument :id,
         ::Types::GlobalIDType[Project],
-        null: false,
+        required: true,
         description: "Indicates the id of the project."
 
       argument :value,
         GraphQL::Types::Boolean,
-        null: false,
+        required: true,
         description: "Indicates if user want to enforce https for their pages."
 
       field :project,
-        GraphQL::Types::Project,
-        null: false,
+        ::Types::ProjectType,
+        null: true,
         description: "All information of the project."
 
       authorize :admin_project
 
       def resolve(id:, value:)
-        project = authorized_find!(id)
+        project = authorized_find!(id: id)
 
         project.set_pages_force_https(value)
 

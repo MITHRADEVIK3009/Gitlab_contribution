@@ -16,7 +16,7 @@ module Mutations
         description: "Indicates if user want to use unique subdomain for their pages."
 
       field :project,
-        GraphQL::Types::Project,
+        ::Types::ProjectType,
         null: false,
         description: "All information of the project."
 

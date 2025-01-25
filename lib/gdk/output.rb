@@ -72,6 +72,12 @@ module GDK
         "#{ansi(color_code)}#{ensure_utf8(message)}#{reset_color}"
       end
 
+      def format_log(log_level, color_code, message)
+        message = ensure_utf8(message)
+
+        "#{icon(log_level)}#{wrap_in_color(log_level.upcase, color_code)}: #{message}"
+      end
+
       def stdout_handle
         return Support::Rake::TaskLogger.current.file if Support::Rake::TaskLogger.current
 
@@ -114,17 +120,17 @@ module GDK
       end
 
       def warn(message)
-        puts(icon(:warning) + wrap_in_color('WARNING', COLOR_CODE_YELLOW) + ": #{message}", stderr: true)
+        puts(format_log(:warning, COLOR_CODE_YELLOW, message), stderr: true)
       end
 
       def debug(message)
         return unless GDK.config.gdk.__debug?
 
-        puts(icon(:debug) + wrap_in_color('DEBUG', COLOR_CODE_BLUE) + ": #{message}", stderr: true)
+        puts(format_log(:debug, COLOR_CODE_BLUE, message), stderr: true)
       end
 
       def format_error(message)
-        icon(:error) + wrap_in_color('ERROR', COLOR_CODE_RED) + ": #{message}"
+        format_log(:error, COLOR_CODE_RED, message)
       end
 
       def error(message, exception = nil, report_error: true)

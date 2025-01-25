@@ -232,6 +232,14 @@ RSpec.describe GDK::Output do
 
             expect { described_class.debug('test') }.to output("\u26CF\ufe0f  \e[34mDEBUG\e[0m: test\n").to_stderr
           end
+
+          it 'returns a UTF-8 message that cleans up invalid characters' do
+            stub_no_color_env('')
+
+            msg = "🐤🐤🐤🐤\xF0\x9F\x90".dup.force_encoding('ASCII-8BIT') # rubocop:disable Performance/UnfreezeString -- This doesn't work with frozen_string_literal set
+
+            expect { described_class.debug(msg) }.to output("\u26CF\ufe0f  \e[34mDEBUG\e[0m: 🐤🐤🐤🐤�\n").to_stderr
+          end
         end
 
         context 'when NO_COLOR=true is defined' do

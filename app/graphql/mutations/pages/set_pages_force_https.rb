@@ -6,7 +6,7 @@ module Mutations
       graphql_name 'SetPagesForceHttps'
 
       argument :id,
-        ::Types::GlobalIDType[Project],
+        ::Types::GlobalIDType[::Project],
         required: true,
         description: "Indicates the id of the project."
 
@@ -17,7 +17,7 @@ module Mutations
 
       field :project,
         ::Types::ProjectType,
-        null: true,
+        null: false,
         description: "All information of the project."
 
       authorize :admin_project

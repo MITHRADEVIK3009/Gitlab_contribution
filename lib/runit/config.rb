@@ -137,6 +137,9 @@ module Runit
     def enable_runit_service(service)
       # If the user removes this symlink, runit will stop managing this service.
       FileUtils.ln_sf(sv_dir(service), services_dir.join(service.name))
+    rescue Errno::EEXIST
+      # Ignore this error because it's possible there is a race condition
+      # where multiple processes attempt to create this symlink.
     end
 
     # Return UNIX termination signal for given service

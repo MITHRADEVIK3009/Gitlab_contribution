@@ -4,7 +4,7 @@ module GDK
   module Diagnostic
     class FileWatches < Base
       TITLE = 'Linux inotify limits'
-      MAX_WATCHES_LOW = 10_000
+      MAX_WATCHES_LOW = 100_000
       MAX_WATCHES_RECOMMENDED = 524_288
       PROC_FILE = '/proc/sys/fs/inotify/max_user_watches'
 

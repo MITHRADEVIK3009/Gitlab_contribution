@@ -6,7 +6,7 @@ module Mutations
       graphql_name 'SetPagesUseUniqueDomain'
 
       argument :id,
-        ::Types::GlobalIDType[Project],
+        ::Types::GlobalIDType[::Project],
         required: true,
         description: "Indicates the id of the project."
 

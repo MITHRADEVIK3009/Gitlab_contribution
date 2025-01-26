@@ -6,6 +6,7 @@ module GDK
     COLOR_CODE_GREEN = '32'
     COLOR_CODE_YELLOW = '33'
     COLOR_CODE_BLUE = '34'
+    COLOR_CODE_BRIGHT_BLACK = '90'
 
     COLORS = {
       red: COLOR_CODE_RED,

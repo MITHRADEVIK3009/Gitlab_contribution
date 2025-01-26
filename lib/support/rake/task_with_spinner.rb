@@ -2,6 +2,7 @@
 
 begin
   require 'tty-spinner'
+  require 'tty-screen'
 rescue LoadError
 end
 
@@ -43,20 +44,26 @@ module Support
         @gdk_execute_start = Process.clock_gettime(Process::CLOCK_MONOTONIC)
         spinner = nil
         if TaskWithSpinner.spinner_manager && show_spinner?
+          logger = Support::Rake::TaskLogger.current
           thread = Thread.new do
+            Support::Rake::TaskLogger.set_current!(logger)
             sleep 0.001
             next if @skipped
 
-            spinner = TaskWithSpinner.spinner_manager.register spinner_name
+            spinner = TaskWithSpinner.spinner_manager.register spinner_name(':recent_line')
+            spinner.update(recent_line: '')
+            spinner.on(:spin, &on_spin(logger, spinner))
             spinner.auto_spin
           end
         end
 
         super
       rescue StandardError => e
+        spinner&.update(recent_line: '')
         spinner&.error(execution_duration_message)
         raise e unless e.instance_of?(TaskSkippedError)
       else
+        spinner&.update(recent_line: '')
         spinner&.success(execution_duration_message)
       ensure
         thread&.join
@@ -69,6 +76,23 @@ module Support
 
       private
 
+      # rubocop:disable Style/AsciiComments -- Real-world example
+      # "└── ⠏ Run "
+      # rubocop:enable Style/AsciiComments -- Real-world example
+      LABEL_PREFIX_LENGTH = 10
+
+      def on_spin(logger, spinner)
+        proc do
+          recent_line = logger.recent_line&.slice(0, TTY::Screen.cols - LABEL_PREFIX_LENGTH - name.length)
+
+          if recent_line && @previous_recent_line != recent_line
+            @previous_recent_line = recent_line
+            recent_line = GDK::Output.wrap_in_color(recent_line, GDK::Output::COLOR_CODE_BRIGHT_BLACK)
+            spinner.update(recent_line: recent_line.prepend(' '))
+          end
+        end
+      end
+
       # A task without action (i.e. do ... end block) will finish
       # instantly after all dependencies have finished, so we don't want
       # to show a spinner for it.
@@ -76,8 +100,8 @@ module Support
         !actions.empty?
       end
 
-      def spinner_name
-        ":spinner #{comment || name}"
+      def spinner_name(appendix = '')
+        ":spinner #{comment || name}#{appendix}"
       end
 
       def execution_duration_message

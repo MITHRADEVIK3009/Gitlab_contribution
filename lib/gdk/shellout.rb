@@ -163,8 +163,11 @@ module GDK
         Support::Rake::TaskLogger.set_current!(logger)
         until io.eof?
           ready = io.wait_readable
+          next unless ready
 
-          meth.call(io.read_nonblock(BLOCK_SIZE)) if ready
+          input = io.read_nonblock(BLOCK_SIZE)
+          meth.call(input)
+          logger&.record_input(input) if input
         end
       end
     end

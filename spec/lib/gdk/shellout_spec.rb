@@ -264,6 +264,7 @@ RSpec.describe GDK::Shellout do
 
           expect(Support::Rake::TaskLogger).to receive(:set_current!).with(task_logger).twice
           expect(task_logger).to receive(:file).and_return(buffer)
+          expect(task_logger).to receive(:record_input).with("foo\n")
 
           expect { subject.stream }.not_to output.to_stdout
 

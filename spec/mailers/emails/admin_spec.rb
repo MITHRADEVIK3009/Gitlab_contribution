@@ -33,9 +33,23 @@ RSpec.describe Emails::Admin, feature_category: :notifications do
     it 'sends notification only to a maximum of ten most recently active instance admins' do # rubocop:disable RSpec/NoExpectationExample -- Expectation in should_only_email
       ten_most_recently_active_instance_admins = User.admins.active.sort_by(&:current_sign_in_at).last(10)
 
-      notification.new_instance_access_request(user)
+      new_instance_access_request(user)
 
       should_only_email(*ten_most_recently_active_instance_admins)
+    end
+  end
+
+  describe '#user_admin_rejection', :deliver_mails_inline do
+    let_it_be(:user) { build_stubbed(:user, :blocked_pending_approval) }
+
+    before do
+      reset_delivered_emails!
+    end
+
+    it 'sends the user a rejection email' do # rubocop:disable RSpec/NoExpectationExample -- Expectation in should_only_email
+      user_admin_rejection(user.name, user.email)
+
+      should_only_email(user)
     end
   end
 end

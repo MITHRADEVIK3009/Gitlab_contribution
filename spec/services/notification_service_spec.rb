@@ -3708,20 +3708,6 @@ RSpec.describe NotificationService, :mailer, feature_category: :team_planning do
     end
   end
 
-  describe '#user_admin_rejection', :deliver_mails_inline do
-    let_it_be(:user) { create(:user, :blocked_pending_approval) }
-
-    before do
-      reset_delivered_emails!
-    end
-
-    it 'sends the user a rejection email' do
-      notification.user_admin_rejection(user.name, user.email)
-
-      should_only_email(user)
-    end
-  end
-
   describe '#user_deactivated', :deliver_mails_inline do
     let_it_be(:user) { create(:user) }
 

@@ -2,7 +2,7 @@
 
 module Users
   class FollowService < BaseService
-    def initialize(params):
+    def initialize(params)
       @follower = params[:follower]
       @followee = params[:followee]
     end

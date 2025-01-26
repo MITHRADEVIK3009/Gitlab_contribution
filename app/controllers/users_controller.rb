@@ -213,14 +213,12 @@ class UsersController < ApplicationController
   end
 
   def follow
-    followee = current_user.follow(user)
+    response = ::Users::FollowService.new(
+      follower: current_user,
+      followee: user
+    ).execute
 
-    if followee
-      flash[:alert] = followee.errors.full_messages.join(', ') if followee&.errors&.any?
-    else
-      flash[:alert] = s_('Action not allowed.')
-    end
-
+    flash[:alert] = response.message if response.error?
     redirect_path = referer_path(request) || @user
 
     redirect_to redirect_path

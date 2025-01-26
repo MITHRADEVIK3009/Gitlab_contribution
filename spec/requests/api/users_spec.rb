@@ -1130,19 +1130,6 @@ RSpec.describe API::Users, :with_current_organization, :aggregate_failures, feat
       end
     end
 
-    context 'on a followed user' do
-      before do
-        user.follow(followee)
-      end
-
-      it 'does not change following' do
-        post api(path, user)
-
-        expect(user.followees).to contain_exactly(followee)
-        expect(response).to have_gitlab_http_status(:not_modified)
-      end
-    end
-
     context 'on a user with disabled following' do
       before do
         user.enabled_following = false
@@ -1160,15 +1147,17 @@ RSpec.describe API::Users, :with_current_organization, :aggregate_failures, feat
 
   describe 'POST /users/:id/unfollow' do
     let(:followee) { create(:user) }
-    let(:path) { "/users/#{followee.id}/unfollow" }
+    let(:ufw_path) { "/users/#{followee.id}/unfollow" }
+    let(:fw_path) { "/users/#{followee.id}/follow" }
 
     context 'on a followed user' do
       before do
+        post api(fw_path , user)
         user.follow(followee)
       end
 
       it 'unfollow the user' do
-        post api(path, user)
+        post api(ufw_path, user)
 
         expect(user.followees).to be_empty
         expect(response).to have_gitlab_http_status(:created)

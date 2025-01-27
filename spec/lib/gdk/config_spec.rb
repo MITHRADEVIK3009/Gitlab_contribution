@@ -2178,6 +2178,12 @@ RSpec.describe GDK::Config do
       it { is_expected.to eq '/home/git/gdk/gitlab-kas-websocket-token-secret' }
     end
 
+    describe '__autoflow_temporal_workflow_data_encryption_secret_file' do
+      subject { config.gitlab_k8s_agent.autoflow.temporal.workflow_data_encryption.__secret_key_file }
+
+      it { is_expected.to eq '/home/git/gdk/gitlab-kas-autoflow-temporal-workflow-data-encryption-secret' }
+    end
+
     describe 'tracing' do
       it 'is disabled by default' do
         expect(config.gitlab_k8s_agent.otlp_endpoint).to eq('')

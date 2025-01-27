@@ -597,6 +597,26 @@ module GDK
           bool(:enable_tls) { false }
           string(:certificate_file) { '' }
           string(:key_file) { '' }
+
+          settings :workflow_data_encryption do
+            bool(:enabled) { false }
+
+            string(:__secret_key_file) { config.gdk_root.join('gitlab-kas-autoflow-temporal-workflow-data-encryption-secret') }
+
+            settings :codec_server do
+              string(:nginx_url_path) { '/-/autoflow/codec-server/' }
+
+              settings :listen do
+                string(:network) { 'tcp' }
+                string(:address) { "#{config.listen_address}:8142" }
+              end
+
+              string(:temporal_web_ui_url) { 'https://cloud.temporal.io' }
+              string(:temporal_oidc_url) { 'https://login.tmprl.cloud/.well-known/openid-configuration' }
+
+              array(:authorized_user_emails) { [] }
+            end
+          end
         end
       end
     end

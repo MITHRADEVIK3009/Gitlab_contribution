@@ -53,6 +53,16 @@ http {
     server <%= config.gitlab_k8s_agent.k8s_api_listen_address %> fail_timeout=0;
     <%- end -%>
   }
+
+  <%- if config.gitlab_k8s_agent.autoflow.enabled && config.gitlab_k8s_agent.autoflow.temporal.workflow_data_encryption.enabled -%>
+  upstream gitlab-k8s-agent-autoflow-temporal-codec-server {
+    <%- if config.gitlab_k8s_agent.autoflow.temporal.workflow_data_encryption.codec_server.listen.network == 'unix' -%>
+    server unix:<%= config.gitlab_k8s_agent.autoflow.temporal.workflow_data_encryption.codec_server.listen.address %> fail_timeout=0;
+    <%- else -%>
+    server <%= config.gitlab_k8s_agent.autoflow.temporal.workflow_data_encryption.codec_server.listen.address %> fail_timeout=0;
+    <%- end -%>
+  }
+  <%- end -%>
 <%- end -%>
 
   map $http_upgrade $connection_upgrade {
@@ -120,6 +130,13 @@ http {
       proxy_buffering off;
       proxy_intercept_errors off;
     }
+
+    <%- if config.gitlab_k8s_agent.autoflow.enabled && config.gitlab_k8s_agent.autoflow.temporal.workflow_data_encryption.enabled -%>
+    location <%= config.gitlab_k8s_agent.autoflow.temporal.workflow_data_encryption.codec_server.nginx_url_path %> {
+      proxy_pass http://gitlab-k8s-agent-autoflow-temporal-codec-server/;
+      proxy_intercept_errors off;
+    }
+    <%- end -%>
 
 <%- end -%>
   }

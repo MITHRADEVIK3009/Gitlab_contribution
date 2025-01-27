@@ -45,3 +45,53 @@ gitlab_k8s_agent:
       certificate_file: /gdk/dir/temporal-client.pem
       key_file: /gdk/dir/temporal-client.key
 ```
+
+### Set up Temporal Workflow data encryption, Codec Server, and Temporal Cloud
+
+Configure GDK to support Temporal Workflow data encryption when using Temporal Cloud and the AutoFlow Codec Server for GDK.
+
+Prerequisites:
+
+- GDK setup with [NGINX](./nginx.md)
+- GDK setup with [HTTPS](./nginx.md#update-gdkyml-for-https-optional)
+
+To turn on `workflow_data_encryption`, add the following configuration:
+
+```yaml
+gitlab_k8s_agent:
+  autoflow:
+    enabled: true
+
+    temporal:
+      # ... setup settings come here (see above)
+      workflow_data_encryption:
+        enabled: true
+```
+
+To use the AutoFlow Codec Server with the Temporal Web UI, you must authorize a Temporal Cloud user to access the Codec Server.
+
+You can extend the snippet with the `authorized_user_emails` setting:
+
+```yaml
+gitlab_k8s_agent:
+  autoflow:
+    enabled: true
+
+    temporal:
+      # ... setup settings come here (see above)
+      workflow_data_encryption:
+        enabled: true
+        codec_server:
+          authorized_user_emails:
+            - <your-email@example.com>
+```
+
+Replace `your-email@example.com` with the email you used to sign in to Temporal Cloud.
+
+Configure the Temporal Web UI to access the AutoFlow Codec Server for GDK. In the Temporal Web UI:
+
+- Enter your `codec server endpoint`. For example, `https://gdk.test:3443/-/autoflow/codec/server` (Make sure that the host and port matches your setup).
+- Turn on `Pass the user access token`.
+- Turn on `Include cross-origin credentials`.
+
+For more information about configuring the Temporal Web UI and Codec Server, see [Codec Server - Temporal Platform feature guide](https://docs.temporal.io/production-deployment/data-encryption).

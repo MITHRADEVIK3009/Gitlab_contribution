@@ -100,7 +100,9 @@ generic_install_tools() {
 
 mise_install() {
   if [[ "${OSTYPE}" == "darwin"* ]] && ! command -v mise &> /dev/null; then
-    error "mise is not installed. Install it with: brew install mise. Please install your terminal and run: make bootstrap"
+    error "mise is not installed. Run the following commands:
+      rm $PWD/.gdk_platform_setup $PWD/.cache/.gdk_bootstrapped\n
+      make bootstrap"
   elif ! [[ -d "$MISE_INSTALL_PATH" ]] && ! command -v mise &> /dev/null; then
     header_print "Installing mise..."
     curl -fsSL https://mise.run | bash
@@ -129,9 +131,10 @@ gdk_mark_bootstrapped() {
   echo
   info "Bootstrap successful!"
 
+  info "To make sure GDK commands are available in this shell, please run the command corresponding to your shell."
+  echo
+
   if ! asdf_opt_out; then
-    info "To make sure GDK commands are available in this shell, please run the command corresponding to your shell."
-    echo
     echo "sh / bash / zsh:"
     echo "source \"${CURRENT_ASDF_DIR}/asdf.sh\""
     echo
@@ -143,6 +146,15 @@ gdk_mark_bootstrapped() {
     echo
     echo "nushell:"
     echo "source \"${CURRENT_ASDF_DIR}/asdf.nu\""
+  fi
+
+  if mise_config_enabled; then
+    echo "bash:"
+    echo "echo 'eval \"\$(mise activate bash)\"' >> ~/.bashrc"
+    echo
+    echo "zsh:"
+    echo "echo 'eval \"\$(mise activate zsh)\"' >> ~/.zshrc"
+    # mise is automatically activated when using brew and fish
   fi
 }
 

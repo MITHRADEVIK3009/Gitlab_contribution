@@ -148,6 +148,14 @@ asdf_tool_installed() {
 # ------------------
 
 mise_config_enabled() {
+  # TOOL_VERSION_MANAGER is used when building Docker images because gdk.yml isn't available
+  # at the time the support/bootstrap script runs.
+  if [[ "${TOOL_VERSION_MANAGER:-asdf}" == "mise" ]]; then
+    echo "INFO: TOOL_VERSION_MANAGER is set to mise. Forcing mise to be enabled."
+    return 0
+  fi
+
+  # Otherwise, check the gdk.yml and ensure mise is available.
   if ! gdk_command_enabled; then
     config_enabled=$(awk '/mise/{ getline; print $2 }' "${ROOT_PATH}/gdk.yml" 2> /dev/null)
   else
@@ -162,14 +170,6 @@ mise_is_available() {
 }
 
 mise_enabled() {
-  # TOOL_VERSION_MANAGER is used when building Docker images because gdk.yml isn't available
-  # at the time the support/bootstrap script runs.
-  if [[ "${TOOL_VERSION_MANAGER:-asdf}" == "mise" ]]; then
-    echo "INFO: TOOL_VERSION_MANAGER is set to mise. Forcing mise to be enabled."
-    return 0
-  fi
-
-  # Otherwise, check the gdk.yml and ensure mise is available.
   mise_config_enabled && mise_is_available
 }
 

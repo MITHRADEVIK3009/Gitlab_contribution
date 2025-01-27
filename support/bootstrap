@@ -99,19 +99,8 @@ generic_install_tools() {
 }
 
 mise_install() {
-  if [[ "${OSTYPE}" == "darwin"* ]]; then
-    if ! command -v mise &> /dev/null; then
-      MISE_BREW_PATH="$(brew --prefix mise)/bin/mise"
-      if [[ -x "$MISE_BREW_PATH" ]]; then
-        info "mise is installed via Homebrew but not in your PATH. Adding it now..."
-        # shellcheck disable=SC2155
-        export PATH="$(brew --prefix mise)/bin:$PATH"
-        info "mise has been added to your PATH. Please restart your terminal and run: make bootstrap"
-        exit 1
-      else
-        error "mise is not installed. Install it with: brew install mise"
-      fi
-    fi
+  if [[ "${OSTYPE}" == "darwin"* ]] && ! command -v mise &> /dev/null; then
+    error "mise is not installed. Install it with: brew install mise. Please install your terminal and run: make bootstrap"
   elif ! [[ -d "$MISE_INSTALL_PATH" ]] && ! command -v mise &> /dev/null; then
     header_print "Installing mise..."
     curl -fsSL https://mise.run | bash
@@ -173,7 +162,7 @@ if ! setup_platform; then
   error "Failed to install set up platform." >&2
 fi
 
-if mise_enabled; then
+if mise_config_enabled; then
   MISE_INSTALL_PATH="${MISE_INSTALL_PATH:-$HOME/.local/bin/mise}"
   MISE_DATA_DIR="${MISE_DATA_DIR:-$HOME/.local/share/mise}"
 

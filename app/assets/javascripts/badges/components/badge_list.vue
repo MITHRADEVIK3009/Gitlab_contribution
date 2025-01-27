@@ -4,13 +4,15 @@ import {
   GlLoadingIcon,
   GlTable,
   GlTooltipDirective,
-  GlPagination,
   GlButton,
   GlModalDirective,
+  GlIcon,
 } from '@gitlab/ui';
 // eslint-disable-next-line no-restricted-imports
 import { mapActions, mapState } from 'vuex';
+import Sortable from 'sortablejs';
 import { __, s__ } from '~/locale';
+import toast from '~/vue_shared/plugins/global_toast';
 import { GROUP_BADGE, PROJECT_BADGE } from '../constants';
 import Badge from './badge.vue';
 
@@ -21,8 +23,8 @@ export default {
     GlBadge,
     GlLoadingIcon,
     GlTable,
-    GlPagination,
     GlButton,
+    GlIcon,
   },
   directives: {
     GlModal: GlModalDirective,
@@ -33,14 +35,18 @@ export default {
     delete: __('Delete'),
     emptyGroupMessage: s__('Badges|This group has no badges. Add an existing badge or create one.'),
     emptyProjectMessage: s__('Badges|This project has no badges. Start by adding a new badge.'),
+    successReorderMessage: s__('Badges|Badges reordered.'),
+    failedReorderMessage: s__('Badges|Failed to reorder badges. Please try again.'),
+  },
+  data() {
+    return {
+      orderBeforeDragging: [],
+    };
   },
   computed: {
-    ...mapState(['badges', 'pagination', 'isLoading', 'kind']),
+    ...mapState(['badges', 'isLoading', 'kind']),
     isGroupBadge() {
       return this.kind === GROUP_BADGE;
-    },
-    showPagination() {
-      return Boolean(this.pagination.nextPage) || Boolean(this.pagination.previousPage);
     },
     emptyMessage() {
       return this.isGroupBadge
@@ -52,7 +58,7 @@ export default {
         {
           key: 'name',
           label: __('Name'),
-          tdClass: '!gl-align-middle',
+          tdClass: '!gl-align-middle gl-relative',
         },
         {
           key: 'badge',
@@ -72,9 +78,25 @@ export default {
         },
       ];
     },
+    hasOrderChanged() {
+      const currentOrder = this.sortable.toArray();
+      if (currentOrder.length !== this.orderBeforeDragging.length) return true;
+      return currentOrder.some((item, index) => item !== this.orderBeforeDragging[index]);
+    },
+  },
+  mounted() {
+    this.sortable = Sortable.create(this.getTableBodyElement(), {
+      ghostClass: 'ghost-badge',
+      handle: '.badge-drag-handle',
+      onStart: (event) => {
+        this.orderBeforeDragging = this.sortable.toArray();
+        event.target.classList.add('dragging');
+      },
+      onEnd: this.reordered,
+    });
   },
   methods: {
-    ...mapActions(['editBadge', 'updateBadgeInModal', 'loadBadges']),
+    ...mapActions(['editBadge', 'updateBadgeInModal', 'reorderBadges']),
     badgeKindText(item) {
       if (item.kind === PROJECT_BADGE) {
         return s__('Badges|Project Badge');
@@ -85,13 +107,28 @@ export default {
     canEditBadge(item) {
       return item.kind === this.kind;
     },
-    onPageChange(page) {
-      // GlPagination still emits events on click when buttons are disabled
-      if (!page || page > this.pagination.totalPages) {
-        return;
-      }
+    reordered(event) {
+      event.target.classList.remove('dragging');
 
-      this.loadBadges({ page });
+      if (!this.hasOrderChanged) return;
+
+      const tableRows = this.getTableBodyElement().querySelectorAll('tr');
+      const badgeIds = Array.from(tableRows).map(({ dataset }) => dataset.id);
+
+      this.reorderBadges({ badgeIds })
+        .then(() => {
+          toast(this.$options.i18n.successReorderMessage);
+        })
+        .catch(() => {
+          this.sortable.sort(this.orderBeforeDragging);
+          toast(this.$options.i18n.failedReorderMessage);
+        });
+    },
+    getTableBodyElement() {
+      return this.$refs.table.$el.querySelector('tbody');
+    },
+    getTableBodyRowAttr(item) {
+      return { 'data-id': item?.id };
     },
   },
 };
@@ -100,15 +137,23 @@ export default {
 <template>
   <div data-testid="badge-list-content">
     <gl-table
+      ref="table"
       :empty-text="emptyMessage"
       :fields="fields"
       :items="badges"
+      :tbody-tr-attr="getTableBodyRowAttr"
+      primary-key="id"
       stacked="md"
       show-empty
-      class="b-table-fixed"
+      class="b-table-fixed settings-badges-list"
       data-testid="badge-list"
     >
       <template #cell(name)="{ item }">
+        <span
+          class="gl-absolute -gl-left-7 gl-bottom-0 gl-top-0 gl-flex gl-w-7 gl-items-center gl-justify-center"
+        >
+          <gl-icon name="grip" variant="subtle" class="badge-drag-handle gl-cursor-grab" />
+        </span>
         <label v-gl-tooltip class="label-bold str-truncated mb-0" :title="item.name">{{
           item.name
         }}</label>
@@ -162,14 +207,5 @@ export default {
     </gl-table>
 
     <gl-loading-icon v-if="isLoading" size="md" class="gl-pb-5" />
-    <gl-pagination
-      v-if="!isLoading && showPagination"
-      :value="pagination.page"
-      :per-page="pagination.perPage"
-      :total-items="pagination.total"
-      align="center"
-      class="gl-mt-5"
-      @input="onPageChange"
-    />
   </div>
 </template>

@@ -31,7 +31,7 @@
     -# Badges
     - if @project.badges.present?
       .project-badges.gl-mb-2{ data: { testid: 'project-badges-content' } }
-        - @project.badges.each do |badge|
+        - @project_badges.each do |badge|
           - badge_link_url = badge.rendered_link_url(@project)
           %a.gl-mr-3{ href: badge_link_url,
             target: '_blank',

@@ -1,14 +1,4 @@
-import { PROJECT_BADGE } from '../constants';
 import types from './mutation_types';
-
-const reorderBadges = (badges) =>
-  badges.sort((a, b) => {
-    if (a.kind !== b.kind) {
-      return a.kind === PROJECT_BADGE ? 1 : -1;
-    }
-
-    return a.id - b.id;
-  });
 
 export default {
   [types.RECEIVE_NEW_BADGE](state) {
@@ -57,7 +47,7 @@ export default {
 
   [types.RECEIVE_LOAD_BADGES](state, badges) {
     Object.assign(state, {
-      badges: reorderBadges(badges),
+      badges,
       isLoading: false,
     });
   },
@@ -112,12 +102,6 @@ export default {
   },
   [types.REQUEST_RENDERED_BADGE](state) {
     Object.assign(state, { isRendering: true });
-  },
-
-  [types.RECEIVE_PAGINATION](state, pagination) {
-    Object.assign(state, {
-      pagination,
-    });
   },
 
   [types.START_EDITING](state, badge) {

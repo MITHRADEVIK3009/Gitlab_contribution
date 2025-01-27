@@ -33,6 +33,17 @@ class Badge < ApplicationRecord
 
   scope :with_name, ->(name) { where(name: name) }
 
+  has_one :badge_priority
+
+  scope :order_by_priority, ->(namespace_id) {
+    joins("LEFT JOIN badge_priorities
+            ON badges.id = badge_priorities.badge_id
+            AND badge_priorities.namespace_id = #{namespace_id}")
+      .reorder(
+        Arel.sql('CASE WHEN badge_priorities.priority IS NULL THEN 1 ELSE 0 END, badge_priorities.priority NULLS LAST')
+      )
+  }
+
   validates :link_url, :image_url, addressable_url: true
   validates :type, presence: true
 

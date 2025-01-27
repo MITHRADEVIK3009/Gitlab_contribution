@@ -9284,6 +9284,24 @@ CREATE SEQUENCE background_migration_jobs_id_seq
 
 ALTER SEQUENCE background_migration_jobs_id_seq OWNED BY background_migration_jobs.id;
 
+CREATE TABLE badge_priorities (
+    id bigint NOT NULL,
+    namespace_id bigint NOT NULL,
+    badge_id bigint NOT NULL,
+    priority integer NOT NULL,
+    created_at timestamp with time zone NOT NULL,
+    updated_at timestamp with time zone NOT NULL
+);
+
+CREATE SEQUENCE badge_priorities_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+ALTER SEQUENCE badge_priorities_id_seq OWNED BY badge_priorities.id;
+
 CREATE TABLE badges (
     id bigint NOT NULL,
     link_url character varying NOT NULL,
@@ -25075,6 +25093,8 @@ ALTER TABLE ONLY award_emoji ALTER COLUMN id SET DEFAULT nextval('award_emoji_id
 
 ALTER TABLE ONLY background_migration_jobs ALTER COLUMN id SET DEFAULT nextval('background_migration_jobs_id_seq'::regclass);
 
+ALTER TABLE ONLY badge_priorities ALTER COLUMN id SET DEFAULT nextval('badge_priorities_id_seq'::regclass);
+
 ALTER TABLE ONLY badges ALTER COLUMN id SET DEFAULT nextval('badges_id_seq'::regclass);
 
 ALTER TABLE ONLY batched_background_migration_job_transition_logs ALTER COLUMN id SET DEFAULT nextval('batched_background_migration_job_transition_logs_id_seq'::regclass);
@@ -27103,6 +27123,9 @@ ALTER TABLE ONLY aws_roles
 
 ALTER TABLE ONLY background_migration_jobs
     ADD CONSTRAINT background_migration_jobs_pkey PRIMARY KEY (id);
+
+ALTER TABLE ONLY badge_priorities
+    ADD CONSTRAINT badge_priorities_pkey PRIMARY KEY (id);
 
 ALTER TABLE ONLY badges
     ADD CONSTRAINT badges_pkey PRIMARY KEY (id);
@@ -31644,6 +31667,10 @@ CREATE INDEX index_background_migration_jobs_for_partitioning_migrations ON back
 CREATE INDEX index_background_migration_jobs_on_class_name_and_arguments ON background_migration_jobs USING btree (class_name, arguments);
 
 CREATE INDEX index_background_migration_jobs_on_class_name_and_status_and_id ON background_migration_jobs USING btree (class_name, status, id);
+
+CREATE INDEX index_badge_priorities_on_badge_id ON badge_priorities USING btree (badge_id);
+
+CREATE INDEX index_badge_priorities_on_namespace_id ON badge_priorities USING btree (namespace_id);
 
 CREATE INDEX index_badges_on_group_id ON badges USING btree (group_id);
 
@@ -38679,6 +38706,9 @@ ALTER TABLE ONLY project_saved_replies
 ALTER TABLE ONLY subscription_seat_assignments
     ADD CONSTRAINT fk_0b6bc63773 FOREIGN KEY (namespace_id) REFERENCES namespaces(id) ON DELETE CASCADE;
 
+ALTER TABLE ONLY badge_priorities
+    ADD CONSTRAINT fk_0b733e76ca FOREIGN KEY (namespace_id) REFERENCES namespaces(id) ON DELETE CASCADE;
+
 ALTER TABLE ONLY approval_group_rules_protected_branches
     ADD CONSTRAINT fk_0b85e6c388 FOREIGN KEY (protected_branch_id) REFERENCES protected_branches(id) ON DELETE CASCADE;
 
@@ -39962,6 +39992,9 @@ ALTER TABLE ONLY duo_workflows_checkpoints
 
 ALTER TABLE ONLY packages_conan_package_revisions
     ADD CONSTRAINT fk_b482b1a2f8 FOREIGN KEY (package_reference_id) REFERENCES packages_conan_package_references(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY badge_priorities
+    ADD CONSTRAINT fk_b491420d1a FOREIGN KEY (badge_id) REFERENCES badges(id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY protected_tag_create_access_levels
     ADD CONSTRAINT fk_b4eb82fe3c FOREIGN KEY (group_id) REFERENCES namespaces(id) ON DELETE CASCADE;

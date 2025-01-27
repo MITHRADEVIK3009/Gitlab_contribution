@@ -8914,6 +8914,9 @@ msgstr ""
 msgid "Badges|Badge saved."
 msgstr ""
 
+msgid "Badges|Badges reordered."
+msgstr ""
+
 msgid "Badges|Delete badge?"
 msgstr ""
 
@@ -8927,6 +8930,9 @@ msgid "Badges|Failed to add new badge. Check the URLs, then try again."
 msgstr ""
 
 msgid "Badges|Failed to delete the badge. Try again."
+msgstr ""
+
+msgid "Badges|Failed to reorder badges. Please try again."
 msgstr ""
 
 msgid "Badges|Group Badge"

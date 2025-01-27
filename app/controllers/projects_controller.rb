@@ -178,6 +178,8 @@ class ProjectsController < Projects::ApplicationController
 
     @ref_type = 'heads'
 
+    @project_badges = @project.badges.order_by_priority(@project.id)
+
     respond_to do |format|
       format.html do
         @project = @project.present(current_user: current_user)

@@ -172,3 +172,22 @@
   border: 1px solid var(--orange-200, $orange-200);
   border-radius: $gl-border-radius-base;
 }
+
+.settings-badges-list {
+  tbody.dragging * {
+    cursor: grabbing;
+  }
+
+  tbody tr.ghost-badge {
+      opacity: 0.3;
+  }
+
+  .badge-drag-handle {
+    opacity: 0;
+  }
+
+  tbody tr:hover .badge-drag-handle,
+  tbody tr:focus .badge-drag-handle {
+    opacity: 1;
+  }
+}

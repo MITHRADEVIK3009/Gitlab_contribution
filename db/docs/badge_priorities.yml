@@ -1,0 +1,16 @@
+---
+table_name: badge_priorities
+classes:
+- Badge
+- BadgePriority
+- Namespace
+feature_categories:
+- groups_and_projects
+description: Stores the priorities for group and project badges
+introduced_by_url: https://gitlab.com/gitlab-org/gitlab/-/merge_requests/179299
+milestone: '17.10'
+gitlab_schema: gitlab_main_cell
+sharding_key:
+  badge_id: badges
+  namespace_id: namespaces
+table_size: small

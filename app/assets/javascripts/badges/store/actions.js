@@ -1,11 +1,6 @@
 import axios from '~/lib/utils/axios_utils';
-import {
-  convertObjectPropsToCamelCase,
-  normalizeHeaders,
-  parseIntPagination,
-} from '~/lib/utils/common_utils';
+import { convertObjectPropsToCamelCase } from '~/lib/utils/common_utils';
 import { isValidURL } from '~/lib/utils/url_utility';
-import { PAGE_SIZE } from '../constants';
 import types from './mutation_types';
 
 export const transformBackendBadge = (badge) => ({
@@ -30,7 +25,7 @@ export default {
       })
       .then(() => {
         commit(types.RECEIVE_NEW_BADGE);
-        dispatch('loadBadges', { page: state.pagination.page });
+        dispatch('loadBadges');
       });
   },
 
@@ -45,7 +40,7 @@ export default {
         throw error;
       })
       .then(() => {
-        dispatch('loadBadges', { page: state.pagination.page });
+        dispatch('loadBadges');
       });
   },
 
@@ -53,23 +48,17 @@ export default {
     commit(types.START_EDITING, badge);
   },
 
-  loadBadges({ commit, state }, { page }) {
+  loadBadges({ commit, state }) {
     commit(types.REQUEST_LOAD_BADGES);
     const endpoint = state.apiEndpointUrl;
     return axios
-      .get(endpoint, {
-        params: {
-          page,
-          per_page: PAGE_SIZE,
-        },
-      })
+      .get(endpoint)
       .catch((error) => {
         commit(types.RECEIVE_LOAD_BADGES_ERROR);
         throw error;
       })
-      .then(({ data, headers }) => {
+      .then(({ data }) => {
         commit(types.RECEIVE_LOAD_BADGES, data.map(transformBackendBadge));
-        commit(types.RECEIVE_PAGINATION, parseIntPagination(normalizeHeaders(headers)));
       });
   },
 
@@ -141,6 +130,20 @@ export default {
       })
       .then((res) => {
         dispatch('receiveUpdatedBadge', transformBackendBadge(res.data));
+      });
+  },
+
+  reorderBadges({ dispatch, state }, { badgeIds }) {
+    const endpoint = `${state.apiEndpointUrl}/set_priorities`;
+    return axios
+      .put(endpoint, {
+        badge_ids: badgeIds,
+      })
+      .catch((error) => {
+        throw error;
+      })
+      .then(() => {
+        dispatch('loadBadges');
       });
   },
 

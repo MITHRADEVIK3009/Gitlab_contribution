@@ -10,7 +10,7 @@
     - gem install gitlab-sdk sentry-ruby zeitwerk tty-spinner
   parallel:
     matrix:
-      - RUBY_VERSION: ["3.2", "3.3"]
+      - RUBY_VERSION: ["3.2", "3.3", "3.4"]
 
 docs-lint:
   image: registry.gitlab.com/gitlab-org/gitlab-docs/lint-markdown:alpine-3.20-vale-3.9.3-markdownlint2-0.17.1-lychee-0.18.0

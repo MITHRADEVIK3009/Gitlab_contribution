@@ -9,9 +9,6 @@ source "${parent_path}"/bootstrap-common.sh
 
 asdf_update() {
   header_print "Configuring asdf with $HOME/.default-gems"
-  if ! asdf_configure; then
-    error "Failed to configure asdf." >&2
-  fi
 
   if ! asdf_install_update_plugins; then
     error "Failed to update some asdf plugins." >&2
@@ -38,6 +35,10 @@ fi
 header_print "Ensuring platform software installed"
 if ! setup_platform; then
   error "Failed to install platform software." >&2
+fi
+
+if ! ensure_gdk_in_default_gems; then
+  error "Failed to ensure gdk is in default gems." >&2
 fi
 
 if asdf_enabled; then

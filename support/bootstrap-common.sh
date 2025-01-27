@@ -68,8 +68,8 @@ asdf_update_tools() {
   return $?
 }
 
-asdf_configure() {
-  if ! asdf_enabled; then
+ensure_gdk_in_default_gems() {
+  if ( ! asdf_enabled ) && ( ! mise_enabled ); then
     return 0
   fi
   local default_gems_path="${HOME}/.default-gems"

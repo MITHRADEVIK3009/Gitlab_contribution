@@ -17,7 +17,7 @@ module Support
         @start_time ||= Time.now
       end
 
-      attr_reader :file_path
+      attr_reader :file_path, :recent_line
 
       def initialize(task)
         @file_path = "#{logs_dir}/#{task.name.gsub(%r{[:\s/.]+}, '-')}.log"
@@ -27,6 +27,24 @@ module Support
 
       def file
         @file ||= File.open(@file_path, 'w').tap { |file| file.sync = true }
+      end
+
+      # Input must have at least one valid char. This excludes newlines and separators-only lines.
+      INPUT_REGEXP = /\w/
+      # Rails noise.
+      IGNORE_INPUT_NOISE = 'DEPRECATION WARNING'
+
+      private_constant :INPUT_REGEXP, :IGNORE_INPUT_NOISE
+
+      def record_input(string)
+        return unless string
+
+        recent_line = string
+          .split("\n")
+          .reverse_each
+          .find { |line| !line.include?(IGNORE_INPUT_NOISE) && INPUT_REGEXP.match?(line) }
+
+        @recent_line = recent_line if recent_line
       end
 
       def cleanup!(delete: true)

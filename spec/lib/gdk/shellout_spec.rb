@@ -234,6 +234,20 @@ RSpec.describe GDK::Shellout do
       expect { subject.stream }.to output("foo\n").to_stdout
     end
 
+    context 'with non UTF-8 output' do
+      let(:mixed_encoding) { "🐤🐤🐤🐤\xF0\x9F\x90".dup.force_encoding('ASCII-8BIT') } # rubocop:disable Performance/UnfreezeString -- This doesn't work with frozen_string_literal set
+      let(:clean_string) { GDK::Output.ensure_utf8(mixed_encoding) }
+      let(:command) { "echo '#{mixed_encoding}'" }
+
+      it 'returns cleaned UTF-8 output of shell command', :hide_stdout do
+        expect(subject.stream).to eq(clean_string)
+      end
+
+      it 'sends cleaned UTF-8 output to stdout' do
+        expect { subject.stream }.to output("#{clean_string}\n").to_stdout
+      end
+    end
+
     context 'when chdir: is specified' do
       let(:command) { 'pwd' }
       let(:opts) { { chdir: tmp_directory } }
@@ -264,6 +278,7 @@ RSpec.describe GDK::Shellout do
 
           expect(Support::Rake::TaskLogger).to receive(:set_current!).with(task_logger).twice
           expect(task_logger).to receive(:file).and_return(buffer)
+          expect(task_logger).to receive(:record_input).with("foo\n")
 
           expect { subject.stream }.not_to output.to_stdout
 

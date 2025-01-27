@@ -5,7 +5,7 @@ RSpec.describe Support::Rake::TaskLogger do
   let!(:now) { DateTime.parse('2021-05-06 18:50:31.279931 +0000').to_time }
   let!(:expected_path) { "#{GDK.root}/log/gdk/rake-2021-05-06_18-50-31_279/test-task.log" }
 
-  subject { described_class.new(task) }
+  subject(:task_logger) { described_class.new(task) }
 
   before do
     allow(FileUtils).to receive(:mkdir_p).with("#{GDK.root}/log/gdk/rake-2021-05-06_18-50-31_279")
@@ -130,6 +130,35 @@ RSpec.describe Support::Rake::TaskLogger do
         expect(File).not_to receive(:delete)
 
         subject.cleanup!
+      end
+    end
+  end
+
+  describe '#recent_line' do
+    subject { task_logger.recent_line }
+
+    context 'without previous records' do
+      it { is_expected.to be_nil }
+    end
+
+    context 'with records' do
+      {
+        nil => nil,
+        '' => nil,
+        '------' => nil,
+        'single line' => 'single line',
+        '5' => '5',
+        "a\nb" => 'b',
+        "--\na\n  \nb\n -- \n \n" => 'b',
+        "a\nfile:23: DEPRECATION WARNING: beware!\n" => 'a'
+      }.each do |input, expected|
+        context "with input: #{input.inspect}" do
+          before do
+            task_logger.record_input(input)
+          end
+
+          it { is_expected.to eq(expected) }
+        end
       end
     end
   end

@@ -165,7 +165,7 @@ module GDK
           ready = io.wait_readable
           next unless ready
 
-          input = io.read_nonblock(BLOCK_SIZE)
+          input = GDK::Output.ensure_utf8(io.read_nonblock(BLOCK_SIZE))
           meth.call(input)
           logger&.record_input(input) if input
         end

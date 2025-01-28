@@ -40,6 +40,10 @@ error() {
   exit 1
 }
 
+info() {
+  echo "INFO: ${1}"
+}
+
 header_print() {
   echo
   echo "${DIVIDER}"
@@ -87,6 +91,7 @@ ensure_gdk_in_default_gems() {
 }
 
 asdf_install_update_plugins() {
+  header_print "Installing/updating asdf plugins..."
   plugins=$(cut -d ' ' -f 1 .tool-versions | grep -Ev "^#|^$")
   if ! echo "$plugins" | grep -q "^golang$"; then
     plugins="$plugins"$'\n'"golang"
@@ -130,7 +135,7 @@ asdf_enabled() {
   ! asdf_opt_out && asdf_is_available
 }
 
-asdf_command_enabled() {
+asdf_tool_installed() {
   if ! asdf_enabled; then
     return 1
   fi
@@ -138,7 +143,19 @@ asdf_command_enabled() {
   asdf which "$1" > /dev/null 2>&1
 }
 
+# ------------------
+# Mise configuration
+# ------------------
+
 mise_config_enabled() {
+  # TOOL_VERSION_MANAGER is used when building Docker images because gdk.yml isn't available
+  # at the time the support/bootstrap script runs.
+  if [[ "${TOOL_VERSION_MANAGER:-asdf}" == "mise" ]]; then
+    echo "INFO: TOOL_VERSION_MANAGER is set to mise. Forcing mise to be enabled."
+    return 0
+  fi
+
+  # Otherwise, check the gdk.yml and ensure mise is available.
   if ! gdk_command_enabled; then
     config_enabled=$(awk '/mise/{ getline; print $2 }' "${ROOT_PATH}/gdk.yml" 2> /dev/null)
   else
@@ -153,14 +170,6 @@ mise_is_available() {
 }
 
 mise_enabled() {
-  # TOOL_VERSION_MANAGER is used when building Docker images because gdk.yml isn't available
-  # at the time the support/bootstrap script runs.
-  if [[ "${TOOL_VERSION_MANAGER:-asdf}" == "mise" ]]; then
-    echo "INFO: TOOL_VERSION_MANAGER is set to mise. Forcing mise to be enabled."
-    return 0
-  fi
-
-  # Otherwise, check the gdk.yml and ensure mise is available.
   mise_config_enabled && mise_is_available
 }
 
@@ -168,7 +177,7 @@ mise_update_plugins() {
   mise plugins update -y
 }
 
-mise_command_enabled() {
+mise_tool_enabled() {
   if ! mise_enabled; then
     return 1
   fi
@@ -176,14 +185,14 @@ mise_command_enabled() {
   mise which "$1" >/dev/null 2>&1
 }
 
-prefix_with_asdf_if_available() {
+prefix_with_tool_if_available() {
   local command
 
   command="${*}"
 
-  if asdf_command_enabled "$1"; then
+  if asdf_tool_installed "$1"; then
     eval "asdf exec ${command}"
-  elif mise_command_enabled "$1"; then
+  elif mise_tool_installed "$1"; then
     eval "mise exec ruby -- ${command}"
   else
     eval "${command}"
@@ -241,11 +250,11 @@ gdk_install_gem() {
 
     rm -f gitlab-development-kit-*.gem
 
-    if ! echo_if_unsuccessful prefix_with_asdf_if_available gem build gitlab-development-kit.gemspec; then
+    if ! echo_if_unsuccessful prefix_with_tool_if_available gem build gitlab-development-kit.gemspec; then
       return 1
     fi
 
-    if ! echo_if_unsuccessful prefix_with_asdf_if_available gem install gitlab-development-kit-*.gem; then
+    if ! echo_if_unsuccessful prefix_with_tool_if_available gem install gitlab-development-kit-*.gem; then
       return 1
     fi
 
@@ -270,6 +279,7 @@ update_rubygems_gem() {
 }
 
 configure_ruby() {
+  header_print "Configuring Ruby.."
   if ! update_rubygems_gem; then
     return 1
   fi
@@ -281,7 +291,7 @@ configure_ruby_bundler_for_gitlab() {
 
     bundle config --local set without 'production'
 
-    if asdf_command_enabled "pg_config"; then
+    if asdf_tool_installed "pg_config"; then
       current_pg_config_location=$(asdf which pg_config)
     else
       current_pg_config_location=$(command -v "$(gdk config get postgresql.bin_dir)/pg_config")

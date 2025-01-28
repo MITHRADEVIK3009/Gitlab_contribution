@@ -25,8 +25,6 @@ COPY --chown=gdk . .
 
 SHELL ["/bin/bash", "-c"]
 
-RUN curl https://mise.run | bash
-
 # Perform bootstrap
 # Remove unneeded packages
 # Remove files copied during the build process

@@ -1,0 +1,12 @@
+---
+header: New rake task to migrate from asdf to mise
+body: |
+  GDK now provides a rake task to automate the steps in [doc/howto/mise.md](https://gitlab.com/gitlab-org/gitlab-development-kit/-/blob/main/doc/howto/mise.md) for migrating from asdf to mise.
+  
+  To migrate, please run:
+
+  ```
+  bundle exec rake mise:migrate
+  ```
+
+  For more details, see <https://gitlab.com/gitlab-org/gitlab-development-kit/-/issues/2360>.

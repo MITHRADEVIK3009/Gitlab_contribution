@@ -47,11 +47,25 @@ module Pages
             save_order_error(acme_order, api_order.challenge_error)
           end
         rescue Acme::Client::Error => e
-          save_order_error(acme_order, e.message)
+          handle_acme_error(acme_order, e)
         end
       end
 
       private
+
+      def check_site_is_public
+        pages_domain.project.visibility_level == Gitlab::VisibilityLevel::PUBLIC
+      end
+
+      def handle_acme_error(acme_order, error)
+        error_message = if check_site_is_public
+                          error.message
+                        else
+                          "Let's Encrypt will not work unless your site is public. Edit this in Settings."
+                        end
+
+        save_order_error(acme_order, error_message)
+      end
 
       def save_certificate(private_key, api_order)
         certificate = api_order.certificate

@@ -80,6 +80,24 @@ RSpec.describe Pages::Domains::ObtainLetsEncryptCertificateService, feature_cate
     end
   end
 
+  describe 'when acme order is not created when site is not public' do
+    let(:visibility_level) { Gitlab::VisibilityLevel::PRIVATE }
+    let(:pages_domain) { create(:pages_domain, project: create(:project, visibility_level: visibility_level)) }
+    let(:service) { described_class.new(pages_domain) }
+
+    before do
+      allow_next_instance_of(::Gitlab::LetsEncrypt::Client) do |lets_encrypt_client|
+        allow(lets_encrypt_client).to receive(:new_order).with(pages_domain.domain)
+        .and_raise(
+          Acme::Client::Error,
+          "Let's Encrypt will not work unless your site is public. Edit this in Settings."
+        )
+      end
+    end
+
+    it_behaves_like 'saves error and sends notification'
+  end
+
   context 'when there is expired acme order' do
     let!(:existing_order) do
       create(:pages_domain_acme_order, :expired, pages_domain: pages_domain)

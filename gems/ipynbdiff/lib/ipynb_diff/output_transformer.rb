@@ -67,7 +67,18 @@ module IpynbDiff
     end
 
     def transform_text(text_content, symbol)
+      text_content = remove_color_codes(text_content)
       symbolize_array(symbol, text_content) { |l| "    #{l.rstrip}" }
+    end
+
+    private
+
+    def remove_color_codes(text)
+      if text.is_a?(Array)
+        text.map { |line| line.gsub(/\[[0-9][0-9;]*m/, '').sub("\u001B", '    ').delete("\u001B").rstrip }
+      else
+        text.gsub(/\[[0-9][0-9;]*m/, '').sub("\u001B", '    ').delete("\u001B").rstrip
+      end
     end
   end
 end

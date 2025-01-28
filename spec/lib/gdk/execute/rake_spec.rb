@@ -63,7 +63,7 @@ RSpec.describe GDK::Execute::Rake do
 
       context 'when Bundler is loaded' do
         it 'clears out bundler environment' do
-          expect(rake).to receive(:bundler_available?).and_return(true)
+          expect(GDK::Dependencies).to receive(:bundler_loaded?).and_return(true)
 
           expect(Bundler).to receive(:with_unbundled_env).and_yield
 
@@ -73,7 +73,7 @@ RSpec.describe GDK::Execute::Rake do
 
       context 'when Bundler is not loaded' do
         it 'does not clear out bundler environment' do
-          expect(rake).to receive(:bundler_available?).and_return(false)
+          expect(GDK::Dependencies).to receive(:bundler_loaded?).and_return(false)
 
           expect(Bundler).not_to receive(:with_unbundled_env)
 

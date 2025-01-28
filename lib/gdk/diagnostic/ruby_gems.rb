@@ -72,7 +72,7 @@ module GDK
         gem_name = GEM_REQUIRE_MAPPING[name]
         command = -> { exec_cmd("#{bundle_exec_cmd} ruby -r #{gem_name} -e 'nil'") }
 
-        if bundler_available?
+        if GDK::Dependencies.bundler_loaded?
           ::Bundler.with_unbundled_env do
             command.call
           end
@@ -85,10 +85,6 @@ module GDK
         GDK::Output.debug("cmd=[#{cmd}]")
 
         Shellout.new(cmd, chdir: config.gitlab.dir.to_s).execute(display_output: false, display_error: false).success?
-      end
-
-      def bundler_available?
-        defined? ::Bundler
       end
 
       def bundle_check_error_message

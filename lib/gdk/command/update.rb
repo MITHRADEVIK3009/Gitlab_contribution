@@ -4,6 +4,8 @@ module GDK
   module Command
     # Handles `gdk update` command execution
     class Update < BaseCommand
+      GdkNotFoundError = Class.new(StandardError)
+
       def run(_args = [])
         success = update!
 
@@ -18,6 +20,8 @@ module GDK
         end
 
         success
+      ensure
+        check_gdk_available
       end
 
       private
@@ -85,6 +89,14 @@ module GDK
       rescue RuntimeError => e
         GDK::Output.error(e.message)
         false
+      end
+
+      def check_gdk_available
+        return if Utils.executable_exist_via_tooling_manager?('gdk')
+
+        out.error('The `gdk` is no longer available after `gdk update`. This is unexpected, please report this in https://gitlab.com/gitlab-org/gitlab-development-kit/-/issues/2388.')
+
+        GDK::Telemetry.capture_exception(GdkNotFoundError.new('`gdk` command is no longer available'))
       end
     end
   end

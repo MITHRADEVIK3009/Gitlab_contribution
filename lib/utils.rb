@@ -22,6 +22,19 @@ module Utils
     nil
   end
 
+  # If enabled, use the user's tooling manager (asdf or mise) to find an executable.
+  #
+  # Otherwise, fall back to the default `find_executable` logic.
+  def self.executable_exist_via_tooling_manager?(binary)
+    if GDK::Dependencies.asdf_available?
+      GDK::Shellout.new(%W[asdf which #{binary}]).execute(display_output: false).success?
+    elsif GDK::Dependencies.mise_available?
+      GDK::Shellout.new(%W[mise which #{binary}]).execute(display_output: false).success?
+    else
+      executable_exist?(binary)
+    end
+  end
+
   # Check whether provided binary name exists on PATH or default locations
   #
   # @param [String] binary name

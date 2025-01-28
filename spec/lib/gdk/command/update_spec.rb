@@ -4,6 +4,7 @@ RSpec.describe GDK::Command::Update do
   include ShelloutHelper
 
   let(:sh) { gdk_shellout_double(success?: true) }
+  let(:gdk_available_after_update?) { true }
 
   before do
     allow(GDK::Hooks).to receive(:execute_hooks)
@@ -13,6 +14,7 @@ RSpec.describe GDK::Command::Update do
     )
     reconfigure_task = instance_double(Rake::Task, invoke: nil)
     allow(Rake::Task).to receive(:[]).with(:reconfigure).and_return(reconfigure_task)
+    allow(Utils).to receive(:executable_exist_via_tooling_manager?).and_return(gdk_available_after_update?)
   end
 
   describe '#run' do
@@ -125,6 +127,19 @@ RSpec.describe GDK::Command::Update do
         expect(subject).to receive(:update!).and_return('some content')
         expect(subject).not_to receive(:run_rake_reconfigure)
         expect(GDK::Output).to receive(:success).with('Successfully updated!')
+
+        subject.run
+      end
+    end
+
+    context 'when `gdk` command no longer available after update' do
+      let(:gdk_available_after_update?) { false }
+
+      it 'prints an error', :hide_output do
+        expect(subject).to receive(:update!).and_return(true)
+        expect(subject).to receive(:run_rake_reconfigure).and_return(true)
+        expect(GDK::Telemetry).to receive(:capture_exception).with(described_class::GdkNotFoundError.new('`gdk` command is no longer available'))
+        expect(GDK::Output).to receive(:error).with('The `gdk` is no longer available after `gdk update`. This is unexpected, please report this in https://gitlab.com/gitlab-org/gitlab-development-kit/-/issues/2388.')
 
         subject.run
       end

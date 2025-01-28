@@ -7,7 +7,7 @@
 # * are being moved to ApplicationSetting model!                       #
 # If a setting requires an application restart say so in that screen.  #
 # If you change this file in a Merge Request, please also create       #
-# a MR on https://gitlab.com/gitlab-org/omnibus-gitlab/merge_requests  #
+# an MR on https://gitlab.com/gitlab-org/omnibus-gitlab/merge_requests #
 ########################################################################
 #
 #
@@ -845,17 +845,16 @@ production: &base
     # secret_file: /home/git/gitlab/.gitlab_workhorse_secret
 
   <%- if config.gitlab.topology_service.enabled -%>
-  topology_service:
-    enabled: true
-    address: <%= config.gitlab.topology_service.address %>
-    ca_file: <%= config.gitlab.topology_service.ca_file %>
-    private_key_file: <%= config.gitlab.topology_service.private_key_file %>
-    certificate_file: <%= config.gitlab.topology_service.certificate_file %>
-
   cell:
     id: <%= config.gitlab.cell.id %>
-    name: <%= config.gitlab.cell.name %>
-    skip_sequence_alteration: <%= config.gitlab.cell.skip_sequence_alteration %>
+    database:
+      skip_sequence_alteration: <%= config.gitlab.cell.skip_sequence_alteration %>
+    topology_service:
+      enabled: true
+      address: <%= config.gitlab.topology_service.address %>
+      ca_file: <%= config.gitlab.topology_service.ca_file %>
+      private_key_file: <%= config.gitlab.topology_service.private_key_file %>
+      certificate_file: <%= config.gitlab.topology_service.certificate_file %>
   <%- end -%>
 
   gitlab_kas:

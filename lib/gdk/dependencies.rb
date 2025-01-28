@@ -42,6 +42,10 @@ module GDK
       config.mise.enabled? && Utils.executable_exist?('mise')
     end
 
+    def self.bundler_loaded?
+      defined? Bundler
+    end
+
     def self.config
       GDK.config
     end

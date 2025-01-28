@@ -24,7 +24,7 @@ module GDK
       #
       # @param [Array] *args any arg that Shellout#execute accepts
       def execute_in_gitlab(**args)
-        if bundler_available?
+        if GDK::Dependencies.bundler_loaded?
           Bundler.with_unbundled_env do
             @shellout = Shellout.new(rake_command, chdir: GDK.config.gitlab.dir).execute(**args)
           end
@@ -60,10 +60,6 @@ module GDK
         cmd = %w[bundle exec rake] + tasks
         cmd = %w[asdf exec] + cmd if GDK::Dependencies.asdf_available?
         cmd
-      end
-
-      def bundler_available?
-        defined? Bundler
       end
     end
   end

@@ -18,4 +18,10 @@ elsif GDK::Dependencies.mise_available?
   cmd = %w[mise exec --] + cmd
 end
 
-exec(*cmd)
+if GDK::Dependencies.bundler_loaded?
+  Bundler.with_unbundled_env do
+    exec(*cmd)
+  end
+else
+  exec(*cmd)
+end

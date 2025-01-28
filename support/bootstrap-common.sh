@@ -177,7 +177,7 @@ mise_update_plugins() {
   mise plugins update -y
 }
 
-mise_tool_enabled() {
+mise_tool_installed() {
   if ! mise_enabled; then
     return 1
   fi

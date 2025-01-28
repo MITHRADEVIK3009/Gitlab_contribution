@@ -40,6 +40,10 @@ RSpec.describe GDK::Diagnostic::PendingMigrations do
   end
 
   def stub_pending_migrations(success)
+    # Ensure fallback is used
+    allow(GDK::Dependencies).to receive_messages(asdf_available?: false, mise_available?: false, homebrew_available?: false, linux_apt_available?: false)
+
+    # Set up the fallback
     sh = gdk_shellout_double(run: '/usr/local/bin/psql')
     allow_gdk_shellout_command(%w[pg_config --bindir], chdir: GDK.root).and_return(sh)
 

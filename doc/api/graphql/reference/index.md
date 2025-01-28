@@ -9779,7 +9779,7 @@ Input type: `SetPagesForceHttpsInput`
 | ---- | ---- | ----------- |
 | <a id="mutationsetpagesforcehttpsclientmutationid"></a>`clientMutationId` | [`String`](#string) | A unique identifier for the client performing the mutation. |
 | <a id="mutationsetpagesforcehttpserrors"></a>`errors` | [`[String!]!`](#string) | Errors encountered during execution of the mutation. |
-| <a id="mutationsetpagesforcehttpsproject"></a>`project` | [`Project`](#project) | All information of the project. |
+| <a id="mutationsetpagesforcehttpsproject"></a>`project` | [`Project!`](#project) | All information of the project. |
 
 ### `Mutation.setPagesUseUniqueDomain`
 

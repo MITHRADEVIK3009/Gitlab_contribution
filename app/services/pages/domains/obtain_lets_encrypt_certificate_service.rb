@@ -60,9 +60,7 @@ module Pages
       private
 
       def check_site_is_public(visibility_level)
-        return false unless visibility_level == Gitlab::VisibilityLevel::PUBLIC
-
-        true
+        visibility_level == Gitlab::VisibilityLevel::PUBLIC
       end
 
       def save_certificate(private_key, api_order)

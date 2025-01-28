@@ -20,6 +20,7 @@ module Pages
       def execute
         pages_domain.acme_orders.expired.delete_all
         acme_order = pages_domain.acme_orders.first
+        visibility = pages_domain.project.visibility_level
 
         unless acme_order
           service_response = ::Pages::Domains::CreateAcmeOrderService.new(pages_domain).execute
@@ -47,11 +48,22 @@ module Pages
             save_order_error(acme_order, api_order.challenge_error)
           end
         rescue Acme::Client::Error => e
-          save_order_error(acme_order, e.message)
+          visibility_error_message = "Let's Encrypt will not work unless your site is public. Edit this in Settings."
+          if check_site_is_public(visibility)
+            save_order_error(acme_order, e.message)
+          else
+            save_order_error(acme_order, visibility_error_message)
+          end
         end
       end
 
       private
+
+      def check_site_is_public(visibility_level)
+        return false unless visibility_level == Gitlab::VisibilityLevel::PUBLIC
+
+        true
+      end
 
       def save_certificate(private_key, api_order)
         certificate = api_order.certificate

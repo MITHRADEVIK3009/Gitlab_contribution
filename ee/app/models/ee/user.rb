@@ -75,6 +75,7 @@ module EE
       has_many :commented_vulnerability_feedback, foreign_key: :comment_author_id, class_name: 'Vulnerabilities::Feedback'
       has_many :boards_epic_user_preferences, class_name: 'Boards::EpicUserPreference', inverse_of: :user
       has_many :epic_board_recent_visits, class_name: 'Boards::EpicBoardRecentVisit', inverse_of: :user
+      has_many :project_deletion_schedules, class_name: '::Projects::DeletionSchedule', inverse_of: :deleting_user
 
       has_many :approvals,                dependent: :destroy
       has_many :approvers,                dependent: :destroy
@@ -122,7 +123,7 @@ module EE
 
       has_many :dependency_list_exports, class_name: 'Dependencies::DependencyListExport', inverse_of: :author
 
-      has_many :assigned_add_ons, class_name: 'GitlabSubscriptions::UserAddOnAssignment', inverse_of: :user
+      has_many :assigned_add_ons, class_name: 'GitlabSubscriptions::UserAddOnAssignment', inverse_of: :user, dependent: :destroy
 
       has_many :created_remote_development_namespace_cluster_agent_mappings,
         class_name: 'RemoteDevelopment::RemoteDevelopmentNamespaceClusterAgentMapping',
@@ -632,7 +633,6 @@ module EE
 
     def private_profile?
       return super unless ::License.feature_available?(:disable_private_profiles)
-      return super unless ::Feature.enabled?(:disallow_private_profiles) # rubocop:disable Gitlab/FeatureFlagWithoutActor -- instance-wide setting
 
       super && ::Gitlab::CurrentSettings.make_profile_private
     end

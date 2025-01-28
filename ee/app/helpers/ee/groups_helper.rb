@@ -4,8 +4,6 @@ module EE
   module GroupsHelper
     extend ::Gitlab::Utils::Override
     include ::Gitlab::Utils::StrongMemoize
-    include ::GitlabSubscriptions::CodeSuggestionsHelper
-    include ::GitlabSubscriptions::HandRaiseLeadsHelper
     include ::Nav::GitlabDuoSettingsPage
 
     def size_limit_message_for_group(group)
@@ -34,18 +32,6 @@ module EE
 
       _("The contents of this group, its subgroups and projects will be permanently deleted after %{deletion_adjourned_period} days on %{date}. After this point, your data cannot be recovered.") %
         { date: date, deletion_adjourned_period: deletion_adjourned_period }
-    end
-
-    def immediately_remove_group_message(group)
-      message = _('This action will %{strongOpen}permanently remove%{strongClose} %{codeOpen}%{group}%{codeClose} %{strongOpen}immediately%{strongClose}.')
-
-      ERB::Util.html_escape(message) % {
-        group: group.path,
-        strongOpen: '<strong>'.html_safe,
-        strongClose: '</strong>'.html_safe,
-        codeOpen: '<code>'.html_safe,
-        codeClose: '</code>'.html_safe
-      }
     end
 
     def permanent_deletion_date_formatted(group, date)

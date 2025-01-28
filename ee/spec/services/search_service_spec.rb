@@ -77,19 +77,6 @@ RSpec.describe SearchService, feature_category: :global_search do
         expect(projects).to be_nil
       end
     end
-
-    context 'when the advanced_search_multi_project_select feature is not enabled' do
-      before do
-        stub_feature_flags(advanced_search_multi_project_select: false)
-      end
-
-      it 'returns nil' do
-        project_ids = accessible_project.id.to_s
-        projects = described_class.new(user, project_ids: project_ids).projects
-
-        expect(projects).to be_nil
-      end
-    end
   end
 
   describe '#use_elasticsearch?' do
@@ -123,8 +110,14 @@ RSpec.describe SearchService, feature_category: :global_search do
     let(:search) { 'foobar' }
 
     where(:scope, :feature_flag, :enabled, :expected) do
+      'blobs'          | :global_search_code_tab           | false | false
+      'blobs'          | :global_search_code_tab           | true  | true
+      'commits'        | :global_search_commits_tab        | false | false
+      'commits'        | :global_search_commits_tab        | true  | true
       'epics'          | :global_search_epics_tab          | false | false
       'epics'          | :global_search_epics_tab          | true  | true
+      'wiki_blobs'     | :global_search_wiki_tab           | false | false
+      'wiki_blobs'     | :global_search_wiki_tab           | true  | true
     end
 
     with_them do

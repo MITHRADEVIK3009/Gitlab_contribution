@@ -39,11 +39,12 @@ module Gitlab
           # by other providers.
           @context = ::Gitlab::Llm::Chain::GitlabContext.new(
             current_user: user,
-            container: resource.try(:resource_parent)&.root_ancestor,
+            container: resource.try(:resource_parent),
             resource: resource,
             ai_request: ai_request,
             extra_resource: options.delete(:extra_resource) || {},
             request_id: prompt_message.request_id,
+            started_at: options[:started_at],
             current_file: options.delete(:current_file),
             agent_version: options[:agent_version_id] && ::Ai::AgentVersion.find_by_id(options[:agent_version_id]),
             additional_context: ::CodeSuggestions::Context.new(Array.wrap(options.delete(:additional_context))).trimmed
@@ -158,6 +159,14 @@ module Gitlab
 
         def push_feature_flags
           Gitlab::AiGateway.push_feature_flag(:ai_commit_reader_for_chat, user)
+
+          if Feature.enabled?(:enable_anthropic_prompt_caching, user)
+            Gitlab::AiGateway.push_feature_flag(:enable_anthropic_prompt_caching, user)
+          end
+
+          if Feature.enabled?(:conciseness_prompt_change, user)
+            Gitlab::AiGateway.push_feature_flag(:conciseness_prompt_change, user)
+          end
 
           return if ::CloudConnector.self_managed_cloud_connected?
 

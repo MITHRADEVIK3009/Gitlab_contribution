@@ -10,6 +10,7 @@ module RemoteDevelopment
     columns_changing_default :desired_config_generator_version
 
     ignore_column :devfile_ref, remove_with: '17.8', remove_after: '2025-01-08'
+    ignore_column :max_hours_before_termination, remove_with: '17.11', remove_after: '2025-03-20'
 
     belongs_to :user, inverse_of: :workspaces
     belongs_to :project, inverse_of: :workspaces
@@ -23,6 +24,10 @@ module RemoteDevelopment
     # noinspection RailsParamDefResolve - https://handbook.gitlab.com/handbook/tools-and-tips/editors-and-ides/jetbrains-ides/tracked-jetbrains-issues/#ruby-31542
     has_one :remote_development_agent_config, through: :agent, source: :remote_development_agent_config
     has_many :workspace_variables, class_name: 'RemoteDevelopment::WorkspaceVariable', inverse_of: :workspace
+    # Currently we only support :environment type for user provided variables
+    has_many :user_provided_workspace_variables, -> {
+      user_provided.with_variable_type_environment.order_id_desc
+    }, class_name: 'RemoteDevelopment::WorkspaceVariable', inverse_of: :workspace
 
     validates :user, presence: true
     validates :agent, presence: true
@@ -47,10 +52,6 @@ module RemoteDevelopment
 
     validate :enforce_permanent_termination
     validate :enforce_quotas, if: ->(workspace) do
-      workspace.new_record? && workspaces_agent_config
-    end
-
-    validate :validate_max_hours_before_termination, if: ->(workspace) do
       workspace.new_record? && workspaces_agent_config
     end
 
@@ -171,14 +172,6 @@ module RemoteDevelopment
       # indicates that the corresponding PaperTrail reified version of the model should be used.
       # noinspection RubyResolve - https://handbook.gitlab.com/handbook/tools-and-tips/editors-and-ides/jetbrains-ides/tracked-jetbrains-issues/#ruby-31542
       self.workspaces_agent_config_version = agent.unversioned_latest_workspaces_agent_config.versions.size
-    end
-
-    def validate_max_hours_before_termination
-      agent_termination_limit = workspaces_agent_config.max_hours_before_termination_limit
-      return true if max_hours_before_termination <= agent_termination_limit
-
-      errors.add(:max_hours_before_termination, "must be below or equal to #{agent_termination_limit}")
-      false
     end
 
     def validate_workspaces_agent_config_version_is_within_range

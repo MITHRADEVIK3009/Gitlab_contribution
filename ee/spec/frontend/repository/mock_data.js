@@ -65,6 +65,7 @@ export const headerAppInjected = {
   downloadArtifacts: [
     'https://gitlab.com/example-group/example-project/-/jobs/artifacts/main/download?job=build',
   ],
+  isBinary: false,
 };
 
 export const userPermissionsMock = {
@@ -76,7 +77,27 @@ export const userPermissionsMock = {
   __typename: 'ProjectPermissions',
 };
 
-export const projectMock = {
+const getProjectMembersWithAccessLevel = (accessLevel = 30) => {
+  return {
+    __typename: 'MemberInterfaceConnection',
+    nodes: [
+      {
+        __typename: 'ProjectMember',
+        id: 'gid://gitlab/ProjectMember/685',
+        accessLevel: {
+          __typename: 'AccessLevel',
+          integerValue: accessLevel,
+        },
+        user: {
+          __typename: 'UserCore',
+          id: 'gid://gitlab/User/1',
+        },
+      },
+    ],
+  };
+};
+
+export const getProjectMockWithSpecifiedAccessLevel = (accessLevel) => ({
   __typename: 'Project',
   id: 'gid://gitlab/Project/7',
   userPermissions: userPermissionsMock,
@@ -86,7 +107,7 @@ export const projectMock = {
       {
         __typename: 'PathLock',
         id: 'gid://gitlab/PathLock/2',
-        path: 'locked_file.js',
+        path: 'some/path/locked_file.js',
         user: {
           id: 'gid://gitlab/User/1',
           username: 'root',
@@ -99,7 +120,10 @@ export const projectMock = {
   repository: {
     empty: false,
   },
-};
+  projectMembers: getProjectMembersWithAccessLevel(accessLevel),
+});
+
+export const projectMock = getProjectMockWithSpecifiedAccessLevel();
 
 export const exactDirectoryLock = {
   __typename: 'PathLock',

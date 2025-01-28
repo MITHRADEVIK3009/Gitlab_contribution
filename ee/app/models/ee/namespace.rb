@@ -46,7 +46,7 @@ module EE
       has_many :ci_minutes_additional_packs, class_name: "Ci::Minutes::AdditionalPack"
       has_many :compliance_management_frameworks, class_name: "ComplianceManagement::Framework"
       has_many :member_roles
-      has_many :subscription_add_on_purchases, class_name: 'GitlabSubscriptions::AddOnPurchase'
+      has_many :subscription_add_on_purchases, class_name: 'GitlabSubscriptions::AddOnPurchase', dependent: :destroy
 
       accepts_nested_attributes_for :gitlab_subscription, update_only: true
       accepts_nested_attributes_for :namespace_limit
@@ -64,6 +64,12 @@ module EE
         class_name: 'RemoteDevelopment::RemoteDevelopmentNamespaceClusterAgentMapping',
         foreign_key: 'namespace_id',
         inverse_of: :namespace
+      has_many :hosted_runner_monthly_usages,
+        class_name: 'Ci::Minutes::GitlabHostedRunnerMonthlyUsage',
+        inverse_of: :root_namespace
+      has_many :instance_runner_monthly_usages,
+        class_name: 'Ci::Minutes::InstanceRunnerMonthlyUsage',
+        inverse_of: :root_namespace
 
       scope :include_gitlab_subscription, -> { includes(:gitlab_subscription) }
       scope :include_gitlab_subscription_with_hosted_plan, -> { includes(gitlab_subscription: :hosted_plan) }
@@ -584,7 +590,10 @@ module EE
     def all_descendant_security_orchestration_policy_configurations
       return [] if self_and_descendant_ids.blank?
 
-      security_orchestration_policies_for_namespaces(self_and_descendant_ids)
+      configurations = ::Security::OrchestrationPolicyConfiguration
+        .for_namespace_and_projects(self_and_descendant_ids, all_project_ids)
+
+      validated_security_orchestration_policies(configurations)
     end
 
     def all_inherited_security_orchestration_policy_configurations(include_invalid: false)
@@ -631,9 +640,14 @@ module EE
     private
 
     def security_orchestration_policies_for_namespaces(namespace_ids, include_invalid: false)
-      configurations = ::Security::OrchestrationPolicyConfiguration
-        .for_namespace(namespace_ids)
-        .with_project_and_namespace
+      validated_security_orchestration_policies(
+        ::Security::OrchestrationPolicyConfiguration.for_namespace(namespace_ids),
+        include_invalid: include_invalid
+      )
+    end
+
+    def validated_security_orchestration_policies(configurations, include_invalid: false)
+      configurations = configurations.with_project_and_namespace
 
       return configurations if include_invalid
 

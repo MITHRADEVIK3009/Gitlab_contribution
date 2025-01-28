@@ -10,6 +10,8 @@ RSpec.describe Security::Policy, feature_category: :security_policy_management d
     it { is_expected.to have_many(:approval_policy_rules) }
     it { is_expected.to have_many(:security_policy_project_links) }
     it { is_expected.to have_many(:projects).through(:security_policy_project_links) }
+    it { is_expected.to have_one(:security_pipeline_execution_policy_config_link) }
+    it { is_expected.to have_many(:security_pipeline_execution_project_schedules) }
 
     it do
       is_expected.to validate_uniqueness_of(:security_orchestration_policy_configuration_id).scoped_to(%i[type
@@ -136,6 +138,42 @@ RSpec.describe Security::Policy, feature_category: :security_policy_management d
       expect { policy.link_project!(project) }.to not_change { Security::PolicyProjectLink.count }
         .and not_change { Security::ApprovalPolicyRuleProjectLink.count }
     end
+
+    context 'when policy is a pipeline execution schedule policy' do
+      let_it_be(:policy) do
+        create(
+          :security_policy,
+          :pipeline_execution_schedule_policy,
+          content: {
+            content: { include: [{ project: 'compliance-project', file: "compliance-pipeline.yml" }] },
+            schedule: {
+              cadence: '0 * * * *',
+              timezone: 'Europe/Berlin'
+            }
+          }
+        )
+      end
+
+      it 'creates a new schedule with the right attributes' do
+        expect { policy.link_project!(project) }.to change { Security::PolicyProjectLink.count }.by(1)
+        .and change { Security::PipelineExecutionProjectSchedule.count }.by(1)
+
+        schedule = policy.security_pipeline_execution_project_schedules.first
+
+        expect(schedule.project).to eq(project)
+        expect(schedule.security_policy).to eq(policy)
+      end
+
+      context 'with feature disabled' do
+        before do
+          stub_feature_flags(scheduled_pipeline_execution_policies: false)
+        end
+
+        it 'does not create a link' do
+          expect { policy.link_project!(project) }.not_to change { Security::PipelineExecutionProjectSchedule.count }
+        end
+      end
+    end
   end
 
   describe '#unlink_project!' do
@@ -160,6 +198,20 @@ RSpec.describe Security::Policy, feature_category: :security_policy_management d
       expect { policy.unlink_project!(project) }
         .to not_change { Security::PolicyProjectLink.count }
         .and not_change { Security::ApprovalPolicyRuleProjectLink.count }
+    end
+
+    context 'when policy is a pipeline execution schedule policy' do
+      let_it_be(:policy) { create(:security_policy, :pipeline_execution_schedule_policy) }
+
+      before do
+        create(:security_policy_project_link, project: project, security_policy: policy)
+        create(:security_pipeline_execution_project_schedule, project: project, security_policy: policy)
+      end
+
+      it 'removes the schedule' do
+        expect { policy.unlink_project!(project) }.to change { Security::PolicyProjectLink.count }.by(-1)
+        .and change { Security::PipelineExecutionProjectSchedule.count }.by(-1)
+      end
     end
   end
 
@@ -513,6 +565,26 @@ RSpec.describe Security::Policy, feature_category: :security_policy_management d
     end
   end
 
+  describe '#delete_security_pipeline_execution_project_schedules' do
+    let_it_be(:policy) { create(:security_policy, :pipeline_execution_schedule_policy) }
+    let_it_be(:other_policy) { create(:security_policy, :pipeline_execution_schedule_policy) }
+    let_it_be(:other_schedule) { create(:security_pipeline_execution_project_schedule, security_policy: other_policy) }
+
+    before do
+      create_list(:security_pipeline_execution_project_schedule, 3, security_policy: policy)
+    end
+
+    it 'deletes all associated PipelineExecutionProjectSchedule' do
+      expect { policy.delete_security_pipeline_execution_project_schedules }.to change {
+        Security::PipelineExecutionProjectSchedule.count
+      }.by(-3)
+    end
+
+    it 'does not delete PipelineExecutionProjectSchedule from other policies' do
+      expect { policy.delete_security_pipeline_execution_project_schedules }.not_to change { other_schedule.reload }
+    end
+  end
+
   describe '#delete_approval_policy_rules_for_project' do
     let_it_be(:policy_configuration) { create(:security_orchestration_policy_configuration) }
     let_it_be(:policy) do
@@ -602,6 +674,73 @@ RSpec.describe Security::Policy, feature_category: :security_policy_management d
       expect(project.approval_merge_request_rules).to include(other_merge_request_rule)
       expect(project.software_license_policies).to include(other_license_policy)
       expect(project.scan_result_policy_violations).to include(other_violation)
+    end
+  end
+
+  describe '#delete_scan_result_policy_reads_for_project' do
+    let_it_be(:project) { create(:project) }
+    let_it_be(:policy_configuration) do
+      create(:security_orchestration_policy_configuration, project: project)
+    end
+
+    let_it_be(:other_policy_configuration) do
+      create(:security_orchestration_policy_configuration, namespace: create(:group), project: nil)
+    end
+
+    let_it_be(:policy) do
+      create(:security_policy, security_orchestration_policy_configuration: policy_configuration)
+    end
+
+    let_it_be(:approval_policy_rules) do
+      create_list(:approval_policy_rule, 3, security_policy: policy)
+    end
+
+    let_it_be(:rules) { approval_policy_rules.first(2) }
+
+    before do
+      3.times.each do |i|
+        create(:scan_result_policy_read,
+          project: project,
+          security_orchestration_policy_configuration: policy_configuration,
+          orchestration_policy_idx: policy.policy_index,
+          rule_idx: approval_policy_rules[i].rule_index)
+      end
+
+      create_list(:scan_result_policy_read, 3,
+        project: project, security_orchestration_policy_configuration: other_policy_configuration)
+    end
+
+    subject(:delete_scan_result_policy_reads_for_project) do
+      policy.delete_scan_result_policy_reads_for_project(project, rules)
+    end
+
+    context 'when project has a linked policy' do
+      before do
+        create(:security_policy_project_link, project: project, security_policy: policy)
+      end
+
+      it 'deletes only the matching scan result policy reads' do
+        expected_reads = project.scan_result_policy_reads.where(
+          security_orchestration_policy_configuration: policy_configuration,
+          rule_idx: approval_policy_rules.last.rule_index
+        )
+
+        delete_scan_result_policy_reads_for_project
+
+        expect(project.scan_result_policy_reads.where(
+          security_orchestration_policy_configuration: policy_configuration
+        )).to match_array(expected_reads)
+
+        expect(project.scan_result_policy_reads.where(
+          security_orchestration_policy_configuration: other_policy_configuration
+        )).not_to be_empty
+      end
+    end
+
+    context 'when project does not have linked policies' do
+      it 'does not delete any scan result policy reads' do
+        expect { delete_scan_result_policy_reads_for_project }.not_to change { project.scan_result_policy_reads.count }
+      end
     end
   end
 

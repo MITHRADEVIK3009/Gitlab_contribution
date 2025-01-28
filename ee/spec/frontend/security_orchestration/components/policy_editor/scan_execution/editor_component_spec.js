@@ -10,6 +10,7 @@ import waitForPromises from 'helpers/wait_for_promises';
 import createMockApollo from 'helpers/mock_apollo_helper';
 import { shallowMountExtended } from 'helpers/vue_test_utils_helper';
 import EditorLayout from 'ee/security_orchestration/components/policy_editor/editor_layout.vue';
+import SkipCiSelector from 'ee/security_orchestration/components/policy_editor/skip_ci_selector.vue';
 import getGroupProjectsCount from 'ee/security_orchestration/graphql/queries/get_group_project_count.query.graphql';
 import {
   SCAN_EXECUTION_DEFAULT_POLICY_WITH_SCOPE,
@@ -48,6 +49,7 @@ import {
   DAST_SCANNERS_PARSING_ERROR,
 } from 'ee/security_orchestration/components/policy_editor/scan_execution/constants';
 import { RULE_KEY_MAP } from 'ee/security_orchestration/components/policy_editor/scan_execution/lib/rules';
+import { DEFAULT_SKIP_SI_CONFIGURATION } from 'ee/security_orchestration/components/constants';
 import { goToYamlMode } from '../policy_editor_helper';
 
 jest.mock('lodash/uniqueId');
@@ -122,6 +124,7 @@ describe('EditorComponent', () => {
   const findOverloadWarningModal = () => wrapper.findComponent(OverloadWarningModal);
   const findDisabledAction = () => wrapper.findByTestId('disabled-action');
   const findDisabledRule = () => wrapper.findByTestId('disabled-rule');
+  const findSkipCiSelector = () => wrapper.findComponent(SkipCiSelector);
 
   const selectScheduleRule = async () => {
     await findRuleSection().vm.$emit('changed', buildDefaultScheduleRule());
@@ -142,7 +145,9 @@ describe('EditorComponent', () => {
         ${NAMESPACE_TYPES.PROJECT} | ${SCAN_EXECUTION_DEFAULT_POLICY}
       `('should render default policy for a $namespaceType', ({ namespaceType, manifest }) => {
         factory({ provide: { namespaceType } });
+
         expect(findPolicyEditorLayout().props('policy')).toEqual(manifest);
+        expect(findSkipCiSelector().exists()).toBe(false);
       });
     });
 
@@ -653,6 +658,45 @@ enabled: true`;
         );
         expect(findAllActionBuilders()).toHaveLength(1);
       });
+    });
+  });
+
+  describe('skip ci configuration', () => {
+    it('renders skip ci configuration', () => {
+      factory({
+        provide: {
+          glFeatures: {
+            securityPoliciesSkipCi: true,
+          },
+        },
+      });
+
+      expect(findSkipCiSelector().exists()).toBe(true);
+      expect(findSkipCiSelector().props('skipCiConfiguration')).toEqual(
+        DEFAULT_SKIP_SI_CONFIGURATION,
+      );
+    });
+
+    it('renders existing skip ci configuration', () => {
+      const skipCi = {
+        allowed: false,
+        allowlist: {
+          users: [{ id: 1 }, { id: 2 }],
+        },
+      };
+
+      factoryWithExistingPolicy({
+        policy: {
+          skip_ci: skipCi,
+        },
+        provide: {
+          glFeatures: {
+            securityPoliciesSkipCi: true,
+          },
+        },
+      });
+
+      expect(findSkipCiSelector().props('skipCiConfiguration')).toEqual(skipCi);
     });
   });
 

@@ -102,6 +102,16 @@ FactoryBot.define do
         }
       end
     end
+
+    trait :pipeline_execution_schedule_policy do
+      type { Security::Policy.types[:pipeline_execution_schedule_policy] }
+      content do
+        {
+          content: { include: [{ project: 'compliance-project', file: "compliance-pipeline.yml" }] },
+          schedule: { cadence: '0 0 * * *' }
+        }
+      end
+    end
   end
 
   factory :scan_execution_policy,
@@ -391,6 +401,26 @@ FactoryBot.define do
             match_on_inclusion_license: true,
             license_types: %w[BSD MIT],
             license_states: %w[newly_detected detected]
+          }
+        ]
+      end
+    end
+
+    trait :license_finding_with_allowed_licenses do
+      rules do
+        [
+          {
+            type: 'license_finding',
+            branches: branches,
+            license_states: %w[newly_detected detected],
+            licenses: {
+              allowed: [
+                {
+                  name: "MIT License",
+                  packages: { excluding: { purls: ["pkg:gem/bundler@1.0.0"] } }
+                }
+              ]
+            }
           }
         ]
       end

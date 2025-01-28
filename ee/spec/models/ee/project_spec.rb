@@ -69,6 +69,7 @@ RSpec.describe Project, feature_category: :groups_and_projects do
     it { is_expected.to have_many(:security_policies).through(:security_policy_project_links) }
     it { is_expected.to have_many(:approval_policy_rule_project_links) }
     it { is_expected.to have_many(:approval_policy_rules).through(:approval_policy_rule_project_links) }
+    it { is_expected.to have_many(:security_pipeline_execution_config_links).class_name('Security::PipelineExecutionPolicyConfigLink') }
 
     it { is_expected.to have_one(:github_integration) }
     it { is_expected.to have_many(:zoekt_repositories) }
@@ -101,6 +102,9 @@ RSpec.describe Project, feature_category: :groups_and_projects do
     it { is_expected.to have_many(:security_exclusions).class_name('Security::ProjectSecurityExclusion') }
 
     it { is_expected.to have_many(:project_control_compliance_statuses) }
+
+    it { is_expected.to have_many(:instance_runner_monthly_usages).class_name('Ci::Minutes::InstanceRunnerMonthlyUsage') }
+    it { is_expected.to have_many(:hosted_runner_monthly_usages).class_name('Ci::Minutes::GitlabHostedRunnerMonthlyUsage') }
 
     include_examples 'ci_cd_settings delegation' do
       let(:attributes_with_prefix) do
@@ -5113,7 +5117,8 @@ RSpec.describe Project, feature_category: :groups_and_projects do
   end
 
   describe '.selective_sync_scope' do
-    let_it_be(:node) { create(:geo_node, :secondary) }
+    let(:node) { create(:geo_node, :secondary) }
+
     let_it_be(:group_1) { create(:group) }
     let_it_be(:group_2) { create(:group) }
     let_it_be(:nested_group_1) { create(:group, parent: group_1) }

@@ -13,10 +13,19 @@ RSpec.describe ::Search::Zoekt::SchedulingService, :clean_gitlab_redis_shared_st
     allow(described_class).to receive(:logger).and_return(logger)
   end
 
-  shared_examples 'a execute_every task' do
-    it 'uses cache', :clean_gitlab_redis_shared_state do
-      expect(Gitlab::Redis::SharedState).to receive(:with)
+  shared_examples 'a execute_every task' do |opts = {}|
+    let(:redis_spy) { instance_spy(Redis) }
+    let(:period) { opts[:period] }
+
+    it 'uses cache when given a cache period', :clean_gitlab_redis_shared_state do
+      allow(Gitlab::Redis::SharedState).to receive(:with).and_yield(redis_spy)
       service.execute
+
+      if period.present?
+        expect(redis_spy).to have_received(:set).with(service.cache_key, 1, ex: period, nx: true)
+      else
+        expect(redis_spy).not_to have_received(:set).with(service.cache_key, anything, anything)
+      end
     end
 
     context 'when on development environment', :clean_gitlab_redis_shared_state do
@@ -26,6 +35,22 @@ RSpec.describe ::Search::Zoekt::SchedulingService, :clean_gitlab_redis_shared_st
 
       it 'does not use cache' do
         expect(Gitlab::Redis::SharedState).not_to receive(:with)
+      end
+    end
+  end
+
+  describe 'TASKS' do
+    it 'includes the keys from CONFIG' do
+      described_class::CONFIG.each_key do |key|
+        expect(described_class::TASKS.include?(key)).to be_truthy
+      end
+    end
+
+    described_class::CONFIG.each do |key, opts|
+      context "with proper cache period for dispatch task '#{key}'" do
+        let(:task) { key }
+
+        it_behaves_like 'a execute_every task', period: opts[:period]
       end
     end
   end
@@ -84,9 +109,39 @@ RSpec.describe ::Search::Zoekt::SchedulingService, :clean_gitlab_redis_shared_st
   end
 
   describe '#cache_key' do
-    it 'is formatted correctly based on task name' do
-      %i[foo bar baz].each do |task|
-        expect(described_class.new(task).cache_key).to eq("search/zoekt/scheduling_service:execute_every:#{task}")
+    context 'with tasks that have empty cache periods' do
+      it 'is formatted correctly based on task name' do
+        %i[foo bar baz].each do |task|
+          expect(described_class.new(task).cache_key).to eq("search/zoekt/scheduling_service:execute_every:-:#{task}")
+        end
+      end
+    end
+
+    context 'with tasks that have cache periods configured' do
+      it 'is formatted correctly based on task name and cache period' do
+        %i[adjust_indices_reserved_storage_bytes lost_nodes_check update_replica_states].each do |task|
+          svc = described_class.new(task)
+          expect(svc.cache_key).to eq("search/zoekt/scheduling_service:execute_every:#{svc.cache_period}:#{task}")
+        end
+      end
+    end
+  end
+
+  describe '#cache_period' do
+    context 'with a task from CONFIG' do
+      it 'returns the period when configured' do
+        expect(described_class.new(:adjust_indices_reserved_storage_bytes).cache_period).to eq(10.minutes)
+        expect(described_class.new(:update_replica_states).cache_period).to eq(2.minutes)
+      end
+
+      it 'returns nil when not configured' do
+        expect(described_class.new(:mark_indices_as_ready).cache_period).to be_nil
+      end
+    end
+
+    context 'with a task not from CONFIG' do
+      it 'returns nil' do
+        expect(described_class.new(:foo).cache_period).to be_nil
       end
     end
   end
@@ -154,8 +209,6 @@ RSpec.describe ::Search::Zoekt::SchedulingService, :clean_gitlab_redis_shared_st
           expect { execute_task }.not_to change { zoekt_index2.zoekt_enabled_namespace.reload.search }
         end
       end
-
-      it_behaves_like 'a execute_every task'
     end
   end
 
@@ -171,7 +224,7 @@ RSpec.describe ::Search::Zoekt::SchedulingService, :clean_gitlab_redis_shared_st
       let_it_be(:subscription) { create(:gitlab_subscription, namespace: group) }
       let_it_be(:root_storage_statistics) { create(:namespace_root_storage_statistics, namespace: group) }
 
-      it_behaves_like 'a execute_every task'
+      it_behaves_like 'a execute_every task', period: 2.hours
 
       context 'when feature flag is disabled' do
         before do
@@ -488,7 +541,7 @@ RSpec.describe ::Search::Zoekt::SchedulingService, :clean_gitlab_redis_shared_st
 
       it 'does not publish any event' do
         expect(logger).to receive(:info).with({ 'class' => described_class.to_s, 'task' => task,
-                                                'message' => 'Nothing to move to ready' })
+                                                'message' => 'Condition not met' })
         expect { execute_task }.not_to publish_event(Search::Zoekt::IndexMarkedAsReadyEvent)
       end
     end
@@ -580,18 +633,26 @@ RSpec.describe ::Search::Zoekt::SchedulingService, :clean_gitlab_redis_shared_st
     end
   end
 
-  describe '#update_index_used_bytes' do
-    let(:task) { :update_index_used_bytes }
+  describe '#update_index_used_storage_bytes' do
+    let(:task) { :update_index_used_storage_bytes }
     let_it_be(:index) { create(:zoekt_index, :ready) }
     let_it_be(:repo) { create(:zoekt_repository, zoekt_index: index) }
     let_it_be(:another_repo) { create(:zoekt_repository, zoekt_index: index) }
 
-    it 'resizes ready indices used_storage_bytes' do
-      expect do
-        execute_task
-      end.to change {
-        index.reload.used_storage_bytes
-      }.from(0).to(repo.size_bytes + another_repo.size_bytes)
+    context 'when indices exists in with_stale_used_storage_bytes_updated_at' do
+      it 'publishes an UpdateIndexUsedStorageBytesEvent' do
+        expect(Search::Zoekt::Index).to receive_message_chain(:with_stale_used_storage_bytes_updated_at, :exists?)
+          .and_return(true)
+        expect { execute_task }.to publish_event(Search::Zoekt::UpdateIndexUsedStorageBytesEvent).with({})
+      end
+    end
+
+    context 'when no indices exist in with_stale_used_storage_bytes_updated_at' do
+      it 'does not publish an event' do
+        expect(Search::Zoekt::Index).to receive_message_chain(:with_stale_used_storage_bytes_updated_at, :exists?)
+          .and_return(false)
+        expect { execute_task }.not_to publish_event(Search::Zoekt::UpdateIndexUsedStorageBytesEvent)
+      end
     end
   end
 
@@ -606,7 +667,7 @@ RSpec.describe ::Search::Zoekt::SchedulingService, :clean_gitlab_redis_shared_st
 
       it 'does not publish any event' do
         expect(logger).to receive(:info).with({ 'class' => described_class.to_s, 'task' => task,
-                                                'message' => 'Nothing to mark as orphaned' })
+                                                'message' => 'Condition not met' })
         expect { execute_task }.not_to publish_event(Search::Zoekt::OrphanedIndexEvent)
       end
     end
@@ -634,7 +695,7 @@ RSpec.describe ::Search::Zoekt::SchedulingService, :clean_gitlab_redis_shared_st
       end
     end
 
-    context 'when no indices exist in should_be_deleed_scope' do
+    context 'when no indices exist in should_be_deleted_scope' do
       it 'does not publish an event' do
         expect(Search::Zoekt::Index).to receive_message_chain(:should_be_deleted, :exists?).and_return(false)
 
@@ -646,18 +707,23 @@ RSpec.describe ::Search::Zoekt::SchedulingService, :clean_gitlab_redis_shared_st
   describe '#repo_should_be_marked_as_orphaned_check' do
     let(:task) { :repo_should_be_marked_as_orphaned_check }
 
-    it 'publishes an OrphanedRepoEvent with repositories that should be marked as orphaned' do
-      stubbed_orphaned_repos = Search::Zoekt::Repository.all
+    context 'when repositories exist in should_be_marked_as_orphaned scope' do
+      it 'publishes an OrphanedRepoEvent' do
+        expect(Search::Zoekt::Repository).to receive_message_chain(:should_be_marked_as_orphaned, :exists?)
+                                         .and_return(true)
 
-      expect(Search::Zoekt::Repository).to receive_message_chain(:should_be_marked_as_orphaned,
-        :each_batch).and_yield(stubbed_orphaned_repos)
-      expect(stubbed_orphaned_repos).to receive(:pluck_primary_key).and_return([1, 2, 3])
+        expect { execute_task }
+          .to publish_event(Search::Zoekt::OrphanedRepoEvent).with({})
+      end
+    end
 
-      expected_data = { zoekt_repo_ids: [1, 2, 3] }
+    context 'when no repositories exist in should_be_marked_as_orphaned scope' do
+      it 'does not publish an event' do
+        expect(Search::Zoekt::Repository).to receive_message_chain(:should_be_marked_as_orphaned, :exists?)
+                                         .and_return(false)
 
-      expect { execute_task }
-        .to publish_event(Search::Zoekt::OrphanedRepoEvent)
-        .with(expected_data)
+        expect { execute_task }.not_to publish_event(Search::Zoekt::OrphanedRepoEvent)
+      end
     end
   end
 
@@ -665,17 +731,15 @@ RSpec.describe ::Search::Zoekt::SchedulingService, :clean_gitlab_redis_shared_st
     let(:task) { :repo_to_delete_check }
 
     it 'publishes an RepoMarkedAsToDeleteEvent with repos that should be deleted' do
-      stubbed_orphaned_repos = Search::Zoekt::Repository.all
+      expect(Search::Zoekt::Repository).to receive_message_chain(:should_be_deleted, :exists?).and_return(true)
+      expect { execute_task }.to publish_event(Search::Zoekt::RepoMarkedAsToDeleteEvent).with({})
+    end
 
-      expect(Search::Zoekt::Repository).to receive_message_chain(:should_be_deleted,
-        :each_batch).and_yield(stubbed_orphaned_repos)
-      expect(stubbed_orphaned_repos).to receive(:pluck_primary_key).and_return([4, 5, 6])
-
-      expected_data = { zoekt_repo_ids: [4, 5, 6] }
-
-      expect { execute_task }
-        .to publish_event(Search::Zoekt::RepoMarkedAsToDeleteEvent)
-        .with(expected_data)
+    context 'when no repositories exist in should_be_deleted scope' do
+      it 'does not publish an event' do
+        expect(Search::Zoekt::Repository).to receive_message_chain(:should_be_deleted, :exists?).and_return(false)
+        expect { execute_task }.not_to publish_event(Search::Zoekt::RepoMarkedAsToDeleteEvent)
+      end
     end
   end
 
@@ -736,38 +800,28 @@ RSpec.describe ::Search::Zoekt::SchedulingService, :clean_gitlab_redis_shared_st
 
   describe '#index_mismatched_watermark_check' do
     let(:task) { :index_mismatched_watermark_check }
-    let_it_be(:should_overprovisioned) { create(:zoekt_index, :overprovisioned) }
-    let_it_be(:should_healthy) { create(:zoekt_index, :healthy) }
-    let_it_be(:should_low_watermark_exceeded) { create(:zoekt_index, :low_watermark_exceeded) }
-    let_it_be(:should_high_watermark_exceeded) { create(:zoekt_index, :high_watermark_exceeded) }
-    let_it_be(:negative_reserved_storage_bytes) { create(:zoekt_index, :negative_reserved_storage_bytes) }
-    let_it_be(:overprovisioned) { create(:zoekt_index, :overprovisioned) }
-    let_it_be(:healthy) { create(:zoekt_index, :healthy) }
-    let_it_be(:low_watermark_exceeded) { create(:zoekt_index, :low_watermark_exceeded) }
-    let_it_be(:high_watermark_exceeded) { create(:zoekt_index, :high_watermark_exceeded) }
-    let(:index_ids) do
-      [should_overprovisioned,
-        should_healthy,
-        should_low_watermark_exceeded,
-        should_high_watermark_exceeded,
-        negative_reserved_storage_bytes].map(&:id)
+
+    context 'when no indexes have mismatched watermark levels or negative reserved storage bytes' do
+      it 'does nothing, publishes no events' do
+        expect { execute_task }.not_to publish_event(Search::Zoekt::IndexWatermarkChangedEvent)
+      end
     end
 
-    before do
-      negative_reserved_storage_bytes.overprovisioned!
-      should_overprovisioned.healthy!
-      should_healthy.overprovisioned!
-      should_low_watermark_exceeded.high_watermark_exceeded!
-      should_high_watermark_exceeded.healthy!
+    context 'when indexes have mismatched watermark levels' do
+      it 'publishes a Search::Zoekt::IndexWatermarkChangedEvent' do
+        idx = create(:zoekt_index, :low_watermark_exceeded)
+        idx.healthy!
+
+        expect { execute_task }.to publish_event(Search::Zoekt::IndexWatermarkChangedEvent)
+      end
     end
 
-    it 'publishes an IndexWatermarkChangedEvent with indices that have mismatched watermarks' do
-      expect { execute_task }
-        .to publish_event(Search::Zoekt::IndexWatermarkChangedEvent)
-        .with({
-          index_ids: match_array(index_ids),
-          watermark_level: 'mismatched'
-        })
+    context 'when indexes have negative reserved storage bytes' do
+      it 'publishes a Search::Zoekt::IndexWatermarkChangedEvent' do
+        create(:zoekt_index, :negative_reserved_storage_bytes)
+
+        expect { execute_task }.to publish_event(Search::Zoekt::IndexWatermarkChangedEvent)
+      end
     end
   end
 
@@ -797,17 +851,37 @@ RSpec.describe ::Search::Zoekt::SchedulingService, :clean_gitlab_redis_shared_st
     let(:task) { :indices_to_evict_check }
     let_it_be(:another_index) { create(:zoekt_index) }
 
-    context 'when critical_watermark_exceeded indices do not exist' do
+    context 'when pending_eviction indices do not exist' do
       it 'does not publishes an IndexToEvictEvent' do
         expect { execute_task }.not_to publish_event(Search::Zoekt::IndexToEvictEvent)
       end
     end
 
-    context 'when critical_watermark_exceeded indices exist' do
+    context 'when pending_eviction indices exist' do
       it 'publishes an IndexToEvictEvent' do
-        create(:zoekt_index, watermark_level: :critical_watermark_exceeded)
+        create(:zoekt_index, state: :pending_eviction)
 
         expect { execute_task }.to publish_event(Search::Zoekt::IndexToEvictEvent).with({})
+      end
+    end
+  end
+
+  describe '#index_should_be_marked_as_pending_eviction_check' do
+    let(:task) { :index_should_be_marked_as_pending_eviction_check }
+
+    context 'when no indices are returned from the pending_eviction scope' do
+      it 'does not publish an IndexMarkPendingEvictionEvent' do
+        allow(Search::Zoekt::Index).to receive_message_chain(:should_be_pending_eviction, :exists?).and_return(false)
+
+        expect { execute_task }.not_to publish_event(Search::Zoekt::IndexMarkPendingEvictionEvent)
+      end
+    end
+
+    context 'when indices are returned from the pending eviction scope' do
+      it 'publishes an IndexMarkPendingEvictionEvent' do
+        allow(Search::Zoekt::Index).to receive_message_chain(:should_be_pending_eviction, :exists?).and_return(true)
+
+        expect { execute_task }.to publish_event(Search::Zoekt::IndexMarkPendingEvictionEvent).with({})
       end
     end
   end

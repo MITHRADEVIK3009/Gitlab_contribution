@@ -55,7 +55,6 @@ module EE
       before_action only: :show do
         push_frontend_feature_flag(:zoekt_multimatch_frontend, current_user)
         push_frontend_feature_flag(:search_mr_filter_source_branch, current_user)
-        push_frontend_feature_flag(:search_mr_filter_author, current_user)
       end
 
       after_action :run_index_integrity_worker, only: :show, if: :no_results_for_group_or_project_blobs_advanced_search?
@@ -65,7 +64,7 @@ module EE
       params.require(:search)
 
       # Cache the response on the frontend
-      cache_for = ::Gitlab.com? ? 5.minutes : 1.minute
+      cache_for = ::Gitlab::Saas.feature_available?(:advanced_search) ? 5.minutes : 1.minute
       expires_in cache_for
 
       if search_term_valid?
@@ -96,7 +95,7 @@ module EE
     end
 
     def track_search_paid?
-      if ::Gitlab.com?
+      if ::Gitlab::Saas.feature_available?(:advanced_search)
         search_service.use_elasticsearch?
       else
         License.feature_available?(:elastic_search)

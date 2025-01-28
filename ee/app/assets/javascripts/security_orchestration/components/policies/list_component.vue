@@ -29,7 +29,6 @@ import OverloadWarningModal from '../overload_warning_modal.vue';
 import {
   POLICY_SOURCE_OPTIONS,
   POLICY_TYPE_FILTER_OPTIONS,
-  VULNERABILITY_MANAGEMENT_FILTER_OPTION,
   BREAKING_CHANGES_POPOVER_CONTENTS,
 } from './constants';
 import BreakingChangesIcon from './breaking_changes_icon.vue';
@@ -139,15 +138,6 @@ export default {
     };
   },
   computed: {
-    policyTypeFilterOptions() {
-      return this.glFeatures.vulnerabilityManagementPolicyType ||
-        this.glFeatures.vulnerabilityManagementPolicyTypeGroup
-        ? {
-            ...POLICY_TYPE_FILTER_OPTIONS,
-            ...VULNERABILITY_MANAGEMENT_FILTER_OPTION,
-          }
-        : POLICY_TYPE_FILTER_OPTIONS;
-    },
     hasExceedLimitActions() {
       return Boolean(
         this.glFeatures.scanExecutionPolicyActionLimitGroup ||
@@ -167,7 +157,7 @@ export default {
           : [this.selectedPolicyType];
 
       const policies = policyTypes.map((type) =>
-        getPoliciesWithType(this.policiesByType[type], this.policyTypeFilterOptions[type].text),
+        getPoliciesWithType(this.policiesByType[type], POLICY_TYPE_FILTER_OPTIONS[type].text),
       );
 
       return policies.flat();
@@ -397,6 +387,7 @@ export default {
     statusDisabled: __('The policy is disabled'),
     groupTypeLabel: s__('SecurityOrchestration|This group'),
     projectTypeLabel: s__('SecurityOrchestration|This project'),
+    openPolicyActionsDropdown: s__('SecurityOrchestration|Open policy actions dropdown'),
   },
   BREAKING_CHANGES_POPOVER_CONTENTS,
 };
@@ -493,6 +484,8 @@ export default {
               placement="bottom-end"
               class="-gl-my-3"
               :disabled="isPolicyInherited(item.source)"
+              :toggle-text="$options.i18n.openPolicyActionsDropdown"
+              text-sr-only
             />
           </span>
         </gl-button-group>

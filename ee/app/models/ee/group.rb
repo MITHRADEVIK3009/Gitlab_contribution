@@ -559,10 +559,6 @@ module EE
       projects.detect { |project| !project.empty_repo? }
     end
 
-    def project_ids_with_security_reports
-      all_projects.with_security_reports_stored.pluck_primary_key
-    end
-
     def root_ancestor_ip_restrictions
       return ip_restrictions if parent_id.nil?
 
@@ -707,9 +703,7 @@ module EE
     end
 
     def vulnerabilities
-      ::Vulnerability.where(
-        project: ::Project.for_group_and_its_subgroups(self).without_deleted
-      ).allow_cross_joins_across_databases(url: 'https://gitlab.com/gitlab-org/gitlab/-/issues/486216')
+      ::Vulnerability.where(id: Vulnerabilities::Read.by_group(self).select(:vulnerability_id).unarchived)
     end
 
     def vulnerability_reads
@@ -721,15 +715,16 @@ module EE
     end
 
     def vulnerability_scanners
-      ::Vulnerabilities::Scanner.where(project: projects_for_group_and_its_subgroups_without_deleted).allow_cross_joins_across_databases(url: 'https://gitlab.com/gitlab-org/gitlab/-/issues/486216')
+      if ::Feature.enabled?(:group_vulnerability_scanners_using_statistics, self)
+        return ::Vulnerabilities::Scanner.where(project: Vulnerabilities::Statistic.by_group(self).unarchived.select(:project_id))
+      end
+
+      ::Vulnerabilities::Scanner.where(project: projects_for_group_and_its_subgroups_without_deleted)
+        .allow_cross_joins_across_databases(url: 'https://gitlab.com/gitlab-org/gitlab/-/issues/514673')
     end
 
     def vulnerability_historical_statistics
-      if ::Feature.enabled?(:use_namespace_historical_statistics_for_group_security_dashboard, self)
-        ::Vulnerabilities::NamespaceHistoricalStatistic.for_namespace_and_descendants(self)
-      else
-        ::Vulnerabilities::HistoricalStatistic.for_project(projects_for_group_and_its_subgroups_without_deleted)
-      end
+      ::Vulnerabilities::NamespaceHistoricalStatistic.for_namespace_and_descendants(self)
     end
 
     def max_personal_access_token_lifetime_from_now

@@ -53,7 +53,16 @@ FactoryBot.define do
     state { ::Search::Zoekt::Index.state_value(:pending_deletion) }
   end
 
+  trait :pending_eviction do
+    state { ::Search::Zoekt::Index.state_value(:pending_eviction) }
+  end
+
   trait :negative_reserved_storage_bytes do
     reserved_storage_bytes { -100 }
+  end
+
+  trait :stale_used_storage_bytes_updated_at do
+    used_storage_bytes_updated_at { 4.minutes.ago }
+    last_indexed_at { Time.now }
   end
 end

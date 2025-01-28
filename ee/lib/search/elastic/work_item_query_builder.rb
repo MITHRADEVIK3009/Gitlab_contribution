@@ -7,6 +7,8 @@ module Search
       include Gitlab::Utils::StrongMemoize
 
       DOC_TYPE = 'work_item'
+      # iid field can be added here as lenient option will pardon format errors, like integer out of range.
+      FIELDS = %w[iid^50 title^2 description].freeze
       THRESHOLD_FOR_GENERATING_EMBEDDING = 10
 
       def build
@@ -52,15 +54,11 @@ module Search
       end
 
       def fields
-        return options[:fields] if options[:fields]
+        return options[:fields] if options[:fields].presence
 
-        # iid field can be added here as lenient option will pardon format errors, like integer out of range.
-        fields = %w[iid^3 title^2 description]
+        return FIELDS unless Feature.enabled?(:advanced_search_work_item_uses_note_fields, options[:current_user])
 
-        return fields unless Feature.enabled?(:advanced_search_work_item_uses_note_fields,
-          options[:current_user]) && ::Elastic::DataMigrationService.migration_has_finished?(:add_notes_to_work_items)
-
-        fields + %w[notes notes_internal]
+        FIELDS + %w[notes notes_internal]
       end
 
       def get_authorization_filter(query_hash:, options:)
@@ -87,7 +85,6 @@ module Search
         return false if short_query?
         return false unless Feature.enabled?(:ai_global_switch, type: :ops)
         return false unless Gitlab::Saas.feature_available?(:ai_vertex_embeddings)
-        return false unless ::Elastic::DataMigrationService.migration_has_finished?(:add_embedding_to_work_items)
 
         project = Project.find_by_id(options[:project_ids])
         user = options[:current_user]

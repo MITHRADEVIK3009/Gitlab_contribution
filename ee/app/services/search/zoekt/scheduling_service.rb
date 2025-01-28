@@ -5,27 +5,94 @@ module Search
     class SchedulingService
       include Gitlab::Loggable
 
-      TASKS = %i[
-        adjust_indices_reserved_storage_bytes
+      CONFIG = {
+        adjust_indices_reserved_storage_bytes: {
+          period: 10.minutes,
+          if: -> { Index.should_be_reserved_storage_bytes_adjusted.exists? },
+          dispatch: { event: AdjustIndicesReservedStorageBytesEvent }
+        },
+        indices_to_evict_check: {
+          period: 10.minutes,
+          if: -> { Index.pending_eviction.exists? },
+          dispatch: { event: IndexToEvictEvent }
+        },
+        index_mismatched_watermark_check: {
+          period: 10.minutes,
+          if: -> {
+            Search::Zoekt::Index.with_mismatched_watermark_levels
+              .or(Search::Zoekt::Index.negative_reserved_storage_bytes).exists?
+          },
+          dispatch: { event: IndexWatermarkChangedEvent }
+        },
+        index_should_be_marked_as_orphaned_check: {
+          period: 10.minutes,
+          if: -> { Index.should_be_marked_as_orphaned.exists? },
+          dispatch: { event: OrphanedIndexEvent }
+        },
+        index_should_be_marked_as_pending_eviction_check: {
+          if: -> { Index.should_be_pending_eviction.exists? },
+          dispatch: { event: IndexMarkPendingEvictionEvent }
+        },
+        index_to_delete_check: {
+          period: 10.minutes,
+          if: -> { Index.should_be_deleted.exists? },
+          dispatch: { event: IndexMarkedAsToDeleteEvent }
+        },
+        lost_nodes_check: {
+          period: 10.minutes,
+          if: -> {
+            !Rails.env.development? && Node.marking_lost_enabled? && Node.lost.exists?
+          },
+          dispatch: {
+            event: LostNodeEvent,
+            data: -> {
+              { zoekt_node_id: Node.lost.limit(1).select(:id).last.id }
+            }
+          }
+        },
+        mark_indices_as_ready: {
+          if: -> { Index.initializing.with_all_finished_repositories.exists? },
+          dispatch: { event: IndexMarkedAsReadyEvent }
+        },
+        remove_expired_subscriptions: {
+          if: -> { ::Gitlab::Saas.feature_available?(:exact_code_search) },
+          execute: -> { EnabledNamespace.destroy_namespaces_with_expired_subscriptions! }
+        },
+        repo_should_be_marked_as_orphaned_check: {
+          period: 10.minutes,
+          if: -> { Search::Zoekt::Repository.should_be_marked_as_orphaned.exists? },
+          dispatch: { event: OrphanedRepoEvent }
+        },
+        repo_to_index_check: {
+          period: 10.minutes,
+          if: -> { Search::Zoekt::Repository.pending.exists? },
+          dispatch: { event: RepoToIndexEvent }
+        },
+        repo_to_delete_check: {
+          period: 10.minutes,
+          if: -> { ::Search::Zoekt::Repository.should_be_deleted.exists? },
+          dispatch: { event: RepoMarkedAsToDeleteEvent }
+        },
+        update_index_used_storage_bytes: {
+          if: -> { Index.with_stale_used_storage_bytes_updated_at.exists? },
+          dispatch: { event: UpdateIndexUsedStorageBytesEvent }
+        },
+        update_replica_states: {
+          period: 2.minutes,
+          if: -> { Feature.enabled? :zoekt_replica_state_updates, Feature.current_request },
+          execute: -> { ReplicaStateService.execute }
+        }
+      }.freeze
+
+      TASKS = (%i[
         auto_index_self_managed
         dot_com_rollout
         eviction
-        index_mismatched_watermark_check
-        index_should_be_marked_as_orphaned_check
-        index_to_delete_check
-        indices_to_evict_check
         initial_indexing
-        lost_nodes_check
-        mark_indices_as_ready
         node_assignment
         node_with_negative_unclaimed_storage_bytes_check
-        remove_expired_subscriptions
-        repo_should_be_marked_as_orphaned_check
-        repo_to_delete_check
-        repo_to_index_check
         update_index_used_bytes
-        update_replica_states
-      ].freeze
+      ] + CONFIG.keys).freeze
 
       BUFFER_FACTOR = 3
 
@@ -55,21 +122,55 @@ module Search
 
       def execute
         raise ArgumentError, "Unknown task: #{task.inspect}" unless TASKS.include?(task)
-        raise NotImplementedError unless respond_to?(task, true)
 
-        send(task) # rubocop:disable GitlabSecurity/PublicSend -- We control the list of tasks in the source code
+        if CONFIG.key?(task)
+          execute_config_task(task)
+        elsif respond_to?(task, true)
+          send(task) # rubocop:disable GitlabSecurity/PublicSend -- We control the list of tasks in the source code
+        else
+          raise NotImplementedError, "Task #{task} is not implemented."
+        end
       end
 
       def cache_key
-        [self.class.name.underscore, :execute_every, task].flatten.join(':')
+        period = cache_period.presence || "-"
+        [self.class.name.underscore, :execute_every, period, task].flatten.join(':')
+      end
+
+      def cache_period
+        return unless CONFIG.key?(task)
+
+        CONFIG.dig(task, :period)
       end
 
       private
+
+      def execute_config_task(task_name)
+        config = CONFIG[task_name]
+
+        execute_every(config[:period]) do
+          unless config[:execute] || config[:dispatch]
+            raise NotImplementedError, "No execute block or dispatch defined for task #{task_name}"
+          end
+
+          # Check `if` condition, default to true if not provided
+          if config[:if]&.call == false
+            logger.info(build_structured_payload(task: task_name, message: "Condition not met"))
+            break false
+          end
+
+          # Call the execute block if provided
+          config[:execute].call if config[:execute]
+
+          dispatch(config[:dispatch][:event], &config[:dispatch][:data]) if config[:dispatch]
+        end
+      end
 
       def execute_every(period)
         # We don't want any delay interval in development environments,
         # so lets disable the cache unless we are in production.
         return yield if Rails.env.development?
+        return yield unless period
 
         Gitlab::Redis::SharedState.with do |redis|
           key_set = redis.set(cache_key, 1, ex: period, nx: true)
@@ -199,14 +300,6 @@ module Search
       end
       # rubocop:enable CodeReuse/ActiveRecord
 
-      def remove_expired_subscriptions
-        return false unless ::Gitlab::Saas.feature_available?(:exact_code_search)
-
-        execute_every 10.minutes do
-          Search::Zoekt::EnabledNamespace.destroy_namespaces_with_expired_subscriptions!
-        end
-      end
-
       # rubocop: disable Metrics/AbcSize -- After removal of FFs metrics will be fine
       def node_assignment
         return false if Feature.disabled?(:zoekt_node_assignment, Feature.current_request)
@@ -278,28 +371,18 @@ module Search
       def node_with_negative_unclaimed_storage_bytes_check
         execute_every 1.hour do
           Search::Zoekt::Node.negative_unclaimed_storage_bytes.each_batch do |batch|
-            Gitlab::EventStore.publish(
-              Search::Zoekt::NodeWithNegativeUnclaimedStorageEvent.new(data: { node_ids: batch.pluck_primary_key })
-            )
+            dispatch NodeWithNegativeUnclaimedStorageEvent do
+              { node_ids: batch.pluck_primary_key }
+            end
           end
-        end
-      end
-
-      # indices that don't have zoekt_repositories are already in `ready` state
-      def mark_indices_as_ready
-        execute_every 10.minutes do
-          unless Index.initializing.with_all_finished_repositories.exists?
-            logger.info(build_structured_payload(task: task, message: 'Nothing to move to ready'))
-            break
-          end
-
-          Gitlab::EventStore.publish(IndexMarkedAsReadyEvent.new(data: {}))
         end
       end
 
       def initial_indexing
         ::Search::Zoekt::Index.pending.ordered.limit(INITIAL_INDEXING_LIMIT).each do |index|
-          Gitlab::EventStore.publish(InitialIndexingEvent.new(data: { index_id: index.id }))
+          dispatch InitialIndexingEvent do
+            { index_id: index.id }
+          end
         end
       end
 
@@ -316,118 +399,8 @@ module Search
         end
       end
 
-      def update_replica_states
-        return false if Feature.disabled?(:zoekt_replica_state_updates, Feature.current_request)
-
-        execute_every 2.minutes do
-          ReplicaStateService.execute
-        end
-      end
-
-      def update_index_used_bytes
-        execute_every 5.minutes do
-          Search::Zoekt::Index.update_used_storage_bytes!
-        end
-      end
-
-      def index_should_be_marked_as_orphaned_check
-        execute_every 10.minutes do
-          unless Index.should_be_marked_as_orphaned.exists?
-            logger.info(build_structured_payload(task: task, message: 'Nothing to mark as orphaned'))
-            break
-          end
-
-          Gitlab::EventStore.publish(OrphanedIndexEvent.new(data: {}))
-        end
-      end
-
-      def index_to_delete_check
-        execute_every 10.minutes do
-          next unless Search::Zoekt::Index.should_be_deleted.exists?
-
-          Gitlab::EventStore.publish(
-            Search::Zoekt::IndexMarkedAsToDeleteEvent.new(data: {})
-          )
-        end
-      end
-
-      def repo_should_be_marked_as_orphaned_check
-        execute_every 10.minutes do
-          Search::Zoekt::Repository.should_be_marked_as_orphaned.each_batch do |batch|
-            Gitlab::EventStore.publish(
-              Search::Zoekt::OrphanedRepoEvent.new(
-                data: { zoekt_repo_ids: batch.pluck_primary_key }
-              )
-            )
-          end
-        end
-      end
-
-      def repo_to_delete_check
-        execute_every 10.minutes do
-          Search::Zoekt::Repository.should_be_deleted.each_batch do |batch|
-            Gitlab::EventStore.publish(
-              Search::Zoekt::RepoMarkedAsToDeleteEvent.new(
-                data: { zoekt_repo_ids: batch.pluck_primary_key }
-              )
-            )
-          end
-        end
-      end
-
-      def repo_to_index_check
-        execute_every 10.minutes do
-          dispatch RepoToIndexEvent, if: -> { Search::Zoekt::Repository.pending.exists? }
-        end
-      end
-
-      def indices_to_evict_check
-        return unless Search::Zoekt::Index.should_be_evicted.exists?
-
-        Gitlab::EventStore.publish(
-          Search::Zoekt::IndexToEvictEvent.new(data: {})
-        )
-      end
-
-      def index_mismatched_watermark_check
-        execute_every 10.minutes do
-          Search::Zoekt::Index.each_batch do |batch|
-            ids = batch.with_mismatched_watermark_levels.or(batch.negative_reserved_storage_bytes).pluck_primary_key
-            next if ids.empty?
-
-            Gitlab::EventStore.publish(
-              Search::Zoekt::IndexWatermarkChangedEvent.new(
-                data: {
-                  index_ids: ids,
-                  watermark_level: "mismatched"
-                }
-              )
-            )
-          end
-        end
-      end
-
-      def lost_nodes_check
-        return false if Rails.env.development?
-        return false unless Node.marking_lost_enabled?
-
-        lost_node = Node.lost.limit(1).select(:id).last
-        return false unless lost_node
-
-        execute_every 10.minutes do
-          Gitlab::EventStore.publish(LostNodeEvent.new(data: { zoekt_node_id: lost_node.id }))
-        end
-      end
-
-      def adjust_indices_reserved_storage_bytes
-        execute_every 10.minutes do
-          next unless Index.should_be_reserved_storage_bytes_adjusted.exists?
-
-          Gitlab::EventStore.publish(
-            AdjustIndicesReservedStorageBytesEvent.new(data: {})
-          )
-        end
-      end
+      # This task name is deprecated
+      def update_index_used_bytes; end
 
       # Publishes an event to the event store if the given condition is met.
       #
@@ -435,10 +408,18 @@ module Search
       # dispatch RepoMarkedAsToDeleteEvent, if: -> { Search::Zoekt::Repository.should_be_deleted.exists? }
       # dispatch RepoToIndexEvent # will always be published
       # dispatch RepoToIndexEvent, if: -> { false } # will never be published
+      # dispatch RepoToIndexEvent do # optional: if given a block, it will pass the return value as data to event store
+      #   { id: 123, description: "data to dispatch" }
+      # end
       def dispatch(event, **kwargs)
-        return false if kwargs[:if].present? && !kwargs[:if].call
+        if kwargs[:if].present? && !kwargs[:if].call
+          logger.info(build_structured_payload(task: task, message: 'Nothing to dispatch'))
+          return false
+        end
 
-        Gitlab::EventStore.publish(event.new(data: {}))
+        data = block_given? ? yield : {}
+
+        Gitlab::EventStore.publish(event.new(data: data))
       end
     end
   end

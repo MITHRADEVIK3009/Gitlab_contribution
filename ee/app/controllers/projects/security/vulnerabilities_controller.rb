@@ -11,7 +11,7 @@ module Projects
       before_action :authorize_read_vulnerability!, except: [:new]
 
       before_action do
-        push_frontend_feature_flag(:vulnerability_representation_information, project)
+        push_frontend_feature_flag(:vulnerability_details_state_modal, project)
       end
 
       alias_method :vulnerable, :project
@@ -23,6 +23,7 @@ module Projects
       def show
         push_frontend_ability(ability: :explain_vulnerability_with_ai, resource: vulnerability, user: current_user)
         push_frontend_ability(ability: :resolve_vulnerability_with_ai, resource: vulnerability, user: current_user)
+        push_frontend_feature_flag(:vulnerability_report_security_scores, current_user, type: :beta)
 
         pipeline = vulnerability.finding.first_finding_pipeline
         @pipeline = pipeline if can?(current_user, :read_pipeline, pipeline)

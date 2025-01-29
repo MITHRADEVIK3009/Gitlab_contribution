@@ -3,6 +3,7 @@ import $ from 'jquery';
 import Shortcuts from '~/behaviors/shortcuts/shortcuts';
 import { insertText } from '~/lib/utils/common_utils';
 import axios from '~/lib/utils/axios_utils';
+import { isValidURL } from '~/lib/utils/url_utility';
 
 const LINK_TAG_PATTERN = '[{text}](url)';
 const INDENT_CHAR = ' ';
@@ -145,6 +146,12 @@ function setNewSelectionRange(
 }
 
 function isURL(text) {
+  // Extracted as part of markdown_paste_url feature. Retaining
+  // old behavior for Add a link if flag is disabled. Replace
+  // isURL call sites with isValidURL when removing the flag
+  if (gon.features?.markdownPasteUrl) {
+    return isValidURL(text);
+  }
   if (URL) {
     try {
       const url = new URL(text);
@@ -556,9 +563,8 @@ function handleSurroundSelectedText(e, textArea) {
 
 function createPasteHandler(textInserter) {
   return (e) => {
+    if (!gon.features?.markdownPasteUrl) return;
     const textArea = e.target;
-    // Do we want a new pref/flag to control this?
-    // if (!gon.markdown_autopaste_link) return;
     if (textArea.selectionStart === textArea.selectionEnd) return;
     const text = textArea.value;
     // If the user has selected [text](_url_), we want to do a simple paste,

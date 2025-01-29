@@ -788,21 +788,36 @@ describe('init markdown', () => {
         describe('contains a URL', () => {
           const url = 'http://example.com';
 
-          it.each`
-            textSpec              | pastedValue | expectedInsert
-            ${'_link_'}           | ${`${url}`} | ${`[link](${url})`}
-            ${'[_text_](url)'}    | ${`${url}`} | ${null}
-            ${'[text](_url_)'}    | ${`${url}`} | ${null}
-            ${'[s_ubtext_](url)'} | ${`${url}`} | ${`[ubtext](${url})`}
-          `('uses selected text as markdown link text', pasteMatchesExpectation);
+          describe('markdown_paste_url flag enabled', () => {
+            beforeEach(() => {
+              gon.features = { markdownPasteUrl: true };
+            });
+
+            it.each`
+              textSpec              | pastedValue | expectedInsert
+              ${'_link_'}           | ${`${url}`} | ${`[link](${url})`}
+              ${'[_text_](url)'}    | ${`${url}`} | ${null}
+              ${'[text](_url_)'}    | ${`${url}`} | ${null}
+              ${'[s_ubtext_](url)'} | ${`${url}`} | ${`[ubtext](${url})`}
+            `('uses selected text as markdown link text', pasteMatchesExpectation);
+          });
+          describe('markdown_paste_url flag disabled', () => {
+            it.each`
+              textSpec              | pastedValue | expectedInsert
+              ${'_link_'}           | ${`${url}`} | ${null}
+              ${'[_text_](url)'}    | ${`${url}`} | ${null}
+              ${'[text](_url_)'}    | ${`${url}`} | ${null}
+              ${'[s_ubtext_](url)'} | ${`${url}`} | ${null}
+            `('handlePaste inserts nothing, and does not prevent default', pasteMatchesExpectation);
+          });
         });
         describe('does not contain a URL', () => {
           it.each`
-            textSpec              | pastedValue            | expectedInsert
-            ${'_link_'}           | ${'/path/but/not/url'} | ${null}
-            ${'[_text_](url)'}    | ${'/path/but/not/url'} | ${null}
-            ${'[text](_url_)'}    | ${'/path/but/not/url'} | ${null}
-            ${'[s_ubtext_](url)'} | ${'/path/but/not/url'} | ${null}
+            textSpec              | pastedValue    | expectedInsert
+            ${'_link_'}           | ${'just text'} | ${null}
+            ${'[_text_](url)'}    | ${'just text'} | ${null}
+            ${'[text](_url_)'}    | ${'just text'} | ${null}
+            ${'[s_ubtext_](url)'} | ${'just text'} | ${null}
           `('handlePaste inserts nothing, and does not prevent default', pasteMatchesExpectation);
         });
       });

@@ -53,6 +53,37 @@ RSpec.describe API::UsageData, feature_category: :service_ping do
 
         expect(response).to have_gitlab_http_status(:ok)
       end
+
+      context "with 'move_ai_tracking_to_instrumentation_layer' feature flag disabled" do
+        before do
+          stub_feature_flags(move_ai_tracking_to_instrumentation_layer: false)
+        end
+
+        it 'triggers AI tracking' do
+          expect(Gitlab::InternalEvents).to receive(:track_event)
+                                              .with(
+                                                event_name,
+                                                additional_properties: allowed_fields_for_internal_event,
+                                                project: nil,
+                                                namespace: nil,
+                                                send_snowplow_event: false,
+                                                user: user
+                                              )
+
+          expect(Gitlab::Tracking::AiTracking).to receive(:track_event)
+                                                    .with(
+                                                      event_name,
+                                                      additional_properties.merge(user: user)
+                                                    ).and_call_original
+
+          post api(endpoint, user), params: {
+            event: event_name,
+            additional_properties: additional_properties
+          }
+
+          expect(response).to have_gitlab_http_status(:ok)
+        end
+      end
     end
   end
 end

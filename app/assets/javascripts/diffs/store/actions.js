@@ -685,6 +685,18 @@ export const goToFile = ({ state, commit, dispatch, getters }, { path }) => {
 
     commit(types.SET_CURRENT_DIFF_FILE, fileHash);
 
+    const file = state.diffFiles.find((f) => f.file_hash === fileHash);
+    if (file) {
+      commit(types.SET_FILE_COLLAPSED, { 
+        filePath: file.file_path, 
+        collapsed: false, 
+        trigger: DIFF_FILE_MANUAL_COLLAPSE 
+      });
+      
+      if (file.viewer?.automaticallyCollapsed) {
+        notesEventHub.$emit(`loadCollapsedDiff/${fileHash}`);
+      }
+
     const newUrl = new URL(window.location);
     newUrl.hash = fileHash;
     historyPushState(newUrl, { skipScrolling: true });
@@ -702,6 +714,11 @@ export const scrollToFile = ({ state, commit, getters }, { path }) => {
   const { fileHash } = state.treeEntries[path];
 
   commit(types.SET_CURRENT_DIFF_FILE, fileHash);
+
+  const file = state.diffFiles.find((f) => f.file_hash === fileHash);
+  if (file) {
+    commit(types.SET_FILE_COLLAPSED, { filePath: file.file_path, collapsed: false });
+  }
 
   if (getters.isVirtualScrollingEnabled) {
     eventHub.$emit('scrollToFileHash', fileHash);

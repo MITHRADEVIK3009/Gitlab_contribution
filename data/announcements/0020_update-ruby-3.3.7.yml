@@ -1,0 +1,4 @@
+---
+header: GDK now uses Ruby 3.3.7
+body: |
+  GDK has been updated to use Ruby 3.3.7. If you run into any issues or have feedback, please share them here: <https://gitlab.com/gitlab-org/gitlab-development-kit/-/issues/2369>.

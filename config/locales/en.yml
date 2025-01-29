@@ -194,6 +194,7 @@ en:
   errors:
     format: "%{attribute} %{message}"
     messages:
+      amazon_q_timeout: "I was unable to generate a response in a timely manner. Please re-try your request."
       label_already_exists_at_group_level: "already exists at group level for %{group}. Please choose another one."
       username_exists_as_a_different_namespace: A user, alias, or group already exists with that username.
       does_not_start_with_project_full_path: should start with the project's full path

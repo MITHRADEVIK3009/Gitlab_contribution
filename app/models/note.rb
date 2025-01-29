@@ -9,6 +9,7 @@ class Note < ApplicationRecord
 
   include Notes::ActiveRecord
   include Notes::Discussion
+  include Notes::AmazonQ
 
   include Gitlab::Utils::StrongMemoize
   include Participable

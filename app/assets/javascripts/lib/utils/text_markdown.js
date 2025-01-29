@@ -561,16 +561,38 @@ function handleSurroundSelectedText(e, textArea) {
 }
 
 function createPasteHandler(textInserter) {
+  function handleMozUrl(e) {
+    const textArea = e.target;
+    const dataTransfer = e.clipboardData || window.clipboardData;
+    if (textArea.selectionStart !== textArea.selectionEnd) return false;
+
+    if (dataTransfer.types.includes('text/x-moz-url')) {
+      const mozUrlComponents = dataTransfer.getData('text/x-moz-url').split('\n');
+      if (mozUrlComponents.length < 2) return false;
+
+      e.preventDefault();
+      const [url, title] = mozUrlComponents; // Dropping all but the first URL
+      const textToInsert = `[${title}](${url})`;
+      textInserter(textArea, textToInsert);
+      return true; // Indicate that we've fully handled the paste
+    }
+    return false;
+  }
+
   return (e) => {
     if (!gon.features?.markdownPasteUrl) return;
     const textArea = e.target;
+    if (handleMozUrl(e)) return; // Already handled, do nothing
+
+    // Default text behavior
     if (textArea.selectionStart === textArea.selectionEnd) return;
     const text = textArea.value;
     // If the user has selected [text](_url_), we want to do a simple paste,
     // not add an additional markdown wrapper.
     if (isSelectionBracketed(text, textArea)) return;
 
-    const pastedText = (e.clipboardData || window.clipboardData).getData('text');
+    const dataTransfer = e.clipboardData || window.clipboardData;
+    const pastedText = dataTransfer.getData('text');
     if (isURL(pastedText)) {
       e.preventDefault();
       const selected = selectedText(text, textArea);
@@ -578,7 +600,7 @@ function createPasteHandler(textInserter) {
       const textToInsert = `[${selected}](${pastedText})`;
       textInserter(textArea, textToInsert);
     }
-    // If it wasn't a URL, just let default paste happen
+    // If it wasn't a URL, let default paste happen
   };
 }
 

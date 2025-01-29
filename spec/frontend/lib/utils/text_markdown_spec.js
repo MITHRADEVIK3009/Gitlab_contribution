@@ -747,7 +747,7 @@ describe('init markdown', () => {
                 if (type === 'text') {
                   return textBeingPasted;
                 }
-                throw new Error('should only request text');
+                return undefined;
               }),
             },
             dataType: 'text/plain',
@@ -803,8 +803,8 @@ describe('init markdown', () => {
           });
           describe('markdown_paste_url flag disabled', () => {
             beforeEach(() => {
-              gon.features = { ...gon.features, markdownPasteUrl: false }
-            })
+              gon.features = { ...gon.features, markdownPasteUrl: false };
+            });
             it.each`
               textSpec              | pastedValue | expectedInsert
               ${'_link_'}           | ${`${url}`} | ${null}

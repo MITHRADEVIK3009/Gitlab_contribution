@@ -4,21 +4,22 @@ module Packages
   module Conan
     class MetadataExtractionService
       ExtractionError = Class.new(StandardError)
+      InvalidSectionError = Class.new(StandardError)
+
+      SECTION_HEADER_REGEX = /^\[([^\[\]]+)\]$/
 
       def initialize(package_file)
         @package_file = package_file
-        @conaninfo = {}
       end
 
       def execute
-        extract_metadata_info
-        write_metadata
+        package_reference.update!(info: extract_metadata_info)
+        ServiceResponse.success
       end
 
       private
 
       attr_reader :package_file
-      attr_accessor :conaninfo
 
       def extract_metadata_info
         if package_file.size > ::Packages::Conan::PackageReference::MAX_INFO_SIZE
@@ -26,44 +27,39 @@ module Packages
             'conaninfo.txt file too large'
         end
 
-        package_file.file.use_open_file(unlink_early: false) do |file|
-          content = file.read(::Packages::Conan::PackageReference::MAX_INFO_SIZE)
-          @conaninfo = parse_conaninfo_content(content)
-        rescue StandardError => e
-          raise ExtractionError, "Error while parsing conaninfo.txt: #{e.message}"
-        end
+        parse_conaninfo_content
       end
 
-      def parse_conaninfo_content(content)
-        result = {}
-        current_section = nil
-        current_data = nil
+      def parse_conaninfo_content
+        package_file.file.open do |stream|
+          result = {}
+          current_section = nil
+          current_data = nil
 
-        content.each_line do |line|
-          line = line.strip
-          next if line.empty?
+          stream.each_line do |line|
+            line = line.strip
+            next if line.empty?
 
-          if section_header?(line)
-            result[current_section] = current_data if current_section && !current_data.nil?
-            current_section = extract_section_name(line)
-            current_data = nil
-          elsif current_section
-            current_data = process_section_line(current_section, line, current_data)
+            if section_header?(line)
+              result[current_section] = current_data if current_section && !current_data.nil?
+              current_section = extract_section_name(line)
+              current_data = nil
+            elsif current_section
+              current_data = process_section_line(current_section, line, current_data)
+            end
           end
+          result[current_section] = current_data if current_section && !current_data.nil?
+          result
         end
-        result[current_section] = current_data if current_section && !current_data.nil?
-        result
+      rescue StandardError => e
+        raise ExtractionError, "Error while parsing conaninfo.txt: #{e.message}"
       end
 
       def section_header?(line)
-        if line.include?('[') || line.include?(']')
-          return true if line.match?(/^\[([^\[\]]+)\]$/)
+        return false unless line.include?('[') || line.include?(']')
+        return true if SECTION_HEADER_REGEX.match?(line)
 
-          raise ExtractionError, "Invalid section header: #{line}"
-
-        end
-
-        false
+        raise InvalidSectionError, "Invalid section header: #{line}"
       end
 
       def extract_section_name(line)
@@ -71,7 +67,7 @@ module Packages
       end
 
       def process_section_line(section, line, data)
-        return line if section == "recipe_hash"
+        return line if section == 'recipe_hash'
         return process_key_value_line(line, data) if line.include?('=')
 
         process_array_line(line, data)
@@ -87,11 +83,6 @@ module Packages
       def process_array_line(line, data)
         data = [] if data.nil?
         data << line
-      end
-
-      def write_metadata
-        package_reference.info = conaninfo
-        package_reference.save!
       end
 
       def package_reference

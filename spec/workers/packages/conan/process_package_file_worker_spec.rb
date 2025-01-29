@@ -12,6 +12,12 @@ RSpec.describe Packages::Conan::ProcessPackageFileWorker, type: :worker, feature
       let(:job_args) { [package_file.id] }
     end
 
+    it_behaves_like 'worker with data consistency', described_class, data_consistency: :sticky
+
+    it 'has :until_executed deduplicate strategy' do
+      expect(described_class.get_deduplicate_strategy).to eq(:until_executed)
+    end
+
     context 'with existing package file' do
       it 'calls the MetadataExtractionService' do
         expect_next_instance_of(::Packages::Conan::MetadataExtractionService, package_file) do |service|

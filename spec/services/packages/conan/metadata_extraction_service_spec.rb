@@ -4,8 +4,10 @@ require 'spec_helper'
 
 RSpec.describe Packages::Conan::MetadataExtractionService, feature_category: :package_registry do
   describe '#execute' do
-    let(:package_reference) { create(:conan_package_reference, info: {}) }
-    let(:package_file) { create(:conan_package_file, :conan_package_info, conan_package_reference: package_reference) }
+    let_it_be(:package_reference) { create(:conan_package_reference, info: {}) }
+    let_it_be(:package_file) do
+      create(:conan_package_file, :conan_package_info, conan_package_reference: package_reference)
+    end
 
     subject(:service) { described_class.new(package_file).execute }
 

@@ -101,7 +101,7 @@ module EE
       condition(:duo_chat_enabled_for_user) do
         # CHAT-POC
         if ::Ai::AmazonQ.connected?
-          next @user.allowed_to_use?(:duo_chat, service_name: :agent_quick_actions, licensed_feature: :amazon_q)
+          next @user.allowed_to_use?(:duo_chat, service_name: :amazon_q_integration, licensed_feature: :amazon_q)
         end
 
         if duo_chat_self_hosted?

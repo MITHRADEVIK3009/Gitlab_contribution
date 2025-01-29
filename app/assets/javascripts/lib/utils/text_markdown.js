@@ -560,25 +560,25 @@ function handleSurroundSelectedText(e, textArea) {
   }
 }
 
-function createPasteHandler(textInserter) {
-  function handleMozUrl(e) {
-    const textArea = e.target;
-    const dataTransfer = e.clipboardData || window.clipboardData;
-    if (textArea.selectionStart !== textArea.selectionEnd) return false;
+function handleMozUrl(e) {
+  const textArea = e.target;
+  // Unsure whether we're responding to paste or drop at this point.
+  const dataTransfer = e.clipboardData || e.dataTransfer;
+  if (textArea.selectionStart !== textArea.selectionEnd) return false;
 
-    if (dataTransfer.types.includes('text/x-moz-url')) {
-      const mozUrlComponents = dataTransfer.getData('text/x-moz-url').split('\n');
-      if (mozUrlComponents.length < 2) return false;
+  if (dataTransfer.types.includes('text/x-moz-url')) {
+    const mozUrlComponents = dataTransfer.getData('text/x-moz-url').split('\n');
+    if (mozUrlComponents.length < 2) return false;
 
-      e.preventDefault();
-      const [url, title] = mozUrlComponents; // Dropping all but the first URL
-      const textToInsert = `[${title}](${url})`;
-      textInserter(textArea, textToInsert);
-      return true; // Indicate that we've fully handled the paste
-    }
-    return false;
+    const [url, title] = mozUrlComponents; // Dropping all but the first URL
+    const textToInsert = `[${title}](${url})`;
+    insertText(textArea, textToInsert);
+    return true; // Indicate that we've fully handled the paste
   }
+  return false;
+}
 
+function createPasteHandler(textInserter) {
   return (e) => {
     if (!gon.features?.markdownPasteUrl) return;
     const textArea = e.target;
@@ -609,6 +609,9 @@ export const pasteHandlerTestHarness = { createPasteHandler };
 // Using a local const with a known inserter as our implementation
 const handlePaste = createPasteHandler(insertText);
 
+function handleDrop(e) {
+  handleMozUrl(e);
+}
 /* eslint-enable @gitlab/require-i18n-strings */
 
 /**
@@ -739,6 +742,7 @@ export function addMarkdownListeners(form) {
       Shortcuts.initMarkdownEditorShortcuts($(this), updateTextForToolbarBtn);
       // Binding via jquery wasn't giving access to the clipboard
       $(this).get(0).addEventListener('paste', handlePaste);
+      $(this).get(0).addEventListener('drop', handleDrop);
     });
 
   const $allToolbarBtns = $(form)

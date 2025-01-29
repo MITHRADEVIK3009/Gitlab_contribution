@@ -50,6 +50,20 @@ class RunPipelineScheduleWorker
     schedule.schedule_next_run!
   end
 
+  def check_if_schedule_owner_still_available(schedule)
+    owner = schedule.owner
+    project = schedule.project
+    return unless owner.nil? || !owner.can?(:read_project, project)
+
+    notify_project_owner(schedule, project)
+  end
+
+  def notify_project_owner(schedule, project)
+    return unless project && project.owners_and_maintainers
+
+    NotificationService.new.pipeline_schedule_owner_unavailable(schedule)
+  end
+
   def error(schedule, error)
     failed_creation_counter.increment
     log_error(schedule, error)

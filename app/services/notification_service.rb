@@ -571,6 +571,12 @@ class NotificationService
     end
   end
 
+  def pipeline_schedule_owner_unavailable(schedule)
+    project_maintainers_recipients(schedule, action: 'failed').each do |recipient|
+      mailer.pages_domain_verification_failed_email(schedule, recipient.user).deliver_later
+    end
+  end
+
   def autodevops_disabled(pipeline, recipients)
     return if pipeline.project.emails_disabled?
 

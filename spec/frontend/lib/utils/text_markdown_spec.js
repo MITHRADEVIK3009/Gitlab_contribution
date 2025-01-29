@@ -790,7 +790,7 @@ describe('init markdown', () => {
 
           describe('markdown_paste_url flag enabled', () => {
             beforeEach(() => {
-              gon.features = { markdownPasteUrl: true };
+              gon.features = { ...gon.features, markdownPasteUrl: true };
             });
 
             it.each`
@@ -802,6 +802,9 @@ describe('init markdown', () => {
             `('uses selected text as markdown link text', pasteMatchesExpectation);
           });
           describe('markdown_paste_url flag disabled', () => {
+            beforeEach(() => {
+              gon.features = { ...gon.features, markdownPasteUrl: false }
+            })
             it.each`
               textSpec              | pastedValue | expectedInsert
               ${'_link_'}           | ${`${url}`} | ${null}

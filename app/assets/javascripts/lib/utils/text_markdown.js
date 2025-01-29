@@ -71,13 +71,12 @@ function characterBeforeSelection(text, textArea) {
   return text.substring(Math.max(0, textArea.selectionStart - 1), textArea.selectionStart);
 }
 function characterAfterSelection(text, textArea) {
-  return text.substring(textArea.selectionEnd, textArea.selectionEnd + 1);
+  return text.substring(textArea.selectionEnd, Math.min(textArea.selectionEnd + 1, text.length));
 }
 function isSelectionBracketed(text, textArea) {
   const before = characterBeforeSelection(text, textArea);
   const after = characterAfterSelection(text, textArea);
   const pairedBrackets = {
-    '{': '}',
     '[': ']',
     '(': ')',
   };
@@ -577,18 +576,17 @@ function createPasteHandler(textInserter) {
       const selected = selectedText(text, textArea);
 
       const textToInsert = `[${selected}](${pastedText})`;
-      // avoiding updateText/insertMarkdownText for now
-      // updateText({tag, textArea, cursorOffset: 0, blockTag: '', wrap: true, select, tagContext: ''});
       textInserter(textArea, textToInsert);
     }
     // If it wasn't a URL, just let default paste happen
   };
 }
 
-// This is gross, and I hate everything about it, but I want to write
-// tests for the paste handler.
+// Exporting the paste handler builder for tests
 export const pasteHandlerTestHarness = { createPasteHandler };
+// Using a local const with a known inserter as our implementation
 const handlePaste = createPasteHandler(insertText);
+
 /* eslint-enable @gitlab/require-i18n-strings */
 
 /**

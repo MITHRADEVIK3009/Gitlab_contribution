@@ -9,7 +9,7 @@ module GDK
       def run(_args = [])
         success = update!
 
-        success = run_rake_reconfigure if success && config.gdk.auto_reconfigure?
+        success = run_rake(:reconfigure) if success && config.gdk.auto_reconfigure?
 
         if success
           Announcements.new.render_all
@@ -38,7 +38,7 @@ module GDK
           old_env = ENV.to_h
           ENV.merge! update_env
 
-          run_rake_update
+          run_rake(:update)
         ensure
           update_env.keys.map { |k| ENV.delete(k) }
           ENV.merge! old_env || {}

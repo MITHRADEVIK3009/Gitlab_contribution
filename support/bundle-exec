@@ -6,6 +6,7 @@ CDPATH=''
 ROOT_PATH="$(cd "$(dirname "${BASH_SOURCE[${#BASH_SOURCE[@]} - 1]}")/.." || exit ; pwd -P)"
 
 ASDF_AVAILABLE=$("${ROOT_PATH}/support/asdf-available")
+MISE_AVAILABLE=$("${ROOT_PATH}/support/mise-available")
 
 # shellcheck disable=SC1091 disable=SC1090
 test -f "${ROOT_PATH}/env.runit" && . "${ROOT_PATH}/env.runit"
@@ -14,6 +15,7 @@ prepare_command() {
   local command="${1}"
 
   [[ "${ASDF_AVAILABLE}" == "true" ]] && command="asdf exec ${command}"
+  [[ "${MISE_AVAILABLE}" == "true" ]] && command="mise exec -- ${command}"
 
   echo "${command}"
 }

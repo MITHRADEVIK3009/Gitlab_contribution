@@ -7,11 +7,12 @@ ROOT_PATH="$(cd "$(dirname "${BASH_SOURCE[${#BASH_SOURCE[@]} - 1]}")/.." || exit
 
 DIR_TO_PROCESS="${1:-.}"
 ASDF_AVAILABLE=$("${ROOT_PATH}/support/asdf-available")
-ASDF_RUBY_VERSION="$(grep -E '^ruby ' "${DIR_TO_PROCESS}/.tool-versions" | awk '{ print $2 }')"
+MISE_AVAILABLE=$("${ROOT_PATH}/support/mise-available")
+
+echo "Current dir before cd: $(pwd)"
 
 ensure_bundler_version_installed() {
   local gem_install_args=
-
 
   exec_command "gem install bundler --conservative -v=$(needed_bundler_version) ${gem_install_args}"
 }
@@ -31,8 +32,8 @@ prepare_command() {
   local command="${1}"
 
   [[ "${ASDF_AVAILABLE}" == "true" ]] && command="asdf exec ${command}"
-  [[ -n "${ASDF_RUBY_VERSION}" ]] && command="ASDF_RUBY_VERSION=${ASDF_RUBY_VERSION} ${command}"
-
+  [[ "${MISE_AVAILABLE}" == "true" ]] && command="mise exec -- ${command}"
+  
   echo "${command}"
 }
 
@@ -47,5 +48,9 @@ if [[ ! -d ${DIR_TO_PROCESS} ]]; then
 fi
 
 cd "${DIR_TO_PROCESS}"
+echo "Current dir after cd: $(pwd)"
+[[ "${ASDF_AVAILABLE}" == "true" ]] && echo "Ruby version with asdf exec: $(asdf exec ruby -v)"
+[[ "${MISE_AVAILABLE}" == "true" ]] && echo "Ruby version with mise exec: $(mise exec -- ruby -v)"
+
 ensure_bundler_version_installed
 bundle_install

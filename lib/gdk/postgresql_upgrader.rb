@@ -207,13 +207,15 @@ module GDK
     end
 
     def mise_available_versions
-      lines = run(%w[mise list -i -c --json postgres])
+      lines = run(%w[mise list --current --installed --json postgres])
       return {} if lines.empty?
 
-      current_asdf_data_dir = ENV.fetch('MISE_CACHE_DIR', "#{Dir.home}/.local/share/mise")
-      versions = JSON.parse(lines).map { |x| Gem::Version.new(x['version']) }.sort.reverse
-
-      asdf_package_paths(current_asdf_data_dir, versions)
+      JSON
+        .parse(lines)
+        .each { |x| x['version'] = Gem::Version.new(x.fetch('version')) }
+        .sort_by { |x| x['version'] }
+        .reverse
+        .to_h { |x| [x.fetch('version').canonical_segments.first, x.fetch('install_path') << '/bin'] }
     end
 
     def asdf_package_paths(current_asdf_data_dir, versions)

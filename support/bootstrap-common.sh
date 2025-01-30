@@ -289,6 +289,7 @@ update_rubygems_gem() {
       mise exec "ruby@${version}" -- ${command}
     else
       ${command}
+      break
     fi
   done <<< "$ruby_versions"
 }

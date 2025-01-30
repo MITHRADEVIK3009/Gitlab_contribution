@@ -12,30 +12,29 @@ module EE
       prepended do
         include MicrosoftApplicationActions
 
-        before_action :elasticsearch_reindexing_task, only: [:advanced_search]
-        before_action :elasticsearch_reindexing_state, only: [:advanced_search]
-        before_action :elasticsearch_index_settings, only: [:advanced_search]
-        before_action :elasticsearch_warn_if_not_using_aliases, only: [:advanced_search]
-        before_action :elasticsearch_warn_if_obsolete_migrations, only: [:advanced_search]
-        before_action :elasticsearch_pending_obsolete_migrations, only: [:advanced_search]
-        before_action :search_error_if_version_incompatible, only: [:advanced_search]
-        before_action :search_outdated_code_analyzer_detected, only: [:advanced_search]
-        before_action :push_password_complexity_feature, only: [:general]
+        before_action :elasticsearch_reindexing_task, only: [:search]
+        before_action :elasticsearch_reindexing_state, only: [:search]
+        before_action :elasticsearch_index_settings, only: [:search]
+        before_action :elasticsearch_warn_if_not_using_aliases, only: [:search]
+        before_action :elasticsearch_warn_if_obsolete_migrations, only: [:search]
+        before_action :elasticsearch_pending_obsolete_migrations, only: [:search]
+        before_action :search_error_if_version_incompatible, only: [:search]
+        before_action :search_outdated_code_analyzer_detected, only: [:search]
         before_action :new_license, only: [:general]
         before_action :scim_token, only: [:general]
         before_action :find_or_initialize_microsoft_application, only: [:general]
         before_action :verify_namespace_plan_check_enabled, only: [:namespace_storage]
-        before_action :indexing_status, only: [:advanced_search]
+        before_action :indexing_status, only: [:search]
 
-        before_action :push_disable_private_profiles_feature, only: [:general]
+        before_action :push_frontend_license_features, only: [:general]
 
         feature_category :plan_provisioning, [:seat_link_payload]
         feature_category :source_code_management, [:templates]
-        feature_category :global_search, [:advanced_search]
+        feature_category :global_search, [:search]
         feature_category :software_composition_analysis, [:security_and_compliance]
         feature_category :consumables_cost_management, [:namespace_storage]
         feature_category :product_analytics, [:analytics]
-        urgency :low, [:advanced_search, :seat_link_payload]
+        urgency :low, [:search, :seat_link_payload]
 
         def elasticsearch_reindexing_task
           @last_elasticsearch_reindexing_task = ::Search::Elastic::ReindexingTask.last
@@ -110,7 +109,7 @@ module EE
         end
       end
 
-      EE_VALID_SETTING_PANELS = %w[advanced_search templates security_and_compliance namespace_storage].freeze
+      EE_VALID_SETTING_PANELS = %w[search templates security_and_compliance namespace_storage].freeze
 
       EE_VALID_SETTING_PANELS.each do |action|
         define_method(action) { perform_update if submitted? }
@@ -183,7 +182,7 @@ module EE
           attrs << :maintenance_mode_message
         end
 
-        if License.feature_available?(:disable_private_profiles) && ::Feature.enabled?(:disallow_private_profiles)
+        if License.feature_available?(:disable_private_profiles)
           attrs << :make_profile_private
         end
 
@@ -226,10 +225,6 @@ module EE
           ::Feature.disabled?(:product_analytics_admin_settings, :instance)
       end
 
-      def push_disable_private_profiles_feature
-        push_licensed_feature(:disable_private_profiles) if ::Feature.enabled?(:disallow_private_profiles)
-      end
-
       private
 
       override :valid_setting_panels
@@ -237,8 +232,10 @@ module EE
         super + EE_VALID_SETTING_PANELS
       end
 
-      def push_password_complexity_feature
+      def push_frontend_license_features
         push_licensed_feature(:password_complexity)
+        push_licensed_feature(:seat_control)
+        push_licensed_feature(:disable_private_profiles)
       end
 
       def new_license

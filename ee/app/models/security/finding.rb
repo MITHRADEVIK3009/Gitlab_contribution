@@ -15,8 +15,6 @@ module Security
     include Presentable
     include PartitionedTable
 
-    ignore_column :confidence, remove_with: '17.4', remove_after: '2024-09-22'
-
     MAX_PARTITION_SIZE = 100.gigabyte
     ATTRIBUTES_DELEGATED_TO_FINDING_DATA = %i[name description solution location identifiers links false_positive?
                                               assets evidence details remediation_byte_offsets
@@ -257,6 +255,10 @@ module Security
     def ai_resolution_enabled?
       ai_resolution_available? &&
         ::Vulnerabilities::Finding::HIGH_CONFIDENCE_AI_RESOLUTION_CWES.include?(cwe_name&.upcase)
+    end
+
+    def requires_manual_resolution?
+      ::Vulnerability::REPORT_TYPES_REQUIRING_MANUAL_RESOLUTION.include?(report_type)
     end
   end
 end

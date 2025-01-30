@@ -562,8 +562,10 @@ RSpec.describe ProjectsHelper, feature_category: :shared do
       let(:feature_available) { true }
 
       specify do
+        deletion_adjourned_period = ::Gitlab::CurrentSettings.deletion_adjourned_period
         deletion_date = helper.permanent_deletion_date_formatted(project, Time.now.utc)
-        expect(subject).to eq "This action deletes <code>#{project.path_with_namespace}</code> on #{deletion_date} and everything this project contains."
+
+        expect(subject).to eq "This action will place this project, including all its resources, in a pending deletion state for #{deletion_adjourned_period} days, and delete it permanently on <strong>#{deletion_date}</strong>."
       end
     end
 
@@ -571,8 +573,7 @@ RSpec.describe ProjectsHelper, feature_category: :shared do
       let(:feature_available) { false }
 
       specify do
-        deletion_date = helper.permanent_deletion_date_formatted(project, Time.now.utc)
-        expect(subject).to eq "This action deletes <code>#{project.path_with_namespace}</code> on #{deletion_date} and everything this project contains. <strong>There is no going back.</strong>"
+        expect(subject).to eq "This action will permanently delete this project, including all its resources."
       end
     end
   end
@@ -901,12 +902,27 @@ RSpec.describe ProjectsHelper, feature_category: :shared do
         end
 
         context 'when application setting mirror_available is disabled' do
+          let_it_be(:user) { create(:user) }
+
           before do
+            allow(helper).to receive(:current_user).and_return(user)
             stub_application_setting(mirror_available: false)
           end
 
-          it 'is false' do
-            expect(helper.remote_mirror_setting_enabled?).to be_falsey
+          context 'when mirror is not available but user is admin' do
+            before do
+              allow(user).to receive(:can_admin_all_resources?).and_return(true)
+            end
+
+            it 'is true' do
+              expect(helper.remote_mirror_setting_enabled?).to be_truthy
+            end
+          end
+
+          context 'when mirror is not available and user is not admin' do
+            it 'is false' do
+              expect(helper.remote_mirror_setting_enabled?).to be_falsey
+            end
           end
         end
       end
@@ -1062,44 +1078,137 @@ RSpec.describe ProjectsHelper, feature_category: :shared do
     end
   end
 
-  describe '#project_delete_delayed_button_data', time_travel_to: '2025-02-02' do
+  describe '#delete_immediately_message' do
+    subject { helper.delete_immediately_message(project) }
+
     before do
-      stub_application_setting(deletion_adjourned_period: 7)
+      allow(project).to receive(:adjourned_deletion?).and_return(allowed)
     end
 
-    subject { helper.project_delete_delayed_button_data(project) }
+    describe 'when adjourned deletion is not available' do
+      let(:allowed) { false }
 
-    it 'returns expected hash' do
-      expect(subject).to match({
+      it 'returns correct message' do
+        expect(subject).to eq "This action will permanently delete this project, including all its resources."
+      end
+    end
+
+    describe 'when adjourned deletion is available' do
+      let(:allowed) { true }
+
+      it 'returns correct message' do
+        deletion_date = helper.permanent_deletion_date_formatted(project, Time.now.utc)
+
+        expect(subject).to eq "This project is scheduled for deletion on <strong>#{deletion_date}</strong>. This action will permanently delete this project, including all its resources, <strong>immediately</strong>. This action cannot be undone."
+      end
+    end
+  end
+
+  describe '#project_delete_delayed_button_data', time_travel_to: '2025-02-02' do
+    let(:base_button_data) do
+      {
         restore_help_path: help_page_path('user/project/working_with_projects.md', anchor: 'restore-a-project'),
         delayed_deletion_date: '2025-02-09',
         form_path: project_path(project),
         confirm_phrase: project.path_with_namespace,
         is_fork: 'false',
+        is_security_policy_project: "false",
         issues_count: '0',
         merge_requests_count: '0',
         forks_count: '0',
         stars_count: '0'
-      })
+      }
+    end
+
+    before do
+      stub_application_setting(deletion_adjourned_period: 7)
+    end
+
+    describe 'with default button text' do
+      subject { helper.project_delete_delayed_button_data(project) }
+
+      it 'returns expected hash' do
+        expect(subject).to match(base_button_data.merge(button_text: 'Delete project'))
+      end
+    end
+
+    describe 'with custom button text' do
+      subject { helper.project_delete_delayed_button_data(project, 'Delete project immediately') }
+
+      it 'returns expected hash' do
+        expect(subject).to match(base_button_data.merge(button_text: 'Delete project immediately'))
+      end
+    end
+
+    describe 'when it is a security policy project' do
+      subject { helper.project_delete_delayed_button_data(project, is_security_policy_project: true) }
+
+      it 'returns expected hash' do
+        expect(subject).to match({
+          button_text: 'Delete project',
+          restore_help_path: help_page_path('user/project/working_with_projects.md', anchor: 'restore-a-project'),
+          delayed_deletion_date: '2025-02-09',
+          form_path: project_path(project),
+          confirm_phrase: project.path_with_namespace,
+          is_fork: 'false',
+          is_security_policy_project: "true",
+          issues_count: '0',
+          merge_requests_count: '0',
+          forks_count: '0',
+          stars_count: '0'
+        })
+      end
     end
   end
 
   describe '#pages_deployments_usage_quota_data' do
-    let_it_be(:project) { create(:project) }
+    let_it_be(:group) { create(:group) }
+    let_it_be_with_reload(:project) { create(:project, namespace: group) }
+    let_it_be(:project2) { create(:project, namespace: group) }
 
     before_all do
       project.actual_limits.update!(active_versioned_pages_deployments_limit_by_namespace: 100)
+      project2.project_setting.update!(pages_unique_domain_enabled: false)
       create(:pages_deployment, project: project, path_prefix: '/foo')
+      create(:pages_deployment, project: project2, path_prefix: '/foo')
     end
 
-    it 'returns expected hash' do
-      expect(helper.pages_deployments_usage_quota_data(project)).to match(
-        {
-          full_path: project.full_path,
-          deployments_count: 1,
-          deployments_limit: 100
-        }
-      )
+    context 'when project has unique domain enabled' do
+      before do
+        project.project_setting.update!(pages_unique_domain_enabled: true, pages_unique_domain: 'foo123')
+      end
+
+      it 'returns expected hash' do
+        expect(helper.pages_deployments_usage_quota_data(project)).to match(
+          {
+            full_path: project.full_path,
+            project_deployments_count: 1,
+            deployments_count: 1,
+            deployments_limit: 100,
+            domain: 'foo123.example.com',
+            uses_namespace_domain: 'false'
+          }
+        )
+      end
+    end
+
+    context 'when project has unique domain disabled' do
+      before do
+        project.project_setting.update!(pages_unique_domain_enabled: false)
+      end
+
+      it 'returns expected hash' do
+        expect(helper.pages_deployments_usage_quota_data(project)).to match(
+          {
+            full_path: project.full_path,
+            project_deployments_count: 1,
+            deployments_count: 2,
+            deployments_limit: 100,
+            domain: "#{group.path}.example.com",
+            uses_namespace_domain: 'true'
+          }
+        )
+      end
     end
   end
 end

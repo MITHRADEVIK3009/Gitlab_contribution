@@ -8,8 +8,6 @@ module Security
     self.table_name = 'security_policies'
     self.inheritance_column = :_type_disabled
 
-    ignore_columns %i[actions approval_settings], remove_with: '17.5', remove_after: '2024-10-17'
-
     POLICY_CONTENT_FIELDS = {
       approval_policy: %i[actions approval_settings fallback_behavior policy_tuning],
       scan_execution_policy: %i[actions skip_ci],
@@ -28,8 +26,14 @@ module Security
       foreign_key: 'security_policy_id', inverse_of: :security_policy
     has_many :security_policy_project_links, class_name: 'Security::PolicyProjectLink',
       foreign_key: :security_policy_id, inverse_of: :security_policy
+    has_one :security_pipeline_execution_policy_config_link,
+      class_name: 'Security::PipelineExecutionPolicyConfigLink',
+      foreign_key: :security_policy_id, inverse_of: :security_policy
 
     has_many :projects, through: :security_policy_project_links
+
+    has_many :security_pipeline_execution_project_schedules, class_name: 'Security::PipelineExecutionProjectSchedule',
+      foreign_key: :security_policy_id, inverse_of: :security_policy
 
     enum type: {
       approval_policy: 0,
@@ -60,6 +64,9 @@ module Security
     scope :undeleted, -> { where('policy_index >= 0') }
     scope :order_by_index, -> { order(policy_index: :asc) }
     scope :enabled, -> { where(enabled: true) }
+    scope :for_policy_configuration, ->(policy_configuration) {
+      where(security_orchestration_policy_configuration: policy_configuration)
+    }
 
     delegate :namespace?, :namespace, :project?, :project, to: :security_orchestration_policy_configuration
 
@@ -104,12 +111,17 @@ module Security
       transaction do
         security_policy_project_links.for_project(project).first_or_create!
         link_policy_rules_project!(project)
+
+        if type_pipeline_execution_schedule_policy? && Feature.enabled?(:scheduled_pipeline_execution_policies, project)
+          security_pipeline_execution_project_schedules.for_project(project).first_or_create!
+        end
       end
     end
 
     def unlink_project!(project)
       transaction do
         security_policy_project_links.for_project(project).delete_all
+        security_pipeline_execution_project_schedules.for_project(project).delete_all
         unlink_policy_rules_project!(project)
       end
     end
@@ -205,6 +217,7 @@ module Security
       end
 
       delete_software_license_policies_for_project(project, rules)
+      delete_scan_result_policy_reads_for_project(project, rules)
     end
 
     def delete_software_license_policies_for_project(project, rules)
@@ -213,8 +226,32 @@ module Security
       end
     end
 
+    # TODO: Will be removed with https://gitlab.com/gitlab-org/gitlab/-/issues/504296
+    def delete_scan_result_policy_reads_for_project(project, rules)
+      adjusted_policy_index = project.security_policies.type_approval_policy
+        .for_policy_configuration(security_orchestration_policy_configuration)
+        .order_by_index
+        .find_index { |policy| policy.id == id }
+
+      return unless adjusted_policy_index
+
+      rule_indices = rules.map(&:rule_index)
+
+      project.scan_result_policy_reads
+        .for_policy_configuration(security_orchestration_policy_configuration)
+        .for_policy_index(adjusted_policy_index)
+        .for_rule_index(rule_indices)
+        .delete_all
+    end
+
     def delete_scan_execution_policy_rules
       scan_execution_policy_rules.delete_all(:delete_all)
+    end
+
+    def delete_security_pipeline_execution_project_schedules
+      security_pipeline_execution_project_schedules.each_batch do |batch|
+        batch.delete_all
+      end
     end
 
     def edit_path

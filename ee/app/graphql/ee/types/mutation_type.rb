@@ -20,6 +20,8 @@ module EE
         mount_mutation ::Mutations::ComplianceManagement::Frameworks::Create
         mount_mutation ::Mutations::Issuables::CustomFields::Create, experiment: { milestone: '17.6' }
         mount_mutation ::Mutations::Issuables::CustomFields::Update, experiment: { milestone: '17.6' }
+        mount_mutation ::Mutations::Issuables::CustomFields::Archive, experiment: { milestone: '17.9' }
+        mount_mutation ::Mutations::Issuables::CustomFields::Unarchive, experiment: { milestone: '17.9' }
         mount_mutation ::Mutations::Issues::SetIteration
         mount_mutation ::Mutations::Issues::SetWeight
         mount_mutation ::Mutations::Issues::SetEpic,
@@ -62,6 +64,7 @@ module EE
         mount_mutation ::Mutations::RequirementsManagement::UpdateRequirement
         mount_mutation ::Mutations::SecretsManagement::ProjectSecretsManagerInitialize
         mount_mutation ::Mutations::SecretsManagement::ProjectSecretCreate
+        mount_mutation ::Mutations::SecretsManagement::ProjectSecretDelete
         mount_mutation ::Mutations::Security::Finding::CreateIssue
         mount_mutation ::Mutations::Security::Finding::CreateMergeRequest
         mount_mutation ::Mutations::Security::Finding::CreateVulnerability, experiment: { milestone: '17.5' }
@@ -265,6 +268,10 @@ module EE
           experiment: { milestone: '17.7' }
         mount_mutation ::Mutations::Ai::SelfHostedModels::ConnectionCheck,
           experiment: { milestone: '17.7' }
+        mount_mutation ::Mutations::ComplianceManagement::ComplianceFramework::ComplianceRequirementsControls::Create,
+          experiment: { milestone: '17.9' }
+        mount_mutation ::Mutations::ComplianceManagement::ComplianceFramework::ComplianceRequirementsControls::Update,
+          experiment: { milestone: '17.9' }
 
         prepend(Types::DeprecatedMutations)
       end

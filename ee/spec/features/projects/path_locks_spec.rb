@@ -10,6 +10,7 @@ RSpec.describe 'Path Locks', :js, feature_category: :source_code_management do
   let(:tree_path) { project_tree_path(project, project.repository.root_ref) }
 
   before do
+    stub_feature_flags(blob_overflow_menu: false)
     project.add_maintainer(user)
     sign_in(user)
 
@@ -26,9 +27,9 @@ RSpec.describe 'Path Locks', :js, feature_category: :source_code_management do
     find('.js-path-lock').click
     wait_for_requests
 
-    accept_gl_confirm('Are you sure you want to lock this directory?')
+    accept_gl_confirm('Are you sure you want to lock this directory?', button_text: 'Ok')
 
-    expect(page).to have_link('Unlock')
+    expect(page).to have_button('Unlock')
   end
 
   it 'locking files' do

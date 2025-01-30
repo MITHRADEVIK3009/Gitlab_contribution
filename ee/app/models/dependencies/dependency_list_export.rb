@@ -2,8 +2,10 @@
 module Dependencies
   class DependencyListExport < Gitlab::Database::SecApplicationRecord
     include FileStoreMounter
+    include EachBatch
 
     MAX_EXPORT_DURATION = 24.hours
+    EXPIRES_AFTER = 7.days
 
     mount_file_store_uploader AttachmentUploader
 
@@ -25,6 +27,8 @@ module Dependencies
       dependency_list: 0,
       sbom: 1
     }
+
+    scope :expired, -> { where(expires_at: ..Time.zone.now) }
 
     state_machine :status, initial: :created do
       state :created, value: 0
@@ -70,8 +74,6 @@ module Dependencies
         self.pipeline = value
         # `project_id` is used as sharding key for cells
         self.project = value.project
-      else
-        raise "Can not assign #{value.class} as exportable"
       end
     end
 
@@ -79,8 +81,22 @@ module Dependencies
       Dependencies::Export::SegmentedExportService.new(self) # rubocop:disable CodeReuse/ServiceClass -- This interface is expected by segmented export framework
     end
 
+    def send_completion_email!
+      return unless email_delivery_enabled?
+
+      Sbom::ExportMailer.completion_email(self).deliver_now
+    end
+
     def schedule_export_deletion
-      Dependencies::DestroyExportWorker.perform_in(1.hour, id)
+      if email_delivery_enabled?
+        update!(expires_at: EXPIRES_AFTER.from_now)
+      else
+        Dependencies::DestroyExportWorker.perform_in(1.hour, id)
+      end
+    end
+
+    def email_delivery_enabled?
+      email_delivery_enabled_for_group? || email_delivery_enabled_for_project?
     end
 
     def timed_out?
@@ -96,6 +112,14 @@ module Dependencies
     end
 
     private
+
+    def email_delivery_enabled_for_group?
+      exportable.is_a?(::Group) && Feature.enabled?(:asynchronous_dependency_export_delivery_for_groups, exportable)
+    end
+
+    def email_delivery_enabled_for_project?
+      exportable.is_a?(::Project) && Feature.enabled?(:asynchronous_dependency_export_delivery_for_projects, exportable)
+    end
 
     def only_one_exportable
       # When we have a pipeline, it is ok to also have a project. All pipeline exports _should_

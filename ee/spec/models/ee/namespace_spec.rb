@@ -28,6 +28,7 @@ RSpec.describe Namespace, feature_category: :groups_and_projects do
   it { is_expected.to have_many(:work_items_colors) }
   it { is_expected.to have_many(:audit_events_streaming_group_namespace_filters).class_name('AuditEvents::Group::NamespaceFilter') }
   it { is_expected.to have_many(:audit_events_streaming_instance_namespace_filters).class_name('AuditEvents::Instance::NamespaceFilter') }
+  it { is_expected.to have_many(:subscription_add_on_purchases).dependent(:destroy).class_name('GitlabSubscriptions::AddOnPurchase') }
 
   it { is_expected.to delegate_method(:trial?).to(:gitlab_subscription) }
   it { is_expected.to delegate_method(:trial_ends_on).to(:gitlab_subscription) }
@@ -44,6 +45,18 @@ RSpec.describe Namespace, feature_category: :groups_and_projects do
   it { is_expected.to delegate_method(:lock_duo_features_enabled).to(:namespace_settings) }
   it { is_expected.to delegate_method(:duo_availability).to(:namespace_settings) }
   it { is_expected.to delegate_method(:security_policy_management_project).to(:security_orchestration_policy_configuration) }
+
+  it do
+    is_expected.to have_many(:instance_runner_monthly_usages)
+    .class_name('Ci::Minutes::InstanceRunnerMonthlyUsage')
+    .inverse_of(:root_namespace)
+  end
+
+  it do
+    is_expected.to have_many(:hosted_runner_monthly_usages)
+    .class_name('Ci::Minutes::GitlabHostedRunnerMonthlyUsage')
+    .inverse_of(:root_namespace)
+  end
 
   shared_examples 'plan helper' do |namespace_plan|
     let(:namespace) { create(:namespace_with_plan, plan: "#{plan_name}_plan") }
@@ -2051,15 +2064,17 @@ RSpec.describe Namespace, feature_category: :groups_and_projects do
     let_it_be(:parent_group) { create(:group) }
     let_it_be(:child_group) { create(:group, parent: parent_group) }
     let_it_be(:child_group_2) { create(:group, parent: child_group) }
+    let_it_be(:child_group_project) { create(:project, group: child_group) }
 
     let_it_be(:parent_security_orchestration_policy_configuration) { create(:security_orchestration_policy_configuration, :namespace, namespace: parent_group) }
     let_it_be(:child_security_orchestration_policy_configuration) { create(:security_orchestration_policy_configuration, :namespace, namespace: child_group_2) }
+    let_it_be(:child_project_security_orchestration_policy_configuration) { create(:security_orchestration_policy_configuration, project: child_group_project) }
 
     subject { parent_group.all_descendant_security_orchestration_policy_configurations }
 
     context 'when configuration is invalid' do
       before do
-        allow_next_found_instances_of(Security::OrchestrationPolicyConfiguration, 2) do |configuration|
+        allow_next_found_instances_of(Security::OrchestrationPolicyConfiguration, 3) do |configuration|
           allow(configuration).to receive(:policy_configuration_valid?).and_return(false)
         end
       end
@@ -2071,14 +2086,14 @@ RSpec.describe Namespace, feature_category: :groups_and_projects do
 
     context 'when configuration is valid' do
       before do
-        allow_next_found_instances_of(Security::OrchestrationPolicyConfiguration, 2) do |configuration|
+        allow_next_found_instances_of(Security::OrchestrationPolicyConfiguration, 3) do |configuration|
           allow(configuration).to receive(:policy_configuration_valid?).and_return(true)
         end
       end
 
       it 'returns valid security policy configurations for all parent groups' do
         expect(subject).to match_array(
-          [parent_security_orchestration_policy_configuration, child_security_orchestration_policy_configuration]
+          [parent_security_orchestration_policy_configuration, child_security_orchestration_policy_configuration, child_project_security_orchestration_policy_configuration]
         )
       end
     end

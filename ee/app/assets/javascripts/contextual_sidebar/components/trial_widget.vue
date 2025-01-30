@@ -1,47 +1,62 @@
 <script>
-import { GlProgressBar, GlButton, GlLink } from '@gitlab/ui';
+import { GlProgressBar, GlButton } from '@gitlab/ui';
 import { snakeCase } from 'lodash';
-import HandRaiseLeadButton from 'ee/hand_raise_leads/hand_raise_lead/components/hand_raise_lead_button.vue';
 import { sprintf } from '~/locale';
 import axios from '~/lib/utils/axios_utils';
 import * as Sentry from '~/sentry/sentry_browser_wrapper';
 import { InternalEvents } from '~/tracking';
-import { TRIAL_WIDGET } from './constants';
+import {
+  TRIAL_WIDGET_REMAINING_DAYS,
+  TRIAL_WIDGET_SEE_UPGRADE_OPTIONS,
+  TRIAL_WIDGET_DISMISS,
+  TRIAL_WIDGET_CONTAINER_ID,
+  TRIAL_WIDGET_UPGRADE_THRESHOLD_DAYS,
+  TRIAL_WIDGET_CLICK_DISMISS,
+  HAND_RAISE_LEAD_ATTRIBUTES,
+  TRIAL_TYPES_CONFIG,
+} from './constants';
+import TrialWidgetButton from './trial_widget_button.vue';
 
 export default {
   name: 'TrialWidget',
-  trialWidget: TRIAL_WIDGET,
-  handRaiseLeadAttributes: {
-    variant: 'link',
-    category: 'tertiary',
-    size: 'small',
-  },
   components: {
     GlProgressBar,
     GlButton,
-    GlLink,
-    HandRaiseLeadButton,
+    TrialWidgetButton,
   },
+
   mixins: [InternalEvents.mixin()],
+
   inject: {
     trialType: { default: '' },
     daysRemaining: { default: 0 },
     percentageComplete: { default: 0 },
-    trialDiscoverPagePath: { default: '' },
-    purchaseNowUrl: { default: '' },
     groupId: { default: '' },
     featureId: { default: '' },
     dismissEndpoint: { default: '' },
   },
-  data() {
-    return { isDismissed: false };
+
+  trialWidget: {
+    containerId: TRIAL_WIDGET_CONTAINER_ID,
+    dismissLabel: TRIAL_WIDGET_DISMISS,
+    upgradeOptionsText: TRIAL_WIDGET_SEE_UPGRADE_OPTIONS,
+    upgradeThresholdDays: TRIAL_WIDGET_UPGRADE_THRESHOLD_DAYS,
   },
+
+  handRaiseLeadAttributes: HAND_RAISE_LEAD_ATTRIBUTES,
+
+  data() {
+    return {
+      isDismissed: false,
+    };
+  },
+
   computed: {
     currentTrialType() {
-      return this.$options.trialWidget.trialTypes[this.trialType];
+      return TRIAL_TYPES_CONFIG[this.trialType];
     },
     widgetRemainingDays() {
-      return sprintf(this.$options.trialWidget.i18n.widgetRemainingDays, {
+      return sprintf(TRIAL_WIDGET_REMAINING_DAYS, {
         daysLeft: this.daysRemaining,
       });
     },
@@ -50,32 +65,6 @@ export default {
     },
     expiredWidgetTitleText() {
       return this.currentTrialType.widgetTitleExpiredTrial;
-    },
-    ctaLink() {
-      return this.daysRemaining < this.$options.trialWidget.trialUpgradeThresholdDays
-        ? this.purchaseNowUrl
-        : this.trialDiscoverPagePath;
-    },
-    ctaText() {
-      return this.daysRemaining < this.$options.trialWidget.trialUpgradeThresholdDays
-        ? this.$options.trialWidget.i18n.upgradeText
-        : this.$options.trialWidget.i18n.learnMore;
-    },
-    ctaEventName() {
-      return this.daysRemaining < this.$options.trialWidget.trialUpgradeThresholdDays
-        ? this.$options.trialWidget.clickUpgradeLinkEventAction
-        : this.$options.trialWidget.clickLearnMoreLinkEventAction;
-    },
-    ctaUseHandRaiseLead() {
-      const { trialUpgradeThresholdDays } = this.$options.trialWidget;
-      return this.daysRemaining < trialUpgradeThresholdDays && this.trialType !== 'duo_pro';
-    },
-    ctaHandRaiseLeadTracking() {
-      return {
-        category: 'trial_widget',
-        action: 'click_button',
-        label: `${this.trialType}_contact_sales`,
-      };
     },
     isTrialActive() {
       return this.daysRemaining > 0;
@@ -87,17 +76,8 @@ export default {
       return snakeCase(this.currentTrialType.name.toLowerCase());
     },
   },
+
   methods: {
-    onCtaClick() {
-      this.trackEvent(this.ctaEventName, {
-        label: this.trackingLabel,
-      });
-    },
-    onSeeUpgradeOptionsClick() {
-      this.trackEvent(this.$options.trialWidget.clickSeeUpgradeOptionsLinkEventAction, {
-        label: this.trackingLabel,
-      });
-    },
     handleDismiss() {
       axios
         .post(this.dismissEndpoint, {
@@ -110,7 +90,7 @@ export default {
 
       this.isDismissed = true;
 
-      this.trackEvent(this.$options.trialWidget.clickDismissButtonEventAction, {
+      this.trackEvent(TRIAL_WIDGET_CLICK_DISMISS, {
         label: this.trackingLabel,
       });
     },
@@ -143,27 +123,7 @@ export default {
             <span class="gl-text-sm gl-text-neutral-700">
               {{ widgetRemainingDays }}
             </span>
-            <gl-link
-              v-if="!ctaUseHandRaiseLead"
-              :href="ctaLink"
-              class="gl-text-sm gl-font-bold gl-no-underline hover:gl-no-underline"
-              size="small"
-              data-testid="learn-about-features-btn"
-              :title="ctaText"
-              @click.stop="onCtaClick"
-            >
-              {{ ctaText }}
-            </gl-link>
-            <hand-raise-lead-button
-              v-if="ctaUseHandRaiseLead"
-              :button-attributes="$options.handRaiseLeadAttributes"
-              :button-text="ctaText"
-              :cta-tracking="ctaHandRaiseLeadTracking"
-              glm-content="trial-widget-upgrade-button"
-              data-testid="cta-hand-raise-lead-btn"
-              class="gl-font-bold"
-              @click.stop="onCtaClick"
-            />
+            <trial-widget-button data-testid="widget-cta" />
           </div>
         </div>
       </div>
@@ -178,15 +138,7 @@ export default {
               class="custom-gradient-progress gl-mb-4"
               aria-hidden="true"
             />
-            <gl-link
-              :href="purchaseNowUrl"
-              class="gl-center gl-mb-1 gl-text-sm gl-font-bold gl-text-blue-700 gl-no-underline hover:gl-no-underline"
-              data-testid="upgrade-options-btn"
-              :title="ctaText"
-              @click.stop="onSeeUpgradeOptionsClick"
-            >
-              {{ $options.trialWidget.i18n.seeUpgradeOptionsText }}
-            </gl-link>
+            <trial-widget-button data-testid="widget-cta" />
           </div>
         </div>
       </div>
@@ -198,7 +150,7 @@ export default {
       icon="close"
       category="tertiary"
       data-testid="dismiss-btn"
-      :aria-label="$options.trialWidget.i18n.dismiss"
+      :aria-label="$options.trialWidget.dismissLabel"
       @click="handleDismiss"
     />
   </div>

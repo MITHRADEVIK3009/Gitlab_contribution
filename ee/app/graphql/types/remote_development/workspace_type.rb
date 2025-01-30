@@ -53,7 +53,9 @@ module Types
         deprecated: { reason: 'Field is not used', milestone: '17.5' }
 
       field :max_hours_before_termination, GraphQL::Types::Int,
-        null: false, description: 'Number of hours until the workspace automatically terminates.'
+        null: false,
+        description: 'Number of hours until the workspace automatically terminates.',
+        deprecated: { reason: 'Field is not used', milestone: '17.9' }
 
       # TODO: https://gitlab.com/gitlab-org/gitlab/-/issues/510078 - Remove in 19.0
       field :devfile_ref, GraphQL::Types::String,
@@ -101,12 +103,22 @@ module Types
       field :updated_at, Types::TimeType,
         null: false, description: 'Timestamp of the last update to any mutable workspace property.'
 
+      field :workspace_variables,
+        ::Types::RemoteDevelopment::WorkspaceVariableType.connection_type,
+        null: true,
+        experiment: { milestone: '17.9' },
+        description: 'User defined variables associated with the workspace.', method: :user_provided_workspace_variables
+
       def project_id
         "gid://gitlab/Project/#{object.project_id}"
       end
 
       def editor
         'webide'
+      end
+
+      def max_hours_before_termination
+        ::RemoteDevelopment::WorkspaceOperations::MaxHoursBeforeTermination::MAX_HOURS_BEFORE_TERMINATION
       end
     end
   end

@@ -14,7 +14,6 @@ import {
 } from '@gitlab/ui';
 import { __, s__ } from '~/locale';
 import { getIdFromGraphQLId } from '~/graphql_shared/utils';
-import glFeatureFlagsMixin from '~/vue_shared/mixins/gl_feature_flags_mixin';
 import FrameworkBadge from '../shared/framework_badge.vue';
 import { ROUTE_EDIT_FRAMEWORK, CREATE_FRAMEWORKS_DOCS_URL } from '../../constants';
 import { isTopLevelGroup, convertFrameworkIdToGraphQl } from '../../utils';
@@ -41,7 +40,6 @@ export default {
   directives: {
     GlTooltip: GlTooltipDirective,
   },
-  mixins: [glFeatureFlagsMixin()],
   props: {
     groupPath: {
       type: String,
@@ -145,9 +143,7 @@ export default {
         ...scanExecutionPolicies.nodes,
         ...scanResultPolicies.nodes,
         ...pipelineExecutionPolicies.nodes,
-        ...(this.glFeatures.vulnerabilityManagementPolicyTypeGroup
-          ? vulnerabilityManagementPolicies.nodes
-          : []),
+        ...vulnerabilityManagementPolicies.nodes,
       ]
         .map((x) => x.name)
         .join(',');
@@ -259,7 +255,7 @@ export default {
       @row-clicked="toggleDrawer"
     >
       <template #cell(frameworkName)="{ item }">
-        <framework-badge :framework="item" :show-edit="isTopLevelGroup" />
+        <framework-badge :framework="item" :popover-mode="isTopLevelGroup ? 'edit' : 'details'" />
       </template>
       <template #cell(associatedProjects)="{ item: { projects } }">
         <div
@@ -291,6 +287,19 @@ export default {
           placement="bottom-end"
           no-caret
         >
+          <div class="gl-mx-2">
+            <gl-button
+              v-gl-tooltip.left.viewport
+              data-testid="action-copy-id"
+              :title="$options.i18n.copyIdExplanation"
+              class="!gl-justify-start"
+              category="tertiary"
+              :block="true"
+              @click="copyFrameworkId(item.id)"
+            >
+              {{ $options.i18n.actionCopyId }}: {{ getIdFromGraphQLId(item.id) }}
+            </gl-button>
+          </div>
           <template v-if="isTopLevelGroup">
             <div class="gl-mx-2">
               <gl-button
@@ -311,7 +320,7 @@ export default {
             >
               <gl-button
                 data-testid="action-delete"
-                class="!gl-justify-start"
+                class="!gl-justify-start !gl-border-none"
                 category="tertiary"
                 :block="true"
                 :disabled="shouldDisableDeleteAction(item)"
@@ -321,19 +330,6 @@ export default {
               </gl-button>
             </div>
           </template>
-          <div class="gl-mx-2">
-            <gl-button
-              v-gl-tooltip.left.viewport
-              data-testid="action-copy-id"
-              :title="$options.i18n.copyIdExplanation"
-              class="!gl-justify-start"
-              category="tertiary"
-              :block="true"
-              @click="copyFrameworkId(item.id)"
-            >
-              {{ $options.i18n.actionCopyId }}: {{ getIdFromGraphQLId(item.id) }}
-            </gl-button>
-          </div>
         </gl-disclosure-dropdown>
       </template>
       <template #empty>

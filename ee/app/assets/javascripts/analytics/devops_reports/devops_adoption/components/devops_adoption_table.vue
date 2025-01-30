@@ -11,6 +11,7 @@ import {
 import { uniqueId } from 'lodash';
 import LocalStorageSync from '~/vue_shared/components/local_storage_sync.vue';
 import HelpIcon from '~/vue_shared/components/help_icon/help_icon.vue';
+import { __, sprintf } from '~/locale';
 import {
   TABLE_SORT_BY_STORAGE_KEY,
   TABLE_SORT_DESC_STORAGE_KEY,
@@ -43,7 +44,8 @@ const thClass = ['!gl-bg-white', 'gl-text-subtle'];
 
 const fieldOptions = {
   thClass,
-  thAttr: { 'data-testid': 'headers' },
+  // eslint-disable-next-line max-params
+  thAttr: (value, key, item, type) => (type === 'head' ? { 'data-testid': 'headers' } : {}),
   formatter,
   sortable: true,
   sortByFormatted: true,
@@ -102,6 +104,7 @@ export default {
           key: 'name',
           label: I18N_GROUP_COL_LABEL,
           ...fieldOptions,
+          isRowHeader: true,
           thClass: ['gl-w-30', ...thClass],
         },
         ...this.cols.map((item) => ({
@@ -138,6 +141,11 @@ export default {
     getGroupAdoptionPath(fullPath) {
       return getGroupAdoptionPath(fullPath);
     },
+    helpIconAltText(tooltipText) {
+      return sprintf(__('%{tooltipText} image'), {
+        tooltipText,
+      });
+    },
   },
 };
 </script>
@@ -161,6 +169,7 @@ export default {
             v-gl-tooltip.hover="header.tooltip"
             class="gl-ml-3"
             data-testid="question-icon"
+            :alt="helpIconAltText(header.tooltip)"
           />
         </div>
       </template>

@@ -12,7 +12,6 @@ RSpec.describe Gitlab::Tracking::AiTracking, feature_category: :value_stream_man
     let(:event_name) { 'some_unknown_event' }
 
     before do
-      stub_feature_flags(move_ai_tracking_to_instrumentation_layer: false)
       allow(Gitlab::ClickHouse).to receive(:globally_enabled_for_analytics?).and_return(true)
     end
 
@@ -23,14 +22,6 @@ RSpec.describe Gitlab::Tracking::AiTracking, feature_category: :value_stream_man
     end
 
     shared_examples 'common event tracking for' do |model_class|
-      let(:expected_event_hash) do
-        {
-          user: current_user,
-          event: event_name,
-          branch_name: 'main'
-        }
-      end
-
       context 'when clickhouse is disabled for analytics' do
         before do
           allow(Gitlab::ClickHouse).to receive(:globally_enabled_for_analytics?).and_return(false)
@@ -65,7 +56,8 @@ RSpec.describe Gitlab::Tracking::AiTracking, feature_category: :value_stream_man
       let(:expected_event_hash) do
         {
           user: current_user,
-          event: event_name
+          event: event_name,
+          namespace_path: nil
         }
       end
 
@@ -91,11 +83,26 @@ RSpec.describe Gitlab::Tracking::AiTracking, feature_category: :value_stream_man
       let(:expected_event_hash) do
         {
           user: current_user,
-          event: event_name
+          event: event_name,
+          namespace_path: nil
         }
       end
 
       include_examples 'common event tracking for', Ai::DuoChatEvent
+
+      context 'with clickhouse not available' do
+        before do
+          allow(Gitlab::ClickHouse).to receive(:globally_enabled_for_analytics?).and_return(false)
+        end
+
+        it 'stores event to postgres' do
+          expect_next_instance_of(Ai::DuoChatEvent, expected_event_hash) do |instance|
+            expect(instance).to receive(:store_to_pg).once
+          end
+
+          track_event
+        end
+      end
     end
   end
 end

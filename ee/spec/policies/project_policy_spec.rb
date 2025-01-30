@@ -3011,7 +3011,7 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
         }
       end
 
-      let(:member_role_abilities) { { admin_compliance_framework: true } }
+      let(:member_role_abilities) { { read_compliance_dashboard: true, admin_compliance_framework: true } }
 
       let(:allowed_abilities) do
         [
@@ -3110,6 +3110,13 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
         [:admin_protected_branch, :read_protected_branch, :create_protected_branch,
          :update_protected_branch, :destroy_protected_branch]
       end
+
+      it_behaves_like 'custom roles abilities'
+    end
+
+    context 'for a member role with `manage_protected_tags` true' do
+      let(:member_role_abilities) { { manage_protected_tags: true } }
+      let(:allowed_abilities) { [:manage_protected_tags] }
 
       it_behaves_like 'custom roles abilities'
     end

@@ -26,8 +26,8 @@ module EE
       jsonb_accessor :search,
         global_search_code_enabled: [:boolean, { default: true }],
         global_search_commits_enabled: [:boolean, { default: true }],
-        global_search_wiki_enabled: [:boolean, { default: true }],
-        global_search_snippet_titles_enabled: [:boolean, { default: true }]
+        global_search_epics_enabled: [:boolean, { default: true }],
+        global_search_wiki_enabled: [:boolean, { default: true }]
 
       jsonb_accessor :zoekt_settings,
         zoekt_auto_delete_lost_nodes: [:boolean, { default: true }],
@@ -68,12 +68,10 @@ module EE
         elasticsearch_indexed_file_size_limit_kb: [:integer, { default: 1024 }],
         elasticsearch_max_code_indexing_concurrency: [:integer, { default: 30 }]
 
-      validates :duo_workflow, json_schema: { filename: "application_setting_duo_workflow" }
-
       validates :clickhouse, json_schema: { filename: "application_setting_clickhouse" }
-
+      validates :search, json_schema: { filename: 'application_setting_search' }
+      validates :duo_workflow, json_schema: { filename: "application_setting_duo_workflow" }
       validates :integrations, json_schema: { filename: "application_setting_integrations" }
-
       validates :elasticsearch, json_schema: { filename: "application_setting_elasticsearch" }
 
       jsonb_accessor :cluster_agents,
@@ -282,13 +280,8 @@ module EE
         allow_nil: false,
         inclusion: { in: [true, false], message: N_('must be a boolean value') }
 
-      validates :search, json_schema: { filename: 'application_setting_search' }
       validates :zoekt_settings, json_schema: { filename: 'application_setting_zoekt_settings' }
       validates :zoekt_cpu_to_tasks_ratio, numericality: { greater_than: 0.0 }
-
-      validates :security_policy_scheduled_scans_max_concurrency,
-        presence: true,
-        numericality: { only_integer: true, greater_than_or_equal_to: 0 }
 
       validates :code_creation, json_schema: { filename: 'application_setting_code_creation' }
 
@@ -297,7 +290,6 @@ module EE
         inclusion: { in: [true, false], message: N_('must be a boolean value') }
 
       after_commit :update_personal_access_tokens_lifetime, if: :saved_change_to_max_personal_access_token_lifetime?
-      after_commit :resume_elasticsearch_indexing
     end
 
     class_methods do
@@ -349,7 +341,6 @@ module EE
           secret_detection_token_revocation_url: nil,
           secret_detection_token_revocation_token: nil,
           secret_detection_revocation_token_types_url: nil,
-          security_policy_scheduled_scans_max_concurrency: 10000,
           max_number_of_repository_downloads: 0,
           max_number_of_repository_downloads_within_time_period: 0,
           git_rate_limit_users_allowlist: [],
@@ -626,10 +617,14 @@ module EE
     end
 
     def seat_control_user_cap?
+      return false unless License.feature_available?(:seat_control) # rubocop:disable Gitlab/LicenseAvailableUsage -- Does not have cyclical dependency as it's not used for Registration features
+
       seat_control == SEAT_CONTROL_USER_CAP
     end
 
     def seat_control_block_overages?
+      return false unless License.feature_available?(:seat_control) # rubocop:disable Gitlab/LicenseAvailableUsage -- Does not have cyclical dependency as it's not used for Registration features
+
       seat_control == SEAT_CONTROL_BLOCK_OVERAGES
     end
 
@@ -646,12 +641,6 @@ module EE
         .from("(SELECT) as projects") # SELECT from "nothing" since the EXISTS queries have all the conditions.
         .merge(indexed_namespaces.or(indexed_projects))
         .exists?
-    end
-
-    def resume_elasticsearch_indexing
-      return false unless saved_changes['elasticsearch_pause_indexing'] == [true, false]
-
-      ElasticIndexingControlWorker.perform_async
     end
 
     def update_personal_access_tokens_lifetime

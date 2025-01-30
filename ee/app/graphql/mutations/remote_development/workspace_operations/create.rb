@@ -35,8 +35,9 @@ module Mutations
 
         argument :max_hours_before_termination,
           GraphQL::Types::Int,
-          required: true,
-          description: 'Maximum hours the workspace can exist before it is automatically terminated.'
+          required: false,
+          description: 'Maximum hours the workspace can exist before it is automatically terminated.',
+          deprecated: { reason: 'Field is not used', milestone: '17.9' }
 
         argument :project_id,
           ::Types::GlobalIDType[::Project],
@@ -58,6 +59,7 @@ module Mutations
         argument :devfile_path,
           GraphQL::Types::String,
           required: false,
+          default_value: nil,
           description: 'Project path containing the devfile used to configure the workspace. ' \
             'If not provided, the GitLab default devfile is used.'
 

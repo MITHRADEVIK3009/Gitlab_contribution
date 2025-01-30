@@ -9,7 +9,6 @@
 #   pipeline - object to filter findings
 #   params:
 #     severity:    Array<String>
-#     confidence:  Array<String>
 #     report_type: Array<String>
 #     scope:       String
 #     limit:       Int
@@ -50,6 +49,8 @@ module Security
       # Kaminari increments the LIMIT on the outer relation query by 1 to
       # determine if there are further pages to load. See https://github.com/kaminari/kaminari/blob/13b59ce7ab4e3d0e3072272251de734f918d5f8f/kaminari-activerecord/lib/kaminari/activerecord/active_record_relation_methods.rb#L83-L101
 
+      return Security::Finding.none unless pipeline
+
       lateral_relation = Security::Finding
         .where('"security_findings"."scan_id" = "security_scans"."id"') # rubocop:disable CodeReuse/ActiveRecord
         .where('"security_findings"."severity" = "severities"."severity"') # rubocop:disable CodeReuse/ActiveRecord
@@ -57,7 +58,6 @@ module Security
         .deduplicated
         .ordered(params[:sort])
         .then { |relation| by_uuid(relation) }
-        .then { |relation| by_confidence_levels(relation) }
         .then { |relation| by_scanner_external_ids(relation) }
         .then { |relation| by_state(relation) }
         .then { |relation| by_include_dismissed(relation) }
@@ -116,12 +116,6 @@ module Security
       return relation unless params[:state].present?
 
       relation.by_state(params[:state])
-    end
-
-    def by_confidence_levels(relation)
-      return relation unless params[:confidence]
-
-      relation.by_confidence_levels(params[:confidence])
     end
 
     def by_report_types(relation)

@@ -32,6 +32,12 @@ module CodeSuggestions
         :code_suggestions
       end
 
+      def licensed_feature
+        return :amazon_q if ::Ai::AmazonQ.connected?
+
+        :ai_features
+      end
+
       def feature_disabled?
         # In case the code suggestions feature is being used via self-hosted models,
         # it can also be disabled completely. In such cases, this check

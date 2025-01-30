@@ -48,11 +48,12 @@ RSpec.describe ApplicationSetting, feature_category: :shared, type: :model do
     it { expect(setting.fetch_observability_alerts_from_cloud).to eq(true) }
     it { expect(setting.global_search_code_enabled).to be(true) }
     it { expect(setting.global_search_commits_enabled).to be(true) }
+    it { expect(setting.global_search_epics_enabled).to be(true) }
+    it { expect(setting.global_search_issues_enabled).to be(true) }
     it { expect(setting.global_search_merge_requests_enabled).to be(true) }
-    it { expect(setting.global_search_work_items_enabled).to be(true) }
-    it { expect(setting.global_search_wiki_enabled).to be(true) }
-    it { expect(setting.global_search_users_enabled).to be(true) }
     it { expect(setting.global_search_snippet_titles_enabled).to be(true) }
+    it { expect(setting.global_search_users_enabled).to be(true) }
+    it { expect(setting.global_search_wiki_enabled).to be(true) }
   end
 
   describe 'validations' do
@@ -129,12 +130,6 @@ RSpec.describe ApplicationSetting, feature_category: :shared, type: :model do
                          .only_integer
                          .is_greater_than_or_equal_to(5)
                          .is_less_than_or_equal_to(::Security::ScanResultPolicy::POLICIES_LIMIT)
-      end
-
-      it do
-        is_expected.to validate_numericality_of(:security_policy_scheduled_scans_max_concurrency)
-                         .only_integer
-                         .is_greater_than_or_equal_to(0)
       end
 
       it { expect(described_class).to validate_jsonb_schema(['application_setting_security_policies']) }
@@ -875,20 +870,6 @@ RSpec.describe ApplicationSetting, feature_category: :shared, type: :model do
       expect(setting.elasticsearch_indexing).to be_truthy
       expect(setting.elasticsearch_search?).to be_truthy
       expect(setting.elasticsearch_search).to be_truthy
-    end
-  end
-
-  describe '#elasticsearch_pause_indexing', feature_category: :global_search do
-    before do
-      setting.elasticsearch_pause_indexing = true
-    end
-
-    it 'resumes indexing' do
-      expect(ElasticIndexingControlWorker).to receive(:perform_async)
-
-      setting.save!
-      setting.elasticsearch_pause_indexing = false
-      setting.save!
     end
   end
 

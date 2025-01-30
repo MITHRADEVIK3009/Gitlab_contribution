@@ -29,6 +29,7 @@ export const createWorkItemMutationResponse = {
           deleteWorkItem: false,
           updateWorkItem: false,
         },
+        mockWidgets: [],
         widgets: [],
       },
       errors: [],
@@ -199,4 +200,36 @@ export const workItemChangeTypeWidgets = {
     updatedAt: '2024-12-05T16:24:56Z',
     __typename: 'WorkItemWidgetProgress',
   },
+};
+
+export const promoteToEpicMutationResponse = {
+  data: {
+    promoteToEpic: {
+      epic: {
+        id: 'gid://gitlab/Epic/225',
+        webPath: '/groups/gitlab-org/-/epics/265',
+        __typename: 'Epic',
+      },
+      errors: [],
+      __typename: 'PromoteToEpicPayload',
+    },
+  },
+};
+
+export const getEpicWeightWidgetDefinitions = (editable = false) => {
+  return [
+    {
+      id: 'gid://gitlab/WorkItems::Type/6',
+      name: 'Epic',
+      widgetDefinitions: [
+        {
+          type: 'WEIGHT',
+          editable,
+          rollUp: false,
+          __typename: 'WorkItemWidgetDefinitionWeight',
+        },
+      ],
+      __typename: 'WorkItemType',
+    },
+  ];
 };

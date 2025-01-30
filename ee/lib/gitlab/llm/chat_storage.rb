@@ -9,15 +9,16 @@ module Gitlab
       POSTGRESQL_STORAGE = "postgresql"
       REDIS_STORAGE = "redis"
 
-      delegate :messages, to: :read_storage
+      delegate :messages, :current_thread, to: :read_storage
 
-      def initialize(user, agent_version_id = nil)
+      def initialize(user, agent_version_id = nil, thread = nil)
         @user = user
         @agent_version_id = agent_version_id
+        @thread = thread
       end
 
       def add(message)
-        postgres_storage.add(message) if ::Feature.enabled?(:duo_chat_storage_postgresql_write, user)
+        postgres_storage.add(message)
         redis_storage.add(message)
       end
 
@@ -28,12 +29,12 @@ module Gitlab
         return unless message
 
         message.extras[key] = value
-        postgres_storage.update_message_extras(message) if ::Feature.enabled?(:duo_chat_storage_postgresql_write, user)
+        postgres_storage.update_message_extras(message)
         redis_storage.update(message)
       end
 
       def set_has_feedback(message)
-        postgres_storage.set_has_feedback(message) if ::Feature.enabled?(:duo_chat_storage_postgresql_write, user)
+        postgres_storage.set_has_feedback(message)
         redis_storage.set_has_feedback(message)
       end
 
@@ -62,13 +63,13 @@ module Gitlab
       end
 
       def clear!
-        postgres_storage.clear! if ::Feature.enabled?(:duo_chat_storage_postgresql_write, user)
+        postgres_storage.clear!
         redis_storage.clear!
       end
 
       private
 
-      attr_reader :user, :agent_version_id
+      attr_reader :user, :agent_version_id, :thread
 
       def storage_class(type)
         "Gitlab::Llm::ChatStorage::#{type.camelize}".constantize
@@ -82,13 +83,12 @@ module Gitlab
       end
 
       def read_storage
-        return postgres_storage if ::Feature.enabled?(:duo_chat_storage_postgresql_read, user)
-
-        redis_storage
+        postgres_storage
       end
 
       def postgres_storage
-        @postgres_storage ||= storage_class(POSTGRESQL_STORAGE).new(user, agent_version_id)
+        @postgres_storage ||= storage_class(POSTGRESQL_STORAGE)
+          .new(user, agent_version_id, thread)
       end
 
       def redis_storage

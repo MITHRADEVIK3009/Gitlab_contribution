@@ -6,6 +6,10 @@ module Projects
     include GovernUsageProjectTracking
     include Gitlab::InternalEventsTracking
 
+    before_action only: :index do
+      push_frontend_feature_flag(:project_component_filter, project)
+    end
+
     before_action :authorize_read_dependency_list!
 
     feature_category :dependency_management
@@ -65,8 +69,15 @@ module Projects
     end
 
     def dependency_list_params
-      params.permit(:sort_by, :sort, :filter, :page, :per_page, source_types: []).with_defaults(
-        source_types: default_source_type_filters)
+      params.permit(
+        :filter,
+        :page,
+        :per_page,
+        :sort,
+        :sort_by,
+        component_names: [],
+        source_types: []
+      ).with_defaults(source_types: default_source_type_filters)
     end
 
     def default_source_type_filters

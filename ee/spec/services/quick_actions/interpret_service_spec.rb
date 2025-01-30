@@ -52,6 +52,31 @@ RSpec.describe QuickActions::InterpretService, feature_category: :team_planning 
     end
   end
 
+  shared_examples 'copy_metadata command' do
+    it 'fetches issue or merge request and copies labels and milestone if content contains /copy_metadata reference' do
+      source_issuable # populate the issue
+      todo_label # populate this label
+      inreview_label # populate this label
+      _, updates, _ = service.execute(content, issuable)
+
+      expect(updates[:add_label_ids]).to match_array([inreview_label.id, todo_label.id])
+
+      if source_issuable.milestone
+        expect(updates[:milestone_id]).to eq(source_issuable.milestone.id)
+      else
+        expect(updates).not_to have_key(:milestone_id)
+      end
+    end
+
+    it 'returns the copy metadata message' do
+      _, _, message = service.execute("/copy_metadata #{source_issuable.to_reference}", issuable)
+      translated_string = _("Copied labels and milestone from %{source_issuable_to_reference}.")
+      formatted_message = format(translated_string, source_issuable_to_reference: source_issuable.to_reference.to_s)
+
+      expect(message).to eq(formatted_message)
+    end
+  end
+
   describe '#execute' do
     let(:merge_request) { create(:merge_request, source_project: project) }
 
@@ -976,6 +1001,38 @@ RSpec.describe QuickActions::InterpretService, feature_category: :team_planning 
       it_behaves_like 'execute epic hierarchy commands'
     end
 
+    context '/copy_metadata command' do
+      let(:another_group) { build(:group) }
+
+      before do
+        stub_licensed_features(epics: true)
+        another_group.add_planner(current_user)
+        group.add_planner(current_user)
+      end
+
+      context "when a work item type epic is passed" do
+        let(:todo_label) { create(:group_label, group: group, title: 'To Do') }
+        let(:inreview_label) { create(:group_label, group: group, title: 'In Review') }
+        let(:milestone) { create(:milestone, :on_group, group: group, title: '9.10') }
+        let(:service) { described_class.new(container: group, current_user: current_user) }
+        let(:source_issuable) do
+          create(:work_item, :epic, namespace: group, milestone: milestone).tap do |wi|
+            wi.labels << [todo_label, inreview_label]
+          end
+        end
+
+        let(:content) { "/copy_metadata #{source_issuable.to_reference(group)}" }
+
+        it_behaves_like 'copy_metadata command' do
+          let(:issuable) { create(:work_item, namespace: group) }
+        end
+
+        it_behaves_like 'failed command' do
+          let(:issuable) { create(:work_item, namespace: another_group) }
+        end
+      end
+    end
+
     shared_examples 'weight command' do
       it 'populates weight specified by the /weight command' do
         _, updates = service.execute(content, issuable)
@@ -1440,59 +1497,6 @@ RSpec.describe QuickActions::InterpretService, feature_category: :team_planning 
     end
 
     it_behaves_like 'quick actions that change work item type ee'
-
-    context 'duo_code_review command' do
-      let(:merge_request) { create(:merge_request, reviewers: [user]) }
-      let(:content) { '/duo_code_review' }
-      let(:allowed?) { true }
-      let(:bot_user) { ::Users::Internal.duo_code_review_bot }
-
-      before do
-        allow(merge_request)
-          .to receive(:ai_review_merge_request_allowed?)
-          .with(current_user)
-          .and_return(allowed?)
-      end
-
-      it 'assigns merge request to Duo Code Review bot' do
-        _, updates, message = service.execute(content, merge_request)
-
-        expect(message).to eq _('Request for a Duo Code Review queued.')
-        expect(updates[:reviewer_ids]).to include(bot_user.id)
-      end
-
-      it 'keeps original reviewers assigned' do
-        _, updates = service.execute(content, merge_request)
-
-        expect(updates[:reviewer_ids]).to include(bot_user.id)
-        expect(updates[:reviewer_ids]).to include(user.id)
-      end
-
-      context 'when merge request is asigned to Duo Code Review bot for review' do
-        let(:merge_request) { create(:merge_request, reviewers: [bot_user]) }
-
-        it 'calls ::MergeRequests::RequestReviewService' do
-          expect_next_instance_of(
-            MergeRequests::RequestReviewService,
-            project: merge_request.project, current_user: current_user
-          ) do |service|
-            expect(service).to receive(:execute).with(merge_request, bot_user)
-          end
-
-          service.execute(content, merge_request)
-        end
-      end
-
-      context 'when user is not allowed to execute quick action' do
-        let(:allowed?) { false }
-
-        it 'does not assign merge request to Duo Code Review bot' do
-          _, updates = service.execute(content, merge_request)
-
-          expect(updates).to be_empty
-        end
-      end
-    end
   end
 
   describe '#explain' do

@@ -30,28 +30,48 @@ RSpec.describe Ai::Conversation::Thread, type: :model, feature_category: :duo_ch
         expect(expired_threads).to contain_exactly(old_thread)
       end
     end
+
+    describe '.for_conversation_type' do
+      subject(:threads) { described_class.for_conversation_type(:duo_chat) }
+
+      let_it_be(:duo_chat_thread) { create(:ai_conversation_thread, conversation_type: :duo_chat) }
+
+      it 'returns threads' do
+        expect(threads).to contain_exactly(duo_chat_thread)
+      end
+    end
+
+    describe '.ordered' do
+      subject(:threads) { described_class.ordered }
+
+      let_it_be(:thread_1) { create(:ai_conversation_thread, last_updated_at: 1.day.ago) }
+      let_it_be(:thread_2) { create(:ai_conversation_thread) }
+
+      it 'returns the recently interacted thread first' do
+        expect(threads).to eq([thread_2, thread_1])
+      end
+    end
   end
 
   describe 'callbacks' do
-    describe 'before_validation :populate_organization_id' do
+    describe 'before_create :populate_organization_id' do
       let_it_be(:organization) { create(:organization) }
 
       let(:user) { create(:user, organizations: [organization]) }
 
-      it 'sets organization_id from user namespace' do
+      it 'assigns organization_id from user organization' do
         thread = described_class.create!(user: user, conversation_type: :duo_chat)
 
         expect(thread.organization_id).to eq(user.organizations.first.id)
       end
 
-      context 'when user has no namespace' do
-        let_it_be(:organization) { create(:organization, :default) }
-        let(:user) { create(:user) }
+      context 'when user is not assigned to an organization' do
+        let(:user) { create(:user, organizations: []) }
 
-        it 'sets defautl organization_id' do
+        it 'assigns organization_id from first found organization' do
           thread = described_class.create!(user: user, conversation_type: :duo_chat)
 
-          expect(thread.organization_id).to eq(Organizations::Organization::DEFAULT_ORGANIZATION_ID)
+          expect(thread.organization_id).to eq(Organizations::Organization.first.id)
         end
       end
     end

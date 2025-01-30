@@ -48,6 +48,15 @@
   :weight: 1
   :idempotent: false
   :tags: []
+- :name: cronjob:ai_active_context_bulk_process
+  :worker_name: Ai::ActiveContext::BulkProcessWorker
+  :feature_category: :global_search
+  :has_external_dependencies: false
+  :urgency: :low
+  :resource_boundary: :cpu
+  :weight: 1
+  :idempotent: true
+  :tags: []
 - :name: cronjob:analytics_cycle_analytics_consistency
   :worker_name: Analytics::CycleAnalytics::ConsistencyWorker
   :feature_category: :value_stream_management
@@ -597,6 +606,15 @@
   :weight: 1
   :idempotent: true
   :tags: []
+- :name: cronjob:sbom_delete_expired_exports
+  :worker_name: Sbom::DeleteExpiredExportsWorker
+  :feature_category: :dependency_management
+  :has_external_dependencies: false
+  :urgency: :low
+  :resource_boundary: :cpu
+  :weight: 1
+  :idempotent: true
+  :tags: []
 - :name: cronjob:search_elastic_index_embedding_bulk_cron
   :worker_name: Search::ElasticIndexEmbeddingBulkCronWorker
   :feature_category: :global_search
@@ -660,6 +678,15 @@
   :weight: 1
   :idempotent: false
   :tags: []
+- :name: cronjob:security_pipeline_execution_policies_schedule
+  :worker_name: Security::PipelineExecutionPolicies::ScheduleWorker
+  :feature_category: :security_policy_management
+  :has_external_dependencies: false
+  :urgency: :low
+  :resource_boundary: :unknown
+  :weight: 1
+  :idempotent: true
+  :tags: []
 - :name: cronjob:security_policies_report_security_policies_metrics
   :worker_name: Security::Policies::ReportSecurityPoliciesMetricsWorker
   :feature_category: :security_policy_management
@@ -698,7 +725,7 @@
   :tags: []
 - :name: cronjob:usage_events_dump_write_buffer_cron
   :worker_name: UsageEvents::DumpWriteBufferCronWorker
-  :feature_category: :database
+  :feature_category: :value_stream_management
   :has_external_dependencies: false
   :urgency: :low
   :resource_boundary: :unknown
@@ -1965,6 +1992,15 @@
   :weight: 1
   :idempotent: false
   :tags: []
+- :name: merge_requests_approval_metrics_event
+  :worker_name: MergeRequests::ApprovalMetricsEventWorker
+  :feature_category: :code_review_workflow
+  :has_external_dependencies: false
+  :urgency: :low
+  :resource_boundary: :unknown
+  :weight: 1
+  :idempotent: true
+  :tags: []
 - :name: merge_requests_capture_suggested_reviewers_accepted
   :worker_name: MergeRequests::CaptureSuggestedReviewersAcceptedWorker
   :feature_category: :code_review_workflow
@@ -2388,6 +2424,15 @@
   :weight: 1
   :idempotent: true
   :tags: []
+- :name: search_zoekt_index_mark_as_pending_eviction_event
+  :worker_name: Search::Zoekt::IndexMarkAsPendingEvictionEventWorker
+  :feature_category: :global_search
+  :has_external_dependencies: false
+  :urgency: :low
+  :resource_boundary: :unknown
+  :weight: 1
+  :idempotent: true
+  :tags: []
 - :name: search_zoekt_index_marked_as_ready_event
   :worker_name: Search::Zoekt::IndexMarkedAsReadyEventWorker
   :feature_category: :global_search
@@ -2541,6 +2586,15 @@
   :weight: 1
   :idempotent: true
   :tags: []
+- :name: search_zoekt_update_index_used_storage_bytes_event
+  :worker_name: Search::Zoekt::UpdateIndexUsedStorageBytesEventWorker
+  :feature_category: :global_search
+  :has_external_dependencies: false
+  :urgency: :low
+  :resource_boundary: :unknown
+  :weight: 1
+  :idempotent: true
+  :tags: []
 - :name: secrets_management_provision_project_secrets_manager
   :worker_name: SecretsManagement::ProvisionProjectSecretsManagerWorker
   :feature_category: :secrets_management
@@ -2624,6 +2678,15 @@
   :tags: []
 - :name: security_persist_security_policies
   :worker_name: Security::PersistSecurityPoliciesWorker
+  :feature_category: :security_policy_management
+  :has_external_dependencies: false
+  :urgency: :low
+  :resource_boundary: :unknown
+  :weight: 1
+  :idempotent: true
+  :tags: []
+- :name: security_pipeline_execution_policies_run_schedule
+  :worker_name: Security::PipelineExecutionPolicies::RunScheduleWorker
   :feature_category: :security_policy_management
   :has_external_dependencies: false
   :urgency: :low
@@ -2948,6 +3011,15 @@
   :tags: []
 - :name: vulnerabilities_update_namespace_ids_of_vulnerability_reads
   :worker_name: Vulnerabilities::UpdateNamespaceIdsOfVulnerabilityReadsWorker
+  :feature_category: :vulnerability_management
+  :has_external_dependencies: false
+  :urgency: :low
+  :resource_boundary: :unknown
+  :weight: 1
+  :idempotent: true
+  :tags: []
+- :name: vulnerabilities_update_traversal_ids_of_vulnerability_statistic
+  :worker_name: Vulnerabilities::UpdateTraversalIdsOfVulnerabilityStatisticWorker
   :feature_category: :vulnerability_management
   :has_external_dependencies: false
   :urgency: :low

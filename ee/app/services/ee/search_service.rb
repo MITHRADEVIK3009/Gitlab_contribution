@@ -28,7 +28,6 @@ module EE
     override :projects
     def projects
       return unless params[:project_ids].present? && params[:project_ids].is_a?(String)
-      return unless ::Feature.enabled?(:advanced_search_multi_project_select, current_user)
 
       project_ids = params[:project_ids].split(',')
       the_projects = ::Project.where(id: project_ids)
@@ -45,8 +44,14 @@ module EE
     override :global_search_enabled_for_scope?
     def global_search_enabled_for_scope?
       case params[:scope]
+      when 'blobs'
+        ::Feature.enabled?(:global_search_code_tab, current_user, type: :ops)
+      when 'commits'
+        ::Feature.enabled?(:global_search_commits_tab, current_user, type: :ops)
       when 'epics'
         ::Feature.enabled?(:global_search_epics_tab, current_user, type: :ops)
+      when 'wiki_blobs'
+        ::Feature.enabled?(:global_search_wiki_tab, current_user, type: :ops)
       else
         super
       end

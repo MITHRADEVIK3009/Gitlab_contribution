@@ -11,11 +11,15 @@ import {
   extractPolicyContent,
 } from 'ee/security_orchestration/components/utils';
 import OverloadWarningModal from 'ee/security_orchestration/components/overload_warning_modal.vue';
-import { POLICY_TYPE_COMPONENT_OPTIONS } from 'ee/security_orchestration/components/constants';
+import {
+  DEFAULT_SKIP_SI_CONFIGURATION,
+  POLICY_TYPE_COMPONENT_OPTIONS,
+} from 'ee/security_orchestration/components/constants';
 import {
   policyBodyToYaml,
   policyToYaml,
 } from 'ee/security_orchestration/components/policy_editor/utils';
+import SkipCiSelector from 'ee/security_orchestration/components/policy_editor/skip_ci_selector.vue';
 import {
   EDITOR_MODE_RULE,
   EDITOR_MODE_YAML,
@@ -68,6 +72,7 @@ export default {
     exceedingActionsMessage: s__(
       'SecurityOrchestration|Policy has reached the maximum of %{actionsCount} %{actions}',
     ),
+    configurationTitle: s__('SecurityOrchestration|Additional configuration'),
   },
   apollo: {
     projectsCount: {
@@ -89,6 +94,7 @@ export default {
     },
   },
   components: {
+    SkipCiSelector,
     DisabledSection,
     GlButton,
     GlEmptyState,
@@ -155,6 +161,11 @@ export default {
     const { policy, parsingError } = createPolicyObject(yamlEditorValue);
     const { hasParsingError } = parsingError;
 
+    const hasSkipCi = 'skip_ci' in policy;
+    if (!hasSkipCi && this.glFeatures.securityPoliciesSkipCi) {
+      policy.skip_ci = DEFAULT_SKIP_SI_CONFIGURATION;
+    }
+
     return {
       parsingError,
       projectsCount: 0,
@@ -173,6 +184,9 @@ export default {
     };
   },
   computed: {
+    hasSkipCiConfiguration() {
+      return this.glFeatures.securityPoliciesSkipCi;
+    },
     actionSectionError() {
       return this.specificActionSectionError || this.$options.i18n.ACTION_SECTION_DISABLE_ERROR;
     },
@@ -393,6 +407,16 @@ export default {
             </gl-button>
           </span>
         </div>
+      </disabled-section>
+    </template>
+
+    <template v-if="hasSkipCiConfiguration" #settings>
+      <disabled-section :disabled="false">
+        <template #title>
+          <h4>{{ $options.i18n.configurationTitle }}</h4>
+        </template>
+
+        <skip-ci-selector :skip-ci-configuration="policy.skip_ci" @changed="handleUpdateProperty" />
       </disabled-section>
     </template>
 

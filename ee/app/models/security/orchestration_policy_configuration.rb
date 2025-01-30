@@ -60,6 +60,10 @@ module Security
         .merge(for_management_project(management_project_id))
     end
 
+    scope :for_namespace_and_projects, ->(namespace_ids, project_ids) do
+      for_namespace(namespace_ids).or(for_project(project_ids))
+    end
+
     delegate :actual_limits, :actual_plan_name, :actual_plan, to: :source
 
     def self.policy_management_project?(project_id)
@@ -152,6 +156,7 @@ module Security
       yaml_differs_from_db?(security_policies.type_approval_policy, scan_result_policies) ||
         yaml_differs_from_db?(security_policies.type_scan_execution_policy, scan_execution_policy) ||
         yaml_differs_from_db?(security_policies.type_pipeline_execution_policy, pipeline_execution_policy) ||
+        yaml_differs_from_db?(security_policies.type_pipeline_execution_schedule_policy, pipeline_execution_schedule_policy) ||
         yaml_differs_from_db?(security_policies.type_vulnerability_management_policy, vulnerability_management_policy)
     end
 

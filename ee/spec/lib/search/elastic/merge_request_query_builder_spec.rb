@@ -213,34 +213,10 @@ RSpec.describe ::Search::Elastic::MergeRequestQueryBuilder, :elastic_helpers, fe
           assert_names_in_query(build, with: %w[filters:not_author])
         end
       end
-
-      context 'when search_mr_filter_author flag is false' do
-        before do
-          stub_feature_flags(search_mr_filter_author: false)
-        end
-
-        it 'does not apply filters' do
-          assert_names_in_query(build, without: %w[filters:author filters:not_author])
-        end
-
-        context 'when author_username options are provided' do
-          let(:options) do
-            base_options.merge(author_username: user.username, not_author_username: user.username)
-          end
-
-          it 'does not apply filters' do
-            assert_names_in_query(build, without: %w[filters:author filters:not_author])
-          end
-        end
-      end
     end
 
     describe 'labels' do
       let_it_be(:label) { create(:label, project: authorized_project) }
-
-      before do
-        set_elasticsearch_migration_to(:reindex_merge_requests_to_backfill_label_ids, including: true)
-      end
 
       it 'does not include labels filter by default' do
         assert_names_in_query(build, without: %w[filters:label_ids])
@@ -251,16 +227,6 @@ RSpec.describe ::Search::Elastic::MergeRequestQueryBuilder, :elastic_helpers, fe
 
         it 'applies label filters' do
           assert_names_in_query(build, with: %w[filters:label_ids])
-        end
-
-        context 'when the migration is not finished' do
-          before do
-            set_elasticsearch_migration_to(:reindex_merge_requests_to_backfill_label_ids, including: false)
-          end
-
-          it 'does not include labels filter' do
-            assert_names_in_query(build, without: %w[filters:label_ids])
-          end
         end
       end
     end

@@ -98,7 +98,7 @@ module EE
         field :workspaces,
           ::Types::RemoteDevelopment::WorkspaceType.connection_type,
           null: true,
-          resolver: ::Resolvers::RemoteDevelopment::AdminWorkspacesResolver,
+          resolver: ::Resolvers::RemoteDevelopment::WorkspacesAdminResolver,
           description: 'Find workspaces across the entire instance. This field is only available to instance admins, ' \
                        'it will return an empty result for all non-admins.'
         field :instance_external_audit_event_destinations,
@@ -106,6 +106,11 @@ module EE
           null: true,
           description: 'Instance level external audit event destinations.',
           resolver: ::Resolvers::AuditEvents::InstanceExternalAuditEventDestinationsResolver
+
+        field :ai_conversation_threads, ::Types::Ai::Conversations::ThreadType.connection_type,
+          resolver: ::Resolvers::Ai::Conversations::ThreadsResolver,
+          experiment: { milestone: '17.9' },
+          description: 'List conversation threads of AI features.'
 
         field :ai_messages, ::Types::Ai::MessageType.connection_type,
           resolver: ::Resolvers::Ai::ChatMessagesResolver,

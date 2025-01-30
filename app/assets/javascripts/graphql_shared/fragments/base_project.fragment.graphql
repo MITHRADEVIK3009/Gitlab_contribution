@@ -17,6 +17,7 @@ fragment BaseProject on Project {
   descriptionHtml
   createdAt
   updatedAt
+  lastActivityAt
   mergeRequestsAccessLevel {
     stringValue
   }
@@ -35,7 +36,7 @@ fragment BaseProject on Project {
   }
   isCatalogResource
   exploreCatalogPath
-  pipeline(iid: 1) {
+  pipeline {
     detailedStatus {
       ...CiIcon
     }

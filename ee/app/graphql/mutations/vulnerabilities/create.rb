@@ -5,6 +5,8 @@ module Mutations
     class Create < BaseMutation
       graphql_name 'VulnerabilityCreate'
 
+      include Gitlab::InternalEventsTracking
+
       authorize :admin_vulnerability
 
       argument :project, ::Types::GlobalIDType[::Project],
@@ -73,9 +75,20 @@ module Mutations
           params: params
         ).execute
 
+        if result.success?
+          track_internal_event(
+            'manually_create_vulnerability',
+            user: current_user,
+            project: project,
+            additional_properties: {
+              label: 'graphql'
+            }
+          )
+        end
+
         {
           vulnerability: result.payload[:vulnerability],
-          errors: result.success? ? [] : Array(result.message)
+          errors: result.success? ? [] : result.payload[:errors]
         }
       end
 
@@ -87,7 +100,6 @@ module Mutations
             name
             state
             severity
-            confidence
             description
             solution
             detected_at

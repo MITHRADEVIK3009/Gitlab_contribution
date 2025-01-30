@@ -11,6 +11,7 @@ RSpec.describe GitlabSchema.types['ComplianceRequirement'], feature_category: :c
     description
     controlExpression
     requirementType
+    complianceRequirementsControls
   ]
 
   it 'has the correct fields' do

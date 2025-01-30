@@ -123,17 +123,29 @@ module EE
       can?(current_user, :read_security_orchestration_policies, project)
     end
 
+    override :delete_immediately_message
+    def delete_immediately_message(project)
+      return super unless project.adjourned_deletion?
+
+      date = permanent_deletion_date_formatted(project, Time.now.utc)
+
+      message = _('This project is scheduled for deletion on %{strongOpen}%{date}%{strongClose}. ' \
+        'This action will permanently delete this project, ' \
+        'including all its resources, %{strongOpen}immediately%{strongClose}. This action cannot be undone.')
+
+      ERB::Util.html_escape(message) % delete_message_data(project).merge(date: date)
+    end
+
     def delete_delayed_message(project)
       date = permanent_deletion_date_formatted(project, Time.now.utc)
 
-      message = if project.feature_available?(:adjourned_deletion_for_projects_and_groups)
-                  _("This action deletes %{codeOpen}%{project_path_with_namespace}%{codeClose} on %{date} and everything this project contains.")
-                else
-                  # This is a free project, it will use delayed deletion but can only be restored by an admin.
-                  _("This action deletes %{codeOpen}%{project_path_with_namespace}%{codeClose} on %{date} and everything this project contains. %{strongOpen}There is no going back.%{strongClose}")
-                end
-
-      ERB::Util.html_escape(message) % delete_message_data(project).merge(date: date)
+      if project.feature_available?(:adjourned_deletion_for_projects_and_groups)
+        message = _("This action will place this project, including all its resources, in a pending deletion state for %{deletion_adjourned_period} days, and delete it permanently on %{strongOpen}%{date}%{strongClose}.")
+        ERB::Util.html_escape(message) % delete_message_data(project).merge(date: date, deletion_adjourned_period: deletion_adjourned_period)
+      else
+        # This is a free project, it will use delayed deletion but can only be restored by an admin.
+        _('This action will permanently delete this project, including all its resources.')
+      end
     end
 
     def permanent_deletion_date_formatted(project, date)
@@ -169,7 +181,9 @@ module EE
 
     override :remote_mirror_setting_enabled?
     def remote_mirror_setting_enabled?
-      ::Gitlab::CurrentSettings.import_sources.any? && ::License.feature_available?(:ci_cd_projects) && ::Gitlab::CurrentSettings.current_application_settings.mirror_available
+      ::Gitlab::CurrentSettings.import_sources.any? &&
+        ::License.feature_available?(:ci_cd_projects) &&
+        (::Gitlab::CurrentSettings.current_application_settings.mirror_available || current_user.can_admin_all_resources?)
     end
 
     def merge_pipelines_available?
@@ -380,8 +394,9 @@ module EE
       )
     end
 
-    def project_delete_delayed_button_data(project)
-      project_delete_button_shared_data(project).merge({
+    def project_delete_delayed_button_data(project, button_text = nil, is_security_policy_project: false)
+      project_delete_button_shared_data(project, button_text).merge({
+        is_security_policy_project: is_security_policy_project.to_s,
         restore_help_path: help_page_path('user/project/working_with_projects.md', anchor: 'restore-a-project'),
         delayed_deletion_date: permanent_deletion_date_formatted(project, Time.now.utc).to_s,
         form_path: project_path(project)
@@ -390,11 +405,23 @@ module EE
 
     def pages_deployments_usage_quota_data(project)
       limit = project.actual_limits.active_versioned_pages_deployments_limit_by_namespace
+      project_deployments_count = ::PagesDeployment.count_versioned_deployments_for(project, limit)
+      deployments_count = if project.pages_unique_domain_enabled?
+                            project_deployments_count
+                          else
+                            ::PagesDeployment.count_versioned_deployments_for(
+                              project.root_ancestor.all_projects.with_namespace_domain_pages,
+                              limit
+                            )
+                          end
 
       {
         full_path: project.full_path,
-        deployments_count: ::PagesDeployment.count_versioned_deployments_for(project, limit),
-        deployments_limit: limit
+        deployments_count: deployments_count,
+        deployments_limit: limit,
+        uses_namespace_domain: (!project.pages_unique_domain_enabled?).to_s,
+        project_deployments_count: project_deployments_count,
+        domain: ::Gitlab::Pages::UrlBuilder.new(project).hostname
       }
     end
 

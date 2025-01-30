@@ -696,7 +696,8 @@ export const goToFile = ({ state, commit, dispatch, getters }, { path }) => {
       if (file.viewer?.automaticallyCollapsed) {
         notesEventHub.$emit(`loadCollapsedDiff/${fileHash}`);
       }
-
+    }
+    
     const newUrl = new URL(window.location);
     newUrl.hash = fileHash;
     historyPushState(newUrl, { skipScrolling: true });

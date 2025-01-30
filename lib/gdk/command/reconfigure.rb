@@ -5,7 +5,7 @@ module GDK
     # Handles `gdk reconfigure` command execution
     class Reconfigure < BaseCommand
       def run(_args = [])
-        unless run_rake_gdk_config
+        unless run_rake('gdk-config.mk')
           out.error("Failed to generate gdk.config.yml, check your gdk.yml.")
           false
         end
@@ -14,7 +14,7 @@ module GDK
         ENV['SKIP_GENERATE_GDK_CONFIG_MK'] = '1'
 
         diff = diff_config
-        success = run_rake_reconfigure
+        success = run_rake(:reconfigure)
 
         if success
           out.success('Successfully reconfigured!')
@@ -35,22 +35,6 @@ module GDK
 
       def diff_config
         Diagnostic::Configuration.new.config_diff
-      end
-
-      def run_rake_gdk_config
-        Rake::Task['gdk-config.mk'].invoke
-        true
-      rescue RuntimeError => e
-        out.error(e.message)
-        false
-      end
-
-      def run_rake_reconfigure
-        Rake::Task[:reconfigure].invoke
-        true
-      rescue RuntimeError => e
-        out.error(e.message)
-        false
       end
     end
   end

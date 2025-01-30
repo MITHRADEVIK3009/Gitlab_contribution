@@ -23,6 +23,14 @@ module GDK
         raise NotImplementedError
       end
 
+      def run_rake(name, **args)
+        Rake::Task[name].invoke(**args)
+        true
+      rescue RuntimeError => e
+        out.error(e.message)
+        false
+      end
+
       def help
         raise NotImplementedError
       end

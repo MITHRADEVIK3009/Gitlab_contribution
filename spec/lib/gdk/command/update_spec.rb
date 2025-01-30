@@ -85,12 +85,8 @@ RSpec.describe GDK::Command::Update do
 
     context 'when reconfigure fails' do
       it 'returns false', :hide_output do
-        expect(subject).to receive(:run_rake_reconfigure).and_return(false)
-
-        task = instance_double(Rake::Task)
-        expect(Rake::Task).to receive(:[]).with(:update).and_return(task)
-        expect(task).to receive(:invoke)
-
+        expect(subject).to receive(:run_rake).with(:update).and_return(true)
+        expect(subject).to receive(:run_rake).with(:reconfigure).and_return(false)
         expect_any_instance_of(GDK::Announcements).not_to receive(:render_all)
 
         expect(subject.run).to be(false)
@@ -99,7 +95,7 @@ RSpec.describe GDK::Command::Update do
 
     it 'delegates to #update! and executes with success' do
       expect(subject).to receive(:update!).and_return('some content')
-      expect(subject).to receive(:run_rake_reconfigure).and_return(true)
+      expect(subject).to receive(:run_rake).with(:reconfigure).and_return(true)
       expect(GDK::Output).to receive(:success).with('Successfully updated!')
 
       expect(subject.run).to be(true)
@@ -125,7 +121,7 @@ RSpec.describe GDK::Command::Update do
 
       it 'does not execute reconfigure command after update' do
         expect(subject).to receive(:update!).and_return('some content')
-        expect(subject).not_to receive(:run_rake_reconfigure)
+        expect(subject).not_to receive(:run_rake).with(:reconfigure)
         expect(GDK::Output).to receive(:success).with('Successfully updated!')
 
         subject.run
@@ -137,7 +133,7 @@ RSpec.describe GDK::Command::Update do
 
       it 'prints an error', :hide_output do
         expect(subject).to receive(:update!).and_return(true)
-        expect(subject).to receive(:run_rake_reconfigure).and_return(true)
+        expect(subject).to receive(:run_rake).with(:reconfigure).and_return(true)
         expect(GDK::Telemetry).to receive(:capture_exception).with(described_class::GdkNotFoundError.new('`gdk` command is no longer available'))
         expect(GDK::Output).to receive(:error).with('The `gdk` is no longer available after `gdk update`. This is unexpected, please report this in https://gitlab.com/gitlab-org/gitlab-development-kit/-/issues/2388.')
 

@@ -9,8 +9,6 @@ DIR_TO_PROCESS="${1:-.}"
 ASDF_AVAILABLE=$("${ROOT_PATH}/support/asdf-available")
 MISE_AVAILABLE=$("${ROOT_PATH}/support/mise-available")
 
-echo "Current dir before cd: $(pwd)"
-
 ensure_bundler_version_installed() {
   local gem_install_args=
 
@@ -48,7 +46,6 @@ if [[ ! -d ${DIR_TO_PROCESS} ]]; then
 fi
 
 cd "${DIR_TO_PROCESS}"
-echo "Current dir after cd: $(pwd)"
 [[ "${ASDF_AVAILABLE}" == "true" ]] && echo "Ruby version with asdf exec: $(asdf exec ruby -v)"
 [[ "${MISE_AVAILABLE}" == "true" ]] && echo "Ruby version with mise exec: $(mise exec -- ruby -v)"
 

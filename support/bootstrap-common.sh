@@ -248,6 +248,11 @@ gdk_install_gem() {
   (
     cd "${ROOT_PATH}/gem" || return 1
 
+    # Skip gem installation if `gdk` exists and is uptodate.
+    if version=$(gdk version 2>&1) && ! echo "$version" | grep -q "You are running an old version"; then
+      return 0
+    fi
+
     rm -f gitlab-development-kit-*.gem
 
     if ! echo_if_unsuccessful prefix_with_tool_if_available gem build gitlab-development-kit.gemspec; then

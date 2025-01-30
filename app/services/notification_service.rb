@@ -573,7 +573,7 @@ class NotificationService
 
   def pipeline_schedule_owner_unavailable(schedule)
     project_maintainers_recipients(schedule, action: 'failed').each do |recipient|
-      mailer.pages_domain_verification_failed_email(schedule, recipient.user).deliver_later
+      mailer.pipeline_schedule_owner_unavailable_email(schedule, recipient.user).deliver_later
     end
   end
 

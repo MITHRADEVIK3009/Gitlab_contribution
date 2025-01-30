@@ -1359,6 +1359,7 @@ export const workItemResponseFactory = ({
   designWidgetPresent = true,
   customFieldsWidgetPresent = true,
   confidential = false,
+  hasChildren = true,
   discussionLocked = false,
   canInviteMembers = false,
   labelsWidgetPresent = true,
@@ -1629,7 +1630,7 @@ export const workItemResponseFactory = ({
           ? {
               __typename: 'WorkItemWidgetHierarchy',
               type: 'HIERARCHY',
-              hasChildren: true,
+              hasChildren,
               rolledUpCountsByType: mockRolledUpCountsByType,
               hasParent,
               children: {
@@ -2063,12 +2064,6 @@ export const workItemChangeTypeWidgets = {
     },
     totalTimeSpent: 10800,
     __typename: 'WorkItemWidgetTimeTracking',
-  },
-  PROGRESS: {
-    type: 'PROGRESS',
-    progress: 33,
-    updatedAt: '2024-12-05T16:24:56Z',
-    __typename: 'WorkItemWidgetProgress',
   },
 };
 

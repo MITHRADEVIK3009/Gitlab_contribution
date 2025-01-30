@@ -53,12 +53,18 @@ module GDK
 
       # Return a list of commands necessary to execute `rake`
       #
-      # It takes into consideration whether `asdf` environment is required
+      # It takes into consideration whether `mise` or `asdf` environment is required
       #
       # @return [Array<String (frozen)>] array of commands to be used by Shellout
       def rake_command
         cmd = %w[bundle exec rake] + tasks
-        cmd = %w[asdf exec] + cmd if GDK::Dependencies.asdf_available?
+
+        if GDK::Dependencies.mise_available?
+          cmd = %w[mise exec --] + cmd
+        elsif GDK::Dependencies.asdf_available?
+          cmd = %w[asdf exec] + cmd
+        end
+
         cmd
       end
     end

@@ -47,9 +47,10 @@ class AsdfToMise
 
       next if content == original
 
-      FileUtils.cp(full_path, "#{full_path}.bak")
+      backup_path = "#{full_path}.#{Time.now.strftime('%Y%m%d%H%M%S')}.bak"
+      FileUtils.cp(full_path, backup_path)
       File.write(full_path, content)
-      GDK::Output.success("Cleaned #{full_path} (backup created at #{full_path}.bak)")
+      GDK::Output.success("Cleaned #{full_path} (backup created at #{backup_path})")
     rescue StandardError => e
       GDK::Output.error("Failed to clean #{full_path}: #{e.message}")
     end

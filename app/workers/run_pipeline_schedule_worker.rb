@@ -65,6 +65,7 @@ class RunPipelineScheduleWorker
   end
 
   def error(schedule, error)
+    check_if_schedule_owner_still_available(schedule)
     failed_creation_counter.increment
     log_error(schedule, error)
     track_error(schedule, error)

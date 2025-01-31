@@ -103,7 +103,7 @@ mise_install() {
     error "mise is not installed. Run the following commands:
       rm $PWD/.gdk_platform_setup $PWD/.cache/.gdk_bootstrapped\n
       make bootstrap"
-  elif ! [[ -d "$MISE_INSTALL_PATH" ]] && ! command -v mise &> /dev/null; then
+  elif ! [[ -x "$MISE_INSTALL_PATH" ]]; then
     header_print "Installing mise..."
     curl -fsSL https://mise.run | bash
   fi
@@ -114,7 +114,7 @@ mise_activate() {
     # We need to enable shims here so mise picks up new tools as they're added,
     # since this script is running non-interactively.
     # https://mise.jdx.dev/dev-tools/shims.html#shims-vs-path
-    eval "$(mise activate bash --shims)"
+    eval "$($MISE_INSTALL_PATH activate bash --shims)"
   fi
 }
 
@@ -122,6 +122,20 @@ mise_install_tools() {
   header_print "Installing mise tools..."
   generic_install_tools "mise install -y"
   return $?
+}
+
+set_mise_paths() {
+  local mise_detected_path
+  mise_detected_path=$(type -p mise | cut -d' ' -f3 2>/dev/null) || true
+
+  MISE_INSTALL_PATH="${MISE_INSTALL_PATH:-$HOME/.local/bin/mise}"
+  MISE_DATA_DIR="${MISE_DATA_DIR:-$HOME/.local/share/mise}"
+
+  if [[ -x "$mise_detected_path" ]]; then
+    MISE_INSTALL_PATH="$mise_detected_path"
+  elif [[ "${OSTYPE}" == "darwin"* ]] && [[ -x "$(brew --prefix 2>/dev/null)/bin/mise" ]]; then
+    MISE_INSTALL_PATH="$(brew --prefix)/bin/mise"
+  fi
 }
 
 gdk_mark_bootstrapped() {
@@ -150,10 +164,12 @@ gdk_mark_bootstrapped() {
 
   if mise_config_enabled; then
     echo "bash:"
-    echo "echo 'eval \"\$(mise activate bash)\"' >> ~/.bashrc"
+    echo "echo 'eval \"\$($MISE_INSTALL_PATH activate bash)\"' >> ~/.bashrc"
+    echo "echo 'eval \"\$($MISE_INSTALL_PATH hook-env)\"' >> ~/.bashrc"
     echo
     echo "zsh:"
-    echo "echo 'eval \"\$(mise activate zsh)\"' >> ~/.zshrc"
+    echo "echo 'eval \"\$($MISE_INSTALL_PATH activate zsh)\"' >> ~/.zshrc"
+    echo "echo 'eval \"\$($MISE_INSTALL_PATH hook-env)\"' >> ~/.zshrc"
     # mise is automatically activated when using brew and fish
   fi
 }
@@ -175,8 +191,7 @@ if ! setup_platform; then
 fi
 
 if mise_config_enabled; then
-  MISE_INSTALL_PATH="${MISE_INSTALL_PATH:-$HOME/.local/bin/mise}"
-  MISE_DATA_DIR="${MISE_DATA_DIR:-$HOME/.local/share/mise}"
+  set_mise_paths
 
   if ! mise_install; then
     error "Failed to install mise." >&2

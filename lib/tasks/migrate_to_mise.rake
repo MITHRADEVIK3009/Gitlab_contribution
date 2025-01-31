@@ -14,6 +14,7 @@ class AsdfToMise
     install_git_hooks
     remove_bootstrap_cache
     re_bootstrap
+    remove_asdf_from_shell_configs
     display_success_message
   end
 
@@ -22,6 +23,36 @@ class AsdfToMise
   def disable_asdf
     GDK::Output.info('Opting out of asdf...')
     GDK::Command::Config.new.run(['set', 'asdf.opt_out', 'true'])
+  end
+
+  def remove_asdf_from_shell_configs
+    GDK::Output.info('Removing "source" commands for asdf from shell config files...')
+
+    shell_configs = {
+      '~/.bashrc' => 'asdf.sh',
+      '~/.zshrc' => 'asdf.sh',
+      '~/.config/fish/config.fish' => 'asdf.fish',
+      '~/.config/elvish/rc.elv' => 'asdf.elv',
+      '~/.config/nushell/config.nu' => 'asdf.nu'
+    }
+
+    shell_configs.each do |path, asdf_script|
+      full_path = File.expand_path(path)
+      next unless File.file?(full_path)
+
+      content = File.read(full_path)
+      original = content.dup
+
+      content.gsub!(%r{\n# Added by GDK bootstrap\nsource .*?/\.asdf/#{Regexp.escape(asdf_script)}$\n}, '')
+
+      next if content == original
+
+      FileUtils.cp(full_path, "#{full_path}.bak")
+      File.write(full_path, content)
+      GDK::Output.success("Cleaned #{full_path} (backup created at #{full_path}.bak)")
+    rescue StandardError => e
+      GDK::Output.error("Failed to clean #{full_path}: #{e.message}")
+    end
   end
 
   def enable_mise

@@ -369,6 +369,16 @@ msgid_plural "%d layers"
 msgstr[0] ""
 msgstr[1] ""
 
+msgid "%d line added"
+msgid_plural "%d lines added"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "%d line removed"
+msgid_plural "%d lines removed"
+msgstr[0] ""
+msgstr[1] ""
+
 msgid "%d matching branch"
 msgid_plural "%d matching branches"
 msgstr[0] ""
@@ -7355,7 +7365,7 @@ msgstr ""
 msgid "ApplicationSettings|Save changes"
 msgstr ""
 
-msgid "ApplicationSettings|Seat controls"
+msgid "ApplicationSettings|Seat control"
 msgstr ""
 
 msgid "ApplicationSettings|See %{linkStart}password policy guidelines%{linkEnd}."
@@ -11051,6 +11061,9 @@ msgid "CICD|Add a %{kubernetes_cluster_link_start}Kubernetes cluster integration
 msgstr ""
 
 msgid "CICD|Add an existing project to the scope"
+msgstr ""
+
+msgid "CICD|Added from log."
 msgstr ""
 
 msgid "CICD|Additional permissions"
@@ -25887,6 +25900,9 @@ msgstr ""
 msgid "GitLab Error Tracking"
 msgstr ""
 
+msgid "GitLab Flavored Markdown"
+msgstr ""
+
 msgid "GitLab Import"
 msgstr ""
 
@@ -28966,6 +28982,9 @@ msgid "IP addresses per user"
 msgstr ""
 
 msgid "IP subnet restriction only allowed for top-level groups"
+msgstr ""
+
+msgid "Icon"
 msgstr ""
 
 msgid "Icon will be removed. Are you sure?"
@@ -32463,6 +32482,9 @@ msgstr ""
 msgid "Job|Download"
 msgstr ""
 
+msgid "Job|Download SAST report"
+msgstr ""
+
 msgid "Job|Duration"
 msgstr ""
 
@@ -32581,6 +32603,9 @@ msgid "Job|There was a problem retrying the failed job."
 msgstr ""
 
 msgid "Job|These artifacts are the latest. They will not be deleted (even if expired) until newer artifacts are available."
+msgstr ""
+
+msgid "Job|This artifact contains SAST scan results in JSON format."
 msgstr ""
 
 msgid "Job|This job failed because the necessary resources were not successfully created."
@@ -33975,6 +34000,9 @@ msgid "LoggedOutMarketingHeader|Why GitLab"
 msgstr ""
 
 msgid "Login with smartcard"
+msgstr ""
+
+msgid "Logo"
 msgstr ""
 
 msgid "Logo was successfully removed."
@@ -37484,6 +37512,9 @@ msgid "New password"
 msgstr ""
 
 msgid "New project"
+msgstr ""
+
+msgid "New project guidelines"
 msgstr ""
 
 msgid "New project page"
@@ -44566,7 +44597,16 @@ msgstr ""
 msgid "ProjectMaintenance|You will receive an email notification when the process is complete. To remove old versions from the repository, run housekeeping."
 msgstr ""
 
+msgid "ProjectNew|Push project from command line"
+msgstr ""
+
 msgid "ProjectNew|What do you want to create?"
+msgstr ""
+
+msgid "ProjectNew|What does this command do?"
+msgstr ""
+
+msgid "ProjectNew|You can also create a project from the command line"
 msgstr ""
 
 msgid "ProjectOverview|Create new fork"
@@ -50703,7 +50743,7 @@ msgstr ""
 msgid "Searching by both author and message is currently not supported."
 msgstr ""
 
-msgid "Seat controls"
+msgid "Seat control"
 msgstr ""
 
 msgid "Seats"
@@ -52447,6 +52487,9 @@ msgid "SecurityReports|All statuses"
 msgstr ""
 
 msgid "SecurityReports|All tools"
+msgstr ""
+
+msgid "SecurityReports|Attach to existing issue"
 msgstr ""
 
 msgid "SecurityReports|CVSS v%{version}:"
@@ -68271,9 +68314,6 @@ msgid "mrWidgetNothingToMerge|Use merge requests to propose changes to your proj
 msgstr ""
 
 msgid "mrWidget|%{boldHeaderStart}Looks like there's no pipeline here.%{boldHeaderEnd}"
-msgstr ""
-
-msgid "mrWidget|%{boldStart}Merge blocked:%{boldEnd} a Jira issue key must be mentioned in the title or description."
 msgstr ""
 
 msgid "mrWidget|%{boldStart}Merge blocked:%{boldEnd} denied licenses must be removed."

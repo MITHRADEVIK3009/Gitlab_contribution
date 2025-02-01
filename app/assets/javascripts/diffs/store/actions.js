@@ -716,7 +716,7 @@ export const scrollToFile = ({ state, commit, getters }, { path }) => {
 
   commit(types.SET_CURRENT_DIFF_FILE, fileHash);
 
-  const file = state.diffFiles.find((f) => f.file_hash === fileHash);
+  const file = state.diffFiles?.find((f) => f.file_hash === fileHash);
   if (file) {
     commit(types.SET_FILE_COLLAPSED, { filePath: file.file_path, collapsed: false });
   }

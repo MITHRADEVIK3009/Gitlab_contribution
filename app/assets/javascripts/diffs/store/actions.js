@@ -687,17 +687,17 @@ export const goToFile = ({ state, commit, dispatch, getters }, { path }) => {
 
     const file = state.diffFiles.find((f) => f.file_hash === fileHash);
     if (file) {
-      commit(types.SET_FILE_COLLAPSED, { 
-        filePath: file.file_path, 
-        collapsed: false, 
-        trigger: DIFF_FILE_MANUAL_COLLAPSE 
+      commit(types.SET_FILE_COLLAPSED, {
+        filePath: file.file_path,
+        collapsed: false,
+        trigger: DIFF_FILE_MANUAL_COLLAPSE,
       });
-      
+
       if (file.viewer?.automaticallyCollapsed) {
         notesEventHub.$emit(`loadCollapsedDiff/${fileHash}`);
       }
     }
-    
+
     const newUrl = new URL(window.location);
     newUrl.hash = fileHash;
     historyPushState(newUrl, { skipScrolling: true });

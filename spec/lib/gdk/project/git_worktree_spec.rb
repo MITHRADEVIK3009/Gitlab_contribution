@@ -187,7 +187,7 @@ RSpec.describe GDK::Project::GitWorktree do
                 when :fast
                   "git fetch --force --tags --prune test-origin #{revision}"
                 when :shallow
-                  "git fetch --depth 1 test-origin #{revision}"
+                  "git fetch --tags --depth 1 test-origin #{revision}"
                 when :all
                   'git fetch --force --all --tags --prune'
                 else

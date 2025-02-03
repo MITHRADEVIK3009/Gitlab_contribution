@@ -115,7 +115,7 @@ module GDK
         if gitlab_repo?
           "git fetch --force --tags --prune #{remote_name} #{revision}"
         elsif shallow_clone?
-          "git fetch --depth 1 #{remote_name} #{revision}"
+          "git fetch --tags --depth 1 #{remote_name} #{revision}"
         else
           'git fetch --force --all --tags --prune'
         end

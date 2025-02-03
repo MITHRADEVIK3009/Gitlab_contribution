@@ -28,7 +28,6 @@ gitlab-http-router-npm-install: gitlab-http-router-asdf-install
 
 .PHONY: gitlab-http-router-asdf-install
 gitlab-http-router-asdf-install:
-ifneq ($(wildcard ${gitlab_http_router_dir}/.tool-versions),)
 ifeq ($(asdf_opt_out),false)
 	@echo
 	@echo "${DIVIDER}"
@@ -44,10 +43,6 @@ else ifeq ($(mise_enabled),true)
 	$(Q)cd ${gitlab_http_router_dir} && mise install -y
 else
 	@echo "No tooling manager found for ${gitlab_http_router_dir}"
-	@true
-endif
-else
-	@echo "Skipping tooling install, no ${gitlab_http_router_dir}/.tool-versions found."
 	@true
 endif
 

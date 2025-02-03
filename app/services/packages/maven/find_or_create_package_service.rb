@@ -7,7 +7,10 @@ module Packages
       MAX_FILE_NAME_LENGTH = 5000
       DuplicatePackageError = Class.new(StandardError)
 
+      ERROR_RESPONSE_UNAUTHORIZED = ServiceResponse.error(message: 'Unauthorized', reason: :unauthorized).freeze
+
       def execute
+        return ERROR_RESPONSE_UNAUTHORIZED unless can?(current_user, :create_package, project)
         return ServiceResponse.error(message: 'File name is too long') if file_name_too_long?
 
         begin

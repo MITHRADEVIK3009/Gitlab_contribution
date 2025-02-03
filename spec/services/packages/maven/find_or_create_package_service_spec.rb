@@ -4,7 +4,7 @@ require 'spec_helper'
 
 RSpec.describe Packages::Maven::FindOrCreatePackageService, feature_category: :package_registry do
   let_it_be(:project) { create(:project) }
-  let_it_be(:user) { create(:user) }
+  let_it_be(:user) { create(:user, maintainer_of: [project]) }
 
   let(:app_name) { 'my-app' }
   let(:path) { "sandbox/test/app/#{app_name}" }
@@ -147,6 +147,7 @@ RSpec.describe Packages::Maven::FindOrCreatePackageService, feature_category: :p
 
       let_it_be_with_refind(:group) { package_settings.namespace }
       let_it_be_with_refind(:project) { create(:project, group: group) }
+      let_it_be(:user) { create(:user, maintainer_of: [project]) }
 
       let!(:existing_package) { create(:maven_package, name: path, version: version, project: project) }
 
@@ -219,6 +220,7 @@ RSpec.describe Packages::Maven::FindOrCreatePackageService, feature_category: :p
 
       let_it_be_with_refind(:group) { package_settings.namespace }
       let_it_be_with_refind(:project) { create(:project, group: group) }
+      let_it_be(:user) { create(:user, maintainer_of: [project]) }
 
       let!(:existing_package) { create(:maven_package, name: path, version: version, project: project) }
 
@@ -311,6 +313,12 @@ RSpec.describe Packages::Maven::FindOrCreatePackageService, feature_category: :p
           expect(::Packages::Maven::PackageFinder).to have_received(:new).twice
         end
       end
+    end
+
+    context 'with unauthorized user' do
+      let(:user) { create(:user) }
+
+      it_behaves_like 'returning an error', with_message: 'Unauthorized'
     end
   end
 

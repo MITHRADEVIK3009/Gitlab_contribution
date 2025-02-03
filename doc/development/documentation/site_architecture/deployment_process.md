@@ -142,7 +142,7 @@ For example, [a pipeline](https://gitlab.com/gitlab-org/gitlab-docs/-/pipelines/
 ```mermaid
 graph LR
   A{{"Container registry on gitlab-docs project"}}
-  B[["Scheduled pipeline<br>`pages` and<br>`pages:deploy` job"]]
+  B[["Scheduled pipeline<br>'pages' and<br>'pages:deploy' job"]]
   C([docs.gitlab.com])
   A--"gitlab-docs:latest<br>pulled"-->B
   B--"Unpacked documentation uploaded"-->C

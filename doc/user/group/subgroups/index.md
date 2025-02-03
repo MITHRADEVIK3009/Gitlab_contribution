@@ -144,12 +144,12 @@ accDescr: How users become members of a subgroup - through direct, indirect, or 
     A(Direct member)
     B{{Shared member}}
     subgraph Subgroup A
-      H(1. Direct member)
-      C{{2. Inherited member}}
+      H(1: Direct member)
+      C{{2: Inherited member}}
       D{{Inherited member}}
-      E{{3. Shared member}}
+      E{{3: Shared member}}
     end
-    A-->|Direct membership of Group A\nInherited membership of Subgroup A|C
+    A-->|Direct membership of Group A Inherited membership of Subgroup A|C
   end
   subgraph Group C
     G(Direct member)
@@ -157,7 +157,7 @@ accDescr: How users become members of a subgroup - through direct, indirect, or 
   subgraph Group B
     F(Direct member)
   end
-  F-->|Group B\nshared with\nGroup A|B
+  F-->|Group B shared with Group A|B
   B-->|Inherited membership of Subgroup A|D
   G-->|Group C shared with Subgroup A|E
 ```

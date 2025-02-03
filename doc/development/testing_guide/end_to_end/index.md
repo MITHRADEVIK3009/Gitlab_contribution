@@ -41,19 +41,19 @@ Currently, we are using _multi-project pipeline_-like approach to run end-to-end
 ```mermaid
 graph TB
     A1 -.->|once done, can be triggered| A2
-    A2 -.->|1. Triggers an `omnibus-gitlab-mirror` pipeline<br>and wait for it to be done| B1
-    B2[`Trigger-qa` stage<br>`Trigger:qa-test` job] -.->|2. Triggers a `gitlab-qa-mirror` pipeline<br>and wait for it to be done| C1
+    A2 -.->|1. Triggers an 'omnibus-gitlab-mirror' pipeline<br>and wait for it to be done| B1
+    B2['Trigger-qa' stage<br>'Trigger:qa-test' job] -.->|2. Triggers a 'gitlab-qa-mirror' pipeline<br>and wait for it to be done| C1
 
-subgraph " `gitlab-org/gitlab` pipeline"
-    A1[`build-images` stage<br>`build-qa-image` and `build-assets-image` jobs]
-    A2[`qa` stage<br>`e2e:test-on-omnibus` job]
+subgraph " 'gitlab-org/gitlab' pipeline"
+    A1['build-images' stage<br>'build-qa-image' and 'build-assets-image' jobs]
+    A2['qa' stage<br>'e2e:test-on-omnibus' job]
     end
 
-subgraph " `gitlab-org/build/omnibus-gitlab-mirror` pipeline"
-    B1[`Trigger-docker` stage<br>`Trigger:gitlab-docker` job] -->|once done| B2
+subgraph " 'gitlab-org/build/omnibus-gitlab-mirror' pipeline"
+    B1['Trigger-docker' stage<br>'Trigger:gitlab-docker' job] -->|once done| B2
     end
 
-subgraph " `gitlab-org/gitlab-qa-mirror` pipeline"
+subgraph " 'gitlab-org/gitlab-qa-mirror' pipeline"
     C1[End-to-end jobs run]
     end
 ```

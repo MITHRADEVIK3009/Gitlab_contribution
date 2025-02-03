@@ -43,9 +43,11 @@ else ifeq ($(mise_enabled),true)
 	@echo "${DIVIDER}"
 	$(Q)cd ${gitlab_http_router_dir} && mise install -y
 else
+	@echo "No tooling manager found for ${gitlab_http_router_dir}"
 	@true
 endif
 else
+	@echo "Skipping tooling install, no ${gitlab_http_router_dir}/.tool-versions found."
 	@true
 endif
 

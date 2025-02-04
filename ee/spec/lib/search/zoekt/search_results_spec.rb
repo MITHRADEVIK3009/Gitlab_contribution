@@ -18,7 +18,7 @@ RSpec.describe ::Search::Zoekt::SearchResults, :zoekt, feature_category: :global
 
   describe 'blobs' do
     it 'finds blobs by regex search' do
-      results = described_class.new(user, 'use.*egex', limit_projects, node_id: node_id)
+      results = described_class.new(user, 'use.*egex', limit_projects, node_id: node_id, modes: { regex: true })
       blobs = results.objects('blobs')
 
       expect(blobs.map(&:data).join).to include("def username_regex\n      default_regex")
@@ -26,7 +26,7 @@ RSpec.describe ::Search::Zoekt::SearchResults, :zoekt, feature_category: :global
     end
 
     it 'sets an instance variable file_count equals to the count of files with matches' do
-      instance = described_class.new(user, 'use.*egex', limit_projects, node_id: node_id)
+      instance = described_class.new(user, 'use.*egex', limit_projects, node_id: node_id, modes: { regex: true })
       instance.objects('blobs')
       expect(instance).to have_attributes(file_count: 2)
     end
@@ -52,7 +52,7 @@ RSpec.describe ::Search::Zoekt::SearchResults, :zoekt, feature_category: :global
     it 'correctly handles pagination' do
       per_page = 2
 
-      results = described_class.new(user, 'use.*egex', limit_projects, node_id: node_id)
+      results = described_class.new(user, 'use.*egex', limit_projects, node_id: node_id, modes: { regex: true })
       blobs_page1 = results.objects('blobs', page: 1, per_page: per_page)
       blobs_page2 = results.objects('blobs', page: 2, per_page: per_page)
       blobs_page3 = results.objects('blobs', page: 3, per_page: per_page)

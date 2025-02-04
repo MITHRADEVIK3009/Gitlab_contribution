@@ -15,9 +15,13 @@ RSpec.describe GDK::Command::Update do
     reconfigure_task = instance_double(Rake::Task, invoke: nil)
     allow(Rake::Task).to receive(:[]).with(:reconfigure).and_return(reconfigure_task)
     allow(Utils).to receive(:executable_exist_via_tooling_manager?).and_return(gdk_available_after_update?)
+
+    # Stubs for run_weekly_diagnostics
+    allow(File).to receive(:exist?).and_return(false)
+    allow(File).to receive(:write)
   end
 
-  describe '#run' do
+  describe '#run', :hide_output do
     let(:env) { { 'PG_AUTO_UPDATE' => '1' } }
 
     context 'when self-update is enabled' do
@@ -71,7 +75,7 @@ RSpec.describe GDK::Command::Update do
     end
 
     context 'when update fails' do
-      it 'displays an error message' do
+      it 'displays an error message', hide_output: false do
         stub_no_color_env('true')
         expect(GDK).to receive(:make).with('self-update')
         task = instance_double(Rake::Task)
@@ -84,7 +88,7 @@ RSpec.describe GDK::Command::Update do
     end
 
     context 'when reconfigure fails' do
-      it 'returns false', :hide_output do
+      it 'returns false' do
         expect(subject).to receive(:run_rake).with(:update).and_return(true)
         expect(subject).to receive(:run_rake).with(:reconfigure).and_return(false)
         expect_any_instance_of(GDK::Announcements).not_to receive(:render_all)
@@ -131,13 +135,48 @@ RSpec.describe GDK::Command::Update do
     context 'when `gdk` command no longer available after update' do
       let(:gdk_available_after_update?) { false }
 
-      it 'prints an error', :hide_output do
+      it 'prints an error' do
         expect(subject).to receive(:update!).and_return(true)
         expect(subject).to receive(:run_rake).with(:reconfigure).and_return(true)
         expect(GDK::Telemetry).to receive(:capture_exception).with(described_class::GdkNotFoundError.new('`gdk` command is no longer available'))
         expect(GDK::Output).to receive(:error).with('The `gdk` is no longer available after `gdk update`. This is unexpected, please report this in https://gitlab.com/gitlab-org/gitlab-development-kit/-/issues/2388.')
 
         subject.run
+      end
+    end
+
+    context 'when running diagnostics' do
+      let(:last_check_time) { '2025-01-01' }
+      let(:current_time) { '2025-01-02' }
+
+      context 'when check is due' do
+        before do
+          allow(File).to receive(:exist?).and_return(false)
+          allow(Time).to receive(:now).and_return(Time.parse(current_time))
+        end
+
+        it 'displays diagnostic messages' do
+          expect(subject).to receive(:update!).and_return(true)
+          expect(GDK::Output).to receive(:warn).with('Upcoming change notice - Action required:')
+          expect(GDK::Output).to receive(:info).with('We will send you a reminder in a week to help you prepare for this change.')
+
+          subject.run
+        end
+      end
+
+      context 'when check is not due' do
+        before do
+          allow(File).to receive_messages(exist?: true, read: last_check_time)
+          allow(Time).to receive_messages(parse: Time.parse(last_check_time), now: Time.parse(current_time))
+        end
+
+        it 'does not display diagnostic messagesk' do
+          expect(subject).to receive(:update!).and_return(true)
+          expect(GDK::Output).not_to receive(:warn).with('Upcoming change notice - Action required:')
+          expect(GDK::Output).not_to receive(:info).with('We will send you a reminder in a week to help you prepare for this change.')
+
+          subject.run
+        end
       end
     end
   end

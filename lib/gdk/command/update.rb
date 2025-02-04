@@ -1,10 +1,13 @@
 # frozen_string_literal: true
 
+require 'time'
+
 module GDK
   module Command
     # Handles `gdk update` command execution
     class Update < BaseCommand
       GdkNotFoundError = Class.new(StandardError)
+      WEEK_IN_SECONDS = 7 * 24 * 60 * 60
 
       def run(_args = [])
         success = update!
@@ -14,6 +17,7 @@ module GDK
         if success
           Announcements.new.render_all
           GDK::Output.success('Successfully updated!')
+          run_weekly_diagnostics
         else
           GDK::Output.error('Failed to update.')
           display_help_message
@@ -97,6 +101,26 @@ module GDK
         out.error('The `gdk` is no longer available after `gdk update`. This is unexpected, please report this in https://gitlab.com/gitlab-org/gitlab-development-kit/-/issues/2388.')
 
         GDK::Telemetry.capture_exception(GdkNotFoundError.new('`gdk` command is no longer available'))
+      end
+
+      def run_weekly_diagnostics
+        cache_path = config.__cache_dir.join('.gdk_last_diagnostics_run')
+
+        last_run = File.exist?(cache_path) ? Time.parse(File.read(cache_path)) : nil
+        return if last_run && (Time.now - last_run) < WEEK_IN_SECONDS
+
+        [GDK::Diagnostic::ToolVersionManager.new].each do |diagnostic|
+          next if diagnostic.success?
+
+          GDK::Output.puts
+          GDK::Output.warn('Upcoming change notice - Action required:')
+          GDK::Output.divider
+          GDK::Output.puts(diagnostic.detail.strip)
+          GDK::Output.divider
+          GDK::Output.info('We will send you a reminder in a week to help you prepare for this change.')
+        end
+
+        File.write(cache_path, Time.now)
       end
     end
   end

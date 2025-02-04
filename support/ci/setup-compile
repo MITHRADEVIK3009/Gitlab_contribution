@@ -106,7 +106,7 @@ compile_gitaly() {
 
   echo "Building Gitaly..."
   git checkout "$version"
-  GOOS=$BUILD_OS GOARCH=$BUILD_ARCH make WITH_BUNDLED_GIT=YesPlease BUNDLE_FLAGS=--no-deployment
+  GOOS=$BUILD_OS GOARCH=$BUILD_ARCH make WITH_BUNDLED_GIT=YesPlease BUNDLE_FLAGS=--no-deployment USE_MESON=YesPlease
 
   echo "Cleaning up unnecessary binaries..."
   rm _build/bin/gitaly-git*

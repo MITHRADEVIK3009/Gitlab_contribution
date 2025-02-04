@@ -177,7 +177,8 @@ class ActiveSession
     # Only user current session TTL if we have expire session from init enabled
     if Gitlab::CurrentSettings.session_expire_from_init
       Gitlab::Redis::Sessions.with do |redis|
-        ttl_expire = redis.ttl(key) if redis.exists?(key)
+        # redis returns -2 if the key doesn't exist, -1 if no TTL
+        ttl_expire = redis.ttl(key)
         # very basic sanity check to ensure we're not accessing a nonexistent session
         # TODO: add some logging or error reporting here
         ttl = ttl_expire if ttl_expire > -1

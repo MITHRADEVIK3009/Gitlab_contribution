@@ -3,6 +3,8 @@
 require 'spec_helper'
 
 RSpec.describe SessionsHelper, feature_category: :system_access do
+  include Devise::Test::ControllerHelpers
+
   describe '#unconfirmed_email?' do
     it 'returns true when the flash alert contains a devise failure unconfirmed message' do
       flash[:alert] = t(:unconfirmed, scope: [:devise, :failure])
@@ -144,12 +146,20 @@ RSpec.describe SessionsHelper, feature_category: :system_access do
       end
     end
 
-    subject { helper.session_expire_modal_data }
+    let(:current_user) { user }
+
+    before do
+      sign_in(current_user)
+    end
+
+    subject { helper.session_expire_modal_data[:session_timeout] }
 
     it 'is expected to correspond to current session' do
       active_session = ActiveSession.new(session_private_id: rack_session.private_id)
-      active_tll = redis.pttl(ActiveSession.key_name(user.id, active_session.session_private_id))
-      it { is_expected.to eq { active_tll } }
+      Gitlab::Redis::Sessions.with do |redis|
+        active_ttl = redis.pttl(ActiveSession.key_name(user.id, active_session.session_private_id))
+        expect(subject).to eq(active_ttl)
+      end
     end
   end
 end

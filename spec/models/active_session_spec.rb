@@ -290,13 +290,14 @@ RSpec.describe ActiveSession, :clean_gitlab_redis_sessions, feature_category: :s
       end
 
       it 'sets a new redis entry with the same ttl' do
-        expect(Feature.enabled?(:session_expire_from_init, user)).to be(true)
         described_class.set(user, request)
         key = described_class.key_name(user.id, rack_session.private_id)
         # Sanity check for default ttl
-        expect(get_ttl(key)).to be_within(10).of(7.days.to_i)
+        expect(get_ttl(key)).to be_within(10).of(Settings.gitlab['session_expire_delay'] * 60)
         # Mock passage of time
         expire(key, 4.days.to_i)
+        # passage of time with no additional session access should have no effect
+        expect(get_ttl(key)).to be_within(20).of(4.days.to_i)
         described_class.set(user, request)
         # ensure active session reset did not modify ttl
         expect(get_ttl(key)).to be_within(20).of(4.days.to_i)
@@ -309,16 +310,18 @@ RSpec.describe ActiveSession, :clean_gitlab_redis_sessions, feature_category: :s
       end
 
       it 'restarts session duration' do
-        expect(Feature.enabled?(:session_expire_from_init, user)).to be(false)
         described_class.set(user, request)
         key = described_class.key_name(user.id, rack_session.private_id)
         # Sanity check for default ttl
-        expect(get_ttl(key)).to be_within(10).of(7.days.to_i)
+        expect(get_ttl(key)).to be_within(10).of(Settings.gitlab['session_expire_delay'] * 60)
         # Mock passage of time
         expire(key, 4.days.to_i)
+        # Manual expiration setting should be respected by redis
+        expect(get_ttl(key)).to be_within(10).of(4.days.to_i)
+        # recreate session, should reset ttl to setting_expire_session_delay * 60
         described_class.set(user, request)
         # ensure active session reset did not modify ttl
-        expect(get_ttl(key)).to be_within(10).of(7.days.to_i)
+        expect(get_ttl(key)).to be_within(10).of(Settings.gitlab['session_expire_delay'] * 60)
       end
     end
   end

@@ -989,6 +989,7 @@ development:
 
   <%- if config.duo_workflow.enabled? -%>
   duo_workflow:
+    debug: <%= config.duo_workflow.debug %>
     service_url: "<%= config.gitlab.rails.hostname %>:<%= config.duo_workflow.port %>"
     secure: false
     executor_binary_url: "<%= config.duo_workflow.executor_binary_url %>"

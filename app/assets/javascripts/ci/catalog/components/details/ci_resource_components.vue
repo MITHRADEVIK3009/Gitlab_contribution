@@ -145,9 +145,6 @@ export default {
             <template #cell(type)="{ item }">
               <span data-testid="input-type">{{ item.type.toLowerCase() }}</span>
             </template>
-            <template #cell(description)="{ item }">
-              <span data-testid="input-description">{{ item.description }}</span>
-            </template>
             <template #cell(descriptionHtml)="{ item }">
               <div v-if="item.descriptionHtml" v-safe-html="item.descriptionHtml"></div>
             </template>

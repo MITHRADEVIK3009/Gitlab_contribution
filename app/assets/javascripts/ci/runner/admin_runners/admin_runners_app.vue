@@ -13,6 +13,7 @@ import {
 import allRunnersQuery from 'ee_else_ce/ci/runner/graphql/list/all_runners.query.graphql';
 import allRunnersCountQuery from 'ee_else_ce/ci/runner/graphql/list/all_runners_count.query.graphql';
 import usersSearchAllQuery from '~/graphql_shared/queries/users_search_all.query.graphql';
+import groupsAutocompleteQuery from '~/graphql_shared/queries/groups_autocomplete.query.graphql';
 
 import RunnerListHeader from '../components/runner_list_header.vue';
 import RegistrationDropdown from '../components/registration/registration_dropdown.vue';
@@ -30,6 +31,8 @@ import { statusTokenConfig } from '../components/search_tokens/status_token_conf
 import { tagTokenConfig } from '../components/search_tokens/tag_token_config';
 import { versionTokenConfig } from '../components/search_tokens/version_token_config';
 import { creatorTokenConfig } from '../components/search_tokens/creator_token_config';
+import { groupTokenConfig } from '../components/search_tokens/group_token_config';
+import { projectTokenConfig } from '../components/search_tokens/project_token_config';
 import {
   ADMIN_FILTERED_SEARCH_NAMESPACE,
   INSTANCE_TYPE,
@@ -157,6 +160,18 @@ export default {
           recentSuggestionsStorageKey: `${this.$options.filteredSearchNamespace}-recent-tags`,
         },
         upgradeStatusTokenConfig,
+        {
+          ...groupTokenConfig,
+          fetchGroups: (search) => {
+            return this.$apollo
+              .query({
+                query: groupsAutocompleteQuery,
+                variables: { search },
+              })
+              .then(({ data }) => data.currentUser.groups.nodes);
+          },
+        },
+        projectTokenConfig,
       ];
     },
     isSearchFiltered() {

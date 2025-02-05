@@ -12,6 +12,7 @@ query getAllRunners(
   $search: String
   $versionPrefix: String
   $creator: String
+  $group: String
   $sort: CiRunnerSort
 ) {
   runners(
@@ -26,6 +27,7 @@ query getAllRunners(
     search: $search
     versionPrefix: $versionPrefix
     creatorUsername: $creator
+    ownerFullPath: $group
     sort: $sort
   ) {
     ...AllRunnersConnection

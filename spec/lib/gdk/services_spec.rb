@@ -29,6 +29,7 @@ RSpec.describe GDK::Services do
       SiphonClickhouseConsumer
       Elasticsearch
       Nginx
+      Gitaly
     ]
   end
 

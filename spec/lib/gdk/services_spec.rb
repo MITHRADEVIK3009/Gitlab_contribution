@@ -30,6 +30,7 @@ RSpec.describe GDK::Services do
       Elasticsearch
       Nginx
       Gitaly
+      Nats
     ]
   end
 

@@ -90,6 +90,11 @@ module GDK
       array(:tables) { %w[namespaces projects] }
     end
 
+    settings :nats do
+      bool(:enabled) { config.siphon? }
+      bool(:auto_update) { true }
+    end
+
     settings :gitlab_topology_service do
       bool(:enabled) { true }
       bool(:auto_update) { true }

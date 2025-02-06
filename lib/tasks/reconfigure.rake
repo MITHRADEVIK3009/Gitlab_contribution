@@ -50,6 +50,7 @@ namespace :reconfigure do
     postgresql-replica-2-setup
     openbao-setup
     siphon-setup
+    nats-setup
   ].map { |task| "make:#{task}" }
 
   desc nil

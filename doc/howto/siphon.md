@@ -12,6 +12,7 @@ Before configuring Siphon to run in GDK, you must:
 
 - Enable ClickHouse in your GDK. For more information, see
   [ClickHouse within GitLab](https://docs.gitlab.com/ee/development/database/clickhouse/clickhouse_within_gitlab.html).
+- Enable NATS in your GDK. `gdk config set nats.enabled true`
 - Configure a Docker runtime. Only Docker Desktop is supported, but other container runtimes might work.
 
 ## Enable logical replication in PostgreSQL
@@ -25,25 +26,6 @@ To use Siphon, you must enable logical replication for GDK's main PostgreSQL dat
    ```shell
    gdk restart postgresql
    ```
-
-## Start a NATS server
-
-To start a NATS server:
-
-1. In a new directory, create a file called `nats-server.conf` with the following:
-
-   ```plaintext
-      max_payload: 10Mb
-      max_pending: 10Mb
-   ```
-
-1. Start the NATS server:
-
-   ```shell
-   docker run -p 4222:4222  -v ./nats-server.conf:/nats-server.conf  nats -D -c /nats-server.conf -js
-   ```
-
-1. Start the NATS server: `docker run -p 4222:4222  -v ./nats-server.conf:/nats-server.conf  nats -D -c /nats-server.conf -js`
 
 ## Start and configure Siphon
 
@@ -66,7 +48,7 @@ To start and configure Siphon:
 1. Run the ClickHouse migrations:
 
    ```shell
-   bundle exec rake gitlab:clickhouse:migrate`
+   bundle exec rake gitlab:clickhouse:migrate
    ```
 
 1. Update the configuration to point to your GDK PostgreSQL database.

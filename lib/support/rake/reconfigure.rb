@@ -52,7 +52,8 @@ module Support
           make_task('postgresql-replica-setup', enabled: config.postgresql.replica?),
           make_task('postgresql-replica-2-setup', enabled: config.postgresql.replica_2?),
           make_task('openbao-setup', enabled: config.openbao?),
-          make_task('siphon-setup', enabled: config.siphon?)
+          make_task('siphon-setup', enabled: config.siphon?),
+          make_task('nats-setup', enabled: config.nats?)
         ]
       end
       # rubocop:enable Metrics/AbcSize

@@ -42,6 +42,7 @@ RSpec.describe Support::Rake::Reconfigure do
         openbao-setup
         gdk-reconfigure-task
         siphon-setup
+        nats-setup
       ])
     end
   end

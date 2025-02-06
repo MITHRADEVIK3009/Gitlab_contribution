@@ -86,7 +86,8 @@ RSpec.describe GDK::Command do
       let(:raw_yaml) { "---\ngdk:\n  debug" }
 
       # Ruby 3.3 warns with 'an instance of String'
-      it_behaves_like 'invalid YAML', /undefined method `fetch' for ("debug":String|an instance of String)/
+      # Ruby 3.4 warns with 'fetch'
+      it_behaves_like 'invalid YAML', /undefined method (`|')fetch' for ("debug":String|an instance of String)/
     end
 
     context 'with partially invalid YAML' do

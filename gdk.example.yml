@@ -438,6 +438,7 @@ praefect:
   node_count: 1
 prometheus:
   enabled: false
+  extra_hosts: []
   gitaly_exporter_port: 9236
   gitlab_ai_gateway_exporter_port: 8082
   gitlab_shell_exporter_port: 9122

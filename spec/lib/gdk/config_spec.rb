@@ -2965,6 +2965,50 @@ RSpec.describe GDK::Config do
         expect(config.prometheus.gitlab_ai_gateway_exporter_port).to eq(8082)
       end
     end
+
+    describe '__add_host_flags' do
+      before do
+        yaml['prometheus'] = {
+          'enabled' => 'true'
+        }
+      end
+
+      context 'when extra_hosts is empty' do
+        before do
+          yaml['prometheus']['extra_hosts'] = []
+        end
+
+        it 'returns an empty string' do
+          flags = config.prometheus.__add_host_flags
+
+          expect(flags).to be_a(String)
+          expect(flags).to be_empty
+        end
+      end
+
+      context 'when extra_hosts contains a single item' do
+        before do
+          yaml['prometheus']['extra_hosts'] = ['gdk.test:172.16.123.1']
+        end
+
+        it 'returns a single flag' do
+          expect(config.prometheus.__add_host_flags).to eq("--add-host='gdk.test:172.16.123.1'")
+        end
+      end
+
+      context 'when extra_hosts contains multiple items' do
+        before do
+          yaml['prometheus']['extra_hosts'] =
+            ['gdk.test:172.16.123.1', 'gdk.test:192.168.65.2', 'registry.gdk.test:172.17.0.4']
+        end
+
+        it 'returns multiple flags separated by spaces' do
+          flags = config.prometheus.__add_host_flags
+
+          expect(flags).to eq("--add-host='gdk.test:172.16.123.1' --add-host='gdk.test:192.168.65.2' --add-host='registry.gdk.test:172.17.0.4'")
+        end
+      end
+    end
   end
 
   describe 'grafana' do

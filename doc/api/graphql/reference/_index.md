@@ -427,18 +427,18 @@ Returns [`ContainerRepositoryDetails`](#containerrepositorydetails).
 | ---- | ---- | ----------- |
 | <a id="querycontainerrepositoryid"></a>`id` | [`ContainerRepositoryID!`](#containerrepositoryid) | Global ID of the container repository. |
 
-### `Query.containerRepositoryFetchDetailsByTag`
+### `Query.containerRepositoryTagDetailsType`
 
 Fetch details for a specific container registry tag.
 
-Returns [`ContainerRepositoryFetchDetailsByTag`](#containerrepositoryfetchdetailsbytag).
+Returns [`ContainerRepositoryTagDetailsType`](#containerrepositorytagdetailstype).
 
 #### Arguments
 
 | Name | Type | Description |
 | ---- | ---- | ----------- |
-| <a id="querycontainerrepositoryfetchdetailsbytagimagename"></a>`imageName` | [`String!`](#string) | Name of the image tag to fetch details for. |
-| <a id="querycontainerrepositoryfetchdetailsbytagrepository"></a>`repository` | [`String!`](#string) | Full path of the container repository. |
+| <a id="querycontainerrepositorytagdetailstypeimagename"></a>`imageName` | [`String!`](#string) | Name of the image tag to fetch details for. |
+| <a id="querycontainerrepositorytagdetailstyperepository"></a>`repository` | [`String!`](#string) | Full path of the container repository. |
 
 ### `Query.currentLicense`
 
@@ -22504,20 +22504,6 @@ four standard [pagination arguments](#pagination-arguments):
 | <a id="containerrepositorydetailstagsreferrers"></a>`referrers` | [`Boolean`](#boolean) | Include tag referrers. |
 | <a id="containerrepositorydetailstagssort"></a>`sort` | [`ContainerRepositoryTagSort`](#containerrepositorytagsort) | Sort tags by these criteria. |
 
-### `ContainerRepositoryFetchDetailsByTag`
-
-Details of a container repository's specific image.
-
-#### Fields
-
-| Name | Type | Description |
-| ---- | ---- | ----------- |
-| <a id="containerrepositoryfetchdetailsbytagimage"></a>`image` | [`ContainerRepositoryImageType!`](#containerrepositoryimagetype) | Details of the container image. |
-| <a id="containerrepositoryfetchdetailsbytagname"></a>`name` | [`String!`](#string) | Name of the image or tag. |
-| <a id="containerrepositoryfetchdetailsbytagpublishedat"></a>`publishedAt` | [`ISO8601DateTime!`](#iso8601datetime) | Timestamp when the image tag was last published. |
-| <a id="containerrepositoryfetchdetailsbytagrepository"></a>`repository` | [`String!`](#string) | Path of the container repository. |
-| <a id="containerrepositoryfetchdetailsbytagupdatedat"></a>`updatedAt` | [`ISO8601DateTime`](#iso8601datetime) | Timestamp when the image tag was last updated. |
-
 ### `ContainerRepositoryImageType`
 
 Details of a container repository's specific image.
@@ -22612,6 +22598,20 @@ A tag from a container repository.
 | <a id="containerrepositorytagshortrevision"></a>`shortRevision` | [`String`](#string) | Short revision of the tag. |
 | <a id="containerrepositorytagtotalsize"></a>`totalSize` | [`BigInt`](#bigint) | Size of the tag. |
 | <a id="containerrepositorytaguserpermissions"></a>`userPermissions` | [`ContainerRepositoryTagPermissions!`](#containerrepositorytagpermissions) | Permissions for the current user on the resource. |
+
+### `ContainerRepositoryTagDetailsType`
+
+Details of a container repository's specific image.
+
+#### Fields
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| <a id="containerrepositorytagdetailstypeimage"></a>`image` | [`ContainerRepositoryImageType!`](#containerrepositoryimagetype) | Details of the container image. |
+| <a id="containerrepositorytagdetailstypename"></a>`name` | [`String!`](#string) | Name of the image or tag. |
+| <a id="containerrepositorytagdetailstypepublishedat"></a>`publishedAt` | [`ISO8601DateTime!`](#iso8601datetime) | Timestamp when the image tag was last published. |
+| <a id="containerrepositorytagdetailstyperepository"></a>`repository` | [`String!`](#string) | Path of the container repository. |
+| <a id="containerrepositorytagdetailstypeupdatedat"></a>`updatedAt` | [`ISO8601DateTime`](#iso8601datetime) | Timestamp when the image tag was last updated. |
 
 ### `ContainerRepositoryTagPermissions`
 

@@ -144,3 +144,8 @@ module GDK
     end
   end
 end
+
+at_exit do
+  # Flush all pending events synchronously before exit.
+  GDK::Telemetry.flush_events
+end

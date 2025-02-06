@@ -35,7 +35,6 @@ RSpec.describe Support::Rake::TaskWithTelemetry do
           platform: GDK::Machine.platform,
           architecture: GDK::Machine.architecture
         ))
-        expect(GDK::Telemetry).to receive(:flush_events)
 
         task.invoke
       end
@@ -52,7 +51,6 @@ RSpec.describe Support::Rake::TaskWithTelemetry do
             platform: GDK::Machine.platform,
             architecture: GDK::Machine.architecture
           ))
-          expect(GDK::Telemetry).to receive(:flush_events)
 
           expect { task.invoke }.to raise_error(StandardError)
         end

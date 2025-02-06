@@ -1267,6 +1267,17 @@ module GDK
         port(:sidekiq_exporter_port, 'sidekiq_exporter')
         bool(:sidekiq_health_check_enabled) { false }
         port(:sidekiq_health_check_port, 'sidekiq_health_check')
+        array(:sidekiq_queues) do
+          %w[
+            default mailers email_receiver
+            hashed_storage:hashed_storage_migrator
+            hashed_storage:hashed_storage_project_migrate
+            hashed_storage:hashed_storage_project_rollback
+            hashed_storage:hashed_storage_rollbacker
+            project_import_schedule
+            service_desk_email_receiver
+          ]
+        end
         array(:sidekiq_routing_rules) do
           [
             ["*", "default"]

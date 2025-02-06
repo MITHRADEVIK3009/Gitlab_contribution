@@ -18,15 +18,7 @@ module GDK
       def env
         e = {
           SIDEKIQ_VERBOSE: config.gitlab.rails_background_jobs.verbose?,
-          SIDEKIQ_QUEUES: %w[
-            default mailers email_receiver
-            hashed_storage:hashed_storage_migrator
-            hashed_storage:hashed_storage_project_migrate
-            hashed_storage:hashed_storage_project_rollback
-            hashed_storage:hashed_storage_rollbacker
-            project_import_schedule
-            service_desk_email_receiver
-          ].join(','),
+          SIDEKIQ_QUEUES: config.gitlab.rails_background_jobs.sidekiq_queues.join(','),
           CACHE_CLASSES: config.gitlab.cache_classes,
           BUNDLE_GEMFILE: config.gitlab.rails.bundle_gemfile,
           SIDEKIQ_WORKERS: 1,

@@ -65,13 +65,13 @@ module ContainerRegistry
       end
     end
 
-    def self.container_repository_fetch_details_by_tag(path, tag_name)
+    def self.container_repository_tag_details(path, tag_name)
       raise ArgumentError, 'incomplete parameters given' unless path.present? && name.present?
 
       downcased_path = path.downcase
 
       with_dummy_client(token_config: { type: :push_pull_nested_repositories_token, path: downcased_path }) do |client|
-        client.container_repository_fetch_details_by_tag(downcased_path, tag_name)
+        client.container_repository_tag_details(downcased_path, tag_name)
       end
     end
 
@@ -221,7 +221,7 @@ module ContainerRegistry
       patch_repository(path, { name: name }, dry_run: dry_run)
     end
 
-    def container_repository_fetch_details_by_tag(path, tag_name)
+    def container_repository_tag_details(path, tag_name)
       if tag_name == "v1.2.3-amd64"
 
         return Gitlab::Json.parse({

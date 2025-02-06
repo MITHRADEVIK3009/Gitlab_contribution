@@ -7,7 +7,7 @@ module Resolvers
 
       authorize :read_container_image
 
-      type Types::ContainerRegistry::ContainerRepositoryFetchDetailsByTag, null: true
+      type Types::ContainerRegistry::ContainerRepositoryTagDetails, null: true
       argument :image_name, GraphQL::Types::String, required: true,
         description: 'Name of the image tag to fetch details for.'
       argument :repository, GraphQL::Types::String, required: true,

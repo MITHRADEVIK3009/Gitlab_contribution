@@ -284,6 +284,9 @@ mattermost:
   port: 8065
 mise:
   enabled: false
+nats:
+  auto_update: true
+  enabled: false
 nginx:
   bin: "/usr/local/bin/nginx"
   enabled: false

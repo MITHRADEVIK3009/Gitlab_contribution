@@ -61,6 +61,7 @@ to learn how to contribute to GitLab.
 - [Serverless (Knative)](serverless.md)
 - [Service Desk and MailRoom](service_desk_mail_room.md)
 - [Simulate slow or broken repository storage](simulate_storage.md)
+- [Siphon](siphon.md)
 - [Snowplow Micro](snowplow_micro.md)
 - [Start a Rails console](rails_console.md)
 - [Tracing and Jaeger](https://docs.gitlab.com/ee/development/distributed_tracing.html#using-jaeger-in-the-gitlab-development-kit)

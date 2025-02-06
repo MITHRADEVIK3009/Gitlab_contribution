@@ -18,16 +18,17 @@ module GDK
       end
 
       def validate!
-        return unless config.siphon.enabled? && !config.clickhouse.enabled?
+        return unless config.siphon.enabled?
+        return if config.clickhouse.enabled? && config.nats.enabled?
 
         raise GDK::ConfigSettings::UnsupportedConfiguration, <<~MSG.strip
-          Running Siphon without ClickHouse is not possible.
-          Enable ClickHouse in your GDK or disable Siphon to continue.
+          Running Siphon without ClickHouse and NATS is not possible.
+          Enable ClickHouse and NATS in your GDK or disable Siphon to continue.
         MSG
       end
 
       def enabled?
-        return false unless config.clickhouse.enabled?
+        return false unless config.clickhouse.enabled? && config.nats.enabled?
 
         config.siphon.enabled?
       end

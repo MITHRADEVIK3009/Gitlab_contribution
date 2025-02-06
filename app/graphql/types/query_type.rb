@@ -261,7 +261,7 @@ module Types
       description: 'List of job token policies for use with fine-grained permissions on CI/CD job allowlist.',
       experiment: { milestone: '17.7' }
 
-    field :container_repository_fetch_details_by_tag, Types::ContainerRegistry::ContainerRepositoryFetchDetailsByTag,
+    field :container_repository_tag_details_type, Types::ContainerRegistry::ContainerRepositoryTagDetailsType,
       null: true,
       resolver: Resolvers::ContainerRegistry::FetchImageDetailsResolver,
       description: 'Fetch details for a specific container registry tag'

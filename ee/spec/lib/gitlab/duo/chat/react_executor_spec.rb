@@ -14,7 +14,8 @@ RSpec.describe Gitlab::Duo::Chat::ReactExecutor, feature_category: :duo_chat do
         tools: tools,
         context: context,
         response_handler: response_service_double,
-        stream_response_handler: stream_response_service_double
+        stream_response_handler: stream_response_service_double,
+        role_arn: "arn:aws:iam::123456789012:role/TestRole"
       )
     end
 
@@ -496,7 +497,8 @@ RSpec.describe Gitlab::Duo::Chat::ReactExecutor, feature_category: :duo_chat do
           endpoint: "http://localhost:11434/v1",
           name: "mistral",
           provider: :openai,
-          identifier: "provider/some-model"
+          identifier: "provider/some-model",
+          role_arn: "arn:aws:iam::123456789012:role/TestRole"
         }
 
         expect_next_instance_of(Gitlab::Duo::Chat::StepExecutor) do |react_agent|
@@ -505,6 +507,23 @@ RSpec.describe Gitlab::Duo::Chat::ReactExecutor, feature_category: :duo_chat do
         end
 
         agent.execute
+      end
+    end
+
+    context 'when role_arn is nil' do
+      let(:agent) do
+        described_class.new(
+          user_input: user_input,
+          tools: tools,
+          context: context,
+          response_handler: response_service_double,
+          stream_response_handler: stream_response_service_double,
+          role_arn: nil
+        )
+      end
+
+      it 'raises an ArgumentError' do
+        expect { agent.execute }.to raise_error(ArgumentError, 'Amazon Q role ARN is not configured')
       end
     end
 

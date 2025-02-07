@@ -376,9 +376,7 @@ production: &base
   ## Sidekiq
   sidekiq:
     log_format: json # (default is also supported)
-    routing_rules:
-      - ["tags=needs_own_queue", null]
-      - ["*", "default"]
+    routing_rules: <%= config.gitlab.rails_background_jobs.sidekiq_routing_rules.to_json %>
 
   ## Auxiliary jobs
   # Periodically executed jobs, to self-heal GitLab, do external synchronizations, etc.

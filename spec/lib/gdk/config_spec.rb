@@ -1903,6 +1903,12 @@ RSpec.describe GDK::Config do
           expect(config.gitlab.rails_background_jobs.sidekiq_health_check_port).to eq(3907)
         end
       end
+
+      describe '#sidekiq_routing_rules' do
+        it 'defaults to routing all to the default queue' do
+          expect(config.gitlab.rails_background_jobs.sidekiq_routing_rules).to eq([["*", "default"]])
+        end
+      end
     end
   end
 

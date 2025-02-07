@@ -1272,6 +1272,12 @@ module GDK
         port(:sidekiq_exporter_port, 'sidekiq_exporter')
         bool(:sidekiq_health_check_enabled) { false }
         port(:sidekiq_health_check_port, 'sidekiq_health_check')
+        array(:sidekiq_queues) { %w[default mailers] }
+        array(:sidekiq_routing_rules) do
+          [
+            ["*", "default"]
+          ]
+        end
       end
 
       settings :topology_service do

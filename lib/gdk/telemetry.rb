@@ -32,7 +32,8 @@ module GDK
         platform: GDK::Machine.platform,
         architecture: GDK::Machine.architecture,
         version_manager: version_manager,
-        team_member: team_member?
+        team_member: team_member?,
+        session_id: session_id
       })
 
       result
@@ -59,6 +60,10 @@ module GDK
       return 'mise' if GDK.config.mise.enabled?
 
       'none'
+    end
+
+    def self.session_id
+      @session_id ||= SecureRandom.uuid
     end
 
     def self.client

@@ -1,26 +1,31 @@
 # Duo Workflow
 
-Prerequisites:
+## Prerequisites
 
-- Install the [`gcloud` CLI](https://cloud.google.com/sdk/docs/install) and configure it with a suitable project:
+1. Install the [`gcloud` CLI](https://cloud.google.com/sdk/docs/install) and configure it with a suitable project:
 
-  ```shell
-  gcloud auth application-default login
-  ```
+   ```shell
+   gcloud auth application-default login
+   ```
 
-- Configure a [loopback interface](local_network.md#create-loopback-interface):
+1. Configure a [loopback interface](local_network.md#create-loopback-interface) to enable the executor to access services from Docker containers. The loopback adapter automatically becomes the host for the Duo Workflow Service.
+   - If you are using Colima, configure it to use your loopback IP address:
 
-  This interface enables the executor to access services from within Docker.
-  When configured, the loopback adapter is automatically set as the host for the Duo Workflow Service.
+       ```shell
+       colima stop
+       colima start --network-address=true --dns-host gdk.test=<LOOPBACK_IP_ADDRESS>
+       ```
 
-  - If you are using Colima, configure it to use your loopback IP address:
+1. Create a project in a group with experimental features and GitLab Duo turned on:
+   1. Create or update a group by running the following [Rake task](https://docs.gitlab.com/ee/development/ai_features/#option-a-in-saas-gitlabcom-mode) in your GitLab repository directory:
 
-    ```shell
-    colima stop
-    colima start --network-address=true --dns-host gdk.test=<LOOPBACK_IP_ADDRESS>
-    ```
+      ```shell
+      GITLAB_SIMULATE_SAAS=1 bundle exec 'rake gitlab:duo:setup[test-group-name]'
+      ```
 
-To configure the Duo Workflow components:
+   1. Create a project in the group.
+
+## Configure Duo Workflow components
 
 1. In the root of your `<gdk-dir>` enable `duo-workflow-service` and configure your GitLab instance to use this locally running instance:
 
@@ -29,6 +34,13 @@ To configure the Duo Workflow components:
    gdk reconfigure
    gdk restart duo-workflow-service rails
    ```
+
+1. Configure VS Code to use Docker by following the instructions in the [Duo Workflow user documentation](https://docs.gitlab.com/ee/user/duo_workflow/index.html#install-docker-and-set-the-socket-file-path).
+1. Add a project to your VS Code workspace. 
+   - The project should be in a group with experimental features and GitLab Duo turned on, as described in the Prerequisites section above.
+   - Make sure it is the only repository open in the Source Control panel.
+
+You can now [use Duo Workflow in VS Code](https://docs.gitlab.com/ee/user/duo_workflow/index.html#use-gitlab-duo-workflow-in-vs-code).
 
 ## Optional: Run a different branch of Duo Workflow Service
 

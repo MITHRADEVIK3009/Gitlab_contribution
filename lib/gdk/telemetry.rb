@@ -116,6 +116,8 @@ module GDK
     end
 
     def self.telemetry_enabled?
+      return false if ENV['GDK_TELEMETRY'] == '0'
+
       GDK.config.telemetry.enabled
     end
 

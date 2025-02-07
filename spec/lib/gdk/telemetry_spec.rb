@@ -113,7 +113,7 @@ RSpec.describe GDK::Telemetry, :with_telemetry do
 
     it 'initializes the gitlab sdk client with the correct configuration' do
       expect(SnowplowTracker::LOGGER).to receive(:level=).with(Logger::WARN)
-      expect(GitlabSDK::Client).to receive(:new).with(app_id: 'app_id', host: 'https://collector').and_return(mocked_client)
+      expect(GitlabSDK::Client).to receive(:new).with(app_id: 'app_id', host: 'https://collector', buffer_size: 10).and_return(mocked_client)
 
       described_class.client
     end

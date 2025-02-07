@@ -240,3 +240,6 @@ gdk-reconfigure-task: touch-examples
 clean-gdk-root:
 	@rm -f .gdk-install-root
 install update all reconfigure: clean-gdk-root
+
+migrate-to-mise:
+	@bundle exec rake mise:migrate

@@ -23,10 +23,10 @@ module GDK
           You are currently using asdf. To migrate to mise, run:
 
           1. Go to your GDK directory:
-            cd path/to/gdk
+            cd "#{GDK.config.gdk_root}"
 
           2. Run the migration task:
-            bundle exec rake mise:migrate
+            make migrate-to-mise
 
           If you run into any issues during migration, please let us know in this issue: https://gitlab.com/gitlab-org/gitlab-development-kit/-/issues/2360.
         MESSAGE

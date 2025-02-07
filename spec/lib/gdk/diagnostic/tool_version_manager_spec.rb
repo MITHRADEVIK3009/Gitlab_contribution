@@ -71,7 +71,11 @@ RSpec.describe GDK::Diagnostic::ToolVersionManager do
 
           You are currently using asdf. To migrate to mise, run:
 
-          bundle exec rake mise:migrate
+          1. Go to your GDK directory:
+            cd path/to/gdk
+
+          2. Run the migration task:
+            bundle exec rake mise:migrate
 
           If you run into any issues during migration, please let us know in this issue: https://gitlab.com/gitlab-org/gitlab-development-kit/-/issues/2360.
         MESSAGE

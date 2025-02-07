@@ -3,8 +3,10 @@
 RSpec.describe GDK::Diagnostic::ToolVersionManager do
   let(:asdf_opt_out) { false }
   let(:mise_enabled) { false }
+  let(:asdf_version) { 'version: v0.15.0' }
 
   before do
+    allow(subject).to receive(:current_asdf_version).and_return(asdf_version)
     allow(GDK.config).to receive_message_chain(:asdf, :opt_out?).and_return(asdf_opt_out)
     allow(GDK.config).to receive_message_chain(:mise, :enabled?).and_return(mise_enabled)
   end
@@ -81,6 +83,19 @@ RSpec.describe GDK::Diagnostic::ToolVersionManager do
         MESSAGE
 
         expect(subject.detail).to eq(expected)
+      end
+
+      context 'with broken asdf version' do
+        let(:asdf_version) { 'version: v0.16.0' }
+
+        it 'returns an additional error' do
+          expect(subject.detail).to include(<<~ERROR)
+            ERROR: Your installed version of asdf (`#{asdf_version}`) has a bug that makes it incompatible with GDK.
+            Please downgrade to `v0.15.0` or switch to `mise`.
+
+            Starting March 1st, 2025, mise will replace asdf as the supported tool version manager for GDK.
+          ERROR
+        end
       end
     end
   end

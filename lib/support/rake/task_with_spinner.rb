@@ -10,14 +10,25 @@ module Support
   module Rake
     module TaskWithSpinner
       class << self
-        attr_accessor :spinner_manager
+        attr_accessor :spinner_manager, :screen_cols
       end
 
       TaskSkippedError = Class.new(StandardError)
 
+      def self.set_screen_cols
+        self.screen_cols = TTY::Screen.cols
+      end
+
+      def self.set_screen_cols_on_window_size_change
+        Signal.trap('WINCH') { set_screen_cols }
+      end
+
       def enable_spinner!
         return unless GDK::Output.interactive?
         return unless defined?(TTY::Spinner)
+
+        Support::Rake::TaskWithSpinner.set_screen_cols
+        Support::Rake::TaskWithSpinner.set_screen_cols_on_window_size_change
 
         @enable_spinner = true
       end
@@ -83,7 +94,8 @@ module Support
 
       def on_spin(logger, spinner)
         proc do
-          recent_line = logger.recent_line&.slice(0, TTY::Screen.cols - LABEL_PREFIX_LENGTH - name.length)
+          line_limit = Support::Rake::TaskWithSpinner.screen_cols - LABEL_PREFIX_LENGTH - name.length
+          recent_line = logger.recent_line&.slice(0, line_limit)
 
           if recent_line && @previous_recent_line != recent_line
             @previous_recent_line = recent_line

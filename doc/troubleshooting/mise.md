@@ -24,3 +24,12 @@ mise No such file or directory (os error 2)
 ```
 
 You can usually fix this by cleaning the mise cache: `mise cache clear`
+
+## Error `~/.local/share/mise/plugins/yarn/bin/list-all: timed out: timed out waiting on channel`
+
+If you use SSH to connect to GitHub, `yarn` might fail because of a timeout. You can temporarily use HTTPS by commenting out the following lines in `~/.gitconfig`:
+
+```shell
+#[url "git@github.com:"]
+#    insteadof = https://github.com/
+```

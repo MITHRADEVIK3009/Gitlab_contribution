@@ -63,7 +63,10 @@ RSpec.shared_examples 'conan search endpoint' do
       end
 
       it { expect(response).to have_gitlab_http_status(:bad_request) }
-      it { expect(json_response['message']).to eq('400 Bad request - Search term length must be less than 200 characters.') }
+
+      it 'returns an error message' do
+        expect(json_response['message']).to eq('400 Bad request - Search term length must be less than 200 characters.')
+      end
     end
 
     context 'returns error when search term has too many wildcards' do
@@ -74,7 +77,10 @@ RSpec.shared_examples 'conan search endpoint' do
       end
 
       it { expect(response).to have_gitlab_http_status(:bad_request) }
-      it { expect(json_response['message']).to eq('400 Bad request - Too many wildcards in search term. Maximum is 5.') }
+
+      it 'returns an error message' do
+        expect(json_response['message']).to eq('400 Bad request - Too many wildcards in search term. Maximum is 5.')
+      end
     end
   end
 

@@ -5,6 +5,7 @@ module GDK
     # Notifies users about the supported tool version manager and suggests migrating from asdf to mise.
     class ToolVersionManager < Base
       TITLE = 'Tool Version Manager'
+      BROKEN_ASDF_VERSION = /v0\.16\.\d+/
 
       def success?
         using_mise? || using_custom_manager?
@@ -13,7 +14,13 @@ module GDK
       def detail
         return if success?
 
-        <<~MESSAGE
+        messages = []
+        messages << <<~MESSAGE if broken_asdf_version?
+          ERROR: Your installed version of asdf (`#{current_asdf_version}`) has a bug that makes it incompatible with GDK.
+          Please downgrade to `v0.15.0` or switch to `mise`.
+        MESSAGE
+
+        messages << <<~MESSAGE
           Starting March 1st, 2025, mise will replace asdf as the supported tool version manager for GDK.
 
           The main benefit of mise is better performance, and it removes the manual setup we had to do
@@ -30,6 +37,8 @@ module GDK
 
           If you run into any issues during migration, please let us know in this issue: https://gitlab.com/gitlab-org/gitlab-development-kit/-/issues/2360.
         MESSAGE
+
+        messages.join("\n")
       end
 
       private
@@ -40,6 +49,16 @@ module GDK
 
       def using_custom_manager?
         GDK.config.asdf.opt_out? && !GDK.config.mise.enabled?
+      end
+
+      def broken_asdf_version?
+        BROKEN_ASDF_VERSION.match?(current_asdf_version)
+      end
+
+      def current_asdf_version
+        @current_asdf_version ||= GDK::Shellout.new('asdf').readlines.first
+      rescue Errno::ENOENT
+        @current_asdf_version = ''
       end
     end
   end

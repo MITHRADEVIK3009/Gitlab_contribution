@@ -17,6 +17,9 @@ RSpec.describe GDK::Command::Update do
     allow(Utils).to receive(:executable_exist_via_tooling_manager?).and_return(gdk_available_after_update?)
 
     # Stubs for run_weekly_diagnostics
+    allow_gdk_shellout_command('asdf').and_return(
+      gdk_shellout_double(success?: true, readlines: [])
+    )
     allow(File).to receive(:exist?).and_return(false)
     allow(File).to receive(:write)
   end

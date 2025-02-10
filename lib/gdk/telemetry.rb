@@ -73,7 +73,7 @@ module GDK
       host = ENV.fetch('GITLAB_SDK_HOST', ANALYTICS_BASE_URL)
 
       SnowplowTracker::LOGGER.level = Logger::WARN
-      @client = GitlabSDK::Client.new(app_id: app_id, host: host)
+      @client = GitlabSDK::Client.new(app_id: app_id, host: host, buffer_size: 10)
     end
 
     def self.init_sentry

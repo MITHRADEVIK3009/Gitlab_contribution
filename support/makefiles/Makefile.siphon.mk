@@ -53,15 +53,7 @@ siphon-update:
 endif
 
 .PHONY: siphon-update-run
-siphon-update-run: ensure-siphon-stopped siphon/.git/pull siphon-common-setup
-
-.PHONY: ensure-siphon-stopped
-ensure-siphon-stopped:
-	@echo
-	@echo "${DIVIDER}"
-	@echo "Ensuring siphon is stopped"
-	@echo "${DIVIDER}"
-	$(Q)gdk stop siphon
+siphon-update-run: siphon/.git/pull siphon-common-setup
 
 .PHONY: siphon/.git/pull
 siphon/.git/pull: siphon/.git

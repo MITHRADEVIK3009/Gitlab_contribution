@@ -5,13 +5,13 @@ RSpec.describe 'gdk' do
 
   shared_examples 'returns expected output' do
     it 'returns expected output' do
-      expect(`#{gdk_bin_full_path} #{command}`).to eql(expected_output)
+      expect(`GDK_TELEMETRY=0 #{gdk_bin_full_path} #{command}`).to eql(expected_output)
     end
   end
 
   shared_examples 'contains expected output' do
     it 'contains expected output' do
-      expect(`#{gdk_bin_full_path} #{command}`).to include(expected_output)
+      expect(`GDK_TELEMETRY=0 #{gdk_bin_full_path} #{command}`).to include(expected_output)
     end
   end
 

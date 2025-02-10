@@ -5,6 +5,8 @@ app-arch/unzip
 app-crypt/gnupg
 app-crypt/mit-krb5
 app-portage/elt-patches
+dev-build/meson
+dev-build/ninja
 dev-db/sqlite
 dev-libs/icu
 dev-libs/jemalloc

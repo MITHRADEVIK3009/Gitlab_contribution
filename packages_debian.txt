@@ -22,7 +22,9 @@ libsqlite3-dev
 libssl-dev
 libyaml-dev
 lsb-release
+meson
 net-tools
+ninja-build
 openssh-server
 pkg-config
 psmisc

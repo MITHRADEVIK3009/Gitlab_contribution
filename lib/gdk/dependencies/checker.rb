@@ -30,7 +30,9 @@ module GDK
         check_exiftool_installed
         check_git_installed
         check_graphicsmagick_installed
+        check_meson_installed
         check_minio_installed
+        check_ninja_installed
         check_runit_installed
         check_nginx_installed
 
@@ -154,10 +156,18 @@ module GDK
         @error_messages << missing_dependency('GraphicsMagick') unless system('gm version >/dev/null 2>&1')
       end
 
+      def check_meson_installed
+        check_binary('meson')
+      end
+
       def check_minio_installed
         return unless config.object_store.enabled?
 
         @error_messages << missing_dependency('MinIO') unless system('minio --help >/dev/null 2>&1')
+      end
+
+      def check_ninja_installed
+        check_binary('ninja')
       end
 
       def check_runit_installed

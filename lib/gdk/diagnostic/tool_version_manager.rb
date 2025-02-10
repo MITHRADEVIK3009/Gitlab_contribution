@@ -33,7 +33,7 @@ module GDK
             cd "#{GDK.config.gdk_root}"
 
           2. Run the migration task:
-            make migrate-to-mise
+            bundle exec rake mise:migrate
 
           If you run into any issues during migration, please let us know in this issue: https://gitlab.com/gitlab-org/gitlab-development-kit/-/issues/2360.
         MESSAGE

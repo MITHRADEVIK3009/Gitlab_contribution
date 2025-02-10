@@ -6,7 +6,7 @@ body: |
   To migrate, please run:
 
   ```
-  make migrate-to-mise
+  bundle exec rake mise:migrate
   ```
 
   For more details, see <https://gitlab.com/gitlab-org/gitlab-development-kit/-/issues/2360>.

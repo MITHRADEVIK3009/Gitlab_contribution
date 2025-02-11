@@ -303,7 +303,7 @@ module Gitlab
 
           self_hosted_model = chat_feature_setting.self_hosted_model
 
-          model_metadata_params = {
+          model_metadata = {
             provider: self_hosted_model.provider,
             name: self_hosted_model.model,
             endpoint: self_hosted_model.endpoint,
@@ -311,15 +311,15 @@ module Gitlab
             identifier: self_hosted_model.identifier
           }
 
-          return model_metadata_params unless self_host_model.model == "amazon_q"
+          return model_metadata unless self_host_model.model == "amazon_q"
 
           raise ArgumentError, 'Amazon Q role ARN is not configured' if role_arn.nil?
 
-          if Feature.enabled?(:amazon_q_chat_and_code_suggestions, current_user) && ::Ai::AmazonQ.connected?
-            model_metadata_params[:role_arn] = ::Ai::Setting.instance.amazon_q_role_arn
+          if Feature.enabled?(:amazon_q_chat_and_code_suggestions, current_user)
+            model_metadata[:role_arn] = ::Ai::Setting.instance.amazon_q_role_arn
           end
 
-          model_metadata_params
+          model_metadata
         end
 
         def conversation

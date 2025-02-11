@@ -19,6 +19,7 @@ module Gitlab
 
         def initialize(user)
           @user = user
+          @role_arn = role_arn
           @agent_steps = []
           @event_parser = AgentEventParser.new
         end
@@ -66,7 +67,7 @@ module Gitlab
 
         private
 
-        attr_reader :user, :event_parser
+        attr_reader :user, :event_parser, :role_arn
 
         def update_params(params)
           params.deep_merge(
@@ -75,7 +76,8 @@ module Gitlab
                 agent_scratchpad: {
                   agent_type: "react",
                   steps: @agent_steps
-                }
+                },
+                role_arn: role_arn
               }
             }
           )

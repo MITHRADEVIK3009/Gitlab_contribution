@@ -1082,6 +1082,8 @@ module GDK
       port(:workhorse_exporter_port, 'workhorse_exporter')
       port(:gitlab_shell_exporter_port, 'gitlab_shell_exporter')
       port(:gitlab_ai_gateway_exporter_port, 'gitlab_ai_gateway_exporter')
+      array(:extra_hosts) { [] }
+      string(:__add_host_flags) { config.prometheus.extra_hosts.map { |h| "--add-host='#{h}'" }.join(" ") }
     end
 
     settings :openbao do

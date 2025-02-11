@@ -258,36 +258,53 @@ If you just want to
 [monitor GitLab with Prometheus](https://docs.gitlab.com/ee/administration/monitoring/prometheus/) in
 the GDK, the process is simpler:
 
-1. Either:
-   - [Download Prometheus](https://prometheus.io/download/) and install it yourself.
-   - Use the GDK-bundled Prometheus service. Because it runs inside Docker, you may need to
-     [create loopback interface for GDK](../local_network.md#create-loopback-interface) if you plan
-     to access it from external processes (for example, [Grafana](https://docs.gitlab.com/ee/administration/monitoring/performance/grafana_configuration.html)).
-1. If you want to scrape metrics from Sidekiq, ensure
-   `monitoring.sidekiq_exporter` is `enabled` in `config/gitlab.yml`.
-1. Add this to the included `prometheus.yml` under the `scrape_configs`
-   key. `$health_check_token` is available from
-   [http://localhost:3000/admin/health_check](http://localhost:3000/admin/health_check). Change
-   the GitLab host and port as necessary.
+1. Ensure you have [created a loopback interface for the GDK](../local_network.md#create-loopback-interface).
+   Update the default value of `gdk.test:172.16.123.1` as necessary.
+1. Enable Prometheus in `gdk.yml` and configure the extra hosts with your loopback configuration:
 
    ```yaml
-     - job_name: 'gitlab'
-       metrics_path: '/-/metrics'
-       params:
-         token: ['$health_check_access_token']
-       static_configs:
-       - targets: ['localhost:3000']
-     - job_name: 'gitlab-sidekiq'
-       metrics_path: '/metrics'
-       static_configs:
-       - targets: ['localhost:8082']
+   prometheus:
+      enabled: true
+      extra_hosts:
+         - gdk.test:172.16.123.1
    ```
 
-1. Start Prometheus or if you are using the bundled service, have GDK start it for you by enabling
-   it in `gdk.yml`.
-1. Once Prometheus has started (on port 9090 by default), you can see the scrape status at
-   `http://<configured-hostname>:9090/targets`. After the `gitlab` target has been scraped once,
+1. If you want to scrape Sidekiq metrics, update your `gdk.yml` as follows:
+
+   ```yaml
+   gitlab:
+      rails:
+         rails_background_jobs:
+            sidekiq_exporter_enabled: true
+   ```
+
+1. Reconfigure the GDK with `gdk reconfigure` and restart with `gdk restart`.
+1. After Prometheus has started (on port `9090` by default), you can see the scrape status at
+   `http://gdk.test:9090/targets`. After the `gitlab` target has been scraped once,
    its metrics are ready for querying (for example, using Grafana).
+
+### Using Grafana with the GDK
+
+To use Grafana with the GDK:
+
+1. Enable Grafana in `gdk.yml` and configure the extra hosts with your loopback configuration:
+
+   ```yaml
+   grafana:
+      enabled: true
+   ```
+
+1. Reconfigure the GDK with `gdk reconfigure` and restart with `gdk restart`.
+1. Follow the prompt in the console to access Grafana, or go to `gdk.test:4000`.
+   The initial username and password are `admin:admin`.
+   To change the password, follow the prompt.
+
+1. Go to `http://gdk.test:4000/datasources` to configure the Prometheus datasource and select **Add data source**.
+1. Select **Prometheus**.
+1. In the **HTTP > URL** text box, enter `gdk.test:9090`.
+1. Select **Save and test**.
+
+Grafana is now ready to use.
 
 ## Third-party integrations
 

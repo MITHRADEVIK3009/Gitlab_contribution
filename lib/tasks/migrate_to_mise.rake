@@ -80,8 +80,12 @@ class AsdfToMise
   end
 
   def display_success_message
+    GDK::Output.success('Migration from asdf to mise is almost complete!')
+    GDK::Output.puts
+    GDK::Output.notice('If you\'re using a shell other than Bash or Zsh, please follow https://mise.jdx.dev/getting-started.html#_2-activate-mise to activate mise.')
+    GDK::Output.puts
     GDK::Output.notice(
-      'Please run this command:
+      'Afterwards, please run:
         gdk reconfigure && gdk update'
     )
   end

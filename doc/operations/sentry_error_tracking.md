@@ -72,6 +72,7 @@ To fix this issue, enable the **Monitor** feature for the project.
 On-premise Sentry integrations may encounter this issue when attempting to connect.
 
 To fix this issue, take the following steps:
+
 1. On the left sidebar, at the bottom, select **Admin**.
 1. Select **Settings > Network**.
 1. Expand **Outbound requests.**

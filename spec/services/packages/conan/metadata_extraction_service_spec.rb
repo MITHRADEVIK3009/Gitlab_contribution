@@ -3,16 +3,19 @@
 require 'spec_helper'
 
 RSpec.describe Packages::Conan::MetadataExtractionService, feature_category: :package_registry do
-  describe '#execute' do
-    let_it_be(:package_reference) { create(:conan_package_reference, info: {}) }
-    let_it_be(:package_file) do
-      create(:conan_package_file, :conan_package_info, conan_package_reference: package_reference)
-    end
+  let_it_be(:package_reference) { create(:conan_package_reference, info: {}) }
+  let_it_be(:package_file) do
+    create(:conan_package_file, :conan_package_info, conan_package_reference: package_reference)
+  end
 
+  describe '#execute' do
     subject(:service) { described_class.new(package_file).execute }
 
     describe 'parsing conaninfo files' do
       using RSpec::Parameterized::TableSyntax
+      let(:expected_metadata) do
+        Gitlab::Json.parse(fixture_file_upload("spec/fixtures/packages/conan/parsed_conaninfo/#{expected_json}").read)
+      end
 
       where(:conaninfo_fixture, :expected_json) do
         'conaninfo.txt'         | 'conaninfo.json'
@@ -20,17 +23,11 @@ RSpec.describe Packages::Conan::MetadataExtractionService, feature_category: :pa
       end
 
       with_them do
-        let(:package_file) do
-          create(:conan_package_file, :conan_package_info,
-            conaninfo_fixture: conaninfo_fixture,
-            conan_package_reference: package_reference)
+        before do
+          package_file.file = fixture_file_upload("spec/fixtures/packages/conan/package_files/#{conaninfo_fixture}")
         end
 
         it 'updates the package reference info', :aggregate_failures do
-          expected_metadata = Gitlab::Json.parse(
-            File.read(Rails.root.join("spec/fixtures/packages/conan/parsed_conaninfo/#{expected_json}"))
-          )
-
           expect { service }
             .to change { package_file.conan_file_metadatum.package_reference.reload.info }
             .from({})
@@ -52,14 +49,8 @@ RSpec.describe Packages::Conan::MetadataExtractionService, feature_category: :pa
     end
 
     context 'with invalid conaninfo.txt' do
-      let(:package_file) do
-        create(:conan_package_file, :conan_package_info, conaninfo_fixture: 'conaninfo_invalid.txt',
-          conan_package_reference: package_reference)
-      end
-
       before do
-        package_reference.info = {}
-        package_reference.save!
+        package_file.file = fixture_file_upload('spec/fixtures/packages/conan/package_files/conaninfo_invalid.txt')
       end
 
       it 'raises ExtractionError and does not update package reference info' do

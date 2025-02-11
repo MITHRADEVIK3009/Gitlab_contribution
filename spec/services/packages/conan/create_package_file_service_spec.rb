@@ -214,8 +214,7 @@ RSpec.describe Packages::Conan::CreatePackageFileService, feature_category: :pac
       end
     end
 
-    context 'when the filename is conaninfo.txt' do
-      let(:file_name) { 'conaninfo.txt' }
+    context 'queueing the conan package file processing worker' do
       let(:params) do
         {
           file_name: file_name,
@@ -230,43 +229,36 @@ RSpec.describe Packages::Conan::CreatePackageFileService, feature_category: :pac
         }.with_indifferent_access
       end
 
-      let(:file) { fixture_file_upload('spec/fixtures/packages/conan/package_files/conaninfo.txt', 'text/plain') }
+      context 'when the filename is conaninfo.txt' do
+        let(:file_name) { 'conaninfo.txt' }
 
-      before do
-        allow(::Packages::Conan::ProcessPackageFileWorker).to receive(:perform_async)
+        let(:file) do
+          fixture_file_upload('spec/fixtures/packages/conan/package_files/conaninfo.txt', 'text/plain')
+        end
+
+        before do
+          allow(::Packages::Conan::ProcessPackageFileWorker).to receive(:perform_async)
+        end
+
+        it 'queues the Conan package file processing worker' do
+          response = subject
+
+          expect(response).to be_success
+          expect(::Packages::Conan::ProcessPackageFileWorker).to have_received(:perform_async)
+            .with(response[:package_file].id)
+        end
       end
 
-      it 'queues the Conan package file processing worker' do
-        response = subject
+      context 'when the filename is not conaninfo.txt' do
+        let(:file_name) { 'not_conaninfo.txt' }
 
-        expect(response).to be_success
-        expect(::Packages::Conan::ProcessPackageFileWorker).to have_received(:perform_async)
-          .with(response[:package_file].id)
-      end
-    end
+        include_context 'with temp file setup'
 
-    context 'when the filename is not conaninfo.txt' do
-      let(:file_name) { 'not_conaninfo.txt' }
-      let(:params) do
-        {
-          file_name: file_name,
-          'file.md5': '12345',
-          'file.sha1': '54321',
-          'file.size': '128',
-          'file.type': 'txt',
-          recipe_revision: '0',
-          package_revision: '0',
-          conan_package_reference: '123456789',
-          conan_file_type: :package_file
-        }.with_indifferent_access
-      end
+        it 'does not queue the Conan package file processing worker' do
+          expect(::Packages::Conan::ProcessPackageFileWorker).not_to receive(:perform_async)
 
-      include_context 'with temp file setup'
-
-      it 'does not queue the Conan package file processing worker' do
-        expect(::Packages::Conan::ProcessPackageFileWorker).not_to receive(:perform_async)
-
-        subject
+          subject
+        end
       end
     end
   end

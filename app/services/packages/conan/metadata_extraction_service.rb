@@ -4,7 +4,6 @@ module Packages
   module Conan
     class MetadataExtractionService
       ExtractionError = Class.new(StandardError)
-      InvalidSectionError = Class.new(StandardError)
 
       SECTION_HEADER_REGEX = /^\[([^\[\]]+)\]$/
 
@@ -31,24 +30,23 @@ module Packages
       end
 
       def parse_conaninfo_content
-        package_file.file.open do |stream|
+        package_file.file.use_open_file(unlink_early: false) do |open_file|
           result = {}
-          current_section = nil
-          current_data = nil
+          current_section = current_data = nil
 
-          stream.each_line do |line|
+          File.open(open_file.file_path).each do |line|
             line = line.strip
             next if line.empty?
 
             if section_header?(line)
-              result[current_section] = current_data if current_section && !current_data.nil?
+              result[current_section] = current_data if current_section && current_data
               current_section = extract_section_name(line)
               current_data = nil
             elsif current_section
               current_data = process_section_line(current_section, line, current_data)
             end
           end
-          result[current_section] = current_data if current_section && !current_data.nil?
+          result[current_section] = current_data if current_section && current_data
           result
         end
       rescue StandardError => e
@@ -59,7 +57,7 @@ module Packages
         return false unless line.include?('[') || line.include?(']')
         return true if SECTION_HEADER_REGEX.match?(line)
 
-        raise InvalidSectionError, "Invalid section header: #{line}"
+        raise ExtractionError, "Invalid section header: #{line}"
       end
 
       def extract_section_name(line)
@@ -74,14 +72,14 @@ module Packages
       end
 
       def process_key_value_line(line, data)
-        data = {} if data.nil?
+        data ||= {}
         key, value = line.split('=', 2).map(&:strip)
         data[key] = value
         data
       end
 
       def process_array_line(line, data)
-        data = [] if data.nil?
+        data ||= []
         data << line
       end
 

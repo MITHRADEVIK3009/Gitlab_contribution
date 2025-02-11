@@ -13,45 +13,20 @@ RSpec.describe Packages::Conan::CreatePackageFileService, feature_category: :pac
 
     subject(:response) { described_class.new(package, file, params).execute }
 
-    shared_context 'package file parameters' do |file_type = :package_file|
-      let(:base_params) do
+    shared_examples 'a valid package_file' do
+      let(:params) do
         {
           file_name: file_name,
           'file.md5': '12345',
           'file.sha1': '54321',
           'file.size': '128',
           'file.type': 'txt',
-          recipe_revision: '0'
-        }.with_indifferent_access
-      end
-
-      let(:package_specific_params) do
-        next {} unless file_type == :package_file
-
-        {
+          recipe_revision: '0',
           package_revision: '0',
           conan_package_reference: conan_package_reference,
           conan_file_type: :package_file
-        }
+        }.with_indifferent_access
       end
-
-      let(:recipe_specific_params) do
-        next {} unless file_type == :recipe_file
-
-        {
-          conan_file_type: :recipe_file
-        }
-      end
-
-      let(:params) do
-        base_params.merge(
-          file_type == :package_file ? package_specific_params : recipe_specific_params
-        )
-      end
-    end
-
-    shared_examples 'a valid package_file' do
-      include_context 'package file parameters', :package_file
 
       it 'creates a new package file' do
         response = subject
@@ -80,7 +55,17 @@ RSpec.describe Packages::Conan::CreatePackageFileService, feature_category: :pac
     end
 
     shared_examples 'a valid recipe_file' do
-      include_context 'package file parameters', :recipe_file
+      let(:params) do
+        {
+          file_name: file_name,
+          'file.md5': '12345',
+          'file.sha1': '54321',
+          'file.size': '128',
+          'file.type': 'txt',
+          recipe_revision: '0',
+          conan_file_type: :recipe_file
+        }.with_indifferent_access
+      end
 
       it 'creates a new recipe file' do
         response = subject
@@ -157,7 +142,13 @@ RSpec.describe Packages::Conan::CreatePackageFileService, feature_category: :pac
       let(:file) { nil }
 
       context 'with recipe_file' do
-        include_context 'package file parameters', :recipe_file
+        let(:params) do
+          {
+            file_name: file_name,
+            recipe_revision: '0',
+            conan_file_type: :recipe_file
+          }
+        end
 
         it 'returns an error response' do
           response = subject
@@ -171,7 +162,14 @@ RSpec.describe Packages::Conan::CreatePackageFileService, feature_category: :pac
       end
 
       context 'with package_file' do
-        include_context 'package file parameters', :package_file
+        let(:params) do
+          {
+            file_name: file_name,
+            package_revision: '0',
+            conan_file_type: :package_file,
+            conan_package_reference: conan_package_reference
+          }
+        end
 
         it 'returns an error response' do
           response = subject
@@ -188,8 +186,20 @@ RSpec.describe Packages::Conan::CreatePackageFileService, feature_category: :pac
 
     context 'when an invalid conan package reference is provided' do
       include_context 'with temp file setup'
-      include_context 'package file parameters', :package_file
-      let(:conan_package_reference) { 'invalid_reference' }
+
+      let(:params) do
+        {
+          file_name: file_name,
+          'file.md5': '12345',
+          'file.sha1': '54321',
+          'file.size': '128',
+          'file.type': 'txt',
+          recipe_revision: '0',
+          package_revision: '0',
+          conan_package_reference: 'invalid_reference',
+          conan_file_type: :package_file
+        }.with_indifferent_access
+      end
 
       it 'returns an error response and does not create a package file' do
         response = subject
@@ -205,8 +215,21 @@ RSpec.describe Packages::Conan::CreatePackageFileService, feature_category: :pac
     end
 
     context 'when the filename is conaninfo.txt' do
-      include_context 'package file parameters', :package_file
       let(:file_name) { 'conaninfo.txt' }
+      let(:params) do
+        {
+          file_name: file_name,
+          'file.md5': '12345',
+          'file.sha1': '54321',
+          'file.size': '128',
+          'file.type': 'txt',
+          recipe_revision: '0',
+          package_revision: '0',
+          conan_package_reference: '123456789',
+          conan_file_type: :package_file
+        }.with_indifferent_access
+      end
+
       let(:file) { fixture_file_upload('spec/fixtures/packages/conan/package_files/conaninfo.txt', 'text/plain') }
 
       before do
@@ -223,8 +246,20 @@ RSpec.describe Packages::Conan::CreatePackageFileService, feature_category: :pac
     end
 
     context 'when the filename is not conaninfo.txt' do
-      include_context 'package file parameters', :package_file
       let(:file_name) { 'not_conaninfo.txt' }
+      let(:params) do
+        {
+          file_name: file_name,
+          'file.md5': '12345',
+          'file.sha1': '54321',
+          'file.size': '128',
+          'file.type': 'txt',
+          recipe_revision: '0',
+          package_revision: '0',
+          conan_package_reference: '123456789',
+          conan_file_type: :package_file
+        }.with_indifferent_access
+      end
 
       include_context 'with temp file setup'
 

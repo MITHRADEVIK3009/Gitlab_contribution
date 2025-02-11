@@ -18,6 +18,8 @@ RSpec.describe 'admin/application_settings/_account_and_limit.html.haml', featur
       end
 
       it 'has the setting section' do
+        render
+
         expect(rendered).to have_content('Expire session from creation date')
         expect(rendered).to have_field('Expire session from date of creation rather than last activity',
           type: 'checkbox')
@@ -30,6 +32,8 @@ RSpec.describe 'admin/application_settings/_account_and_limit.html.haml', featur
       end
 
       it 'does not have the setting section' do
+        render
+
         expect(rendered).not_to have_content('Expire session from creation date')
       end
     end

@@ -56,18 +56,7 @@ RSpec.describe ApplicationSetting, feature_category: :shared, type: :model do
     it { expect(setting.global_search_merge_requests_enabled).to be(true) }
     it { expect(setting.global_search_work_items_enabled).to be(true) }
     it { expect(setting.global_search_users_enabled).to be(true) }
-
-    context 'when session_expire_from_init is disabled' do
-      it { expect(setting.session_expire_from_init).to be(false) }
-    end
-
-    context 'when session_expire_from_init is enabled' do
-      before do
-        stub_feature_flags(session_expire_from_init: true)
-      end
-
-      it { expect(setting.session_expire_from_init).to be(true) }
-    end
+    it { expect(setting.session_expire_from_init).to be(false) }
   end
 
   describe 'USERS_UNCONFIRMED_SECONDARY_EMAILS_DELETE_AFTER_DAYS' do
@@ -1848,6 +1837,14 @@ RSpec.describe ApplicationSetting, feature_category: :shared, type: :model do
     it 'is false' do
       expect(setting.personal_access_tokens_disabled?).to be(false)
     end
+  end
+
+  describe 'expire_session_from_init enabled' do
+    before do
+      setting.update!(expire_session_from_init: true)
+    end
+
+    it { expect(setting.session_expire_from_init).to be(true) }
   end
 
   context 'for security txt content' do

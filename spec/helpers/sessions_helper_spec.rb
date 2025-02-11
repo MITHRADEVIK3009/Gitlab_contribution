@@ -2,9 +2,8 @@
 
 require 'spec_helper'
 
-RSpec.describe SessionsHelper, feature_category: :system_access do
-  include Devise::Test::ControllerHelpers
-
+RSpec.describe SessionsHelper, :clean_gitlab_redis_sessions, feature_category: :system_access do
+  include LoginHelpers
   describe '#unconfirmed_email?' do
     it 'returns true when the flash alert contains a devise failure unconfirmed message' do
       flash[:alert] = t(:unconfirmed, scope: [:devise, :failure])
@@ -138,8 +137,8 @@ RSpec.describe SessionsHelper, feature_category: :system_access do
   end
 
   describe '#session_expire_modal_data' do
-    let(:rack_session) { Rack::Session::SessionId.new('6919a6f1bb119dd7396fadc38fd18d0d') }
-    let(:session) { instance_double(ActionDispatch::Request::Session, id: rack_session, '[]': {}) }
+    # let(:rack_session) { Rack::Session::SessionId.new('6919a6f1bb119dd7396fadc38fd18d0d') }
+    # let(:session) { instance_double(ActionDispatch::Request::Session, id: rack_session, '[]': {}) }
     let(:user) do
       build_stubbed(:user).tap do |user|
         user.current_sign_in_at = Time.current
@@ -149,16 +148,17 @@ RSpec.describe SessionsHelper, feature_category: :system_access do
     let(:current_user) { user }
 
     before do
-      sign_in(current_user)
+      gitlab_sign_in(user)
+      allow(helper).to receive(:current_user).and_return(user)
     end
 
-    subject { helper.session_expire_modal_data[:session_timeout] }
+    subject { helper.session_expire_modal_data }
 
     it 'is expected to correspond to current session' do
-      active_session = ActiveSession.new(session_private_id: rack_session.private_id)
+      # active_session = ActiveSession.new(session_private_id: rack_session.private_id)
       Gitlab::Redis::Sessions.with do |redis|
         active_ttl = redis.pttl(ActiveSession.key_name(user.id, active_session.session_private_id))
-        expect(subject).to eq(active_ttl)
+        expect(subject[:session_timeout]).to eq(active_ttl)
       end
     end
   end

@@ -82,11 +82,11 @@ function os_type() {
 }
 
 function machine_type() {
-  case "$MACHTYPE" in
+  case "$(uname -m)" in
     x86_64*)
       echo "amd64"
       ;;
-    aarch64*)
+    aarch64*|arm64*)
       echo "arm64"
       ;;
     *)

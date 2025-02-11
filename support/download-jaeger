@@ -68,15 +68,15 @@ function sha_for_url() {
 }
 
 function os_type() {
-  case "$OSTYPE" in
-    linux-gnu|linux-musl)
+  case "$(uname)" in
+    Linux)
       echo "linux"
       ;;
-    darwin*)
+    Darwin)
       echo "darwin"
       ;;
     *)
-    >&2 echo "unable to determine operation system."
+    >&2 echo "unable to determine operating system."
     return 1
   esac
 }

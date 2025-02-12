@@ -35,6 +35,7 @@ dev:
     version: 8915bd4
 duo_workflow:
   auto_update: true
+  debug: true
   enabled: false
   executor_binary_url: http://127.0.0.1:3000/assets/duo-workflow-executor.tar.gz
   executor_build_arch: amd64

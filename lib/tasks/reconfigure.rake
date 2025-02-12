@@ -30,7 +30,7 @@ namespace :reconfigure do
     gitlab-topology-service-setup
     gitlab-http-router-setup
     gitlab-docs-setup
-    gitlab-docs-hugo-setup
+    docs-gitlab-com-setup
     gitlab-observability-backend-setup
     gitlab-elasticsearch-indexer-setup
     gitlab-k8s-agent-setup

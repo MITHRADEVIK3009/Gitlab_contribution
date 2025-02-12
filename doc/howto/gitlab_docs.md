@@ -215,20 +215,20 @@ INFO: Installing markdownlint..
 $ asdf reshim nodejs
 ```
 
-## Preview documentation by using the `gitlab-docs-hugo` project
+## Preview documentation by using the `docs-gitlab-com` project
 
 GDK supports locally previewing the GitLab documentation by using the
-[`gitlab-docs-hugo` project](https://gitlab.com/gitlab-org/technical-writing-group/gitlab-docs-hugo) instead of the
+[`docs-gitlab-com` project](https://gitlab.com/gitlab-org/technical-writing/docs-gitlab-com) instead of the
 `gitlab-docs` project.
 
-### Enable and disable the `gitlab-docs-hugo` project in GDK
+### Enable and disable the `docs-gitlab-com` project in GDK
 
-To enable previewing GitLab documentation by using the `gitlab-docs-hugo` project:
+To enable previewing GitLab documentation by using the `docs-gitlab-com` project:
 
-1. Enable the `gitlab-docs-hugo` integration:
+1. Enable the `docs-gitlab-com` integration:
 
    ```shell
-   gdk config set gitlab_docs_hugo.enabled true
+   gdk config set docs_gitlab_com.enabled true
    ```
 
 1. Reconfigure GDK:
@@ -237,12 +237,12 @@ To enable previewing GitLab documentation by using the `gitlab-docs-hugo` projec
    gdk reconfigure
    ```
 
-To disable previewing GitLab documentation by using the `gitlab-docs-hugo` project:
+To disable previewing GitLab documentation by using the `docs-gitlab-com` project:
 
-1. Disable the `gitlab-docs-hugo` integration:
+1. Disable the `docs-gitlab-com` integration:
 
    ```shell
-   gdk config set gitlab_docs_hugo.enabled false
+   gdk config set docs_gitlab_com.enabled false
    ```
 
 1. Reconfigure GDK:
@@ -253,10 +253,10 @@ To disable previewing GitLab documentation by using the `gitlab-docs-hugo` proje
 
 ### Disable automatic updates
 
-To avoid automatically updating the `gitlab-docs-hugo` checkout, run:
+To avoid automatically updating the `docs-gitlab-com` checkout, run:
 
 ```shell
-gdk config set gitlab_docs_hugo.auto_update false
+gdk config set docs_gitlab_com.auto_update false
 ```
 
 ### Configure a custom port
@@ -264,36 +264,36 @@ gdk config set gitlab_docs_hugo.auto_update false
 The default port is `1313` but this can be customized:
 
 ```shell
-gdk config set gitlab_docs_hugo.port 1314
+gdk config set docs_gitlab_com.port 1314
 ```
 
 ### Run migration scripts
 
-While the `gitlab-docs-hugo` project is under initial development, you can't preview the GitLab documentation
+While the `docs-gitlab-com` project is under initial development, you can't preview the GitLab documentation
 without running migration scripts. These migration scripts make many changes to the documentation source files that
 leave checkouts of the documentation with a lot of changes.
 
-Therefore, by default, the `gitlab-docs-hugo` project in GDK doesn't include all the documentation. Instead, the GitLab
+Therefore, by default, the `docs-gitlab-com` project in GDK doesn't include all the documentation. Instead, the GitLab
 documentation site landing page is shown but links to other documentation don't work. However, GDK can run these
-migration scripts so that you can fully preview the GitLab documentation by using the `gitlab-docs-hugo` project.
+migration scripts so that you can fully preview the GitLab documentation by using the `docs-gitlab-com` project.
 
 You should only run these migration scripts if you understand what changes they make. For more information, see
-[Documentation post-processing](https://gitlab.com/gitlab-org/technical-writing-group/gitlab-docs-hugo/-/blob/main/doc/post-processing.md).
+[Documentation post-processing](https://gitlab.com/gitlab-org/technical-writing/docs-gitlab-com/-/blob/main/doc/post-processing.md).
 
 To allow GDK to run these migration scripts, run:
 
 ```shell
-gdk config set gitlab_docs_hugo.run_migration_scripts true
+gdk config set docs_gitlab_com.run_migration_scripts true
 ```
 
 To stop GDK from running these migrations scripts, run:
 
 ```shell
-gdk config set gitlab_docs_hugo.run_migration_scripts false
+gdk config set docs_gitlab_com.run_migration_scripts false
 ```
 
 To observe the progress of the migrations scripts as they progress, run:
 
 ```shell
-gdk tail gitlab-docs-hugo
+gdk tail docs-gitlab-com
 ```

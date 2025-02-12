@@ -1152,7 +1152,7 @@ RSpec.describe API::Users, :with_current_organization, :aggregate_failures, feat
 
     context 'on a followed user' do
       before do
-        post api(fw_path , user)
+        post api(fw_path, user)
         user.follow(followee)
       end
 

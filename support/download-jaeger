@@ -45,6 +45,22 @@ function sha_for_url() {
     https://github.com/jaegertracing/jaeger/releases/download/v1.21.0/jaeger-1.21.0-linux-arm64.tar.gz)
       echo 97b6bd39271b784ed5d8afec7035bd1a12c5b89a
       ;;
+
+    #
+    # 1.66.0
+    #
+    https://github.com/jaegertracing/jaeger/releases/download/v1.66.0/jaeger-1.66.0-linux-amd64.tar.gz)
+      echo c382a089c91d3e4c0d457197c33121610638fedc
+      ;;
+    https://github.com/jaegertracing/jaeger/releases/download/v1.66.0/jaeger-1.66.0-darwin-amd64.tar.gz)
+      echo e45935855ce5a81aeb5952878b25ae9671c53f40
+      ;;
+    https://github.com/jaegertracing/jaeger/releases/download/v1.66.0/jaeger-1.66.0-darwin-arm64.tar.gz)
+      echo a528d90525f0f97522b88b4ec3a7e6f01ae48bca
+     ;;
+    https://github.com/jaegertracing/jaeger/releases/download/v1.66.0/jaeger-1.66.0-linux-arm64.tar.gz)
+      echo a391d2f83d532f536926471a227367438b888045
+      ;;
     *)
       >&2 echo "Unable to determine sha for url ${1}"
       return 1
@@ -52,25 +68,25 @@ function sha_for_url() {
 }
 
 function os_type() {
-  case "$OSTYPE" in
-    linux-gnu|linux-musl)
+  case "$(uname)" in
+    Linux)
       echo "linux"
       ;;
-    darwin*)
+    Darwin)
       echo "darwin"
       ;;
     *)
-    >&2 echo "unable to determine operation system."
+    >&2 echo "unable to determine operating system."
     return 1
   esac
 }
 
 function machine_type() {
-  case "$MACHTYPE" in
+  case "$(uname -m)" in
     x86_64*)
       echo "amd64"
       ;;
-    aarch64*)
+    aarch64*|arm64*)
       echo "arm64"
       ;;
     *)

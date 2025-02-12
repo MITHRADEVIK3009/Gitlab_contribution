@@ -20,6 +20,7 @@ namespace :reconfigure do
   end
 
   subprojects = %w[
+    jaeger-setup
     openssh-setup
     nginx-setup
     registry-setup

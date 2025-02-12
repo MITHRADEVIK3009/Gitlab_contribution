@@ -126,6 +126,7 @@ class JwtController < ApplicationController
 
   def bypass_admin_mode!(&)
     return yield unless Gitlab::CurrentSettings.admin_mode
+    return yield if @authentication_result.authentication_abilities.exclude?(:admin_mode)
 
     Gitlab::Auth::CurrentUserMode.bypass_session!(auth_user.id, &)
   end

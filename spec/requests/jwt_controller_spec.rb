@@ -238,9 +238,12 @@ RSpec.describe JwtController, feature_category: :system_access do
         end
 
         context 'when the user is admin' do
-          let(:admin) { create(:admin) }
-          let(:access_token) { create(:personal_access_token, user: admin) }
+          let_it_be(:admin) { create(:admin) }
+          let_it_be(:personal_access_token_with_admin_mode_scope) { create(:personal_access_token, :admin_mode, user: admin) }
+          let_it_be(:personal_access_token_without_admin_mode_scope) { create(:personal_access_token, user: admin) }
+
           let(:headers) { { authorization: credentials(admin.username, access_token.token) } }
+          let(:access_token) { create(:personal_access_token, user: admin) }
 
           # We are bypassing admin mode for registry operations
           # since that should not matter for data based operations

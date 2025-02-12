@@ -130,7 +130,6 @@ module GDK
       # rubocop:enable Metrics/AbcSize
 
       def self.define_make_tasks(tasks)
-        tasks.add_make_task(name: 'gitlab-db-migrate', make_dependencies: ['ensure-databases-running'])
         tasks.add_make_task(name: 'preflight-checks', timed: true)
         tasks.add_make_task(name: 'preflight-update-checks', timed: true)
       end

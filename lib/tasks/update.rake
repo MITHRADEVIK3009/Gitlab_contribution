@@ -54,7 +54,7 @@ namespace :update do
 
   desc nil
   multitask 'subprojects' => %w[
-    make:gitlab-db-migrate
+    gitlab-db-migrate
     update:graphql
     make:gitlab-translations-unlock
     make:gitaly-update

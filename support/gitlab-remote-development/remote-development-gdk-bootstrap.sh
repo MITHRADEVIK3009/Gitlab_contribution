@@ -91,7 +91,7 @@ reconfigure_and_migrate() {
 
   gdk reconfigure
   
-  make gitlab-db-migrate
+  bundle exec rake gitlab-db-migrate
   gdk stop
 }
 

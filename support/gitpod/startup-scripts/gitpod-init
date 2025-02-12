@@ -31,7 +31,7 @@ gdk reconfigure
 
 # Run DB migrations
 log "Running DB migrations"
-make gitlab-db-migrate
+bundle exec rake gitlab-db-migrate
 
 # Stop GDK
 log "Stopping GDK"

@@ -1,15 +1,15 @@
 # frozen_string_literal: true
 
-RSpec.describe GDK::Services::GitlabDocsHugo do
+RSpec.describe GDK::Services::DocsGitlabCom do
   describe '#name' do
-    it 'returns gitlab-docs-hugo' do
-      expect(subject.name).to eq('gitlab-docs-hugo')
+    it 'returns docs-gitlab-com' do
+      expect(subject.name).to eq('docs-gitlab-com')
     end
   end
 
   describe '#command' do
     it 'returns non-TLS command if HTTPS is not set' do
-      expect(subject.command).to eq("support/exec-cd gitlab-docs-hugo hugo serve --cleanDestinationDir --baseURL http://127.0.0.1 --port 1313 --bind 127.0.0.1")
+      expect(subject.command).to eq("support/exec-cd docs-gitlab-com hugo serve --cleanDestinationDir --baseURL http://127.0.0.1 --port 1313 --bind 127.0.0.1")
     end
 
     context 'when HTTPS is enabled' do
@@ -24,7 +24,7 @@ RSpec.describe GDK::Services::GitlabDocsHugo do
       end
 
       it 'returns TLS-enabled command' do
-        expect(subject.command).to eq("support/exec-cd gitlab-docs-hugo hugo serve --cleanDestinationDir --baseURL https://127.0.0.1 --port 1313 --bind 127.0.0.1 --tlsAuto")
+        expect(subject.command).to eq("support/exec-cd docs-gitlab-com hugo serve --cleanDestinationDir --baseURL https://127.0.0.1 --port 1313 --bind 127.0.0.1 --tlsAuto")
       end
     end
   end
@@ -32,7 +32,7 @@ RSpec.describe GDK::Services::GitlabDocsHugo do
   describe '#enabled?' do
     it 'returns true if set `enabled: true` in the config file' do
       config = {
-        'gitlab_docs_hugo' => {
+        'docs_gitlab_com' => {
           'enabled' => true
         }
       }
@@ -44,7 +44,7 @@ RSpec.describe GDK::Services::GitlabDocsHugo do
 
     it 'returns false if set `enabled: false` in the config file' do
       config = {
-        'gitlab_docs_hugo' => {
+        'docs_gitlab_com' => {
           'enabled' => false
         }
       }

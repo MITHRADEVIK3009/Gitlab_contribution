@@ -3443,45 +3443,45 @@ RSpec.describe GDK::Config do
     end
   end
 
-  describe 'gitlab_docs_hugo' do
+  describe 'docs_gitlab_com' do
     describe 'enabled' do
       it 'is disabled by default' do
-        expect(config.gitlab_docs_hugo.enabled).to be(false)
-        expect(config.gitlab_docs_hugo.enabled?).to be(false)
-        expect(config.gitlab_docs_hugo?).to be(false)
+        expect(config.docs_gitlab_com.enabled).to be(false)
+        expect(config.docs_gitlab_com.enabled?).to be(false)
+        expect(config.docs_gitlab_com?).to be(false)
       end
     end
 
     describe 'auto_update' do
       it 'is enabled by default' do
-        expect(config.gitlab_docs_hugo.auto_update).to be(true)
-        expect(config.gitlab_docs_hugo.auto_update?).to be(true)
+        expect(config.docs_gitlab_com.auto_update).to be(true)
+        expect(config.docs_gitlab_com.auto_update?).to be(true)
       end
     end
 
     describe 'run_migration_scripts' do
       it 'is disabled by default' do
-        expect(config.gitlab_docs_hugo.run_migration_scripts).to be(false)
-        expect(config.gitlab_docs_hugo.run_migration_scripts?).to be(false)
+        expect(config.docs_gitlab_com.run_migration_scripts).to be(false)
+        expect(config.docs_gitlab_com.run_migration_scripts?).to be(false)
       end
     end
 
     describe '#port' do
       context 'when port is not specified' do
         it 'returns the default port' do
-          expect(config.gitlab_docs_hugo.port).to eq(1313)
+          expect(config.docs_gitlab_com.port).to eq(1313)
         end
       end
 
       context 'when port is specified' do
         let(:yaml) do
           {
-            'gitlab_docs_hugo' => { 'port' => 5555 }
+            'docs_gitlab_com' => { 'port' => 5555 }
           }
         end
 
         it 'returns the configured port' do
-          expect(config.gitlab_docs_hugo.port).to eq(5555)
+          expect(config.docs_gitlab_com.port).to eq(5555)
         end
       end
     end

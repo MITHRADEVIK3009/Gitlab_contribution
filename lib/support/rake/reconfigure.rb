@@ -34,7 +34,7 @@ module Support
           make_task('gitlab-topology-service-setup', enabled: config.gitlab_topology_service?),
           make_task('gitlab-http-router-setup', enabled: config.gitlab_http_router?),
           make_task('gitlab-docs-setup', enabled: config.gitlab_docs?),
-          make_task('gitlab-docs-hugo-setup', enabled: config.gitlab_docs_hugo?),
+          make_task('docs-gitlab-com-setup', enabled: config.docs_gitlab_com?),
           make_task('gitlab-observability-backend-setup', enabled: config.gitlab_observability_backend?),
           make_task('gitlab-k8s-agent-setup', enabled: config.gitlab_k8s_agent?),
           make_task('gitlab-pages-setup', enabled: config.gitlab_pages?),

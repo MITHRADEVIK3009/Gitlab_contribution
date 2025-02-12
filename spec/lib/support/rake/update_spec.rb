@@ -22,7 +22,7 @@ RSpec.describe Support::Rake::Update do
         gitlab-http-router-update
         gitlab-topology-service-update
         gitlab-docs-update
-        gitlab-docs-hugo-update
+        docs-gitlab-com-update
         gitlab-elasticsearch-indexer-update
         gitlab-k8s-agent-update
         gitlab-pages-update
@@ -47,7 +47,7 @@ RSpec.describe Support::Rake::Update do
     it 'notes which tasks a skipped by default' do
       expect(described_class.make_tasks.filter(&:skip?).map(&:target)).to match_array(%w[
         gitlab-docs-update
-        gitlab-docs-hugo-update
+        docs-gitlab-com-update
         gitlab-elasticsearch-indexer-update
         gitlab-k8s-agent-update
         gitlab-pages-update

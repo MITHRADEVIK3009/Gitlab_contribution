@@ -260,10 +260,6 @@ pgbouncers/userlist.txt:
 consul/config.json: 
 	$(Q)rake consul/config.json
 
-.PHONY: gitlab-db-migrate
-gitlab-db-migrate: ensure-databases-running
-	$(Q)rake gitlab-db-migrate
-
 .PHONY: preflight-checks
 preflight-checks: preflight-checks-timed
 

@@ -43,7 +43,7 @@ gdk start
 # Run DB migrations when env var GITLAB_RUN_DB_MIGRATIONS in https://gitpod.io/settings/ is set to true
 if [[ "$GITLAB_RUN_DB_MIGRATIONS" == true ]]; then
     log "Running DB migrations"
-    make gitlab-db-migrate
+    bundle exec rake gitlab-db-migrate
 fi
 
 # Ensure db/structure.sql is checked out

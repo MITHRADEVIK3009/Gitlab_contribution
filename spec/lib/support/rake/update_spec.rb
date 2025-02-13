@@ -11,7 +11,6 @@ RSpec.describe Support::Rake::Update do
         gitlab-git-pull
         gitlab-setup
         postgresql
-        gitlab-db-migrate
         gitlab/doc/api/graphql/reference/gitlab_schema.json
         preflight-checks
         preflight-update-checks

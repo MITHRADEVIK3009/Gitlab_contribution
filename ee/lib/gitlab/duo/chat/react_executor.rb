@@ -299,12 +299,13 @@ module Gitlab
 
           self_hosted_model = chat_feature_setting.self_hosted_model
 
-          {
-            provider: :openai, # for self-hosted models we support Messages API format at the moment
+          model_metadata = {
+            provider: self_hosted_model.provider,
             name: self_hosted_model.model,
             endpoint: self_hosted_model.endpoint,
             api_key: self_hosted_model.api_token,
-            identifier: self_hosted_model.identifier
+            identifier: self_hosted_model.identifier,
+            role_arn: ::Ai::Setting.instance.amazon_q_role_arn
           }
         end
 

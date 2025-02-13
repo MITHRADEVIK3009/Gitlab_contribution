@@ -75,8 +75,8 @@ class AsdfToMise
   end
 
   def re_bootstrap
-    GDK::Output.info('Running `support/bootstrap` to install mise and dependencies...')
-    run_command('support/bootstrap', 'support/bootstrap failed!')
+    GDK::Output.info('Running `bin/gdk-shell support/bootstrap` to install mise and dependencies...')
+    run_command('bin/gdk-shell support/bootstrap', 'bin/gdk-shell support/bootstrap failed!')
   end
 
   def display_success_message
@@ -85,7 +85,7 @@ class AsdfToMise
     GDK::Output.notice('If you\'re using a shell other than Bash or Zsh, please follow https://mise.jdx.dev/getting-started.html#_2-activate-mise to activate mise.')
     GDK::Output.puts
     GDK::Output.notice(
-      'Afterwards, please run:
+      'Please restart your terminal now. Afterward, run the following commands:
         gdk reconfigure && gdk update'
     )
   end

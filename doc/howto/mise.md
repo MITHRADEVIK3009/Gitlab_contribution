@@ -54,7 +54,7 @@ to `$GDK_ROOT` with the directory GDK is located):
    (cd $GDK_ROOT && gdk reconfigure && gdk update)
    ```
 
-1. (Optional) [Uninstall asdf](https://asdf-vm.com/manage/core.html#uninstall).
+1. [Uninstall asdf](https://asdf-vm.com/manage/core.html#uninstall) if you're not using it outside of GDK.
 
 ## Troubleshooting
 

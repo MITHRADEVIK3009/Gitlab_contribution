@@ -29,8 +29,6 @@ RSpec.describe Packages::Conan::CreatePackageFileService, feature_category: :pac
       end
 
       it 'creates a new package file' do
-        response = subject
-
         expect(response).to be_success
         package_file = response[:package_file]
 
@@ -68,8 +66,6 @@ RSpec.describe Packages::Conan::CreatePackageFileService, feature_category: :pac
       end
 
       it 'creates a new recipe file' do
-        response = subject
-
         expect(response).to be_success
         package_file = response[:package_file]
 
@@ -215,6 +211,10 @@ RSpec.describe Packages::Conan::CreatePackageFileService, feature_category: :pac
     end
 
     context 'queueing the conan package file processing worker' do
+      before do
+        allow(::Packages::Conan::ProcessPackageFileWorker).to receive(:perform_async)
+      end
+
       let(:params) do
         {
           file_name: file_name,
@@ -236,13 +236,7 @@ RSpec.describe Packages::Conan::CreatePackageFileService, feature_category: :pac
           fixture_file_upload('spec/fixtures/packages/conan/package_files/conaninfo.txt', 'text/plain')
         end
 
-        before do
-          allow(::Packages::Conan::ProcessPackageFileWorker).to receive(:perform_async)
-        end
-
         it 'queues the Conan package file processing worker' do
-          response = subject
-
           expect(response).to be_success
           expect(::Packages::Conan::ProcessPackageFileWorker).to have_received(:perform_async)
             .with(response[:package_file].id)
@@ -250,14 +244,14 @@ RSpec.describe Packages::Conan::CreatePackageFileService, feature_category: :pac
       end
 
       context 'when the filename is not conaninfo.txt' do
-        let(:file_name) { 'not_conaninfo.txt' }
-
         include_context 'with temp file setup'
+
+        let(:file_name) { 'not_conaninfo.txt' }
 
         it 'does not queue the Conan package file processing worker' do
           expect(::Packages::Conan::ProcessPackageFileWorker).not_to receive(:perform_async)
 
-          subject
+          response
         end
       end
     end

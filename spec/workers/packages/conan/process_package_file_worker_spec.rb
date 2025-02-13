@@ -6,10 +6,13 @@ RSpec.describe Packages::Conan::ProcessPackageFileWorker, type: :worker, feature
   let_it_be(:package_file) { create(:conan_package_file, :conan_package_info) }
 
   let(:worker) { described_class.new }
+  let(:package_file_id) { package_file.id }
 
   describe "#perform" do
+    subject(:perform) { worker.perform(package_file_id) }
+
     it_behaves_like 'an idempotent worker' do
-      let(:job_args) { [package_file.id] }
+      let(:job_args) { package_file_id }
     end
 
     it_behaves_like 'worker with data consistency', described_class, data_consistency: :sticky
@@ -24,7 +27,7 @@ RSpec.describe Packages::Conan::ProcessPackageFileWorker, type: :worker, feature
           expect(service).to receive(:execute)
         end
 
-        worker.perform(package_file.id)
+        perform
       end
 
       context 'when service raises an error' do
@@ -42,16 +45,18 @@ RSpec.describe Packages::Conan::ProcessPackageFileWorker, type: :worker, feature
             exception: exception
           )
 
-          worker.perform(package_file.id)
+          perform
         end
       end
     end
 
     context 'with a non-existing package file' do
+      let(:package_file_id) { non_existing_record_id }
+
       it 'does not call the service' do
         expect(::Packages::Conan::MetadataExtractionService).not_to receive(:new)
 
-        worker.perform(non_existing_record_id)
+        perform
       end
     end
   end

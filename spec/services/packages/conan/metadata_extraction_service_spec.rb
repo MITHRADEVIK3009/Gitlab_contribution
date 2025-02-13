@@ -13,6 +13,7 @@ RSpec.describe Packages::Conan::MetadataExtractionService, feature_category: :pa
 
     describe 'parsing conaninfo files' do
       using RSpec::Parameterized::TableSyntax
+
       let(:expected_metadata) do
         Gitlab::Json.parse(fixture_file_upload("spec/fixtures/packages/conan/parsed_conaninfo/#{expected_json}").read)
       end
@@ -31,7 +32,7 @@ RSpec.describe Packages::Conan::MetadataExtractionService, feature_category: :pa
           expect { service }
             .to change { package_file.conan_file_metadatum.package_reference.reload.info }
             .from({})
-            .to(eq(expected_metadata))
+            .to(expected_metadata)
         end
       end
     end

@@ -22,8 +22,7 @@ module Packages
 
       def extract_metadata_info
         if package_file.size > ::Packages::Conan::PackageReference::MAX_INFO_SIZE
-          raise ExtractionError,
-            'conaninfo.txt file too large'
+          raise ExtractionError, 'conaninfo.txt file too large'
         end
 
         parse_conaninfo_content

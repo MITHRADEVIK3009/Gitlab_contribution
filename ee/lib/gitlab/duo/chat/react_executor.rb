@@ -14,7 +14,7 @@ module Gitlab
         AgentEventError = Class.new(StandardError)
         RetryableAgentEventError = Class.new(StandardError)
 
-        attr_reader :tools, :user_input, :context, :response_handler, :thread, :role_arn
+        attr_reader :tools, :user_input, :context, :response_handler, :thread
         attr_accessor :iterations
 
         MAX_ITERATIONS = 10
@@ -30,10 +30,7 @@ module Gitlab
         # @param [GitlabContext] context - Gitlab context containing useful context information
         # @param [ResponseService] response_handler - Handles returning the response to the client
         # @param [ResponseService] stream_response_handler - Handles streaming chunks to the client
-        # @param [String] thread - See AgentService
-        # @param [String] role_arn - The role ARN for the  Duo instance for Duo Chat.
-        def initialize(
-          user_input:, tools:, context:, response_handler:, role_arn:, stream_response_handler: nil)
+        def initialize(user_input:, tools:, context:, response_handler:, stream_response_handler: nil, thread: nil)
           @user_input = user_input
           @thread = thread
           @tools = tools
@@ -41,7 +38,6 @@ module Gitlab
           @iterations = 0
           @response_handler = response_handler
           @stream_response_handler = stream_response_handler
-          @role_arn = role_arn
         end
 
         def execute
@@ -308,18 +304,9 @@ module Gitlab
             name: self_hosted_model.model,
             endpoint: self_hosted_model.endpoint,
             api_key: self_hosted_model.api_token,
-            identifier: self_hosted_model.identifier
+            identifier: self_hosted_model.identifier,
+            role_arn: ::Ai::Setting.instance.amazon_q_role_arn
           }
-
-          return model_metadata unless self_host_model.model == "amazon_q"
-
-          raise ArgumentError, 'Amazon Q role ARN is not configured' if role_arn.nil?
-
-          if Feature.enabled?(:amazon_q_chat_and_code_suggestions, current_user)
-            model_metadata[:role_arn] = ::Ai::Setting.instance.amazon_q_role_arn
-          end
-
-          model_metadata
         end
 
         def conversation

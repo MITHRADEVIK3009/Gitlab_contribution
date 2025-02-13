@@ -71,9 +71,10 @@ To fix this issue, enable the **Monitor** feature for the project.
 
 On-premise Sentry integrations may encounter this issue when attempting to connect.
 
-To fix this issue, take the following steps:
+To fix this issue:
 
 1. On the left sidebar, at the bottom, select **Admin**.
 1. Select **Settings > Network**.
-1. Expand **Outbound requests.**
-1. Select the **Allow requests to the local network from hooks and services** checkboxes.
+1. Expand **Outbound requests**.
+1. Select the **Allow requests to the local network from webhooks and integrations** and **Allow requests to the local network from system hooks** checkboxes.
+1. Select **Save changes**.

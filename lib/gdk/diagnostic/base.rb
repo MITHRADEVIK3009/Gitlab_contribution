@@ -8,6 +8,10 @@ module GDK
     class Base
       attr_accessor :unexpected_error
 
+      def correctable?
+        false
+      end
+
       def success?
         raise NotImplementedError
       end
@@ -17,7 +21,7 @@ module GDK
 
         <<~MESSAGE
 
-          #{title}
+          #{title}#{status_message}
           #{diagnostic_header}
           #{message_content}
         MESSAGE
@@ -47,6 +51,10 @@ module GDK
         else
           detail
         end
+      end
+
+      def status_message
+        ' - [Autocorrectable]' if correctable?
       end
 
       def config

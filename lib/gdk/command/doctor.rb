@@ -6,15 +6,18 @@ module GDK
       def initialize(diagnostics: GDK::Diagnostic.all, **args)
         @diagnostics = diagnostics
         @unexpected_error = false
+        @should_autocorrect = false
 
         super(**args)
       end
 
-      def run(_ = [])
+      def run(args = [])
         unless installed?
           out.warn("GDK has not been installed so cannot run 'gdk doctor'. Try running `gem install gitlab-development-kit` again.")
           return false
         end
+
+        @should_autocorrect = args.intersect(['-C', '--correct'])
 
         start_necessary_services
 

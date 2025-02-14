@@ -15844,6 +15844,8 @@ CREATE TABLE members (
     member_role_id bigint,
     expiry_notified_at timestamp with time zone,
     request_accepted_at timestamp with time zone,
+    access_grant_reason text,
+    CONSTRAINT check_0ec91f8cc8 CHECK ((char_length(access_grant_reason) <= 512)),
     CONSTRAINT check_508774aac0 CHECK ((member_namespace_id IS NOT NULL))
 );
 

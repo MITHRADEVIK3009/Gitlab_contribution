@@ -562,6 +562,19 @@ RSpec.describe API::Members, feature_category: :groups_and_projects do
           expect(json_response['access_level']).to eq(Member::DEVELOPER)
         end
 
+        it 'creates a new member with access_grant_reason' do
+          access_grant_reason = 'added by spec'
+          expect do
+            post api("/#{source_type.pluralize}/#{source.id}/members", maintainer),
+              params: { user_id: stranger.id, access_level: Member::DEVELOPER, access_grant_reason: access_grant_reason }
+
+            expect(response).to have_gitlab_http_status(:created)
+          end.to change { source.members.count }.by(1)
+
+          expect(json_response['id']).to eq(stranger.id)
+          expect(json_response['access_grant_reason']).to eq(access_grant_reason)
+        end
+
         it 'returns the error message if there was an error adding the member to the group' do
           error_message = 'Test CreateService Error Message'
           allow_next_instance_of(::Members::CreateService) do |service|

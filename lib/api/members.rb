@@ -115,6 +115,7 @@ module API
           optional :username, type: String, desc: 'The username of the new member or multiple usernames separated by commas.'
           optional :expires_at, type: DateTime, desc: 'Date string in the format YEAR-MONTH-DAY'
           optional :invite_source, type: String, desc: 'Source that triggered the member creation process', default: 'members-api'
+          optional :access_grant_reason, type: String, desc: 'Reason for granting this user access'
           mutually_exclusive :user_id, :username
           at_least_one_of :user_id, :username
         end

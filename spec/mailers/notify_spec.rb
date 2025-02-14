@@ -588,7 +588,7 @@ RSpec.describe Notify, feature_category: :code_review_workflow do
     describe 'project access changed' do
       let(:owner) { create(:user, name: "Chang O'Keefe") }
       let(:project) { create(:project, :public, namespace: owner.namespace) }
-      let(:project_member) { create(:project_member, project: project, user: user) }
+      let(:project_member) { create(:project_member, project: project, user: user, access_grant_reason: 'Reason for access grant') }
       let(:organization) { project.organization }
 
       subject { described_class.member_access_granted_email('project', project_member.id) }
@@ -606,6 +606,7 @@ RSpec.describe Notify, feature_category: :code_review_workflow do
         is_expected.to have_body_text organization.name
         is_expected.to have_body_text organization.web_url
         is_expected.to have_body_text project_member.human_access
+        is_expected.to have_body_text project_member.access_grant_reason
         is_expected.to have_body_text 'leave the project'
         is_expected.to have_body_text project_url(project, leave: 1)
       end
@@ -1611,7 +1612,7 @@ RSpec.describe Notify, feature_category: :code_review_workflow do
 
     describe 'group access changed' do
       let(:organization) { group.organization }
-      let(:group_member) { create(:group_member, group: group, user: user) }
+      let(:group_member) { create(:group_member, group: group, user: user, access_grant_reason: 'Reason for access grant') }
       let(:recipient) { user }
 
       subject { described_class.member_access_granted_email('group', group_member.id) }
@@ -1630,6 +1631,7 @@ RSpec.describe Notify, feature_category: :code_review_workflow do
         is_expected.to have_body_text organization.name
         is_expected.to have_body_text organization.web_url
         is_expected.to have_body_text group_member.human_access
+        is_expected.to have_body_text group_member.access_grant_reason
         is_expected.to have_body_text 'leave the group'
         is_expected.to have_body_text group_url(group, leave: 1)
       end

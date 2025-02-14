@@ -61,6 +61,7 @@ class Member < ApplicationRecord
     if: :project_bot?
   validate :access_level_inclusion
   validate :user_is_not_placeholder
+  validates :access_grant_reason, length: { maximum: 512 }
 
   scope :with_invited_user_state, -> do
     joins('LEFT JOIN users as invited_user ON invited_user.email = members.invite_email')

@@ -85,7 +85,8 @@ module Members
         {
           current_user: args[:current_user],
           expires_at: args[:expires_at],
-          ldap: args[:ldap]
+          ldap: args[:ldap],
+          access_grant_reason: args[:access_grant_reason]
         }
       end
 
@@ -213,7 +214,8 @@ module Members
       {
         created_by: member.created_by || current_user,
         access_level: access_level,
-        expires_at: args[:expires_at]
+        expires_at: args[:expires_at],
+        access_grant_reason: args[:access_grant_reason]
       }
     end
 

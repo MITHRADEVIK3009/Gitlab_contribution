@@ -110,7 +110,8 @@ module Members
     def create_params
       {
         expires_at: params[:expires_at],
-        current_user: current_user
+        current_user: current_user,
+        access_grant_reason: params[:access_grant_reason]
       }
     end
 

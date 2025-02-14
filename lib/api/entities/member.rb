@@ -9,6 +9,7 @@ module API
       expose :created_by, with: UserBasic, expose_nil: false,
         if: ->(member) { member.is_source_accessible_to_current_user }
       expose :expires_at
+      expose :access_grant_reason
     end
   end
 end

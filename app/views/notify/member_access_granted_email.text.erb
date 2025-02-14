@@ -3,6 +3,7 @@
 <% organization_name = member_source_organization.name %>
 <% role_name = member.present.human_access %>
 <% role_type = member.present.role_type %>
+<% access_grant_reason = member.access_grant_reason %>
 
 <% if Feature.enabled?(:ui_for_organizations, member.present.user) %>
 <%= _('You have been granted access to the %{source_name} %{source_type}, which is part of the %{organization_name} organization with the following role: %{role_name}.') % { source_name: source_name, source_type: source_type, organization_name: organization_name, role_name: role_name } %>
@@ -15,6 +16,8 @@
 
 <%= member_source.web_url %>
 <% end %>
+
+<%= access_grant_reason %>
 
 <%= _('If this was a mistake you can leave the %{source_type}.') % { source_type: source_type } %>
 

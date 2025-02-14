@@ -3,6 +3,8 @@
 - role_name = content_tag(:span, member.present.human_access, class: :highlight)
 - role_type = content_tag(:span, "#{member.present.role_type} role", class: :highlight)
 
+- access_grant_reason = content_tag(:p, member.access_grant_reason)
+
 - leave_link = link_to('', polymorphic_url([member_source], leave: 1), target: '_blank', rel: 'noopener noreferrer')
 
 %tr
@@ -14,5 +16,6 @@
     - else
       = safe_format(_('You have been granted access to the %{source_name} %{source_type} with the following role: %{role_name}.'), source_name: source_name, source_type: source_type, role_name: role_name)
       = safe_format(_('This is a %{role_type}.'), role_type: role_type)
+    = access_grant_reason
     %p
       = safe_format(_('If this was a mistake you can %{leave_link_start}leave the %{source_type}%{link_end}.'), tag_pair(leave_link, :leave_link_start, :link_end), source_type: source_type)

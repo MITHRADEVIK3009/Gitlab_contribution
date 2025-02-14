@@ -17,21 +17,25 @@ module GDK
           return false
         end
 
-        @should_autocorrect = args.intersect(['-C', '--correct'])
+        @should_autocorrect = args.intersect?(['-C', '--correct'])
 
         start_necessary_services
 
-        if diagnostic_results.empty?
-          show_healthy
+        show_results(diagnostic_results)
+        return 2 if @unexpected_error
 
-          true
-        else
-          show_results
-
-          return 2 if @unexpected_error
-
-          false
+        if correctable_results.any?
+          if @should_autocorrect
+            perform_corrections
+          else
+            out.puts("\n")
+            out.info("You may autocorrect #{correctable_results.size} problems by running `gdk doctor --correct` or `gdk doctor -C`")
+          end
         end
+
+        return 2 if @unexpected_error
+
+        diagnostic_results.empty?
       end
 
       private
@@ -41,11 +45,15 @@ module GDK
       def installed?
         # TODO: Eventually, the Procfile will no longer exists so we need a better
         # way to determine this, but this will be OK for now.
-        GDK.root.join('Procfile').exist?
+        GDK.root.join('Procfile')&.exist?
       end
 
       def diagnostic_results
         @diagnostic_results ||= jobs.filter_map { |x| x.join[:results] }
+      end
+
+      def correctable_results
+        diagnostic_results.select(&:correctable?)
       end
 
       def jobs
@@ -65,24 +73,42 @@ module GDK
         diagnostic
       end
 
+      def perform_corrections
+        correctable_results.map do |diagnostic|
+          perform_correction_for(diagnostic)
+        end
+      end
+
+      def perform_correction_for(diagnostic)
+        out.puts("Performing correction for #{diagnostic.title}")
+        # TODO: diagnostic.correct
+      end
+
       def start_necessary_services
         Runit.start('postgresql', quiet: true)
         # Give services a chance to start up..
         sleep(2)
       end
 
-      def show_healthy
-        out.puts("\n")
-        out.success('Your GDK is healthy.')
+      def scan_summary
+        total_count = diagnostics.size
+        error_count = diagnostic_results.size
+        correctable_count = correctable_results.size
+
+        summary = []
+        .tap { |s| s << out.wrap_in_color("#{total_count} diagnostics performed", Output::COLOR_CODE_BLUE) }
+        .tap { |s| s << out.wrap_in_color("#{error_count} problems detected", Output::COLOR_CODE_RED) }
+        .tap { |s| s << out.wrap_in_color("#{correctable_count} problems autocorrectable", Output::COLOR_CODE_YELLOW) if correctable_count.positive? }
+        summary.join(', ')
       end
 
-      def show_results
+      def show_results(results)
         out.puts("\n")
-        out.warn('Your GDK may need attention.')
+        return out.success('Your GDK is healthy.') unless results.any?
 
-        diagnostic_results.each do |diagnostic|
-          out.puts(diagnostic.message)
-        end
+        out.warn('Your GDK may need attention.')
+        results.each { |diagnostic| out.puts(diagnostic.message) }
+        out.puts(scan_summary)
       end
 
       def output_dot

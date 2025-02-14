@@ -3,7 +3,11 @@
 module GDK
   module Diagnostic
     class GitMaintenance < Base
-      TITLE = 'Git Maintenance recommendation'
+      TITLE = 'Git Maintenance Recommendation'
+
+      def correctable?
+        true
+      end
 
       def success?
         repos_without_git_maintenance.empty?

@@ -39,8 +39,8 @@
   parallel:
     matrix:
       - TOOL_VERSION_MANAGER:
-        - "mise"
-        - "asdf"
+          - "mise"
+          - "asdf"
 
 ##################
 # Shared scripts #
@@ -108,3 +108,20 @@ integration:golang-upgrade-from-gitlab:
   script:
     - *golang-upgrade-common-script
     - *golang-upgrade-script
+
+integration:performance:
+  extends:
+    - .integration-base-job
+    - .rules:code-changes-mr-only
+  tags: [saas-linux-large-amd64]
+  before_script:
+    - !reference [.integration-base-job, before_script]
+    - wget https://github.com/sharkdp/hyperfine/releases/download/v1.19.0/hyperfine_1.19.0_amd64.deb
+    - sudo dpkg -i hyperfine_1.19.0_amd64.deb
+    - rm hyperfine_1.19.0_amd64.deb
+  script:
+    - support/ci/performance
+  parallel:
+    matrix:
+      - TOOL_VERSION_MANAGER:
+          - "mise"

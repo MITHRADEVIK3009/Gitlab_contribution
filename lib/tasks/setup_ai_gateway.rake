@@ -74,8 +74,8 @@ task :setup_ai_gateway do
                        end
       end
 
-      env_runit_contents.include?('export AI_GATEWAY_URL=http://0.0.0.0:5052') ||
-        (new_content << 'export AI_GATEWAY_URL=http://0.0.0.0:5052')
+      env_runit_contents.include?('export AI_GATEWAY_URL=http://127.0.0.1:5052') ||
+        (new_content << 'export AI_GATEWAY_URL=http://127.0.0.1:5052')
 
       f.write("#{new_content.join("\n")}\n")
       GDK::Output.puts "Updated env.runit file with #{new_content}"

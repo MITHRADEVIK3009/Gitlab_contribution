@@ -26,7 +26,13 @@ module GDK
 
       duration = Process.clock_gettime(Process::CLOCK_MONOTONIC) - start
 
-      send_telemetry(result, command, {
+      send_telemetry(result, command, duration: duration)
+
+      result
+    end
+
+    def self.send_telemetry(success, command, duration:)
+      payload = {
         duration: duration,
         environment: environment,
         platform: GDK::Machine.platform,
@@ -34,12 +40,8 @@ module GDK
         version_manager: version_manager,
         team_member: team_member?,
         session_id: session_id
-      })
+      }
 
-      result
-    end
-
-    def self.send_telemetry(success, command, payload = {})
       # This is tightly coupled to GDK commands and returns false when the system call exits with a non-zero status.
       status = success ? 'Finish' : 'Failed'
 
@@ -131,7 +133,7 @@ module GDK
     # This should only be used for telemetry and NEVER for authentication.
     def self.team_member?
       Shellout.new(%w[git config --get user.email], chdir: GDK.config.gdk_root)
-        .run.include?('@gitlab.com')
+              .run.include?('@gitlab.com')
     end
 
     def self.update_settings(username)

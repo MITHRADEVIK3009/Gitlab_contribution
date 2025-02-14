@@ -36,10 +36,10 @@ module GDK
 
       def git_maintenance_repos
         @git_maintenance_repos ||= Shellout.new('git config --global --get-all maintenance.repo')
-                                    .execute(display_output: false, display_error: false)
-                                    .read_stdout
-                                    .split("\n")
-                                    .filter_map(&:strip)
+                                           .execute(display_output: false, display_error: false)
+                                           .read_stdout
+                                           .split("\n")
+                                           .filter_map(&:strip)
       end
     end
   end

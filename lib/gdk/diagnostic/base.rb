@@ -6,18 +6,20 @@ require 'socket'
 module GDK
   module Diagnostic
     class Base
+      attr_accessor :unexpected_error
+
       def success?
         raise NotImplementedError
       end
 
-      def message(content = detail)
+      def message
         raise NotImplementedError unless title
 
         <<~MESSAGE
 
           #{title}
           #{diagnostic_header}
-          #{content}
+          #{message_content}
         MESSAGE
       end
 
@@ -37,6 +39,14 @@ module GDK
 
       def diagnostic_detail_break
         @diagnostic_detail_break ||= '-' * 80
+      end
+
+      def message_content
+        if unexpected_error
+          ([unexpected_error.message] + unexpected_error.backtrace).join("\n")
+        else
+          detail
+        end
       end
 
       def config

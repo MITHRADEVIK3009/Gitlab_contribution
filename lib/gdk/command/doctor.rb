@@ -55,11 +55,11 @@ module GDK
       end
 
       def perform_diagnosis_for(diagnostic)
-        diagnostic.message unless diagnostic.success?
+        diagnostic unless diagnostic.success?
       rescue StandardError => e
-        Thread.current[:unexpected_error] = true
         @unexpected_error = true
-        diagnostic.message(([e.message] + e.backtrace).join("\n"))
+        diagnostic.unexpected_error = e
+        diagnostic
       end
 
       def start_necessary_services
@@ -77,13 +77,13 @@ module GDK
         out.puts("\n")
         out.warn('Your GDK may need attention.')
 
-        diagnostic_results.each do |result|
-          out.puts(result)
+        diagnostic_results.each do |diagnostic|
+          out.puts(diagnostic.message)
         end
       end
 
       def output_dot
-        return out.wrap_in_color('E', Output::COLOR_CODE_RED) if Thread.current[:unexpected_error]
+        return out.wrap_in_color('E', Output::COLOR_CODE_RED) if Thread.current[:results]&.unexpected_error
         return out.wrap_in_color('W', Output::COLOR_CODE_YELLOW) if Thread.current[:results]
 
         out.wrap_in_color('.', Output::COLOR_CODE_GREEN)

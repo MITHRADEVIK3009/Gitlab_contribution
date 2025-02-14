@@ -326,40 +326,40 @@ include:
 #
 # https://app.snowflake.com/ys68254/gitlab/w2woEkSvsfYa/chart
 .rspec-migration-parallel:
-  parallel: 26
+  parallel: 1
 
 # https://app.snowflake.com/ys68254/gitlab/wpUmrAF0RJL/chart
 .rspec-background-migration-parallel:
-  parallel: 10
+  parallel: 1
 
 # https://app.snowflake.com/ys68254/gitlab/w4cxPH8ySQlP/chart
 .rspec-ee-migration-parallel:
-  parallel: 2
+  parallel: 1
 
 # https://app.snowflake.com/ys68254/gitlab/w20QT8KSVZAi/chart
 .rspec-ee-background-migration-parallel:
-  parallel: 3
+  parallel: 1
 
 # https://app.snowflake.com/ys68254/gitlab/w1tkkoZAXSsZ/chart
 .rspec-unit-parallel:
-  parallel: 44
+  parallel: 1
 
 # https://app.snowflake.com/ys68254/gitlab/w2GlD4YqHSbO/chart
 .rspec-ee-unit-parallel:
-  parallel: 39
+  parallel: 1
 
 # https://app.snowflake.com/ys68254/gitlab/w56UXaCA4xkG/chart
 .rspec-integration-parallel:
-  parallel: 20
+  parallel: 1
 
 # https://app.snowflake.com/ys68254/gitlab/w4tXhUkSsFj/chart
 .rspec-ee-integration-parallel:
-  parallel: 9
+  parallel: 1
 
 # https://app.snowflake.com/ys68254/gitlab/w3Y3rkdbS25v/chart
 .rspec-system-parallel:
-  parallel: 32
+  parallel: 1
 
 # https://app.snowflake.com/ys68254/gitlab/w4zGboX1YRrY/chart
 .rspec-ee-system-parallel:
-  parallel: 16
+  parallel: 1

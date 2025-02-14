@@ -79,22 +79,6 @@ module GDK
         Shellout.new(%w[git rev-parse HEAD], chdir: config.gdk_root).run
       end
 
-      def run_rake_reconfigure
-        Rake::Task[:reconfigure].invoke
-        true
-      rescue RuntimeError => e
-        GDK::Output.error(e.message)
-        false
-      end
-
-      def run_rake_update
-        Rake::Task[:update].invoke
-        true
-      rescue RuntimeError => e
-        GDK::Output.error(e.message)
-        false
-      end
-
       def check_gdk_available
         return if Utils.executable_exist_via_tooling_manager?('gdk')
 

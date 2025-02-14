@@ -4,8 +4,14 @@ require 'stringio'
 
 RSpec.describe GDK::Command::Doctor, :hide_output do
   # rubocop:todo RSpec/VerifiedDoubles
-  let(:successful_diagnostic) { double(GDK::Diagnostic, success?: true, diagnose: nil, message: nil) }
-  let(:failing_diagnostic) { double(GDK::Diagnostic, success?: false, diagnose: 'error', message: 'check failed') }
+  let(:successful_diagnostic) do
+    double(GDK::Diagnostic, unexpected_error: nil, success?: true, message: nil)
+  end
+
+  let(:failing_diagnostic) do
+    double(GDK::Diagnostic, unexpected_error: nil, success?: false, message: 'check failed')
+  end
+
   let(:shellout) { double(GDK::Shellout, run: nil) }
   # rubocop:enable RSpec/VerifiedDoubles
   let(:diagnostics) { [] }
@@ -105,13 +111,14 @@ RSpec.describe GDK::Command::Doctor, :hide_output do
       expect(GDK::Output).to receive(:puts).with("\n").ordered
       expect(GDK::Output).to receive(:warn).with('Your GDK may need attention.').ordered
       expect(GDK::Output).to receive(:puts).with('check failed').ordered.once
-      expect(failing_diagnostic).to receive(:message).with(/some error occurred/).once
+      expect(failing_diagnostic).to receive(:unexpected_error=).with(an_instance_of(StandardError))
 
       expect(subject.run).to be(2)
     end
 
     it 'returns code 2' do
       expect(failing_diagnostic).to receive(:success?).and_raise(StandardError, 'some error occurred')
+      expect(failing_diagnostic).to receive(:unexpected_error=).with(an_instance_of(StandardError))
 
       expect(subject.run).to be(2)
     end

@@ -217,5 +217,41 @@ RSpec.describe RunPipelineScheduleWorker, feature_category: :pipeline_compositio
         worker.perform(pipeline_schedule.id, user.id)
       end
     end
+
+    context 'when the schedule owner is no longer available' do
+      let_it_be(:maintainer) { create(:user) }
+
+      before_all do
+        project.add_maintainer(maintainer)
+        user.destroy!
+      end
+
+      it 'sends an email notification to the project owner and maintainers' do
+        notification_service = instance_double(NotificationService)
+        allow(NotificationService).to receive(:new).and_return(notification_service)
+
+        expect(notification_service).to receive(:pipeline_schedule_owner_unavailable)
+          .with(pipeline_schedule)
+
+        worker.send(:check_if_schedule_owner_still_available, pipeline_schedule)
+      end
+
+      it 'does not create a pipeline' do
+        expect(Ci::CreatePipelineService).not_to receive(:new)
+
+        worker.perform(pipeline_schedule.id, user.id)
+      end
+    end
+
+    context 'when the schedule owner is still available' do
+      it 'does not send any email notifications' do
+        notification_service = instance_double(NotificationService)
+        allow(NotificationService).to receive(:new).and_return(notification_service)
+
+        expect(notification_service).not_to receive(:pipeline_schedule_owner_unavailable)
+
+        worker.perform(pipeline_schedule.id, user.id)
+      end
+    end
   end
 end

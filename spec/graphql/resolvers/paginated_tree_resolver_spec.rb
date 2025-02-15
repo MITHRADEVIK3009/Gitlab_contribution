@@ -53,7 +53,7 @@ RSpec.describe Resolvers::PaginatedTreeResolver, feature_category: :source_code_
 
     context 'when repository does not exist' do
       before do
-        allow(repository).to receive(:exists?).and_return(false)
+        allow(repository).to receive_messages(exists?: false, tags: [])
       end
 
       it 'returns nil' do
@@ -61,9 +61,9 @@ RSpec.describe Resolvers::PaginatedTreeResolver, feature_category: :source_code_
       end
     end
 
-    context 'when repository is empty' do
+    context 'when repository is empty and has no tags' do
       before do
-        allow(repository).to receive(:empty?).and_return(true)
+        allow(repository).to receive_messages(empty?: true, tags: [])
       end
 
       it 'returns nil' do

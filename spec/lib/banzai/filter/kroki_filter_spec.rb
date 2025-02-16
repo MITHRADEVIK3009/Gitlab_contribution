@@ -5,7 +5,7 @@ require 'spec_helper'
 RSpec.describe Banzai::Filter::KrokiFilter, feature_category: :markdown do
   include FilterSpecHelper
 
-  it 'replaces nomnoml pre tag with img tag if kroki is enabled' do
+  it 'replaces nomnoml pre tag with wrapped img tag if kroki is enabled' do
     stub_application_setting(kroki_enabled: true, kroki_url: "http://localhost:8000")
 
     # Input rendered from the following Markdown:
@@ -25,10 +25,10 @@ RSpec.describe Banzai::Filter::KrokiFilter, feature_category: :markdown do
     INPUT
     doc = filter(input)
 
-    expect(doc.to_s).to eq '<img src="http://localhost:8000/nomnoml/svg/eNqLDsgsSixJrUmtTHXOL80rsVLwzCupKUrMTNHQtC7IzMlJTE_V0KzhUlCITkpNLEqJ1dWNLkgsKsoviUUSs7KLTssvzVHIzS8tyYjligUAMhEd0g==" class="js-render-kroki" data-diagram="nomnoml" data-diagram-src="data:text/plain;base64,W1BpcmF0ZXxleWVDb3VudDogSW50fHJhaWQoKTtwaWxsYWdlKCl8CiAgW2JlYXJkXS0tW3BhcnJvdF0KICBbYmVhcmRdLTo+W2ZvdWwgbW91dGhdCl0=">'
+    expect(doc.to_s.delete("\n")).to eq '<div class="gl-relative diagram-wrapper"><copy-code></copy-code><img src="http://localhost:8000/nomnoml/svg/eNqLDsgsSixJrUmtTHXOL80rsVLwzCupKUrMTNHQtC7IzMlJTE_V0KzhUlCITkpNLEqJ1dWNLkgsKsoviUUSs7KLTssvzVHIzS8tyYjligUAMhEd0g==" class="js-render-kroki" data-diagram="nomnoml" data-diagram-src="data:text/plain;base64,W1BpcmF0ZXxleWVDb3VudDogSW50fHJhaWQoKTtwaWxsYWdlKCl8CiAgW2JlYXJkXS0tW3BhcnJvdF0KICBbYmVhcmRdLTo+W2ZvdWwgbW91dGhdCl0="></div>'
   end
 
-  it 'replaces nomnoml pre tag with img tag if both kroki and plantuml are enabled' do
+  it 'replaces nomnoml pre tag with wrapped img tag if both kroki and plantuml are enabled' do
     stub_application_setting(
       kroki_enabled: true,
       kroki_url: "http://localhost:8000",
@@ -53,10 +53,10 @@ RSpec.describe Banzai::Filter::KrokiFilter, feature_category: :markdown do
     INPUT
     doc = filter(input)
 
-    expect(doc.to_s).to eq '<img src="http://localhost:8000/nomnoml/svg/eNqLDsgsSixJrUmtTHXOL80rsVLwzCupKUrMTNHQtC7IzMlJTE_V0KzhUlCITkpNLEqJ1dWNLkgsKsoviUUSs7KLTssvzVHIzS8tyYjligUAMhEd0g==" class="js-render-kroki" data-diagram="nomnoml" data-diagram-src="data:text/plain;base64,W1BpcmF0ZXxleWVDb3VudDogSW50fHJhaWQoKTtwaWxsYWdlKCl8CiAgW2JlYXJkXS0tW3BhcnJvdF0KICBbYmVhcmRdLTo+W2ZvdWwgbW91dGhdCl0=">'
+    expect(doc.to_s.delete("\n")).to eq '<div class="gl-relative diagram-wrapper"><copy-code></copy-code><img src="http://localhost:8000/nomnoml/svg/eNqLDsgsSixJrUmtTHXOL80rsVLwzCupKUrMTNHQtC7IzMlJTE_V0KzhUlCITkpNLEqJ1dWNLkgsKsoviUUSs7KLTssvzVHIzS8tyYjligUAMhEd0g==" class="js-render-kroki" data-diagram="nomnoml" data-diagram-src="data:text/plain;base64,W1BpcmF0ZXxleWVDb3VudDogSW50fHJhaWQoKTtwaWxsYWdlKCl8CiAgW2JlYXJkXS0tW3BhcnJvdF0KICBbYmVhcmRdLTo+W2ZvdWwgbW91dGhdCl0="></div>'
   end
 
-  it 'does not replace nomnoml pre tag with img tag if kroki is disabled' do
+  it 'does not replace nomnoml pre tag with wrapped img tag if kroki is disabled' do
     stub_application_setting(kroki_enabled: false)
 
     # Input rendered from the following Markdown:
@@ -79,7 +79,7 @@ RSpec.describe Banzai::Filter::KrokiFilter, feature_category: :markdown do
     expect(doc.to_s).to eq input
   end
 
-  it 'does not replace plantuml pre tag with img tag if both kroki and plantuml are enabled' do
+  it 'does not replace plantuml pre tag with wrapped img tag if both kroki and plantuml are enabled' do
     stub_application_setting(
       kroki_enabled: true,
       kroki_url: "http://localhost:8000",
@@ -104,7 +104,7 @@ RSpec.describe Banzai::Filter::KrokiFilter, feature_category: :markdown do
     text = "[Pirate|eyeCount: Int|raid();pillage()|\n  [beard]--[parrot]\n  [beard]-:&gt;[foul mouth]\n]\n" * 25
     doc = filter(%(<pre data-canonical-lang="nomnoml"><code>#{text}</code></pre>))
 
-    expect(doc.to_s).to start_with '<img src="http://localhost:8000/nomnoml/svg/eNrtzCEOgDAMAEC_V0wysQ9AgkHh8M1EyQosGYw0nSDZ47EInlB74mBJjEKNHppKvaS38yWNMcXODXfKGXfqXDPWwkrIMXgPNzIXCR_rR9hKzfYsVY5gggFttdVWW2211Vbb__YFciTqeA==" hidden="" class="js-render-kroki" data-diagram="nomnoml" data-diagram-src="data:text/plain;base64,W1BpcmF0ZXxleWVDb3VudDog'
+    expect(doc.to_s.delete("\n")).to start_with '<div class="gl-relative diagram-wrapper"><copy-code></copy-code><img src="http://localhost:8000/nomnoml/svg/eNrtzCEOgDAMAEC_V0wysQ9AgkHh8M1EyQosGYw0nSDZ47EInlB74mBJjEKNHppKvaS38yWNMcXODXfKGXfqXDPWwkrIMXgPNzIXCR_rR9hKzfYsVY5gggFttdVWW2211Vbb__YFciTqeA==" hidden="" class="js-render-kroki" data-diagram="nomnoml" data-diagram-src="data:text/plain;base64,W1BpcmF0ZXxleWVDb3VudDog'
   end
 
   it 'allows the lang attribute on the code tag to support RST files processed by gitlab-markup gem' do
@@ -127,7 +127,7 @@ RSpec.describe Banzai::Filter::KrokiFilter, feature_category: :markdown do
     INPUT
     doc = filter(input)
 
-    expect(doc.to_s).to eq '<img src="http://localhost:8000/nomnoml/svg/eNqLDsgsSixJrUmtTHXOL80rsVLwzCupKUrMTNHQtC7IzMlJTE_V0KzhUlCITkpNLEqJ1dWNLkgsKsoviUUSs7KLTssvzVHIzS8tyYjligUAMhEd0g==" class="js-render-kroki" data-diagram="nomnoml" data-diagram-src="data:text/plain;base64,W1BpcmF0ZXxleWVDb3VudDogSW50fHJhaWQoKTtwaWxsYWdlKCl8CiAgW2JlYXJkXS0tW3BhcnJvdF0KICBbYmVhcmRdLTo+W2ZvdWwgbW91dGhdCl0=">'
+    expect(doc.to_s.delete("\n")).to eq '<div class="gl-relative diagram-wrapper"><copy-code></copy-code><img src="http://localhost:8000/nomnoml/svg/eNqLDsgsSixJrUmtTHXOL80rsVLwzCupKUrMTNHQtC7IzMlJTE_V0KzhUlCITkpNLEqJ1dWNLkgsKsoviUUSs7KLTssvzVHIzS8tyYjligUAMhEd0g==" class="js-render-kroki" data-diagram="nomnoml" data-diagram-src="data:text/plain;base64,W1BpcmF0ZXxleWVDb3VudDogSW50fHJhaWQoKTtwaWxsYWdlKCl8CiAgW2JlYXJkXS0tW3BhcnJvdF0KICBbYmVhcmRdLTo+W2ZvdWwgbW91dGhdCl0="></div>'
   end
 
   it 'verifies diagram type to avoid possible XSS' do
@@ -148,10 +148,10 @@ RSpec.describe Banzai::Filter::KrokiFilter, feature_category: :markdown do
     #
     # ```
     input = %(<pre data-canonical-lang="graphviz"><code>digraph { a -> b }\n// Next line left intentionally blank.\n\n</code></pre>)
-    output = '<img src="http://localhost:8000/graphviz/svg/eNpLyUwvSizIUKhWSFTQtVNIUqjl0tdX8EutKFHIycxLVchJTStRyMwrSc0ryczPS8zJqVRIyknMy9bjAgArOBNq" class="js-render-kroki" data-diagram="graphviz" data-diagram-src="data:text/plain;base64,ZGlncmFwaCB7IGEgLT4gYiB9Ci8vIE5leHQgbGluZSBsZWZ0IGludGVudGlvbmFsbHkgYmxhbmsuCg==">'
+    output = '<div class="gl-relative diagram-wrapper"><copy-code></copy-code><img src="http://localhost:8000/graphviz/svg/eNpLyUwvSizIUKhWSFTQtVNIUqjl0tdX8EutKFHIycxLVchJTStRyMwrSc0ryczPS8zJqVRIyknMy9bjAgArOBNq" class="js-render-kroki" data-diagram="graphviz" data-diagram-src="data:text/plain;base64,ZGlncmFwaCB7IGEgLT4gYiB9Ci8vIE5leHQgbGluZSBsZWZ0IGludGVudGlvbmFsbHkgYmxhbmsuCg=="></div>'
     doc = filter(input)
 
-    expect(doc.to_s).to eq output
+    expect(doc.to_s.delete("\n")).to eq output
   end
 
   it_behaves_like 'pipeline timing check'

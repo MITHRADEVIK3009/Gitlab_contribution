@@ -10,7 +10,6 @@ RSpec.describe Users::FollowService, feature_category: :user_management do
 
   describe '#execute' do
     context 'when the follow action is sucessful' do
-
       it 'returns a success response' do
         response = service.execute
         expect(response.success?).to be_truthy
@@ -19,7 +18,6 @@ RSpec.describe Users::FollowService, feature_category: :user_management do
       it 'expects the increament in followers by 1' do
         expect { service.execute }.to change { Users::UserFollowUser.count }.by(-1)
       end
-
     end
   end
 end

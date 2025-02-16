@@ -33,6 +33,18 @@ function createAlert(krokiImage) {
 }
 
 /**
+ * Return the outermost Kroki wrapper element.
+ *
+ * @param {Element} anchor `<a>` element (which wraps the Kroki `<img>` element)
+ * @return {Element} Parent code wrapper element (if it exists), otherwise `anchor`
+ */
+function getKrokiWrapper(anchor) {
+  const parent = anchor.parentElement;
+  if (parent && parent.classList.contains('diagram-wrapper')) return parent;
+  return anchor;
+}
+
+/**
  * Add warning alert to hidden Kroki images,
  * or show Kroki image if on an unrestricted page.
  *
@@ -57,7 +69,9 @@ export function renderKroki(krokiImages) {
     // so this condition ensures we only create one alert per Kroki image
     if (!Object.prototype.hasOwnProperty.call(parent.dataset, 'krokiProcessed')) {
       parent.dataset.krokiProcessed = 'true';
-      parent.after(createAlert(krokiImage));
+
+      const wrapper = getKrokiWrapper(parent);
+      wrapper.after(createAlert(krokiImage));
     }
   });
 }

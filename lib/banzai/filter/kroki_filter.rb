@@ -6,7 +6,7 @@ require 'asciidoctor/extensions/asciidoctor_kroki/extension'
 
 module Banzai
   module Filter
-    # HTML that replaces all diagrams supported by Kroki with the corresponding img tags.
+    # HTML that replaces all diagrams supported by Kroki with the corresponding wrapped img tags.
     # If the source content is large then the hidden attribute is added to the img tag.
     class KrokiFilter < HTML::Pipeline::Filter
       prepend Concerns::PipelineTimingCheck
@@ -46,7 +46,10 @@ module Banzai
           img_tag.set_attribute('data-diagram', diagram_type)
           img_tag.set_attribute('data-diagram-src', "data:text/plain;base64,#{Base64.strict_encode64(diagram_src)}")
 
-          node.parent.replace(img_tag)
+          wrapper_tag = doc.document.create_element('div', class: 'gl-relative diagram-wrapper')
+          wrapper_tag << doc.document.create_element('copy-code')
+          wrapper_tag << img_tag
+          node.parent.replace(wrapper_tag)
         end
 
         doc

@@ -39,6 +39,10 @@ export default CodeBlockHighlight.extend({
   parseHTML() {
     return [
       {
+        tag: 'div.diagram-wrapper',
+        skip: true,
+      },
+      {
         priority: PARSE_HTML_PRIORITY_HIGHEST,
         tag: 'pre[data-canonical-lang="mermaid"]',
         getAttrs: () => ({ language: 'mermaid' }),

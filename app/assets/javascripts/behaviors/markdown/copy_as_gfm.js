@@ -1,6 +1,7 @@
 import $ from 'jquery';
 import { sanitize } from '~/lib/dompurify';
 import { getSelectedFragment, insertText } from '~/lib/utils/common_utils';
+import { base64DecodeUnicode } from '~/lib/utils/text_utility';
 
 export class CopyAsGFM {
   constructor() {
@@ -16,6 +17,9 @@ export class CopyAsGFM {
     });
     $(document).on('copy', 'pre.code.highlight, table.code td.line_content', (e) => {
       CopyAsGFM.copyAsGFM(e, CopyAsGFM.transformCodeSelection);
+    });
+    $(document).on('copy', '[data-diagram]', (e) => {
+      CopyAsGFM.copyAsGFM(e, CopyAsGFM.transformDiagramSelection);
     });
     $(document).on('paste', '.js-gfm-input', CopyAsGFM.pasteGFM);
   }
@@ -164,6 +168,25 @@ export class CopyAsGFM {
     }
 
     [...codeElement.querySelectorAll('.idiff')].forEach((el) => el.classList.remove('idiff'));
+
+    return codeElement;
+  }
+
+  static transformDiagramSelection(documentFragment, target) {
+    const codeElement = document.createElement('pre');
+    codeElement.className = 'code highlight';
+    codeElement.setAttribute('lang', target.dataset.diagram);
+
+    const source = base64DecodeUnicode(
+      target.dataset.diagramSrc.replace('data:text/plain;base64,', ''),
+    );
+    const lines = source.split('\n');
+    lines.forEach((line) => {
+      const lineElement = document.createElement('span');
+      lineElement.appendChild(document.createTextNode(line));
+      codeElement.appendChild(lineElement);
+      codeElement.appendChild(document.createTextNode('\n'));
+    });
 
     return codeElement;
   }

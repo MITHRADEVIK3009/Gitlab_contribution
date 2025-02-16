@@ -5,7 +5,7 @@ require "asciidoctor_plantuml/plantuml"
 
 module Banzai
   module Filter
-    # HTML that replaces all `lang plantuml` tags with PlantUML img tags.
+    # HTML that replaces all `lang plantuml` tags with wrapped PlantUML img tags.
     #
     class PlantumlFilter < HTML::Pipeline::Filter
       prepend Concerns::PipelineTimingCheck
@@ -25,7 +25,10 @@ module Banzai
           img_tag.set_attribute('data-diagram', 'plantuml')
           img_tag.set_attribute('data-diagram-src', "data:text/plain;base64,#{Base64.strict_encode64(diagram_src)}")
 
-          node.parent.replace(img_tag)
+          wrapper_tag = doc.document.create_element('div', class: 'gl-relative diagram-wrapper')
+          wrapper_tag << doc.document.create_element('copy-code')
+          wrapper_tag << img_tag
+          node.parent.replace(wrapper_tag)
         end
 
         doc

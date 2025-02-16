@@ -7,17 +7,23 @@ class CopyCodeButton extends HTMLElement {
   connectedCallback() {
     if (this.querySelector('.btn')) return;
 
-    this.for = uniqueId('code-');
-
-    const target = this.parentNode.querySelector('pre');
+    const target = this.parentNode.querySelector('pre, [data-diagram]');
     if (!target || this.closest('.suggestions')) return;
 
+    let targetSelector;
+    if (target.dataset.diagram) {
+      this.for = uniqueId('diagram-');
+      targetSelector = `#${this.for}[data-diagram]`;
+    } else {
+      this.for = uniqueId('code-');
+      targetSelector = `pre#${this.for}`;
+    }
     target.setAttribute('id', this.for);
 
-    this.appendChild(this.createButton());
+    this.appendChild(CopyCodeButton.createButton(targetSelector));
   }
 
-  createButton() {
+  static createButton(targetSelector) {
     const button = document.createElement('button');
 
     setAttributes(button, {
@@ -25,7 +31,7 @@ class CopyCodeButton extends HTMLElement {
       class: 'btn btn-default btn-md gl-button btn-icon has-tooltip',
       'data-title': __('Copy to clipboard'),
       'aria-label': __('Copy to clipboard'),
-      'data-clipboard-target': `pre#${this.for}`,
+      'data-clipboard-target': targetSelector,
     });
 
     // eslint-disable-next-line no-unsanitized/property

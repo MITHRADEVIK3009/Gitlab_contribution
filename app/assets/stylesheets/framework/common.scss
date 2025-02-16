@@ -449,6 +449,7 @@ copy-code {
   right: $gl-spacing-scale-3;
 
   .markdown-code-block:hover &,
+  .diagram-wrapper:hover &,
   &:focus-within {
     opacity: 1;
   }

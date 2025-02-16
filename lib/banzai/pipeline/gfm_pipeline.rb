@@ -13,12 +13,12 @@ module Banzai
         @filters ||= FilterArray[
           Filter::CodeLanguageFilter,
           Filter::JsonTableFilter, # process before sanitization
-          Filter::PlantumlFilter,
           # Must always be before the SanitizationFilter/SanitizeLinkFilter to prevent XSS attacks
           Filter::SpacedLinkFilter,
           Filter::SanitizationFilter,
           Filter::SanitizeLinkFilter,
           Filter::EscapedCharFilter,
+          Filter::PlantumlFilter,
           Filter::KrokiFilter,
           Filter::GollumTagsFilter,
           Filter::WikiLinkGollumFilter,

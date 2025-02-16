@@ -1,5 +1,6 @@
 import syntaxHighlight from '~/syntax_highlight';
 import highlightCurrentUser from './highlight_current_user';
+import { renderDiagram } from './render_diagram';
 import { renderKroki } from './render_kroki';
 import renderMath from './render_math';
 import renderSandboxedMermaid from './render_sandboxed_mermaid';
@@ -23,6 +24,7 @@ export function renderGFM(element) {
 
   const [
     highlightEls,
+    diagramEls,
     krokiEls,
     mathEls,
     mermaidEls,
@@ -33,6 +35,7 @@ export function renderGFM(element) {
     popoverEls,
   ] = [
     '.js-syntax-highlight',
+    '[data-diagram]',
     '.js-render-kroki[hidden]',
     '.js-render-math',
     '.js-render-mermaid',
@@ -44,6 +47,7 @@ export function renderGFM(element) {
   ].map((selector) => Array.from(element.querySelectorAll(selector)));
 
   syntaxHighlight(highlightEls);
+  renderDiagram(diagramEls);
   renderKroki(krokiEls);
   renderMath(mathEls);
   renderSandboxedMermaid(mermaidEls);

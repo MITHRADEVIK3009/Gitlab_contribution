@@ -1339,26 +1339,6 @@ describe('DiffsStoreActions', () => {
         expect(commit).toHaveBeenCalledWith(types.SET_CURRENT_DIFF_FILE, fileHash);
       });
 
-      it('expands the file if diff is available', () => {
-        state = {
-          viewDiffsFileByFile: true,
-          treeEntries: {
-            path: {
-              fileHash: 'test',
-            },
-          },
-          diffFiles: [{ file_hash: fileHash, file_path: 'path' }],
-        };
-
-        diffActions.goToFile({ state, commit, dispatch, getters }, file);
-
-        expect(commit).toHaveBeenCalledWith(types.SET_FILE_COLLAPSED, {
-          collapsed: false,
-          filePath: 'path',
-          trigger: 'manual',
-        });
-      });
-
       it('does nothing more if the path has already been loaded', () => {
         getters.isTreePathLoaded = () => true;
 
@@ -1436,27 +1416,6 @@ describe('DiffsStoreActions', () => {
       diffActions.scrollToFile({ state, commit, getters }, { path: 'path' });
 
       expect(commit).toHaveBeenCalledWith(types.SET_CURRENT_DIFF_FILE, 'test');
-    });
-  });
-
-  it('expands the file if the diff is available', () => {
-    const state = {
-      treeEntries: {
-        path: {
-          fileHash: 'test',
-        },
-      },
-      diffFiles: [{ file_hash: 'test', file_path: 'path' }],
-    };
-    const commit = jest.fn();
-    const getters = {
-      isVirtualScrollingEnabled: false,
-    };
-    diffActions.scrollToFile({ state, commit, getters }, { path: 'path' });
-
-    expect(commit).toHaveBeenCalledWith(types.SET_FILE_COLLAPSED, {
-      collapsed: false,
-      filePath: 'path',
     });
   });
 

@@ -1,0 +1,8 @@
+---
+table_name: merge_requests_approval_rules_projects
+classes: []
+feature_categories: []
+description: 
+introduced_by_url: 
+milestone: '17.9'
+table_size: small

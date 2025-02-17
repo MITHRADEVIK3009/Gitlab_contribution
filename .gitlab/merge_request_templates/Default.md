@@ -31,6 +31,7 @@ The following categories relate to this merge request:
 
 ## Merge request checklist
 
+- [ ] This MR references an issue describing the change.
 - [ ] This change is backward compatible. If not, please include steps to communicate to our users.
 - [ ] Tests added for new functionality. If not, please raise an issue to follow-up.
 - [ ] Documentation added/updated, if needed.

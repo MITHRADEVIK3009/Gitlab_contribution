@@ -5,7 +5,7 @@ require 'pathname'
 module GDK
   module Services
     class GitlabHttpRouter < Base
-      BASE_COMMAND = "support/exec-cd gitlab-http-router npm run dev -- -c wrangler.gdk.toml"
+      BASE_COMMAND = 'support/exec-cd gitlab-http-router npm run dev -- -c wrangler.toml --ip %{ip} --port %{port} --var GITLAB_PROXY_HOST:%{proxy_host} --var GITLAB_RULES_CONFIG:%{rules_config}'
       TOPOLOGY_SERVICE_COMMAND = ' --var GITLAB_TOPOLOGY_SERVICE_URL:http://localhost:%{port}'
       HTTPS_COMMAND = ' --local-protocol https --https-key-path %{key_path} --https-cert-path %{certificate_path}'
 
@@ -14,7 +14,12 @@ module GDK
       end
 
       def command
-        base_command = BASE_COMMAND.dup
+        base_command = format(BASE_COMMAND, {
+          ip: config.hostname,
+          port: config.gitlab_http_router.use_distinct_port? ? config.gitlab_http_router.port : config.port,
+          proxy_host: config.nginx? ? config.nginx.__listen_address : config.workhorse.__listen_address,
+          rules_config: config.gitlab_http_router.gitlab_rules_config
+        })
 
         if config.gitlab_topology_service.enabled?
           base_command << format(TOPOLOGY_SERVICE_COMMAND,

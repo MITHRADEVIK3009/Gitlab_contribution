@@ -2,7 +2,7 @@ gitlab_http_router_dir = ${gitlab_development_root}/gitlab-http-router
 
 .PHONY: gitlab-http-router-setup
 ifeq ($(gitlab_http_router_enabled),true)
-gitlab-http-router-setup: gitlab-http-router-setup-timed gitlab-http-router/wrangler.gdk.toml
+gitlab-http-router-setup: gitlab-http-router-setup-timed
 else
 gitlab-http-router-setup:
 	@true
@@ -12,11 +12,10 @@ endif
 gitlab-http-router-setup-run: gitlab-http-router/.git gitlab-http-router-common-setup
 
 gitlab-http-router/.git:
-	$(Q)rm -fr gitlab_http_router/wrangler.gdk.toml
 	$(Q)support/component-git-clone ${git_params} ${gitlab_http_router_repo} gitlab-http-router
 
 .PHONY: gitlab-http-router-common-setup
-gitlab-http-router-common-setup: touch-examples gitlab-http-router/wrangler.gdk.toml gitlab-http-router-npm-install
+gitlab-http-router-common-setup: touch-examples gitlab-http-router-npm-install
 
 .PHONY: gitlab-http-router-npm-install
 gitlab-http-router-npm-install: gitlab-http-router-asdf-install
@@ -64,7 +63,7 @@ ensure-gitlab-http-router-stopped:
 	$(Q)gdk stop gitlab-http-router
 
 .PHONY: gitlab-http-router-update-run
-gitlab-http-router-update-run: ensure-gitlab-http-router-stopped gitlab-http-router/.git/pull gitlab-http-router-common-setup gitlab-http-router/wrangler.gdk.toml
+gitlab-http-router-update-run: ensure-gitlab-http-router-stopped gitlab-http-router/.git/pull gitlab-http-router-common-setup
 	$(Q)gdk restart gitlab-http-router
 
 .PHONY: gitlab-http-router/.git/pull

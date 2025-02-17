@@ -76,14 +76,6 @@ else
 	@true
 endif
 
-.PHONY: gitlab-http-router/wrangler.gdk.toml
-gitlab-http-router/wrangler.gdk.toml: 
-ifeq ($(gitlab_http_router_enabled),true)
-	$(Q)rake gitlab-http-router/wrangler.gdk.toml
-else
-	@true
-endif
-
 .PHONY: gitlab/config/vite.gdk.json
 gitlab/config/vite.gdk.json: 
 	$(Q)rake gitlab/config/vite.gdk.json

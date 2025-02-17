@@ -9,7 +9,8 @@ RSpec.describe GDK::Services::GitlabHttpRouter do
     let(:gdk_basepath) { GDK.config.gdk_root }
     let(:key_path) { gdk_basepath.join('localhost.key') }
     let(:cert_path) { gdk_basepath.join('localhost.crt') }
-    let(:base_command) { described_class::BASE_COMMAND }
+    let(:proxy_host) { GDK.config.workhorse.__listen_address }
+    let(:base_command) { format(described_class::BASE_COMMAND, { ip: GDK.config.hostname, port: GDK.config.port, proxy_host: proxy_host, rules_config: GDK.config.gitlab_http_router.gitlab_rules_config }) }
     let(:https_args) { "--local-protocol https --https-key-path #{key_path} --https-cert-path #{cert_path}" }
     let(:topology_service_args) { format(described_class::TOPOLOGY_SERVICE_COMMAND, { port: GDK.config.gitlab_topology_service.rest_port }) }
     let(:full_command) { "#{base_command}#{topology_service_args}" }
@@ -36,6 +37,7 @@ RSpec.describe GDK::Services::GitlabHttpRouter do
       context 'with absolute paths for SSL' do
         let(:key_path) { Pathname.new('/gdk/localhost.key').expand_path }
         let(:cert_path) { Pathname.new('/gdk/localhost.crt').expand_path }
+        let(:proxy_host) { GDK.config.nginx.__listen_address }
 
         before do
           config = {

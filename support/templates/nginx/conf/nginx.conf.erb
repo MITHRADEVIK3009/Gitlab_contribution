@@ -13,7 +13,9 @@ http {
 
   access_log logs/access.log;
 
+  <%- if config.nginx.sendfile? -%>
   sendfile        on;
+  <%- end -%>
   #tcp_nopush     on;
 
   #keepalive_timeout  0;

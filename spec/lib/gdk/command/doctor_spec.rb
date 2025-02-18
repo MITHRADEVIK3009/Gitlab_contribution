@@ -181,12 +181,6 @@ RSpec.describe GDK::Command::Doctor, :hide_output do
         expect(subject.run(args)).to be(false)
       end
 
-      it 'prints a summary including correctable diagnostics' do
-        expect(GDK::Output).to receive(:puts).with('2 diagnostics performed, 2 problems detected, 2 problems autocorrectable')
-
-        expect(subject.run(args)).to be(false)
-      end
-
       it 'attempts to correct the diagnostics' do
         expect(GDK::Output).to receive(:puts).with('Performing correction for Correctable Diagnostic')
         expect(correctable_diagnostic).to receive(:correct!).twice
@@ -207,12 +201,6 @@ RSpec.describe GDK::Command::Doctor, :hide_output do
 
       it 'does not attempt to correct the diagnostics' do
         expect(uncorrectable_diagnostic).not_to receive(:correct!)
-
-        expect(subject.run(args)).to be(false)
-      end
-
-      it 'prints a summary excluding uncorrectable diagnostics' do
-        expect(GDK::Output).to receive(:puts).with('2 diagnostics performed, 2 problems detected')
 
         expect(subject.run(args)).to be(false)
       end

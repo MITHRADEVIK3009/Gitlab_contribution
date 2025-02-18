@@ -100,30 +100,12 @@ module GDK
         sleep(2)
       end
 
-      def scan_summary
-        total_count = diagnostics.size
-        error_count = diagnostic_results.size
-        correctable_count = correctable_results.size
-
-        summary = []
-                  .tap { |s| s << out.wrap_in_color("#{total_count} diagnostics performed", Output::COLOR_CODE_BLUE) }
-                  .tap { |s| s << out.wrap_in_color("#{error_count} problems detected", Output::COLOR_CODE_RED) }
-                  .tap do |s|
-          if correctable_count.positive?
-            s << out.wrap_in_color("#{correctable_count} problems autocorrectable",
-              Output::COLOR_CODE_YELLOW)
-          end
-        end
-        summary.join(', ')
-      end
-
       def show_results(results)
         out.puts("\n")
         return out.success('Your GDK is healthy.') unless results.any?
 
         out.warn('Your GDK may need attention.')
         results.each { |diagnostic| out.puts(diagnostic.message) }
-        out.puts(scan_summary)
       end
 
       def output_dot

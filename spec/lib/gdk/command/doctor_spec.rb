@@ -182,7 +182,7 @@ RSpec.describe GDK::Command::Doctor, :hide_output do
       end
 
       it 'prints a summary including correctable diagnostics' do
-        expect(GDK::Output).to receive(:puts).with("\e[34m2 diagnostics performed\e[0m, \e[31m2 problems detected\e[0m, \e[33m2 problems autocorrectable\e[0m")
+        expect(GDK::Output).to receive(:puts).with('2 diagnostics performed, 2 problems detected, 2 problems autocorrectable')
 
         expect(subject.run(args)).to be(false)
       end
@@ -212,7 +212,7 @@ RSpec.describe GDK::Command::Doctor, :hide_output do
       end
 
       it 'prints a summary excluding uncorrectable diagnostics' do
-        expect(GDK::Output).to receive(:puts).with("\e[34m2 diagnostics performed\e[0m, \e[31m2 problems detected\e[0m")
+        expect(GDK::Output).to receive(:puts).with('2 diagnostics performed, 2 problems detected')
 
         expect(subject.run(args)).to be(false)
       end

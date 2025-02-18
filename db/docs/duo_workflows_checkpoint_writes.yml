@@ -1,8 +1,0 @@
----
-table_name: duo_workflows_checkpoint_writes
-classes: []
-feature_categories: []
-description: 
-introduced_by_url: 
-milestone: '17.9'
-table_size: small

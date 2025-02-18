@@ -2574,6 +2574,15 @@ class Project < ApplicationRecord
     Gitlab::Utils.slugify(full_path.to_s)
   end
 
+  def full_path_without_root_namespace
+    # Get all parent namespace except root namespace, add project and generate full_path
+    ancestors_upto(namespace.root_ancestor).to_a.reverse.append(self).map(&:path).join("/")
+  end
+
+  def full_path_without_root_namespace_slug
+    Gitlab::Utils.slugify(full_path_without_root_namespace.to_s)
+  end
+
   def has_ci?
     has_ci_config_file? || auto_devops_enabled?
   end
@@ -2614,6 +2623,8 @@ class Project < ApplicationRecord
       .append(key: 'CI_PROJECT_VISIBILITY', value: Gitlab::VisibilityLevel.string_level(visibility_level))
       .append(key: 'CI_PROJECT_REPOSITORY_LANGUAGES', value: repository_languages.map(&:name).join(',').downcase)
       .append(key: 'CI_PROJECT_CLASSIFICATION_LABEL', value: external_authorization_classification_label)
+      .append(key: 'CI_GROUP_RELATIVE_PROJECT_PATH', value: full_path_without_root_namespace)
+      .append(key: 'CI_GROUP_RELATIVE_PROJECT_PATH_SLUG', value: full_path_without_root_namespace_slug)
       .append(key: 'CI_DEFAULT_BRANCH', value: default_branch)
       .append(key: 'CI_CONFIG_PATH', value: ci_config_path_or_default)
   end

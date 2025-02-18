@@ -5,11 +5,11 @@ require 'stringio'
 RSpec.describe GDK::Command::Doctor, :hide_output do
   # rubocop:todo RSpec/VerifiedDoubles
   let(:successful_diagnostic) do
-    double(GDK::Diagnostic, unexpected_error: nil, success?: true, message: nil)
+    double(GDK::Diagnostic, unexpected_error: nil, success?: true, correctable?: true, message: nil)
   end
 
   let(:failing_diagnostic) do
-    double(GDK::Diagnostic, unexpected_error: nil, success?: false, message: 'check failed')
+    double(GDK::Diagnostic, unexpected_error: nil, success?: false, correctable?: true, message: 'check failed')
   end
 
   let(:shellout) { double(GDK::Shellout, run: nil) }
@@ -52,6 +52,12 @@ RSpec.describe GDK::Command::Doctor, :hide_output do
       expect(subject.run).to be(true)
     end
 
+    it 'does not check if successful diagnostics are correctable' do
+      expect(successful_diagnostic).not_to receive(:correctable?)
+
+      expect(subject.run).to be(true)
+    end
+
     it 'prints GDK is ready.' do
       expect(GDK::Output).to receive(:success).with('Your GDK is healthy.')
 
@@ -64,6 +70,12 @@ RSpec.describe GDK::Command::Doctor, :hide_output do
 
     it 'runs all diagnosis' do
       expect(failing_diagnostic).to receive(:success?).twice
+
+      expect(subject.run).to be(false)
+    end
+
+    it 'checks if failed diagnostics are correctable' do
+      expect(failing_diagnostic).to receive(:correctable?).twice
 
       expect(subject.run).to be(false)
     end
@@ -83,6 +95,18 @@ RSpec.describe GDK::Command::Doctor, :hide_output do
     it 'runs all diagnosis' do
       expect(failing_diagnostic).to receive(:success?).twice
       expect(successful_diagnostic).to receive(:success?).once
+
+      expect(subject.run).to be(false)
+    end
+
+    it 'checks if failed diagnostics are correctable' do
+      expect(failing_diagnostic).to receive(:correctable?).twice
+
+      expect(subject.run).to be(false)
+    end
+
+    it 'does not check if successful diagnostics are correctable' do
+      expect(successful_diagnostic).not_to receive(:correctable?)
 
       expect(subject.run).to be(false)
     end

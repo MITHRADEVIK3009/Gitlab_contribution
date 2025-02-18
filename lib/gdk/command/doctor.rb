@@ -53,7 +53,7 @@ module GDK
       end
 
       def correctable_results
-        diagnostic_results.select(&:correctable?)
+        @correctable_results ||= diagnostic_results.reject(&:unexpected_error).select(&:correctable?)
       end
 
       def jobs
@@ -96,9 +96,14 @@ module GDK
         correctable_count = correctable_results.size
 
         summary = []
-        .tap { |s| s << out.wrap_in_color("#{total_count} diagnostics performed", Output::COLOR_CODE_BLUE) }
-        .tap { |s| s << out.wrap_in_color("#{error_count} problems detected", Output::COLOR_CODE_RED) }
-        .tap { |s| s << out.wrap_in_color("#{correctable_count} problems autocorrectable", Output::COLOR_CODE_YELLOW) if correctable_count.positive? }
+                  .tap { |s| s << out.wrap_in_color("#{total_count} diagnostics performed", Output::COLOR_CODE_BLUE) }
+                  .tap { |s| s << out.wrap_in_color("#{error_count} problems detected", Output::COLOR_CODE_RED) }
+                  .tap do |s|
+          if correctable_count.positive?
+            s << out.wrap_in_color("#{correctable_count} problems autocorrectable",
+              Output::COLOR_CODE_YELLOW)
+          end
+        end
         summary.join(', ')
       end
 

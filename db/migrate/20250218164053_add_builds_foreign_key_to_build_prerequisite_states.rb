@@ -40,7 +40,7 @@ class AddBuildsForeignKeyToBuildPrerequisiteStates < Gitlab::Database::Migration
   end
 
   def down
-    with lock_retries do
+    with_lock_retries do
       remove_foreign_key :p_ci_build_prerequisite_states, column: [:partition_id, :build_id]
     end
   end

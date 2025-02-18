@@ -10,7 +10,7 @@ module GDK
       end
 
       def command
-        'siphon/cmd/clickhouse_consumer/clickhouse_consumer --configFile siphon/consumer.yml'
+        'siphon/cmd/clickhouse_consumer/clickhouse_consumer --config siphon/consumer.yml'
       end
 
       def ready_message

@@ -17,20 +17,23 @@ module GDK
           return false
         end
 
-        @should_autocorrect = args.intersect?(['-C', '--correct'])
+        @should_autocorrect = args.intersect?(['--correct', '-correct', '-C'])
 
         start_necessary_services
 
         show_results(diagnostic_results)
         return 2 if @unexpected_error
 
+        out.puts("\n")
+
         if correctable_results.any?
           if @should_autocorrect
             perform_corrections
           else
-            out.puts("\n")
             out.info("You may autocorrect #{correctable_results.size} problems by running `gdk doctor --correct` or `gdk doctor -C`")
           end
+        elsif @should_autocorrect
+          out.warn('No problems to autocorrect.')
         end
 
         return 2 if @unexpected_error
@@ -81,7 +84,11 @@ module GDK
 
       def perform_correction_for(diagnostic)
         out.puts("Performing correction for #{diagnostic.title}")
-        # TODO: diagnostic.correct
+        diagnostic unless diagnostic.correct?
+      rescue StandardError => e
+        @unexpected_error = true
+        diagnostic.unexpected_error = e
+        diagnostic
       end
 
       def start_necessary_services

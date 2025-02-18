@@ -12,6 +12,10 @@ module GDK
         false
       end
 
+      def correct?
+        raise NotImplementedError
+      end
+
       def success?
         raise NotImplementedError
       end

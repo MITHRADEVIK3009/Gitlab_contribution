@@ -3,9 +3,6 @@
 class CellManager
   include GDK::CoreHelper::DeepHash
 
-  GDK_ROOT = Pathname.new(__dir__).parent
-  CELL_ROOT = "#{GDK.root}/gitlab-cells".freeze
-
   PORT_BASE_OFFSET = 12_000
   PORT_OFFSET = 150
   LEGACY_CELL_ID = 1
@@ -115,7 +112,7 @@ class CellManager
     cell_gdk_root = Pathname.new(directory_for_cell(name))
     cell_gdk_config_path = cell_gdk_root.join('gdk.yml')
 
-    merged_cell_config(cell_gdk_root, cell_gdk_config_path, cell)
+    merged_cell_config(cell_gdk_config_path, cell)
   end
 
   private
@@ -160,17 +157,17 @@ class CellManager
     # Always start with an empty file
     FileUtils.rm_f(cell_gdk_config_path)
 
-    config = merged_cell_config(cell_gdk_root, cell_gdk_config_path, cell)
+    config = merged_cell_config(cell_gdk_config_path, cell)
     config.save_yaml!
 
     header = format(AUTO_GENERATED_HEADER, date: Time.now, main_gdk: GDK::Config::FILE)
     File.write(cell_gdk_config_path, header + File.read(cell_gdk_config_path))
   end
 
-  def merged_cell_config(cell_gdk_root, cell_gdk_config_path, cell)
+  def merged_cell_config(cell_gdk_config_path, cell)
     yaml = deep_merge(main_gdk_config_yaml, cell_instance_config(cell))
 
-    config = cell_config_for(cell_gdk_root, cell_gdk_config_path, yaml)
+    config = cell_config_for(cell_gdk_config_path, yaml)
     config.validate!
 
     config
@@ -235,15 +232,14 @@ class CellManager
   end
 
   def directory_for_cell(cell)
-    "#{CELL_ROOT}/#{cell['name']}"
+    "#{GDK.root}/gitlab-cells/#{cell['name']}"
   end
 
-  def cell_config_for(gdk_root, gdk_config_path, yaml)
+  def cell_config_for(gdk_config_path, yaml)
     # Currently, there's no good way of passing GDK root and config path to config
     # so we overridde constants and assign YAML just for Cells.
     # See https://gitlab.com/gitlab-org/gitlab-development-kit/-/merge_requests/4027#note_2148267092
     klass = Class.new(GDK::Config)
-    klass.const_set(:GDK_ROOT, gdk_root)
     klass.const_set(:FILE, gdk_config_path)
     # Avoid messing up the superclass (i.e. `GDK::Config`)
     klass.attributes = GDK::Config.attributes.dup

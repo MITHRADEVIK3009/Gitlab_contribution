@@ -303,6 +303,8 @@ nginx:
   http2:
     enabled: false
   listen_address: 127.0.0.1
+  sendfile:
+    enabled: false
   ssl:
     certificate: localhost.crt
     key: localhost.key

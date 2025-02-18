@@ -44,7 +44,8 @@ class SetupWorkspace
     start = Process.clock_gettime(Process::CLOCK_MONOTONIC)
     configure_gdk
 
-    success = GDK::Shellout.new('support/gitlab-remote-development/remote-development-gdk-bootstrap.sh', chdir: ROOT_DIR).execute
+    success = GDK::Shellout.new('support/gitlab-remote-development/remote-development-gdk-bootstrap.sh',
+      chdir: ROOT_DIR).execute
     duration = Process.clock_gettime(Process::CLOCK_MONOTONIC) - start
 
     [success, duration]
@@ -78,7 +79,7 @@ class SetupWorkspace
   end
 
   def send_telemetry(success, duration)
-    GDK::Telemetry.send_telemetry(success, 'setup-workspace', { duration: duration, environment: 'remote-development', platform: GDK::Machine.platform, architecture: GDK::Machine.architecture })
+    GDK::Telemetry.send_telemetry(success, 'setup-workspace', duration: duration)
     GDK::Telemetry.flush_events
   end
 

@@ -828,6 +828,10 @@ module GDK
           '\.git/info/lfs/objects/batch$'
         ]
       end
+
+      settings(:sendfile) do
+        bool(:enabled) { !GDK::Machine.macos? }
+      end
     end
 
     settings :postgresql do

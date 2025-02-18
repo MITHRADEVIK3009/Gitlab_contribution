@@ -27,7 +27,7 @@ module GDK
         Rake::Task[name].invoke(**args)
         true
       rescue RuntimeError => e
-        out.error(e.message)
+        out.error(e.message, e)
         false
       end
 

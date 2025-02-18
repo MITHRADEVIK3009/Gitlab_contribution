@@ -11,7 +11,10 @@ RSpec.describe Support::Rake::TaskWithTelemetry do
     let(:telemetry) { false }
 
     before do
-      allow(GDK::Telemetry).to receive(:telemetry_enabled?).and_return(telemetry)
+      allow(GDK::Telemetry).to receive_messages(
+        telemetry_enabled?: telemetry,
+        team_member?: true
+      )
     end
 
     it 'does not send telemetry' do
@@ -29,12 +32,7 @@ RSpec.describe Support::Rake::TaskWithTelemetry do
       it 'sends telemetry' do
         task = new_task
 
-        expect(GDK::Telemetry).to receive(:send_telemetry).with(true, 'rake test-task', hash_including(
-          :duration,
-          environment: GDK::Telemetry.environment,
-          platform: GDK::Machine.platform,
-          architecture: GDK::Machine.architecture
-        ))
+        expect(GDK::Telemetry).to receive(:send_telemetry).with(true, 'rake test-task', hash_including(:duration))
 
         task.invoke
       end
@@ -45,12 +43,7 @@ RSpec.describe Support::Rake::TaskWithTelemetry do
             raise StandardError
           end
 
-          expect(GDK::Telemetry).to receive(:send_telemetry).with(false, 'rake test-task', hash_including(
-            :duration,
-            environment: GDK::Telemetry.environment,
-            platform: GDK::Machine.platform,
-            architecture: GDK::Machine.architecture
-          ))
+          expect(GDK::Telemetry).to receive(:send_telemetry).with(false, 'rake test-task', hash_including(:duration))
 
           expect { task.invoke }.to raise_error(StandardError)
         end

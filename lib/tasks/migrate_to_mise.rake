@@ -27,6 +27,7 @@ class AsdfToMise
 
   def remove_asdf_from_shell_configs
     GDK::Output.info('Removing "source" commands for asdf from shell config files...')
+    GDK::Output.puts
 
     shell_configs = {
       '~/.bashrc' => 'asdf.sh',
@@ -36,13 +37,16 @@ class AsdfToMise
       '~/.config/nushell/config.nu' => 'asdf.nu'
     }
 
+    @asdf_sourced_shell_configs = []
+
     shell_configs.each do |path, asdf_script|
       full_path = File.expand_path(path)
       next unless File.file?(full_path)
 
       content = File.read(full_path)
-      original = content.dup
+      @asdf_sourced_shell_configs << full_path if content.match?(/source.*asdf/)
 
+      original = content.dup
       content.gsub!(%r{\n# Added by GDK bootstrap\nsource .*?/\.asdf/#{Regexp.escape(asdf_script)}$\n}, '')
 
       next if content == original
@@ -82,12 +86,29 @@ class AsdfToMise
   def display_success_message
     GDK::Output.success('Migration from asdf to mise is almost complete!')
     GDK::Output.puts
-    GDK::Output.notice('If you\'re using a shell other than Bash or Zsh, please follow https://mise.jdx.dev/getting-started.html#_2-activate-mise to activate mise.')
+    GDK::Output.notice('Next steps:')
     GDK::Output.puts
-    GDK::Output.notice(
-      'Please restart your terminal now. Afterward, run the following commands:
-        gdk reconfigure && gdk update'
-    )
+
+    step = 1
+
+    return if @asdf_sourced_shell_configs.empty?
+
+    unless @asdf_sourced_shell_configs.empty?
+      GDK::Output.notice(<<~MESSAGE)
+        #{step}. Found asdf configuration in:
+           - #{@asdf_sourced_shell_configs.join("\n   - ")}
+           If you only use asdf for GDK: You can remove the asdf source lines from these files
+           If you use asdf for other projects: Keep these lines but this might conflict with GDK using mise to manage versions
+      MESSAGE
+      GDK::Output.puts
+      step += 1
+    end
+
+    GDK::Output.notice("#{step}. If you're using a shell other than Bash or Zsh, please follow https://mise.jdx.dev/getting-started.html#_2-activate-mise to activate mise.")
+    GDK::Output.puts
+
+    GDK::Output.notice("#{step + 1}. Please restart your terminal. Afterward, run this command:")
+    GDK::Output.puts('   gdk reconfigure && gdk update')
   end
 
   def run_command(command, error_message)

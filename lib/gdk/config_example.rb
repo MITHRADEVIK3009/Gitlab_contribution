@@ -29,7 +29,7 @@ module GDK
 
     prepend Stubbed
 
-    GDK_ROOT = '/home/git/gdk'
+    GDK_ROOT = Pathname.new('/home/git/gdk')
 
     # Avoid messing up the superclass (i.e. `GDK::Config`)
     @attributes = superclass.attributes.dup

@@ -57,7 +57,7 @@ RSpec.configure do |config|
 
     unless example.metadata[:gdk_root]
       # isolate configs for the testing environment
-      stub_const('GDK::Config::GDK_ROOT', '/home/git/gdk')
+      stub_const('GDK::Config::GDK_ROOT', Pathname.new('/home/git/gdk'))
       stub_const('GDK::Config::FILE', 'gdk.example.yml')
 
       gdk_root_tmp_path = temp_path

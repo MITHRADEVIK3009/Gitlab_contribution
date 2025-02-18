@@ -37,7 +37,7 @@ module GDK
     end
 
     def gdk_root
-      Pathname.new(self.class::GDK_ROOT)
+      self.class::GDK_ROOT
     end
 
     path(:__data_dir) { gdk_root.join('data') }

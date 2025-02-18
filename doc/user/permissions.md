@@ -298,7 +298,7 @@ Project permissions for [container registry](packages/_index.md):
 | ----------------------------------------- | :---: | :-----: | :------: | :-------: | :--------: | :---: | ----- |
 | Pull an image from the container registry |   ✓   |    ✓    |    ✓     |     ✓     |     ✓      |   ✓   | The ability to view the container registry and pull images is controlled by the [container registry's visibility permissions](packages/container_registry/_index.md#container-registry-visibility-permissions). |
 | Push an image to the container registry   |       |         |          |     ✓     |     ✓      |   ✓   |       |
-| Delete a container registry image         |       |         |          |     ✓     |     ✓      |   ✓   |       |
+| Delete a container registry image         |       |         |          |           |     ✓      |   ✓   |       |
 | Manage cleanup policies                   |       |         |          |           |     ✓      |   ✓   |       |
 
 Project permissions for [package registry](packages/_index.md):

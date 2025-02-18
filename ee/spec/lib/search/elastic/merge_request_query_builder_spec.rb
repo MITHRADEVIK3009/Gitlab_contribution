@@ -22,7 +22,6 @@ RSpec.describe ::Search::Elastic::MergeRequestQueryBuilder, :elastic_helpers, fe
 
   it 'contains all expected filters' do
     assert_names_in_query(build, with: %w[
-      merge_request:multi_match:or:search_terms
       merge_request:multi_match:and:search_terms
       merge_request:multi_match_phrase:search_terms
       filters:not_hidden
@@ -42,9 +41,10 @@ RSpec.describe ::Search::Elastic::MergeRequestQueryBuilder, :elastic_helpers, fe
     context 'when query is text' do
       it 'returns the expected query' do
         assert_names_in_query(build,
-          with: %w[merge_request:multi_match:or:search_terms
+          with: %w[
             merge_request:multi_match:and:search_terms
-            merge_request:multi_match_phrase:search_terms],
+            merge_request:multi_match_phrase:search_terms
+          ],
           without: %w[merge_request:match:search_terms])
       end
 
@@ -64,9 +64,10 @@ RSpec.describe ::Search::Elastic::MergeRequestQueryBuilder, :elastic_helpers, fe
         it 'returns the expected query' do
           assert_names_in_query(build,
             with: %w[merge_request:match:search_terms],
-            without: %w[merge_request:multi_match:or:search_terms
+            without: %w[
               merge_request:multi_match:and:search_terms
-              merge_request:multi_match_phrase:search_terms])
+              merge_request:multi_match_phrase:search_terms
+            ])
         end
       end
     end
@@ -76,9 +77,10 @@ RSpec.describe ::Search::Elastic::MergeRequestQueryBuilder, :elastic_helpers, fe
 
       it 'returns the expected query' do
         assert_names_in_query(build,
-          with: %w[merge_request:multi_match:or:search_terms
+          with: %w[
             merge_request:multi_match:and:search_terms
-            merge_request:multi_match_phrase:search_terms],
+            merge_request:multi_match_phrase:search_terms
+          ],
           without: %w[merge_request:match:search_terms])
         assert_fields_in_query(build, with: %w[title])
       end
@@ -129,24 +131,6 @@ RSpec.describe ::Search::Elastic::MergeRequestQueryBuilder, :elastic_helpers, fe
 
         it 'applies the filter' do
           assert_names_in_query(build, with: %w[filters:not_source_branch])
-        end
-      end
-
-      context 'when search_mr_filter_source_branch flag is false' do
-        before do
-          stub_feature_flags(search_mr_filter_source_branch: false)
-        end
-
-        it 'does not apply filters' do
-          assert_names_in_query(build, without: %w[filters:source_branch filters:not_source_branch])
-        end
-
-        context 'when source_branch options are provided' do
-          let(:options) { base_options.merge(source_branch: 'hello', not_source_branch: 'world') }
-
-          it 'does not apply filters' do
-            assert_names_in_query(build, without: %w[filters:source_branch filters:not_source_branch])
-          end
         end
       end
     end

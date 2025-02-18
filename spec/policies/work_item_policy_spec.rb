@@ -38,17 +38,21 @@ RSpec.describe WorkItemPolicy, :aggregate_failures, feature_category: :team_plan
       let(:authored_project_confidential_work_item) { create(:work_item, confidential: true, project: private_project, author: guest_author) }
       let(:not_persisted_project_work_item) { build(:work_item, project: private_project) }
 
+      let_it_be(:incident_work_item) { create(:work_item, :incident, project: private_project) }
+
       it_behaves_like 'checks abilities for project level work items'
 
       it 'checks non-member abilities' do
         # disallowed
         expect(permissions(non_member_user, project_work_item)).to be_disallowed(
           :read_work_item, :read_issue, :read_note, :admin_work_item, :update_work_item, :delete_work_item,
-          :admin_parent_link, :admin_work_item_link, :create_note, :report_spam
+          :admin_parent_link, :admin_work_item_link, :create_note, :report_spam, :move_work_item, :clone_work_item,
+          :summarize_comments
         )
         expect(permissions(non_member_user, project_confidential_work_item)).to be_disallowed(
           :read_work_item, :read_issue, :read_note, :admin_work_item, :update_work_item, :delete_work_item,
-          :admin_parent_link, :admin_work_item_link, :create_note, :report_spam
+          :admin_parent_link, :admin_work_item_link, :create_note, :report_spam, :move_work_item, :clone_work_item,
+          :summarize_comments
         )
       end
 
@@ -70,6 +74,8 @@ RSpec.describe WorkItemPolicy, :aggregate_failures, feature_category: :team_plan
       let(:authored_project_confidential_work_item) { create(:work_item, confidential: true, project: private_project, author: guest_author) }
       let(:not_persisted_project_work_item) { build(:work_item, project: public_project) }
 
+      let_it_be(:incident_work_item) { create(:work_item, :incident, project: public_project) }
+
       it_behaves_like 'checks abilities for project level work items'
 
       it 'checks non-member abilities' do
@@ -81,11 +87,13 @@ RSpec.describe WorkItemPolicy, :aggregate_failures, feature_category: :team_plan
         # disallowed
         expect(permissions(non_member_user, project_work_item)).to be_disallowed(
           :admin_work_item, :update_work_item, :delete_work_item,
-          :admin_parent_link, :admin_work_item_link, :report_spam
+          :admin_parent_link, :admin_work_item_link, :report_spam, :move_work_item, :clone_work_item,
+          :summarize_comments
         )
         expect(permissions(non_member_user, project_confidential_work_item)).to be_disallowed(
           :read_work_item, :read_issue, :read_note, :admin_work_item, :update_work_item, :delete_work_item,
-          :admin_parent_link, :admin_work_item_link, :create_note, :report_spam
+          :admin_parent_link, :admin_work_item_link, :create_note, :report_spam, :move_work_item, :clone_work_item,
+          :summarize_comments
         )
       end
 
@@ -118,11 +126,13 @@ RSpec.describe WorkItemPolicy, :aggregate_failures, feature_category: :team_plan
           # disallowed
           expect(permissions(non_member_user, work_item)).to be_disallowed(
             :read_work_item, :read_issue, :read_note, :admin_work_item, :update_work_item, :delete_work_item,
-            :admin_parent_link, :set_work_item_metadata, :admin_work_item_link, :create_note
+            :admin_parent_link, :set_work_item_metadata, :admin_work_item_link, :create_note,
+            :move_work_item, :clone_work_item, :summarize_comments
           )
           expect(permissions(non_member_user, confidential_work_item)).to be_disallowed(
             :read_work_item, :read_issue, :read_note, :admin_work_item, :update_work_item, :delete_work_item,
-            :admin_parent_link, :set_work_item_metadata, :admin_work_item_link, :create_note
+            :admin_parent_link, :set_work_item_metadata, :admin_work_item_link, :create_note,
+            :move_work_item, :clone_work_item, :summarize_comments
           )
         end
       end
@@ -154,11 +164,12 @@ RSpec.describe WorkItemPolicy, :aggregate_failures, feature_category: :team_plan
           # disallowed
           expect(permissions(non_member_user, work_item)).to be_disallowed(
             :admin_work_item, :update_work_item, :delete_work_item, :admin_parent_link, :set_work_item_metadata,
-            :admin_work_item_link
+            :admin_work_item_link, :move_work_item, :clone_work_item, :summarize_comments
           )
           expect(permissions(non_member_user, confidential_work_item)).to be_disallowed(
             :read_work_item, :read_issue, :read_note, :admin_work_item, :update_work_item, :delete_work_item,
-            :admin_parent_link, :set_work_item_metadata, :admin_work_item_link, :create_note
+            :admin_parent_link, :set_work_item_metadata, :admin_work_item_link, :create_note,
+            :move_work_item, :clone_work_item, :summarize_comments
           )
         end
       end

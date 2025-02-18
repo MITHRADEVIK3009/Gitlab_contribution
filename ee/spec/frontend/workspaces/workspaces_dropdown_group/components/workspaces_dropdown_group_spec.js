@@ -274,7 +274,7 @@ describe('workspaces/dropdown_group/components/workspaces_dropdown_group.vue', (
 
     it('shows a link to the troubleshooting page', () => {
       expect(wrapper.findByTestId('workspaces-troubleshooting-doc-link').attributes('href')).toBe(
-        '/help/user/workspace/configuration.html#troubleshooting',
+        '/help/user/workspace/workspaces_troubleshooting.html',
       );
     });
   });
@@ -290,6 +290,20 @@ describe('workspaces/dropdown_group/components/workspaces_dropdown_group.vue', (
       expect(findNewWorkspaceButton().attributes().href).toBe(
         `${newWorkspacePath}?project=${encodeURIComponent(PROJECT_FULL_PATH)}`,
       );
+    });
+
+    describe('when gitRef property is provided', () => {
+      beforeEach(async () => {
+        createWrapper({ propsData: { supportsWorkspaces: true, gitRef: 'v1.0.0' } });
+
+        await waitForPromises();
+      });
+
+      it('generates a new workspace link button that contains the gitref', () => {
+        expect(findNewWorkspaceButton().attributes().href).toBe(
+          `${newWorkspacePath}?project=${encodeURIComponent(PROJECT_FULL_PATH)}&gitRef=v1.0.0`,
+        );
+      });
     });
 
     it('does not display "no workspaces support" message', () => {

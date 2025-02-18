@@ -18,6 +18,7 @@ RSpec.describe Security::Finding, feature_category: :vulnerability_management do
     it { is_expected.to have_many(:issue_links).through(:vulnerability) }
     it { is_expected.to have_many(:external_issue_links).through(:vulnerability) }
     it { is_expected.to have_many(:merge_request_links).through(:vulnerability) }
+    it { is_expected.to have_many(:severity_overrides).through(:vulnerability) }
 
     it do
       is_expected.to have_many(:feedbacks)
@@ -408,6 +409,12 @@ RSpec.describe Security::Finding, feature_category: :vulnerability_management do
       create(:security_finding, :with_finding_data, uuid: finding_1.uuid)
 
       expect(described_class.distinct_uuids).to contain_exactly(finding_1.uuid, finding_2.uuid)
+    end
+  end
+
+  describe '.except_scanners' do
+    it 'returns findings except the ones associated to scanners as parameter' do
+      expect(described_class.except_scanners(finding_1.scanner)).to contain_exactly(finding_2)
     end
   end
 

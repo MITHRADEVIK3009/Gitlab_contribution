@@ -2,13 +2,15 @@
 stage: Systems
 group: Distribution
 info: To determine the technical writer assigned to the Stage/Group associated with this page, see https://handbook.gitlab.com/handbook/product/ux/technical-writing/#assignments
+title: Supported operating systems
 ---
 
-# Supported operating systems
+{{< details >}}
 
-DETAILS:
-**Tier:** Free, Premium, Ultimate
-**Offering:** GitLab Self-Managed
+- Tier: Free, Premium, Ultimate
+- Offering: GitLab Self-Managed
+
+{{< /details >}}
 
 GitLab officially supports long term support (LTS) versions of operating systems. Some operating systems, such as Ubuntu,
 have a clear distinction between LTS and non-LTS versions. However, there are other operating systems, openSUSE for
@@ -17,9 +19,12 @@ example, that don't follow the LTS concept.
 To avoid confusion, all the operating systems supported by GitLab are listed on the
 [installation page](https://about.gitlab.com/install/).
 
-NOTE:
+{{< alert type="note" >}}
+
 `amd64` and `x86_64` refer to the same 64-bit architecture. The names `arm64` and `aarch64` are also interchangeable
 and refer to the same architecture.
+
+{{< /alert >}}
 
 ## AlmaLinux
 
@@ -109,7 +114,7 @@ To upgrade both the operating system (OS) and GitLab:
 
 1. Upgrade the OS.
 1. Check if it's necessary to [update the GitLab package sources](#update-gitlab-package-sources-after-upgrading-the-os).
-1. [Upgrade GitLab](../../update/index.md).
+1. [Upgrade GitLab](../../update/_index.md).
 
 ## Corrupted Postgres indexes after upgrading the OS
 
@@ -123,8 +128,11 @@ GitLab provides arm64/aarch64 packages for some supported operating systems.
 You can see if your operating system architecture is supported in the table
 above.
 
-WARNING:
+{{< alert type="warning" >}}
+
 [Known issues](https://gitlab.com/groups/gitlab-org/-/epics/4397) exist for running GitLab on ARM.
+
+{{< /alert >}}
 
 ## OS versions that are no longer supported
 
@@ -163,8 +171,11 @@ release for them can be found below:
 | Ubuntu 16.04     | [April 2021](https://ubuntu.com/info/release-end-of-life)                           | [GitLab CE](https://packages.gitlab.com/app/gitlab/gitlab-ce/search?q=gitlab-ce_13.12&dist=ubuntu%2Fxenial) / [GitLab EE](https://packages.gitlab.com/app/gitlab/gitlab-ee/search?q=gitlab-ee_13.12&dist=ubuntu%2Fxenial) 13.12 |
 | Ubuntu 18.04     | [June 2023](https://ubuntu.com/info/release-end-of-life)                            | [GitLab CE](https://packages.gitlab.com/app/gitlab/gitlab-ce/search?q=gitlab-ce_16.11&dist=ubuntu%2Fbionic) / [GitLab EE](https://packages.gitlab.com/app/gitlab/gitlab-ee/search?q=ggitlab-ee_16.11&dist=ubuntu%2Fbionic) 16.11 |
 
-NOTE:
+{{< alert type="note" >}}
+
 An exception to this deprecation policy is when we are unable to provide
 packages for the next version of the operating system. The most common reason
 for this our package repository provider, PackageCloud, not supporting newer
 versions and hence we can't upload packages to it.
+
+{{< /alert >}}

@@ -115,6 +115,7 @@ module EE
       has_many :vulnerability_scanners, class_name: 'Vulnerabilities::Scanner'
       has_many :vulnerability_exports, class_name: 'Vulnerabilities::Export'
       has_many :vulnerability_remediations, class_name: 'Vulnerabilities::Remediation', inverse_of: :project
+      has_many :vulnerability_archives, class_name: 'Vulnerabilities::Archive'
 
       has_many :workspaces, class_name: 'RemoteDevelopment::Workspace', inverse_of: :project
 
@@ -216,6 +217,10 @@ module EE
 
       has_many :project_control_compliance_statuses,
         class_name: 'ComplianceManagement::ComplianceFramework::ProjectControlComplianceStatus'
+
+      # WIP v2 approval rules as part of https://gitlab.com/groups/gitlab-org/-/epics/12955
+      has_many :v2_approval_rules_projects, class_name: 'MergeRequests::ApprovalRulesProject', inverse_of: :project
+      has_many :v2_approval_rules, through: :v2_approval_rules_projects, class_name: 'MergeRequests::ApprovalRule', source: :approval_rule
 
       elastic_index_dependant_association :issues, on_change: :visibility_level
       elastic_index_dependant_association :issues, on_change: :archived
@@ -856,7 +861,16 @@ module EE
     override :triggered_hooks
     def triggered_hooks(scope, data)
       triggered = super
-      triggered.add_hooks(group_hooks) if group && feature_available?(:group_webhooks)
+
+      if group && feature_available?(:group_webhooks)
+        if ::Feature.enabled?(:extended_expiry_webhook_execution_setting, self.namespace) &&
+            scope == :resource_access_token_hooks &&
+            data[:interval] != :seven_days
+          triggered.add_hooks(group_webhooks_including_extended_token_expiry)
+        else
+          triggered.add_hooks(group_hooks)
+        end
+      end
 
       triggered
     end
@@ -1002,7 +1016,7 @@ module EE
       strong_memoize(:repository_size_checker) do
         root_namespace = namespace.root_ancestor
 
-        if ::Namespaces::Storage::Enforcement.enforce_limit?(root_namespace)
+        if ::Namespaces::Storage::NamespaceLimit::Enforcement.enforce_limit?(root_namespace)
           ::Namespaces::Storage::RootSize.new(root_namespace)
         else
           ::Gitlab::RepositorySizeChecker.new(
@@ -1464,6 +1478,26 @@ module EE
       !::Integrations::JiraCloudApp.blocked_by_settings? && super
     end
 
+    def pages_parallel_deployments_limit
+      actual_limits.active_versioned_pages_deployments_limit_by_namespace
+    end
+    strong_memoize_attr :pages_parallel_deployments_limit
+
+    def pages_parallel_deployments_count
+      ::PagesDeployment.count_versioned_deployments_for(self, pages_parallel_deployments_limit)
+    end
+    strong_memoize_attr :pages_parallel_deployments_count
+
+    def pages_domain_level_parallel_deployments_count
+      return pages_parallel_deployments_count if pages_unique_domain_enabled?
+
+      ::PagesDeployment.count_versioned_deployments_for(
+        root_ancestor.all_projects.with_namespace_domain_pages,
+        pages_parallel_deployments_limit
+      )
+    end
+    strong_memoize_attr :pages_domain_level_parallel_deployments_count
+
     private
 
     def path_locks_changed_epoch_cache_key
@@ -1517,6 +1551,10 @@ module EE
 
     def group_hooks
       GroupHook.where(group_id: group.self_and_ancestors)
+    end
+
+    def group_webhooks_including_extended_token_expiry
+      GroupHook.where(group_id: group.groups_for_extended_webhook_execution_on_token_expiry)
     end
 
     def set_override_pull_mirror_available

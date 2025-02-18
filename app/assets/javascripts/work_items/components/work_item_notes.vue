@@ -110,6 +110,16 @@ export default {
       required: false,
       default: () => [],
     },
+    smallHeaderStyle: {
+      type: Boolean,
+      default: false,
+      required: false,
+    },
+    hideFullscreenMarkdownButton: {
+      type: Boolean,
+      required: false,
+      default: false,
+    },
   },
   data() {
     return {
@@ -307,8 +317,8 @@ export default {
       subscribeToMore: [
         {
           document: workItemNoteCreatedSubscription,
-          updateQuery(previousResult, { subscriptionData }) {
-            return updateCacheAfterCreatingNote(previousResult, subscriptionData);
+          updateQuery(previousResult, { subscriptionData: { data } }) {
+            return updateCacheAfterCreatingNote(previousResult, data?.workItemNoteCreated);
           },
           variables() {
             return {
@@ -443,6 +453,7 @@ export default {
       :work-item-type="workItemType"
       :discussion-filter="discussionFilter"
       :use-h2="useH2"
+      :small-header-style="smallHeaderStyle"
       @changeSort="changeNotesSortOrder"
       @changeFilter="filterDiscussions"
     />
@@ -452,6 +463,7 @@ export default {
         <ul class="notes notes-form timeline">
           <work-item-add-note
             v-bind="workItemCommentFormProps"
+            :hide-fullscreen-markdown-button="hideFullscreenMarkdownButton"
             @startEditing="$emit('startEditing')"
             @stopEditing="$emit('stopEditing')"
             @error="$emit('error', $event)"
@@ -483,6 +495,7 @@ export default {
               :is-discussion-locked="isDiscussionLocked"
               :is-work-item-confidential="isWorkItemConfidential"
               :is-expanded-on-load="isDiscussionExpandedOnLoad(discussion)"
+              :hide-fullscreen-markdown-button="hideFullscreenMarkdownButton"
               @deleteNote="showDeleteNoteModal($event, discussion)"
               @reportAbuse="reportAbuse(true, $event)"
               @error="$emit('error', $event)"
@@ -502,6 +515,7 @@ export default {
         <ul class="notes notes-form timeline">
           <work-item-add-note
             v-bind="workItemCommentFormProps"
+            :hide-fullscreen-markdown-button="hideFullscreenMarkdownButton"
             @startEditing="$emit('startEditing')"
             @stopEditing="$emit('stopEditing')"
             @error="$emit('error', $event)"

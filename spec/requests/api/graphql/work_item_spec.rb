@@ -88,7 +88,10 @@ RSpec.describe 'Query.work_item(id)', feature_category: :team_planning do
           'createNote' => true,
           'adminWorkItemLink' => true,
           'markNoteAsInternal' => true,
-          'reportSpam' => false
+          'moveWorkItem' => true,
+          'cloneWorkItem' => true,
+          'reportSpam' => false,
+          'summarizeComments' => false
         },
         'project' => hash_including('id' => project.to_gid.to_s, 'fullPath' => project.full_path)
       )
@@ -101,7 +104,7 @@ RSpec.describe 'Query.work_item(id)', feature_category: :team_planning do
 
       it 'returns work item type information' do
         expect(work_item_data['workItemType']).to match(
-          expected_work_item_type_response(work_item.resource_parent, work_item.work_item_type).first
+          expected_work_item_type_response(work_item.resource_parent, current_user, work_item.work_item_type).first
         )
       end
     end
@@ -1296,7 +1299,7 @@ RSpec.describe 'Query.work_item(id)', feature_category: :team_planning do
 
           it 'avoids N + 1 queries', :use_sql_query_cache do
             # warm-up already done in the before block
-            control = ActiveRecord::QueryRecorder.new(skip_cached: false) do
+            control = ActiveRecord::QueryRecorder.new do
               post_graphql(query, current_user: current_user)
             end
             expect(graphql_errors).to be_blank

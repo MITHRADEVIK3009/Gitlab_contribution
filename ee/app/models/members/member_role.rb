@@ -18,11 +18,13 @@ class MemberRole < ApplicationRecord # rubocop:disable Gitlab/NamespacedClass
   has_many :user_member_roles, class_name: 'Users::UserMemberRole'
   belongs_to :namespace
 
-  validates :namespace, presence: true, if: :gitlab_com_subscription?
   validates :name, presence: true
   validates :name, uniqueness: { scope: :namespace_id }
   validates :base_access_level, presence: true, inclusion: { in: LEVELS }, unless: :admin_related_role?
   validates :permissions, json_schema: { filename: 'member_role_permissions' }
+  validates :namespace, presence: true, if: :gitlab_com_subscription?
+  validates :namespace, absence: true, if: :admin_related_role?
+
   validate :belongs_to_top_level_namespace
   validate :max_count_per_group_hierarchy, on: :create
   validate :validate_namespace_locked, on: :update
@@ -93,23 +95,23 @@ class MemberRole < ApplicationRecord # rubocop:disable Gitlab/NamespacedClass
     end
 
     def all_customizable_standard_permissions
-      MemberRole.all_customizable_permissions.select { |_k, v| !v[:admin_ability] }
+      Gitlab::CustomRoles::Definition.standard
     end
 
     def all_customizable_admin_permissions
-      MemberRole.all_customizable_permissions.select { |_k, v| v[:admin_ability] }
+      Gitlab::CustomRoles::Definition.admin
     end
 
     def all_customizable_project_permissions
-      MemberRole.all_customizable_permissions.select { |_k, v| v[:project_ability] }.keys
+      MemberRole.all_customizable_standard_permissions.select { |_k, v| v[:project_ability] }.keys
     end
 
     def all_customizable_group_permissions
-      MemberRole.all_customizable_permissions.select { |_k, v| v[:group_ability] }.keys
+      MemberRole.all_customizable_standard_permissions.select { |_k, v| v[:group_ability] }.keys
     end
 
     def all_customizable_admin_permission_keys
-      MemberRole.all_customizable_permissions.select { |_k, v| v[:admin_ability] }.keys
+      Gitlab::CustomRoles::Definition.admin.keys
     end
 
     def customizable_permissions_exempt_from_consuming_seat
@@ -117,6 +119,10 @@ class MemberRole < ApplicationRecord # rubocop:disable Gitlab/NamespacedClass
     end
 
     def permission_enabled?(permission, user = nil)
+      if ::Feature.disabled?(:custom_admin_roles, user) && all_customizable_admin_permission_keys.include?(permission)
+        return false
+      end
+
       return true unless ::Feature::Definition.get("custom_ability_#{permission}")
 
       ::Feature.enabled?("custom_ability_#{permission}", user)
@@ -142,6 +148,12 @@ class MemberRole < ApplicationRecord # rubocop:disable Gitlab/NamespacedClass
     policies.for_policy_configuration(namespace.all_descendant_security_orchestration_policy_configurations)
   end
 
+  def admin_related_role?
+    admin_related_permissions.present? && admin_related_permissions.all? do |permission|
+      self.class.permission_enabled?(permission)
+    end
+  end
+
   private
 
   def security_policies_disabled?
@@ -151,16 +163,7 @@ class MemberRole < ApplicationRecord # rubocop:disable Gitlab/NamespacedClass
   end
 
   def admin_related_permissions
-    self.class.all_customizable_admin_permission_keys & permissions.symbolize_keys.keys
-  end
-
-  def admin_related_role?
-    if Feature.disabled?(:custom_ability_read_admin_dashboard, Feature.current_request) &&
-        Feature.disabled?(:custom_ability_read_admin_cicd, Feature.current_request)
-      return false
-    end
-
-    admin_related_permissions.present?
+    self.class.all_customizable_admin_permission_keys & enabled_permissions
   end
 
   def belongs_to_top_level_namespace

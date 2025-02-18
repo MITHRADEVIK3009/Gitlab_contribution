@@ -68,7 +68,7 @@ export default {
           label: __('Artifacts'),
           description: s__('UsageQuota|Pipeline artifacts and job artifacts, created with CI/CD.'),
           icon: 'disk',
-          helpPath: helpPagePath('ci/caching/index', {
+          helpPath: helpPagePath('ci/caching/_index', {
             anchor: 'artifacts',
           }),
           humanSize: numberToHumanSize(this.egressTypesCombined[EGRESS_TYPE_ARTIFACTS]),
@@ -90,7 +90,7 @@ export default {
           label: __('Packages'),
           description: s__('UsageQuota|Code packages and container images.'),
           icon: 'package',
-          helpPath: helpPagePath('user/packages/package_registry/index'),
+          helpPath: helpPagePath('user/packages/package_registry/_index'),
           humanSize: numberToHumanSize(this.egressTypesCombined[EGRESS_TYPE_PACKAGES]),
           value: this.egressTypesCombined[EGRESS_TYPE_PACKAGES],
           formattedValue: numberToHumanSize(this.egressTypesCombined[EGRESS_TYPE_PACKAGES]),

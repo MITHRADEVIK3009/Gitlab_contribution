@@ -239,6 +239,16 @@ RSpec.describe UsersHelper, feature_category: :user_profile do
       end
     end
 
+    context 'when user has no user_detail' do
+      let(:user_without_user_detail) do
+        create(:user, user_detail: nil)
+      end
+
+      it 'does not display' do
+        expect(user_enterprise_group_text(user_without_user_detail)).to be_nil
+      end
+    end
+
     context 'when user is enterprise user' do
       let(:group) { build_stubbed(:group) }
       let(:user_with_enterprise_group) do
@@ -280,7 +290,7 @@ RSpec.describe UsersHelper, feature_category: :user_profile do
 
     context 'when below license seat limit' do
       before do
-        allow(license).to receive(:restricted_user_count).and_return(10)
+        allow(license).to receive(:seats).and_return(10)
         allow(::User).to receive_message_chain(:billable, :limit, :count).and_return(5)
       end
 
@@ -293,7 +303,7 @@ RSpec.describe UsersHelper, feature_category: :user_profile do
 
     context 'when at license seat limit' do
       before do
-        allow(license).to receive(:restricted_user_count).and_return(10)
+        allow(license).to receive(:seats).and_return(10)
         allow(::User).to receive_message_chain(:billable, :limit, :count).and_return(10)
       end
 
@@ -306,7 +316,7 @@ RSpec.describe UsersHelper, feature_category: :user_profile do
 
     context 'when exceeding license seat limit' do
       before do
-        allow(license).to receive(:restricted_user_count).and_return(10)
+        allow(license).to receive(:seats).and_return(10)
         allow(::User).to receive_message_chain(:billable, :limit, :count).and_return(15)
       end
 

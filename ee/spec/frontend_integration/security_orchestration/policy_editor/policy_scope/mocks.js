@@ -24,14 +24,13 @@ const FALLBACK = `fallback_behavior:
   fail: closed
 `;
 
-const BASE_POLICY = (type) => `type: ${type}
-name: ''
-description: ''
-enabled: true
+const TYPE = `type: approval_policy
 `;
 
-export const mockScanExecutionActionManifest = BASE_POLICY('scan_execution_policy')
-  .concat(`policy_scope:
+export const mockScanExecutionActionManifest = `name: ''
+description: ''
+enabled: true
+policy_scope:
   compliance_frameworks:
     - id: 1
     - id: 2
@@ -41,26 +40,31 @@ rules:
       - '*'
 actions:
   - scan: secret_detection
-`);
+type: scan_execution_policy
+`;
 
 export const mockScanExecutionActionProjectManifest = putPolicyScopeComplianceFrameworksToEndOfYaml(
   mockScanExecutionActionManifest,
 );
 
-export const mockPipelineExecutionActionManifest = BASE_POLICY('pipeline_execution_policy')
-  .concat(`pipeline_config_strategy: inject_ci
+export const mockPipelineExecutionActionManifest = `name: ''
+description: ''
+enabled: true
+pipeline_config_strategy: inject_policy
 content:
   include:
     - project: ''
+type: pipeline_execution_policy
 policy_scope:
   compliance_frameworks:
     - id: 1
     - id: 2
-`);
+`;
 
-export const mockApprovalActionGroupManifest = BASE_POLICY('approval_policy')
-  .concat(
-    `policy_scope:
+export const mockApprovalActionGroupManifest = `name: ''
+description: ''
+enabled: true
+policy_scope:
   compliance_frameworks:
     - id: 1
     - id: 2
@@ -71,17 +75,20 @@ actions:
     approvals_required: 1
   - type: send_bot_message
     enabled: true
-`,
-  )
+`
   .concat(GROUP_SETTINGS)
-  .concat(FALLBACK);
+  .concat(FALLBACK)
+  .concat(TYPE);
 
 export const mockApprovalActionProjectManifest = removeGroupSetting(
   putPolicyScopeComplianceFrameworksToEndOfYaml(mockApprovalActionGroupManifest),
 );
 
 export const EXCLUDING_PROJECTS_MOCKS = {
-  SCAN_EXECUTION: BASE_POLICY('scan_execution_policy').concat(`policy_scope:
+  SCAN_EXECUTION: `name: ''
+description: ''
+enabled: true
+policy_scope:
   projects:
     excluding:
       - id: 1
@@ -92,9 +99,12 @@ rules:
       - '*'
 actions:
   - scan: secret_detection
-`),
-  PIPELINE_EXECUTION: BASE_POLICY('pipeline_execution_policy')
-    .concat(`pipeline_config_strategy: inject_ci
+type: scan_execution_policy
+`,
+  PIPELINE_EXECUTION: `name: ''
+description: ''
+enabled: true
+pipeline_config_strategy: inject_policy
 content:
   include:
     - project: ''
@@ -103,10 +113,12 @@ policy_scope:
     excluding:
       - id: 1
       - id: 2
-`),
-  APPROVAL_POLICY: BASE_POLICY('approval_policy')
-    .concat(
-      `policy_scope:
+type: pipeline_execution_policy
+`,
+  APPROVAL_POLICY: `name: ''
+description: ''
+enabled: true
+policy_scope:
   projects:
     excluding:
       - id: 1
@@ -118,10 +130,10 @@ actions:
     approvals_required: 1
   - type: send_bot_message
     enabled: true
-`,
-    )
+`
     .concat(GROUP_SETTINGS)
-    .concat(FALLBACK),
+    .concat(FALLBACK)
+    .concat(TYPE),
 };
 
 export const EXCLUDING_PROJECTS_PROJECTS_LEVEL_MOCKS = {
@@ -155,48 +167,50 @@ const removeExcludingProjects = (value) =>
   );
 
 export const INCLUDING_GROUPS_WITH_EXCEPTIONS_MOCKS = {
-  SCAN_EXECUTION: BASE_POLICY('scan_execution_policy').concat(`policy_scope:
-  groups:
-    including:
-      - id: 1
-      - id: 2
-  projects:
-    excluding:
-      - id: 1
-      - id: 2
-rules:
-  - type: pipeline
-    branches:
-      - '*'
-actions:
-  - scan: secret_detection
-`),
-  PIPELINE_EXECUTION: BASE_POLICY(`pipeline_execution_policy`)
-    .concat(`pipeline_config_strategy: inject_ci
-content:
-  include:
-    - project: ''
+  SCAN_EXECUTION: `name: ''
+description: ''
+enabled: true
 policy_scope:
   groups:
     including:
       - id: 1
       - id: 2
   projects:
-    excluding:
-      - id: 1
-      - id: 2
-`),
-  APPROVAL_POLICY: BASE_POLICY('approval_policy')
-    .concat(
-      `policy_scope:
+    excluding: []
+rules:
+  - type: pipeline
+    branches:
+      - '*'
+actions:
+  - scan: secret_detection
+type: scan_execution_policy
+`,
+  PIPELINE_EXECUTION: `name: ''
+description: ''
+enabled: true
+pipeline_config_strategy: inject_policy
+content:
+  include:
+    - project: ''
+type: pipeline_execution_policy
+policy_scope:
   groups:
     including:
       - id: 1
       - id: 2
   projects:
-    excluding:
+    excluding: []
+`,
+  APPROVAL_POLICY: `name: ''
+description: ''
+enabled: true
+policy_scope:
+  groups:
+    including:
       - id: 1
       - id: 2
+  projects:
+    excluding: []
 rules:
   - type: ''
 actions:
@@ -204,10 +218,10 @@ actions:
     approvals_required: 1
   - type: send_bot_message
     enabled: true
-`,
-    )
+`
     .concat(GROUP_SETTINGS)
-    .concat(FALLBACK),
+    .concat(FALLBACK)
+    .concat(TYPE),
 };
 
 export const INCLUDING_GROUPS_MOCKS = {
@@ -217,3 +231,22 @@ export const INCLUDING_GROUPS_MOCKS = {
   ),
   APPROVAL_POLICY: removeExcludingProjects(INCLUDING_GROUPS_WITH_EXCEPTIONS_MOCKS.APPROVAL_POLICY),
 };
+
+export const EXCLUDING_PROJECTS_ON_PROJECT_LEVEL = `name: ''
+description: ''
+enabled: true
+pipeline_config_strategy: inject_policy
+content:
+  include:
+    - project: ''
+type: pipeline_execution_policy
+policy_scope:
+  projects:
+    excluding:
+      - id: 1
+      - id: 2
+`;
+
+export const INCLUDING_PROJECTS_ON_PROJECT_LEVEL = replaceProjectKey(
+  EXCLUDING_PROJECTS_ON_PROJECT_LEVEL,
+);

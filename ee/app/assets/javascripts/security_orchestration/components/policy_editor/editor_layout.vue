@@ -414,7 +414,7 @@ export default {
               </template>
 
               <template #disabled>
-                <div class="gl-rounded-base gl-bg-gray-10 gl-p-6"></div>
+                <div class="gl-rounded-base gl-bg-subtle gl-p-6"></div>
               </template>
 
               <scope-section
@@ -452,7 +452,7 @@ export default {
           >
             <template #thumbnail>
               <gl-button
-                class="security-policies-drag-thumbnail !gl-min-h-7 !gl-min-w-5 !gl-rounded-none !gl-border-0 !gl-bg-gray-50"
+                class="security-policies-drag-thumbnail !gl-min-h-7 !gl-min-w-5 !gl-rounded-none !gl-border-0 !gl-bg-strong"
                 icon="grip"
                 size="small"
               />

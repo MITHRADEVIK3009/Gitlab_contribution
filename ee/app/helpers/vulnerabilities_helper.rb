@@ -30,14 +30,15 @@ module VulnerabilitiesHelper
       create_mr_url: create_vulnerability_feedback_merge_request_path(vulnerability.finding.project),
       discussions_url: discussions_project_security_vulnerability_path(vulnerability.project, vulnerability),
       notes_url: project_security_vulnerability_notes_path(vulnerability.project, vulnerability),
-      related_issues_help_path: help_page_path('user/application_security/vulnerabilities/index.md', anchor: 'linking-a-vulnerability-to-gitlab-and-jira-issues'),
+      related_issues_help_path: help_page_path('user/application_security/vulnerabilities/_index.md', anchor: 'linking-a-vulnerability-to-gitlab-and-jira-issues'),
       pipeline: vulnerability_pipeline_data(pipeline),
       can_modify_related_issues: current_user.can?(:admin_vulnerability_issue_link, vulnerability),
       can_admin: current_user.can?(:admin_vulnerability, vulnerability.project),
-      issue_tracking_help_path: help_page_path('user/project/issues/index.md'),
+      issue_tracking_help_path: help_page_path('user/project/issues/_index.md'),
       permissions_help_path: help_page_path('user/permissions.md', anchor: 'project-members-permissions'),
       dismissal_descriptions: dismissal_descriptions,
-      representation_information: format_vulnerability_representation_information(vulnerability.representation_information)
+      representation_information: format_vulnerability_representation_information(vulnerability.representation_information),
+      severity_override: severity_override_data(vulnerability)
     }
 
     result.merge(vulnerability_data(vulnerability), vulnerability_finding_data(vulnerability))
@@ -45,6 +46,22 @@ module VulnerabilitiesHelper
 
   def dismissal_descriptions
     Vulnerabilities::DismissalReasonEnum.translated_descriptions
+  end
+
+  def severity_override_data(vulnerability)
+    severity_override = vulnerability.severity_overrides.last
+    return unless severity_override
+
+    {
+      id: severity_override.id,
+      original_severity: severity_override.original_severity,
+      new_severity: severity_override.new_severity,
+      author: {
+        name: severity_override.author.name,
+        web_url: user_path(severity_override.author)
+      },
+      created_at: severity_override.created_at
+    }
   end
 
   def new_issue_url_for(vulnerability)

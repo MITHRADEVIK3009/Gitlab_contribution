@@ -38,7 +38,8 @@ RSpec.describe ComplianceManagement::ComplianceFramework::ComplianceRequirements
         merge_request_prevent_author_approval: 2,
         merge_request_prevent_committers_approval: 3,
         project_visibility_not_internal: 4,
-        default_branch_protected: 5
+        default_branch_protected: 5,
+        external_control: 10000
       )
     end
 
@@ -90,6 +91,36 @@ RSpec.describe ComplianceManagement::ComplianceFramework::ComplianceRequirements
         expect(new_control.errors.full_messages)
           .to contain_exactly("Compliance requirement cannot have more than 5 controls")
       end
+    end
+  end
+
+  describe '#expression_as_hash' do
+    let_it_be(:expression_hash) do
+      {
+        'operator' => '=',
+        'field' => 'minimum_approvals_required',
+        'value' => 2
+      }
+    end
+
+    let_it_be(:control) do
+      create(:compliance_requirements_control,
+        name: 'minimum_approvals_required_2',
+        expression: expression_hash.to_json)
+    end
+
+    it 'returns parsed hash with string keys without param symbolize_names' do
+      expect(control.expression_as_hash).to eq(expression_hash)
+    end
+
+    it 'returns parsed hash with symbol keys when symbolize_names is true' do
+      expected_hash = {
+        operator: '=',
+        field: 'minimum_approvals_required',
+        value: 2
+      }
+
+      expect(control.expression_as_hash(symbolize_names: true)).to eq(expected_hash)
     end
   end
 

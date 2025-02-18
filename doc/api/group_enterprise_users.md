@@ -2,15 +2,17 @@
 stage: Software Supply Chain Security
 group: Authentication
 info: To determine the technical writer assigned to the Stage/Group associated with this page, see https://handbook.gitlab.com/handbook/product/ux/technical-writing/#assignments
+title: Group enterprise users API
 ---
 
-# Group enterprise users API
+{{< details >}}
 
-DETAILS:
-**Tier:** Premium, Ultimate
-**Offering:** GitLab.com
+- Tier: Premium, Ultimate
+- Offering: GitLab.com
 
-Use this API to interact with enterprise users accounts. For more information, see [enterprise users](../user/enterprise_user/index.md).
+{{< /details >}}
+
+Use this API to interact with enterprise users accounts. For more information, see [enterprise users](../user/enterprise_user/_index.md).
 
 This API endpoint only works for top-level groups. Users do not have to be a member of the group.
 
@@ -20,11 +22,15 @@ Prerequisites:
 
 ## List all enterprise users
 
-> - [Introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/438366) in GitLab 17.7.
+{{< history >}}
+
+- [Introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/438366) in GitLab 17.7.
+
+{{< /history >}}
 
 Lists all enterprise users for a given top-level group.
 
-Use the `page` and `per_page` [pagination parameters](rest/index.md#offset-based-pagination) to filter the results.
+Use the `page` and `per_page` [pagination parameters](rest/_index.md#offset-based-pagination) to filter the results.
 
 ```plaintext
 GET /groups/:id/enterprise_users
@@ -34,7 +40,7 @@ Supported attributes:
 
 | Attribute        | Type           | Required | Description |
 |:-----------------|:---------------|:---------|:------------|
-| `id`             | integer/string | yes      | ID or [URL-encoded path](rest/index.md#namespaced-paths) of a top-level group. |
+| `id`             | integer/string | yes      | ID or [URL-encoded path](rest/_index.md#namespaced-paths) of a top-level group. |
 | `username`       | string         | no       | Return a user with a given username. |
 | `search`         | string         | no       | Return users with a matching name, email, or username. Use partial values to increase results. |
 | `active`         | boolean        | no       | Return only active users. |
@@ -113,7 +119,11 @@ Example response:
 
 ## Get details on an enterprise user
 
-> - [Introduced](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/176328) in GitLab 17.9.
+{{< history >}}
+
+- [Introduced](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/176328) in GitLab 17.9.
+
+{{< /history >}}
 
 Gets details on a specified enterprise user.
 
@@ -125,7 +135,7 @@ Supported attributes:
 
 | Attribute        | Type           | Required | Description |
 |:-----------------|:---------------|:---------|:------------|
-| `id`             | integer/string | yes      | ID or [URL-encoded path](rest/index.md#namespaced-paths) of a top-level group. |
+| `id`             | integer/string | yes      | ID or [URL-encoded path](rest/_index.md#namespaced-paths) of a top-level group. |
 | `user_id`        | integer        | yes      | ID of user account. |
 
 Example request:
@@ -195,7 +205,11 @@ Example response:
 
 ## Disable two-factor authentication for an enterprise user
 
-> - [Introduced](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/177943) in GitLab 17.9.
+{{< history >}}
+
+- [Introduced](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/177943) in GitLab 17.9.
+
+{{< /history >}}
 
 Disables two-factor authentication (2FA) for a specified enterprise user.
 
@@ -207,7 +221,7 @@ Supported attributes:
 
 | Attribute        | Type           | Required | Description |
 |:-----------------|:---------------|:---------|:------------|
-| `id`             | integer/string | yes      | ID or [URL-encoded path](rest/index.md#namespaced-paths) of a top-level group. |
+| `id`             | integer/string | yes      | ID or [URL-encoded path](rest/_index.md#namespaced-paths) of a top-level group. |
 | `user_id`        | integer        | yes      | ID of user account. |
 
 Example request:

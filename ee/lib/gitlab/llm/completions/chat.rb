@@ -124,6 +124,7 @@ module Gitlab
 
           Gitlab::Duo::Chat::ReactExecutor.new(
             user_input: prompt_message.content,
+            thread: prompt_message.thread,
             tools: tools,
             context: context,
             response_handler: response_handler,
@@ -162,10 +163,6 @@ module Gitlab
 
           if Feature.enabled?(:enable_anthropic_prompt_caching, user)
             Gitlab::AiGateway.push_feature_flag(:enable_anthropic_prompt_caching, user)
-          end
-
-          if Feature.enabled?(:conciseness_prompt_change, user)
-            Gitlab::AiGateway.push_feature_flag(:conciseness_prompt_change, user)
           end
 
           return if ::CloudConnector.self_managed_cloud_connected?

@@ -42,9 +42,9 @@ module Admin
         subscription_start_date: License.current.starts_at,
         subscription_end_date: License.current.expires_at,
         duo_availability: duo_availability,
-        direct_code_suggestions_enabled: ::Gitlab::CurrentSettings.disabled_direct_code_suggestions.to_s,
+        direct_code_suggestions_enabled: direct_code_suggestions_enabled?.to_s,
         experiment_features_enabled: instance_level_ai_beta_features_enabled.to_s,
-        self_hosted_models_enabled: ::Ai::TestingTermsAcceptance.has_accepted?.to_s,
+        beta_self_hosted_models_enabled: ::Ai::TestingTermsAcceptance.has_accepted?.to_s,
         are_experiment_settings_allowed: experiments_settings_allowed?.to_s
       }.merge(duo_add_on_data)
     end
@@ -76,7 +76,10 @@ module Admin
     def ai_settings_helper_data
       code_suggestions_purchased = CloudConnector::AvailableServices.find_by_name(:code_suggestions)&.purchased?
       disabled_direct_code_suggestions = ::Gitlab::CurrentSettings.disabled_direct_code_suggestions
-      self_hosted_models_enabled = ::Ai::TestingTermsAcceptance.has_accepted?
+      beta_self_hosted_models_enabled = ::Ai::TestingTermsAcceptance.has_accepted?
+      can_manage_self_hosted_models =
+        ::License.current&.ultimate? && ::GitlabSubscriptions::AddOnPurchase.for_duo_enterprise.active.exists?
+      ai_gateway_url = ::Ai::Setting.instance.ai_gateway_url
 
       {
         duo_availability: duo_availability.to_s,
@@ -85,8 +88,10 @@ module Admin
         are_experiment_settings_allowed: experiments_settings_allowed?.to_s,
         duo_pro_visible: code_suggestions_purchased.to_s,
         disabled_direct_connection_method: disabled_direct_code_suggestions.to_s,
-        self_hosted_models_enabled: self_hosted_models_enabled.to_s,
-        ai_terms_and_conditions_path: admin_ai_terms_and_conditions_path
+        beta_self_hosted_models_enabled: beta_self_hosted_models_enabled.to_s,
+        toggle_beta_models_path: toggle_beta_models_admin_ai_self_hosted_models_path,
+        can_manage_self_hosted_models: can_manage_self_hosted_models.to_s,
+        ai_gateway_url: ai_gateway_url
       }
     end
 
@@ -104,7 +109,7 @@ module Admin
     end
 
     def direct_connections_docs_url
-      'https://docs.gitlab.com/ee/user/project/repository/code_suggestions/index.html#disable-direct-connections-to-the-ai-gateway'
+      'https://docs.gitlab.com/ee/user/project/repository/code_suggestions/#direct-and-indirect-connections'
     end
     # rubocop:enable Gitlab/DocumentationLinks/HardcodedUrl
 
@@ -114,6 +119,10 @@ module Admin
 
     def experiments_settings_allowed?
       CloudConnector::AvailableServices.find_by_name(:anthropic_proxy)&.purchased?
+    end
+
+    def direct_code_suggestions_enabled?
+      !::Gitlab::CurrentSettings.disabled_direct_code_suggestions
     end
   end
 end

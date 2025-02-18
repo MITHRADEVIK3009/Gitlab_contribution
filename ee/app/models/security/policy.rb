@@ -4,6 +4,7 @@ module Security
   class Policy < ApplicationRecord
     include EachBatch
     include Security::Policies::VulnerabilityManagement
+    include Gitlab::Utils::StrongMemoize
 
     self.table_name = 'security_policies'
     self.inheritance_column = :_type_disabled
@@ -79,12 +80,12 @@ module Security
     end
 
     def self.attributes_from_policy_hash(policy_type, policy_hash, policy_configuration)
+      # NOTE: We don't include `metadata` here because it contains internal information.
       {
         type: policy_type,
         name: policy_hash[:name],
         description: policy_hash[:description],
         enabled: policy_hash[:enabled],
-        metadata: policy_hash.fetch(:metadata, {}),
         scope: policy_hash.fetch(:policy_scope, {}),
         content: policy_hash.slice(*POLICY_CONTENT_FIELDS[policy_type]),
         checksum: checksum(policy_hash),
@@ -191,9 +192,10 @@ module Security
     end
 
     def scope_applicable?(project)
-      policy_scope_checker = Security::SecurityOrchestrationPolicies::PolicyScopeChecker.new(project: project)
-
-      policy_scope_checker.security_policy_applicable?(self)
+      strong_memoize_with(:scope_applicable, project) do
+        policy_scope_checker = Security::SecurityOrchestrationPolicies::PolicyScopeChecker.new(project: project)
+        policy_scope_checker.security_policy_applicable?(self)
+      end
     end
 
     def scope_has_framework?(compliance_framework_id)
@@ -291,9 +293,20 @@ module Security
       require_approval_actions = actions.select do |action|
         action['type'] == Security::ScanResultPolicy::REQUIRE_APPROVAL
       end
-      require_approval_actions.present? && require_approval_actions.all? do |action|
+
+      return false unless require_approval_actions.present?
+
+      require_approval_actions.all? do |action|
         action['approvals_required'] == 0
       end
+    end
+
+    def enforced_scans
+      metadata.fetch('enforced_scans', [])
+    end
+
+    def enforced_scans=(scans)
+      metadata['enforced_scans'] = scans
     end
 
     private

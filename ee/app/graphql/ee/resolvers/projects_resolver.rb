@@ -16,6 +16,14 @@ module EE
         argument :marked_for_deletion_on, ::Types::DateType,
           required: false,
           description: 'Date when the project was marked for deletion.'
+
+        before_connection_authorization do |projects, current_user|
+          ::Preloaders::UserMaxAccessLevelInProjectsPreloader.new(projects, current_user).execute
+
+          if ::Feature.enabled?(:preload_member_roles, current_user)
+            ::Preloaders::UserMemberRolesInProjectsPreloader.new(projects: projects, user: current_user).execute
+          end
+        end
       end
 
       private
@@ -24,7 +32,9 @@ module EE
       def finder_params(args)
         super(args)
           .merge(args.slice(:aimed_for_deletion, :include_hidden, :marked_for_deletion_on))
-          .merge(filter_expired_saml_session_projects: true)
+          # Expired SAML session filter disabled for now.
+          # Further investigation needed in https://gitlab.com/gitlab-org/gitlab/-/issues/514406
+          .merge(filter_expired_saml_session_projects: false)
       end
     end
   end

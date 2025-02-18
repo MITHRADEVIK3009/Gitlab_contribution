@@ -4,6 +4,8 @@ import { TYPENAME_GROUP, TYPENAME_PROJECT } from '~/graphql_shared/constants';
 export const actionId = 'action_0';
 export const ruleId = 'rule_0';
 
+export const invalidYaml = 'variable: true:';
+
 export const unsupportedManifest = `---
 name: This policy has an unsupported attribute
 enabled: false
@@ -22,6 +24,28 @@ export const unsupportedManifestObject = {
   UNSUPPORTED: 'ATTRIBUTE',
   rules: [{ type: 'pipeline', branches: ['main'], id: ruleId }],
   actions: [{ scan: 'sast', id: actionId }],
+};
+
+export const unsupportedManifestObjectScanExecution = {
+  name: 'This policy has an unsupported attribute',
+  enabled: false,
+  UNSUPPORTED: 'ATTRIBUTE',
+  rules: [{ type: 'pipeline', branches: ['main'], id: ruleId }],
+  actions: [{ scan: 'sast', id: actionId }],
+  type: 'scan_execution_policy',
+};
+
+export const invalidPolicyRules = {
+  name: 'This policy has invalid properties',
+  enabled: true,
+  rules: [{ type: 'pipeline', branches: ['main'], id: ruleId, branch_type: 'invalid' }],
+  actions: [{ scan: 'sast', id: actionId }],
+};
+export const invalidPolicyActions = {
+  name: 'This policy has invalid properties',
+  enabled: true,
+  rules: [{ type: 'pipeline', branches: ['main'], id: ruleId }],
+  actions: [{ scan: 'invalid', id: actionId }],
 };
 
 export const RUNNER_TAG_LIST_MOCK = [

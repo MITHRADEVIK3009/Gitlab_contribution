@@ -1,5 +1,6 @@
 <script>
 import {
+  GlAlert,
   GlButton,
   GlCollapsibleListbox,
   GlForm,
@@ -18,7 +19,8 @@ import { SELF_HOSTED_MODEL_PLATFORMS, BEDROCK_DUMMY_ENDPOINT, RELEASE_STATES } f
 import ModelSelectDropdown from '../../custom_models/shared/model_select_dropdown.vue';
 import TestConnectionButton from './test_connection_button.vue';
 
-const isBedrockModelIdentifier = (identifier) => identifier.startsWith('bedrock/');
+const bedrockIdentifierPrefix = 'bedrock/';
+const isBedrockModelIdentifier = (identifier) => identifier.startsWith(bedrockIdentifierPrefix);
 const baseFormFieldClasses = ['gl-bg-subtle', 'gl-w-full', 'gl-p-6', 'gl-pb-2', 'gl-m-0'];
 const baseFormFields = {
   name: {
@@ -65,7 +67,12 @@ const bedrockFormFields = {
     validators: [
       formValidators.required(s__('AdminSelfHostedModels|Please enter a model identifier.')),
       formValidators.factory(
-        s__('AdminSelfHostedModels|Model identifier must start with "bedrock/"'),
+        sprintf(
+          s__(
+            'AdminSelfHostedModels|Model identifier must start with "%{bedrockIdentifierPrefix}"',
+          ),
+          { bedrockIdentifierPrefix },
+        ),
         (val) => isBedrockModelIdentifier(val),
       ),
       formValidators.factory(
@@ -77,7 +84,7 @@ const bedrockFormFields = {
       class: baseFormFieldClasses,
     },
     inputAttrs: {
-      placeholder: s__('AdminSelfHostedModels|bedrock/'),
+      placeholder: bedrockIdentifierPrefix,
     },
   },
 };
@@ -85,6 +92,7 @@ const bedrockFormFields = {
 export default {
   name: 'SelfHostedModelForm',
   components: {
+    GlAlert,
     GlButton,
     GlCollapsibleListbox,
     GlForm,
@@ -95,7 +103,7 @@ export default {
     ModelSelectDropdown,
     TestConnectionButton,
   },
-  inject: ['basePath', 'modelOptions'],
+  inject: ['basePath', 'modelOptions', 'betaModelsEnabled', 'duoConfigurationSettingsPath'],
   props: {
     submitButtonText: {
       type: String,
@@ -124,6 +132,9 @@ export default {
     awsSetupMessage: s__(
       'AdminSelfHostedModels|To fully set up AWS credentials for this model please refer to the %{linkStart}AWS Bedrock Configuration Guide%{linkEnd}',
     ),
+    betaModelsAvailableMessage: s__(
+      'AdminSelfHostedModels|More models are available in beta. You can %{linkStart}turn on self-hosted model beta features%{linkEnd}.',
+    ),
   },
   formId: 'self-hosted-model-form',
   platforms: [
@@ -136,9 +147,12 @@ export default {
       value: SELF_HOSTED_MODEL_PLATFORMS.BEDROCK,
     },
   ],
-  awsSetupUrl: helpPagePath('administration/self_hosted_models/supported_llm_serving_platforms', {
-    anchor: 'for-cloud-hosted-model-deployments',
-  }),
+  awsSetupUrl: helpPagePath(
+    'administration/gitlab_duo_self_hosted/supported_llm_serving_platforms',
+    {
+      anchor: 'for-cloud-hosted-model-deployments',
+    },
+  ),
   baseFormFieldClasses,
   data() {
     const {
@@ -369,6 +383,22 @@ export default {
           :toggle-text="platform.text"
           block
         />
+      </template>
+
+      <template #after(platform)>
+        <div v-if="!betaModelsEnabled" class="gl-pb-6 gl-pt-3">
+          <gl-alert variant="info" :dismissible="false">
+            <gl-sprintf :message="$options.i18n.betaModelsAvailableMessage">
+              <template #link="{ content }">
+                <gl-link
+                  data-testid="duo-configuration-link"
+                  :href="duoConfigurationSettingsPath"
+                  >{{ content }}</gl-link
+                >
+              </template>
+            </gl-sprintf>
+          </gl-alert>
+        </div>
       </template>
 
       <template #group(model)-label-description>

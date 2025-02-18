@@ -42,8 +42,6 @@ RSpec.describe Search::Zoekt::Index, feature_category: :global_search do
       expect(zoekt_index).to be_invalid
     end
 
-    it { expect(described_class).to validate_jsonb_schema(['zoekt_indices_metadata']) }
-
     it 'allows a project_id_to value in metadata to be either an integer or nil' do
       expect(described_class.new(metadata: { 'project_id_from' => 123, 'project_id_to' => 456 })).to be_valid
       expect(described_class.new(metadata: { 'project_id_from' => 123, 'project_id_to' => nil })).to be_valid
@@ -526,6 +524,51 @@ RSpec.describe Search::Zoekt::Index, feature_category: :global_search do
     end
   end
 
+  describe '#refresh_storage_bytes!' do
+    let_it_be(:zoekt_index) { create(:zoekt_index) }
+    let(:repository_size) { 100.megabytes }
+
+    before do
+      travel_to Time.current
+    end
+
+    context 'when there are repositories with size_bytes' do
+      before do
+        create_list(:zoekt_repository, 3, zoekt_index: zoekt_index, size_bytes: repository_size)
+      end
+
+      it 'updates used_storage_bytes to the sum of repository sizes' do
+        expect { zoekt_index.refresh_storage_bytes! }.to change {
+          zoekt_index.reload.used_storage_bytes
+        }.to(repository_size * 3)
+      end
+
+      it 'updates used_storage_bytes_updated_at to current time' do
+        expect { zoekt_index.refresh_storage_bytes! }.to change {
+          zoekt_index.reload.used_storage_bytes_updated_at
+        }.to(be_like_time(Time.current))
+      end
+    end
+
+    context 'when there are no repositories or all repositories have zero size' do
+      before do
+        create_list(:zoekt_repository, 3, zoekt_index: zoekt_index, size_bytes: 0)
+      end
+
+      it 'sets used_storage_bytes to DEFAULT_USED_STORAGE_BYTES' do
+        expect { zoekt_index.refresh_storage_bytes! }.to change {
+          zoekt_index.reload.used_storage_bytes
+        }.to(described_class::DEFAULT_USED_STORAGE_BYTES)
+      end
+
+      it 'updates used_storage_bytes_updated_at to current time' do
+        expect { zoekt_index.refresh_storage_bytes! }.to change {
+          zoekt_index.reload.used_storage_bytes_updated_at
+        }.to(be_like_time(Time.current))
+      end
+    end
+  end
+
   describe '#should_be_deleted?' do
     it 'returns true if the index state is orphaned or pending_deletion' do
       expect(zoekt_index).not_to be_should_be_deleted
@@ -538,6 +581,47 @@ RSpec.describe Search::Zoekt::Index, feature_category: :global_search do
 
       zoekt_index.state = :ready
       expect(zoekt_index).not_to be_should_be_deleted
+    end
+  end
+
+  describe '#find_or_create_repository_by_project!' do
+    let_it_be(:zoekt_index) { create(:zoekt_index) }
+    let_it_be(:project) { create(:project) }
+
+    context 'when find_or_create_by! raises an error' do
+      before do
+        allow(zoekt_index).to receive_message_chain(:zoekt_repositories, :find_or_create_by!).and_raise(StandardError)
+      end
+
+      it 'raises the error' do
+        expect do
+          zoekt_index.find_or_create_repository_by_project!(project.id, project)
+        end.to raise_error(StandardError).and not_change { Search::Zoekt::Repository.count }
+      end
+    end
+
+    context 'when zoekt_repository exists with the given params' do
+      before do
+        create(:zoekt_repository, project: project, zoekt_index: zoekt_index)
+      end
+
+      it 'returns the existing record' do
+        result = nil
+        expect do
+          result = zoekt_index.find_or_create_repository_by_project!(project.id, project)
+        end.not_to change { zoekt_index.zoekt_repositories.count }
+        expect(result.project_identifier).to eq project.id
+      end
+    end
+
+    context 'when zoekt_repository does not exists with the given params' do
+      it 'creates and return the new record' do
+        result = nil
+        expect do
+          result = zoekt_index.find_or_create_repository_by_project!(project.id, project)
+        end.to change { zoekt_index.zoekt_repositories.count }.by(1)
+        expect(result.project_identifier).to eq project.id
+      end
     end
   end
 end

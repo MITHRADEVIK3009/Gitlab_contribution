@@ -7,12 +7,14 @@ import WorkItemWeight from 'ee/work_items/components/work_item_weight.vue';
 import WorkItemIteration from 'ee/work_items/components/work_item_iteration.vue';
 import WorkItemColor from 'ee/work_items/components/work_item_color.vue';
 import WorkItemRolledupDates from 'ee/work_items/components/work_item_rolledup_dates.vue';
+import WorkItemCustomFields from 'ee/work_items/components/work_item_custom_fields.vue';
 import waitForPromises from 'helpers/wait_for_promises';
 import createMockApollo from 'helpers/mock_apollo_helper';
 import {
   workItemResponseFactory,
   epicType,
   mockParticipantWidget,
+  allowedParentTypesResponse,
 } from 'jest/work_items/mock_data';
 import WorkItemParent from '~/work_items/components/work_item_parent.vue';
 import WorkItemAttributesWrapper from '~/work_items/components/work_item_attributes_wrapper.vue';
@@ -20,6 +22,7 @@ import workItemByIidQuery from '~/work_items/graphql/work_item_by_iid.query.grap
 import workItemParticipantsQuery from '~/work_items/graphql/work_item_participants.query.graphql';
 import updateWorkItemMutation from '~/work_items/graphql/update_work_item.mutation.graphql';
 import workItemUpdatedSubscription from '~/work_items/graphql/work_item_updated.subscription.graphql';
+import getAllowedWorkItemParentTypes from '~/work_items/graphql/work_item_allowed_parent_types.query.graphql';
 
 describe('EE WorkItemAttributesWrapper component', () => {
   let wrapper;
@@ -51,6 +54,7 @@ describe('EE WorkItemAttributesWrapper component', () => {
   const workItemUpdatedSubscriptionHandler = jest
     .fn()
     .mockResolvedValue({ data: { workItemUpdated: null } });
+  const allowedParentTypesHandler = jest.fn().mockResolvedValue(allowedParentTypesResponse);
 
   const findWorkItemIteration = () => wrapper.findComponent(WorkItemIteration);
   const findWorkItemWeight = () => wrapper.findComponent(WorkItemWeight);
@@ -58,6 +62,7 @@ describe('EE WorkItemAttributesWrapper component', () => {
   const findWorkItemColor = () => wrapper.findComponent(WorkItemColor);
   const findWorkItemHealthStatus = () => wrapper.findComponent(WorkItemHealthStatus);
   const findWorkItemRolledupDates = () => wrapper.findComponent(WorkItemRolledupDates);
+  const findWorkItemCustomFields = () => wrapper.findComponent(WorkItemCustomFields);
 
   const createComponent = ({
     workItem = workItemQueryResponse.data.workItem,
@@ -66,18 +71,21 @@ describe('EE WorkItemAttributesWrapper component', () => {
     featureFlags = {},
     hasSubepicsFeature = true,
     workItemParticipantsQueryHandler = workItemParticipantsQuerySuccessHandler,
+    groupPath = 'flightjs',
   } = {}) => {
     wrapper = shallowMount(WorkItemAttributesWrapper, {
       apolloProvider: createMockApollo([
         [workItemByIidQuery, handler],
         [workItemUpdatedSubscription, workItemUpdatedSubscriptionHandler],
         [workItemParticipantsQuery, workItemParticipantsQueryHandler],
+        [getAllowedWorkItemParentTypes, allowedParentTypesHandler],
         confidentialityMock,
       ]),
       propsData: {
         isGroup: false,
         fullPath: 'group/project',
         workItem,
+        groupPath,
       },
       provide: {
         hasIssueWeightsFeature: true,
@@ -268,9 +276,10 @@ describe('EE WorkItemAttributesWrapper component', () => {
       description                                       | hasSubepicsFeature | exists
       ${'renders when subepics is available'}           | ${true}            | ${true}
       ${'does not render when subepics is unavailable'} | ${false}           | ${false}
-    `('$description', ({ hasSubepicsFeature, exists }) => {
+    `('$description', async ({ hasSubepicsFeature, exists }) => {
       const response = workItemResponseFactory({ workItemType: epicType });
       createComponent({ workItem: response.data.workItem, hasSubepicsFeature });
+      await waitForPromises();
 
       expect(wrapper.findComponent(WorkItemParent).exists()).toBe(exists);
     });
@@ -296,6 +305,26 @@ describe('EE WorkItemAttributesWrapper component', () => {
       await createComponentWithRolledupDates();
 
       expect(findWorkItemRolledupDates().exists()).toBe(true);
+    });
+  });
+
+  describe('custom fields widget', () => {
+    it('renders when flag `customFieldsFeature` is enabled', async () => {
+      createComponent({
+        featureFlags: { customFieldsFeature: true },
+      });
+      await waitForPromises();
+
+      expect(findWorkItemCustomFields().exists()).toBe(true);
+    });
+
+    it('does not render when flag `customFieldsFeature` is disabled', async () => {
+      createComponent({
+        featureFlags: { customFieldsFeature: false },
+      });
+      await waitForPromises();
+
+      expect(findWorkItemCustomFields().exists()).toBe(false);
     });
   });
 });

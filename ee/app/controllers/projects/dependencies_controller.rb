@@ -75,6 +75,8 @@ module Projects
         :per_page,
         :sort,
         :sort_by,
+        licenses: [],
+        package_managers: [],
         component_names: [],
         source_types: []
       ).with_defaults(source_types: default_source_type_filters)

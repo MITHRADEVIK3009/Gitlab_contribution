@@ -356,11 +356,16 @@ module Ci
         raise ArgumentError, 'Transitioning a group runner to a project runner is not supported'
       end
 
+      if self.runner_projects.empty?
+        self.errors.add(:assign_to, 'Taking over an orphaned project runner is not allowed')
+        return false
+      end
+
       begin
         transaction do
-          if self.runner_projects.empty?
-            self.sharding_key_id = project.id
-            self.clear_memoization(:owner)
+          if projects.id_in(sharding_key_id).empty? && !update_project_id
+            self.errors.add(:assign_to, 'Runner is orphaned and no fallback owner exists')
+            next false
           end
 
           self.runner_projects << ::Ci::RunnerProject.new(project: project, runner: self)
@@ -399,24 +404,19 @@ module Ci
       when 'group_type'
         ::Group.find_by_id(sharding_key_id)
       when 'project_type'
-        # NOTE: when a project is deleted, the respective ci_runner_projects records are not immediately
-        # deleted by the LFK, so we might find join records that point to a non-existing project
-        project = ::Project.find_by_id(sharding_key_id)
-        return project if project
+        owner_project = ::Project.find_by_id(sharding_key_id)
 
-        project_ids = runner_projects.order(:id).pluck(:project_id)
-        projects_added_to_runner_asc = Arel.sql("array_position(ARRAY[#{project_ids.join(',')}]::bigint[], id)")
-        Project.order(projects_added_to_runner_asc).find_by_id(project_ids)
+        owner_project || fallback_owner_project
       end
     end
     strong_memoize_attr :owner
 
     def belongs_to_one_project?
-      runner_projects.limit(2).count(:all) == 1
+      runner_projects.one?
     end
 
     def belongs_to_more_than_one_project?
-      runner_projects.limit(2).count(:all) > 1
+      runner_projects.many?
     end
 
     def match_build_if_online?(build)
@@ -424,7 +424,7 @@ module Ci
     end
 
     def only_for?(project)
-      !runner_projects.where.not(project_id: project.id).exists?
+      runner_projects.where.not(project_id: project.id).empty?
     end
 
     def short_sha
@@ -550,6 +550,28 @@ module Ci
       joins(:runner_managers).merge(RunnerManager.with_upgrade_status(upgrade_status))
     end
 
+    def fallback_owner_project
+      # NOTE: when a project is deleted, the respective ci_runner_projects records are not immediately
+      # deleted by the LFK, so we might find join records that point to a still-existing project
+      project_ids = runner_projects.order(:id).pluck(:project_id)
+      projects_added_to_runner_asc = Arel.sql("array_position(ARRAY[#{project_ids.join(',')}]::bigint[], id)")
+      Project.order(projects_added_to_runner_asc).find_by_id(project_ids)
+    end
+
+    # Ensure we have a valid sharding_key_id. Logic is similar to the one used in
+    # Ci::Runners::UpdateProjectRunnersOwnerService when a project is deleted
+    def update_project_id
+      project_id = fallback_owner_project&.id
+
+      return if project_id.nil?
+
+      self.clear_memoization(:owner)
+      self.sharding_key_id = project_id
+
+      runner_managers.where(runner_type: :project_type).each_batch { |batch| batch.update_all(sharding_key_id: project_id) }
+      taggings.where(runner_type: :project_type).update_all(sharding_key_id: project_id)
+    end
+
     def compute_token_expiration_instance
       return unless expiration_interval = Gitlab::CurrentSettings.runner_token_expiration_interval
 
@@ -610,7 +632,7 @@ module Ci
     end
 
     def any_project
-      errors.add(:runner, 'needs to be assigned to at least one project') unless runner_projects.any?
+      errors.add(:runner, 'needs to be assigned to at least one project') if runner_projects.empty?
     end
 
     def exactly_one_group

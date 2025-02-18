@@ -2,16 +2,21 @@
 stage: Foundations
 group: Import and Integrate
 info: To determine the technical writer assigned to the Stage/Group associated with this page, see https://handbook.gitlab.com/handbook/product/ux/technical-writing/#assignments
+title: GitLab for Jira Cloud app administration
 ---
 
-# GitLab for Jira Cloud app administration
+{{< details >}}
 
-DETAILS:
-**Tier:** Free, Premium, Ultimate
-**Offering:** GitLab Self-Managed
+- Tier: Free, Premium, Ultimate
+- Offering: GitLab Self-Managed
 
-NOTE:
+{{< /details >}}
+
+{{< alert type="note" >}}
+
 This page contains administrator documentation for the GitLab for Jira Cloud app. For user documentation, see [GitLab for Jira Cloud app](../../integration/jira/connect-app.md).
+
+{{< /alert >}}
 
 With the [GitLab for Jira Cloud](https://marketplace.atlassian.com/apps/1221011/gitlab-com-for-jira-cloud?tab=overview&hosting=cloud) app, you can connect GitLab and Jira Cloud to sync development information in real time. You can view this information in the [Jira development panel](../../integration/jira/development_panel.md).
 
@@ -33,7 +38,7 @@ you can use the [project toolchain](https://support.atlassian.com/jira-software-
 by Atlassian to [link GitLab repositories to Jira projects](https://support.atlassian.com/jira-software-cloud/docs/link-repositories-to-a-project/#Link-repositories-using-the-toolchain-feature).
 The project toolchain does not affect how development information is synced between GitLab and Jira Cloud.
 
-For Jira Data Center or Jira Server, use the [Jira DVCS connector](../../integration/jira/dvcs/index.md) developed and maintained by Atlassian.
+For Jira Data Center or Jira Server, use the [Jira DVCS connector](../../integration/jira/dvcs/_index.md) developed and maintained by Atlassian.
 
 ## Set up OAuth authentication
 
@@ -49,8 +54,11 @@ To create an OAuth application on your GitLab Self-Managed instance:
    - If you're installing the app manually, enter `<instance_url>/-/jira_connect/oauth_callbacks` and replace `<instance_url>` with the URL of your instance.
 1. Clear the **Trusted** and **Confidential** checkboxes.
 
-   NOTE:
-   You must clear these checkboxes to avoid [errors](jira_cloud_app_troubleshooting.md#error-failed-to-sign-in-to-gitlab).
+   {{< alert type="note" >}}
+
+You must clear these checkboxes to avoid [errors](jira_cloud_app_troubleshooting.md#error-failed-to-sign-in-to-gitlab).
+
+   {{< /alert >}}
 
 1. In **Scopes**, select the `api` checkbox only.
 1. Select **Save application**.
@@ -62,7 +70,11 @@ To create an OAuth application on your GitLab Self-Managed instance:
 
 ## Jira user requirements
 
-> - Support for the `org-admins` group [introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/420687) in GitLab 16.6.
+{{< history >}}
+
+- Support for the `org-admins` group [introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/420687) in GitLab 16.6.
+
+{{< /history >}}
 
 In your [Atlassian organization](https://admin.atlassian.com), you must ensure that the Jira user that is used to set up the GitLab for Jira Cloud app is a member of
 either:
@@ -84,7 +96,11 @@ If necessary:
 
 ## Install the GitLab for Jira Cloud app from the Atlassian Marketplace
 
-> - Introduced in GitLab 15.7.
+{{< history >}}
+
+- Introduced in GitLab 15.7.
+
+{{< /history >}}
 
 You can use the official GitLab for Jira Cloud app from the Atlassian Marketplace with your GitLab Self-Managed instance.
 
@@ -110,10 +126,10 @@ Alternatively, you might want to [install the GitLab for Jira Cloud app manually
 - Your GitLab instance must use HTTPS _and_ your GitLab certificate must be publicly trusted or contain the full chain certificate.
 - Your network configuration must allow:
   - Outbound connections from your GitLab Self-Managed instance to Jira Cloud ([Atlassian IP addresses](https://support.atlassian.com/organization-administration/docs/ip-addresses-and-domains-for-atlassian-cloud-products/#Outgoing-Connections))
-  - Inbound and outbound connections between your GitLab Self-Managed instance and GitLab.com ([GitLab.com IP addresses](../../user/gitlab_com/index.md#ip-range))
+  - Inbound and outbound connections between your GitLab Self-Managed instance and GitLab.com ([GitLab.com IP addresses](../../user/gitlab_com/_index.md#ip-range))
   - For instances behind a firewall:
     1. Set up an internet-facing [reverse proxy](#using-a-reverse-proxy) in front of your GitLab Self-Managed instance.
-    1. Configure the reverse proxy to allow inbound connections from GitLab.com ([GitLab.com IP addresses](../../user/gitlab_com/index.md#ip-range))
+    1. Configure the reverse proxy to allow inbound connections from GitLab.com ([GitLab.com IP addresses](../../user/gitlab_com/_index.md#ip-range))
     1. Ensure your GitLab Self-Managed instance can still make the outbound connections described above.
 - The Jira user that installs and configures the app must meet certain [requirements](#jira-user-requirements).
 
@@ -141,7 +157,7 @@ To link your GitLab Self-Managed instance to the GitLab for Jira Cloud app:
 
 #### Check if Jira Cloud is linked
 
-You can use the [Rails console](../../administration/operations/rails_console.md#starting-a-rails-console-session)
+You can use the [Rails console](../operations/rails_console.md#starting-a-rails-console-session)
 to check if Jira Cloud is linked to:
 
 - A specific group:
@@ -165,10 +181,13 @@ to check if Jira Cloud is linked to:
 
 ## Install the GitLab for Jira Cloud app manually
 
-WARNING:
+{{< alert type="warning" >}}
+
 In GitLab 17.5 and earlier, you might encounter an issue when you install the GitLab for Jira Cloud app manually.
 For more information, see [issue 505372](https://gitlab.com/gitlab-org/gitlab/-/issues/505372).
 This issue does not affect [installations from the Atlassian Marketplace](#install-the-gitlab-for-jira-cloud-app-from-the-atlassian-marketplace).
+
+{{< /alert >}}
 
 If you do not want to [use the official Atlassian Marketplace listing](#install-the-gitlab-for-jira-cloud-app-from-the-atlassian-marketplace),
 install the GitLab for Jira Cloud app manually.
@@ -422,7 +441,11 @@ For more information, see [issue 21319](https://gitlab.com/gitlab-org/gitlab/-/i
 
 ### Set an additional JWT audience
 
-> - [Introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/498587) in GitLab 17.7.
+{{< history >}}
+
+- [Introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/498587) in GitLab 17.7.
+
+{{< /history >}}
 
 When GitLab receives a JWT token from Jira,
 GitLab verifies the token by checking the JWT audience.

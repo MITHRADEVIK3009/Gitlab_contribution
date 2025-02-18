@@ -12,6 +12,7 @@ FactoryBot.define do
     description { "Description of #{title}" }
     present_on_default_branch { true }
     cvss { [{ vendor: "GitLab", vector: "CVSS:3.1/AV:N/AC:L/PR:H/UI:N/S:U/C:L/I:L/A:N" }] }
+    detected_at { Time.current }
 
     trait :detected do
       state { :detected }
@@ -249,6 +250,18 @@ FactoryBot.define do
         merge_request = create(:merge_request, source_project: vulnerability.project)
         create(:vulnerabilities_merge_request_link, vulnerability: vulnerability, merge_request: merge_request)
       end
+    end
+  end
+
+  trait :with_severity_override do
+    after(:create) do |vulnerability|
+      create(
+        :vulnerability_severity_override,
+        vulnerability: vulnerability,
+        project: vulnerability.project,
+        original_severity: vulnerability.severity,
+        new_severity: :medium
+      )
     end
   end
 end

@@ -791,9 +791,9 @@ RSpec.describe Group, feature_category: :groups_and_projects do
 
   describe '#vulnerability_historical_statistics' do
     let(:date_1) { Date.new(2020, 8, 10) }
-    let(:root_group) { build(:group, traversal_ids: [1]) }
-    let(:group) { create(:group, parent: root_group, traversal_ids: [1, 2]) }
-    let(:sub_group) { create(:group, parent: group, traversal_ids: [1, 2, 3]) }
+    let(:root_group) { create(:group) }
+    let(:group) { create(:group, parent: root_group) }
+    let(:sub_group) { create(:group, parent: group) }
     let!(:root_vulnerability_namespace_historical_statistic) do
       create(:vulnerability_namespace_historical_statistic, namespace: root_group, date: date_1,
         traversal_ids: root_group.traversal_ids)
@@ -2783,10 +2783,14 @@ RSpec.describe Group, feature_category: :groups_and_projects do
       shared_examples 'enabled group hooks' do
         context 'execution' do
           it 'executes the hook for self and ancestor groups by default' do
-            expect(WebHookService).to receive(:new)
-              .with(group_hook, data, 'member_hooks', idempotency_key: anything).and_call_original
-            expect(WebHookService).to receive(:new)
-              .with(parent_group_hook, data, 'member_hooks', idempotency_key: anything).and_call_original
+            expect(WebHookService)
+              .to receive(:new)
+              .with(group_hook, data, 'member_hooks', idempotency_key: anything)
+              .and_call_original
+            expect(WebHookService)
+              .to receive(:new)
+              .with(parent_group_hook, data, 'member_hooks', idempotency_key: anything)
+              .and_call_original
 
             group.execute_hooks(data, :member_hooks)
           end
@@ -2939,6 +2943,195 @@ RSpec.describe Group, feature_category: :groups_and_projects do
         subgroup.destroy!
 
         expect(WebMock).not_to have_requested(:post, parent_group_hook.url)
+      end
+    end
+  end
+
+  context 'when resource access token hooks for expiry notification' do
+    let(:group) { create(:group) }
+    let(:group_hook) { create(:group_hook, group: group, resource_access_token_events: true) }
+
+    before do
+      stub_licensed_features(group_webhooks: true)
+    end
+
+    context 'when interval is seven days' do
+      let(:data) { { interval: :seven_days } }
+
+      it 'executes webhook' do
+        expect(WebHookService)
+          .to receive(:new)
+          .with(group_hook, data, 'resource_access_token_hooks', idempotency_key: anything)
+          .and_call_original
+
+        group.execute_hooks(data, :resource_access_token_hooks)
+      end
+    end
+
+    context 'when feature flag is disabled' do
+      let(:data) { { interval: :thirty_days } }
+
+      before do
+        stub_feature_flags(extended_expiry_webhook_execution_setting: false)
+      end
+
+      it 'executes the webhook since the setting does not apply' do
+        group.namespace_settings.update!(extended_grat_expiry_webhooks_execute: false)
+
+        expect(WebHookService)
+          .to receive(:new)
+          .with(group_hook, data, 'resource_access_token_hooks', idempotency_key: anything)
+          .and_call_original
+
+        group.execute_hooks(data, :resource_access_token_hooks)
+      end
+    end
+
+    context 'when setting extended_grat_expiry_webhooks_execute is disabled' do
+      before do
+        group.namespace_settings.update!(extended_grat_expiry_webhooks_execute: false)
+      end
+
+      context 'when interval is thirty days' do
+        let(:data) { { interval: :thirty_days } }
+
+        it 'does not execute the hook' do
+          expect(WebHookService).not_to receive(:new)
+
+          group.execute_hooks(data, :resource_access_token_hooks)
+        end
+      end
+
+      context 'when interval is sixty days' do
+        let(:data) { { interval: :sixty_days } }
+
+        it 'does not execute the hook' do
+          expect(WebHookService).not_to receive(:new)
+
+          group.execute_hooks(data, :resource_access_token_hooks)
+        end
+      end
+    end
+
+    context 'when setting extended_grat_expiry_webhooks_execute is enabled' do
+      before do
+        group.namespace_settings.update!(extended_grat_expiry_webhooks_execute: true)
+      end
+
+      context 'when interval is thirty days' do
+        let(:data) { { interval: :thirty_days } }
+
+        it 'executes webhook' do
+          expect(WebHookService)
+            .to receive(:new)
+            .with(group_hook, data, 'resource_access_token_hooks', idempotency_key: anything)
+            .and_call_original
+
+          group.execute_hooks(data, :resource_access_token_hooks)
+        end
+      end
+
+      context 'when interval is sixty days' do
+        let(:data) { { interval: :sixty_days } }
+
+        it 'executes webhook' do
+          expect(WebHookService)
+            .to receive(:new)
+            .with(group_hook, data, 'resource_access_token_hooks', idempotency_key: anything)
+            .and_call_original
+
+          group.execute_hooks(data, :resource_access_token_hooks)
+        end
+      end
+    end
+
+    context 'when group has subgroup with same webhook configured' do
+      let(:subgroup) { create(:group, parent: group) }
+      let(:subgroup_hook) { create(:group_hook, group: subgroup, resource_access_token_events: true) }
+      let(:data) { { interval: :thirty_days } }
+
+      context 'when setting extended_grat_expiry_webhooks_execute is disabled for parent group' do
+        before do
+          group.namespace_settings.update!(extended_grat_expiry_webhooks_execute: false)
+        end
+
+        context 'when subgroup setting is enabled' do
+          before do
+            subgroup.namespace_settings.update!(extended_grat_expiry_webhooks_execute: true)
+          end
+
+          it 'executes webhook for subgroup and not parent group' do
+            expect(WebHookService)
+              .to receive(:new)
+              .with(subgroup_hook, data, 'resource_access_token_hooks', idempotency_key: anything)
+              .and_call_original
+
+            expect(WebHookService)
+              .not_to receive(:new)
+              .with(group_hook, data, 'resource_access_token_hooks', idempotency_key: anything)
+              .and_call_original
+
+            subgroup.execute_hooks(data, :resource_access_token_hooks)
+          end
+        end
+
+        context 'when subgroup setting is disabled' do
+          before do
+            subgroup.namespace_settings.update!(extended_grat_expiry_webhooks_execute: false)
+          end
+
+          it 'does not execute webhook for subgroup and not parent group' do
+            expect(WebHookService).not_to receive(:new)
+
+            subgroup.execute_hooks(data, :resource_access_token_hooks)
+          end
+        end
+      end
+
+      context 'when setting extended_grat_expiry_webhooks_execute is enabled for parent group' do
+        before do
+          group.namespace_settings.update!(extended_grat_expiry_webhooks_execute: true)
+        end
+
+        context 'when subgroup setting is enabled' do
+          before do
+            subgroup.namespace_settings.update!(extended_grat_expiry_webhooks_execute: true)
+          end
+
+          it 'executes webhook both for subgroup and parent group' do
+            expect(WebHookService)
+              .to receive(:new)
+              .with(subgroup_hook, data, 'resource_access_token_hooks', idempotency_key: anything)
+              .and_call_original
+
+            expect(WebHookService)
+              .to receive(:new)
+              .with(group_hook, data, 'resource_access_token_hooks', idempotency_key: anything)
+              .and_call_original
+
+            subgroup.execute_hooks(data, :resource_access_token_hooks)
+          end
+        end
+
+        context 'when subgroup setting is disabled' do
+          before do
+            subgroup.namespace_settings.update!(extended_grat_expiry_webhooks_execute: false)
+          end
+
+          it 'does not execute webhook for subgroup, but does execute for parent group' do
+            expect(WebHookService)
+              .not_to receive(:new)
+              .with(subgroup_hook, data, 'resource_access_token_hooks', idempotency_key: anything)
+              .and_call_original
+
+            expect(WebHookService)
+              .to receive(:new)
+              .with(group_hook, data, 'resource_access_token_hooks', idempotency_key: anything)
+              .and_call_original
+
+            subgroup.execute_hooks(data, :resource_access_token_hooks)
+          end
+        end
       end
     end
   end
@@ -3855,136 +4048,6 @@ RSpec.describe Group, feature_category: :groups_and_projects do
     end
   end
 
-  describe '#seats_available_for?' do
-    context 'with a subscription', :saas do
-      let_it_be_with_refind(:group) { create(:group_with_plan, plan: :premium_plan) }
-      let_it_be(:user) { create(:user) }
-
-      before_all do
-        group.gitlab_subscription.update!(seats: 5)
-      end
-
-      it 'returns true if there are enough seats' do
-        user_ids = %w[1 2 3]
-
-        expect(group.seats_available_for?(user_ids, ::Gitlab::Access::DEVELOPER, nil)).to eq(true)
-      end
-
-      it 'returns false if there are not enough seats' do
-        user_ids = %w[1 2 3 4 5 6]
-
-        expect(group.seats_available_for?(user_ids, ::Gitlab::Access::DEVELOPER, nil)).to eq(false)
-      end
-
-      it 'returns true if there are exactly enough seats remaining' do
-        user_ids = %w[1 2 3 4 5]
-
-        expect(group.seats_available_for?(user_ids, ::Gitlab::Access::DEVELOPER, nil)).to eq(true)
-      end
-
-      it 'counts members in subgroups as consuming seats' do
-        subgroup = create(:group, parent: group)
-        subgroup.add_developer(user)
-        user_ids = %w[1 2 3 4 5]
-
-        expect(group.seats_available_for?(user_ids, ::Gitlab::Access::DEVELOPER, nil)).to eq(false)
-      end
-
-      it 'considers if users are already consuming a seat' do
-        group.gitlab_subscription.update!(seats: 1)
-        group.add_developer(user)
-
-        expect(group.seats_available_for?([user.id.to_s], ::Gitlab::Access::DEVELOPER, nil)).to eq(true)
-      end
-
-      it 'considers if users are already consuming a seat when the seat count is exceeded' do
-        group.gitlab_subscription.update!(seats: 1)
-        group.add_developer(user)
-        group.add_developer(create(:user))
-
-        expect(group.seats_available_for?([user.id.to_s], ::Gitlab::Access::MAINTAINER, nil)).to eq(true)
-      end
-
-      it 'returns true if passed an empty array' do
-        expect(group.seats_available_for?([], ::Gitlab::Access::DEVELOPER, nil)).to eq(true)
-      end
-
-      it 'returns true if there are no seats remaining and the passed array is empty' do
-        group.gitlab_subscription.update!(seats: 1)
-        group.add_maintainer(user)
-
-        expect(group.seats_available_for?([], ::Gitlab::Access::DEVELOPER, nil)).to eq(true)
-      end
-
-      it 'accepts an array of integers' do
-        user_ids = [1, 2, 3]
-
-        expect(group.seats_available_for?(user_ids, ::Gitlab::Access::DEVELOPER, nil)).to eq(true)
-      end
-
-      it 'returns true when the access level is minimal access even if there are not enough seats' do
-        user_ids = %w[1 2 3 4 5 6]
-
-        expect(group.seats_available_for?(user_ids, ::Gitlab::Access::MINIMAL_ACCESS, nil)).to eq(true)
-      end
-
-      it 'returns false when the access level is guest if there are not enough seats' do
-        user_ids = %w[1 2 3 4 5 6]
-
-        expect(group.seats_available_for?(user_ids, ::Gitlab::Access::GUEST, nil)).to eq(false)
-      end
-    end
-
-    context 'with an ultimate subscription', :saas do
-      let_it_be_with_refind(:group) { create(:group_with_plan, plan: :ultimate_plan) }
-
-      before_all do
-        group.gitlab_subscription.update!(seats: 2)
-      end
-
-      it 'returns true when the access level is guest even if there are not enough seats' do
-        user_ids = %w[1 2 3]
-
-        expect(group.seats_available_for?(user_ids, ::Gitlab::Access::GUEST, nil)).to eq(true)
-      end
-
-      it 'returns false when there are not enough seats if the custom role is billable' do
-        custom_role = create(:member_role, :guest, :remove_project)
-        user_ids = %w[1 2 3]
-
-        expect(group.seats_available_for?(user_ids, ::Gitlab::Access::GUEST, custom_role.id)).to eq(false)
-      end
-
-      it 'returns true even if there are not enough seats if the custom role is not billable' do
-        custom_role = create(:member_role, :guest, :read_code)
-        user_ids = %w[1 2 3]
-
-        expect(group.seats_available_for?(user_ids, ::Gitlab::Access::GUEST, custom_role.id)).to eq(true)
-      end
-
-      it 'returns false when there are not enough seats if the custom role is billable and uses minimal access as its base' do
-        custom_role = create(:member_role, :minimal_access, :remove_project)
-        user_ids = %w[1 2 3]
-
-        expect(group.seats_available_for?(user_ids, ::Gitlab::Access::MINIMAL_ACCESS, custom_role.id)).to eq(false)
-      end
-
-      it 'assumes the custom role is billable if given an invalid member role id' do
-        user_ids = %w[1 2 3]
-
-        expect(group.seats_available_for?(user_ids, ::Gitlab::Access::GUEST, 1)).to eq(false)
-      end
-    end
-
-    context 'without a subscription' do
-      it 'returns true' do
-        user_ids = %w[1 2 3 4 5 6 7 8 9 10 11 12]
-
-        expect(group.seats_available_for?(user_ids, ::Gitlab::Access::DEVELOPER, nil)).to eq(true)
-      end
-    end
-  end
-
   describe '#licensed_ai_features_available?' do
     subject { group.licensed_ai_features_available? }
 
@@ -4272,7 +4335,7 @@ RSpec.describe Group, feature_category: :groups_and_projects do
 
     with_them do
       before do
-        allow(::WebIde::ExtensionsMarketplace).to receive(:feature_enabled_for_any_user?).and_return(feature_flags_enabled)
+        allow(::WebIde::ExtensionMarketplace).to receive(:feature_enabled_for_any_user?).and_return(feature_flags_enabled)
         stub_licensed_features(disable_extensions_marketplace_for_enterprise_users: licensed_feature_available)
       end
 
@@ -4339,11 +4402,55 @@ RSpec.describe Group, feature_category: :groups_and_projects do
     with_them do
       before do
         group.update!(enterprise_users_extensions_marketplace_enabled: value)
-        allow(::WebIde::ExtensionsMarketplace).to receive(:feature_enabled_for_any_user?).and_return(true)
+        allow(::WebIde::ExtensionMarketplace).to receive(:feature_enabled_for_any_user?).and_return(true)
         stub_licensed_features(disable_extensions_marketplace_for_enterprise_users: licensed_feature_available)
       end
 
       it { is_expected.to eq(expected) }
+    end
+  end
+
+  describe '#extended_grat_expiry_webhooks_execute?' do
+    let(:group) { create(:group) }
+
+    context 'when extended_grat_expiry_webhooks_execute = true' do
+      before do
+        group.extended_grat_expiry_webhooks_execute = true
+      end
+
+      context 'when licensed feature is available' do
+        before do
+          stub_licensed_features(group_webhooks: true)
+        end
+
+        it 'delegates the field to namespace settings and return true' do
+          expect(group.namespace_settings).to receive(:extended_grat_expiry_webhooks_execute?).and_call_original
+
+          expect(group.extended_grat_expiry_webhooks_execute?).to be_truthy
+        end
+      end
+
+      it 'returns false if licensed feature is not available' do
+        expect(group.extended_grat_expiry_webhooks_execute?).to be_truthy
+      end
+    end
+
+    context 'when extended_grat_expiry_webhooks_execute=false' do
+      before do
+        group.extended_grat_expiry_webhooks_execute = false
+      end
+
+      context 'when licensed feature is available' do
+        before do
+          stub_licensed_features(group_webhooks: true)
+        end
+
+        it 'delegates the field to namespace settings and returns false' do
+          expect(group.namespace_settings).to receive(:extended_grat_expiry_webhooks_execute?).and_call_original
+
+          expect(group.extended_grat_expiry_webhooks_execute?).to be_falsey
+        end
+      end
     end
   end
 

@@ -1007,7 +1007,7 @@ RSpec.describe API::Epics, :aggregate_failures, feature_category: :portfolio_man
         before do
           # TODO: reduce threshold after epic-work item sync
           # issue: https://gitlab.com/gitlab-org/gitlab/-/issues/438295
-          allow(Gitlab::QueryLimiting::Transaction).to receive(:threshold).and_return(189)
+          allow(Gitlab::QueryLimiting::Transaction).to receive(:threshold).and_return(190)
 
           group.add_developer(user)
         end

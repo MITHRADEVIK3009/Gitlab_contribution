@@ -25,14 +25,14 @@ module Types
         method: :outbound_projects
 
       field :inbound_allowlist,
-        Types::ProjectType.connection_type,
+        Types::Ci::JobTokenAccessibleProjectType.connection_type,
         null: false,
         description: "Allowlist of projects that can access the current project " \
           "by authenticating with a CI/CD job token.",
         method: :inbound_projects
 
       field :groups_allowlist,
-        Types::GroupType.connection_type,
+        Types::Ci::JobTokenAccessibleGroupType.connection_type,
         null: false,
         description: "Allowlist of groups that can access the current project " \
           "by authenticating with a CI/CD job token.",

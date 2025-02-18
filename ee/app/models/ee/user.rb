@@ -16,7 +16,7 @@ module EE
     DEFAULT_ROADMAP_LAYOUT = 'months'
     DEFAULT_GROUP_VIEW = 'details'
     ELASTICSEARCH_TRACKED_FIELDS = %w[id username email public_email name admin state organization
-                                      timezone external otp_required_for_login].freeze
+      timezone external otp_required_for_login].freeze
 
     prepended do
       include UsageStatistics
@@ -51,6 +51,7 @@ module EE
         :provisioned_by_group_id, :provisioned_by_group_id=,
         :onboarding_status_step_url, :onboarding_status_step_url=,
         :onboarding_status_registration_objective, :onboarding_status_registration_objective=,
+        :onboarding_status_setup_for_company, :onboarding_status_setup_for_company=,
         :onboarding_status_registration_type, :onboarding_status_registration_type=,
         :onboarding_status_email_opt_in, :onboarding_status_email_opt_in=, :onboarding_status, :onboarding_status=,
         :onboarding_status_initial_registration_type, :onboarding_status_initial_registration_type=,

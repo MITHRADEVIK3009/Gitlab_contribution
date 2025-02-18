@@ -2,19 +2,21 @@
 stage: Systems
 group: Distribution
 info: To determine the technical writer assigned to the Stage/Group associated with this page, see https://handbook.gitlab.com/handbook/product/ux/technical-writing/#assignments
+title: Update self-compiled installations with patch versions
 ---
 
-# Update self-compiled installations with patch versions
+{{< details >}}
 
-DETAILS:
-**Tier:** Free, Premium, Ultimate
-**Offering:** GitLab Self-Managed
+- Tier: Free, Premium, Ultimate
+- Offering: GitLab Self-Managed
+
+{{< /details >}}
 
 Update self-compiled installations with patch versions.
 
 Prerequisites:
 
-- A [back up](../administration/backup_restore/index.md) of your self-compiled installation.
+- A [back up](../administration/backup_restore/_index.md) of your self-compiled installation.
 
 ## Stop GitLab server
 
@@ -125,9 +127,12 @@ sudo -u git -H make
 
 ## Install or update `gitlab-elasticsearch-indexer`
 
-DETAILS:
-**Tier:** Premium, Ultimate
-**Offering:** GitLab Self-Managed
+{{< details >}}
+
+- Tier: Premium, Ultimate
+- Offering: GitLab Self-Managed
+
+{{< /details >}}
 
 To install or update `gitlab-elasticsearch-indexer`, follow the
 [installation instruction](../integration/advanced_search/elasticsearch.md#install-an-elasticsearch-or-aws-opensearch-cluster).
@@ -166,4 +171,4 @@ If all items are green, then congratulations upgrade complete!
 
 ## Make sure background migrations are finished
 
-[Check the status of background migrations](../update/background_migrations.md) and make sure they are finished.
+[Check the status of background migrations](background_migrations.md) and make sure they are finished.

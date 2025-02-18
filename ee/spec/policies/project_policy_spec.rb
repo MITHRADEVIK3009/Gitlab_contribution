@@ -1877,7 +1877,8 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
       end
     end
 
-    describe ':compliance_framework_available' do
+    describe 'project level admin_compliance_framework check delegates to group', :eager_load do
+      let(:project)  { public_project_in_group }
       let(:policy) { :admin_compliance_framework }
 
       where(:role, :feature_enabled, :admin_mode, :allowed) do
@@ -1899,10 +1900,11 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
       end
 
       with_them do
-        let(:current_user) { public_send(role) }
+        let(:current_user) { role == :admin ? admin : owner }
 
         before do
-          stub_licensed_features(compliance_framework: feature_enabled)
+          project.group.public_send("add_#{role}", current_user) unless role == :admin
+          stub_licensed_features(compliance_framework: feature_enabled, custom_compliance_frameworks: feature_enabled)
           enable_admin_mode!(current_user) if admin_mode
         end
 
@@ -2760,6 +2762,10 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
 
       subject { described_class.new(current_user, project) }
 
+      before do
+        stub_licensed_features(custom_roles: true)
+      end
+
       def create_member_role(member, abilities = member_role_abilities)
         params = abilities.merge(namespace: project.group)
 
@@ -2821,6 +2827,20 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
         let(:allowed_abilities) { [:read_code] }
 
         it_behaves_like 'custom roles abilities'
+
+        context 'when repository access level is set as disabled' do
+          before do
+            project.project_feature.update_column(:repository_access_level, ProjectFeature::DISABLED)
+
+            create_member_role(project_member_guest)
+          end
+
+          after do
+            project.project_feature.update_column(:repository_access_level, ProjectFeature::ENABLED)
+          end
+
+          it { expect_disallowed(:read_code) }
+        end
       end
 
       context 'for a member role with admin_runners true' do
@@ -2962,6 +2982,13 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
       context 'for a custom role with the `admin_cicd_variables` ability' do
         let(:member_role_abilities) { { admin_cicd_variables: true } }
         let(:allowed_abilities) { [:admin_cicd_variables] }
+
+        it_behaves_like 'custom roles abilities'
+      end
+
+      context 'for a custom role with the `admin_protected_environments` ability' do
+        let(:member_role_abilities) { { admin_protected_environments: true } }
+        let(:allowed_abilities) { [:admin_protected_environments] }
 
         it_behaves_like 'custom roles abilities'
       end
@@ -3120,7 +3147,7 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
             security_scans_api: true,
             security_on_demand_scans: true,
             coverage_fuzzing: true,
-            pre_receive_secret_detection: true,
+            secret_push_protection: true,
             container_scanning_for_registry: true,
             project_level_compliance_dashboard: true }
         end
@@ -3133,7 +3160,7 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
             :read_on_demand_dast_scan,
             :create_on_demand_dast_scan,
             :edit_on_demand_dast_scan,
-            :enable_pre_receive_secret_detection,
+            :enable_secret_push_protection,
             :read_project_security_dashboard,
             :read_project_security_exclusions,
             :read_coverage_fuzzing,
@@ -3146,7 +3173,7 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
             :read_merge_request,
             :download_code,
             :read_project_runners,
-            :read_pre_receive_secret_detection_info
+            :read_secret_push_protection_info
           ]
         end
 
@@ -3158,6 +3185,61 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
         end
 
         it_behaves_like 'custom roles abilities'
+      end
+    end
+
+    context 'admin custom role' do
+      let_it_be(:project) { create(:project, :private, public_builds: false) }
+      let_it_be(:non_admin_user) { create(:user) }
+
+      let(:member_role_abilities) { [] }
+      let(:allowed_abilities) { [] }
+      let(:current_user) { non_admin_user }
+
+      subject { described_class.new(current_user, project) }
+
+      shared_examples 'admin custom roles abilities' do
+        context 'when custom roles feature is unavailable' do
+          before do
+            create(:admin_role, *member_role_abilities, user: current_user)
+
+            stub_licensed_features(custom_roles: false)
+          end
+
+          it { expect_disallowed(*allowed_abilities) }
+        end
+
+        context 'when custom roles feature is available' do
+          before do
+            stub_licensed_features(custom_roles: true)
+          end
+
+          context 'when a role enables the abilities' do
+            before do
+              create(:admin_role, *member_role_abilities, user: current_user)
+            end
+
+            it { expect_allowed(*allowed_abilities) }
+          end
+
+          context 'when a role does not enable the abilities' do
+            it { expect_disallowed(*allowed_abilities) }
+          end
+        end
+      end
+
+      context 'for an admin member role with read_admin_cicd true' do
+        let(:member_role_abilities) { [:read_admin_cicd] }
+        let(:allowed_abilities) { %i[read_project read_commit_status read_build read_pipeline] }
+
+        it_behaves_like 'admin custom roles abilities'
+      end
+
+      context 'for an admin member role with read_admin_dashboard true' do
+        let(:member_role_abilities) { [:read_admin_dashboard] }
+        let(:allowed_abilities) { %i[read_member_access_request] }
+
+        it_behaves_like 'admin custom roles abilities'
       end
     end
 
@@ -3388,6 +3470,30 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
               let(:project) { public_project_in_group }
 
               it_behaves_like 'allows to create_bot_pipeline'
+            end
+          end
+        end
+
+        context 'and user is a ci pipelines bot' do
+          let(:current_user) { create(:user, user_type: :ci_pipeline_bot) }
+
+          it { is_expected.not_to be_allowed(:create_bot_pipeline) }
+
+          context 'and user is a member of the project' do
+            context 'with reporter permissions' do
+              before do
+                project.add_reporter(current_user)
+              end
+
+              it { is_expected.not_to be_allowed(:create_bot_pipeline) }
+            end
+
+            context 'with developer permissions' do
+              before do
+                project.add_developer(current_user)
+              end
+
+              it { is_expected.to be_allowed(:create_bot_pipeline) }
             end
           end
         end
@@ -4364,19 +4470,19 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
       end
     end
 
-    describe 'enable_pre_receive_secret_detection' do
+    describe 'enable_secret_push_protection' do
       where(:current_user, :licensed, :match_expected_result) do
-        ref(:owner)      | true  | be_allowed(:enable_pre_receive_secret_detection)
-        ref(:maintainer) | true  | be_allowed(:enable_pre_receive_secret_detection)
-        ref(:developer)  | true  | be_disallowed(:enable_pre_receive_secret_detection)
-        ref(:owner)      | false | be_disallowed(:enable_pre_receive_secret_detection)
-        ref(:maintainer) | false | be_disallowed(:enable_pre_receive_secret_detection)
-        ref(:developer)  | false | be_disallowed(:enable_pre_receive_secret_detection)
+        ref(:owner)      | true  | be_allowed(:enable_secret_push_protection)
+        ref(:maintainer) | true  | be_allowed(:enable_secret_push_protection)
+        ref(:developer)  | true  | be_disallowed(:enable_secret_push_protection)
+        ref(:owner)      | false | be_disallowed(:enable_secret_push_protection)
+        ref(:maintainer) | false | be_disallowed(:enable_secret_push_protection)
+        ref(:developer)  | false | be_disallowed(:enable_secret_push_protection)
       end
 
       with_them do
         before do
-          stub_licensed_features(pre_receive_secret_detection: licensed)
+          stub_licensed_features(secret_push_protection: licensed)
         end
 
         it { is_expected.to match_expected_result }
@@ -4385,7 +4491,7 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
       describe 'when the project does not have the correct license' do
         let(:current_user) { owner }
 
-        it { is_expected.to be_disallowed(:enable_pre_receive_secret_detection) }
+        it { is_expected.to be_disallowed(:enable_secret_push_protection) }
       end
     end
 
@@ -4470,19 +4576,19 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
       end
     end
 
-    describe 'read_pre_receive_secret_detection_info' do
+    describe 'read_secret_push_protection_info' do
       where(:current_user, :match_expected_result) do
-        ref(:owner)      | be_allowed(:read_pre_receive_secret_detection_info)
-        ref(:maintainer) | be_allowed(:read_pre_receive_secret_detection_info)
-        ref(:developer)  | be_allowed(:read_pre_receive_secret_detection_info)
-        ref(:planner)    | be_disallowed(:read_pre_receive_secret_detection_info)
-        ref(:guest)      | be_disallowed(:read_pre_receive_secret_detection_info)
-        ref(:non_member) | be_disallowed(:read_pre_receive_secret_detection_info)
+        ref(:owner)      | be_allowed(:read_secret_push_protection_info)
+        ref(:maintainer) | be_allowed(:read_secret_push_protection_info)
+        ref(:developer)  | be_allowed(:read_secret_push_protection_info)
+        ref(:planner)    | be_disallowed(:read_secret_push_protection_info)
+        ref(:guest)      | be_disallowed(:read_secret_push_protection_info)
+        ref(:non_member) | be_disallowed(:read_secret_push_protection_info)
       end
 
       with_them do
         before do
-          stub_licensed_features(pre_receive_secret_detection: true)
+          stub_licensed_features(secret_push_protection: true)
         end
 
         it { is_expected.to match_expected_result }
@@ -4557,6 +4663,31 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
 
       where(:role, :allowed) do
         :guest      | false
+        :reporter   | false
+        :developer  | false
+        :maintainer | true
+        :auditor    | false
+        :owner      | true
+        :admin      | true
+      end
+
+      with_them do
+        let(:current_user) { public_send(role) }
+
+        before do
+          enable_admin_mode!(current_user) if role == :admin
+        end
+
+        it { is_expected.to(allowed ? be_allowed(policy) : be_disallowed(policy)) }
+      end
+    end
+
+    describe 'admin_ci_pipeline_bots' do
+      let(:policy) { :admin_ci_pipeline_bots }
+
+      where(:role, :allowed) do
+        :guest      | false
+        :planner    | false
         :reporter   | false
         :developer  | false
         :maintainer | true
@@ -4661,6 +4792,30 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
         end
 
         it { is_expected.to enabled_for_user }
+      end
+    end
+  end
+
+  describe 'pages_multiple_versions_available' do
+    let(:current_user) { maintainer }
+
+    before do
+      stub_licensed_features(pages_multiple_versions: licensed)
+    end
+
+    context 'when pages_multiple_versions feature is available' do
+      let(:licensed) { true }
+
+      it 'allows access to pages multiple deployments' do
+        is_expected.to allow_action(:pages_multiple_versions)
+      end
+    end
+
+    context 'when pages_multiple_versions feature is not available' do
+      let(:licensed) { false }
+
+      it 'denies access to pages multiple deployments' do
+        is_expected.not_to allow_action(:pages_multiple_versions)
       end
     end
   end

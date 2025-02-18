@@ -231,6 +231,26 @@ module EE
         end
       end
 
+      with_scope :subject
+      condition(:generate_description_enabled) do
+        ::Gitlab::Llm::FeatureAuthorizer.new(
+          container: subject,
+          feature_name: :generate_description,
+          user: @user
+        ).allowed?
+      end
+
+      with_scope :subject
+      condition(:summarize_notes_allowed) do
+        next false unless @user
+
+        ::Gitlab::Llm::FeatureAuthorizer.new(
+          container: subject,
+          feature_name: :summarize_comments,
+          user: @user
+        ).allowed?
+      end
+
       rule { custom_role_enables_read_code }.policy do
         enable :read_code
       end
@@ -348,7 +368,7 @@ module EE
       end
 
       rule { owner }.policy do
-        enable :admin_protected_environment
+        enable :admin_protected_environments
         enable :admin_licensed_seat
       end
 
@@ -586,8 +606,8 @@ module EE
         enable :read_security_resource
       end
 
-      rule { pre_receive_secret_detection_available & can?(:admin_security_testing) }.policy do
-        enable :enable_pre_receive_secret_detection
+      rule { secret_push_protection_available & can?(:admin_security_testing) }.policy do
+        enable :enable_secret_push_protection
       end
 
       rule { custom_role_enables_admin_group_member }.policy do
@@ -628,6 +648,10 @@ module EE
 
       rule { custom_role_enables_admin_cicd_variables }.policy do
         enable :admin_cicd_variables
+      end
+
+      rule { custom_role_enables_admin_protected_environments }.policy do
+        enable :admin_protected_environments
       end
 
       rule { custom_role_enables_admin_compliance_framework }.policy do
@@ -878,12 +902,12 @@ module EE
 
       rule { ~clickhouse_main_database_available }.prevent :read_runner_usage
 
-      condition(:pre_receive_secret_detection_available) do
-        @subject.licensed_feature_available?(:pre_receive_secret_detection)
+      condition(:secret_push_protection_available) do
+        @subject.licensed_feature_available?(:secret_push_protection)
       end
 
-      rule { pre_receive_secret_detection_available & can?(:maintainer_access) }.policy do
-        enable :enable_pre_receive_secret_detection
+      rule { secret_push_protection_available & can?(:maintainer_access) }.policy do
+        enable :enable_secret_push_protection
       end
 
       rule { can?(:admin_group) }.policy do
@@ -905,6 +929,14 @@ module EE
       end
 
       rule { duo_workflow_token & ~duo_features_enabled }.prevent_all
+
+      rule do
+        summarize_notes_allowed & can?(:read_work_item)
+      end.enable :summarize_comments
+
+      rule do
+        generate_description_enabled & can?(:create_work_item)
+      end.enable :generate_description
     end
 
     override :lookup_access_level!

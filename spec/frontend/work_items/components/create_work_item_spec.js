@@ -20,6 +20,7 @@ import TitleSuggestions from '~/issues/new/components/title_suggestions.vue';
 import {
   WORK_ITEM_TYPE_ENUM_EPIC,
   WORK_ITEM_TYPE_ENUM_ISSUE,
+  WORK_ITEM_TYPE_ENUM_INCIDENT,
   WORK_ITEM_TYPE_VALUE_INCIDENT,
   WORK_ITEM_TYPE_VALUE_ISSUE,
   WORK_ITEM_TYPE_VALUE_MAP,
@@ -31,6 +32,7 @@ import namespaceWorkItemTypesQuery from '~/work_items/graphql/namespace_work_ite
 import createWorkItemMutation from '~/work_items/graphql/create_work_item.mutation.graphql';
 import workItemByIidQuery from '~/work_items/graphql/work_item_by_iid.query.graphql';
 import { resolvers } from '~/graphql_shared/issuable_client';
+import setWindowLocation from 'helpers/set_window_location_helper';
 import {
   createWorkItemMutationErrorResponse,
   createWorkItemMutationResponse,
@@ -40,6 +42,17 @@ import {
 jest.mock('~/alert');
 jest.mock('~/work_items/graphql/cache_utils', () => ({
   setNewWorkItemCache: jest.fn(),
+}));
+
+jest.mock('~/lib/utils/url_utility', () => ({
+  getParameterByName: jest.fn().mockReturnValue('13'),
+  mergeUrlParams: jest.fn().mockReturnValue('/branches?state=all&search=%5Emain%24'),
+  joinPaths: jest.fn(),
+  setUrlParams: jest
+    .fn()
+    .mockReturnValue('/project/Project/-/settings/repository/branch_rules?branch=main'),
+  setUrlFragment: jest.fn(),
+  visitUrl: jest.fn().mockName('visitUrlMock'),
 }));
 
 Vue.use(VueApollo);
@@ -322,7 +335,12 @@ describe('Create work item component', () => {
       await submitCreateForm();
 
       expect(wrapper.emitted('workItemCreated')).toEqual([
-        [createWorkItemMutationResponse.data.workItemCreate.workItem],
+        [
+          {
+            workItem: createWorkItemMutationResponse.data.workItemCreate.workItem,
+            numberOfDiscussionsResolved: '1',
+          },
+        ],
       ]);
     });
 
@@ -528,6 +546,43 @@ describe('Create work item component', () => {
     });
   });
 
+  describe('Create work item widgets for Incident work item type', () => {
+    describe('default', () => {
+      beforeEach(async () => {
+        createComponent({ workItemTypeName: WORK_ITEM_TYPE_ENUM_INCIDENT });
+        await waitForPromises();
+      });
+
+      it('renders the work item title widget', () => {
+        expect(findTitleInput().exists()).toBe(true);
+      });
+
+      it('renders the work item description widget', () => {
+        expect(findDescriptionWidget().exists()).toBe(true);
+      });
+
+      it('renders the work item assignees widget', () => {
+        expect(findAssigneesWidget().exists()).toBe(true);
+      });
+
+      it('renders the work item labels widget', () => {
+        expect(findLabelsWidget().exists()).toBe(true);
+      });
+
+      it('renders the work item CRM contacts widget', () => {
+        expect(findCrmContactsWidget().exists()).toBe(true);
+      });
+
+      it('renders the work item milestone widget', () => {
+        expect(findMilestoneWidget().exists()).toBe(true);
+      });
+
+      it('does not renders the work item parent widget', () => {
+        expect(findParentWidget().exists()).toBe(false);
+      });
+    });
+  });
+
   describe('With related item', () => {
     const id = 'gid://gitlab/WorkItem/1';
     const type = 'Epic';
@@ -635,6 +690,62 @@ describe('Create work item component', () => {
       search: 'Test title',
       helpText: 'These existing items have a similar title and may represent potential duplicates.',
       title: 'Similar items',
+    });
+  });
+
+  describe('New work item to resolve threads', () => {
+    it('when not resolving any thread, does not pass resolve params to mutation', async () => {
+      createComponent({ singleWorkItemType: true, workItemTypeName: WORK_ITEM_TYPE_ENUM_ISSUE });
+      await waitForPromises();
+
+      await updateWorkItemTitle();
+      await submitCreateForm();
+
+      expect(createWorkItemSuccessHandler).not.toHaveBeenCalledWith({
+        input: expect.objectContaining({
+          discussionsToResolve: null,
+        }),
+      });
+    });
+
+    it('when resolving all threads in a merge request', async () => {
+      setWindowLocation('?merge_request_id=13');
+
+      createComponent({ singleWorkItemType: true, workItemTypeName: WORK_ITEM_TYPE_ENUM_ISSUE });
+      await waitForPromises();
+
+      await updateWorkItemTitle();
+      await submitCreateForm();
+
+      expect(createWorkItemSuccessHandler).toHaveBeenCalledWith({
+        input: expect.objectContaining({
+          discussionsToResolve: {
+            discussionId: '13',
+            noteableId: 'gid://gitlab/MergeRequest/13',
+          },
+        }),
+      });
+    });
+
+    it('when resolving one thread in a merge request', async () => {
+      setWindowLocation(
+        '?discussion_to_resolve=13&merge_request_to_resolve_discussions_of=112&merge_request_id=13',
+      );
+
+      createComponent({ singleWorkItemType: true, workItemTypeName: WORK_ITEM_TYPE_ENUM_ISSUE });
+      await waitForPromises();
+
+      await updateWorkItemTitle();
+      await submitCreateForm();
+
+      expect(createWorkItemSuccessHandler).toHaveBeenCalledWith({
+        input: expect.objectContaining({
+          discussionsToResolve: {
+            discussionId: '13',
+            noteableId: 'gid://gitlab/MergeRequest/13',
+          },
+        }),
+      });
     });
   });
 });

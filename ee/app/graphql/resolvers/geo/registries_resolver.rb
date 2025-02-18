@@ -29,7 +29,16 @@ module Resolvers
 
         argument :keyword, GraphQL::Types::String,
           required: false,
-          description: 'Filters registries by their attributes using a keyword.'
+          description: 'Filters registries by their attributes using a keyword.',
+          deprecated: {
+            reason: 'A keyword search feature on Geo registries will not be built in the UI due to
+                     poor search UX and performance',
+            milestone: '17.9'
+          }
+
+        argument :sort, ::Types::Geo::RegistrySortEnum,
+          required: false,
+          description: 'Sort registries by given criteria.'
 
         def resolve(**args)
           return registry_class.none unless geo_node_is_current?
@@ -47,7 +56,8 @@ module Resolvers
             ids: registry_ids(args[:ids]),
             replication_state: args[:replication_state],
             verification_state: args[:verification_state],
-            keyword: args[:keyword]
+            keyword: args[:keyword],
+            sort: args[:sort]
           }.compact
         end
 

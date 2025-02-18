@@ -11,6 +11,14 @@ RSpec.describe Ai::DuoChatEvent, feature_category: :value_stream_management do
 
   it { is_expected.to belong_to(:user) }
 
+  it_behaves_like 'common ai_usage_event'
+
+  describe '.payload_attributes' do
+    it 'is empty' do
+      expect(described_class.payload_attributes).to be_empty
+    end
+  end
+
   describe 'validations' do
     it { is_expected.to validate_presence_of(:user_id) }
     it { is_expected.to validate_presence_of(:timestamp) }
@@ -47,7 +55,7 @@ RSpec.describe Ai::DuoChatEvent, feature_category: :value_stream_management do
     it 'returns serialized attributes hash' do
       expect(event.to_clickhouse_csv_row).to eq({
         user_id: user.id,
-        event: described_class::EVENTS['request_duo_chat_response'],
+        event: described_class.events[:request_duo_chat_response],
         timestamp: 1.day.ago.to_f
       })
     end
@@ -73,8 +81,7 @@ RSpec.describe Ai::DuoChatEvent, feature_category: :value_stream_management do
                                                  event: 'request_duo_chat_response',
                                                  timestamp: 1.day.ago,
                                                  user_id: user.id,
-                                                 personal_namespace_id: personal_namespace.id,
-                                                 payload: {}
+                                                 personal_namespace_id: personal_namespace.id
                                                }.with_indifferent_access)
 
         event.store_to_pg

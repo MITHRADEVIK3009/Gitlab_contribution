@@ -27,7 +27,7 @@ RSpec.describe ::RemoteDevelopment::WorkspaceOperations::Create::Main, :freeze_t
     ]
   end
 
-  let(:default_devfile_yaml) { ::RemoteDevelopment::Settings::DefaultSettings::DEFAULT_DEVFILE_YAML }
+  let(:default_devfile_yaml) { example_default_devfile_yaml }
 
   let(:project) do
     files = devfile_path.nil? ? {} : { devfile_path => devfile_yaml }
@@ -53,10 +53,10 @@ RSpec.describe ::RemoteDevelopment::WorkspaceOperations::Create::Main, :freeze_t
   end
 
   let(:tools_injector_image_from_settings) do
-    "registry.gitlab.com/gitlab-org/workspaces/gitlab-workspaces-tools:4.0.0"
+    "registry.gitlab.com/gitlab-org/workspaces/gitlab-workspaces-tools:5.0.0"
   end
 
-  let(:vscode_extensions_gallery) do
+  let(:vscode_extension_marketplace) do
     {
       service_url: "https://open-vsx.org/vscode/gallery",
       item_url: "https://open-vsx.org/vscode/item",
@@ -72,15 +72,15 @@ RSpec.describe ::RemoteDevelopment::WorkspaceOperations::Create::Main, :freeze_t
     }
   end
 
-  let(:vscode_extensions_gallery_metadata_enabled) { false }
+  let(:vscode_extension_marketplace_metadata_enabled) { false }
 
   let(:context) do
     {
       user: user,
       params: params,
       settings: settings,
-      vscode_extensions_gallery: vscode_extensions_gallery,
-      vscode_extensions_gallery_metadata: { enabled: vscode_extensions_gallery_metadata_enabled }
+      vscode_extension_marketplace: vscode_extension_marketplace,
+      vscode_extension_marketplace_metadata: { enabled: vscode_extension_marketplace_metadata_enabled }
     }
   end
 
@@ -173,7 +173,7 @@ RSpec.describe ::RemoteDevelopment::WorkspaceOperations::Create::Main, :freeze_t
 
         expect(response).to eq({
           status: :error,
-          message: "Workspace create post flatten devfile validation failed: No components present in devfile",
+          message: "Workspace create devfile validation failed: No components present in devfile",
           reason: :bad_request
         })
       end
@@ -220,9 +220,9 @@ RSpec.describe ::RemoteDevelopment::WorkspaceOperations::Create::Main, :freeze_t
     end
   end
 
-  context "when vscode_extensions_gallery_metadata Web IDE setting is disabled" do
+  context "when vscode_extension_marketplace_metadata Web IDE setting is disabled" do
     let(:tools_injector_image_from_settings) { 'my/awesome/image:42' }
-    let(:vscode_extensions_gallery_metadata_enabled) { false }
+    let(:vscode_extension_marketplace_metadata_enabled) { false }
 
     it 'uses image override' do
       tools_injector_component_name =

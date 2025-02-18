@@ -1,13 +1,16 @@
 import {
   DEFAULT_PIPELINE_EXECUTION_POLICY,
-  DEFAULT_PIPELINE_EXECUTION_POLICY_WITH_SCOPE,
   DEFAULT_PIPELINE_EXECUTION_POLICY_WITH_SUFFIX,
   DEFAULT_PIPELINE_EXECUTION_POLICY_NEW_FORMAT,
+  PIPELINE_EXECUTION_POLICY_INVALID_STRATEGY,
+  PIPELINE_EXECUTION_POLICY_INVALID_CONTENT,
+  INJECT_CI_PIPELINE_EXECUTION_POLICY,
 } from 'ee/security_orchestration/components/policy_editor/pipeline_execution/constants';
 import {
   createPolicyObject,
   fromYaml,
   getInitialPolicy,
+  validatePolicy,
 } from 'ee/security_orchestration/components/policy_editor/pipeline_execution/utils';
 import {
   customYaml,
@@ -15,8 +18,9 @@ import {
   customYamlObjectFromUrlParams,
   customYamlUrlParams,
   invalidStrategyManifest,
+  invalidYaml,
   mockPipelineExecutionObject,
-  mockWithScopePipelineExecutionObject,
+  mockWithInjectCiPipelineExecutionObject,
   mockWithSuffixPipelineExecutionObject,
 } from 'ee_jest/security_orchestration/mocks/mock_pipeline_execution_policy_data';
 import {
@@ -27,14 +31,26 @@ import { POLICY_TYPE_COMPONENT_OPTIONS } from 'ee/security_orchestration/compone
 
 describe('fromYaml', () => {
   it.each`
-    title                                                                                        | input                                                                                  | output
-    ${'returns the policy object for a supported manifest'}                                      | ${{ manifest: DEFAULT_PIPELINE_EXECUTION_POLICY }}                                     | ${{ policy: mockPipelineExecutionObject, parsingError: {} }}
-    ${'returns the policy object for a supported manifest with scope with validation'}           | ${{ manifest: DEFAULT_PIPELINE_EXECUTION_POLICY_WITH_SCOPE, validateRuleMode: true }}  | ${{ policy: mockWithScopePipelineExecutionObject, parsingError: {} }}
-    ${'returns the policy object for a supported manifest with suffix with validation'}          | ${{ manifest: DEFAULT_PIPELINE_EXECUTION_POLICY_WITH_SUFFIX, validateRuleMode: true }} | ${{ policy: mockWithSuffixPipelineExecutionObject, parsingError: {} }}
-    ${'returns the policy object for a policy with an unsupported attribute without validation'} | ${{ manifest: customYaml }}                                                            | ${{ policy: customYamlObject, parsingError: {} }}
-    ${'returns the error object for a policy with an unsupported attribute with validation'}     | ${{ manifest: customYaml, validateRuleMode: true }}                                    | ${{ policy: {}, parsingError: { actions: true } }}
+    title                                                                     | input                                                          | output
+    ${'returns the policy object for a supported manifest'}                   | ${{ manifest: DEFAULT_PIPELINE_EXECUTION_POLICY }}             | ${mockPipelineExecutionObject}
+    ${'returns the policy object for a supported manifest with inject_ci'}    | ${{ manifest: INJECT_CI_PIPELINE_EXECUTION_POLICY }}           | ${mockWithInjectCiPipelineExecutionObject}
+    ${'returns the policy object for a supported manifest with suffix'}       | ${{ manifest: DEFAULT_PIPELINE_EXECUTION_POLICY_WITH_SUFFIX }} | ${mockWithSuffixPipelineExecutionObject}
+    ${'returns the policy object for a policy with an unsupported attribute'} | ${{ manifest: customYaml }}                                    | ${{ type: 'pipeline_execution_policy', ...customYamlObject }}
+    ${'returns empty object for a policy with an invalid yaml'}               | ${{ manifest: invalidYaml }}                                   | ${{}}
   `('$title', ({ input, output }) => {
     expect(fromYaml(input)).toStrictEqual(output);
+  });
+});
+
+describe('validatePolicy', () => {
+  it.each`
+    title                                                                  | input                                                                 | output
+    ${'returns empty object when there are no errors'}                     | ${fromYaml({ manifest: DEFAULT_PIPELINE_EXECUTION_POLICY })}          | ${{}}
+    ${'returns error objects when there are actions and rules violations'} | ${fromYaml({ manifest: customYaml })}                                 | ${{ actions: true }}
+    ${'returns error objects when there are invalid pipeline strategy'}    | ${fromYaml({ manifest: PIPELINE_EXECUTION_POLICY_INVALID_STRATEGY })} | ${{ actions: true }}
+    ${'returns error objects when there is invalid content'}               | ${fromYaml({ manifest: PIPELINE_EXECUTION_POLICY_INVALID_CONTENT })}  | ${{ actions: true }}
+  `('$title', ({ input, output }) => {
+    expect(validatePolicy(input)).toStrictEqual(output);
   });
 });
 
@@ -45,16 +61,17 @@ describe('createPolicyObject', () => {
     enabled: true,
     name: 'Ci config file',
     pipeline_config_strategy: 'this_is_wrong',
+    type: 'pipeline_execution_policy',
   };
 
   it.each`
-    title                                                                            | input                                           | output                                                                                            | securityPoliciesNewYamlFormat
-    ${'returns the policy object and no errors for a supported manifest'}            | ${DEFAULT_PIPELINE_EXECUTION_POLICY}            | ${{ policy: fromYaml({ manifest: DEFAULT_PIPELINE_EXECUTION_POLICY }).policy, parsingError: {} }} | ${false}
-    ${'returns the policy object and no errors for a supported manifest new format'} | ${DEFAULT_PIPELINE_EXECUTION_POLICY_NEW_FORMAT} | ${{ policy: fromYaml({ manifest: DEFAULT_PIPELINE_EXECUTION_POLICY }).policy, parsingError: {} }} | ${true}
-    ${'returns the error policy object and the error for an unsupported manifest'}   | ${customYaml}                                   | ${{ policy: {}, parsingError: { actions: true } }}                                                | ${false}
-    ${'returns the error policy object and the error for an invalid strategy name'}  | ${invalidStrategyManifest}                      | ${{ policy: errorPolicy, parsingError: { actions: true } }}                                       | ${false}
-  `('$title', ({ input, output, securityPoliciesNewYamlFormat }) => {
-    window.gon.features = { securityPoliciesNewYamlFormat };
+    title                                                                                | input                                           | output
+    ${'returns the policy object and no errors for a supported manifest'}                | ${DEFAULT_PIPELINE_EXECUTION_POLICY}            | ${{ policy: fromYaml({ manifest: DEFAULT_PIPELINE_EXECUTION_POLICY }), parsingError: {} }}
+    ${'returns the policy object and no errors for a supported manifest new format'}     | ${DEFAULT_PIPELINE_EXECUTION_POLICY_NEW_FORMAT} | ${{ policy: fromYaml({ manifest: DEFAULT_PIPELINE_EXECUTION_POLICY }), parsingError: {} }}
+    ${'returns the policy object and no errors for a supported manifest with inject_ci'} | ${INJECT_CI_PIPELINE_EXECUTION_POLICY}          | ${{ policy: fromYaml({ manifest: INJECT_CI_PIPELINE_EXECUTION_POLICY }), parsingError: {} }}
+    ${'returns the error policy object and the error for an unsupported manifest'}       | ${customYaml}                                   | ${{ policy: { variable: true, type: 'pipeline_execution_policy' }, parsingError: { actions: true } }}
+    ${'returns the error policy object and the error for an invalid strategy name'}      | ${invalidStrategyManifest}                      | ${{ policy: errorPolicy, parsingError: { actions: true } }}
+  `('$title', ({ input, output }) => {
     expect(createPolicyObject(input)).toStrictEqual(output);
   });
 });

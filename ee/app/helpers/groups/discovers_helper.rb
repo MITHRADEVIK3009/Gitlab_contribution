@@ -12,7 +12,7 @@ module Groups
           description: s_("TrialDiscoverPage|Collaborate on high-level ideas that share a common theme. " \
                           "Use epics to group issues that cross milestones and projects."),
           plan: s_("TrialDiscoverPage|Premium"),
-          doc_url: help_page_url("user/group/epics/index.md"),
+          doc_url: help_page_url("user/group/epics/_index.md"),
           video_url: "https://vimeo.com/693759778",
           container_class: 'lg:gl-basis-1/3',
           description_class: 'gl-h-13',
@@ -23,7 +23,7 @@ module Groups
           title: s_("TrialDiscoverPage|Roadmaps"),
           description: s_("TrialDiscoverPage|Visualize your epics and milestones in a timeline."),
           plan: s_("TrialDiscoverPage|Premium"),
-          doc_url: help_page_url("user/group/roadmap/index.md"),
+          doc_url: help_page_url("user/group/roadmap/_index.md"),
           video_url: "https://vimeo.com/670922063",
           container_class: 'lg:gl-basis-1/3',
           description_class: 'gl-h-13',
@@ -70,7 +70,7 @@ module Groups
           description: s_("TrialDiscoverPage|Target the right approvers for your merge request by assigning " \
                           "owners to specific files."),
           plan: s_("TrialDiscoverPage|Premium"),
-          doc_url: help_page_url("user/project/codeowners/index.md"),
+          doc_url: help_page_url("user/project/codeowners/_index.md"),
           video_url: "https://vimeo.com/670896787",
           container_class: 'lg:gl-basis-1/3',
           description_class: 'gl-h-13',
@@ -106,7 +106,7 @@ module Groups
           description: s_("TrialDiscoverPage|Keep your application secure by checking your libraries for " \
                           "vulnerabilities."),
           plan: s_("TrialDiscoverPage|Ultimate"),
-          doc_url: help_page_url("user/application_security/dependency_scanning/index.md"),
+          doc_url: help_page_url("user/application_security/dependency_scanning/_index.md"),
           video_url: "https://vimeo.com/670886968",
           container_class: 'md:gl-basis-1/2',
           description_class: 'gl-h-10',
@@ -118,7 +118,7 @@ module Groups
           description: s_("TrialDiscoverPage|Keep your application secure by checking your deployed environments " \
                           "for vulnerabilities."),
           plan: s_("TrialDiscoverPage|Ultimate"),
-          doc_url: help_page_url("user/application_security/dast/index.md"),
+          doc_url: help_page_url("user/application_security/dast/_index.md"),
           video_url: "https://vimeo.com/670891385",
           container_class: 'md:gl-basis-1/2',
           description_class: 'gl-h-10',

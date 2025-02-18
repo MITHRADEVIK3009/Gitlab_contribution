@@ -85,6 +85,7 @@ module GitlabSubscriptions
       ai_chat
       adjourned_deletion_for_projects_and_groups
       admin_audit_log
+      agent_managed_resources
       auditor_user
       blocking_merge_requests
       board_assignee_lists
@@ -186,6 +187,7 @@ module GitlabSubscriptions
       default_roles_assignees
       ci_component_usages_in_projects
       branch_rule_squash_options
+      ci_pipeline_bots
     ].freeze
 
     ULTIMATE_FEATURES = %i[
@@ -240,7 +242,7 @@ module GitlabSubscriptions
       license_scanning
       okrs
       personal_access_token_expiration_policy
-      pre_receive_secret_detection
+      secret_push_protection
       product_analytics
       project_quality_summary
       project_level_analytics_dashboard

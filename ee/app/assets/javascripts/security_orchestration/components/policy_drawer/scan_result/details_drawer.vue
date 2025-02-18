@@ -87,6 +87,12 @@ export default {
     hasRequireApprovals() {
       return this.requireApprovals.length > 0;
     },
+    isWarnMode() {
+      return (
+        this.requireApprovals.some((action) => action.approvals_required === 0) &&
+        this.hasBotMessage
+      );
+    },
     requireApprovals() {
       return this.actions?.filter((action) => action.type === REQUIRE_APPROVAL_TYPE) || [];
     },
@@ -105,8 +111,11 @@ export default {
     settings() {
       return this.parsedYaml?.approval_settings || {};
     },
-    shouldRenderBotMessage() {
+    hasBotMessage() {
       return !this.actions?.some(({ type, enabled }) => type === BOT_MESSAGE_TYPE && !enabled);
+    },
+    shouldRenderBotMessage() {
+      return this.hasBotMessage && !this.isWarnMode;
     },
   },
   methods: {
@@ -146,8 +155,9 @@ export default {
           :key="action.id"
           class="gl-mb-2 gl-block"
           :action="action"
-          :is-last-item="!shouldRenderBotMessage"
           :approvers="mapApproversToArray(index)"
+          :is-last-item="!hasBotMessage"
+          :is-warn-mode="isWarnMode"
         />
 
         <div v-if="shouldRenderBotMessage" class="gl-mt-2" data-testid="policy-bot-message">
@@ -170,9 +180,9 @@ export default {
           :key="idx"
           class="gl-pt-5"
         >
-          <gl-sprintf v-if="showItems(licenses)" :message="summary">
+          <gl-sprintf :message="summary">
             <template #licenses>
-              <toggle-list data-testid="licences-list" class="gl-mb-2" :items="licenses" />
+              <toggle-list v-if="showItems(licenses)" class="gl-mb-2" :items="licenses" />
             </template>
           </gl-sprintf>
           <deny-allow-view-list

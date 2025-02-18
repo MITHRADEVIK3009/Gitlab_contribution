@@ -99,6 +99,10 @@ module EE
 
       has_many :security_exclusions, class_name: 'Security::GroupSecurityExclusion'
 
+      # WIP v2 approval rules as part of https://gitlab.com/groups/gitlab-org/-/epics/12955
+      has_many :v2_approval_rules_groups, class_name: 'MergeRequests::ApprovalRulesGroup', inverse_of: :group
+      has_many :v2_approval_rules, through: :v2_approval_rules_groups, class_name: 'MergeRequests::ApprovalRule', source: :approval_rule
+
       delegate :deleting_user, :marked_for_deletion_on, to: :deletion_schedule, allow_nil: true
 
       delegate :repository_read_only,
@@ -115,6 +119,8 @@ module EE
 
       delegate :wiki_access_level, :wiki_access_level=, to: :group_feature, allow_nil: true
       delegate :enable_auto_assign_gitlab_duo_pro_seats, :enable_auto_assign_gitlab_duo_pro_seats=, :enable_auto_assign_gitlab_duo_pro_seats_human_readable, :enable_auto_assign_gitlab_duo_pro_seats_human_readable=, to: :namespace_settings, allow_nil: true
+
+      delegate :extended_grat_expiry_webhooks_execute, :extended_grat_expiry_webhooks_execute=, to: :namespace_settings
 
       # Use +checked_file_template_project+ instead, which implements important
       # visibility checks
@@ -558,7 +564,8 @@ module EE
     end
 
     def first_non_empty_project
-      projects.detect { |project| !project.empty_repo? }
+      all_children_projects = self.projects_for_group_and_its_subgroups_without_deleted
+      all_children_projects.detect { |project| !project.empty_repo? }
     end
 
     def root_ancestor_ip_restrictions
@@ -607,21 +614,6 @@ module EE
       ::Feature.enabled?(:block_seat_overages, self, type: :beta) &&
         ::Gitlab::Saas.feature_available?(:gitlab_com_subscriptions) &&
         namespace_settings.seat_control_block_overages?
-    end
-
-    def seats_available_for?(invites, access_level, member_role_id)
-      return true unless gitlab_subscription
-
-      return true if ::GitlabSubscriptions::MemberManagement::BlockSeatOverages.non_billable_member?(
-        access_level, member_role_id, exclude_guests?)
-
-      billable_ids = billed_user_ids[:user_ids].map(&:to_s)
-
-      new_invites = invites.map(&:to_s) - billable_ids
-
-      return true if new_invites.empty?
-
-      gitlab_subscription.seats >= (billable_ids.count + new_invites.count)
     end
 
     def seat_overage?
@@ -829,10 +821,20 @@ module EE
 
       return unless feature_available?(:group_webhooks)
 
-      self_and_ancestor_hooks = GroupHook.where(group_id: self_and_ancestors)
-      self_and_ancestor_hooks.hooks_for(hooks_scope).each do |hook|
-        hook.async_execute(data, hooks_scope.to_s)
-      end
+      # By default the webhook resource_access_token_hooks will execute for
+      # seven_days interval but we have a setting to allow webhook execution
+      # for thirty_days and sixty_days_plus interval too.
+      is_extended_expiry_webhook = hooks_scope == :resource_access_token_hooks &&
+        data[:interval] != :seven_days &&
+        ::Feature.enabled?(:extended_expiry_webhook_execution_setting, self)
+
+      group_hooks = if is_extended_expiry_webhook
+                      GroupHook.where(group_id: groups_for_extended_webhook_execution_on_token_expiry)
+                    else
+                      GroupHook.where(group_id: self_and_ancestors)
+                    end
+
+      execute_async_hooks(group_hooks, hooks_scope, data)
     end
 
     override :git_transfer_in_progress?
@@ -1082,7 +1084,7 @@ module EE
     def can_manage_extensions_marketplace_for_enterprise_users?
       root? &&
         licensed_feature_available?(:disable_extensions_marketplace_for_enterprise_users) &&
-        ::WebIde::ExtensionsMarketplace.feature_enabled_for_any_user?
+        ::WebIde::ExtensionMarketplace.feature_enabled_for_any_user?
     end
 
     def enterprise_users_extensions_marketplace_enabled?
@@ -1098,6 +1100,11 @@ module EE
         namespace_settings.disable_personal_access_tokens?
     end
 
+    def extended_grat_expiry_webhooks_execute?
+      licensed_feature_available?(:group_webhooks) &&
+        namespace_settings&.extended_grat_expiry_webhooks_execute?
+    end
+
     def active_compliance_frameworks?
       # test default framework first since it is most likely to have projects assigned
       [[default_compliance_framework] + compliance_management_frameworks].flatten.compact.uniq.any? do |framework|
@@ -1111,7 +1118,21 @@ module EE
       namespace_settings.enable_auto_assign_gitlab_duo_pro_seats? if namespace_settings
     end
 
+    def groups_for_extended_webhook_execution_on_token_expiry
+      return Group.none unless ::Feature.enabled?(:extended_expiry_webhook_execution_setting, self)
+
+      self_and_ancestors
+        .joins(:namespace_settings)
+        .where(namespace_settings: { extended_grat_expiry_webhooks_execute: true })
+    end
+
     private
+
+    def execute_async_hooks(group_hooks, hooks_scope, data)
+      group_hooks.hooks_for(hooks_scope).each do |hook|
+        hook.async_execute(data, hooks_scope.to_s)
+      end
+    end
 
     def active_project_tokens_of_root_ancestor
       root_ancestor_and_descendants_project_bots = ::User

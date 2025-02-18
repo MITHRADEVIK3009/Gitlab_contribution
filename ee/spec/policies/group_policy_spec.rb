@@ -3888,6 +3888,13 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
       it_behaves_like 'custom roles abilities'
     end
 
+    context 'for a custom role with the `admin_protected_environments` ability' do
+      let(:member_role_abilities) { { admin_protected_environments: true } }
+      let(:allowed_abilities) { [:admin_protected_environments] }
+
+      it_behaves_like 'custom roles abilities'
+    end
+
     context 'for a member role with admin_compliance_framework true' do
       let(:member_role_abilities) { { read_compliance_dashboard: true, admin_compliance_framework: true } }
 
@@ -3904,6 +3911,7 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
       context 'when compliance framework feature is available' do
         let(:licensed_features) do
           {
+            compliance_framework: true,
             custom_compliance_frameworks: true,
             evaluate_group_level_compliance_pipeline: true,
             group_level_compliance_dashboard: true,
@@ -3960,7 +3968,7 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
         let(:member_role_abilities) { { admin_security_testing: true } }
         let(:licensed_features) do
           { security_dashboard: true,
-            pre_receive_secret_detection: true,
+            secret_push_protection: true,
             group_level_compliance_dashboard: true }
         end
 
@@ -3970,7 +3978,7 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
             :read_security_configuration,
             :read_group_security_dashboard,
             :read_security_resource,
-            :enable_pre_receive_secret_detection
+            :enable_secret_push_protection
           ]
         end
 
@@ -4358,21 +4366,21 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
     end
   end
 
-  describe 'enable_pre_receive_secret_detection' do
+  describe 'enable_secret_push_protection' do
     using RSpec::Parameterized::TableSyntax
 
     where(:current_user, :licensed, :match_expected_result) do
-      ref(:owner)      | true  | be_allowed(:enable_pre_receive_secret_detection)
-      ref(:maintainer) | true  | be_allowed(:enable_pre_receive_secret_detection)
-      ref(:developer)  | true  | be_disallowed(:enable_pre_receive_secret_detection)
-      ref(:owner)      | false | be_disallowed(:enable_pre_receive_secret_detection)
-      ref(:maintainer) | false | be_disallowed(:enable_pre_receive_secret_detection)
-      ref(:developer)  | false | be_disallowed(:enable_pre_receive_secret_detection)
+      ref(:owner)      | true  | be_allowed(:enable_secret_push_protection)
+      ref(:maintainer) | true  | be_allowed(:enable_secret_push_protection)
+      ref(:developer)  | true  | be_disallowed(:enable_secret_push_protection)
+      ref(:owner)      | false | be_disallowed(:enable_secret_push_protection)
+      ref(:maintainer) | false | be_disallowed(:enable_secret_push_protection)
+      ref(:developer)  | false | be_disallowed(:enable_secret_push_protection)
     end
 
     with_them do
       before do
-        stub_licensed_features(pre_receive_secret_detection: licensed)
+        stub_licensed_features(secret_push_protection: licensed)
       end
 
       it { is_expected.to match_expected_result }
@@ -4381,7 +4389,7 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
     describe 'when the group does not have the correct license' do
       let(:current_user) { owner }
 
-      it { is_expected.to be_disallowed(:enable_pre_receive_secret_detection) }
+      it { is_expected.to be_disallowed(:enable_secret_push_protection) }
     end
   end
 
@@ -4436,6 +4444,44 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
           it { is_expected.to be_disallowed(:bulk_admin_epic) }
         end
       end
+    end
+  end
+
+  describe 'generate_description' do
+    context "when feature is authorized" do
+      before do
+        stub_licensed_features(epics: true)
+
+        allow_next_instance_of(::Gitlab::Llm::FeatureAuthorizer) do |instance|
+          allow(instance).to receive(:allowed?).and_return(true)
+        end
+      end
+
+      context 'with planner+' do
+        let(:current_user) { planner }
+
+        context 'when user can create issue' do
+          it { is_expected.to be_allowed(:generate_description) }
+        end
+      end
+
+      context 'with guest' do
+        let(:current_user) { guest }
+
+        it { is_expected.to be_disallowed(:generate_description) }
+      end
+    end
+
+    context "when feature is not authorized" do
+      let(:current_user) { owner }
+
+      before do
+        allow_next_instance_of(::Gitlab::Llm::FeatureAuthorizer) do |instance|
+          allow(instance).to receive(:allowed?).and_return(false)
+        end
+      end
+
+      it { is_expected.to be_disallowed(:generate_description) }
     end
   end
 end

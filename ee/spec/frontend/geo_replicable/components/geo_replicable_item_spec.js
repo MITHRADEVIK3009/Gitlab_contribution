@@ -1,8 +1,9 @@
 import Vue from 'vue';
 // eslint-disable-next-line no-restricted-imports
 import Vuex from 'vuex';
-import { GlLink } from '@gitlab/ui';
+import { GlLink, GlSprintf } from '@gitlab/ui';
 import { shallowMountExtended } from 'helpers/vue_test_utils_helper';
+import { getIdFromGraphQLId } from '~/graphql_shared/utils';
 import GeoReplicableItem from 'ee/geo_replicable/components/geo_replicable_item.vue';
 import GeoReplicableStatus from 'ee/geo_replicable/components/geo_replicable_status.vue';
 import GeoReplicableTimeAgo from 'ee/geo_replicable/components/geo_replicable_time_ago.vue';
@@ -26,8 +27,8 @@ describe('GeoReplicableItem', () => {
 
   const defaultProps = {
     name: mockReplicable.name,
-    modelRecordId: mockReplicable.modelRecordId,
     registryId: mockReplicable.id,
+    modelRecordId: 11,
     syncStatus: mockReplicable.state,
     lastSynced: mockReplicable.lastSyncedAt,
     lastVerified: mockReplicable.verifiedAt,
@@ -64,6 +65,7 @@ describe('GeoReplicableItem', () => {
     findReplicableItemTimeAgos().wrappers.map((w) => w.props('dateString'));
   const findReplicableTimeAgosDefaultTexts = () =>
     findReplicableItemTimeAgos().wrappers.map((w) => w.props('defaultText'));
+  const findReplicableItemModelRecordId = () => wrapper.findComponent(GlSprintf);
 
   describe.each`
     verificationEnabled | showResyncAction | showReverifyAction
@@ -115,7 +117,7 @@ describe('GeoReplicableItem', () => {
 
       it('renders a link', () => {
         expect(findReplicableDetailsLink().attributes('href')).toBe(
-          `${MOCK_REPLICABLE_BASE_PATH}/${mockReplicable.modelRecordId}`,
+          `${MOCK_REPLICABLE_BASE_PATH}/${getIdFromGraphQLId(mockReplicable.id)}`,
         );
       });
     });
@@ -203,5 +205,13 @@ describe('GeoReplicableItem', () => {
         GeoReplicableItem.i18n.nA,
       ]);
     });
+  });
+
+  it('renders a model record id', () => {
+    createComponent();
+
+    expect(findReplicableItemModelRecordId().attributes('message')).toBe(
+      'Model record: %{modelRecordId}',
+    );
   });
 });

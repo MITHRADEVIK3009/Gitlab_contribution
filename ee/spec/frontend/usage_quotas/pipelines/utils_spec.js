@@ -1,18 +1,17 @@
 import {
-  getUsageDataByYearAsArray,
-  getUsageDataByYearByMonthAsObject,
-  formatIso8601Date,
+  groupUsageDataByYear,
+  groupUsageDataByYearAndMonth,
 } from 'ee/usage_quotas/pipelines/utils';
-import { mockGetCiMinutesUsageNamespace } from './mock_data';
+import { mockGetNamespaceCiMinutesUsage } from './mock_data';
 
 const {
   data: {
     ciMinutesUsage: { nodes },
   },
-} = mockGetCiMinutesUsageNamespace;
+} = mockGetNamespaceCiMinutesUsage;
 
 describe('Compute minutes Usage Utils', () => {
-  it('getUsageDataByYearAsArray normalizes data by year', () => {
+  it('groupUsageDataByYear normalizes data by year', () => {
     const expectedDataByYear = {
       2021: [
         {
@@ -56,10 +55,10 @@ describe('Compute minutes Usage Utils', () => {
       ],
     };
 
-    expect(getUsageDataByYearAsArray(nodes)).toEqual(expectedDataByYear);
+    expect(groupUsageDataByYear(nodes)).toEqual(expectedDataByYear);
   });
 
-  it('getUsageDataByYearByMonthAsObject normalizes data by year and by month', () => {
+  it('groupUsageDataByYearAndMonth normalizes data by year and by month', () => {
     const expectedDataByYearMonth = {
       2021: {
         0: {
@@ -103,12 +102,6 @@ describe('Compute minutes Usage Utils', () => {
       },
     };
 
-    expect(getUsageDataByYearByMonthAsObject(nodes)).toEqual(expectedDataByYearMonth);
-  });
-
-  describe('formatIso8601Date', () => {
-    it('creates a ISO-8601 formated date', () => {
-      expect(formatIso8601Date(2021, 5, 1)).toBe('2021-06-01');
-    });
+    expect(groupUsageDataByYearAndMonth(nodes)).toEqual(expectedDataByYearMonth);
   });
 });

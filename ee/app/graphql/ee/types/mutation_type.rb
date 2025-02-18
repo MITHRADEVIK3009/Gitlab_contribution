@@ -81,6 +81,8 @@ module EE
         mount_mutation ::Mutations::Vulnerabilities::CreateIssueLink
         mount_mutation ::Mutations::Vulnerabilities::CreateExternalIssueLink
         mount_mutation ::Mutations::Vulnerabilities::DestroyExternalIssueLink
+        mount_mutation ::Mutations::Vulnerabilities::BulkSeverityOverride
+        mount_mutation ::Mutations::Vulnerabilities::CreateIssue, experiment: { milestone: '17.9' }
         mount_mutation ::Mutations::Boards::UpdateEpicUserPreferences,
           deprecated: { reason: 'Replaced by WorkItem type', milestone: '17.5' }
         mount_mutation ::Mutations::Boards::EpicBoards::Create,
@@ -103,6 +105,7 @@ module EE
         mount_mutation ::Mutations::BranchRules::ExternalStatusChecks::Create, experiment: { milestone: '16.11' }
         mount_mutation ::Mutations::BranchRules::ExternalStatusChecks::Update, experiment: { milestone: '17.0' }
         mount_mutation ::Mutations::BranchRules::ExternalStatusChecks::Destroy, experiment: { milestone: '17.0' }
+        mount_mutation ::Mutations::Projects::BranchRules::SquashOptions::Delete, experiment: { milestone: '17.9' }
         mount_mutation ::Mutations::InstanceSecurityDashboard::AddProject
         mount_mutation ::Mutations::InstanceSecurityDashboard::RemoveProject
         mount_mutation ::Mutations::DastOnDemandScans::Create
@@ -186,7 +189,6 @@ module EE
         mount_mutation ::Mutations::AuditEvents::Instance::AmazonS3Configurations::Delete
         mount_mutation ::Mutations::AuditEvents::Instance::AmazonS3Configurations::Update
         mount_mutation ::Mutations::AuditEvents::Instance::GoogleCloudLoggingConfigurations::Create
-        mount_mutation ::Mutations::Forecasting::BuildForecast, experiment: { milestone: '16.0' }
         mount_mutation ::Mutations::AuditEvents::Streaming::InstanceHeaders::Create
         mount_mutation ::Mutations::AuditEvents::Streaming::InstanceHeaders::Update
         mount_mutation ::Mutations::AuditEvents::Streaming::InstanceHeaders::Destroy
@@ -197,6 +199,7 @@ module EE
           reason: 'CVS has been enabled permanently. See [this ' \
             'epic](https://gitlab.com/groups/gitlab-org/-/epics/11474) for more information'
         }
+        mount_mutation ::Mutations::Security::CiConfiguration::SetSecretPushProtection
         mount_mutation ::Mutations::Security::CiConfiguration::SetPreReceiveSecretDetection
         mount_mutation ::Mutations::Security::CiConfiguration::SetGroupSecretPushProtection
         mount_mutation ::Mutations::Security::CiConfiguration::SetContainerScanningForRegistry
@@ -274,6 +277,7 @@ module EE
         mount_mutation ::Mutations::ComplianceManagement::ComplianceFramework::ComplianceRequirementsControls::Update,
           experiment: { milestone: '17.9' }
         mount_mutation ::Mutations::Ai::DuoSettings::Update, experiment: { milestone: '17.9' }
+        mount_mutation ::Mutations::Ai::DeleteConversationThread, experiment: { milestone: '17.9' }
 
         prepend(Types::DeprecatedMutations)
       end

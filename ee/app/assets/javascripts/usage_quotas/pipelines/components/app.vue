@@ -9,7 +9,7 @@ import {
   GlSprintf,
 } from '@gitlab/ui';
 import { getSubscriptionPermissionsData } from 'ee/fulfillment/shared_queries/subscription_actions_reason.customer.query.graphql';
-import { getMonthNames } from '~/lib/utils/datetime_utility';
+import { getMonthNames, formatIso8601Date } from '~/lib/utils/datetime_utility';
 import { TYPENAME_GROUP } from '~/graphql_shared/constants';
 import { convertToGraphQLId } from '~/graphql_shared/utils';
 import { captureException } from '~/ci/runner/sentry_utils';
@@ -17,11 +17,11 @@ import { pushEECproductAddToCartEvent } from 'ee/google_tag_manager';
 import { LIMITED_ACCESS_KEYS } from 'ee/usage_quotas/components/constants';
 import { logError } from '~/lib/logger';
 import HelpPageLink from '~/vue_shared/components/help_page_link/help_page_link.vue';
-import getCiMinutesUsageNamespace from '../graphql/queries/ci_minutes.query.graphql';
-import getCiMinutesUsageNamespaceProjects from '../graphql/queries/ci_minutes_projects.query.graphql';
+import getNamespaceCiMinutesUsage from '../graphql/queries/namespace_ci_minutes_usage.query.graphql';
+import getProjectsCiMinutesUsage from '../graphql/queries/projects_ci_minutes_usage.query.graphql';
 import { ERROR_MESSAGE, LABEL_BUY_ADDITIONAL_MINUTES } from '../constants';
 import { USAGE_BY_MONTH_HEADER, USAGE_BY_PROJECT_HEADER } from '../../constants';
-import { getUsageDataByYearAsArray, formatIso8601Date } from '../utils';
+import { groupUsageDataByYear } from '../utils';
 import LimitedAccessModal from '../../components/limited_access_modal.vue';
 import ProjectList from './project_list.vue';
 import MinutesUsagePerMonth from './minutes_usage_per_month.vue';
@@ -85,7 +85,7 @@ export default {
   apollo: {
     ciMinutesUsage: {
       query() {
-        return getCiMinutesUsageNamespace;
+        return getNamespaceCiMinutesUsage;
       },
       variables() {
         return {
@@ -105,7 +105,7 @@ export default {
     },
     projectsCiMinutesUsage: {
       query() {
-        return getCiMinutesUsageNamespaceProjects;
+        return getProjectsCiMinutesUsage;
       },
       variables() {
         return {
@@ -174,7 +174,7 @@ export default {
       );
     },
     usageDataByYear() {
-      return getUsageDataByYearAsArray(this.ciMinutesUsage);
+      return groupUsageDataByYear(this.ciMinutesUsage);
     },
     years() {
       return Object.keys(this.usageDataByYear)
@@ -240,11 +240,20 @@ export default {
 
 <template>
   <div>
+    <gl-alert
+      v-if="!ciMinutesAnyProjectEnabled"
+      variant="info"
+      :dismissible="false"
+      class="gl-my-2"
+      data-testid="instance-runners-disabled-alert"
+    >
+      {{ s__('UsageQuota|Instance runners are disabled in all projects in this namespace.') }}
+    </gl-alert>
     <h2 class="gl-heading-2 gl-my-3" data-testid="overview-subtitle">{{ __('Pipelines') }}</h2>
     <p class="gl-mb-0 gl-text-subtle" data-testid="pipelines-description">
       {{
         s__(
-          'UsageQuota|Compute units usage is calculated based on shared runners duration with cost factors applied.',
+          'UsageQuota|Compute units usage is calculated based on instance runners duration with cost factors applied.',
         )
       }}
       <help-page-link href="ci/pipelines/compute_minutes" anchor="compute-usage-calculation">{{
@@ -315,7 +324,7 @@ export default {
       </gl-form-group>
     </div>
 
-    <gl-alert v-if="error" variant="danger" @dismiss="clearError">
+    <gl-alert v-if="error" variant="danger" data-testid="error-alert" @dismiss="clearError">
       {{ error }}
     </gl-alert>
 

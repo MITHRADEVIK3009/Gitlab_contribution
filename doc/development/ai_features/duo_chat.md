@@ -2,15 +2,14 @@
 stage: AI-powered
 group: Duo Chat
 info: Any user with at least the Maintainer role can merge updates to this content. For details, see https://docs.gitlab.com/ee/development/development_processes.html#development-guidelines-review.
+title: GitLab Duo Chat
 ---
-
-# GitLab Duo Chat
 
 GitLab Duo Chat aims to assist users with AI in ideation and creation tasks as
 well as in learning tasks across the entire Software Development Lifecycle
 (SDLC) to make them faster and more efficient.
 
-[Chat](../../user/gitlab_duo_chat.md) is a part of the [GitLab Duo](../../user/ai_features.md)
+[Chat](../../user/gitlab_duo_chat/_index.md) is a part of the [GitLab Duo](../../user/ai_features.md)
 offering.
 
 Chat can answer different questions and perform certain tasks. It's done with
@@ -56,7 +55,7 @@ That said, it does not mean that Chat can't write commit messages, nor that it w
 ## Set up GitLab Duo Chat
 
 To set up Duo Chat locally, go through the
-[general setup instructions for AI features](index.md).
+[general setup instructions for AI features](_index.md).
 
 ## Working with GitLab Duo Chat
 
@@ -79,7 +78,7 @@ you find a solution.
 | Problem                                                               | Solution                                                                                                                                                                                                                                                                              |
 |-----------------------------------------------------------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | There is no Chat button in the GitLab UI.                             | Make sure your user is a part of a group with Premium or Ultimate license and enabled Chat.                                                                                                                                                                                              |
-| Chat replies with "Forbidden by auth provider" error.                 | Backend can't access LLMs. Make sure your [AI gateway](index.md#required-install-ai-gateway) is set up correctly.                                                                                                                                                                                      |
+| Chat replies with "Forbidden by auth provider" error.                 | Backend can't access LLMs. Make sure your [AI gateway](_index.md#required-install-ai-gateway) is set up correctly.                                                                                                                                                                                      |
 | Requests take too long to appear in UI                               | Consider restarting Sidekiq by running `gdk restart rails-background-jobs`. If that doesn't work, try `gdk kill` and then `gdk start`. Alternatively, you can bypass Sidekiq entirely. To do that temporary alter `Llm::CompletionWorker.perform_async` statements with `Llm::CompletionWorker.perform_inline` |
 | There is no Chat button in GitLab UI when GDK is running on non-SaaS mode | You do not have cloud connector access token record or seat assigned. To create cloud connector access record, in rails console put following code: `CloudConnector::Access.new(data: { available_services: [{ name: "duo_chat", serviceStartTime: ":date_in_the_future" }] }).save`. |
 
@@ -89,7 +88,7 @@ that Chat sends to assist troubleshooting.
 ## Contributing to GitLab Duo Chat
 
 From the code perspective, Chat is implemented in the similar fashion as other
-AI features. Read more about GitLab [AI Abstraction layer](index.md#feature-development-abstraction-layer).
+AI features. Read more about GitLab [AI Abstraction layer](_index.md#feature-development-abstraction-layer).
 
 The Chat feature uses a [zero-shot agent](https://gitlab.com/gitlab-org/gitlab/blob/master/ee/lib/gitlab/llm/chain/agents/zero_shot/executor.rb)
 that includes a system prompt explaining how the large language model should
@@ -245,9 +244,12 @@ LangSmith integration works with any tools, including [Prompt Library](https://g
 
 ### Use tracing with LangSmith
 
-NOTE:
+{{< alert type="note" >}}
+
 Tracing is available in Development and Testing environment only.
 It's not available in Production environment.
+
+{{< /alert >}}
 
 1. Access [LangSmith](https://smith.langchain.com/) and create an account
    1. Optional: [Create an Access Request](https://gitlab.com/gitlab-com/team-member-epics/access-requests/-/issues/new?issuable_template=Individual_Bulk_Access_Request) to be added to the GitLab organization in LangSmith.
@@ -317,7 +319,7 @@ For more information, see [the guideline of the regression evaluator](https://gi
 
 ## GitLab Duo Chat Self-managed End-to-End Tests
 
-In MRs, the end-to-end tests exercise the Duo Chat functionality of self-managed instances by using an instance of the GitLab Linux package
+In MRs, the end-to-end tests exercise the Duo Chat functionality of GitLab Self-Managed instances by using an instance of the GitLab Linux package
 integrated with the `latest` version of AI gateway. The instance of AI gateway is configured to return [mock responses](https://gitlab.com/gitlab-org/modelops/applied-ml/code-suggestions/ai-assist#mocking-ai-model-responses).
 To view the results of these tests, open the `e2e:test-on-omnibus-ee` child pipeline and view the `ai-gateway` job.
 
@@ -394,7 +396,7 @@ Please keep in mind that the clientSubscriptionId must be unique for every reque
 ### Duo Chat GraphQL queries
 
 1. [Set up GitLab Duo Chat](#set-up-gitlab-duo-chat)
-1. Visit [GraphQL explorer](../../api/graphql/index.md#interactive-graphql-explorer).
+1. Visit [GraphQL explorer](../../api/graphql/_index.md#interactive-graphql-explorer).
 1. Execute the `aiAction` mutation. Here is an example:
 
    ```graphql
@@ -505,8 +507,11 @@ Please, see the video ([internal link](https://drive.google.com/file/d/1X6CARf0g
 
 ### (Deprecated) Issue and epic experiments
 
-NOTE:
-This section is deprecated in favor of the [development seed file](model_migration.md#seed-project-and-group-resources-for-testing-and-evaluation).
+{{< alert type="note" >}}
+
+This section is deprecated in favor of the [development seed file](testing_and_validation.md#seed-project-and-group-resources-for-testing-and-evaluation).
+
+{{< /alert >}}
 
 If you would like to use the evaluation framework (as described [here](https://gitlab.com/gitlab-org/modelops/ai-model-validation-and-research/ai-evaluation/prompt-library/-/blob/main/doc/how-to/run_duo_chat_eval.md?ref_type=heads#evaluation-on-issueepic))
 you can import the required groups and projects using this Rake task:
@@ -523,8 +528,11 @@ desired.
 
 #### (Deprecated) Epic and issue fixtures
 
-NOTE:
-This section is deprecated in favor of the [development seed file](model_migration.md#seed-project-and-group-resources-for-testing-and-evaluation).
+{{< alert type="note" >}}
+
+This section is deprecated in favor of the [development seed file](testing_and_validation.md#seed-project-and-group-resources-for-testing-and-evaluation).
+
+{{< /alert >}}
 
 The fixtures are the replicas of the _public_ issues and epics from projects and groups _owned by_ GitLab.
 The internal notes were excluded when they were sampled. The fixtures have been committed into the canonical `gitlab` repository.

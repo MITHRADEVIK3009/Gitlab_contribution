@@ -10,6 +10,7 @@ import {
   ROUTE_NEW_FRAMEWORK,
   ROUTE_EDIT_FRAMEWORK,
   ROUTE_NEW_FRAMEWORK_SUCCESS,
+  ROUTE_EXPORT_FRAMEWORK,
 } from './constants';
 
 import MainLayout from './components/main_layout.vue';
@@ -25,7 +26,11 @@ export function createRouter(basePath, props) {
   const {
     mergeCommitsCsvExportPath,
     groupPath,
+    groupName,
+    groupComplianceCenterPath,
+    projectId,
     projectPath,
+    projectName,
     rootAncestorPath,
     rootAncestorName,
     rootAncestorComplianceCenterPath,
@@ -73,6 +78,11 @@ export function createRouter(basePath, props) {
       component: ProjectsReport,
       props: {
         groupPath,
+        groupName,
+        groupComplianceCenterPath,
+        projectId,
+        projectPath,
+        projectName,
         rootAncestor: {
           path: rootAncestorPath,
           name: rootAncestorName,
@@ -105,6 +115,7 @@ export function createRouter(basePath, props) {
       component: MainLayout,
       props: {
         availableTabs: availableRoutes,
+        projectPath,
         groupPath,
         rootAncestor: {
           path: rootAncestorPath,
@@ -113,6 +124,10 @@ export function createRouter(basePath, props) {
         },
       },
       children: [...availableTabRoutes, { path: '*', redirect: { name: defaultRoute } }],
+    },
+    {
+      name: ROUTE_EXPORT_FRAMEWORK,
+      path: '/frameworks/:id.json',
     },
   ];
 

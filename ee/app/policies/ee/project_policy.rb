@@ -12,6 +12,8 @@ module EE
       desc "User is a security policy bot on the project"
       condition(:security_policy_bot) { user&.security_policy_bot? && team_member? }
 
+      condition(:ci_pipeline_bot) { user&.ci_pipeline_bot? && team_member? }
+
       with_scope :subject
       condition(:repository_mirrors_enabled) { @subject.feature_available?(:repository_mirrors) }
 
@@ -246,6 +248,13 @@ module EE
         end
       end
 
+      MemberRole.all_customizable_admin_permission_keys.each do |ability|
+        desc "Admin custom role that enables #{ability.to_s.tr('_', ' ')}"
+        condition(:"custom_role_enables_#{ability}") do
+          admin_custom_role_ability(@user).allowed?(ability)
+        end
+      end
+
       with_scope :subject
       condition(:suggested_reviewers_available) do
         @subject.can_suggest_reviewers?
@@ -271,11 +280,21 @@ module EE
       end
 
       with_scope :subject
+      condition(:summarize_notes_allowed) do
+        next false unless @user
+
+        ::Gitlab::Llm::FeatureAuthorizer.new(
+          container: subject,
+          feature_name: :summarize_comments,
+          user: @user
+        ).allowed?
+      end
+
+      with_scope :subject
       condition(:target_branch_rules_available) { subject.licensed_feature_available?(:target_branch_rules) }
 
       condition(:pages_multiple_versions_available) do
-        ::Feature.enabled?(:pages_multiple_versions_setting, @subject) &&
-          @subject.licensed_feature_available?(:pages_multiple_versions)
+        @subject.licensed_feature_available?(:pages_multiple_versions)
       end
 
       condition(:merge_requests_is_a_private_feature) do
@@ -298,12 +317,23 @@ module EE
         enable :admin_cicd_variables
       end
 
+      rule { custom_role_enables_admin_protected_environments }.policy do
+        enable :admin_protected_environments
+      end
+
       rule { custom_role_enables_admin_push_rules }.policy do
         enable :admin_push_rules
       end
 
       rule { custom_role_enables_manage_protected_tags }.policy do
         enable :manage_protected_tags
+      end
+
+      rule { can?(:manage_protected_tags) }.policy do
+        enable :read_protected_tags
+        enable :create_protected_tags
+        enable :update_protected_tags
+        enable :destroy_protected_tags
       end
 
       rule { custom_role_enables_admin_integrations }.policy do
@@ -320,6 +350,10 @@ module EE
       rule { custom_role_enables_read_runners }.policy do
         enable :read_project_runners
         enable :read_runner
+      end
+
+      rule { custom_role_enables_read_admin_dashboard }.policy do
+        enable :read_member_access_request
       end
 
       condition(:ci_cancellation_maintainers_only, scope: :subject) do
@@ -477,9 +511,9 @@ module EE
         enable :create_merge_request_from
       end
 
-      rule { pre_receive_secret_detection_available & can?(:admin_security_testing) }.policy do
-        enable :read_pre_receive_secret_detection_info
-        enable :enable_pre_receive_secret_detection
+      rule { secret_push_protection_available & can?(:admin_security_testing) }.policy do
+        enable :read_secret_push_protection_info
+        enable :enable_secret_push_protection
         enable :read_project_security_exclusions
       end
 
@@ -589,6 +623,10 @@ module EE
         prevent(*create_read_update_admin_destroy(:iteration))
       end
 
+      rule { repository_disabled }.policy do
+        prevent :read_code
+      end
+
       rule { dependency_scanning_enabled & can?(:download_code) }.enable :read_dependency
 
       rule { license_scanning_enabled & can?(:download_code) }.enable :read_licenses
@@ -612,6 +650,7 @@ module EE
         enable :manage_project_security_exclusions
         enable :read_project_security_exclusions
         enable :manage_security_settings
+        enable :admin_ci_pipeline_bots
       end
 
       rule { ~runner_performance_insights_available }.prevent :read_runner_usage
@@ -824,7 +863,11 @@ module EE
         enable :create_test_case
       end
 
-      rule { compliance_framework_available & can?(:owner_access) }.enable :admin_compliance_framework
+      condition(:can_admin_compliance_framework_in_group) do
+        in_group? && can?(:admin_compliance_framework, @subject.group)
+      end
+
+      rule { can_admin_compliance_framework_in_group }.enable :admin_compliance_framework
 
       rule { (admin | owner | auditor) & project_level_compliance_dashboard_enabled }.policy do
         enable :read_compliance_dashboard
@@ -982,6 +1025,10 @@ module EE
         enable :build_download_code
       end
 
+      rule { ci_pipeline_bot & can?(:developer_access) }.policy do
+        enable :create_bot_pipeline
+      end
+
       desc "SPP project access to read policy config for pipeline execution policy"
       condition(:spp_repository_access_allowed) do
         Security::OrchestrationPolicyConfiguration.policy_management_project?(project) &&
@@ -999,6 +1046,10 @@ module EE
       rule do
         generate_description_enabled & can?(:create_issue)
       end.enable :generate_description
+
+      rule do
+        summarize_notes_allowed & can?(:read_issue)
+      end.enable :summarize_comments
 
       rule { target_branch_rules_available & maintainer }.policy do
         enable :admin_target_branch_rule
@@ -1061,12 +1112,12 @@ module EE
         enable :update_saved_replies
       end
 
-      condition(:pre_receive_secret_detection_available) do
-        @subject.licensed_feature_available?(:pre_receive_secret_detection)
+      condition(:secret_push_protection_available) do
+        @subject.licensed_feature_available?(:secret_push_protection)
       end
 
-      rule { pre_receive_secret_detection_available & can?(:maintainer_access) }.policy do
-        enable :enable_pre_receive_secret_detection
+      rule { secret_push_protection_available & can?(:maintainer_access) }.policy do
+        enable :enable_secret_push_protection
       end
 
       condition(:container_scanning_for_registry_available) do
@@ -1076,8 +1127,8 @@ module EE
         enable :enable_container_scanning_for_registry
       end
 
-      rule { pre_receive_secret_detection_available & can?(:developer_access) }.policy do
-        enable :read_pre_receive_secret_detection_info
+      rule { secret_push_protection_available & can?(:developer_access) }.policy do
+        enable :read_secret_push_protection_info
       end
 
       condition(:duo_workflow_enabled) do
@@ -1127,6 +1178,20 @@ module EE
       end.enable :access_ai_review_mr
 
       rule { duo_workflow_token & ~duo_features_enabled }.prevent_all
+
+      MemberRole.all_customizable_admin_permission_keys.each do |ability|
+        desc "Admin custom role that enables #{ability.to_s.tr('_', ' ')}"
+        condition(:"admin_custom_role_enables_#{ability}", scope: :user) do
+          ::Authz::CustomAbility.allowed?(@user, ability)
+        end
+      end
+
+      rule { admin_custom_role_enables_read_admin_cicd }.policy do
+        enable :read_project
+        enable :read_commit_status
+        enable :read_build
+        enable :read_pipeline
+      end
     end
 
     override :lookup_access_level!
@@ -1166,6 +1231,12 @@ module EE
     def custom_role_ability(user, subject)
       strong_memoize_with(:custom_role_ability, user, subject) do
         ::Authz::CustomAbility.new(user, subject)
+      end
+    end
+
+    def admin_custom_role_ability(user)
+      strong_memoize_with(:custom_role_ability, user) do
+        ::Authz::CustomAbility.new(user)
       end
     end
   end

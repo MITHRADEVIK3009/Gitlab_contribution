@@ -15,9 +15,20 @@ import { fromYaml } from 'ee/security_orchestration/components/policy_editor/pip
 export const customYaml = `variable: true
 `;
 
+export const invalidYaml = 'variable: true:';
+
 export const customYamlObject = { variable: true };
 
 export const mockPipelineExecutionObject = {
+  content: { include: [{ project: '' }] },
+  description: '',
+  enabled: true,
+  name: '',
+  pipeline_config_strategy: 'inject_policy',
+  type: 'pipeline_execution_policy',
+};
+
+export const mockWithInjectCiPipelineExecutionObject = {
   content: { include: [{ project: '' }] },
   description: '',
   enabled: true,
@@ -62,20 +73,20 @@ metadata:
   compliance_pipeline_migration: true
 `;
 
-export const mockWithoutRefPipelineExecutionManifest = `type: pipeline_execution_policy
-name: Ci config file
+export const mockWithoutRefPipelineExecutionManifest = `name: Ci config file
 description: triggers all protected branches except main
 enabled: true
-pipeline_config_strategy: inject_ci
+pipeline_config_strategy: inject_policy
 content:
   include:
     - project: GitLab.org/GitLab
       file: .pipeline-execution.yml
+type: pipeline_execution_policy
 `;
 
 export const mockWithoutRefPipelineExecutionObject = fromYaml({
   manifest: mockWithoutRefPipelineExecutionManifest,
-}).policy;
+});
 
 export const invalidStrategyManifest = `name: Ci config file
 description: triggers all protected branches except main
@@ -102,7 +113,7 @@ content:
 export const mockPipelineExecutionManifest = `type: pipeline_execution_policy
 name: Include external file
 description: This policy enforces pipeline execution with configuration from external file
-pipeline_config_strategy: inject_ci
+pipeline_config_strategy: inject_policy
 enabled: false
 content:
    include:
@@ -114,7 +125,7 @@ content:
 export const mockPipelineExecutionWithConfigurationManifest = `type: pipeline_execution_policy
 name: Include external file
 description: This policy enforces pipeline execution with configuration from external file
-pipeline_config_strategy: inject_ci
+pipeline_config_strategy: inject_policy
 enabled: false
 skip_ci:
    allowed: true

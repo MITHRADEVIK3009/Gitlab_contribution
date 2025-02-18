@@ -748,6 +748,32 @@ RSpec.describe GlobalPolicy, feature_category: :shared do
         it { is_expected.to duo_chat_enabled_for_user }
       end
     end
+
+    context 'when amazon q is connected' do
+      where(:duo_chat_on_saas, :amazon_q_connected, :allowed_to_use, :ff_enabled, :duo_chat_enabled_for_user) do
+        true  | true  | true  | true  | be_allowed(policy)
+        true  | true  | true  | false | be_disallowed(policy)
+        false | true  | true  | true  | be_allowed(policy)
+        true  | false | true  | true  | be_disallowed(policy)
+        true  | false | false | true  | be_disallowed(policy)
+        true  | true  | false | true  | be_disallowed(policy)
+      end
+
+      with_them do
+        before do
+          allow(::Gitlab::Saas).to receive(:feature_available?).with(:duo_chat_on_saas).and_return(duo_chat_on_saas)
+
+          Ai::Setting.instance.update!(amazon_q_ready: amazon_q_connected)
+          stub_licensed_features(ai_chat: true, amazon_q: true)
+          stub_feature_flags(amazon_q_chat_and_code_suggestions: ff_enabled)
+
+          allow(current_user).to receive(:allowed_to_use?).with(:duo_chat, service_name: :amazon_q_integration,
+            licensed_feature: :amazon_q).and_return(allowed_to_use)
+        end
+
+        it { is_expected.to duo_chat_enabled_for_user }
+      end
+    end
   end
 
   describe 'access_x_ray_on_instance' do
@@ -885,15 +911,16 @@ RSpec.describe GlobalPolicy, feature_category: :shared do
 
   context 'custom permissions' do
     where(:custom_ability, :enabled_permissions) do
-      :read_admin_cicd         | %i[read_admin_cicd access_admin_area]
+      :read_admin_cicd         | %i[read_admin_cicd]
       :read_admin_dashboard    | %i[read_admin_dashboard access_admin_area]
+      :read_admin_monitoring   | %i[read_admin_audit_log read_admin_gitaly_servers read_admin_system_information]
       :read_admin_subscription | %i[read_admin_subscription read_billable_member read_licenses]
+      :read_admin_users        | %i[read_admin_users]
     end
 
     with_them do
       context 'when a user is assigned an admin custom role' do
-        let!(:role) { create(:member_role, custom_ability) }
-        let!(:user_member_role) { create(:user_member_role, member_role: role, user: current_user) }
+        let!(:role) { create(:admin_role, custom_ability, user: current_user) }
 
         context 'when custom_roles feature is enabled' do
           before do

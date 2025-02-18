@@ -90,7 +90,7 @@ RSpec.describe Ci::JobToken::AutopopulateAllowlistService, feature_category: :se
         result = service.execute
 
         expect(result).to be_error
-        expect(result.message).to eq('Gitlab::Utils::TraversalIdCompactor::CompactionLimitCannotBeAchievedError')
+        expect(result.message).to eq('CompactionLimitCannotBeAchievedError')
 
         expect(Ci::JobToken::GroupScopeLink.count).to be(0)
         expect(Ci::JobToken::ProjectScopeLink.count).to be(0)
@@ -109,10 +109,10 @@ RSpec.describe Ci::JobToken::AutopopulateAllowlistService, feature_category: :se
         result = service.execute
 
         expect(result).to be_error
-        expect(result.message).to eq('Gitlab::Utils::TraversalIdCompactor::UnexpectedCompactionEntry')
+        expect(result.message).to eq('UnexpectedCompactionEntry')
       end
 
-      it 'logs a RedundantCompactionEntry error' do
+      it 'logs a RedundantCompactionEntry error', quarantine: 'https://gitlab.com/gitlab-org/gitlab/-/issues/513211' do
         allow(Gitlab::Utils::TraversalIdCompactor).to receive(:compact).and_wrap_original do |original_method, *args|
           original_response = original_method.call(*args)
           original_response << original_response.last.first(2)
@@ -121,7 +121,7 @@ RSpec.describe Ci::JobToken::AutopopulateAllowlistService, feature_category: :se
         result = service.execute
 
         expect(result).to be_error
-        expect(result.message).to eq('Gitlab::Utils::TraversalIdCompactor::RedundantCompactionEntry')
+        expect(result.message).to eq('RedundantCompactionEntry')
       end
     end
 
@@ -147,14 +147,11 @@ RSpec.describe Ci::JobToken::AutopopulateAllowlistService, feature_category: :se
         let(:compaction_limit) { 2 }
 
         it 'raises when the limit cannot be achieved' do
-          expect(Gitlab::ErrorTracking).to receive(:log_exception).with(
-            kind_of(Gitlab::Utils::TraversalIdCompactor::CompactionLimitCannotBeAchievedError),
-            { project_id: accessed_project.id, user_id: maintainer.id }
-          )
+          expect(Gitlab::ErrorTracking).not_to receive(:track_and_raise_for_dev_exception)
           result = service.execute
 
           expect(result).to be_error
-          expect(result.message).to eq('Gitlab::Utils::TraversalIdCompactor::CompactionLimitCannotBeAchievedError')
+          expect(result.message).to eq('CompactionLimitCannotBeAchievedError')
 
           expect(Ci::JobToken::GroupScopeLink.count).to be(0)
           expect(Ci::JobToken::ProjectScopeLink.count).to be(0)
@@ -173,6 +170,32 @@ RSpec.describe Ci::JobToken::AutopopulateAllowlistService, feature_category: :se
           )
         end
       end
+    end
+  end
+
+  describe '#unsafe_execute!' do
+    let(:service) { described_class.new(accessed_project, maintainer) }
+
+    it 'does not raise an access denied error' do
+      expect { service.unsafe_execute! }.not_to raise_error
+    end
+  end
+
+  context 'with an unexpected exception' do
+    it 'reports the error' do
+      expect(Ci::JobToken::Allowlist).to receive(:new).and_raise("Something went wrong")
+      expect(Gitlab::ErrorTracking).to receive(:track_and_raise_for_dev_exception).with(
+        kind_of(StandardError),
+        { project_id: accessed_project.id, user_id: maintainer.id }
+      )
+
+      result = service.unsafe_execute!
+
+      expect(result).to be_error
+      expect(result.message.to_s).to eq('Something went wrong')
+
+      expect(Ci::JobToken::GroupScopeLink.count).to be(0)
+      expect(Ci::JobToken::ProjectScopeLink.count).to be(0)
     end
   end
 end

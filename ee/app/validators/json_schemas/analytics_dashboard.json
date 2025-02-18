@@ -24,6 +24,7 @@
         "status": {
           "enum": [
             "beta",
+            "experiment",
             null
           ]
         },
@@ -88,6 +89,17 @@
         },
         "numberOfDaysLimit": {
           "type": "number"
+        },
+        "options": {
+          "$ref": "#/definitions/DateRangeFilterOptions"
+        },
+        "defaultOption": {
+          "type": "string",
+          "oneOf": [
+            {
+              "$ref": "#/definitions/DateRangeFilterOptions/items"
+            }
+          ]
         }
       }
     },
@@ -102,7 +114,10 @@
           "$ref": "#/definitions/GridAttributes"
         },
         "visualization": {
-          "type": "string"
+          "type": [
+            "string",
+            "object"
+          ]
         },
         "queryOverrides": {
           "$ref": "#/definitions/QueryOverrides"
@@ -161,9 +176,7 @@
           "type": "integer"
         }
       },
-      "required": [
-
-      ],
+      "required": [],
       "title": "PanelOptions"
     },
     "QueryOverrides": {
@@ -180,9 +193,7 @@
           "$ref": "#/definitions/QueryFilters"
         }
       },
-      "required": [
-
-      ],
+      "required": [],
       "title": "QueryOverrides"
     },
     "TimeDimensions": {
@@ -221,10 +232,22 @@
           }
         }
       },
-      "required": [
-
-      ],
+      "required": [],
       "title": "Filters"
+    },
+    "DateRangeFilterOptions": {
+      "type": "array",
+      "items": {
+        "enum": [
+          "today",
+          "custom",
+          "7d",
+          "30d",
+          "60d",
+          "90d",
+          "180d"
+        ]
+      }
     }
   }
 }

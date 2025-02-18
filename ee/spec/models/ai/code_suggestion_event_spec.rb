@@ -11,6 +11,16 @@ RSpec.describe Ai::CodeSuggestionEvent, feature_category: :code_suggestions do
   it { is_expected.to belong_to(:organization) }
   it { is_expected.to belong_to(:user) }
 
+  it_behaves_like 'common ai_usage_event'
+
+  describe '.payload_attributes' do
+    it 'has list of payload attributes' do
+      expect(described_class.payload_attributes).to match_array(
+        %w[language suggestion_size unique_tracking_id branch_name]
+      )
+    end
+  end
+
   describe 'validations' do
     it { is_expected.to validate_presence_of(:user_id) }
     it { is_expected.to validate_presence_of(:timestamp) }
@@ -42,14 +52,22 @@ RSpec.describe Ai::CodeSuggestionEvent, feature_category: :code_suggestions do
 
   describe '#to_clickhouse_csv_row', :freeze_time do
     let(:attributes) do
-      super().merge(user: user, timestamp: 1.day.ago, suggestion_size: 3, language: 'foo', unique_tracking_id: 'bar',
-        branch_name: 'main')
+      super().merge(
+        user: user,
+        timestamp: 1.day.ago,
+        payload: {
+          suggestion_size: 3,
+          language: 'foo',
+          unique_tracking_id: 'bar',
+          branch_name: 'main'
+        }
+      )
     end
 
     it 'returns serialized attributes hash' do
       expect(event.to_clickhouse_csv_row).to eq({
         user_id: user.id,
-        event: described_class::EVENTS['code_suggestion_shown_in_ide'],
+        event: described_class.events[:code_suggestion_shown_in_ide],
         timestamp: 1.day.ago.to_f,
         suggestion_size: 3,
         language: 'foo',
@@ -70,7 +88,15 @@ RSpec.describe Ai::CodeSuggestionEvent, feature_category: :code_suggestions do
 
     context 'when the model is valid' do
       let(:attributes) do
-        super().merge(user: user, timestamp: 1.day.ago, suggestion_size: 3, language: 'foo', unique_tracking_id: 'bar')
+        super().merge(
+          user: user,
+          timestamp: 1.day.ago,
+          payload: {
+            suggestion_size: 3,
+            language: 'foo',
+            unique_tracking_id: 'bar'
+          }
+        )
       end
 
       it 'adds model attributes to write buffer' do

@@ -4,10 +4,11 @@ require 'spec_helper'
 
 RSpec.describe Gitlab::Llm::Chain::Utils::ChatConversation, feature_category: :duo_chat do
   describe "#truncated_conversation_list" do
-    subject(:conversation) { described_class.new(user).truncated_conversation_list }
+    subject(:conversation) { described_class.new(user, thread).truncated_conversation_list }
 
     let_it_be(:organization) { create(:organization) }
     let(:user) { create(:user, organizations: [organization]) }
+    let(:thread) { create(:ai_conversation_thread, user: user) }
 
     before do
       allow(::Gitlab::Llm::ChatStorage).to receive(:last_conversation).and_return(messages)
@@ -33,7 +34,7 @@ RSpec.describe Gitlab::Llm::Chain::Utils::ChatConversation, feature_category: :d
       end
 
       context "with limit on messages" do
-        subject(:conversation) { described_class.new(user).truncated_conversation_list(last_n: 3) }
+        subject(:conversation) { described_class.new(user, thread).truncated_conversation_list(last_n: 3) }
 
         it "returns exact number of messages" do
           expect(history).to contain_exactly("answer 1", "question 2", "answer 2")
@@ -108,6 +109,36 @@ RSpec.describe Gitlab::Llm::Chain::Utils::ChatConversation, feature_category: :d
 
       it "returns only successful conversations in a right order" do
         expect(history).to contain_exactly("question 1", "answer 1", "question 2", "answer 3")
+      end
+    end
+
+    context "with the last user message" do
+      let(:messages) do
+        [
+          build(:ai_chat_message, :assistant, request_id: nil, content: 'comment 1'),
+          build(:ai_chat_message, request_id: nil, content: "follow up question")
+        ]
+      end
+
+      let(:history) { conversation.pluck(:content) }
+
+      it "does not include the last user message" do
+        expect(history).to contain_exactly("comment 1")
+      end
+    end
+
+    context "with the last assistant message" do
+      let(:messages) do
+        [
+          build(:ai_chat_message, request_id: nil, content: "question 1"),
+          build(:ai_chat_message, :assistant, request_id: nil, content: 'answer 1')
+        ]
+      end
+
+      let(:history) { conversation.pluck(:content) }
+
+      it "does not remove the last assistant message" do
+        expect(history).to contain_exactly("question 1", "answer 1")
       end
     end
   end

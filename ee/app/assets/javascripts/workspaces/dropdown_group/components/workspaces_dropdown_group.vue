@@ -33,10 +33,10 @@ export const i18n = {
   ),
 };
 
-const workspacesHelpPath = helpPagePath('user/workspace/index.md');
-const workspacesTroubleshootingDocsPath = helpPagePath('user/workspace/configuration.html', {
-  anchor: 'troubleshooting',
-});
+const workspacesHelpPath = helpPagePath('user/workspace/_index.md');
+const workspacesTroubleshootingDocsPath = helpPagePath(
+  'user/workspace/workspaces_troubleshooting.html',
+);
 
 export default {
   components: {
@@ -69,6 +69,11 @@ export default {
     borderPosition: {
       type: String,
       required: true,
+    },
+    gitRef: {
+      type: String,
+      required: false,
+      default: '',
     },
   },
   apollo: {
@@ -123,7 +128,9 @@ export default {
       return this.$apollo.queries.workspaces.loading;
     },
     newWorkspacePathWithProjectId() {
-      return `${this.newWorkspacePath}?project=${encodeURIComponent(this.projectFullPath)}`;
+      const basePath = `${this.newWorkspacePath}?project=${encodeURIComponent(this.projectFullPath)}`;
+
+      return this.gitRef ? `${basePath}&gitRef=${this.gitRef}` : basePath;
     },
   },
   methods: {

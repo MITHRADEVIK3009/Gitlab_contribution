@@ -38,9 +38,13 @@ const createComponent = async (
   mockResolver = jest.fn().mockResolvedValue({
     data: {
       project: {
+        __typename: 'Project',
         id: '1234',
         repository: {
+          __typename: 'Repository',
+          empty: blobControlsDataMock.repository.empty,
           blobs: {
+            __typename: 'RepositoryBlobConnection',
             nodes: [{ ...blobControlsDataMock.repository.blobs.nodes[0], ...blobInfoOverrides }],
           },
         },
@@ -55,6 +59,8 @@ const createComponent = async (
     apolloProvider: createMockApollo([[blobControlsQuery, mockResolver]]),
     provide: {
       glFeatures,
+      canModifyBlob: true,
+      canModifyBlobWithWebIde: true,
     },
     propsData: {
       projectPath,
@@ -112,7 +118,7 @@ describe('Blob controls component', () => {
     });
 
     it('does not render blame button when blobInfo.externalStorage is "lfs"', async () => {
-      await createComponent({}, { externalStorage: 'lfs' });
+      await createComponent({}, { storedExternally: true, externalStorage: 'lfs' });
 
       expect(findBlameButton().exists()).toBe(false);
     });
@@ -160,27 +166,12 @@ describe('Blob controls component', () => {
 
       expect(findOverflowMenu().exists()).toBe(true);
       expect(findOverflowMenu().props()).toEqual({
-        name: 'file.js',
         projectPath: 'some/project',
-        path: 'some/file.js',
-        rawPath: 'https://testing.com/flightjs/flight/snippets/51/raw',
         isBinary: true,
-        environmentName: '',
-        environmentPath: '',
         isEmpty: false,
         overrideCopy: true,
-        simpleViewer: {
-          renderError: null,
-          tooLarge: false,
-          type: 'simple',
-          fileType: 'rich',
-        },
-        richViewer: {
-          renderError: 'too big file',
-          tooLarge: false,
-          type: 'rich',
-          fileType: 'rich',
-        },
+        isEmptyRepository: false,
+        isUsingLfs: false,
       });
     });
 

@@ -1,11 +1,11 @@
 import Vue, { nextTick } from 'vue';
 import VueApollo from 'vue-apollo';
-import { GlAlert, GlButton } from '@gitlab/ui';
+import { GlButton } from '@gitlab/ui';
 import MinutesUsagePerMonth from 'ee/usage_quotas/pipelines/components/minutes_usage_per_month.vue';
 import MonthlyUnitsUsageSummary from 'ee/usage_quotas/pipelines/components/cards/monthly_units_usage_summary.vue';
 import AdditionalUnitsUsageSummary from 'ee/usage_quotas/pipelines/components/cards/additional_units_usage_summary.vue';
-import getCiMinutesMonthlySummary from 'ee/usage_quotas/pipelines/graphql/queries/ci_minutes.query.graphql';
-import getCiMinutesMonthSummaryWithProjects from 'ee/usage_quotas/pipelines/graphql/queries/ci_minutes_projects.query.graphql';
+import getCiMinutesMonthlySummary from 'ee/usage_quotas/pipelines/graphql/queries/namespace_ci_minutes_usage.query.graphql';
+import getCiMinutesMonthSummaryWithProjects from 'ee/usage_quotas/pipelines/graphql/queries/projects_ci_minutes_usage.query.graphql';
 import { pushEECproductAddToCartEvent } from 'ee/google_tag_manager';
 import { shallowMountExtended } from 'helpers/vue_test_utils_helper';
 import waitForPromises from 'helpers/wait_for_promises';
@@ -22,8 +22,8 @@ import { logError } from '~/lib/logger';
 import HelpPageLink from '~/vue_shared/components/help_page_link/help_page_link.vue';
 import {
   defaultProvide,
-  mockGetCiMinutesUsageNamespace,
-  mockGetCiMinutesUsageNamespaceProjects,
+  mockGetNamespaceCiMinutesUsage,
+  mockGetProjectsCiMinutesUsage,
   emptyMockGetCiMinutesUsageNamespaceProjects,
   defaultProjectListProps,
 } from '../mock_data';
@@ -38,7 +38,9 @@ describe('PipelineUsageApp', () => {
   let wrapper;
 
   const findDescription = () => wrapper.findByTestId('pipelines-description');
-  const findAlert = () => wrapper.findComponent(GlAlert);
+  const findDisabledStateAlert = () =>
+    wrapper.findComponentByTestId('instance-runners-disabled-alert');
+  const findErrorAlert = () => wrapper.findComponentByTestId('error-alert');
   const findProjectList = () => wrapper.findComponent(ProjectList);
   const findBuyAdditionalMinutesButton = () => wrapper.findComponent(GlButton);
   const findMonthlyUsageOverview = () => wrapper.findComponent(MonthlyUnitsUsageSummary);
@@ -100,16 +102,23 @@ describe('PipelineUsageApp', () => {
   };
 
   beforeEach(() => {
-    ciMinutesHandler.mockResolvedValue(mockGetCiMinutesUsageNamespace);
-    ciMinutesProjectsHandler.mockResolvedValue(mockGetCiMinutesUsageNamespaceProjects);
+    ciMinutesHandler.mockResolvedValue(mockGetNamespaceCiMinutesUsage);
+    ciMinutesProjectsHandler.mockResolvedValue(mockGetProjectsCiMinutesUsage);
   });
 
   describe('rendering', () => {
+    it('renders an alert if instance runners are disabled', () => {
+      createComponent({ provide: { ciMinutesAnyProjectEnabled: false } });
+
+      const alert = findDisabledStateAlert();
+      expect(alert.exists()).toBe(true);
+    });
+
     it('renders description with a help link', () => {
       createComponent();
 
       expect(findDescription().text()).toContain(
-        'Compute units usage is calculated based on shared runners duration with cost factors applied.',
+        'Compute units usage is calculated based on instance runners duration with cost factors applied.',
       );
 
       expect(findDescription().findComponent(HelpPageLink).attributes()).toMatchObject({
@@ -256,7 +265,7 @@ describe('PipelineUsageApp', () => {
     });
 
     it('renders failed request error message', () => {
-      expect(findAlert().text()).toBe(ERROR_MESSAGE);
+      expect(findErrorAlert().text()).toBe(ERROR_MESSAGE);
     });
 
     it('captures the exception in Sentry', async () => {

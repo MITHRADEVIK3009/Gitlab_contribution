@@ -2,9 +2,8 @@
 stage: Systems
 group: Gitaly
 info: Any user with at least the Maintainer role can merge updates to this content. For details, see https://docs.gitlab.com/ee/development/development_processes.html#development-guidelines-review.
+title: Gitaly development guidelines
 ---
-
-# Gitaly development guidelines
 
 [Gitaly](https://gitlab.com/gitlab-org/gitaly) is a high-level Git RPC service used by GitLab Rails,
 Workhorse and GitLab Shell.
@@ -118,11 +117,14 @@ Usually, GitLab CE/EE tests use a local clone of Gitaly in
 `GITALY_SERVER_VERSION`. The `GITALY_SERVER_VERSION` file supports also
 branches and SHA to use a custom commit in [the repository](https://gitlab.com/gitlab-org/gitaly).
 
-NOTE:
+{{< alert type="note" >}}
+
 With the introduction of auto-deploy for Gitaly, the format of
 `GITALY_SERVER_VERSION` was aligned with Omnibus syntax.
 It no longer supports `=revision`, it evaluates the file content as a Git
 reference (branch or SHA). Only if it matches a semantic version does it prepend a `v`.
+
+{{< /alert >}}
 
 If you want to run tests locally against a modified version of Gitaly you
 can replace `tmp/tests/gitaly` with a symlink. This is much faster
@@ -156,7 +158,7 @@ running tests:
 GITALY_REPO_URL=https://gitlab.com/nick.thomas/gitaly bundle exec rspec spec/lib/gitlab/git/repository_spec.rb
 ```
 
-If your fork of Gitaly is private, you can generate a [Deploy Token](../user/project/deploy_tokens/index.md)
+If your fork of Gitaly is private, you can generate a [Deploy Token](../user/project/deploy_tokens/_index.md)
 and specify it in the URL:
 
 ```shell
@@ -165,7 +167,7 @@ GITALY_REPO_URL=https://gitlab+deploy-token-1000:token-here@gitlab.com/nick.thom
 
 To use a custom Gitaly repository in CI/CD, for instance if you want your
 GitLab fork to always use your own Gitaly fork, set `GITALY_REPO_URL`
-as a [CI/CD variable](../ci/variables/index.md).
+as a [CI/CD variable](../ci/variables/_index.md).
 
 ### Use a locally modified version of Gitaly RPC client
 
@@ -199,7 +201,7 @@ Re-run steps 2-5 each time you want to try out new changes.
 
 ---
 
-[Return to Development documentation](index.md)
+[Return to Development documentation](_index.md)
 
 ## Wrapping RPCs in feature flags
 
@@ -277,9 +279,12 @@ Pay attention to the name of the flag and the one used in the Rails console. The
 between them (dashes replaced by underscores and name prefix is changed). Make sure to prefix all
 flags with `gitaly_`.
 
-NOTE:
+{{< alert type="note" >}}
+
 If not set in GitLab, feature flags are read as false from the console and Gitaly uses their
 default value. The default value depends on the GitLab version.
+
+{{< /alert >}}
 
 ### Testing with GDK
 

@@ -9,6 +9,10 @@ module Gitlab
       # `FNM_PATHNAME` makes sure ** matches path separators
       FNMATCH_FLAGS = (::File::FNM_DOTMATCH | ::File::FNM_PATHNAME).freeze
 
+      # Maxmimum number of references to validate
+      # This maximum is currently not based on any benchmark
+      MAX_REFERENCES = 200
+
       def initialize(blob)
         @blob = blob
         @errors = []
@@ -61,11 +65,20 @@ module Gitlab
         matches = []
 
         parsed_data.each do |_, section_entries|
-          matching_pattern = section_entries.keys.reverse.detect do |pattern|
-            path_matches?(pattern, path)
-          end
+          if Feature.enabled?(:codeowners_file_exclusions, project)
+            matching_patterns = section_entries.keys.reverse.select { |pattern| path_matches?(pattern, path) }
+            matching_entries = matching_patterns.map { |pattern| section_entries[pattern] }
 
-          matches << section_entries[matching_pattern].dup if matching_pattern
+            next if matching_entries.any?(&:exclusion?)
+
+            matches << matching_entries.first.dup if matching_entries.any?
+          else
+            matching_pattern = section_entries.keys.reverse.detect do |pattern|
+              path_matches?(pattern, path)
+            end
+
+            matches << section_entries[matching_pattern].dup if matching_pattern
+          end
         end
 
         matches
@@ -73,11 +86,29 @@ module Gitlab
 
       def valid?
         parsed_data
+        validate_users
 
         errors.none?
       end
 
       private
+
+      def project
+        @blob&.repository&.project
+      end
+
+      def validate_users
+        # Avoids querying the database for users if there are still syntax errors
+        return if errors.present?
+
+        return unless project && Feature.enabled?(:validate_codeowner_users, project)
+
+        entries = parsed_data.values.flat_map(&:values)
+        validation_errors = UserPermissionCheck.new(project, entries, limit: MAX_REFERENCES).errors
+        validation_errors.each do |e|
+          add_error(e[:error], e[:line_number])
+        end
+      end
 
       def data
         return "" if @blob.nil? || @blob.binary?
@@ -120,10 +151,16 @@ module Gitlab
 
       def parse_entry(line, parsed, section, line_number)
         pattern, _separator, entry_owners = line.partition(/(?<!\\)\s+/)
+
+        if Feature.enabled?(:codeowners_file_exclusions, project)
+          is_exclusion = pattern.start_with?('!')
+          pattern = pattern[1..] if is_exclusion
+        end
+
         normalized_pattern = normalize_pattern(pattern)
 
-        if entry_owners.present? && ReferenceExtractor.new(entry_owners).references.blank?
-          add_error(Error::INVALID_ENTRY_OWNER_FORMAT, line_number)
+        if entry_owners.split.any? { |owner| invalid_owner?(owner) }
+          add_error(Error::MALFORMED_ENTRY_OWNER, line_number)
         end
 
         owners = entry_owners.presence || section.default_owners
@@ -133,9 +170,16 @@ module Gitlab
         parsed[section.name][normalized_pattern] = Entry.new(
           pattern,
           owners,
-          section.name,
-          section.optional,
-          section.approvals)
+          section: section.name,
+          optional: section.optional,
+          approvals_required: section.approvals,
+          exclusion: Feature.enabled?(:codeowners_file_exclusions, project) && is_exclusion,
+          line_number: line_number
+        )
+      end
+
+      def invalid_owner?(owner)
+        ReferenceExtractor.new(owner).references.blank?
       end
 
       def skip?(line)

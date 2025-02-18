@@ -26,6 +26,9 @@ export function initNewProjectForm() {
     namespaceId,
     userNamespaceId,
     trackLabel,
+    canSelectNamespace,
+    canCreateProject,
+    userProjectLimit,
     newProjectGuidelines,
   } = el.dataset;
 
@@ -40,14 +43,22 @@ export function initNewProjectForm() {
     importSourcesEnabled: parseBoolean(importSourcesEnabled),
     namespaceFullPath,
     namespaceId,
-    userNamespaceId,
     trackLabel,
+    canSelectNamespace: parseBoolean(canSelectNamespace),
+    userProjectLimit: parseInt(userProjectLimit, 10),
     newProjectGuidelines,
   };
 
   const provide = {
+    canCreateProject: parseBoolean(canCreateProject),
     projectHelpPath,
     pushToCreateProjectCommand,
+    namespaceId,
+    userNamespaceId,
+    rootPath,
+    parentGroupUrl,
+    parentGroupName,
+    projectsUrl,
   };
 
   return new Vue({

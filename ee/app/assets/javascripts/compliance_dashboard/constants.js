@@ -43,6 +43,7 @@ export const ROUTE_FRAMEWORKS = 'frameworks';
 export const ROUTE_NEW_FRAMEWORK = 'new_framework';
 export const ROUTE_NEW_FRAMEWORK_SUCCESS = 'new_framework_success';
 export const ROUTE_EDIT_FRAMEWORK = 'frameworks/:id';
+export const ROUTE_EXPORT_FRAMEWORK = 'frameworks/:id.json';
 export const FRAMEWORKS_LABEL_BACKGROUND = '#737278';
 
 export const FRAMEWORKS_FILTER_TYPE_PROJECT = 'project';
@@ -65,6 +66,7 @@ export const i18n = {
   ),
   frameworksTab: s__('Compliance Center|Frameworks'),
   projectsTab: __('Projects'),
+  projectTab: __('Project'),
   heading: __('Compliance center'),
   standardsAdherenceTab: s__('Compliance Center|Standards Adherence'),
   subheading: s__(
@@ -73,7 +75,7 @@ export const i18n = {
   violationsTab: s__('Compliance Center|Violations'),
 };
 
-export const POLICY_SCOPES_DOCS_URL = `${DOCS_URL_IN_EE_DIR}/user/application_security/policies/index.html#scope`;
+export const POLICY_SCOPES_DOCS_URL = `${DOCS_URL_IN_EE_DIR}/user/application_security/policies/_index.html#scope`;
 
 export const CREATE_FRAMEWORKS_DOCS_URL = `${DOCS_URL_IN_EE_DIR}/user/group/compliance_frameworks.html#prerequisites`;
 

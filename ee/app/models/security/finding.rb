@@ -17,8 +17,8 @@ module Security
 
     MAX_PARTITION_SIZE = 100.gigabyte
     ATTRIBUTES_DELEGATED_TO_FINDING_DATA = %i[name description solution location identifiers links false_positive?
-                                              assets evidence details remediation_byte_offsets
-                                              raw_source_code_extract].freeze
+      assets evidence details remediation_byte_offsets
+      raw_source_code_extract].freeze
 
     self.table_name = 'security_findings'
     self.primary_key = :id # As ActiveRecord does not support compound PKs
@@ -46,6 +46,7 @@ module Security
     has_many :issue_links, through: :vulnerability
     has_many :external_issue_links, through: :vulnerability
     has_many :merge_request_links, through: :vulnerability
+    has_many :severity_overrides, through: :vulnerability
 
     has_many :feedbacks,
       class_name: 'Vulnerabilities::Feedback',
@@ -120,6 +121,7 @@ module Security
     scope :with_feedbacks, -> { includes(:feedbacks) }
     scope :with_vulnerability, -> { includes(:vulnerability) }
     scope :with_state_transitions, -> { with_vulnerability.includes(:state_transitions) }
+    scope :with_severity_overrides, -> { with_vulnerability.includes(:severity_overrides) }
     scope :with_issue_links, -> { with_vulnerability.includes(:issue_links) }
     scope :with_external_issue_links, -> { with_vulnerability.includes(:external_issue_links) }
     scope :with_merge_request_links, -> { with_vulnerability.includes(:merge_request_links) }
@@ -149,8 +151,12 @@ module Security
       )
     end
 
-    delegate :scan_type, :pipeline, :remediations_proxy, to: :scan, allow_nil: true
-    delegate :project, :sha, to: :pipeline
+    scope :except_scanners, ->(scanners) do
+      where.not(scanner: scanners)
+    end
+
+    delegate :scan_type, :project, :pipeline, :remediations_proxy, to: :scan, allow_nil: true
+    delegate :sha, to: :pipeline
 
     class << self
       def count_by_scan_type

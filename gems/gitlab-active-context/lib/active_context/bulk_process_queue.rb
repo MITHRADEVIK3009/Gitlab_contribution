@@ -48,7 +48,7 @@ module ActiveContext
 
       refs = deserialize_all(specs_buffer)
 
-      Reference.preload(refs).each do |ref| # rubocop: disable Rails/FindEach -- not ActiveRecord
+      Reference.preprocess_references(refs).each do |ref|
         bulk_processor.process(ref)
       end
 
@@ -59,7 +59,7 @@ module ActiveContext
       logger.info(
         'class' => self.class.name,
         'message' => 'bulk_indexer_flushed',
-        'meta.indexing.search_flushing_duration_s' => flushing_duration_s
+        'meta.indexing.flushing_duration_s' => flushing_duration_s
       )
 
       # Re-enqueue any failures so they are retried

@@ -36,16 +36,13 @@ export default {
   },
   computed: {
     severityOptions() {
-      return Object.keys(SEVERITY_LEVELS).map((key) => ({
-        value: key,
-        text: SEVERITY_LEVELS[key],
+      return Object.entries(SEVERITY_LEVELS).map(([value, text]) => ({
+        value,
+        text,
       }));
     },
   },
   methods: {
-    show() {
-      this.$refs.modal.show();
-    },
     selectSeverity(value) {
       this.severity = value;
       this.severityValid = true;
@@ -62,8 +59,8 @@ export default {
         return;
       }
 
-      this.$emit('severityChange', {
-        severity: this.severity,
+      this.$emit('change', {
+        newSeverity: this.severity,
         comment: this.comment,
       });
       this.resetForm();
@@ -83,7 +80,6 @@ export default {
 </script>
 <template>
   <gl-modal
-    ref="modal"
     size="sm"
     :modal-id="modalId"
     :title="s__('VulnerabilityManagement|Change severity')"

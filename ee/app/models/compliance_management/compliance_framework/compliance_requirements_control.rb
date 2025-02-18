@@ -28,7 +28,8 @@ module ComplianceManagement
         merge_request_prevent_author_approval: 2,
         merge_request_prevent_committers_approval: 3,
         project_visibility_not_internal: 4,
-        default_branch_protected: 5
+        default_branch_protected: 5,
+        external_control: 10000
       }
 
       enum control_type: {
@@ -43,9 +44,18 @@ module ComplianceManagement
       validate :validate_internal_expression, if: :internal?
       validate :controls_count_per_requirement
 
-      validates :external_url, presence: true, addressable_url: true, if: :external?
-      validates :name, uniqueness: { scope: :compliance_requirement_id }
+      validates :external_url, presence: true, addressable_url: true,
+        uniqueness: { scope: :compliance_requirement_id }, if: :external?
+      validates :name, uniqueness: { scope: :compliance_requirement_id }, if: :internal?
       validates :secret_token, presence: true, if: :external?
+
+      def expression_as_hash(symbolize_names: false)
+        ::Gitlab::Json.parse(expression, symbolize_names: symbolize_names)
+      rescue JSON::ParserError
+        errors.add(:expression, _('should be a valid json object.'))
+
+        nil
+      end
 
       private
 
@@ -62,14 +72,15 @@ module ComplianceManagement
       def validate_internal_expression
         return if expression.blank?
 
-        expression_schema_errors = CONTROL_EXPRESSION_SCHEMA.validate(Gitlab::Json.parse(expression)).to_a
+        hashed_expression = expression_as_hash
+        return if errors[:expression].any?
+
+        expression_schema_errors = CONTROL_EXPRESSION_SCHEMA.validate(hashed_expression).to_a
         return if expression_schema_errors.blank?
 
         expression_schema_errors.each do |error|
           errors.add(:expression, JSONSchemer::Errors.pretty(error))
         end
-      rescue JSON::ParserError
-        errors.add(:expression, _('should be a valid json object.'))
       end
     end
   end

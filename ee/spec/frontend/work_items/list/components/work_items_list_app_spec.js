@@ -8,7 +8,11 @@ import CreateWorkItemModal from '~/work_items/components/create_work_item_modal.
 import WorkItemsListApp from '~/work_items/pages/work_items_list_app.vue';
 import EEWorkItemsListApp from 'ee/work_items/pages/work_items_list_app.vue';
 import { CREATED_DESC } from '~/issues/list/constants';
-import { WORK_ITEM_TYPE_ENUM_EPIC } from '~/work_items/constants';
+import {
+  WORK_ITEM_TYPE_ENUM_EPIC,
+  WORK_ITEM_TYPE_ENUM_ISSUE,
+  BASE_ALLOWED_CREATE_TYPES,
+} from '~/work_items/constants';
 import getWorkItemsQuery from '~/work_items/graphql/list/get_work_items.query.graphql';
 import workItemBulkUpdateMutation from '~/work_items/graphql/work_item_bulk_update.mutation.graphql';
 import workItemParent from 'ee/work_items/graphql/list/work_item_parent.query.graphql';
@@ -39,7 +43,6 @@ describeSkipVue3(skipReason, () => {
 
   const baseProvide = {
     groupIssuesPath: 'groups/gitlab-org/-/issues',
-    workItemType: 'EPIC',
     fullPath: 'gitlab-org',
   };
 
@@ -61,6 +64,8 @@ describeSkipVue3(skipReason, () => {
     canBulkEditEpics = true,
     bulkUpdateMutationEnabled = true,
     isGroup = true,
+    workItemType = WORK_ITEM_TYPE_ENUM_EPIC,
+    props = {},
   } = {}) => {
     wrapper = shallowMountExtended(EEWorkItemsListApp, {
       provide: {
@@ -68,6 +73,7 @@ describeSkipVue3(skipReason, () => {
         showNewIssueLink,
         canBulkEditEpics,
         isGroup,
+        workItemType,
         glFeatures: {
           bulkUpdateWorkItemsMutation: bulkUpdateMutationEnabled,
         },
@@ -77,6 +83,9 @@ describeSkipVue3(skipReason, () => {
         EmptyStateWithoutAnyIssues: {
           template: '<div></div>',
         },
+      },
+      propsData: {
+        ...props,
       },
     });
   };
@@ -90,6 +99,7 @@ describeSkipVue3(skipReason, () => {
     showNewIssueLink = true,
     canBulkEditEpics = true,
     bulkUpdateMutationEnabled = true,
+    workItemType = WORK_ITEM_TYPE_ENUM_EPIC,
   } = {}) => {
     wrapper = mountExtended(EEWorkItemsListApp, {
       apolloProvider: createMockApollo([
@@ -101,6 +111,7 @@ describeSkipVue3(skipReason, () => {
         hasEpicsFeature,
         showNewIssueLink,
         canBulkEditEpics,
+        workItemType,
         glFeatures: {
           bulkUpdateWorkItemsMutation: bulkUpdateMutationEnabled,
         },
@@ -141,6 +152,39 @@ describeSkipVue3(skipReason, () => {
       expect(findCreateWorkItemModal().exists()).toBe(true);
       expect(findCreateWorkItemModal().props()).toMatchObject({
         isGroup: true,
+        workItemTypeName: WORK_ITEM_TYPE_ENUM_EPIC,
+      });
+    });
+
+    it('passes the `alwaysShowWorkItemTypeSelect` props for project level', () => {
+      mountComponent({
+        hasEpicsFeature: true,
+        showNewIssueLink: true,
+        isGroup: false,
+        workItemType: WORK_ITEM_TYPE_ENUM_ISSUE,
+      });
+
+      expect(findCreateWorkItemModal().exists()).toBe(true);
+      expect(findCreateWorkItemModal().props()).toMatchObject({
+        isGroup: false,
+        alwaysShowWorkItemTypeSelect: true,
+        allowedWorkItemTypes: BASE_ALLOWED_CREATE_TYPES,
+        workItemTypeName: WORK_ITEM_TYPE_ENUM_ISSUE,
+      });
+    });
+
+    it('does not pass the `allowedWorkItemTypes` props for group level', () => {
+      mountComponent({
+        hasEpicsFeature: true,
+        showNewIssueLink: true,
+        isGroup: true,
+        workItemType: WORK_ITEM_TYPE_ENUM_EPIC,
+      });
+
+      expect(findCreateWorkItemModal().exists()).toBe(true);
+      expect(findCreateWorkItemModal().props()).toMatchObject({
+        isGroup: true,
+        allowedWorkItemTypes: [],
         workItemTypeName: WORK_ITEM_TYPE_ENUM_EPIC,
       });
     });
@@ -257,6 +301,14 @@ describeSkipVue3(skipReason, () => {
           },
         },
       });
+    });
+  });
+
+  describe('when withTabs is false', () => {
+    it('passes the correct props to WorkItemsListApp', () => {
+      mountComponent({ props: { withTabs: false } });
+
+      expect(findWorkItemsListApp().props('withTabs')).toBe(false);
     });
   });
 });

@@ -1,21 +1,17 @@
-import { createAlert } from '~/alert';
+import { createAlert, VARIANT_INFO } from '~/alert';
 import axios from '~/lib/utils/axios_utils';
 import {
   convertObjectPropsToCamelCase,
   normalizeHeaders,
   parseIntPagination,
 } from '~/lib/utils/common_utils';
-import { NAMESPACE_ORGANIZATION } from 'ee/dependencies/constants';
 import { __, sprintf } from '~/locale';
-import pollUntilComplete from '~/lib/utils/poll_until_complete';
-import download from '~/lib/utils/downloader';
 import { HTTP_STATUS_CREATED } from '~/lib/utils/http_status';
 import {
-  DEPENDENCIES_CSV_FILENAME,
-  DEPENDENCIES_FILENAME,
   FETCH_ERROR_MESSAGE,
   FETCH_ERROR_MESSAGE_WITH_DETAILS,
   FETCH_EXPORT_ERROR_MESSAGE,
+  EXPORT_STARTED_MESSAGE,
   LICENSES_FETCH_ERROR_MESSAGE,
   VULNERABILITIES_FETCH_ERROR_MESSAGE,
 } from './constants';
@@ -132,7 +128,7 @@ export const toggleSortOrder = ({ commit, dispatch }) => {
   dispatch('fetchDependencies', { page: 1 });
 };
 
-export const fetchExport = ({ state, commit, dispatch }) => {
+export const fetchExport = ({ state, commit }) => {
   if (!state.exportEndpoint) {
     return;
   }
@@ -140,10 +136,11 @@ export const fetchExport = ({ state, commit, dispatch }) => {
   commit(types.SET_FETCHING_IN_PROGRESS, true);
 
   axios
-    .post(state.exportEndpoint)
+    .post(state.exportEndpoint, { send_email: true })
     .then((response) => {
       if (response?.status === HTTP_STATUS_CREATED) {
-        dispatch('downloadExport', response?.data?.self);
+        commit(types.SET_FETCHING_IN_PROGRESS, false);
+        createAlert({ message: EXPORT_STARTED_MESSAGE, variant: VARIANT_INFO });
       } else {
         throw new Error(__('Invalid server response'));
       }
@@ -153,32 +150,6 @@ export const fetchExport = ({ state, commit, dispatch }) => {
       createAlert({
         message: FETCH_EXPORT_ERROR_MESSAGE,
       });
-    });
-};
-
-const exportFilenameFor = (namespaceType) => {
-  return namespaceType === NAMESPACE_ORGANIZATION
-    ? DEPENDENCIES_CSV_FILENAME
-    : DEPENDENCIES_FILENAME;
-};
-
-export const downloadExport = ({ state, commit }, dependencyListExportEndpoint) => {
-  pollUntilComplete(dependencyListExportEndpoint)
-    .then((response) => {
-      if (response.data?.has_finished) {
-        download({
-          url: response.data?.download,
-          fileName: exportFilenameFor(state?.namespaceType),
-        });
-      }
-    })
-    .catch(() => {
-      createAlert({
-        message: FETCH_EXPORT_ERROR_MESSAGE,
-      });
-    })
-    .finally(() => {
-      commit(types.SET_FETCHING_IN_PROGRESS, false);
     });
 };
 

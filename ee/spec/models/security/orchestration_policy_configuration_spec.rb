@@ -3427,4 +3427,107 @@ RSpec.describe Security::OrchestrationPolicyConfiguration, feature_category: :se
       it { is_expected.to be_falsey }
     end
   end
+
+  describe '#all_project_ids' do
+    let_it_be(:namespace) { create(:namespace) }
+    let_it_be(:project) { create(:project) }
+
+    context 'when configuration is at namespace-level' do
+      let_it_be(:configuration) do
+        create(:security_orchestration_policy_configuration, namespace: namespace, project: nil)
+      end
+
+      let_it_be(:project1) { create(:project, namespace: namespace) }
+      let_it_be(:project2) { create(:project, namespace: namespace) }
+      let_it_be(:project3) { create(:project, namespace: namespace) }
+
+      it 'returns all project IDs under the namespace' do
+        expect(configuration.all_project_ids).to match_array([project1.id, project2.id, project3.id])
+      end
+
+      it 'uses batch processing' do
+        expect(Gitlab::Database::NamespaceEachBatch)
+          .to receive(:new)
+          .with(namespace_class: Namespace, cursor: { current_id: namespace.id, depth: [namespace.id] })
+          .and_call_original
+
+        configuration.all_project_ids
+      end
+    end
+
+    context 'when configuration is at project-level' do
+      let_it_be(:configuration) do
+        create(:security_orchestration_policy_configuration, project: project, namespace: nil)
+      end
+
+      it 'returns single project id' do
+        expect(configuration.all_project_ids).to contain_exactly(project.id)
+      end
+    end
+  end
+
+  describe '#self_and_ancestor_configuration_ids' do
+    subject(:self_and_ancestor_configuration_ids) { configuration.self_and_ancestor_configuration_ids }
+
+    let_it_be(:top_level_group) { create(:group) }
+    let_it_be(:direct_subgroup) { create(:group, parent: top_level_group) }
+    let_it_be(:nested_subgroup) { create(:group, parent: direct_subgroup) }
+    let_it_be(:direct_subgroup_project) { create(:project, group: direct_subgroup) }
+
+    let_it_be(:configuration_top_level_group) do
+      create(:security_orchestration_policy_configuration, :namespace, namespace: top_level_group,
+        security_policy_management_project: security_policy_management_project)
+    end
+
+    let_it_be(:configuration_direct_subgroup) do
+      create(:security_orchestration_policy_configuration, :namespace, namespace: direct_subgroup,
+        security_policy_management_project: security_policy_management_project)
+    end
+
+    let_it_be(:configuration_nested_subgroup) do
+      create(:security_orchestration_policy_configuration, :namespace, namespace: nested_subgroup,
+        security_policy_management_project: security_policy_management_project)
+    end
+
+    let_it_be(:configuration_project) do
+      create(:security_orchestration_policy_configuration, project: direct_subgroup_project,
+        security_policy_management_project: security_policy_management_project)
+    end
+
+    context 'with project configuration' do
+      let(:configuration) { configuration_project }
+
+      it 'returns project and ancestor configuration ids and excludes nested_subgroup configuration' do
+        expect(self_and_ancestor_configuration_ids)
+          .to contain_exactly(configuration_project.id, configuration_direct_subgroup.id, configuration_top_level_group.id)
+      end
+    end
+
+    context 'with nested_subgroup configuration' do
+      let(:configuration) { configuration_nested_subgroup }
+
+      it 'returns nested_subgroup, direct_subgroup and top-level group configuration ids' do
+        expect(self_and_ancestor_configuration_ids)
+          .to contain_exactly(configuration_nested_subgroup.id, configuration_direct_subgroup.id,
+            configuration_top_level_group.id)
+      end
+    end
+
+    context 'with direct_subgroup configuration' do
+      let(:configuration) { configuration_direct_subgroup }
+
+      it 'returns direct_subgroup and top-level group configuration ids' do
+        expect(self_and_ancestor_configuration_ids)
+          .to contain_exactly(configuration_direct_subgroup.id, configuration_top_level_group.id)
+      end
+    end
+
+    context 'with top-level group configuration' do
+      let(:configuration) { configuration_top_level_group }
+
+      it 'returns top-level group configuration id' do
+        expect(self_and_ancestor_configuration_ids).to contain_exactly(configuration_top_level_group.id)
+      end
+    end
+  end
 end

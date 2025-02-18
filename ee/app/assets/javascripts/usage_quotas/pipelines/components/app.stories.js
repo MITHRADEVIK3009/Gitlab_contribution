@@ -1,10 +1,10 @@
 import {
-  mockGetCiMinutesUsageNamespace,
-  mockGetCiMinutesUsageNamespaceProjects,
+  mockGetNamespaceCiMinutesUsage,
+  mockGetProjectsCiMinutesUsage,
 } from 'ee_jest/usage_quotas/pipelines/mock_data';
 import createMockApollo from 'helpers/mock_apollo_helper';
-import getGroupCiMinutesUsage from '../graphql/queries/ci_minutes.query.graphql';
-import getGroupProjectsCiMinutesUsage from '../graphql/queries/ci_minutes_projects.query.graphql';
+import getNamespaceCiMinutesUsage from '../graphql/queries/namespace_ci_minutes_usage.query.graphql';
+import getProjectsCiMinutesUsage from '../graphql/queries/projects_ci_minutes_usage.query.graphql';
 import PipelineUsageApp from './app.vue';
 
 const meta = {
@@ -15,7 +15,7 @@ const meta = {
 export default meta;
 
 const ciMinutesLastResetDate =
-  mockGetCiMinutesUsageNamespaceProjects.data.ciMinutesUsage.nodes[0].monthIso8601;
+  mockGetProjectsCiMinutesUsage.data.ciMinutesUsage.nodes[0].monthIso8601;
 
 const createTemplate = (config = {}) => {
   let { provide, apolloProvider } = config;
@@ -26,14 +26,14 @@ const createTemplate = (config = {}) => {
 
   if (apolloProvider == null) {
     const requestHandlers = [
-      [getGroupCiMinutesUsage, () => Promise.resolve(mockGetCiMinutesUsageNamespace)],
+      [getNamespaceCiMinutesUsage, () => Promise.resolve(mockGetNamespaceCiMinutesUsage)],
       [
-        getGroupProjectsCiMinutesUsage,
+        getProjectsCiMinutesUsage,
         ({ date }) => {
           // Return data only when a particular month is selected, for which we
           // have mocks.
           if (date === ciMinutesLastResetDate) {
-            return Promise.resolve(mockGetCiMinutesUsageNamespaceProjects);
+            return Promise.resolve(mockGetProjectsCiMinutesUsage);
           }
 
           // Return an empty response otherwise
@@ -61,12 +61,12 @@ const createTemplate = (config = {}) => {
       ciMinutesAnyProjectEnabled: true,
       ciMinutesDisplayMinutesAvailableData: true,
       ciMinutesLastResetDate,
-      ciMinutesMonthlyMinutesLimit: '10000',
-      ciMinutesMonthlyMinutesUsed: '2000',
-      ciMinutesMonthlyMinutesUsedPercentage: '20',
-      ciMinutesPurchasedMinutesLimit: '0',
-      ciMinutesPurchasedMinutesUsed: '0',
-      ciMinutesPurchasedMinutesUsedPercentage: '0',
+      ciMinutesMonthlyMinutesLimit: 10000,
+      ciMinutesMonthlyMinutesUsed: 2000,
+      ciMinutesMonthlyMinutesUsedPercentage: 20,
+      ciMinutesPurchasedMinutesLimit: 0,
+      ciMinutesPurchasedMinutesUsed: 0,
+      ciMinutesPurchasedMinutesUsedPercentage: 0,
       buyAdditionalMinutesPath: '/-/subscriptions/buy_minutes?selected_group=35',
       buyAdditionalMinutesTarget: '_self',
       ...provide,
@@ -83,9 +83,9 @@ export const Default = {
 export const Unused = {
   render: createTemplate({
     provide: {
-      ciMinutesMonthlyMinutesLimit: '10000',
-      ciMinutesMonthlyMinutesUsed: '0',
-      ciMinutesMonthlyMinutesUsedPercentage: '0',
+      ciMinutesMonthlyMinutesLimit: 10000,
+      ciMinutesMonthlyMinutesUsed: 0,
+      ciMinutesMonthlyMinutesUsedPercentage: 0,
     },
   }),
 };
@@ -96,7 +96,7 @@ export const Unlimited = {
       ciMinutesAnyProjectEnabled: true,
       ciMinutesDisplayMinutesAvailableData: false,
       ciMinutesMonthlyMinutesLimit: 'Unlimited',
-      ciMinutesMonthlyMinutesUsedPercentage: '0',
+      ciMinutesMonthlyMinutesUsedPercentage: 0,
     },
   }),
 };
@@ -114,12 +114,12 @@ export const InstanceRunnersDisabled = {
 export const WithPurchasedMinutes = {
   render: createTemplate({
     provide: {
-      ciMinutesMonthlyMinutesLimit: '10000',
-      ciMinutesMonthlyMinutesUsed: '10000',
-      ciMinutesMonthlyMinutesUsedPercentage: '100',
-      ciMinutesPurchasedMinutesLimit: '1000',
-      ciMinutesPurchasedMinutesUsed: '200',
-      ciMinutesPurchasedMinutesUsedPercentage: '20',
+      ciMinutesMonthlyMinutesLimit: 10000,
+      ciMinutesMonthlyMinutesUsed: 10000,
+      ciMinutesMonthlyMinutesUsedPercentage: 100,
+      ciMinutesPurchasedMinutesLimit: 1000,
+      ciMinutesPurchasedMinutesUsed: 200,
+      ciMinutesPurchasedMinutesUsedPercentage: 20,
     },
   }),
 };
@@ -127,12 +127,12 @@ export const WithPurchasedMinutes = {
 export const WithPurchasedMinutesUnused = {
   render: createTemplate({
     provide: {
-      ciMinutesMonthlyMinutesLimit: '10000',
-      ciMinutesMonthlyMinutesUsed: '9000',
-      ciMinutesMonthlyMinutesUsedPercentage: '90',
-      ciMinutesPurchasedMinutesLimit: '1000',
-      ciMinutesPurchasedMinutesUsed: '0',
-      ciMinutesPurchasedMinutesUsedPercentage: '0',
+      ciMinutesMonthlyMinutesLimit: 10000,
+      ciMinutesMonthlyMinutesUsed: 9000,
+      ciMinutesMonthlyMinutesUsedPercentage: 90,
+      ciMinutesPurchasedMinutesLimit: 1000,
+      ciMinutesPurchasedMinutesUsed: 0,
+      ciMinutesPurchasedMinutesUsedPercentage: 0,
     },
   }),
 };
@@ -140,8 +140,8 @@ export const WithPurchasedMinutesUnused = {
 export const Loading = {
   render: (...args) => {
     const apolloProvider = createMockApollo([
-      [getGroupCiMinutesUsage, () => new Promise(() => {})],
-      [getGroupProjectsCiMinutesUsage, () => new Promise(() => {})],
+      [getNamespaceCiMinutesUsage, () => new Promise(() => {})],
+      [getProjectsCiMinutesUsage, () => new Promise(() => {})],
     ]);
 
     return createTemplate({
@@ -154,8 +154,8 @@ export const LoadingError = {
   render: (...args) => {
     const handlerWithAnError = () => Promise.reject(new Error('500 Internal Server Error'));
     const apolloProvider = createMockApollo([
-      [getGroupCiMinutesUsage, handlerWithAnError],
-      [getGroupProjectsCiMinutesUsage, handlerWithAnError],
+      [getNamespaceCiMinutesUsage, handlerWithAnError],
+      [getProjectsCiMinutesUsage, handlerWithAnError],
     ]);
 
     return createTemplate({

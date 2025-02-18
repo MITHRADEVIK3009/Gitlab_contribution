@@ -321,6 +321,20 @@ RSpec.describe Security::Policy, feature_category: :security_policy_management d
           expect(upserted_policy.name).to eq(policy_hash[:name])
           expect(upserted_rules.count).to be(assoc_name ? 1 : 0)
         end
+
+        context 'when existing policy has metadata persisted' do
+          let!(:existing_policy) do
+            create(:security_policy,
+              policy_type,
+              security_orchestration_policy_configuration: policy_configuration,
+              policy_index: policy_index,
+              metadata: { enforced_scans: ['sast'] })
+          end
+
+          it 'does not overwrite the metadata' do
+            expect { upsert! }.not_to change { existing_policy.reload.metadata }.from('enforced_scans' => ['sast'])
+          end
+        end
       end
     end
 
@@ -505,7 +519,7 @@ RSpec.describe Security::Policy, feature_category: :security_policy_management d
 
   describe '#scope_applicable?' do
     let_it_be(:project) { create(:project) }
-    let_it_be(:policy) { create(:security_policy) }
+    let(:policy) { build(:security_policy) }
 
     let(:policy_scope_checker) { instance_double(Security::SecurityOrchestrationPolicies::PolicyScopeChecker) }
 
@@ -1018,17 +1032,33 @@ RSpec.describe Security::Policy, feature_category: :security_policy_management d
         end
 
         context 'when mixed with other action types' do
-          let(:policy) do
-            build(:security_policy, content: {
-              actions: [
-                { type: 'require_approval', approvals_required: 0 },
-                { type: 'other_action' },
-                { type: 'require_approval', approvals_required: 0 }
-              ]
-            })
+          context 'when all require_approval actions have approvals_required set to 0' do
+            let(:policy) do
+              build(:security_policy, content: {
+                actions: [
+                  { type: 'require_approval', approvals_required: 0 },
+                  { type: 'other_action' },
+                  { type: 'require_approval', approvals_required: 0 }
+                ]
+              })
+            end
+
+            it { is_expected.to be true }
           end
 
-          it { is_expected.to be true }
+          context 'when at least one require_approval action has approvals_required greater than 0' do
+            let(:policy) do
+              build(:security_policy, content: {
+                actions: [
+                  { type: 'require_approval', approvals_required: 0 },
+                  { type: 'other_action' },
+                  { type: 'require_approval', approvals_required: 1 }
+                ]
+              })
+            end
+
+            it { is_expected.to be false }
+          end
         end
 
         context 'when only other action types are present' do
@@ -1043,6 +1073,48 @@ RSpec.describe Security::Policy, feature_category: :security_policy_management d
 
           it { is_expected.to be false }
         end
+      end
+    end
+  end
+
+  describe '#enforced_scans' do
+    subject(:enforced_scans) { policy.enforced_scans }
+
+    let(:policy) { build(:security_policy, :pipeline_execution_policy, metadata: metadata) }
+    let(:metadata) { { enforced_scans: %w[secret_detection] } }
+
+    it { is_expected.to eq %w[secret_detection] }
+
+    context 'when metadata is empty' do
+      let(:metadata) { {} }
+
+      it { is_expected.to eq [] }
+    end
+
+    context 'when metadata does not contain enforced_scans' do
+      let(:metadata) { { other: 'property' } }
+
+      it { is_expected.to eq [] }
+    end
+  end
+
+  describe '#enforced_scans=' do
+    let(:policy) { build(:security_policy, :pipeline_execution_policy, metadata: metadata) }
+    let(:metadata) { {} }
+
+    it 'updates metadata' do
+      policy.enforced_scans = %w[secret_detection]
+
+      expect(policy.metadata).to eq('enforced_scans' => %w[secret_detection])
+    end
+
+    context 'when metadata contains other properties' do
+      let(:metadata) { { other: 'property' } }
+
+      it 'updates extends metadata and keeps the other property' do
+        policy.enforced_scans = %w[secret_detection]
+
+        expect(policy.metadata).to eq('enforced_scans' => %w[secret_detection], 'other' => 'property')
       end
     end
   end

@@ -65,15 +65,18 @@ RSpec.describe Admin::ApplicationSettingsHelper, feature_category: :ai_abstracti
       using RSpec::Parameterized::TableSyntax
       let(:service) { double('CodeSuggestionsService') } # rubocop:disable RSpec/VerifiedDoubles -- Stubbed to test purchases call
       let(:enterprise_service) { double('EnterpriseService') } # rubocop:disable RSpec/VerifiedDoubles -- Stubbed to test purchases call
+      let(:ai_gateway_url) { "http://0.0.0.0:5052" }
 
       subject { helper.ai_settings_helper_data }
 
-      where(:terms_accepted, :purchased, :duo_ent, :duo_ent_purchased,
-        :expected_duo_pro_visible_value, :expected_experiments_visible_value) do
-        true | true | true | true | 'true' | 'true'
-        true | true | true | false | 'true' | 'false'
-        false | false | false | false | 'false' | 'false'
-        true | nil | nil | nil | '' | ''
+      where(
+        :terms_accepted, :purchased, :duo_ent, :duo_ent_purchased, :expected_duo_pro_visible_value,
+        :expected_experiments_visible_value, :can_manage_self_hosted_models
+      ) do
+        true  | true  | true  | true  | 'true'  | 'true'  | 'true'
+        true  | true  | true  | false | 'true'  | 'false' | 'true'
+        false | false | false | false | 'false' | 'false' | 'true'
+        true  | nil   | nil   | nil   | ''      | ''      | 'true'
       end
 
       with_them do
@@ -84,14 +87,20 @@ RSpec.describe Admin::ApplicationSettingsHelper, feature_category: :ai_abstracti
             are_experiment_settings_allowed: expected_experiments_visible_value.to_s,
             enabled_expanded_logging: enabled_expanded_logging.to_s,
             disabled_direct_connection_method: disabled_direct_code_suggestions.to_s,
-            self_hosted_models_enabled: terms_accepted.to_s,
-            ai_terms_and_conditions_path: admin_ai_terms_and_conditions_path,
-            duo_pro_visible: expected_duo_pro_visible_value
+            beta_self_hosted_models_enabled: terms_accepted.to_s,
+            toggle_beta_models_path: toggle_beta_models_admin_ai_self_hosted_models_path,
+            duo_pro_visible: expected_duo_pro_visible_value,
+            can_manage_self_hosted_models: can_manage_self_hosted_models.to_s,
+            ai_gateway_url: ai_gateway_url
           }
         end
 
         before do
           allow(::Ai::TestingTermsAcceptance).to receive(:has_accepted?).and_return(terms_accepted)
+          allow(License).to receive_message_chain(:current, :ultimate?).and_return(true)
+          allow(::GitlabSubscriptions::AddOnPurchase).to receive_message_chain(:for_duo_enterprise, :active,
+            :exists?).and_return(true)
+          allow(::Ai::Setting).to receive_message_chain(:instance, :ai_gateway_url).and_return(ai_gateway_url)
 
           if purchased.nil?
             allow(CloudConnector::AvailableServices)
@@ -198,9 +207,9 @@ RSpec.describe Admin::ApplicationSettingsHelper, feature_category: :ai_abstracti
         subscription_start_date: starts_at,
         subscription_end_date: expires_at,
         duo_availability: 'default_off',
-        direct_code_suggestions_enabled: 'false',
+        direct_code_suggestions_enabled: 'true',
         experiment_features_enabled: 'true',
-        self_hosted_models_enabled: 'true',
+        beta_self_hosted_models_enabled: 'true',
         are_experiment_settings_allowed: 'true',
         duo_add_on_start_date: nil,
         duo_add_on_end_date: nil
@@ -228,6 +237,16 @@ RSpec.describe Admin::ApplicationSettingsHelper, feature_category: :ai_abstracti
         result = helper.admin_duo_home_app_data
 
         expect(result).to include(duo_add_on_start_date: duo_start_date, duo_add_on_end_date: duo_end_date)
+      end
+    end
+
+    context 'when direct connections is disabled' do
+      before do
+        allow(Gitlab::CurrentSettings).to receive(:disabled_direct_code_suggestions).and_return(true)
+      end
+
+      it 'returns the correct value' do
+        expect(helper.admin_duo_home_app_data[:direct_code_suggestions_enabled]).to eq 'false'
       end
     end
   end

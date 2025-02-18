@@ -1,55 +1,67 @@
 import { dateToYearMonthDate, newDate } from '~/lib/utils/datetime_utility';
 
-const formatMonthData = (cur) => {
-  const date = newDate(cur.monthIso8601);
+/**
+ * GraphQL data type for namespace_ci_minutes_usage.query.graphql
+ *
+ * @typedef {object} CiMinutesNamespaceMonthlyUsage
+ * @property {string} month
+ * @property {string} monthIso8601
+ * @property {number} minutes
+ * @property {number} sharedRunnersDuration
+ * @property {object[]} projects
+ */
+
+/**
+ * Parses date and extracts year, month and day from the monthy usage data
+ *
+ * @param {CiMinutesNamespaceMonthlyUsage} monthlyUsage
+ */
+const parseMonthData = (monthlyUsage) => {
+  const date = newDate(monthlyUsage.monthIso8601);
   const formattedDate = dateToYearMonthDate(date);
 
   return {
     date,
     ...formattedDate,
-    ...cur,
+    ...monthlyUsage,
   };
 };
 
-export const getUsageDataByYearAsArray = (ciMinutesUsage) => {
-  return ciMinutesUsage.reduce((acc, cur) => {
-    const formattedData = formatMonthData(cur);
+/**
+ * Groups namespace compute minutes usage data by year
+ *
+ * @param {CiMinutesNamespaceMonthlyUsage[]} ciMinutesUsage
+ */
+export const groupUsageDataByYear = (ciMinutesUsage) => {
+  return ciMinutesUsage.reduce((yearData, monthlyUsage) => {
+    const formattedData = parseMonthData(monthlyUsage);
 
-    if (acc[formattedData.year] != null) {
-      acc[formattedData.year].push(formattedData);
-    } else {
-      acc[formattedData.year] = [formattedData];
-    }
-    return acc;
-  }, {});
-};
-
-export const getUsageDataByYearByMonthAsObject = (ciMinutesUsage) => {
-  return ciMinutesUsage.reduce((acc, cur) => {
-    const formattedData = formatMonthData(cur);
-
-    if (!acc[formattedData.year]) {
-      acc[formattedData.year] = {};
+    if (!yearData[formattedData.year]) {
+      // eslint-disable-next-line no-param-reassign
+      yearData[formattedData.year] = [];
     }
 
-    acc[formattedData.year][formattedData.date.getMonth()] = formattedData;
-    return acc;
+    yearData[formattedData.year].push(formattedData);
+    return yearData;
   }, {});
 };
 
 /**
- * Formats date to `yyyy-mm-dd`
- * @param { number } year full year
- * @param { number } monthIndex month index, between 0 and 11
- * @param { number } day day of the month
- * @returns { string } formatted date string
+ * Groups namespace compute minutes usage data by year and month
  *
- * NOTE: it might be worth moving this utility to date time utils
- * in ~/lib/utils/datetime_utility.js
+ * @param {CiMinutesNamespaceMonthlyUsage[]} ciMinutesUsage
  */
-export const formatIso8601Date = (year, monthIndex, day) => {
-  return [year, monthIndex + 1, day]
-    .map(String)
-    .map((s) => s.padStart(2, '0'))
-    .join('-');
+export const groupUsageDataByYearAndMonth = (ciMinutesUsage) => {
+  return ciMinutesUsage.reduce((yearData, monthlyUsage) => {
+    const formattedData = parseMonthData(monthlyUsage);
+
+    if (!yearData[formattedData.year]) {
+      // eslint-disable-next-line no-param-reassign
+      yearData[formattedData.year] = {};
+    }
+
+    // eslint-disable-next-line no-param-reassign
+    yearData[formattedData.year][formattedData.date.getMonth()] = formattedData;
+    return yearData;
+  }, {});
 };

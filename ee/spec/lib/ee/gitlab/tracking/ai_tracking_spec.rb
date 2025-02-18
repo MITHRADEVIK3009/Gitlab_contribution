@@ -8,7 +8,16 @@ RSpec.describe Gitlab::Tracking::AiTracking, feature_category: :value_stream_man
 
     let(:current_user) { build_stubbed(:user) }
 
-    let(:event_context) { { user: current_user, branch_name: 'main' } }
+    let(:event_context) do
+      {
+        user: current_user,
+        branch_name: 'main',
+        language: 'cobol',
+        suggestion_size: 10,
+        unique_tracking_id: "AB1"
+      }
+    end
+
     let(:event_name) { 'some_unknown_event' }
 
     before do
@@ -49,6 +58,12 @@ RSpec.describe Gitlab::Tracking::AiTracking, feature_category: :value_stream_man
 
         track_event
       end
+
+      it 'triggers last_duo_activity_on update' do
+        expect(Ai::UserMetrics).to receive(:refresh_last_activity_on).with(current_user).and_call_original
+
+        track_event
+      end
     end
 
     context 'for code suggestion event' do
@@ -57,7 +72,13 @@ RSpec.describe Gitlab::Tracking::AiTracking, feature_category: :value_stream_man
         {
           user: current_user,
           event: event_name,
-          namespace_path: nil
+          namespace_path: nil,
+          payload: {
+            branch_name: 'main',
+            language: 'cobol',
+            suggestion_size: 10,
+            unique_tracking_id: "AB1"
+          }
         }
       end
 
@@ -84,7 +105,8 @@ RSpec.describe Gitlab::Tracking::AiTracking, feature_category: :value_stream_man
         {
           user: current_user,
           event: event_name,
-          namespace_path: nil
+          namespace_path: nil,
+          payload: {}
         }
       end
 
@@ -103,6 +125,16 @@ RSpec.describe Gitlab::Tracking::AiTracking, feature_category: :value_stream_man
           track_event
         end
       end
+    end
+  end
+
+  describe '.track_user_activity' do
+    let(:current_user) { create(:user) }
+
+    it 'refreshes user metrics for last activity' do
+      expect(Ai::UserMetrics).to receive(:refresh_last_activity_on).with(current_user).and_call_original
+
+      described_class.track_user_activity(current_user)
     end
   end
 end

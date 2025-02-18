@@ -5,8 +5,9 @@ require 'spec_helper'
 RSpec.describe Ci::CreatePipelineService, feature_category: :security_policy_management do
   include RepoHelpers
 
-  subject(:execute) { service.execute(:push, **opts) }
+  subject(:execute) { service.execute(source, **opts) }
 
+  let(:source) { :push }
   let(:opts) { {} }
   let_it_be(:group) { create(:group) }
   let_it_be_with_refind(:project) { create(:project, :repository, :auto_devops_disabled, group: group) }
@@ -66,11 +67,12 @@ RSpec.describe Ci::CreatePipelineService, feature_category: :security_policy_man
       rspec:
         stage: test
         script:
-          -echo 'test'
+          - echo 'test'
     YAML
   end
 
-  let(:service) { described_class.new(project, user, { ref: 'master' }) }
+  let(:service) { described_class.new(project, user, params) }
+  let(:params) { { ref: 'master' } }
 
   around do |example|
     create_and_delete_files(project, { '.gitlab-ci.yml' => project_ci_yaml }) do
@@ -334,7 +336,7 @@ RSpec.describe Ci::CreatePipelineService, feature_category: :security_policy_man
       expect(test_stage.builds.map(&:name)).to contain_exactly('project_policy_job')
     end
 
-    context 'and policy uses custom stages' do
+    context 'and override policy uses custom stages' do
       let(:project_policy_content) do
         { stages: %w[build test policy-test deploy],
           project_policy_job: { stage: 'policy-test', script: 'project script' } }
@@ -349,6 +351,34 @@ RSpec.describe Ci::CreatePipelineService, feature_category: :security_policy_man
         expect(build_stage.builds.map(&:name)).to contain_exactly('namespace_policy_job')
         policy_test_stage = stages.find_by(name: 'policy-test')
         expect(policy_test_stage.builds.map(&:name)).to contain_exactly('project_policy_job')
+      end
+
+      context 'and inject_policy policy uses custom stages' do
+        let(:namespace_policy_content) do
+          { stages: %w[build policy-build],
+            namespace_policy_job: { stage: 'policy-build', script: 'policy build script' } }
+        end
+
+        let(:namespace_policy) do
+          build(:pipeline_execution_policy, :inject_policy,
+            content: { include: [{
+              project: compliance_project.full_path,
+              file: namespace_policy_file,
+              ref: compliance_project.default_branch_or_main
+            }] })
+        end
+
+        it 'includes jobs with custom stages', :aggregate_failures do
+          expect { execute }.to change { Ci::Build.count }.from(0).to(2)
+          expect(execute).to be_success
+          expect(execute.payload).to be_persisted
+
+          stages = execute.payload.stages
+          expect(stages.map(&:name)).to contain_exactly('policy-build', 'policy-test')
+
+          expect(stages.find_by(name: 'policy-build').builds.map(&:name)).to contain_exactly('namespace_policy_job')
+          expect(stages.find_by(name: 'policy-test').builds.map(&:name)).to contain_exactly('project_policy_job')
+        end
       end
 
       context 'and also namespace policy uses `override_project_ci` with incompatible stages' do
@@ -376,6 +406,38 @@ RSpec.describe Ci::CreatePipelineService, feature_category: :security_policy_man
                 ".pipeline-policy-pre, .pre, build, test, policy-test, deploy, .post, .pipeline-policy-post."
             )
         end
+      end
+    end
+
+    context 'and Scan Execution Policy is additionally applied on the project' do
+      let(:scan_execution_policy) do
+        build(:scan_execution_policy, actions: [{ scan: 'secret_detection' }])
+      end
+
+      let(:project_policy_yaml) do
+        build(:orchestration_policy_yaml,
+          pipeline_execution_policy: [project_policy],
+          scan_execution_policy: [scan_execution_policy])
+      end
+
+      before do
+        create(:security_policy, :scan_execution_policy, linked_projects: [project],
+          content: scan_execution_policy.slice(:actions),
+          security_orchestration_policy_configuration: project_configuration)
+      end
+
+      it 'persists both pipeline execution policy and scan execution policy jobs', :aggregate_failures do
+        expect { execute }.to change { Ci::Build.count }.from(0).to(3)
+
+        expect(execute).to be_success
+        expect(execute.payload).to be_persisted
+
+        stages = execute.payload.stages
+        expect(stages.map(&:name)).to contain_exactly('build', 'test')
+
+        expect(stages.find_by(name: 'build').builds.map(&:name)).to contain_exactly('namespace_policy_job')
+        expect(stages.find_by(name: 'test').builds.map(&:name))
+          .to contain_exactly('project_policy_job', 'secret-detection-0')
       end
     end
 
@@ -490,6 +552,121 @@ RSpec.describe Ci::CreatePipelineService, feature_category: :security_policy_man
           .to contain_exactly(
             'pre-compliance job: chosen stage `.pipeline-policy-pre` is reserved for Pipeline Execution Policies'
           )
+      end
+    end
+  end
+
+  describe 'injected custom stages with `inject_policy` strategy' do
+    let(:namespace_policy_content) do
+      { stages: %w[build policy-build], namespace_build_job: { stage: 'policy-build', script: 'policy build script' } }
+    end
+
+    let(:project_policy_content) do
+      { stages: %w[test policy-test], project_test_job: { stage: 'policy-test', script: 'policy test script' } }
+    end
+
+    let(:project_policy) do
+      build(:pipeline_execution_policy, :inject_policy,
+        content: { include: [{
+          project: compliance_project.full_path,
+          file: project_policy_file,
+          ref: compliance_project.default_branch_or_main
+        }] })
+    end
+
+    let(:namespace_policy) do
+      build(:pipeline_execution_policy, :inject_policy,
+        content: { include: [{
+          project: compliance_project.full_path,
+          file: namespace_policy_file,
+          ref: compliance_project.default_branch_or_main
+        }] })
+    end
+
+    it 'responds with success and persists jobs in the policy stages', :aggregate_failures do
+      expect { execute }.to change { Ci::Build.count }.from(0).to(4)
+      expect(execute).to be_success
+      expect(execute.payload).to be_persisted
+
+      stages = execute.payload.stages
+      expect(stages.map(&:name)).to contain_exactly('build', 'policy-build', 'test', 'policy-test')
+
+      expect(stages.find_by(name: 'build').builds.map(&:name)).to contain_exactly('build')
+      expect(stages.find_by(name: 'policy-build').builds.map(&:name)).to contain_exactly('namespace_build_job')
+      expect(stages.find_by(name: 'test').builds.map(&:name)).to contain_exactly('rspec')
+      expect(stages.find_by(name: 'policy-test').builds.map(&:name)).to contain_exactly('project_test_job')
+    end
+
+    context 'when policy stages specify stages not found in the project' do
+      let(:project_policy_content) do
+        { stages: %w[build compile check test policy-test publish deploy],
+          project_test_job: { stage: 'policy-test', script: 'policy test script' } }
+      end
+
+      it 'responds with success and ignores not used stages', :aggregate_failures do
+        expect { execute }.to change { Ci::Build.count }.from(0).to(4)
+        expect(execute).to be_success
+        expect(execute.payload).to be_persisted
+
+        stages = execute.payload.stages
+        expect(stages.map(&:name)).to contain_exactly('build', 'policy-build', 'test', 'policy-test')
+
+        expect(stages.find_by(name: 'build').builds.map(&:name)).to contain_exactly('build')
+        expect(stages.find_by(name: 'policy-build').builds.map(&:name)).to contain_exactly('namespace_build_job')
+        expect(stages.find_by(name: 'test').builds.map(&:name)).to contain_exactly('rspec')
+        expect(stages.find_by(name: 'policy-test').builds.map(&:name)).to contain_exactly('project_test_job')
+      end
+    end
+
+    context 'when policy stages specify reserved stages' do
+      let(:namespace_policy_content) do
+        { stages: %w[policy-build .pipeline-policy-pre],
+          namespace_build_job: { stage: 'policy-build', script: 'policy build script' },
+          namespace_pre_job: { stage: '.pipeline-policy-pre', script: 'policy pre script' } }
+      end
+
+      let(:project_policy_content) do
+        { stages: %w[.pipeline-policy-post policy-test],
+          project_test_job: { stage: 'policy-test', script: 'policy test script' },
+          project_post_job: { stage: '.pipeline-policy-post', script: 'policy post script' } }
+      end
+
+      # Reconsider this result https://gitlab.com/gitlab-org/gitlab/-/issues/514931
+      it 'responds with success and enforces reserved stages positions', :aggregate_failures do
+        expect { execute }.to change { Ci::Build.count }.from(0).to(6)
+        expect(execute).to be_success
+        expect(execute.payload).to be_persisted
+
+        stages = execute.payload.stages
+        expect(stages.sort_by(&:position).map(&:name))
+          .to eq(%w[.pipeline-policy-pre build test policy-test policy-build .pipeline-policy-post])
+
+        expect(stages.find_by(name: '.pipeline-policy-pre').builds.map(&:name)).to contain_exactly('namespace_pre_job')
+        expect(stages.find_by(name: 'build').builds.map(&:name)).to contain_exactly('build')
+        expect(stages.find_by(name: 'policy-build').builds.map(&:name)).to contain_exactly('namespace_build_job')
+        expect(stages.find_by(name: 'test').builds.map(&:name)).to contain_exactly('rspec')
+        expect(stages.find_by(name: 'policy-test').builds.map(&:name)).to contain_exactly('project_test_job')
+        expect(stages.find_by(name: '.pipeline-policy-post').builds.map(&:name)).to contain_exactly('project_post_job')
+      end
+    end
+
+    context 'when there are cyclic dependencies' do
+      let(:project_ci_yaml) do
+        <<~YAML
+          stages: [policy-test, test]
+          rspec:
+            stage: test
+            script:
+              - echo 'rspec'
+        YAML
+      end
+
+      it 'responds with error', :aggregate_failures do
+        expect(execute).to be_error
+        expect(execute.payload).to be_persisted
+        expect(execute.payload.errors.full_messages)
+          .to contain_exactly(
+            /^Pipeline execution policy error: Cyclic dependencies detected when enforcing policies./)
       end
     end
   end
@@ -694,6 +871,62 @@ RSpec.describe Ci::CreatePipelineService, feature_category: :security_policy_man
 
       stages = execute.payload.stages
       expect(stages.find_by(name: 'test').builds.map(&:name)).to include('namespace_policy_job')
+    end
+  end
+
+  context 'when running for a merge request' do
+    let_it_be(:merge_request) do
+      create(:merge_request, source_project: project, target_project: project,
+        source_branch: 'feature', target_branch: 'master')
+    end
+
+    let(:source) { :merge_request_event }
+    let(:opts) { { merge_request: merge_request } }
+    let(:params) do
+      { ref: merge_request.ref_path,
+        source_sha: merge_request.source_branch_sha,
+        target_sha: merge_request.target_branch_sha,
+        checkout_sha: merge_request.diff_head_sha }
+    end
+
+    let(:project_policy_content) do
+      {
+        project_policy_job: {
+          rules: [{ if: '$CI_MERGE_REQUEST_TARGET_BRANCH_SHA' }],
+          script: 'project script'
+        }
+      }
+    end
+
+    let(:namespace_policy_content) do
+      {
+        namespace_policy_job: {
+          rules: [{ if: '$CI_MERGE_REQUEST_SOURCE_BRANCH_SHA' }],
+          script: 'namespace script'
+        }
+      }
+    end
+
+    before do
+      project.update!(merge_pipelines_enabled: true)
+      stub_licensed_features(merge_pipelines: true, security_orchestration_policies: true)
+      stub_ci_pipeline_yaml_file(project_ci_yaml)
+    end
+
+    it 'creates pipeline with policy jobs', :aggregate_failures do
+      expect { execute }.to change { Ci::Build.count }.by(2)
+
+      stages = execute.payload.stages
+      test_stage = stages.find_by(name: 'test')
+      expect(test_stage.builds.map(&:name)).to include('namespace_policy_job', 'project_policy_job')
+
+      project_policy_job = test_stage.builds.find_by(name: 'project_policy_job')
+      expect(get_job_variable(project_policy_job, 'CI_MERGE_REQUEST_TARGET_BRANCH_SHA'))
+        .to eq(merge_request.target_branch_sha)
+
+      namespace_policy_job = test_stage.builds.find_by(name: 'namespace_policy_job')
+      expect(get_job_variable(namespace_policy_job, 'CI_MERGE_REQUEST_SOURCE_BRANCH_SHA'))
+        .to eq(merge_request.source_branch_sha)
     end
   end
 

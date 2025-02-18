@@ -17,7 +17,7 @@ module Ai
       deepseekcoder: RELEASE_STATE_BETA,
       claude_3: RELEASE_STATE_GA,
       gpt: RELEASE_STATE_GA,
-      mixtral: RELEASE_STATE_BETA
+      mixtral: RELEASE_STATE_GA
     }.freeze
 
     validates :model, presence: true
@@ -58,7 +58,7 @@ module Ai
     end
 
     def release_state
-      MODELS_RELEASE_STATE[self[:model].to_sym]
+      MODELS_RELEASE_STATE[self[:model]&.to_sym] || RELEASE_STATE_EXPERIMENTAL
     end
 
     def ga?

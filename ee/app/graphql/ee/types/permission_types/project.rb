@@ -8,6 +8,7 @@ module EE
 
         prepended do
           ability_field :admin_path_locks
+          ability_field :generate_description
         end
       end
     end

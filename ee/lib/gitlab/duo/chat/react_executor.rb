@@ -14,7 +14,7 @@ module Gitlab
         AgentEventError = Class.new(StandardError)
         RetryableAgentEventError = Class.new(StandardError)
 
-        attr_reader :tools, :user_input, :context, :response_handler
+        attr_reader :tools, :user_input, :context, :response_handler, :thread
         attr_accessor :iterations
 
         MAX_ITERATIONS = 10
@@ -30,8 +30,9 @@ module Gitlab
         # @param [GitlabContext] context - Gitlab context containing useful context information
         # @param [ResponseService] response_handler - Handles returning the response to the client
         # @param [ResponseService] stream_response_handler - Handles streaming chunks to the client
-        def initialize(user_input:, tools:, context:, response_handler:, stream_response_handler: nil)
+        def initialize(user_input:, tools:, context:, response_handler:, stream_response_handler: nil, thread: nil)
           @user_input = user_input
+          @thread = thread
           @tools = tools
           @context = context
           @iterations = 0
@@ -52,6 +53,7 @@ module Gitlab
 
             next unless answer
 
+            answer.content = Gitlab::Duo::Chat::Parsers::FinalAnswerParser.sanitize(answer.content)
             log_info(message: "ReAct turn", react_turn: i, event_name: 'react_turn', ai_component: 'duo_chat')
 
             record_first_token_error(false)
@@ -308,32 +310,16 @@ module Gitlab
         end
 
         def conversation
-          Gitlab::Llm::Chain::Utils::ChatConversation.new(context.current_user)
+          Gitlab::Llm::Chain::Utils::ChatConversation.new(context.current_user, thread)
             .truncated_conversation_list
         end
 
         def current_resource_params
-          return unless current_resource_type
-
-          {
-            type: current_resource_type,
-            content: current_resource_content
-          }
-        end
-
-        def current_resource_type
-          context.current_page_type
+          context.current_page_params
         rescue ArgumentError
           nil
         end
-        strong_memoize_attr :current_resource_type
-
-        def current_resource_content
-          context.current_page_short_description
-        rescue ArgumentError
-          nil
-        end
-        strong_memoize_attr :current_resource_content
+        strong_memoize_attr :current_resource_params
 
         def current_file_params
           return unless current_selection || current_blob

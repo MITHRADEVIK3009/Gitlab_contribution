@@ -38,10 +38,7 @@ import {
   buildScannerAction,
   buildDefaultPipeLineRule,
   createPolicyObject,
-  DEFAULT_SCAN_EXECUTION_POLICY,
-  DEFAULT_SCAN_EXECUTION_POLICY_WITH_SCOPE,
-  DEFAULT_SCAN_EXECUTION_POLICY_NEW_FORMAT,
-  DEFAULT_SCAN_EXECUTION_POLICY_WITH_SCOPE_NEW_FORMAT,
+  getPolicyYaml,
 } from './lib';
 import {
   DEFAULT_SCANNER,
@@ -143,23 +140,11 @@ export default {
     },
   },
   data() {
-    const { securityPoliciesNewYamlFormat } = this.glFeatures;
-
-    const defaultPolicy = securityPoliciesNewYamlFormat
-      ? DEFAULT_SCAN_EXECUTION_POLICY_NEW_FORMAT
-      : DEFAULT_SCAN_EXECUTION_POLICY;
-    const defaultPolicyWithScope = securityPoliciesNewYamlFormat
-      ? DEFAULT_SCAN_EXECUTION_POLICY_WITH_SCOPE_NEW_FORMAT
-      : DEFAULT_SCAN_EXECUTION_POLICY_WITH_SCOPE;
-
-    const newPolicyYaml = isGroup(this.namespaceType) ? defaultPolicyWithScope : defaultPolicy;
-
     const yamlEditorValue = this.existingPolicy
       ? policyToYaml(this.existingPolicy, POLICY_TYPE_COMPONENT_OPTIONS.scanExecution.urlParameter)
-      : newPolicyYaml;
+      : getPolicyYaml({ isGroup: isGroup(this.namespaceType) });
 
     const { policy, parsingError } = createPolicyObject(yamlEditorValue);
-    const { hasParsingError } = parsingError;
 
     const hasSkipCi = 'skip_ci' in policy;
     if (!hasSkipCi && this.glFeatures.securityPoliciesSkipCi) {
@@ -173,7 +158,6 @@ export default {
       dismissPerformanceWarningModal: false,
       policy,
       policyModificationAction: null,
-      hasParsingError,
       yamlEditorValue,
       mode: EDITOR_MODE_RULE,
       documentationPath: setUrlFragment(
@@ -267,8 +251,7 @@ export default {
       this.mode = mode;
     },
     handleActionBuilderParsingError(key) {
-      this.hasParsingError = true;
-      this.parsingError = { ...this.parsingError, hasParsingError: true, actions: true };
+      this.parsingError = { ...this.parsingError, actions: true };
       this.specificActionSectionError = ERROR_MESSAGE_MAP[key] || '';
     },
     handleRemoveProperty(property) {
@@ -302,11 +285,7 @@ export default {
       const type = POLICY_TYPE_COMPONENT_OPTIONS.scanExecution.urlParameter;
       const policy = extractPolicyContent({ manifest: this.yamlEditorValue, type, withType: true });
 
-      const payload = this.glFeatures.securityPoliciesNewYamlFormat
-        ? policyBodyToYaml(policy)
-        : this.yamlEditorValue;
-
-      this.$emit('save', { action, policy: payload });
+      this.$emit('save', { action, policy: policyBodyToYaml(policy) });
     },
     updateYaml(manifest) {
       const { policy, parsingError } = createPolicyObject(manifest);
@@ -314,7 +293,6 @@ export default {
       this.yamlEditorValue = manifest;
       this.policy = policy;
       this.parsingError = parsingError;
-      this.hasParsingError = parsingError.hasParsingError;
       this.specificActionSectionError = '';
     },
     updateYamlEditorValue(policy) {
@@ -364,7 +342,7 @@ export default {
           @remove="removeActionOrRule($options.RULE, index)"
         />
 
-        <div class="gl-mb-5 gl-rounded-base gl-bg-gray-10 gl-p-5">
+        <div class="gl-mb-5 gl-rounded-base gl-bg-subtle gl-p-5">
           <gl-button variant="link" data-testid="add-rule" @click="addRule">
             {{ $options.i18n.ADD_CONDITION_LABEL }}
           </gl-button>
@@ -395,7 +373,7 @@ export default {
           @parsing-error="handleActionBuilderParsingError"
         />
 
-        <div class="gl-mb-5 gl-rounded-base gl-bg-gray-10 gl-p-5">
+        <div class="gl-mb-5 gl-rounded-base gl-bg-subtle gl-p-5">
           <span v-gl-tooltip :title="addActionButtonTitle" data-testid="add-action-wrapper">
             <gl-button
               :disabled="addActionButtonDisabled"

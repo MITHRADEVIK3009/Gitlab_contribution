@@ -5,15 +5,17 @@ module Gitlab
     class Entry
       include ::Gitlab::Utils::StrongMemoize
 
-      Data = Struct.new(:pattern, :owner_line, :section, :optional, :approvals_required)
+      Data = Struct.new(:pattern, :owner_line, :section, :optional, :approvals_required, :exclusion, :line_number)
 
       attr_reader :data
       protected :data
 
-      delegate :pattern, :hash, :owner_line, :section, :approvals_required, to: :data
+      delegate :pattern, :hash, :owner_line, :section, :approvals_required, :exclusion, :line_number, to: :data
 
-      def initialize(pattern, owner_line, section = Section::DEFAULT, optional = false, approvals_required = 0)
-        @data = Data.new(pattern, owner_line, section, optional, approvals_required)
+      def initialize(
+        pattern, owner_line, section: Section::DEFAULT, optional: false, approvals_required: 0,
+        line_number: nil, exclusion: false)
+        @data = Data.new(pattern, owner_line, section, optional, approvals_required, exclusion, line_number)
       end
 
       def all_users(project)
@@ -34,10 +36,8 @@ module Gitlab
         @users.to_a
       end
 
-      def role_approvers(project)
-        return [] unless Feature.enabled?(:codeowner_role_approvers, project)
-
-        roles
+      def roles
+        @roles ||= extractor.roles
       end
 
       def groups
@@ -64,6 +64,10 @@ module Gitlab
         data.optional
       end
 
+      def exclusion?
+        data.exclusion
+      end
+
       def ==(other)
         return false unless other.is_a?(self.class)
 
@@ -74,9 +78,7 @@ module Gitlab
       private
 
       def role_members(project)
-        return [] unless Feature.enabled?(:codeowner_role_approvers, project)
-
-        role_approver_user_ids = project.project_members.with_roles(role_approvers(project)).pluck_user_ids
+        role_approver_user_ids = project.project_members.with_roles(roles).pluck_user_ids
         User.by_ids(role_approver_user_ids)
       end
 
@@ -90,10 +92,6 @@ module Gitlab
 
       def names
         @names ||= extractor.names.map(&:downcase)
-      end
-
-      def roles
-        @roles ||= extractor.roles
       end
 
       def matching_group?(group)

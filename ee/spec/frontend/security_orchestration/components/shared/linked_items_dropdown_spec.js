@@ -14,8 +14,22 @@ describe('LinkedItemsDropdown', () => {
   let requestHandler;
 
   const groups = [
-    { id: '1', name: 'group1', fullPath: 'fullPath1', descendantGroups: { nodes: [] } },
-    { id: '2', name: 'group2', fullPath: 'fullPath2', descendantGroups: { nodes: [] } },
+    {
+      id: '1',
+      name: 'group1',
+      fullPath: 'fullPath1',
+      descendantGroups: { nodes: [] },
+      fullName: 'fullName1',
+      avatarUrl: 'avatarUrl1',
+    },
+    {
+      id: '2',
+      name: 'group2',
+      fullPath: 'fullPath2',
+      descendantGroups: { nodes: [] },
+      fullName: 'fullName2',
+      avatarUrl: 'avatarUrl2',
+    },
   ];
 
   const groupsIds = groups.map(({ id }) => id);
@@ -86,6 +100,7 @@ describe('LinkedItemsDropdown', () => {
         after: null,
         includeParentDescendants: false,
         search: '',
+        topLevelOnly: false,
       });
     });
   });
@@ -163,7 +178,7 @@ describe('LinkedItemsDropdown', () => {
       expect(findPopover().text()).toContain('No linked groups');
       expect(wrapper.emitted('loaded')).toEqual([[[]]]);
       expect(findPopover().findComponent(GlLink).attributes('href')).toBe(
-        '/help/user/application_security/policies/index.md#security-policy-project',
+        '/help/user/application_security/policies/_index.md#security-policy-project',
       );
     });
   });
@@ -181,6 +196,7 @@ describe('LinkedItemsDropdown', () => {
         fullPath: 'gitlab-org',
         includeParentDescendants: true,
         search: '',
+        topLevelOnly: false,
       });
     });
   });

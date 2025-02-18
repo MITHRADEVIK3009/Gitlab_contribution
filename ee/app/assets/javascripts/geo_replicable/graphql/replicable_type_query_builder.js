@@ -12,12 +12,12 @@ export default (graphQlFieldName, verificationEnabled) => {
           }
           nodes {
             id
-            modelRecordId
             state
             retryCount
             lastSyncFailure
             retryAt
             lastSyncedAt
+            modelRecordId
             verifiedAt @include (if: ${verificationEnabled})
             createdAt
           }

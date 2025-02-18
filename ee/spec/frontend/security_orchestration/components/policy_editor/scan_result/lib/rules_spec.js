@@ -3,6 +3,7 @@ import { HTTP_STATUS_NOT_FOUND, HTTP_STATUS_OK } from '~/lib/utils/http_status';
 import axios from '~/lib/utils/axios_utils';
 import {
   getInvalidBranches,
+  hasInvalidRules,
   invalidScanners,
   invalidSeverities,
   invalidVulnerabilitiesAllowed,
@@ -19,6 +20,7 @@ import {
   NEWLY_DETECTED,
   PREVIOUSLY_EXISTING,
   AGE_DAY,
+  ALLOWED,
 } from 'ee/security_orchestration/components/policy_editor/scan_result/rule/scan_filters/constants';
 import {
   ANY_OPERATOR,
@@ -95,6 +97,32 @@ describe('invalidSeverities', () => {
 
   it('returns true with rules with invalid severities', () => {
     expect(invalidSeverities([{ severity_levels: ['invalid'] }])).toBe(true);
+  });
+});
+
+describe('hasInvalidRules', () => {
+  it('creates an error when policy scanners are invalid', () => {
+    expect(hasInvalidRules([{ scanners: ['cluster_image_scanning'] }])).toBe(true);
+  });
+
+  it('creates an error when policy severity_levels are invalid', () => {
+    expect(hasInvalidRules([{ severity_levels: ['non-existent'] }])).toBe(true);
+  });
+
+  it('creates an error when vulnerabilities_allowed are invalid', () => {
+    expect(hasInvalidRules([{ vulnerabilities_allowed: 'invalid' }])).toBe(true);
+  });
+
+  it('creates an error when vulnerability_states are invalid', () => {
+    expect(hasInvalidRules([{ vulnerability_states: ['invalid'] }])).toBe(true);
+  });
+
+  it('creates an error when vulnerability_age is invalid', () => {
+    expect(hasInvalidRules([{ vulnerability_age: { operator: 'invalid' } }])).toBe(true);
+  });
+
+  it('creates an error when vulnerability_attributes are invalid', () => {
+    expect(hasInvalidRules([{ vulnerability_attributes: [{ invalid: true }] }])).toBe(true);
   });
 });
 
@@ -277,5 +305,16 @@ describe('invalidVulnerabilityAttributes', () => {
         expect.objectContaining({ [MATCH_ON_INCLUSION_LICENSE]: true }),
       );
     });
+
+    it.each([false, true])(
+      'creates license rule with allow/deny list',
+      (excludeLicensePackages) => {
+        window.gon = { features: { excludeLicensePackages } };
+        const licenses = excludeLicensePackages
+          ? { licenses: { [ALLOWED]: [] } }
+          : { license_types: [] };
+        expect(licenseScanBuildRule()).toEqual(expect.objectContaining(licenses));
+      },
+    );
   });
 });

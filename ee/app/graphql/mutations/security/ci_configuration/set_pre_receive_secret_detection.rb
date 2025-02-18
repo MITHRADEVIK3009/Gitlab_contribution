@@ -24,11 +24,14 @@ module Mutations
           null: true,
           description: 'Whether the feature is enabled.'
 
-        authorize :enable_pre_receive_secret_detection
+        field :secret_push_protection_enabled, GraphQL::Types::Boolean,
+          null: true,
+          description: 'Whether the feature is enabled.'
+
+        authorize :enable_secret_push_protection
 
         def resolve(namespace_path:, enable:)
           project = authorized_find!(project_path: namespace_path)
-
           response = ::Security::Configuration::SetSecretPushProtectionService
             .execute(current_user: current_user, project: project, enable: enable)
 

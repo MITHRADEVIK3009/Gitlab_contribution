@@ -10,7 +10,9 @@ RSpec.describe RemoteDevelopment::Settings::SettingsInitializer,
     { requested_setting_names: requested_setting_names }
   end
 
-  let(:default_devfile_yaml) { ::RemoteDevelopment::Settings::DefaultSettings::DEFAULT_DEVFILE_YAML }
+  let(:default_devfile_yaml) do
+    File.read(Rails.root.join("ee/spec/fixtures/remote_development/example.default_devfile.yaml").to_s)
+  end
 
   subject(:returned_value) do
     described_class.init(context)
@@ -66,7 +68,7 @@ RSpec.describe RemoteDevelopment::Settings::SettingsInitializer,
           network_policy_enabled: true,
           partial_reconciliation_interval_seconds: 10,
           project_cloner_image: "alpine/git:2.45.2",
-          tools_injector_image: "registry.gitlab.com/gitlab-org/workspaces/gitlab-workspaces-tools:4.0.0",
+          tools_injector_image: "registry.gitlab.com/gitlab-org/workspaces/gitlab-workspaces-tools:5.0.0",
           use_kubernetes_user_namespaces: false,
           workspaces_per_user_quota: -1,
           workspaces_quota: -1
@@ -86,7 +88,7 @@ RSpec.describe RemoteDevelopment::Settings::SettingsInitializer,
           max_resources_per_workspace: Hash,
           max_stopped_hours_before_termination: Integer,
           network_policy_egress: Array,
-          network_policy_enabled: Object,
+          network_policy_enabled: :Boolean,
           partial_reconciliation_interval_seconds: Integer,
           project_cloner_image: String,
           tools_injector_image: String,

@@ -13,7 +13,7 @@ import { getTimeago } from '~/lib/utils/datetime_utility';
 import { __, s__ } from '~/locale';
 import HelpIcon from '~/vue_shared/components/help_icon/help_icon.vue';
 import { DEPENDENCY_LIST_TYPES } from '../store/constants';
-import { NAMESPACE_ORGANIZATION, NAMESPACE_PROJECT } from '../constants';
+import { NAMESPACE_GROUP, NAMESPACE_ORGANIZATION, NAMESPACE_PROJECT } from '../constants';
 import { SORT_FIELD_SEVERITY } from '../store/modules/list/constants';
 import DependenciesActions from './dependencies_actions.vue';
 import SbomReportsErrorsAlert from './sbom_reports_errors_alert.vue';
@@ -83,6 +83,9 @@ export default {
     },
     isProjectNamespace() {
       return this.namespaceType === NAMESPACE_PROJECT;
+    },
+    isGroupNamespace() {
+      return this.namespaceType === NAMESPACE_GROUP;
     },
     isOrganizationNamespace() {
       return this.namespaceType === NAMESPACE_ORGANIZATION;

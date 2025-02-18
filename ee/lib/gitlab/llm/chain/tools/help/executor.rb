@@ -42,13 +42,13 @@ GitLab Duo Chat is your personal AI-powered assistant for boosting productivity.
   * `How do I add CI/CD variables to a project?`
 * [Troubleshooting a failed pipeline](#{::Gitlab::Routing.url_helpers.help_page_url('user/gitlab_duo_chat/examples.md', anchor: 'troubleshoot-failed-cicd-jobs-with-root-cause-analysis')}) (Requires Ultimate and is part of GitLab Duo Enterprise):
   * On the job log page, select **Troubleshoot** or open GitLab Duo Chat and type `/troubleshoot`.
-* [Explain a vulnerability](#{::Gitlab::Routing.url_helpers.help_page_url('user/application_security/vulnerabilities/index.md', anchor: 'explaining-a-vulnerability')}) found by a SAST scanner (Requires Ultimate and is part of GitLab Duo Enterprise):
+* [Explain a vulnerability](#{::Gitlab::Routing.url_helpers.help_page_url('user/application_security/vulnerabilities/_index.md', anchor: 'explaining-a-vulnerability')}) found by a SAST scanner (Requires Ultimate and is part of GitLab Duo Enterprise):
   * In the upper right, from the Resolve with merge request dropdown list, select **Explain vulnerability**, then select **Explain vulnerability**.
   * Or, open GitLab Duo Chat and type `/vulnerability_explain`.
 
 Ask follow-up questions to dig deeper into or expand on the conversation with GitLab Duo. If you want to switch topics, type `/reset` and you might get better results.
 
-Use GitLab Duo Chat in your IDE to explain, create, or refactor code, or to generate tests. After [you set up Chat in your IDE](#{::Gitlab::Routing.url_helpers.help_page_url('user/gitlab_duo_chat.md', anchor: 'use-gitlab-duo-chat-in-the-web-ide')}) type `/help` in the IDE to learn how to use it.
+Use GitLab Duo Chat in your IDE to explain, create, or refactor code, or to generate tests. After [you set up Chat in your IDE](#{::Gitlab::Routing.url_helpers.help_page_url('user/gitlab_duo_chat/_index.md', anchor: 'use-gitlab-duo-chat-in-the-web-ide')}) type `/help` in the IDE to learn how to use it.
 
 Learn more about GitLab Duo Chat in the [documentation](#{::Gitlab::Routing.url_helpers.help_page_url('user/gitlab_duo_chat/examples.md')}).
             COPY

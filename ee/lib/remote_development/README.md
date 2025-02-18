@@ -40,6 +40,7 @@
   - [Passing information along the ROP chain](#passing-information-along-the-rop-chain)
 - [Enforcement of patterns](#enforcement-of-patterns)
 - [Testing levels for the Workspaces feature](#testing-levels-for-the-workspaces-feature)
+- [Testing DeclarativePolicy authorization policies](#testing-declarativepolicy-authorization-policies)
 - [Testing ROP main classes](#testing-rop-main-classes)
   - [Matcher API](#matcher-api)
     - [Matcher entry](#matcher-entry)
@@ -201,6 +202,22 @@ that the types are correct. See [this comment thread](https://gitlab.com/gitlab-
 
 Also note that the destructuring a hash or array, even without the type checks (e.g. `x => {y: i}`), is still a form of type safety, because it will raise a `NoMatchingPatternKeyError` exception if the hash or array does not have the expected structure.
 
+#### Do not use type safety on unvalidated user-provided values
+
+We do not want to use type safety on values which come directly from user input, and have not yet been validated.
+For example, values from the API which will be used to create or update an ActiveRecord model instance.
+This applies to both rightward assignment pattern matching with types, as well as using `#fetch` for hashes.
+
+This is because the error from the type failure will not be user-friendly when it is displayed back to the user
+(in the API errors or Web UI).
+
+Instead, you should just let the ActiveRecord model handle all of the validation rules, because that will generate
+nicely formatted and descriptive user-facing messages (and if it doesn't then it should).
+
+If you are dealing with values from user input in a scenario where you _cannot_ rely on ActiveRecord validation,
+then you should manually perform validations and return any validation errors as nicely-formatted messages.
+You can still probably use `ActiveModel::Validations` for this even if an actual ActiveRecord model is not involved.
+
 ### Null safety
 
 When accessing a `Hash` entry by key (outside of pattern matching), where we expect that the value must present, we prefer to use `Hash#fetch`
@@ -331,6 +348,23 @@ We _currently_ do not make heavy use of metaprogramming. But, we may make use of
     - Constants within a single file should be kept alphabetized. This is so no thought is required on how to group them - if grouping is desired, name them with the same prefix.
     - Spec/factory code may refer to constants from different modules than their own if necessary. The scoping rules only apply to usages within production code.
 - Do not declare string constants which are only interpolated into other string constants, and are not used anywhere else. Instead, declare a single constant as single string.
+
+### Using non-Ruby files in domain code
+
+The `RemoteDevelopment::Files` module contains constants for all the files (default devfile, shell scripts, script fragments, commands, etc)
+that are used in the Remote Development domain for various purposes, such as programatically injecting into container `ENTRYPOINT`/`CMD`, etc.
+For example: `RemoteDevelopment::Files::MAIN_COMPONENT_UPDATER_CONTAINER_ARGS`.
+
+The contents of these files are pulled out to separate files in the filesystem, instead of being hardcoded
+via inline Ruby HEREDOC or other means. This allows them to have full support for syntax highlighting and refactoring in IDEs,
+glob-based linting in CI (for example, running Shellcheck on all `**/*.sh`), etc.
+
+The files themselves should ideally be placed close to the code which uses them, and use a similar filename, so that the file list
+shows them right next to the code that uses them.
+
+For example, the file with the shell script injected into the main container is located at
+`ee/lib/remote_development/workspace_operations/create/workspace_variables_git_credential_store_script.sh`, and named
+with the `workspace_variables_` prefix, because it is used in`ee/lib/remote_development/workspace_operations/create/devfile_fetcher.rb`.
 
 ## Railway Oriented Programming and the Result class
 
@@ -596,6 +630,73 @@ These main-method integration tests use real DB models and allow us to catch edg
 We also have a video of a pairing session where we discuss the testing pyramid and these levels as they relate to the Workspaces feature (the discussion of testing levels starts at about [6:58](https://youtu.be/wFI9ijOP-98?si=JdNc1JJYQd84hM_Q&t=418)):
 
 * **[Video of pairing session discussing Workspaces feature testing levels](https://youtu.be/wFI9ijOP-98?si=JdNc1JJYQd84hM_Q&t=418)**
+
+## Testing DeclarativePolicy authorization policies
+
+The matrix pattern is our standard approach for testing policies in the remote development domain. This pattern helps test different permission combinations systematically and ensures consistent test coverage across policy changes.
+
+Use this pattern when testing policies that require checking multiple permission combinations and edge cases, especially those involving:
+
+- User roles and permissions
+- Feature flags and licenses
+- Administrative access levels
+- Project based permissions
+
+Define your test matrix using the `where` block
+
+Example:
+```ruby
+  # Test matrix
+  where(:admin, :admin_mode, :licensed, :role_on_project, :allowed) do
+    true  | true  | true  | :none       | true  | # admin with admin mode: allowed
+    true  | false | true  | :none       | false | # admin without admin mode: not allowed
+    false | false | true  | :maintainer | true  | # maintainer access: allowed
+    false | false | true  | :developer  | false | # insufficient access: not allowed
+    false | false | false | :maintainer | false | # not licensed: not allowed
+  end
+```
+
+The spec matrix should include columns for:
+
+- Administrative flags (admin role, admin mode)
+- Feature flags and licensing (if applicable)
+- User role on a specific project
+- Expected outcome (:allowed -> true/false)
+- Comment explaining each test case
+
+For available user roles, refer to: https://docs.gitlab.com/ee/user/permissions.html#roles
+
+### Guidelines for writing tests using this pattern
+- Users can have multiple roles so it is important to test all edge cases such as insufficient permissions, missing licenses, conflicting roles
+- Order columns logically (admin → roles → outcome)
+- Group related scenarios together
+- Test both positive and negative cases
+- Verify fixture relationships in sanity checks
+- Include the `debug_policies` helper for troubleshooting
+- Note that the `debug_policies` is specific to each policy, so each spec/context has its own version.
+  It would likely introduce unnecessary complexity to try to generalize/abstract it, so we leave it inline in each spec file.
+- We are also OK with permanently committing this "debug code" to each of the policy spec files, because it's not intuitive
+  or straightforward to figure out how to recreate it. So, we leave it here to make it easier for future devs to easily enable
+  and use if needed.
+
+
+```ruby
+  # NOTE: Leaving this method here for future use. You can also set GITLAB_DEBUG_POLICIES=1. For more details, see:
+  #       https://docs.gitlab.com/ee/development/permissions/custom_roles.html#refactoring-abilities
+  # This may be generalized in the future for use across all policy specs
+  # Issue: https://gitlab.com/gitlab-org/gitlab/-/issues/463453
+  def debug_policies(user, workspace, policy_class, ability)
+    puts "\n\nPolicy debug for #{policy_class} policy:\n"
+    puts "user: #{user.username} (id: #{user.id}, admin: #{user.admin?}, " \
+      "admin_mode: #{user && Gitlab::Auth::CurrentUserMode.new(user).admin_mode?}" \
+      ")\n"
+
+    policy = policy_class.new(user, workspace)
+    puts "debugging :#{ability} ability:\n\n"
+    pp policy.debug(ability)
+    puts "\n\n"
+  end
+```
 
 ## Testing ROP main classes
 

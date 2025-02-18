@@ -38,9 +38,9 @@ module EE::SecurityOrchestrationHelper
       policy_editor_empty_state_svg_path: image_path('illustrations/monitoring/unable_to_connect.svg'),
       policy_type: policy_type,
       role_approver_types: Security::ScanResultPolicy::ALLOWED_ROLES,
-      scan_policy_documentation_path: help_page_path('user/application_security/policies/index.md'),
+      scan_policy_documentation_path: help_page_path('user/application_security/policies/_index.md'),
       action_approvers: approvers&.to_json,
-      software_licenses: SoftwareLicense.all_license_names,
+      software_licenses: software_licenses,
       global_group_approvers_enabled: Gitlab::CurrentSettings.security_policy_global_group_approvers_enabled.to_json,
       root_namespace_path: container.root_ancestor&.full_path,
       timezones: timezone_data(format: :full).to_json,
@@ -61,7 +61,7 @@ module EE::SecurityOrchestrationHelper
 
     if container.is_a?(::Project)
       policy_data.merge(
-        create_agent_help_path: help_page_url('user/clusters/agent/install/index.md')
+        create_agent_help_path: help_page_url('user/clusters/agent/install/_index.md')
       )
     else
       policy_data
@@ -156,5 +156,24 @@ module EE::SecurityOrchestrationHelper
     end
 
     ::Security::OrchestrationPolicyConfiguration.for_management_project(project)
+  end
+
+  def security_configurations_preventing_group_deletion(group)
+    unless ::Feature.enabled?(:reject_security_policy_project_deletion_groups, group) &&
+        group.licensed_feature_available?(:security_orchestration_policies)
+      return ::Security::OrchestrationPolicyConfiguration.none
+    end
+
+    ::Security::OrchestrationPolicyConfiguration.for_management_project(group.all_project_ids)
+  end
+
+  private
+
+  def software_licenses
+    if Feature.enabled?(:static_licenses) # rubocop:disable Gitlab/FeatureFlagWithoutActor -- The feature flag is global
+      ::Gitlab::SPDX::Catalogue.latest_active_license_names
+    else
+      SoftwareLicense.all_license_names
+    end
   end
 end

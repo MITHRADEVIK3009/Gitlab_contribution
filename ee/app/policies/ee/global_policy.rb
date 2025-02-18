@@ -64,10 +64,13 @@ module EE
       condition(:code_suggestions_enabled_for_user) do
         next false unless @user
         next true if @user.allowed_to_use?(:code_suggestions)
+        next true if amazon_q_feature_available?(@user, :code_suggestions)
 
-        next false unless ::Ai::FeatureSetting.code_suggestions_self_hosted?
+        if ::Ai::FeatureSetting.code_suggestions_self_hosted?
+          next @user.allowed_to_use?(:code_suggestions, service_name: :self_hosted_models)
+        end
 
-        @user.allowed_to_use?(:code_suggestions, service_name: :self_hosted_models)
+        false
       end
 
       condition(:ai_features_enabled) do
@@ -87,6 +90,8 @@ module EE
       end
 
       condition(:duo_chat_enabled_for_user) do
+        next true if amazon_q_feature_available?(@user, :duo_chat)
+
         if duo_chat_self_hosted?
           self_hosted_models_available_for?(@user)
         else
@@ -226,8 +231,13 @@ module EE
       end
 
       rule { custom_role_enables_read_admin_cicd }.policy do
-        enable :access_admin_area
         enable :read_admin_cicd
+      end
+
+      rule { custom_role_enables_read_admin_monitoring }.policy do
+        enable :read_admin_audit_log
+        enable :read_admin_gitaly_servers
+        enable :read_admin_system_information
       end
 
       rule { custom_role_enables_read_admin_subscription }.policy do
@@ -235,6 +245,8 @@ module EE
         enable :read_billable_member
         enable :read_licenses
       end
+
+      rule { custom_role_enables_read_admin_users }.enable :read_admin_users
     end
 
     def duo_chat
@@ -254,6 +266,12 @@ module EE
       strong_memoize_with(:custom_role_ability, user) do
         ::Authz::CustomAbility.new(user)
       end
+    end
+
+    def amazon_q_feature_available?(user, feature_name)
+      return false unless ::Feature.enabled?(:amazon_q_chat_and_code_suggestions, user) && ::Ai::AmazonQ.connected?
+
+      user.allowed_to_use?(feature_name, service_name: :amazon_q_integration, licensed_feature: :amazon_q)
     end
   end
 end

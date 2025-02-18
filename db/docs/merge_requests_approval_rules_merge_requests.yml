@@ -1,8 +1,0 @@
----
-table_name: merge_requests_approval_rules_merge_requests
-classes: []
-feature_categories: []
-description: 
-introduced_by_url: 
-milestone: '17.9'
-table_size: small

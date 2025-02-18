@@ -237,12 +237,13 @@ More information can be found in the [configuration documentation](configuration
 
 ## Check GDK health
 
-You can run `gdk doctor` to ensure the update left GDK in a good state. If it reports any issues,
-you should address them as soon as possible.
+You can run `gdk doctor` to ensure the update left GDK in a good state. If it reports any issues, you should address them as soon as possible.
 
 ```shell
 gdk doctor
 ```
+
+You may use `gdk doctor --correct` to autocorrect trivial issues.
 
 ## Reset data
 

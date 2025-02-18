@@ -42,4 +42,31 @@ RSpec.describe GDK::ConfigExample do
       config.dump!
     end
   end
+
+  describe '.dump_as_yaml' do
+    context 'with stubbed Ruby config' do
+      let(:rbconfig) { RbConfig::CONFIG.dup }
+      let(:example_config) do
+        Class.new(described_class) do
+          string(:package_platform) { GDK::Machine.package_platform }
+        end
+      end
+
+      before do
+        stub_const('RbConfig::CONFIG', rbconfig)
+      end
+
+      it 'always uses linux x86_64 as RbConfig' do
+        rbconfig['host_os'] = 'darwin'
+        rbconfig['target_cpu'] = 'arm64'
+
+        yaml = example_config.dump_as_yaml
+
+        expect(yaml).to eq(<<~YAML)
+          ---
+          package_platform: linux-amd64
+        YAML
+      end
+    end
+  end
 end

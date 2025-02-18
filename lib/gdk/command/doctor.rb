@@ -73,7 +73,7 @@ module GDK
 
       def perform_correction_for(diagnostic)
         out.puts("Performing correction for #{diagnostic.title}")
-        diagnostic unless diagnostic.correct?
+        diagnostic.correct!
       rescue StandardError => e
         @unexpected_error = true
         diagnostic.unexpected_error = e

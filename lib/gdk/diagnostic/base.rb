@@ -12,7 +12,7 @@ module GDK
         false
       end
 
-      def correct?
+      def correct!
         raise NotImplementedError
       end
 

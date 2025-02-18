@@ -5,19 +5,19 @@ require 'stringio'
 RSpec.describe GDK::Command::Doctor, :hide_output do
   # rubocop:todo RSpec/VerifiedDoubles
   let(:successful_diagnostic) do
-    double(GDK::Diagnostic, unexpected_error: nil, success?: true, correctable?: false, correct?: false, message: nil)
+    double(GDK::Diagnostic, unexpected_error: nil, success?: true, correctable?: false, correct!: nil, message: nil)
   end
 
   let(:failing_diagnostic) do
-    double(GDK::Diagnostic, unexpected_error: nil, success?: false, correctable?: false, correct?: false, message: 'check failed')
+    double(GDK::Diagnostic, unexpected_error: nil, success?: false, correctable?: false, correct!: nil, message: 'check failed')
   end
 
   let(:correctable_diagnostic) do
-    double(GDK::Diagnostic, title: 'Correctable Diagnostic', unexpected_error: nil, success?: false, correctable?: true, correct?: true, message: 'check failed')
+    double(GDK::Diagnostic, title: 'Correctable Diagnostic', unexpected_error: nil, success?: false, correctable?: true, correct!: nil, message: 'check failed')
   end
 
   let(:uncorrectable_diagnostic) do
-    double(GDK::Diagnostic, title: 'Uncorrectable Diagnostic', unexpected_error: nil, success?: false, correctable?: false, correct?: false, message: 'check failed')
+    double(GDK::Diagnostic, title: 'Uncorrectable Diagnostic', unexpected_error: nil, success?: false, correctable?: false, correct!: nil, message: 'check failed')
   end
 
   let(:shellout) { double(GDK::Shellout, run: nil) }
@@ -90,7 +90,7 @@ RSpec.describe GDK::Command::Doctor, :hide_output do
     end
 
     it 'does not attempt to correct failed diagnostics' do
-      expect(failing_diagnostic).not_to receive(:correct?)
+      expect(failing_diagnostic).not_to receive(:correct!)
 
       expect(subject.run).to be(false)
     end
@@ -121,7 +121,7 @@ RSpec.describe GDK::Command::Doctor, :hide_output do
     end
 
     it 'does not attempt to correct failed diagnostics' do
-      expect(failing_diagnostic).not_to receive(:correct?)
+      expect(failing_diagnostic).not_to receive(:correct!)
 
       expect(subject.run).to be(false)
     end
@@ -189,7 +189,7 @@ RSpec.describe GDK::Command::Doctor, :hide_output do
 
       it 'attempts to correct the diagnostics' do
         expect(GDK::Output).to receive(:puts).with('Performing correction for Correctable Diagnostic')
-        expect(correctable_diagnostic).to receive(:correct?).twice
+        expect(correctable_diagnostic).to receive(:correct!).twice
 
         expect(subject.run(args)).to be(false)
       end
@@ -206,7 +206,7 @@ RSpec.describe GDK::Command::Doctor, :hide_output do
       end
 
       it 'does not attempt to correct the diagnostics' do
-        expect(uncorrectable_diagnostic).not_to receive(:correct?)
+        expect(uncorrectable_diagnostic).not_to receive(:correct!)
 
         expect(subject.run(args)).to be(false)
       end

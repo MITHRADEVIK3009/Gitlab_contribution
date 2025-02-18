@@ -10,7 +10,7 @@ module GDK
       end
 
       def command
-        'siphon/cmd/cmd --configFile siphon/config.yml'
+        'siphon/cmd/cmd --config siphon/config.yml'
       end
 
       def ready_message

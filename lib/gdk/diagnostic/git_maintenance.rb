@@ -5,10 +5,6 @@ module GDK
     class GitMaintenance < Base
       TITLE = 'Git Maintenance Recommendation'
 
-      def correctable?
-        true
-      end
-
       def success?
         repos_without_git_maintenance.empty?
       end

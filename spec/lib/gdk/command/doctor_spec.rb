@@ -5,11 +5,11 @@ require 'stringio'
 RSpec.describe GDK::Command::Doctor, :hide_output do
   # rubocop:todo RSpec/VerifiedDoubles
   let(:successful_diagnostic) do
-    double(GDK::Diagnostic, unexpected_error: nil, success?: true, correctable?: true, correct?: true, message: nil)
+    double(GDK::Diagnostic, unexpected_error: nil, success?: true, correctable?: false, correct?: false, message: nil)
   end
 
   let(:failing_diagnostic) do
-    double(GDK::Diagnostic, unexpected_error: nil, success?: false, correctable?: true, correct?: true, message: 'check failed')
+    double(GDK::Diagnostic, unexpected_error: nil, success?: false, correctable?: false, correct?: false, message: 'check failed')
   end
 
   let(:correctable_diagnostic) do
@@ -89,6 +89,12 @@ RSpec.describe GDK::Command::Doctor, :hide_output do
       expect(subject.run).to be(false)
     end
 
+    it 'does not attempt to correct failed diagnostics' do
+      expect(failing_diagnostic).not_to receive(:correct?)
+
+      expect(subject.run).to be(false)
+    end
+
     it 'prints a warning' do
       expect(GDK::Output).to receive(:puts).with("\n").ordered
       expect(GDK::Output).to receive(:warn).with('Your GDK may need attention.').ordered
@@ -110,6 +116,12 @@ RSpec.describe GDK::Command::Doctor, :hide_output do
 
     it 'checks if failed diagnostics are correctable' do
       expect(failing_diagnostic).to receive(:correctable?).twice
+
+      expect(subject.run).to be(false)
+    end
+
+    it 'does not attempt to correct failed diagnostics' do
+      expect(failing_diagnostic).not_to receive(:correct?)
 
       expect(subject.run).to be(false)
     end

@@ -24,18 +24,7 @@ module GDK
         show_results(diagnostic_results)
         return 2 if @unexpected_error
 
-        out.puts("\n")
-
-        if correctable_results.any?
-          if @should_autocorrect
-            perform_corrections
-          else
-            out.info("You may autocorrect #{correctable_results.size} problems by running `gdk doctor --correct` or `gdk doctor -C`")
-          end
-        elsif @should_autocorrect
-          out.warn('No problems to autocorrect.')
-        end
-
+        handle_correctable_results(correctable_results)
         return 2 if @unexpected_error
 
         diagnostic_results.empty?
@@ -48,7 +37,7 @@ module GDK
       def installed?
         # TODO: Eventually, the Procfile will no longer exists so we need a better
         # way to determine this, but this will be OK for now.
-        GDK.root.join('Procfile')&.exist?
+        GDK.root.join('Procfile').exist?
       end
 
       def diagnostic_results
@@ -89,6 +78,20 @@ module GDK
         @unexpected_error = true
         diagnostic.unexpected_error = e
         diagnostic
+      end
+
+      def handle_correctable_results(correctable_results)
+        out.puts("\n")
+
+        if correctable_results.any?
+          if @should_autocorrect
+            perform_corrections
+          else
+            out.info("You may autocorrect #{correctable_results.size} problems by running `gdk doctor --correct` or `gdk doctor -C`")
+          end
+        elsif @should_autocorrect
+          out.warn('No problems to autocorrect.')
+        end
       end
 
       def start_necessary_services

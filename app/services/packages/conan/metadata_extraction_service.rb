@@ -12,21 +12,17 @@ module Packages
       end
 
       def execute
-        package_reference.update!(info: extract_metadata_info)
+        if package_file.size > ::Packages::Conan::PackageReference::MAX_INFO_SIZE
+          raise ExtractionError, 'conaninfo.txt file too large'
+        end
+
+        package_reference.update!(info: parse_conaninfo_content)
         ServiceResponse.success
       end
 
       private
 
       attr_reader :package_file
-
-      def extract_metadata_info
-        if package_file.size > ::Packages::Conan::PackageReference::MAX_INFO_SIZE
-          raise ExtractionError, 'conaninfo.txt file too large'
-        end
-
-        parse_conaninfo_content
-      end
 
       def parse_conaninfo_content
         package_file.file.use_open_file(unlink_early: false) do |open_file|

@@ -25,7 +25,7 @@ module GDK
 
         <<~MESSAGE
 
-          #{title}#{status_message}
+          #{status_message}#{title}
           #{diagnostic_header}
           #{message_content}
         MESSAGE
@@ -58,7 +58,7 @@ module GDK
       end
 
       def status_message
-        ' - [Autocorrectable]' if correctable?
+        '[Correctable] ' if correctable?
       end
 
       def config

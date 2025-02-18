@@ -123,6 +123,14 @@
       when: never
     - !reference [.rules:code-changes-verify, rules]
 
+
+.rules:code-changes-mr-only:
+  rules:
+    - <<: *if-merge-request-expedited
+      when: never
+    - <<: *if-merge-request
+      changes: *code-changes
+
 .rules:code-changes-verify:
   rules:
     - <<: *if-release-image

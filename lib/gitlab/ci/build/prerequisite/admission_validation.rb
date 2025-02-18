@@ -15,7 +15,7 @@ module Gitlab
             # TODO (john.parent): bool below should be check for
             # configured admission controller webhook when that
             # change is introduced
-            Feature.enabled?(:admission_controller, project)
+            Feature.enabled?(:admission_controller, build.project)
           end
 
           def unmet?

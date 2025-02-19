@@ -390,6 +390,8 @@ make gitaly-update
 As a general rule, if you encounter errors when you run `gdk update`, you should run `gdk doctor` and follow the suggestions it
 returns. They might resolve your issue.
 
+You may use `gdk doctor --correct` to autocorrect trivial issues.
+
 ### Blank page after update
 
 If you encounter a blank page after performing an update, this is because of a hanging process. To solve the issue, follow these steps:

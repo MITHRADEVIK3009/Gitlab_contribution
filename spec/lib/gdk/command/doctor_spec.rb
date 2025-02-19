@@ -5,16 +5,25 @@ require 'stringio'
 RSpec.describe GDK::Command::Doctor, :hide_output do
   # rubocop:todo RSpec/VerifiedDoubles
   let(:successful_diagnostic) do
-    double(GDK::Diagnostic, unexpected_error: nil, success?: true, message: nil)
+    double(GDK::Diagnostic, unexpected_error: nil, success?: true, correctable?: false, correct!: nil, message: nil)
   end
 
   let(:failing_diagnostic) do
-    double(GDK::Diagnostic, unexpected_error: nil, success?: false, message: 'check failed')
+    double(GDK::Diagnostic, unexpected_error: nil, success?: false, correctable?: false, correct!: nil, message: 'check failed')
+  end
+
+  let(:correctable_diagnostic) do
+    double(GDK::Diagnostic, title: 'Correctable Diagnostic', unexpected_error: nil, success?: false, correctable?: true, correct!: nil, message: 'check failed')
+  end
+
+  let(:uncorrectable_diagnostic) do
+    double(GDK::Diagnostic, title: 'Uncorrectable Diagnostic', unexpected_error: nil, success?: false, correctable?: false, correct!: nil, message: 'check failed')
   end
 
   let(:shellout) { double(GDK::Shellout, run: nil) }
   # rubocop:enable RSpec/VerifiedDoubles
   let(:diagnostics) { [] }
+  let(:args) { [] }
   let(:warning_message) do
     <<~WARNING
       ================================================================================
@@ -52,6 +61,12 @@ RSpec.describe GDK::Command::Doctor, :hide_output do
       expect(subject.run).to be(true)
     end
 
+    it 'does not check if successful diagnostics are correctable' do
+      expect(successful_diagnostic).not_to receive(:correctable?)
+
+      expect(subject.run).to be(true)
+    end
+
     it 'prints GDK is ready.' do
       expect(GDK::Output).to receive(:success).with('Your GDK is healthy.')
 
@@ -64,6 +79,18 @@ RSpec.describe GDK::Command::Doctor, :hide_output do
 
     it 'runs all diagnosis' do
       expect(failing_diagnostic).to receive(:success?).twice
+
+      expect(subject.run).to be(false)
+    end
+
+    it 'checks if failed diagnostics are correctable' do
+      expect(failing_diagnostic).to receive(:correctable?).twice
+
+      expect(subject.run).to be(false)
+    end
+
+    it 'does not attempt to correct failed diagnostics' do
+      expect(failing_diagnostic).not_to receive(:correct!)
 
       expect(subject.run).to be(false)
     end
@@ -83,6 +110,24 @@ RSpec.describe GDK::Command::Doctor, :hide_output do
     it 'runs all diagnosis' do
       expect(failing_diagnostic).to receive(:success?).twice
       expect(successful_diagnostic).to receive(:success?).once
+
+      expect(subject.run).to be(false)
+    end
+
+    it 'checks if failed diagnostics are correctable' do
+      expect(failing_diagnostic).to receive(:correctable?).twice
+
+      expect(subject.run).to be(false)
+    end
+
+    it 'does not attempt to correct failed diagnostics' do
+      expect(failing_diagnostic).not_to receive(:correct!)
+
+      expect(subject.run).to be(false)
+    end
+
+    it 'does not check if successful diagnostics are correctable' do
+      expect(successful_diagnostic).not_to receive(:correctable?)
 
       expect(subject.run).to be(false)
     end
@@ -121,6 +166,50 @@ RSpec.describe GDK::Command::Doctor, :hide_output do
       expect(failing_diagnostic).to receive(:unexpected_error=).with(an_instance_of(StandardError))
 
       expect(subject.run).to be(2)
+    end
+  end
+
+  context "when passing '--correct' flag" do
+    let(:args) { ['--correct'] }
+
+    context 'with correctable diagnostics' do
+      let(:diagnostics) { [correctable_diagnostic, correctable_diagnostic] }
+
+      it 'runs all diagnosis' do
+        expect(correctable_diagnostic).to receive(:success?).twice
+
+        expect(subject.run(args)).to be(false)
+      end
+
+      it 'attempts to correct the diagnostics' do
+        expect(GDK::Output).to receive(:puts).with('Performing correction for Correctable Diagnostic')
+        expect(correctable_diagnostic).to receive(:correct!).twice
+
+        expect(subject.run(args)).to be(false)
+      end
+    end
+
+    context 'with uncorrectable diagnostics' do
+      let(:diagnostics) { [uncorrectable_diagnostic, uncorrectable_diagnostic] }
+
+      it 'runs all diagnosis' do
+        expect(uncorrectable_diagnostic).to receive(:success?).twice
+        expect(uncorrectable_diagnostic).to receive(:correctable?).twice
+
+        expect(subject.run(args)).to be(false)
+      end
+
+      it 'does not attempt to correct the diagnostics' do
+        expect(uncorrectable_diagnostic).not_to receive(:correct!)
+
+        expect(subject.run(args)).to be(false)
+      end
+
+      it 'warns of no problems to autocorrect' do
+        expect(GDK::Output).to receive(:warn).with('No problems to autocorrect.')
+
+        expect(subject.run(args)).to be(false)
+      end
     end
   end
 end

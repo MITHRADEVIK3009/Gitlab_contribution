@@ -15,7 +15,7 @@ namespace :reconfigure do
       t.skip! if make_task.skip?
 
       success = GDK.make(make_task.target).success?
-      raise "make #{make_task.target} failed" unless success
+      raise Support::Rake::TaskWithLogger::MakeError, make_task.target unless success
     end
   end
 

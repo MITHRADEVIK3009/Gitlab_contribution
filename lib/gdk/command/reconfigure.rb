@@ -29,6 +29,9 @@ module GDK
         end
 
         success
+      rescue Support::Rake::TaskWithLogger::LoggerError => e
+        e.print!
+        false
       end
 
       private

@@ -24,6 +24,9 @@ module GDK
         end
 
         success
+      rescue Support::Rake::TaskWithLogger::LoggerError => e
+        e.print!
+        false
       ensure
         check_gdk_available
       end

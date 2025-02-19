@@ -221,12 +221,6 @@ start:
 	@echo
 	$(Q)gdk start
 
-.PHONY: ask-to-restart
-ask-to-restart:
-	@echo
-	$(Q)support/ask-to-restart
-	@echo
-
 .PHONY: gdk-reconfigure-task
 gdk-reconfigure-task: touch-examples
 	@echo
@@ -234,12 +228,6 @@ gdk-reconfigure-task: touch-examples
 	@echo "Ensuring GDK managed configuration files are up-to-date"
 	@echo "${DIVIDER}"
 	$(Q)rake generate_config_files
-
-# Cleanup the recently no-longer used .gdk-install-root file
-.PHONY: clean-gdk-root
-clean-gdk-root:
-	@rm -f .gdk-install-root
-install update all reconfigure: clean-gdk-root
 
 migrate-to-mise:
 	@bundle exec rake mise:migrate

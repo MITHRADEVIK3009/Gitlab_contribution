@@ -399,10 +399,6 @@ Under the `gitlab_operator` key, you can define the following settings:
 | `gitlab_operator.enabled`     | `false` | Set to `true` to enable [`cloud-native/gitlab-operator`](https://gitlab.com/gitlab-org/cloud-native/gitlab-operator) to be managed by GDK. |
 | `gitlab_operator.auto_update` | `true`  | Set to `false` to disable updating the `cloud-native/gitlab-operator` checkout.                                                            |
 
-NOTE:
-If you set `enabled` to `true` for  `gitlab-runner`, `omnibus-gitlab`, `charts/gitlab`, `gitlab_operator` projects, you
-can [live preview documentation changes](howto/gitlab_docs.md#make-documentation-changes).
-
 ### NGINX settings
 
 | Setting | Default | Description |

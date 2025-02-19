@@ -2,123 +2,83 @@
 
 You can use the GDK to contribute GitLab documentation. The GDK can:
 
-- Maintain a clone of the [`gitlab-docs`](https://gitlab.com/gitlab-org/gitlab-docs) repository
+- Maintain a clone of the [`docs-gitlab-com`](https://gitlab.com/gitlab-org/technical-writing/docs-gitlab-com) repository
   for work on changes to that project.
 - Preview changes made in the GDK-managed `gitlab/doc` directory.
-- Run linting tasks that require `gitlab-docs`, including internal link and anchor checks.
 
 If you want to contribute to GitLab documentation without using GDK, see
-[Set up, preview, and update GitLab Docs site](https://gitlab.com/gitlab-org/gitlab-docs/-/blob/main/doc/setup.md).
+[Set up local development and preview](https://gitlab.com/gitlab-org/technical-writing/docs-gitlab-com/-/blob/main/doc/setup.md).
 
-## Enable GitLab Docs
+## Configure GitLab Docs in GDK
 
-To enable GDK to manage `gitlab-docs`:
+GDK provides several configuration options.
 
-1. Add the following to your [`gdk.yml` file](../configuration.md#gitlab-docs-settings):
+### Enable GitLab Docs previews
 
-   ```yaml
-   gitlab_docs:
-     enabled: true
-   ```
+To enable previewing GitLab documentation by using the `docs-gitlab-com` project:
 
-   The default port is `3005` but this can be customized. For example:
-
-   ```yaml
-   gitlab_docs:
-     enabled: true
-     port: 4005
-   ```
-
-   By default, `gitlab-docs` is updated from the default project branch every time `gdk update` is
-   run. This can be disabled:
-
-   ```yaml
-   gitlab_docs:
-     enabled: true
-     auto_update: false
-   ```
-
-1. Run `gdk update` to:
-   - Clone `gitlab-docs` for the first time, or update an existing local copy.
-   - Compile a published version of the contents of the `gitlab/doc` directory.
-1. Start the `gitlab-docs` service:
+1. Enable the `docs-gitlab-com` integration:
 
    ```shell
-   gdk start gitlab-docs
+   gdk config set docs_gitlab_com.enabled true
    ```
 
-   Or all GDK services (including `gitlab-docs`):
+1. Reconfigure GDK:
 
    ```shell
-   gdk start
+   gdk reconfigure
    ```
 
-1. Go to the local documentation URL to ensure the site loads correctly. Either:
-   - The URL shown in the terminal, if you ran `gdk start`.
-   - The URL given by the `hostname` and `port` of the following commands:
+### Disable GitLab Docs previews
+
+To disable previewing GitLab documentation by using the `docs-gitlab-com` project:
+
+1. Disable the `docs-gitlab-com` integration:
 
    ```shell
-   gdk config get hostname
-   gdk config get gitlab_docs
+   gdk config set docs_gitlab_com.enabled false
    ```
 
-   If the site doesn't load correctly, `tail` the `gitlab-docs` logs:
+1. Reconfigure GDK:
 
    ```shell
-   gdk tail gitlab-docs
+   gdk reconfigure
    ```
 
-## Run GitLab Docs under HTTPS
+### Disable automatic updates
 
-You can run the Docs site under HTTPS. Read more in the [NGINX howto](nginx.md).
+To avoid automatically updating the `docs-gitlab-com` checkout, run:
 
-## Make documentation changes
+```shell
+gdk config set docs_gitlab_com.auto_update false
+```
 
-You can preview documentation changes as they would appear when published on
-[GitLab Docs](https://docs.gitlab.com).
+### Configure a custom port
 
-To make changes to GitLab documentation and preview them:
+The default port is `1313` but this can be customized:
 
-1. Start the `gitlab-docs` service and ensure you can preview the documentation site:
+```shell
+gdk config set docs_gitlab_com.port 1314
+```
 
-   ```shell
-   gdk start gitlab-docs
-   ```
+### Configure HTTPS
 
-1. Make the necessary changes to the files in `<path_to_gdk>/gitlab/doc`.
-1. View the preview. You must restart the `gitlab-docs` service to recompile the published version of the documentation
-   with the new changes:
-
-   ```shell
-   gdk restart gitlab-docs
-   ```
-
-   You can `tail` the `gitlab-docs` logs to see progress on rebuilding the documentation:
-
-   ```shell
-   gdk tail gitlab-docs
-   ```
+You can run the GitLab Docs site using HTTPS. For more information, see [NGINX](nginx.md).
 
 ### Include more documentation
 
-The full published documentation suite [includes additional documentation](https://docs.gitlab.com/ee/development/documentation/site_architecture/index.html)
+The full published documentation suite [includes additional documentation](https://docs.gitlab.com/development/documentation/site_architecture/)
 from outside the [`gitlab` project](https://gitlab.com/gitlab-org/gitlab).
 
 To be able to make and preview changes to the additional documentation:
 
-1. Add the following to your [`gdk.yml`](../configuration.md#additional-projects-settings) as required:
+1. Run the following commands as required:
 
-   ```yaml
-   gitlab_docs:
-     enabled: true
-   gitlab_runner:
-     enabled: true
-   omnibus_gitlab:
-     enabled: true
-   charts_gitlab:
-     enabled: true
-   gitlab_operator:
-     enabled: true
+   ```shell
+   gdk config set gitlab_runner.enabled true
+   gdk config set omnibus_gitlab.enabled true
+   gdk config set charts_gitlab.enabled true
+   gdk config set gitlab_operator.enabled true
    ```
 
 1. Run `gdk update` to:
@@ -154,146 +114,42 @@ components are:
   1. Run `git remote -v` in each cloned repository to verify that you have successfully made the change from
      HTTPS to SSH.
 
-### Check links
+## Make and preview documentation changes
 
-If you move or rename any sections within the documentation, you can verify your changes
-don't break any links by running:
+You can preview documentation changes as they would appear when published on
+[GitLab Docs](https://docs.gitlab.com).
 
-```shell
-make gitlab-docs-check
-```
+To make changes to GitLab documentation and preview them:
 
-This check requires:
+1. Start the `docs-gitlab-com` service and ensure you can preview the documentation site:
 
-- `gitlab_docs.enabled` is true.
-- `enabled` is true for [all other projects](#include-more-documentation) that provide
-  documentation.
+   ```shell
+   gdk start docs-gitlab-com
+   ```
 
-### Troubleshooting
+1. Make the necessary changes to the files in `<path_to_gdk>/gitlab/doc`.
+1. View the preview. You must restart the `docs-gitlab-com` service to recompile the published version of the documentation
+   with the new changes:
 
-#### Stale published documentation
+   ```shell
+   gdk restart docs-gitlab-com
+   ```
 
-Sometimes the local published version of the documentation can fall out-of-date with the source
-content. In these cases, you can remove the data structure `nanoc` uses to keep track of changes
-with the following command:
+   You can `tail` the `docs-gitlab-com` logs to see progress on rebuilding the documentation:
 
-```shell
-make gitlab-docs-clean
-```
+   ```shell
+   gdk tail docs-gitlab-com
+   ```
 
-This causes `nanoc` to rebuild all documentation on the next run.
+## Troubleshooting
 
-#### Documentation from disabled projects appears in preview
+### Documentation from disabled projects appears in preview
 
 Disabling [additional documentation projects](#include-more-documentation) doesn't remove them
-from your file system and `nanoc` continues to use them as a source of documentation. When disabled,
-the projects aren't updated so `nanoc` is using old commits to preview the data from those projects.
+from your file system and Hugo continues to use them as a source of documentation. When disabled,
+the projects aren't updated so Hugo is using old commits to preview the data from those projects.
 
 To ensure only enabled projects appear in the preview:
 
 1. Disable any projects you don't want previewed.
-1. Remove the cloned project directory from within GDK.
-
-#### `No preset version installed` error for `markdownlint`
-
-Sometimes the `./scripts/lint-doc.sh` script fails with an error similar to:
-
-```shell
-No preset version installed for command markdownlint
-Please install a version by running one of the following:
-
-asdf install nodejs 14.16.1
-```
-
-The cause is unknown but you can try reinstalling `markdownlint` and reshiming:
-
-```shell
-$ rm -f ~/.asdf/shims/markdownlint
-$ make markdownlint-install
-
-INFO: Installing markdownlint..
-$ asdf reshim nodejs
-```
-
-## Preview documentation by using the `docs-gitlab-com` project
-
-GDK supports locally previewing the GitLab documentation by using the
-[`docs-gitlab-com` project](https://gitlab.com/gitlab-org/technical-writing/docs-gitlab-com) instead of the
-`gitlab-docs` project.
-
-### Enable and disable the `docs-gitlab-com` project in GDK
-
-To enable previewing GitLab documentation by using the `docs-gitlab-com` project:
-
-1. Enable the `docs-gitlab-com` integration:
-
-   ```shell
-   gdk config set docs_gitlab_com.enabled true
-   ```
-
-1. Reconfigure GDK:
-
-   ```shell
-   gdk reconfigure
-   ```
-
-To disable previewing GitLab documentation by using the `docs-gitlab-com` project:
-
-1. Disable the `docs-gitlab-com` integration:
-
-   ```shell
-   gdk config set docs_gitlab_com.enabled false
-   ```
-
-1. Reconfigure GDK:
-
-   ```shell
-   gdk reconfigure
-   ```
-
-### Disable automatic updates
-
-To avoid automatically updating the `docs-gitlab-com` checkout, run:
-
-```shell
-gdk config set docs_gitlab_com.auto_update false
-```
-
-### Configure a custom port
-
-The default port is `1313` but this can be customized:
-
-```shell
-gdk config set docs_gitlab_com.port 1314
-```
-
-### Run migration scripts
-
-While the `docs-gitlab-com` project is under initial development, you can't preview the GitLab documentation
-without running migration scripts. These migration scripts make many changes to the documentation source files that
-leave checkouts of the documentation with a lot of changes.
-
-Therefore, by default, the `docs-gitlab-com` project in GDK doesn't include all the documentation. Instead, the GitLab
-documentation site landing page is shown but links to other documentation don't work. However, GDK can run these
-migration scripts so that you can fully preview the GitLab documentation by using the `docs-gitlab-com` project.
-
-You should only run these migration scripts if you understand what changes they make. For more information, see
-[Documentation post-processing](https://gitlab.com/gitlab-org/technical-writing/docs-gitlab-com/-/blob/main/doc/post-processing.md).
-
-To allow GDK to run these migration scripts, run:
-
-```shell
-gdk config set docs_gitlab_com.run_migration_scripts true
-```
-
-To stop GDK from running these migrations scripts, run:
-
-```shell
-gdk config set docs_gitlab_com.run_migration_scripts false
-```
-
-To observe the progress of the migrations scripts as they progress, run:
-
-```shell
-gdk tail docs-gitlab-com
-```
+1. Remove the cloned project directory from inside your GDK directory.

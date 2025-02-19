@@ -13,6 +13,7 @@ export default class IssuableTemplateSelector extends LegacyTemplateSelector {
     this.titleInput = $(`#${this.issuableType.slice(0, -1)}_title`);
     this.templateWarningEl = $('.js-issuable-template-warning');
     this.warnTemplateOverride = args[0].warnTemplateOverride;
+    this.currentTemplateTitle = '';
 
     const initialQuery = {
       name: this.dropdown.data('selected'),
@@ -29,6 +30,7 @@ export default class IssuableTemplateSelector extends LegacyTemplateSelector {
     }
 
     $('.reset-template', this.dropdown.parent()).on('click', () => {
+      this.titleInput.val(this.currentTemplateTitle);
       this.setInputValueToTemplateContent();
     });
 
@@ -61,6 +63,8 @@ export default class IssuableTemplateSelector extends LegacyTemplateSelector {
       this.currentTemplate.content = '';
     }
 
+    this.currentTemplateTitle = '';
+    this.titleInput.val(this.getTitleFromUrl());
     this.setInputValueToTemplateContent();
     this.setToggleText(__('Choose a template'));
     this.previousSelectedIndex = null;
@@ -81,8 +85,12 @@ export default class IssuableTemplateSelector extends LegacyTemplateSelector {
 
   onDropdownClicked(query) {
     const content = this.getEditorContent();
+    const titleInputValue = this.titleInput.val();
     const isContentUnchanged =
-      content === '' || (this.currentTemplate && content === this.currentTemplate.content);
+      (content === '' || (this.currentTemplate && content === this.currentTemplate.content)) &&
+      (titleInputValue === '' ||
+        this.currentTemplateTitle === titleInputValue ||
+        this.currentTemplateTitle === this.getTitleFromUrl());
 
     if (!this.warnTemplateOverride || isContentUnchanged) {
       super.onDropdownClicked(query);
@@ -122,6 +130,8 @@ export default class IssuableTemplateSelector extends LegacyTemplateSelector {
   }
 
   setInputValueToTemplateContent() {
+    this.setTitleToTemplate();
+
     // `this.setEditorContent` sets the value of the description input field
     // to the content of the template selected.
     if (this.titleInput.val() === '') {
@@ -133,5 +143,36 @@ export default class IssuableTemplateSelector extends LegacyTemplateSelector {
     } else {
       this.setEditorContent(this.currentTemplate, { skipFocus: false });
     }
+  }
+
+  static parseTitleFromDescription(lines) {
+    const titleRegex = /\/title (.*)/;
+    for (let lineNumber = 0; lineNumber < lines.length; lineNumber += 1) {
+      const line = lines[lineNumber];
+      const match = line.trim().match(titleRegex);
+      if (match) {
+        return { lineNumber, title: match[1] };
+      }
+    }
+    return null;
+  }
+
+  setTitleToTemplate() {
+    if (!this.currentTemplate) return;
+    const lines = this.currentTemplate.content.replace('\r\n', '\n').split('\n');
+    const parsed = this.parseTitleFromDescription(lines);
+    this.currentTemplateTitle = '';
+    if (!parsed) return;
+
+    const { lineNumber, title } = parsed;
+    lines.splice(lineNumber, 1);
+    this.currentTemplate.content = lines.join('\n');
+    this.currentTemplateTitle = title;
+    this.titleInput.val(title);
+  }
+
+  static getTitleFromUrl() {
+    const urlParams = new URLSearchParams(window.location.search);
+    return urlParams.get('issue[title]');
   }
 }

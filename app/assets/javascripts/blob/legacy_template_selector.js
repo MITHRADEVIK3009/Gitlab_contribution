@@ -3,7 +3,7 @@ import initDeprecatedJQueryDropdown from '~/deprecated_jquery_dropdown';
 import { loadingIconForLegacyJS } from '~/loading_icon_for_legacy_js';
 
 export default class LegacyTemplateSelector {
-  constructor({ dropdown, data, pattern, wrapper, editor, $input } = {}) {
+  constructor({ dropdown, data, pattern, wrapper, editor, $input, initialTemplateLoaded } = {}) {
     this.pattern = pattern;
     this.editor = editor;
     this.dropdown = dropdown;
@@ -12,6 +12,7 @@ export default class LegacyTemplateSelector {
     this.dropdownIcon = dropdown[0].querySelector('.dropdown-menu-toggle-icon');
     this.loadingIcon = loadingIconForLegacyJS({ classes: ['gl-hidden'] });
     this.dropdownIcon.parentNode.insertBefore(this.loadingIcon, this.dropdownIcon.nextSibling);
+    this.initialTemplateLoaded = initialTemplateLoaded ?? false;
 
     this.initDropdown(dropdown, data);
     this.listenForFilenameInput();

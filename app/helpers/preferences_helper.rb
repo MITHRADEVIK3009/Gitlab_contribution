@@ -37,21 +37,21 @@ module PreferencesHelper
   # Maps `dashboard` values to more user-friendly option text
   def localized_dashboard_choices
     projects = if Feature.enabled?(:your_work_projects_vue, current_user)
-                 _("Your Contributed Projects (default)")
+                 _("Contributed Projects (default)")
                else
-                 _("Your Projects (default)")
+                 _("Projects (default)")
                end
 
     {
       projects: projects,
       stars: _("Starred Projects"),
       member_projects: (_("Member Projects") if Feature.enabled?(:your_work_projects_vue, current_user)),
-      your_activity: _("Your Activity"),
-      project_activity: _("Your Projects' Activity"),
+      your_activity: _("Activity"),
+      project_activity: _("Projects' Activity"),
       starred_project_activity: _("Starred Projects' Activity"),
       followed_user_activity: _("Followed Users' Activity"),
-      groups: _("Your Groups"),
-      todos: _("Your To-Do List"),
+      groups: _("Groups"),
+      todos: _("To-Do List"),
       issues: _("Assigned issues"),
       merge_requests: _("Assigned merge requests"),
       operations: _("Operations Dashboard")

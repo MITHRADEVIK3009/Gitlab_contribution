@@ -37,7 +37,6 @@ docs_gitlab_com:
   auto_update: true
   enabled: false
   port: 1313
-  run_migration_scripts: false
 duo_workflow:
   auto_update: true
   debug: true

@@ -42,7 +42,10 @@ module GDK
           old_env = ENV.to_h
           ENV.merge! update_env
 
-          run_rake(:update)
+          success = run_rake('gdk:migrate')
+          success = run_rake(:update) if success
+
+          success
         ensure
           update_env.keys.map { |k| ENV.delete(k) }
           ENV.merge! old_env || {}

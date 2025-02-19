@@ -10,7 +10,7 @@ export default class IssuableTemplateSelector extends LegacyTemplateSelector {
 
     this.projectId = this.dropdown.data('projectId');
     this.issuableType = this.$dropdownContainer.data('issuableType');
-    this.titleInput = $(`#${this.issuableType}_title`);
+    this.titleInput = $(`#${this.issuableType.slice(0, -1)}_title`);
     this.templateWarningEl = $('.js-issuable-template-warning');
     this.warnTemplateOverride = args[0].warnTemplateOverride;
 

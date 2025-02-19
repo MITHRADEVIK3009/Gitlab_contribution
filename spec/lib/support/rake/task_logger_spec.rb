@@ -163,6 +163,75 @@ RSpec.describe Support::Rake::TaskLogger do
     end
   end
 
+  describe '#tail' do
+    let(:content) { (0..30).map { |i| "An error occurred #{i}" }.join("\n") }
+
+    before do
+      allow(File).to receive(:read).with(expected_path).and_return(content)
+    end
+
+    it 'returns the last 25 lines' do
+      expect(subject.tail).to eq <<~MESSAGE.strip
+        An error occurred 6
+        An error occurred 7
+        An error occurred 8
+        An error occurred 9
+        An error occurred 10
+        An error occurred 11
+        An error occurred 12
+        An error occurred 13
+        An error occurred 14
+        An error occurred 15
+        An error occurred 16
+        An error occurred 17
+        An error occurred 18
+        An error occurred 19
+        An error occurred 20
+        An error occurred 21
+        An error occurred 22
+        An error occurred 23
+        An error occurred 24
+        An error occurred 25
+        An error occurred 26
+        An error occurred 27
+        An error occurred 28
+        An error occurred 29
+        An error occurred 30
+
+        See #{expected_path} for the full log.
+      MESSAGE
+    end
+
+    context 'with a Ruby backtrace logged' do
+      let(:content) do
+        <<~MESSAGE
+          (irb):3:in `<main>': test error (StandardError)
+            from <internal:kernel>:187:in `loop'
+            from /home/gdk/.local/share/mise/installs/ruby/3.3.7/lib/ruby/gems/3.3.0/gems/irb-1.15.1/exe/irb:9:in `<top (required)>'
+            from /home/gdk/.local/share/mise/installs/ruby/3.3.7/bin/irb:25:in `load'
+            from /home/gdk/.local/share/mise/installs/ruby/3.3.7/bin/irb:25:in `<main>'
+        MESSAGE
+      end
+
+      it 'hides gem paths' do
+        expect(subject.tail).to eq <<~MESSAGE.strip
+          (irb):3:in `<main>': test error (StandardError)
+            from <internal:kernel>:187:in `loop'
+            from /home/gdk/.local/share/mise/installs/ruby/3.3.7/bin/irb:25:in `load'
+            from /home/gdk/.local/share/mise/installs/ruby/3.3.7/bin/irb:25:in `<main>'
+
+          See #{expected_path} for the full log.
+        MESSAGE
+      end
+
+      context 'and "exclude_gems" set to false' do
+        it 'returns the original backtrace' do
+          expect(subject.tail(exclude_gems: false)).to eq(content.strip)
+        end
+      end
+    end
+  end
+
   describe 'Kernel overwrite' do
     let(:buffer) { StringIO.new }
 

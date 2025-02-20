@@ -2,7 +2,7 @@ import $ from 'jquery';
 import IssuableTemplateSelector from './issuable_template_selector';
 
 export default class IssuableTemplateSelectors {
-  constructor({ $dropdowns, editor, warnTemplateOverride } = {}) {
+  constructor({ $dropdowns, editor, warnTemplateOverride, initialTemplateLoaded } = {}) {
     this.$dropdowns = $dropdowns || $('.js-issuable-selector');
     this.editor = editor || this.initEditor();
 
@@ -17,6 +17,7 @@ export default class IssuableTemplateSelectors {
         dropdown: $dropdown,
         editor: this.editor,
         warnTemplateOverride,
+        initialTemplateLoaded,
       });
     });
   }

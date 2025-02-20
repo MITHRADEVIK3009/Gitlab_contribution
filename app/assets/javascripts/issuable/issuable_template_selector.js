@@ -108,6 +108,7 @@ export default class IssuableTemplateSelector extends LegacyTemplateSelector {
       this.currentTemplate = currentTemplate;
       this.stopLoadingSpinner();
       this.setInputValueToTemplateContent();
+      this.initialTemplateLoaded = true;
 
       // Update URL with template param when template is selected
       if (this.currentTemplate?.name) {
@@ -168,7 +169,9 @@ export default class IssuableTemplateSelector extends LegacyTemplateSelector {
     lines.splice(lineNumber, 1);
     this.currentTemplate.content = lines.join('\n');
     this.currentTemplateTitle = title;
-    this.titleInput.val(title);
+    if (this.initialTemplateLoaded || !this.titleInput.val()) {
+      this.titleInput.val(title);
+    }
   }
 
   static getTitleFromUrl() {

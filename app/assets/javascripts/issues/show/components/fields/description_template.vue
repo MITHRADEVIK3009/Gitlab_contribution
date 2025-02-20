@@ -46,6 +46,7 @@ export default {
     this.issuableTemplate = new IssuableTemplateSelectors({
       $dropdowns: $(this.$refs.toggle),
       editor,
+      initialTemplateLoaded: true,
     });
   },
 };

@@ -3,7 +3,7 @@ docs_gitlab_com_dir = ${gitlab_development_root}/docs-gitlab-com
 make_docs_gitlab_com = $(Q)make -C ${docs_gitlab_com_dir}
 
 ifeq ($(docs_gitlab_com_enabled),true)
-docs-gitlab-com-setup: docs-gitlab-com/.git docs-gitlab-com-deps docs-gitlab-com-migrate gitlab-docs-yarn-build
+docs-gitlab-com-setup: docs-gitlab-com/.git docs-gitlab-com-deps gitlab-docs-yarn-build
 else
 docs-gitlab-com-setup:
 	@true
@@ -32,25 +32,6 @@ docs-gitlab-com-asdf-mise-install:
 docs-gitlab-com-yarn:
 	$(Q)cd ${docs_gitlab_com_dir} && corepack enable && make install-nodejs-dependencies
 
-ifeq ($(docs_gitlab_com_run_migration_scripts),true)
-docs-gitlab-com-migrate:
-	@echo
-	@echo "${DIVIDER}"
-	@echo "Running GitLab Docs Hugo migration scripts"
-	@echo "${DIVIDER}"
-	$(make_docs_gitlab_com) clone-docs-projects
-else ifeq ($(docs_gitlab_com_enabled),true)
-docs-gitlab-com-migrate:
-	@echo
-	@echo "${DIVIDER}"
-	@echo "Fetching files required by GitLab Docs Hugo"
-	@echo "${DIVIDER}"
-	$(Q)cd ${docs_gitlab_com_dir} && go run cmd/gldocs/main.go fetch
-else
-docs-gitlab-com-migrate:
-	@true
-endif
-
 ifeq ($(docs_gitlab_com_enabled),true)
 gitlab-docs-yarn-build:
 	@echo
@@ -72,4 +53,4 @@ docs-gitlab-com-update:
 endif
 
 .PHONY: docs-gitlab-com-update-run
-docs-gitlab-com-update-run: docs-gitlab-com/.git/pull docs-gitlab-com-deps docs-gitlab-com-migrate gitlab-docs-yarn-build
+docs-gitlab-com-update-run: docs-gitlab-com/.git/pull docs-gitlab-com-deps gitlab-docs-yarn-build

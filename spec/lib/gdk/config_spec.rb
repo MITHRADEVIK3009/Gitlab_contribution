@@ -3459,13 +3459,6 @@ RSpec.describe GDK::Config do
       end
     end
 
-    describe 'run_migration_scripts' do
-      it 'is disabled by default' do
-        expect(config.docs_gitlab_com.run_migration_scripts).to be(false)
-        expect(config.docs_gitlab_com.run_migration_scripts?).to be(false)
-      end
-    end
-
     describe '#port' do
       context 'when port is not specified' do
         it 'returns the default port' do

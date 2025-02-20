@@ -369,7 +369,6 @@ module GDK
     settings :docs_gitlab_com do
       bool(:enabled) { false }
       bool(:auto_update) { true }
-      bool(:run_migration_scripts) { false }
       port(:port, 'docs_gitlab_com')
     end
 

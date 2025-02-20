@@ -72,13 +72,6 @@ nginx:
     key: <path/to/file/gdk.test-key.pem>
 ```
 
-To also run the [Docs site](gitlab_docs.md) under HTTPS, run:
-
-```shell
-gdk config set gitlab_docs.enabled true
-gdk config set gitlab_docs.https true
-```
-
 ### Generate certificate
 
 [`mkcert`](https://github.com/FiloSottile/mkcert) is needed to generate certificates.

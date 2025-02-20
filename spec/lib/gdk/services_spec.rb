@@ -6,7 +6,6 @@ RSpec.describe GDK::Services do
   let(:known_services) do
     %i[
       DocsGitlabCom
-      GitlabDocs
       Clickhouse
       GitlabAiGateway
       GitlabHttpRouter

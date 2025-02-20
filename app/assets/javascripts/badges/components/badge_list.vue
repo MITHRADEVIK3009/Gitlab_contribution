@@ -5,8 +5,9 @@ import {
   GlTable,
   GlTooltipDirective,
   GlPagination,
-  GlButton,
   GlModalDirective,
+  GlDisclosureDropdown,
+  GlDisclosureDropdownItem,
 } from '@gitlab/ui';
 // eslint-disable-next-line no-restricted-imports
 import { mapActions, mapState } from 'vuex';
@@ -22,7 +23,8 @@ export default {
     GlLoadingIcon,
     GlTable,
     GlPagination,
-    GlButton,
+    GlDisclosureDropdown,
+    GlDisclosureDropdownItem,
   },
   directives: {
     GlModal: GlModalDirective,
@@ -31,6 +33,7 @@ export default {
   i18n: {
     edit: __('Edit'),
     delete: __('Delete'),
+    dropdownToggleText: __('Actions'),
     emptyGroupMessage: s__('Badges|This group has no badges. Add an existing badge or create one.'),
     emptyProjectMessage: s__('Badges|This project has no badges. Start by adding a new badge.'),
   },
@@ -128,34 +131,30 @@ export default {
       </template>
 
       <template #cell(actions)="{ item }">
-        <div
-          v-if="canEditBadge(item)"
-          class="table-action-buttons gl-flex gl-justify-end gl-gap-2"
-          data-testid="badge-actions"
-        >
-          <gl-button
-            v-gl-tooltip
-            :disabled="item.isDeleting"
+        <div v-if="canEditBadge(item)" class="gl-justify-end" data-testid="badge-actions">
+          <gl-disclosure-dropdown
+            v-if="!item.isDeleting"
             category="tertiary"
-            icon="pencil"
-            size="medium"
-            :title="$options.i18n.edit"
-            :aria-label="$options.i18n.edit"
-            data-testid="edit-badge-button"
-            @click="editBadge(item)"
-          />
-          <gl-button
-            v-gl-tooltip
-            v-gl-modal.delete-badge-modal
-            :disabled="item.isDeleting"
-            category="tertiary"
-            icon="remove"
-            size="medium"
-            :title="$options.i18n.delete"
-            :aria-label="$options.i18n.delete"
-            data-testid="delete-badge"
-            @click="updateBadgeInModal(item)"
-          />
+            icon="ellipsis_v"
+            :toggle-text="$options.i18n.dropdownToggleText"
+            text-sr-only
+            no-caret
+          >
+            <gl-disclosure-dropdown-item @action="editBadge(item)">
+              <template #list-item>
+                {{ $options.i18n.edit }}
+              </template>
+            </gl-disclosure-dropdown-item>
+            <gl-disclosure-dropdown-item
+              v-gl-modal.delete-badge-modal
+              variant="danger"
+              @action="updateBadgeInModal(item)"
+            >
+              <template #list-item>
+                {{ $options.i18n.delete }}
+              </template>
+            </gl-disclosure-dropdown-item>
+          </gl-disclosure-dropdown>
           <gl-loading-icon v-show="item.isDeleting" size="sm" :inline="true" />
         </div>
       </template>

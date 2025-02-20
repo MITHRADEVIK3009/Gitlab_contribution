@@ -1,4 +1,10 @@
-import { GlTable, GlButton, GlPagination } from '@gitlab/ui';
+import {
+  GlTable,
+  GlPagination,
+  GlDisclosureDropdown,
+  GlDisclosureDropdownItem,
+  GlLoadingIcon,
+} from '@gitlab/ui';
 import Vue from 'vue';
 // eslint-disable-next-line no-restricted-imports
 import Vuex from 'vuex';
@@ -26,11 +32,15 @@ describe('BadgeList component', () => {
 
   const findTable = () => wrapper.findComponent(GlTable);
   const findTableRow = (pos) => findTable().find('tbody').findAll('tr').at(pos);
-  const findButtons = () => wrapper.findByTestId('badge-actions').findAllComponents(GlButton);
-  const findEditButton = () => wrapper.findByTestId('edit-badge-button');
-  const findDeleteButton = () => wrapper.findByTestId('delete-badge');
+  const findBadgeLoadingIcon = () =>
+    wrapper.findByTestId('badge-actions').findComponent(GlLoadingIcon);
   const findBadge = () => wrapper.findComponent(Badge);
   const findPagination = () => wrapper.findComponent(GlPagination);
+  const findDropdown = () => wrapper.findComponent(GlDisclosureDropdown);
+  const findDisclosureDropdownItem = (index) =>
+    wrapper.findAllComponents(GlDisclosureDropdownItem).at(index);
+  const findDisclosureDropdownItemButton = (index) =>
+    findDisclosureDropdownItem(index).find('button');
 
   const createComponent = (customState) => {
     mockedActions = Object.fromEntries(Object.keys(actions).map((name) => [name, jest.fn()]));
@@ -49,7 +59,6 @@ describe('BadgeList component', () => {
       store,
       stubs: {
         GlTable,
-        GlButton,
       },
     });
   };
@@ -132,30 +141,60 @@ describe('BadgeList component', () => {
       expect(wrapper.text()).toMatch('Project Badge');
     });
 
-    it('shows edit and delete buttons', () => {
-      expect(findButtons()).toHaveLength(2);
+    it('renders the loading icon when the badge is in deleting state', () => {
+      createComponent({
+        kind: PROJECT_BADGE,
+        badges: [{ ...badges[0], isDeleting: true }],
+      });
 
-      const editButton = findEditButton();
-
-      expect(editButton.isVisible()).toBe(true);
-      expect(editButton.element).toHaveSpriteIcon('pencil');
-
-      const deleteButton = findDeleteButton();
-
-      expect(deleteButton.isVisible()).toBe(true);
-      expect(deleteButton.element).toHaveSpriteIcon('remove');
+      expect(findBadgeLoadingIcon().isVisible()).toBe(true);
     });
 
-    it('calls editBadge when clicking then edit button', () => {
-      findEditButton().trigger('click');
-
-      expect(mockedActions.editBadge).toHaveBeenCalled();
+    it("doesn't render the loading icon when the badge isn't in the deleting state", () => {
+      expect(findBadgeLoadingIcon().isVisible()).toBe(false);
     });
 
-    it('calls updateBadgeInModal and shows modal when clicking then delete button', () => {
-      findDeleteButton().trigger('click');
+    describe('disclosure dropdown', () => {
+      it('is present', () => {
+        expect(findDropdown().props()).toMatchObject({
+          toggleText: 'Actions',
+          textSrOnly: true,
+          noCaret: true,
+          category: 'tertiary',
+          icon: 'ellipsis_v',
+        });
+      });
 
-      expect(mockedActions.updateBadgeInModal).toHaveBeenCalled();
+      it('is hidden when the badge is in deleting state', () => {
+        createComponent({
+          kind: PROJECT_BADGE,
+          badges: [{ ...badges[0], isDeleting: true }],
+        });
+
+        expect(findDropdown().exists()).toBe(false);
+      });
+
+      it('delete item has the correct props', () => {
+        const deleteItem = findDisclosureDropdownItem(1);
+
+        expect(deleteItem.props()).toMatchObject({
+          variant: 'danger',
+        });
+      });
+
+      it('calls editBadge when clicking the edit button', () => {
+        const editButton = findDisclosureDropdownItemButton(0);
+        editButton.trigger('click');
+
+        expect(mockedActions.editBadge).toHaveBeenCalled();
+      });
+
+      it('calls updateBadgeInModal and shows modal when clicking the delete button', () => {
+        const deleteButton = findDisclosureDropdownItemButton(1);
+        deleteButton.trigger('click');
+
+        expect(mockedActions.updateBadgeInModal).toHaveBeenCalled();
+      });
     });
   });
 

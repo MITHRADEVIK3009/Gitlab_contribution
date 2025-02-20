@@ -294,7 +294,7 @@ To edit a badge in a project or group:
 1. On the left sidebar, select **Search or go to** and find your project or group.
 1. Select **Settings > General**.
 1. Expand **Badges**.
-1. Next to the badge you want to edit, select **Edit** ({{< icon name="pencil" >}}).
+1. Next to the badge you want to edit, select **Edit** from the {{< icon name="ellipsis_h" >}} (ellipsis) menu.
 1. Edit the **Name**, **Link**, or **Badge image URL**.
 1. Select **Save changes**.
 
@@ -305,7 +305,7 @@ To delete a badge in a project or group:
 1. On the left sidebar, select **Search or go to** and find your project or group.
 1. Select **Settings > General**.
 1. Expand **Badges**.
-1. Next to the badge you want to delete, select **Delete** ({{< icon name="remove" >}}).
+1. Next to the badge you want to delete, select **Delete** from the {{< icon name="ellipsis_h" >}} (ellipsis) menu.
 1. On the confirmation dialog, select **Delete badge**.
 
 {{< alert type="note" >}}

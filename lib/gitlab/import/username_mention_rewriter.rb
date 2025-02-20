@@ -29,7 +29,7 @@ module Gitlab
 
         split_array = text.split("\n")
         split_array.each do |line|
-          if MENTION_REGEX.match?(line)
+          if !skip_indented_line(line:) && MENTION_REGEX.match?(line)
             line = MENTION_REGEX.replace_gsub(line) do |match|
               case match[0]
               when /^`/
@@ -43,11 +43,14 @@ module Gitlab
               end
             end
           end
-
           resultant_array << line
         end
 
         resultant_array.join("\n")
+      end
+
+      def skip_indented_line(line:)
+        line.match?('\A\s{2,}')
       end
     end
   end

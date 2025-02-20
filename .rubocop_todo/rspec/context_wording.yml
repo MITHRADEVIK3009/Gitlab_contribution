@@ -2062,7 +2062,7 @@ RSpec/ContextWording:
     - 'spec/presenters/commit_status_presenter_spec.rb'
     - 'spec/presenters/gitlab/blame_presenter_spec.rb'
     - 'spec/presenters/merge_request_presenter_spec.rb'
-    - 'spec/presenters/packages/conan/package_presenter_spec.rb'
+    - 'spec/presenters/packages/conan/v1_package_presenter_spec.rb'
     - 'spec/presenters/project_presenter_spec.rb'
     - 'spec/presenters/projects/import_export/project_export_presenter_spec.rb'
     - 'spec/presenters/projects/security/configuration_presenter_spec.rb'

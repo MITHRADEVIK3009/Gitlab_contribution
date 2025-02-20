@@ -2,7 +2,7 @@
 
 module Packages
   module Conan
-    class PackagePresenter
+    class V1PackagePresenter
       include API::Helpers::Packages::Conan::ApiHelpers
       include API::Helpers::RelatedResourcesHelpers
       include Gitlab::Utils::StrongMemoize
@@ -66,15 +66,13 @@ module Packages
       end
 
       def map_package_files
-        package_files.to_a.map do |package_file|
+        package_files.to_a.filter_map do |package_file|
           next unless package_file.conan_file_metadatum
 
           key = package_file.file_name
           value = yield(package_file)
-          next unless key && value
-
-          [key, value]
-        end.compact.to_h
+          [key, value] if key && value
+        end.to_h
       end
 
       def package_files

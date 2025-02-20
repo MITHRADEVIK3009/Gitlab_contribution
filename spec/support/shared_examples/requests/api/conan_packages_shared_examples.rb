@@ -383,16 +383,16 @@ RSpec.shared_examples 'empty recipe for not found package' do
         project: ::Packages::Conan::Metadatum.package_username_from(full_path: project.full_path))
     end
 
-    let(:presenter) { double('::Packages::Conan::PackagePresenter') }
+    let(:presenter) { double('::Packages::Conan::V1PackagePresenter') }
 
     before do
-      allow(::Packages::Conan::PackagePresenter).to receive(:new)
+      allow(::Packages::Conan::V1PackagePresenter).to receive(:new)
         .with(package, user, package.project, any_args)
         .and_return(presenter)
     end
 
     it 'returns not found' do
-      allow(::Packages::Conan::PackagePresenter).to receive(:new)
+      allow(::Packages::Conan::V1PackagePresenter).to receive(:new)
         .with(
           nil,
           user,
@@ -416,7 +416,7 @@ RSpec.shared_examples 'not selecting a package with the wrong type' do
     let(:recipe_path) { "#{wrong_package.name}/#{wrong_package.version}/#{conan_username}/foo" }
 
     it 'calls the presenter with a nil package' do
-      expect(::Packages::Conan::PackagePresenter).to receive(:new)
+      expect(::Packages::Conan::V1PackagePresenter).to receive(:new)
         .with(nil, user, project, any_args)
 
       subject

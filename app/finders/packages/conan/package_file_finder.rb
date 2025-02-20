@@ -6,7 +6,10 @@ module Packages
       private
 
       def package_files
-        files = super
+        filter_files(super)
+      end
+
+      def filter_files(files)
         files = by_conan_file_type(files)
         files = by_recipe_revision(files)
         by_conan_package_reference(files)

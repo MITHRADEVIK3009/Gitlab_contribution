@@ -25,7 +25,7 @@ module API
           def present_download_urls(entity)
             authorize_read_package!(project)
 
-            presenter = ::Packages::Conan::PackagePresenter.new(
+            presenter = ::Packages::Conan::V1PackagePresenter.new(
               package,
               current_user,
               project,

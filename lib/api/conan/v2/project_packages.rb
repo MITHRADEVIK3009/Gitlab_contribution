@@ -42,6 +42,30 @@ module API
                 end
                 namespace ':recipe_revision' do
                   namespace 'files' do
+                    desc 'List recipe files' do
+                      detail 'This feature was introduced in GitLab 17.9'
+                      success code: 200
+                      failure [
+                        { code: 400, message: 'Bad Request' },
+                        { code: 401, message: 'Unauthorized' },
+                        { code: 403, message: 'Forbidden' },
+                        { code: 404, message: 'Not Found' }
+                      ]
+                      tags %w[conan_packages]
+                    end
+                    route_setting :authentication, job_token_allowed: true, basic_auth_personal_access_token: true
+                    route_setting :authorization, job_token_policies: :read_packages
+                    get urgency: :low do
+                      not_found!("Package") if package.nil?
+
+                      presenter = ::Packages::Conan::V2PackagePresenter.new(
+                        package,
+                        recipe_revision: params[:recipe_revision]
+                      )
+
+                      present presenter, with: ::API::Entities::ConanPackage::ConanRecipeFilesList
+                    end
+
                     params do
                       requires :file_name, type: String, desc: 'Package file name', values: CONAN_FILES,
                         documentation: { example: 'conanfile.py' }

@@ -103,11 +103,20 @@ RSpec.describe Gitlab::Import::UsernameMentionRewriter, feature_category: :impor
     end
   end
 
-  context 'when the text contains the lines with indentation and has usermention' do
-    let(:original_text) { "This is a code block using indentation:\n   this_is_an_instance_variable = @variable"}
+  context 'when the text contains the lines with indentation and has user mention' do
+    let(:text) { "This is a code block using indentation:\n   This_is_an_instance_variable = @variable" }
 
     it 'do not wrap the username in backticks' do
-      result = instance.wrap_mentions_in_backticks(original_text)
+      expect(instance.wrap_mentions_in_backticks(text)).to eq(text)
+    end
+  end
+
+  context 'when the text contains the line with single white space and has user mention' do
+    let(:original_text) { "This is a code block using indentation:\n This_is_an_instance_variable = @variable" }
+    let(:expected_text) { "This is a code block using indentation:\n This_is_an_instance_variable = `@variable`" }
+
+    it 'wrap the username in backticks' do
+      expect(instance.wrap_mentions_in_backticks(original_text)).to eq(expected_text)
     end
   end
 end

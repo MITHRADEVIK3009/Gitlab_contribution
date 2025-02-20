@@ -43,6 +43,7 @@ module Gitlab
               end
             end
           end
+
           resultant_array << line
         end
 

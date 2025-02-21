@@ -201,6 +201,7 @@ module Gitlab
             variables.append(key: 'CI_JOB_GROUP_NAME', value: Gitlab::Utils::Job.group_name(job.name))
             variables.append(key: 'CI_JOB_STAGE', value: job.stage_name)
             variables.append(key: 'CI_JOB_MANUAL', value: 'true') if job.action?
+            variables.append(key: 'CI_JOB_RETRIES_COUNT', value: job.retries_count.to_s)
             variables.append(key: 'CI_PIPELINE_TRIGGERED', value: 'true') if job.trigger_request
             variables.append(key: 'CI_TRIGGER_SHORT_TOKEN', value: job.trigger_short_token) if job.trigger_request
 

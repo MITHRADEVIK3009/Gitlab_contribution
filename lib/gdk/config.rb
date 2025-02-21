@@ -118,7 +118,6 @@ module GDK
       string(:gitlab) { 'https://gitlab.com/gitlab-org/gitlab.git' }
       string(:gitlab_ai_gateway) { 'https://gitlab.com/gitlab-org/modelops/applied-ml/code-suggestions/ai-assist.git' }
       string(:gitlab_http_router) { 'https://gitlab.com/gitlab-org/cells/http-router.git' }
-      string(:gitlab_docs) { 'https://gitlab.com/gitlab-org/gitlab-docs.git' }
       string(:gitlab_elasticsearch_indexer) { 'https://gitlab.com/gitlab-org/gitlab-elasticsearch-indexer.git' }
       string(:gitlab_k8s_agent) { 'https://gitlab.com/gitlab-org/cluster-integration/gitlab-agent.git' }
       string(:gitlab_operator) { 'https://gitlab.com/gitlab-org/cloud-native/gitlab-operator.git' }
@@ -342,28 +341,6 @@ module GDK
 
     settings :rails_web do
       bool(:enabled) { true }
-    end
-
-    settings :gitlab_docs do
-      bool(:enabled) { false }
-      bool(:auto_update) { true }
-      bool(:https) { false }
-      port(:port, 'gitlab_docs')
-      port(:port_https, 'gitlab_docs_https')
-
-      anything :__uri do
-        klass = config.gitlab_docs.https? ? URI::HTTPS : URI::HTTP
-        port = config.gitlab_docs.https? ? config.gitlab_docs.port_https : config.gitlab_docs.port
-        klass.build(host: config.hostname, port: port)
-      end
-
-      string(:__listen_address) { "#{config.nginx.listen_address}:#{config.gitlab_docs.port}" }
-      string(:__https_listen_address) { "#{config.nginx.listen_address}:#{config.gitlab_docs.port_https}" }
-
-      bool(:__all_configured?) { config.gitlab_docs.enabled? && config.gitlab_runner.enabled? && config.omnibus_gitlab.enabled? && config.charts_gitlab.enabled? && config.gitlab_operator.enabled? }
-
-      string(:__nanoc_cmd_common) { "--host #{config.hostname} --port #{config.gitlab_docs.port}" }
-      string(:__nanoc_view_cmd) { "make compile && ../support/bundle-exec nanoc view #{config.gitlab_docs.__nanoc_cmd_common}" }
     end
 
     settings :docs_gitlab_com do

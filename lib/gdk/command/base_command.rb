@@ -83,8 +83,6 @@ module GDK
           .filter_map(&:ready_message)
           .flat_map { |message| message.split("\n") }
 
-        notices << "GitLab Docs available at #{config.gitlab_docs.__uri}." if config.gitlab_docs?
-
         if config.gitlab_k8s_agent?
           notices << "GitLab Agent Server (KAS) available at #{config.gitlab_k8s_agent.__url_for_agentk}."
           notices << "Kubernetes proxy (via KAS) available at #{config.gitlab_k8s_agent.__k8s_api_url}."

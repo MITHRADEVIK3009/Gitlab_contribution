@@ -16,6 +16,9 @@ RSpec.describe GDK::Command::Update do
     allow(Rake::Task).to receive(:[]).with(:reconfigure).and_return(reconfigure_task)
     allow(Utils).to receive(:executable_exist_via_tooling_manager?).and_return(gdk_available_after_update?)
 
+    gdk_migrate_task = instance_double(Rake::Task, invoke: nil)
+    allow(Rake::Task).to receive(:[]).with('gdk:migrate').and_return(gdk_migrate_task)
+
     # Stubs for run_weekly_diagnostics
     allow_gdk_shellout_command('asdf').and_return(
       gdk_shellout_double(success?: true, readlines: [])
@@ -86,12 +89,32 @@ RSpec.describe GDK::Command::Update do
         expect(task).to receive(:invoke).and_raise('test error')
         expect_any_instance_of(GDK::Announcements).not_to receive(:render_all)
 
-        expect { subject.run }.to output(/ERROR: test error\nERROR: Failed to update/).to_stderr.and output(/You can try the following that may be of assistance/).to_stdout
+        expect { subject.run }
+          .to output(/ERROR: test error\nERROR: Failed to update/).to_stderr
+          .and output(/You can try the following that may be of assistance/).to_stdout
+      end
+    end
+
+    context 'when migrate fails' do
+      it 'displays an error message', hide_output: false do
+        stub_no_color_env('true')
+        expect(GDK).to receive(:make).with('self-update')
+
+        migrate_task = instance_double(Rake::Task)
+        expect(Rake::Task).to receive(:[]).with('gdk:migrate').and_return(migrate_task)
+        expect(migrate_task).to receive(:invoke).and_raise('migration error')
+
+        expect_any_instance_of(GDK::Announcements).not_to receive(:render_all)
+
+        expect { subject.run }
+          .to output(/ERROR: migration error\nERROR: Failed to update/).to_stderr
+          .and output(/You can try the following that may be of assistance/).to_stdout
       end
     end
 
     context 'when reconfigure fails' do
       it 'returns false' do
+        expect(subject).to receive(:run_rake).with('gdk:migrate').and_return(true)
         expect(subject).to receive(:run_rake).with(:update).and_return(true)
         expect(subject).to receive(:run_rake).with(:reconfigure).and_return(false)
         expect_any_instance_of(GDK::Announcements).not_to receive(:render_all)

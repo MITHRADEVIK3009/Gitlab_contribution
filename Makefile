@@ -102,7 +102,6 @@ runner-setup \
 geo-config \
 gitlab-http-router-setup \
 gitlab-topology-service-setup \
-gitlab-docs-setup \
 docs-gitlab-com-setup \
 gitlab-elasticsearch-indexer-setup \
 gitlab-k8s-agent-setup \

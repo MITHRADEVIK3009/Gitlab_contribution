@@ -30,7 +30,6 @@ namespace :reconfigure do
     geo-config
     gitlab-topology-service-setup
     gitlab-http-router-setup
-    gitlab-docs-setup
     docs-gitlab-com-setup
     gitlab-observability-backend-setup
     gitlab-elasticsearch-indexer-setup

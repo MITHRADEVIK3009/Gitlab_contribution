@@ -637,8 +637,8 @@ function find_custom_exit_code() {
 }
 
 function alert_job_in_slack() {
-  exit_code=$1
-  alert_reason=$2
+  local exit_code=$1
+  local alert_reason=$2
   local slack_channel="#dx_development-analytics_alerts"
 
   echo "Reporting ${CI_JOB_URL} to Slack channel ${slack_channel}"

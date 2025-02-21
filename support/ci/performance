@@ -2,6 +2,8 @@
 
 set -euo pipefail
 
+COMMIT_SHA="${CI_MERGE_REQUEST_SOURCE_BRANCH_SHA:-$CI_COMMIT_SHA}"
+
 run_gdk() {
   if [ "$(cat /tmp/.hyperfine-git-ref)" != "$1" ]; then
     git checkout "$1"
@@ -23,7 +25,7 @@ run_hyperfine() {
     --shell bash \
     --export-markdown tmp/summary.md \
     --warmup 2 --time-unit second \
-    "run_gdk $CI_COMMIT_SHA $*" "run_gdk main $*" \
+    "run_gdk $COMMIT_SHA $*" "run_gdk main $*" \
     -n "MR: gdk $*" -n "main: gdk $*"
 
   printf "\n### \`%s\`\n\n" "$*" >> tmp/performance.md
@@ -36,8 +38,8 @@ run_hyperfine() {
   printf "=> Measured \e[34m%s\e[0m in \e[32m%d seconds\e[0m.\n" "gdk $*" "$runtime"
 }
 
-if [ "$CI_COMMIT_SHA" == "" ]; then
-  echo "CI_COMMIT_SHA is not set"
+if [ "$COMMIT_SHA" == "" ]; then
+  echo "neither CI_MERGE_REQUEST_SOURCE_BRANCH_SHA or CI_COMMIT_SHA is set"
   exit 1
 fi
 
@@ -57,7 +59,7 @@ if [ "$DANGER_GITLAB_API_TOKEN" == "" ]; then
   exit 2
 fi
 
-git checkout "${CI_MERGE_REQUEST_SOURCE_BRANCH_SHA:-$CI_COMMIT_SHA}"
+git checkout "$COMMIT_SHA"
 
 danger_id=$(echo -n "${DANGER_GITLAB_API_TOKEN}" | md5sum | awk '{print $1}' | cut -c5-10)
 bundle exec danger --dangerfile=danger/performance/Dangerfile --fail-on-errors=true --verbose --base="${CI_MERGE_REQUEST_DIFF_BASE_SHA}" --head="${CI_MERGE_REQUEST_SOURCE_BRANCH_SHA:-$CI_COMMIT_SHA}" "--danger_id=gdk-performance-${danger_id}"

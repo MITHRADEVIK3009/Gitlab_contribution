@@ -179,12 +179,6 @@ gitlab_ai_gateway:
   auto_update: true
   enabled: false
   port: 5052
-gitlab_docs:
-  auto_update: true
-  enabled: false
-  https: false
-  port: 3005
-  port_https: 3030
 gitlab_elasticsearch_indexer:
   auto_update: true
 gitlab_http_router:
@@ -508,7 +502,6 @@ repositories:
   gitaly: https://gitlab.com/gitlab-org/gitaly.git
   gitlab: https://gitlab.com/gitlab-org/gitlab.git
   gitlab_ai_gateway: https://gitlab.com/gitlab-org/modelops/applied-ml/code-suggestions/ai-assist.git
-  gitlab_docs: https://gitlab.com/gitlab-org/gitlab-docs.git
   gitlab_elasticsearch_indexer: https://gitlab.com/gitlab-org/gitlab-elasticsearch-indexer.git
   gitlab_http_router: https://gitlab.com/gitlab-org/cells/http-router.git
   gitlab_k8s_agent: https://gitlab.com/gitlab-org/cluster-integration/gitlab-agent.git

@@ -62,7 +62,6 @@ namespace :update do
     make:gitlab-shell-update
     make:gitlab-http-router-update
     make:gitlab-topology-service-update
-    make:gitlab-docs-update
     make:docs-gitlab-com-update
     make:gitlab-elasticsearch-indexer-update
     make:gitlab-k8s-agent-update

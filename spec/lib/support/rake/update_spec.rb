@@ -20,7 +20,6 @@ RSpec.describe Support::Rake::Update do
         unlock-dependency-installers
         gitlab-http-router-update
         gitlab-topology-service-update
-        gitlab-docs-update
         docs-gitlab-com-update
         gitlab-elasticsearch-indexer-update
         gitlab-k8s-agent-update
@@ -45,7 +44,6 @@ RSpec.describe Support::Rake::Update do
 
     it 'notes which tasks a skipped by default' do
       expect(described_class.make_tasks.filter(&:skip?).map(&:target)).to match_array(%w[
-        gitlab-docs-update
         docs-gitlab-com-update
         gitlab-elasticsearch-indexer-update
         gitlab-k8s-agent-update

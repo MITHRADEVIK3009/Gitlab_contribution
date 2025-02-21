@@ -40,7 +40,8 @@ module GDK
         version_manager: version_manager,
         team_member: team_member?,
         enabled_services: enabled_services,
-        session_id: session_id
+        session_id: session_id,
+        cpu_count: Etc.nprocessors
       }
 
       # This is tightly coupled to GDK commands and returns false when the system call exits with a non-zero status.
@@ -120,7 +121,8 @@ module GDK
         architecture: GDK::Machine.architecture,
         version_manager: version_manager,
         team_member: team_member?,
-        enabled_services: enabled_services
+        enabled_services: enabled_services,
+        cpu_count: Etc.nprocessors
       })
     end
 

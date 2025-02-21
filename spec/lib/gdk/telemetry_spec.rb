@@ -49,7 +49,7 @@ RSpec.describe GDK::Telemetry, :with_telemetry do
 
     it 'tracks the finish of the command' do
       expect(client).to receive(:identify).with('testuser')
-      expect(client).to receive(:track).with(a_string_starting_with('Finish'), hash_including(:duration, :environment, :platform, :architecture, :version_manager, :team_member, :enabled_services, :session_id))
+      expect(client).to receive(:track).with(a_string_starting_with('Finish'), hash_including(:duration, :environment, :platform, :architecture, :version_manager, :team_member, :enabled_services, :session_id, :cpu_count))
 
       described_class.with_telemetry(command) { true }
     end
@@ -57,7 +57,7 @@ RSpec.describe GDK::Telemetry, :with_telemetry do
     context 'when the block returns false' do
       it 'tracks the failure of the command' do
         expect(client).to receive(:identify).with('testuser')
-        expect(client).to receive(:track).with(a_string_starting_with('Failed'), hash_including(:duration, :environment, :platform, :architecture, :version_manager, :team_member, :enabled_services, :session_id))
+        expect(client).to receive(:track).with(a_string_starting_with('Failed'), hash_including(:duration, :environment, :platform, :architecture, :version_manager, :team_member, :enabled_services, :session_id, :cpu_count))
 
         described_class.with_telemetry(command) { false }
       end
@@ -295,7 +295,7 @@ RSpec.describe GDK::Telemetry, :with_telemetry do
           expect(exception).to be_a(RuntimeError)
           expect(exception.message).to eq(raised.message)
           expect(exception.backtrace.first).not_to include(__FILE__)
-          expect(options[:extra]).to include(:environment, :platform, :architecture, :version_manager, :team_member, :enabled_services)
+          expect(options[:extra]).to include(:environment, :platform, :architecture, :version_manager, :team_member, :enabled_services, :cpu_count)
         end
       end
     end
@@ -310,7 +310,7 @@ RSpec.describe GDK::Telemetry, :with_telemetry do
           expect(exception).to be_a(StandardError)
           expect(exception.message).to eq(message)
           expect(exception.backtrace.first).not_to include(__FILE__)
-          expect(options[:extra]).to include(:environment, :platform, :architecture, :version_manager, :team_member, :enabled_services)
+          expect(options[:extra]).to include(:environment, :platform, :architecture, :version_manager, :team_member, :enabled_services, :cpu_count)
         end
       end
     end

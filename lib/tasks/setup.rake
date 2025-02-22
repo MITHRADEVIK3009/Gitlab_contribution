@@ -7,7 +7,7 @@ task 'preflight-checks' do
 
   unless checker.error_messages.empty?
     warn checker.error_messages
-    exit 1
+    raise 'Preflight checks failed'
   end
 end
 

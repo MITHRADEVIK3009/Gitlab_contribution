@@ -5,11 +5,9 @@ module Emails
     def pipeline_schedule_owner_unavailable_email(schedule, recipient)
       raise ArgumentError if recipient.is_a?(Array)
 
-      @description = schedule.description
-
       email_with_layout(
         to: recipient.notification_email_or_default,
-        subject: subject(assign_new_owner_subject(@description)))
+        subject: subject(assign_new_owner_subject(schedule.description)))
     end
 
     private

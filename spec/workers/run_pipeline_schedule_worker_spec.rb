@@ -233,7 +233,30 @@ RSpec.describe RunPipelineScheduleWorker, feature_category: :pipeline_compositio
         expect(notification_service).to receive(:pipeline_schedule_owner_unavailable)
           .with(pipeline_schedule)
 
-        worker.send(:check_if_schedule_owner_still_available, pipeline_schedule)
+        worker.perform(pipeline_schedule.id, user.id)
+      end
+
+      it 'sends an email with the correct content' do
+        # Clear the mailer deliveries
+        ActionMailer::Base.deliveries.clear
+        worker.perform(pipeline_schedule.id, user.id)
+        puts "Schedule Owner: #{pipeline_schedule.owner}"
+        puts "Project Owner: #{project.owner}"
+        puts "Maintainers: #{project.maintainers}"
+        # Verify that emails were sent
+        expect(ActionMailer::Base.deliveries.count).to eq(2) # One for owner, one for maintainer
+
+        # Verify email content for the project owner
+        email_to_owner = ActionMailer::Base.deliveries.find { |email| email.to.include?(project.owner.notification_email) }
+        expect(email_to_owner.subject).to include("Assign a new owner to the pipeline schedule: #{schedule.description}")
+        expect(email_to_owner.body.encoded).to include("The owner of the pipeline schedule \"#{schedule.description}\" is no longer available.")
+        expect(email_to_owner.body.encoded).to include(project_pipeline_schedule_url(schedule.project, schedule))
+
+        # Verify email content for the maintainer
+        email_to_maintainer = ActionMailer::Base.deliveries.find { |email| email.to.include?(maintainer.notification_email) }
+        expect(email_to_maintainer.subject).to include("Assign a new owner to the pipeline schedule: #{schedule.description}")
+        expect(email_to_maintainer.body.encoded).to include("The owner of the pipeline schedule \"#{schedule.description}\" is no longer available.")
+        expect(email_to_maintainer.body.encoded).to include(project_pipeline_schedule_url(schedule.project, schedule))
       end
 
       it 'does not create a pipeline' do

@@ -72,12 +72,12 @@ module GDK
       end
 
       def perform_correction_for(diagnostic)
-        out.puts("Performing correction for #{diagnostic.title}")
+        out.print("Performing correction for '#{diagnostic.title}' ")
         diagnostic.correct!
+        out.success(out.wrap_in_color('success', Output::COLOR_CODE_GREEN))
       rescue StandardError => e
         @unexpected_error = true
-        diagnostic.unexpected_error = e
-        diagnostic
+        out.error(e.message, e)
       end
 
       def handle_correctable_results(correctable_results)
@@ -85,9 +85,10 @@ module GDK
 
         if correctable_results.any?
           if @should_autocorrect
+            out.divider
             perform_corrections
           else
-            out.info("You may autocorrect #{correctable_results.size} problems by running `gdk doctor --correct` or `gdk doctor -C`")
+            out.info("You may autocorrect #{correctable_results.size} #{correctable_results.size == 1 ? 'problem' : 'problems'} by running `gdk doctor --correct` or `gdk doctor -C`")
           end
         elsif @should_autocorrect
           out.warn('No problems to autocorrect.')

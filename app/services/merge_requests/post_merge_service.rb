@@ -25,6 +25,7 @@ module MergeRequests
 
       create_note(merge_request, source)
       close_issues(merge_request)
+      create_feature_flag(merge_request)
       notification_service.merge_mr(merge_request, current_user)
       invalidate_cache_counts(merge_request, users: merge_request.assignees | merge_request.reviewers)
       merge_request.update_project_counter_caches
@@ -82,6 +83,17 @@ module MergeRequests
         )
       else
         Issues::CloseService.new(container: project, current_user: current_user).execute(issue, commit: merge_request)
+      end
+    end
+
+    def create_feature_flag(merge_request)
+      feature_flag_names = merge_request.create_feature_flag
+      feature_flag_names.each do |name|
+        FeatureFlags::CreateService.new(
+          project: merge_request.project,
+          current_user: current_user,
+          params: { name: name, active: false }
+        ).execute
       end
     end
 

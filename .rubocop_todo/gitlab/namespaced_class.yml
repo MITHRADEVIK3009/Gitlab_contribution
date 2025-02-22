@@ -1057,6 +1057,7 @@ Gitlab/NamespacedClass:
     - 'lib/gitlab/chat_name_token.rb'
     - 'lib/gitlab/ci_access.rb'
     - 'lib/gitlab/closing_issue_extractor.rb'
+    - 'lib/gitlab/creating_feature_flag_extractor.rb'
     - 'lib/gitlab/code_navigation_path.rb'
     - 'lib/gitlab/color.rb'
     - 'lib/gitlab/conan_token.rb'

@@ -181,11 +181,34 @@ RSpec.describe GDK::Command::Doctor, :hide_output do
         expect(subject.run(args)).to be(false)
       end
 
-      it 'attempts to correct the diagnostics' do
-        expect(GDK::Output).to receive(:puts).with('Performing correction for Correctable Diagnostic')
+      it 'prints a message from failed diagnostics' do
+        expect(correctable_diagnostic).to receive(:message).twice
+        expect(GDK::Output).to receive(:puts).with("check failed").twice
+
+        expect(subject.run(args)).to be(false)
+      end
+
+      it 'corrects the diagnostics' do
+        expect(GDK::Output).to receive(:print).with("Performing correction for 'Correctable Diagnostic' ")
         expect(correctable_diagnostic).to receive(:correct!).twice
 
         expect(subject.run(args)).to be(false)
+      end
+
+      context 'that raise an error' do
+        before do
+          allow(correctable_diagnostic).to receive(:correct!).and_raise(StandardError, 'error during correction')
+        end
+
+        it 'prints an error message' do
+          expect(GDK::Output).to receive(:error).with('error during correction', StandardError)
+
+          expect(subject.run(args)).to be(2)
+        end
+
+        it('returns code 2') do
+          expect(subject.run(args)).to be(2)
+        end
       end
     end
 

@@ -35,6 +35,42 @@ RSpec.describe GDK::Diagnostic::GitMaintenance do
     end
   end
 
+  describe '#correct!' do
+    describe 'when no repo has maintenance enabled' do
+      it 'starts git maintenance for all recommended repositories' do
+        shellout = gdk_shellout_double
+        expect_gdk_shellout_command(%w[git maintenance start], chdir: GDK.config.gitlab.dir.to_s).and_return(shellout)
+        expect_gdk_shellout_command(%w[git maintenance start], chdir: GDK.config.gdk_root.to_s).and_return(shellout)
+        expect(shellout).to receive(:execute).with(display_output: false).twice
+
+        subject.correct!
+      end
+    end
+
+    describe 'when one repo has maintenance enabled' do
+      let(:maintenance_repos) { [GDK.config.gdk_root] }
+
+      it 'starts git maintenance only for repositories without it' do
+        shellout = gdk_shellout_double
+        expect_gdk_shellout_command(%w[git maintenance start], chdir: GDK.config.gitlab.dir.to_s).and_return(shellout)
+        expect(shellout).to receive(:execute).with(display_output: false)
+
+        subject.correct!
+      end
+    end
+
+    describe 'when all repos have maintenance enabled' do
+      let(:maintenance_repos) { [GDK.config.gdk_root, GDK.config.gitlab.dir] }
+
+      it 'does not start git maintenance for any repository' do
+        expect_no_gdk_shellout.with(%w[git maintenance start], chdir: GDK.config.gdk_root.to_s)
+        expect_no_gdk_shellout.with(%w[git maintenance start], chdir: GDK.config.gitlab.dir.to_s)
+
+        subject.correct!
+      end
+    end
+  end
+
   describe '#detail' do
     describe 'when no repo has maintenance enabled' do
       it 'returns a message' do

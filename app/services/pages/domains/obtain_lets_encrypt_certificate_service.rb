@@ -18,6 +18,7 @@ module Pages
       end
 
       def execute
+        check_site_is_public
         pages_domain.acme_orders.expired.delete_all
         acme_order = pages_domain.acme_orders.first
 
@@ -47,24 +48,16 @@ module Pages
             save_order_error(acme_order, api_order.challenge_error)
           end
         rescue Acme::Client::Error => e
-          handle_acme_error(acme_order, e)
+          save_order_error(acme_order, e.message)
         end
       end
 
       private
 
       def check_site_is_public
-        pages_domain.project.visibility_level == Gitlab::VisibilityLevel::PUBLIC
-      end
+        return if pages_domain.project.visibility_level == Gitlab::VisibilityLevel::PUBLIC
 
-      def handle_acme_error(acme_order, error)
-        error_message = if check_site_is_public
-                          error.message
-                        else
-                          "Let's Encrypt will not work unless your site is public. Edit this in Settings."
-                        end
-
-        save_order_error(acme_order, error_message)
+        log_error("Let's Encrypt will not work unless your site is public. You can edit this in Settings.")
       end
 
       def save_certificate(private_key, api_order)

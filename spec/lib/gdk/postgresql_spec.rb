@@ -53,17 +53,36 @@ RSpec.describe GDK::Postgresql do
     before do
       allow_gdk_shellout_command(%w[/usr/local/bin/psql --host=/home/git/gdk/postgresql --port=5432 --dbname=template1]).and_return(shellout_double)
       allow(shellout_double).to receive(:try_run).and_return(shellout_double)
-      allow(subject).to receive(:sleep).with(1)
+      allow(subject).to receive(:sleep)
     end
 
     context 'when DB is not ready' do
       let(:error_msg) { 'an error has occurred' }
       let(:success) { false }
 
-      it 'returns false' do
-        expect(GDK::Output).to receive(:error).with(error_msg)
+      it 'has defaults' do
+        interval = 1
+        retries = 10
 
-        expect(subject.ready?(try_times: 1)).to be_falsey
+        expect(GDK::Output).to receive(:error).with(error_msg)
+        expect(subject).to receive(:sleep).with(interval).exactly(retries - 1).times
+
+        expect(subject.ready?).to be_falsey
+      end
+
+      it 'accepts quiet parameter to silence output' do
+        expect(GDK::Output).not_to receive(:error)
+
+        expect(subject.ready?(quiet: true)).to be_falsey
+      end
+
+      it 'accepts custom interval parameter', :hide_output do
+        interval = 0.5
+        retries = 3
+
+        expect(subject).to receive(:sleep).with(interval).exactly(retries - 1).times
+
+        expect(subject.ready?(try_times: retries, interval: interval)).to be_falsey
       end
     end
 

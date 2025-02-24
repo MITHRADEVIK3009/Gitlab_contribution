@@ -23,5 +23,5 @@ Be sure to commit and push all changes beforehand, or they will be lost.
 
 ## Building GDK-in-a-box
 
-This isn't neccessary to use GDK-in-box.
+This isn't necessary to use GDK-in-box.
 Follow the [instructions to build a new version of GDK-in-a-box](build_gdk_in_a_box.md).

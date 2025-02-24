@@ -64,7 +64,7 @@ export default class IssuableTemplateSelector extends LegacyTemplateSelector {
     }
 
     this.currentTemplateTitle = '';
-    this.titleInput.val(this.getTitleFromUrl());
+    this.titleInput.val(IssuableTemplateSelector.getTitleFromUrl());
     this.setInputValueToTemplateContent();
     this.setToggleText(__('Choose a template'));
     this.previousSelectedIndex = null;
@@ -90,7 +90,7 @@ export default class IssuableTemplateSelector extends LegacyTemplateSelector {
       (content === '' || (this.currentTemplate && content === this.currentTemplate.content)) &&
       (titleInputValue === '' ||
         this.currentTemplateTitle === titleInputValue ||
-        this.currentTemplateTitle === this.getTitleFromUrl());
+        this.currentTemplateTitle === IssuableTemplateSelector.getTitleFromUrl());
 
     if (!this.warnTemplateOverride || isContentUnchanged) {
       super.onDropdownClicked(query);
@@ -161,7 +161,7 @@ export default class IssuableTemplateSelector extends LegacyTemplateSelector {
   setTitleToTemplate() {
     if (!this.currentTemplate) return;
     const lines = this.currentTemplate.content.replace('\r\n', '\n').split('\n');
-    const parsed = this.parseTitleFromDescription(lines);
+    const parsed = IssuableTemplateSelector.parseTitleFromDescription(lines);
     this.currentTemplateTitle = '';
     if (!parsed) return;
 

@@ -258,6 +258,7 @@ predicate:
       CI_JOB_STAGE: deploy
       CI_JOB_STARTED_AT: '2023-05-19T14:17:23Z'
       CI_JOB_URL: https://gitlab.com/strongjz/npm-provenance-example/-/jobs/4316132595
+      CI_JOB_RETRIES_COUNT: '0'
       CI_NODE_TOTAL: '1'
       CI_PAGES_DOMAIN: gitlab.io
       CI_PAGES_URL: https://strongjz.gitlab.io/npm-provenance-example

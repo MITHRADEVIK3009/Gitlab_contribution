@@ -204,7 +204,7 @@ RSpec.describe Projects::IssuesController, feature_category: :team_planning do
       end
 
       describe '#create' do
-        it 'does not set issue weight ane epic' do
+        it 'does not set issue weight and epic' do
           perform :post, :create, issue: new_issue.attributes
 
           expect(response).to have_gitlab_http_status(:found)

@@ -21,7 +21,7 @@ The following categories relate to this issue:
 ## Environment (optional)
 
 - Operating system name: ```<!-- output of `uname -a` command -->```
-- Architecture: ```<!-- output of `arch` command -->```
+- Architecture: ```<!-- output of `arch` or `uname -m` command -->```
 - The contents of your `gdk.yml` (if any)
 - Ruby version: ```<!-- output of `ruby --version` command -->```
 - GDK version: ```<!-- output of `git rev-parse --short HEAD` command -->```

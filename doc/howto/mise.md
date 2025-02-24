@@ -1,57 +1,28 @@
 # Migrate to `mise` for dependency management
 
-You can use [`mise`](https://mise.jdx.dev) instead of [`asdf`](https://asdf-vm.com) for GDK dependency management.
-You should use one or the other, but not both at the same time.
+**Important:** Starting **March 1st**, `mise` will become the default tool version manager for GDK. To avoid any disruptions, please migrate from `asdf` to `mise` as soon as possible.
 
-Most existing GDK installations use `asdf`, which is the default. To migrate from `asdf` to `mise` (replace references
-to `$GDK_ROOT` with the directory GDK is located):
+GDK now supports `mise` as an alternative to `asdf` for managing dependencies. **Note:** You can use either one, but please avoid using both at the same time.
 
-1. Opt out of `asdf`:
+To migrate to `mise`, please follow these steps from your GDK directory:
+
+1. Run the migration command:
 
    ```shell
-   gdk config set asdf.opt_out true
+   bundle exec rake mise:migrate
    ```
 
-1. Enable `mise` support:
+   This Rake task will automatically:
+
+   - Opt out of `asdf`
+   - Enable `mise` support
+   - Install the new local hooks and dependencies
+   - Re-bootstrap GDK
+
+1. Reconfigure and update GDK.
 
    ```shell
-   gdk config set mise.enabled true
-   ```
-
-1. Install the new local hooks:
-
-   ```shell
-   (cd $GDK_ROOT && lefthook install)
-   ```
-
-1. [Install `mise`](https://mise.jdx.dev/getting-started.html#_1-install-mise-cli).
-1. Reconfigure your shell (<https://mise.jdx.dev/faq.html#how-do-i-migrate-from-asdf>):
-
-   ```shell
-   eval "$(mise activate [bash|zsh|<other_shell>])" # For example, `eval "$(mise activate zsh)"`
-
-   eval "$(mise hook-env)"
-   ```
-
-1. Install the current dependencies in the `mise` cache:
-
-   ```shell
-   (cd $GDK_ROOT/gitlab && mise install)
-   ```
-
-1. Re-bootstrap GDK:
-
-   ```shell
-   cd $GDK_ROOT
-   rm .cache/.gdk_bootstrapped
-   make bootstrap
-   ```
-
-1. Reconfigure and update GDK. This time, `mise` is used to install the dependencies and `asdf` is not required
-   anymore.
-
-   ```shell
-   (cd $GDK_ROOT && gdk reconfigure && gdk update)
+   gdk reconfigure && gdk update
    ```
 
 1. [Uninstall asdf](https://asdf-vm.com/manage/core.html#uninstall) if you're not using it outside of GDK.

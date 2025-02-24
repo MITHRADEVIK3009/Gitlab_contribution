@@ -9,7 +9,7 @@ module GDK
       attr_accessor :unexpected_error
 
       def correctable?
-        false
+        self.class.method_defined?(:correct!, false)
       end
 
       def correct!

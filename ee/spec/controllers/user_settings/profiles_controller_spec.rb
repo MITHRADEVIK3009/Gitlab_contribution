@@ -28,7 +28,7 @@ RSpec.describe UserSettings::ProfilesController, :request_store, feature_categor
           stub_licensed_features(disable_name_update_for_users: true)
         end
 
-        context 'when the ability to update thier name is not disabled for users' do
+        context 'when the ability to update their name is not disabled for users' do
           before do
             stub_application_setting(updating_name_disabled_for_users: false)
           end

@@ -1,34 +1,9 @@
 # runit process supervision
 
-We have replaced
-[Foreman](https://github.com/ddollar/foreman) with [runit](http://smarden.org/runit/).
-
-`gdk run` is no longer available. Instead, use `gdk start`, `gdk stop`,
-and `gdk tail`.
-
-## Why replace Foreman
-
-Foreman was the tool behind `gdk run`; it was configured via the
-`Procfile`. While Foreman is easy to get started with, we find it has a
-number of drawbacks in GDK:
-
-- Foreman is attached to a terminal window. If that terminal window
-  gets closed abruptly, Foreman is not able to cleanly shut down the
-  processes it was supervising, leaving them running in the
-  background. This is a problem because the next time you start
-  Foreman, most of its services fail to start because they need
-  resources (network ports) still being used by the old processes that
-  never got cleaned up.
-- There is no good way to start / stop / restart individual processes
-  in the `Procfile`. This is not so noticeable when you work with Ruby
-  or JavaScript because of live code reload features, but for Go
-  programs (for example, `gitaly`) this does not work well. There you really
-  need to stop an old binary and start a new binary.
-
 ## Why runit
 
 runit is a process supervision system that we also use in
-Omnibus-GitLab. Compared to Foreman, it is more of a system
+Omnibus-GitLab. It is more of a system
 administration tool than a developer tool.
 
 The reason we use runit and not the native OS supervisor (`launchd` on
@@ -72,7 +47,7 @@ you're running must go to files.
 
 There are several ways to view realtime logs in your terminal
 
-- To watch every log at the same time (like the output from Foreman), run `gdk tail`. 
+- To watch every log at the same time, run `gdk tail`. 
   You can press Ctrl-C to exit and the services will keep running.
 - To watch a subset of services provide the name of the service as an extra parameter:
   run `gdk tail gitaly postgresql` or `gdk tail rails`.

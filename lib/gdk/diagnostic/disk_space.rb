@@ -1,7 +1,5 @@
 # frozen_string_literal: true
 
-require 'sys/filesystem'
-
 module GDK
   module Diagnostic
     class DiskSpace < Base
@@ -31,9 +29,7 @@ module GDK
       end
 
       def available_disk_space
-        stat = Sys::Filesystem.stat(config.gdk_root)
-
-        stat.block_size * stat.blocks_available
+        @available_disk_space ||= GDK::Machine.available_disk_space
       end
     end
   end

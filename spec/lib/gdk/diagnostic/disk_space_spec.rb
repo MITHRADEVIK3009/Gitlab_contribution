@@ -7,11 +7,7 @@ RSpec.describe GDK::Diagnostic::DiskSpace do
   let(:available_disk_space) { 200 * gb }
 
   before do
-    # doesn't really matter what we pick for block_size.
-    # it's 4096 on APFS but then we round badly.
-    block_size = 1000
-    stat = instance_double(Sys::Filesystem::Stat, block_size: block_size, blocks_available: available_disk_space / block_size)
-    allow(Sys::Filesystem).to receive(:stat).and_return(stat)
+    allow(GDK::Machine).to receive(:available_disk_space).and_return(available_disk_space)
   end
 
   it 'passes by default' do

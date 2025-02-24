@@ -5,6 +5,7 @@ module GDK
   module Machine
     ARM64_VARIATIONS = %w[arm64 aarch64].freeze
     X86_64_VARIATIONS = %w[amd64 x86_64].freeze
+    DF_AVAILABLE_REGEX = /\s+(\d+)\s+\d+%/
 
     # Is the machine running Linux?
     #
@@ -78,6 +79,12 @@ module GDK
       else
         "#{platform}-#{architecture}"
       end
+    end
+
+    def self.available_disk_space
+      output = GDK::Shellout.new(%W[df -Pk #{GDK.config.gdk_root}]).run
+
+      DF_AVAILABLE_REGEX.match(output.split("\n").last)[1].to_i * 1000
     end
   end
 end

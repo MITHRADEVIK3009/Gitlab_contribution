@@ -1,6 +1,8 @@
 # frozen_string_literal: true
 
 RSpec.describe GDK::Machine do
+  include ShelloutHelper
+
   subject { described_class }
 
   describe '.linux?' do
@@ -179,6 +181,24 @@ RSpec.describe GDK::Machine do
         allow(ENV).to receive(:[]).with('BUILD_ARCH').and_return('testarch')
         expect(described_class.package_platform).to eq("#{described_class.platform}-testarch")
       end
+    end
+  end
+
+  describe '.available_disk_space' do
+    let(:output) do
+      <<~OUTPUT
+        Filesystem                 1K-blocks      Used Available Use% Mounted on
+        /dev/mapper/happy--vg-home 930286728 566573184 316383856  65% /home
+      OUTPUT
+    end
+
+    before do
+      sh = gdk_shellout_double(run: output)
+      allow_gdk_shellout_command(%W[df -Pk #{GDK.config.gdk_root}]).and_return(sh)
+    end
+
+    it 'returns the number of available bytes' do
+      expect(described_class.available_disk_space).to be(316383856000)
     end
   end
 

@@ -22,7 +22,6 @@ Gem::Specification.new do |spec|
   spec.add_dependency 'gitlab-sdk', '~> 0.3.1'
   spec.add_dependency 'rake', '~> 13.1'
   spec.add_dependency 'sentry-ruby', '~> 5.17'
-  spec.add_dependency 'sys-filesystem', '~> 1.5'
   spec.add_dependency 'tty-markdown', '~> 0.7.2'
   spec.add_dependency 'tty-spinner', '~> 0.9.3'
   spec.add_dependency 'zeitwerk', '~> 2.6.15'

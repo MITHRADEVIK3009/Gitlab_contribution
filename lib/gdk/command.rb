@@ -38,7 +38,6 @@ module GDK
       'reset-registry-data' => -> { GDK::Command::ResetRegistryData },
       'import-registry-data' => -> { GDK::Command::ImportRegistryData },
       'restart' => -> { GDK::Command::Restart },
-      'run' => -> { GDK::Command::Run },
       'start' => -> { GDK::Command::Start },
       'status' => -> { GDK::Command::Status },
       'stop' => -> { GDK::Command::Stop },

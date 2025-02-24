@@ -24,29 +24,9 @@ gitlab/config/gitlab.yml:
 gitlab/config/puma.rb: 
 	$(Q)rake gitlab/config/puma.rb
 
-.PHONY: gitlab/config/redis.cache.yml
-gitlab/config/redis.cache.yml: 
-	$(Q)rake gitlab/config/redis.cache.yml
-
-.PHONY: gitlab/config/redis.repository_cache.yml
-gitlab/config/redis.repository_cache.yml: 
-	$(Q)rake gitlab/config/redis.repository_cache.yml
-
 .PHONY: gitlab/config/redis.queues.yml
 gitlab/config/redis.queues.yml: 
 	$(Q)rake gitlab/config/redis.queues.yml
-
-.PHONY: gitlab/config/redis.sessions.yml
-gitlab/config/redis.sessions.yml: 
-	$(Q)rake gitlab/config/redis.sessions.yml
-
-.PHONY: gitlab/config/redis.shared_state.yml
-gitlab/config/redis.shared_state.yml: 
-	$(Q)rake gitlab/config/redis.shared_state.yml
-
-.PHONY: gitlab/config/redis.trace_chunks.yml
-gitlab/config/redis.trace_chunks.yml: 
-	$(Q)rake gitlab/config/redis.trace_chunks.yml
 
 .PHONY: gitlab/config/resque.yml
 gitlab/config/resque.yml: 
@@ -67,6 +47,26 @@ gitaly/praefect.config.toml:
 .PHONY: gitlab/config/redis.rate_limiting.yml
 gitlab/config/redis.rate_limiting.yml: 
 	$(Q)rake gitlab/config/redis.rate_limiting.yml
+
+.PHONY: gitlab/config/redis.cache.yml
+gitlab/config/redis.cache.yml: 
+	$(Q)rake gitlab/config/redis.cache.yml
+
+.PHONY: gitlab/config/redis.repository_cache.yml
+gitlab/config/redis.repository_cache.yml: 
+	$(Q)rake gitlab/config/redis.repository_cache.yml
+
+.PHONY: gitlab/config/redis.sessions.yml
+gitlab/config/redis.sessions.yml: 
+	$(Q)rake gitlab/config/redis.sessions.yml
+
+.PHONY: gitlab/config/redis.shared_state.yml
+gitlab/config/redis.shared_state.yml: 
+	$(Q)rake gitlab/config/redis.shared_state.yml
+
+.PHONY: gitlab/config/redis.trace_chunks.yml
+gitlab/config/redis.trace_chunks.yml: 
+	$(Q)rake gitlab/config/redis.trace_chunks.yml
 
 .PHONY: gitlab-topology-service/config.toml
 gitlab-topology-service/config.toml: 

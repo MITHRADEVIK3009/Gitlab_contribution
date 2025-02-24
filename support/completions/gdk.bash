@@ -25,13 +25,13 @@ _gdk()
 
   if [ "$index" = 1 ]; then
     if [ -z "$root" ]; then
-      words="help version init trust"
+      words="help version init"
     else
       words=$(awk '/^  gdk / { print $2 }' "$root/HELP")
     fi
   else
     case "$action" in
-      init|trust)
+      init)
         [ -n "$BASH_VERSION" ] && compopt -o nospace
         words=$(compgen -o dirnames -- "$cur")
         ;;

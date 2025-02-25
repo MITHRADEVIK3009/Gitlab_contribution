@@ -7,6 +7,7 @@ ENV DEBIAN_FRONTEND=noninteractive
 ENV LC_ALL=en_US.UTF-8
 ENV LANG=en_US.UTF-8
 ENV LANGUAGE=en_US.UTF-8
+ENV TOOL_VERSION_MANAGER=asdf
 
 RUN apt-get update && apt-get install -y sudo locales locales-all software-properties-common \
   && add-apt-repository ppa:git-core/ppa -y

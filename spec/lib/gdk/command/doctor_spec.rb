@@ -42,14 +42,36 @@ RSpec.describe GDK::Command::Doctor, :hide_output do
     procfile_stub = double('Procfile', exist?: true) # rubocop:todo RSpec/VerifiedDoubles
     allow(GDK).to receive(:root).and_return(gdk_root_stub)
     allow(gdk_root_stub).to receive(:join).with('Procfile').and_return(procfile_stub)
-    allow(subject).to receive(:sleep).with(2)
+    allow_any_instance_of(GDK::Postgresql).to receive(:ready?).and_return(true)
   end
 
-  it 'starts necessary services' do
-    expect(Runit).to receive(:start).with('postgresql', quiet: true)
-    expect(subject).to receive(:sleep).with(2)
+  it 'does not start necessary services' do
+    expect(Runit).not_to receive(:start).with('postgresql', quiet: true)
 
     expect(subject.run).to be(true)
+  end
+
+  context 'when postgresql is not ready' do
+    before do
+      allow_any_instance_of(GDK::Postgresql)
+        .to receive(:ready?).with(try_times: 1, quiet: true).and_return(false)
+    end
+
+    it 'starts necessary services' do
+      expect(Runit).to receive(:start).with('postgresql', quiet: true)
+      expect_any_instance_of(GDK::Postgresql).to receive(:ready?)
+        .with(try_times: 20, interval: 0.5).and_return(true)
+
+      expect(subject.run).to be(true)
+    end
+
+    it 'fails if services cannot be started' do
+      expect(Runit).to receive(:start).with('postgresql', quiet: true)
+      expect_any_instance_of(GDK::Postgresql).to receive(:ready?)
+        .with(try_times: 20, interval: 0.5).and_return(false)
+
+      expect(subject.run).to be(false)
+    end
   end
 
   context 'with passing diagnostics' do

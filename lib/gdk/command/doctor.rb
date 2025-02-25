@@ -19,7 +19,7 @@ module GDK
 
         @should_autocorrect = args.intersect?(['--correct', '-correct', '-C'])
 
-        start_necessary_services
+        return false unless start_necessary_services
 
         show_results(diagnostic_results)
         return 2 if @unexpected_error
@@ -96,9 +96,12 @@ module GDK
       end
 
       def start_necessary_services
+        postgresql = Postgresql.new
+        return true if postgresql.ready?(try_times: 1, quiet: true)
+
         Runit.start('postgresql', quiet: true)
-        # Give services a chance to start up..
-        sleep(2)
+
+        postgresql.ready?(try_times: 20, interval: 0.5)
       end
 
       def show_results(results)

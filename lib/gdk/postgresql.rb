@@ -37,20 +37,20 @@ module GDK
       pg_version_file.exist?
     end
 
-    def ready?(try_times: 10)
+    def ready?(try_times: 10, interval: 1, quiet: false)
       last_error = nil
       cmd = pg_cmd(database: 'template1')
 
-      try_times.times do
+      try_times.times do |i|
+        sleep(interval) if i.positive?
+
         shellout = Shellout.new(cmd).tap(&:try_run)
         last_error = shellout.read_stderr
 
         return true if shellout.success?
-
-        sleep 1
       end
 
-      GDK::Output.error(last_error)
+      GDK::Output.error(last_error) unless quiet
       false
     end
 

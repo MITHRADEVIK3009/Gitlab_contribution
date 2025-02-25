@@ -73,10 +73,12 @@ RSpec.describe MergeRequests::PostMergeService, feature_category: :code_review_w
     end
 
     it 'creates a feature flag when the MR description contains Create ^<FF-name>' do
-      mr = create(:merge_request, description: 'Create ^new_feature', assignees: [user])
+      mr = create(:merge_request, description: 'Created ^new_feature', assignees: [user],
+        target_branch: project.default_branch, source_branch: "test")
       service = described_class.new(project: mr.project, current_user: user)
-      puts "Merge Request Description: #{mr.description}"
-      puts "Merge Request: #{service.execute(mr)}"
+      mr.project.add_maintainer(user)
+      puts(user.can?(:create_feature_flag, mr.project))
+      puts "Project Visibility: #{project.visibility_level}"
 
       expect { service.execute(mr) }.to change { Operations::FeatureFlag.count }.by(1)
     end

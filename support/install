@@ -17,7 +17,7 @@ set -eo pipefail
 DEFAULT_GDK_INSTALL_DIR="gdk"
 DEFAULT_GDK_REPO_URL="https://gitlab.com/gitlab-org/gitlab-development-kit.git"
 DEFAULT_GITLAB_REPO_URL="https://gitlab.com/gitlab-org/gitlab.git"
-DEFAULT_TOOL_VERSION_MANAGER="asdf"
+DEFAULT_TOOL_VERSION_MANAGER="mise"
 CURRENT_ASDF_DIR="${ASDF_DIR:-${HOME}/.asdf}"
 ASDF_SH_PATH="${CURRENT_ASDF_DIR}/asdf.sh"
 ASDF_FISH_PATH="${CURRENT_ASDF_DIR}/asdf.fish"
@@ -125,13 +125,13 @@ if [ $# -eq 1 ]; then
   read -r GITLAB_REPO_URL </dev/tty
   echo
   echo "Which tool version manager would you like to use?"
-  echo "1) asdf (default)"
-  echo "2) mise"
+  echo "1) mise (default)"
+  echo "2) asdf"
   echo "Enter your choice [1]: "
   read -r choice </dev/tty
   case "$choice" in
-    1|"") TOOL_VERSION_MANAGER="asdf" ;;
-    2)    TOOL_VERSION_MANAGER="mise" ;;
+    1|"") TOOL_VERSION_MANAGER="mise" ;;
+    2)    TOOL_VERSION_MANAGER="asdf" ;;
     *)    echo "Invalid choice. Defaulting to ${DEFAULT_TOOL_VERSION_MANAGER}."; TOOL_VERSION_MANAGER=${DEFAULT_TOOL_VERSION_MANAGER} ;;
   esac
   echo
@@ -147,7 +147,7 @@ else
   # If you're running this manually, don't rely on the argument order as it may change.
   GDK_INSTALL_DIR="${2-gdk}"
   GDK_CLONE_BRANCH="${3-main}"
-  TOOL_VERSION_MANAGER="${4-asdf}"
+  TOOL_VERSION_MANAGER="${4-mise}"
   GITLAB_USERNAME="${5-.}"
 fi
 

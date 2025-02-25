@@ -851,6 +851,7 @@ production: &base
     certificate_file: <%= config.gitlab.topology_service.certificate_file %>
 
   cell:
+    enabled: true
     id: <%= config.gitlab.cell.id %>
     skip_sequence_alteration: <%= config.gitlab.cell.skip_sequence_alteration %>
   <%- end -%>

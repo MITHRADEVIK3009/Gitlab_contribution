@@ -21,6 +21,7 @@ To use Siphon, you must enable logical replication for GDK's main PostgreSQL dat
 
 1. Open the `$GDK_ROOT/postgresql/data/postgresql.conf` file.
 1. Change `wal_level` value to `wal_level = logical`.
+1. If `$GDK_ROOT/postgresql/data/replication.conf` exists, also change `wal_level = logical` there. (This file is only likely to exist if PostgreSQL had replication enabled at any point)
 1. Restart the PostgreSQL service:
 
    ```shell

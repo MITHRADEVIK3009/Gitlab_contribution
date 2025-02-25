@@ -88,8 +88,11 @@ module MergeRequests
 
     def create_feature_flag(merge_request)
       feature_flag_names = merge_request.create_feature_flag
+
+      return unless feature_flag_names
+
       feature_flag_names.each do |name|
-        FeatureFlags::CreateService.new(
+        Operations::FeatureFlag::CreateService.new(
           project: merge_request.project,
           current_user: current_user,
           params: { name: name, active: false }

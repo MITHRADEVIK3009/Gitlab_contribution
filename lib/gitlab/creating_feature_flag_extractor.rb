@@ -12,10 +12,10 @@ module Gitlab
     end
 
     def extract_feature_flag_names
-      return [] if @message.nil?
+      return [] if @description.nil?
 
       closing_statements = []
-      description.scan(FEATURE_FLAG_CREATION_REGEX) do
+      @description.to_s.scan(FEATURE_FLAG_CREATION_REGEX) do
         closing_statements << Regexp.last_match[0]
       end
     end

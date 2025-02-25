@@ -1,18 +1,18 @@
 docs_gitlab_com_dir = ${gitlab_development_root}/docs-gitlab-com
 
-make_docs_gitlab_com = $(Q)make -C ${docs_gitlab_com_dir}
+make_docs = $(Q)make -C ${docs_gitlab_com_dir}
 
 ifeq ($(docs_gitlab_com_enabled),true)
-docs-gitlab-com-setup: docs-gitlab-com/.git docs-gitlab-com-deps gitlab-docs-yarn-build
+docs-gitlab-com-setup: ${docs_gitlab_com_dir}/.git docs-gitlab-com-deps gitlab-docs-yarn-build
 else
 docs-gitlab-com-setup:
 	@true
 endif
 
-docs-gitlab-com/.git:
+${docs_gitlab_com_dir}/.git:
 	$(Q)support/component-git-clone ${git_params} ${docs_gitlab_com_repo} docs-gitlab-com
 
-docs-gitlab-com/.git/pull: docs-gitlab-com/.git
+${docs_gitlab_com_dir}/.git/pull: ${docs_gitlab_com_dir}/.git
 	@echo
 	@echo "${DIVIDER}"
 	@echo "Updating gitlab-org/docs-gitlab-com"
@@ -20,17 +20,12 @@ docs-gitlab-com/.git/pull: docs-gitlab-com/.git
 	$(Q)support/component-git-update docs_gitlab_com "${docs_gitlab_com_dir}" main main
 
 .PHONY: docs-gitlab-com-deps
-docs-gitlab-com-deps: docs-gitlab-com-asdf-mise-install docs-gitlab-com-yarn
-
-docs-gitlab-com-asdf-mise-install:
+docs-gitlab-com-deps:
 	@echo
 	@echo "${DIVIDER}"
-	@echo "Installing tools from ${docs_gitlab_com_dir}/.tool-versions"
+	@echo "Installing dependencies for docs-gitlab-com"
 	@echo "${DIVIDER}"
-	$(Q)cd ${docs_gitlab_com_dir} && ASDF_DEFAULT_TOOL_VERSIONS_FILENAME="${docs_gitlab_com_dir}/.tool-versions" make install-dependencies
-
-docs-gitlab-com-yarn:
-	$(Q)cd ${docs_gitlab_com_dir} && corepack enable && make install-nodejs-dependencies
+	$(make_docs) setup
 
 ifeq ($(docs_gitlab_com_enabled),true)
 gitlab-docs-yarn-build:
@@ -53,4 +48,4 @@ docs-gitlab-com-update:
 endif
 
 .PHONY: docs-gitlab-com-update-run
-docs-gitlab-com-update-run: docs-gitlab-com/.git/pull docs-gitlab-com-deps gitlab-docs-yarn-build
+docs-gitlab-com-update-run: ${docs_gitlab_com_dir}/.git/pull docs-gitlab-com-deps gitlab-docs-yarn-build

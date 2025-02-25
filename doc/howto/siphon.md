@@ -52,7 +52,6 @@ To start and configure Siphon:
    bundle exec rake gitlab:clickhouse:migrate
    ```
 
-1. Update the configuration to point to your GDK PostgreSQL database.
 1. Run `gdk start` to start the new service.
 
 ## Validate
@@ -62,4 +61,8 @@ To validate that Siphon is working in your GDK:
 1. Check that GDK is running the `siphon-producer-main-db` and `siphon-clickhouse-consumer` services.
 1. Inspect the output of these services with `gdk tail siphon-producer-main-db` and `gdk tail siphon-clickhouse-consumer`.
 1. Add new data to the provisioned tables (`users` in this case).
-1. Note that the data should be replicated to the `siphon_users` table in ClickHouse.
+1. Note that the data should be replicated to the `siphon_users` table in ClickHouse. Validate this using:
+
+   ```sql
+   SELECT COUNT(*) FROM siphon_users FINAL;
+   ```

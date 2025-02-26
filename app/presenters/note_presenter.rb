@@ -27,6 +27,14 @@ class NotePresenter < Gitlab::View::Presenter::Delegated # rubocop:disable Gitla
     end
   end
 
+  def behalf_author_name
+    object.note_metadata&.behalf_author_name
+  end
+
+  def behalf_author_gravatar_url
+    object.note_metadata&.behalf_author_gravatar_url
+  end
+
   private
 
   def obfuscate_participants_emails_in_system_note(text)

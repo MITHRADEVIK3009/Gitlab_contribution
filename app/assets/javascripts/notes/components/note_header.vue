@@ -74,6 +74,11 @@ export default {
       required: false,
       default: '',
     },
+    behalfAuthorName: {
+      type: String,
+      required: false,
+      default: '',
+    },
   },
   data() {
     return {
@@ -108,6 +113,11 @@ export default {
         !this.isInternalNote && this.author.username === 'support-bot' && this.emailParticipant
       );
     },
+    isBehalfAuthor() {
+      return (
+        this.behalfAuthorName
+      );
+    },
     authorLinkClasses() {
       return {
         hover: this.isUsernameLinkHovered,
@@ -119,7 +129,13 @@ export default {
       };
     },
     authorName() {
-      return this.isServiceDeskEmailParticipant ? this.emailParticipant : this.author.name;
+      if (this.isBehalfAuthor) {
+        return this.behalfAuthorName;
+      } else if (this.isServiceDeskEmailParticipant) {
+        return this.emailParticipant;
+      } else {
+        return this.author.name;
+      }
     },
     internalNoteTooltip() {
       return s__('Notes|This internal note will always remain confidential');
@@ -186,6 +202,9 @@ export default {
       </span>
       <span v-if="emailParticipant" class="note-headline-light">{{
         __('(external participant)')
+      }}</span>
+      <span v-if="isBehalfAuthor" class="note-headline-light">{{
+        __(this.author.name)
       }}</span>
     </template>
     <span v-else>{{ __('A deleted user') }}</span>

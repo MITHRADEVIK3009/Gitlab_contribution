@@ -12,6 +12,13 @@ module Notes
 
     before_save :ensure_email_participant_length
 
+
+    def behalf_author_gravatar_url
+      return unless behalf_author_gravatar_email
+
+      GravatarService.new.execute(behalf_author_gravatar_email)
+    end
+
     private
 
     def ensure_email_participant_length

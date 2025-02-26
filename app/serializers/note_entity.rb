@@ -16,6 +16,14 @@ class NoteEntity < API::Entities::Note
     note_presenter(note).external_author
   end
 
+  expose :behalf_author_name do |note|
+    note_presenter(note).behalf_author_name
+  end
+
+  expose :behalf_author_gravatar_url do |note|
+    note_presenter(note).behalf_author_gravatar_url
+  end
+
   expose :author, using: NoteUserEntity
 
   unexpose :body

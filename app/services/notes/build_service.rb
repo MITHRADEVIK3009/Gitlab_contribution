@@ -5,6 +5,7 @@ module Notes
     def execute(executing_user: nil)
       in_reply_to_discussion_id = params.delete(:in_reply_to_discussion_id)
       handle_external_author
+      handle_behalf_author
 
       executing_user ||= current_user
 
@@ -37,6 +38,18 @@ module Notes
       return unless external_author.present?
 
       note_metadata = Notes::NoteMetadata.new(email_participant: external_author)
+      params[:note_metadata] = note_metadata
+    end
+
+    def handle_behalf_author
+      behalf_author_name = params.delete(:behalf_author_name)
+      behalf_author_gravatar_email = params.delete(:behalf_author_gravatar_email)
+      
+      return unless behalf_author_name.present? || behalf_author_gravatar_email.present?
+
+      note_metadata = params[:note_metadata] || Notes::NoteMetadata.new
+      note_metadata.behalf_author_name = behalf_author_name
+      note_metadata.behalf_author_gravatar_email = behalf_author_gravatar_email
       params[:note_metadata] = note_metadata
     end
 

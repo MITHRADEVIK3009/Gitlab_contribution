@@ -451,7 +451,7 @@ export default {
         class="js-user-link"
       >
         <gl-avatar
-          :src="author.avatar_url"
+          :src="note.behalf_author_gravatar_url"
           :entity-name="author.username"
           :alt="author.name"
           :size="24"
@@ -469,7 +469,7 @@ export default {
         class="js-user-link gl-relative"
       >
         <gl-avatar
-          :src="author.avatar_url"
+          :src="note.behalf_author_gravatar_url"
           :entity-name="author.username"
           :alt="author.name"
           :size="32"
@@ -489,6 +489,8 @@ export default {
           :is-imported="note.imported"
           :noteable-type="noteableType"
           :email-participant="note.external_author"
+          :behalf-author-name="note.behalf_author_name"
+          :behalf-author-gravatar-url="note.behalf_author_gravatar_url"
         >
           <template #note-header-info>
             <slot name="note-header-info"></slot>

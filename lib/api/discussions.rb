@@ -70,6 +70,8 @@ module API
           requires :noteable_id, type: notable_id_type, desc: "The ID of the #{notable_name}"
           requires :body, type: String, desc: 'The content of a note'
           optional :created_at, type: String, desc: 'The creation date of the note'
+          optional :behalf_author_name, type: String, desc: 'test'
+          optional :behalf_author_gravatar_email, type: String, desc: 'test'
 
           if [Commit, MergeRequest].include?(noteable_type)
             optional :position, type: Hash do
@@ -113,6 +115,8 @@ module API
           opts = {
             note: params[:body],
             created_at: params[:created_at],
+            behalf_author_name: params[:behalf_author_name],
+            behalf_author_gravatar_email: params[:behalf_author_gravatar_email],
             type: type,
             noteable_type: noteables_str.classify,
             position: params[:position],

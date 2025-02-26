@@ -115,7 +115,7 @@ export default {
     <div v-once class="timeline-avatar gl-shrink-0 gl-self-start">
       <gl-avatar-link
         v-if="author"
-        :href="author.path"
+        :href="firstNote.behalf_author_gravatar_url"
         :data-user-id="author.id"
         :data-username="author.username"
         class="js-user-link"

@@ -1263,6 +1263,19 @@ module GDK
         end
       end
 
+      settings :sidekiq_cron do
+        bool(:enabled) { false }
+        bool(:verbose) { false }
+        integer(:timeout) { config.gdk.runit_wait_secs / 2 }
+        array(:sidekiq_queues) { %w[cronjob] }
+        array(:sidekiq_routing_rules) do
+          [
+            %w[queue_namespace=cronjob cronjob],
+            %w[tags=cronjob_child cronjob]
+          ]
+        end
+      end
+
       settings :topology_service do
         bool(:enabled) { config.gitlab_topology_service.enabled }
         string(:address) { "#{config.hostname}:#{config.gitlab_topology_service.grpc_port}" }

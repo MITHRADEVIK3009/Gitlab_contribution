@@ -23,6 +23,7 @@ RSpec.describe GDK::Services do
       Redis
       RedisCluster
       Vite
+      SidekiqCron
       Sshd
       SiphonProducerMainDb
       SiphonClickhouseConsumer

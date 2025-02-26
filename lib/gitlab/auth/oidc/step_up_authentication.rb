@@ -66,6 +66,17 @@ module Gitlab
             Gitlab::Auth::Oidc::StepUpAuthenticationFlow.new(provider: provider, scope: scope, session: session)
           end
 
+          # Slices the relevant ID token claims from the provided OAuth raw information.
+          #
+          # @param oauth_raw_info [Hash] The raw information received from the OAuth provider.
+          # @param provider [String] The name of the OAuth provider.
+          # @param scope [String] The scope of the authentication request, default is STEP_UP_AUTH_SCOPE_ADMIN_MODE.
+          # @return [Hash] A hash containing only the relevant ID token claims.
+          def slice_relevant_id_token_claims(oauth_raw_info:, provider:, scope: STEP_UP_AUTH_SCOPE_ADMIN_MODE)
+            relevant_id_token_claims = (get_id_token_claims_required_conditions(provider, scope) || {}).keys
+            oauth_raw_info.slice(*relevant_id_token_claims)
+          end
+
           private
 
           def oauth_providers

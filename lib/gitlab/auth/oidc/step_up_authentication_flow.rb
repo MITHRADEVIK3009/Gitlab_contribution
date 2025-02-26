@@ -29,11 +29,17 @@ module Gitlab
         end
 
         def enabled_by_config?
-          ::Gitlab::Auth::Oidc::StepUpAuthentication
-            .enabled_for_provider?(provider_name: provider, scope: scope)
+          ::Gitlab::Auth::Oidc::StepUpAuthentication.enabled_for_provider?(provider_name: provider, scope: scope)
         end
 
         def evaluate!(oidc_id_token_claims)
+          oidc_id_token_claims =
+            ::Gitlab::Auth::Oidc::StepUpAuthentication.slice_relevant_id_token_claims(
+              oauth_raw_info: oidc_id_token_claims,
+              provider: provider,
+              scope: scope
+            )
+
           if conditions_fulfilled?(oidc_id_token_claims)
             succeed!
           else

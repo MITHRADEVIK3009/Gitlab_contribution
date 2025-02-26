@@ -46,7 +46,6 @@ module EnforcesStepUpAuthentication
     redirect_to(new_admin_session_path, notice: _('Step-up auth not successful'))
   end
 
-  # TODO Do we really need this?
   def disable_admin_mode
     current_user_mode.disable_admin_mode! if current_user_mode.admin_mode?
   end

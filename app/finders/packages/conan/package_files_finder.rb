@@ -8,7 +8,7 @@ module Packages
       end
 
       def execute
-        package_files
+        ServiceResponse.success(payload: { files: package_files })
       end
 
       def execute!

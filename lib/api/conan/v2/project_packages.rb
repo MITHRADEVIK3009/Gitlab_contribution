@@ -43,8 +43,8 @@ module API
                 namespace ':recipe_revision' do
                   namespace 'files' do
                     desc 'List recipe files' do
-                      detail 'This feature was introduced in GitLab 17.9'
-                      success code: 200
+                      detail 'This feature was introduced in GitLab 17.10'
+                      success code: 200, model: ::API::Entities::ConanPackage::ConanRecipeFilesList
                       failure [
                         { code: 400, message: 'Bad Request' },
                         { code: 401, message: 'Unauthorized' },
@@ -56,7 +56,7 @@ module API
                     route_setting :authentication, job_token_allowed: true, basic_auth_personal_access_token: true
                     route_setting :authorization, job_token_policies: :read_packages
                     get urgency: :low do
-                      not_found!("Package") if package.nil?
+                      not_found!('Package') unless package
 
                       presenter = ::Packages::Conan::V2PackagePresenter.new(
                         package,

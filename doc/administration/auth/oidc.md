@@ -1419,18 +1419,25 @@ To configure a custom duration for your ID tokens:
 
 ## Step-up authentication for Admin Mode
 
-DETAILS:
-**Tier:** Free
-**Offering:** GitLab Self-Managed
-**Status:** Experiment
+{{< details >}}
 
-> - [Introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/474650) in GitLab 17.6 [with a flag](../feature_flags.md) named `gitlab_com_derisk`. Disabled by default.
+- Tier: Free
+- Offering: GitLab Self-Managed
+- Status: Experiment
+
+{{< /details >}}
+
+{{< history >}}
+
+- [Introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/474650) in GitLab 17.10 [with a flag](../feature_flags.md) named `gitlab_com_derisk`. Disabled by default.
+
+{{< /history >}}
 
 Step-up authentication provides an additional layer of authentication for certain privileged actions or sensitive operations, such as Admin area access. It is used in scenarios where the default level of authentication is not sufficient to protect critical resources or perform high-risk actions.
 
 With step-up authentication, users must provide additional credentials or undergo a more rigorous authentication process before they can access certain features or perform specific actions. This can include methods such as two-factor authentication (2FA), biometric authentication, or one-time passwords (OTP).
 
-The OIDC standard includes the concept of authentication context class references (ACR). The ACR concept is used to configure and implement step-up authentication for different scenarios, such as Admin Mode.
+The OIDC standard includes the concept of authentication context class references (`ACR`). The `ACR` concept is used to configure and implement step-up authentication for different scenarios, such as Admin Mode.
 
 ### Enable step-up authentication for Admin Mode
 
@@ -1497,8 +1504,11 @@ To enable step-up authentication for Admin Mode:
 
 1. Restart GitLab for the changes to take effect.
 
-NOTE:
-Although OIDC is standardized, different Identity Providers (IdPs) might have unique requirements. The `params` setting allows a flexible hash to define necessary parameters for step-up authentication. These values vary based on the IdP's requirements.
+{{< alert type="note" >}}
+
+Although OIDC is standardized, different Identity Providers (IdPs) might have unique requirements. The `params` setting allows a flexible hash to define necessary parameters for step-up authentication. These values vary based on the requirements of the IdP.
+
+{{< /alert >}}
 
 #### Enable step-up authentication for Admin Mode using Keycloak
 

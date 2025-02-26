@@ -71,6 +71,8 @@ http {
     <%= 'http2 on;' if config.https? && config.nginx.http2? %>
 <%- if config.https? -%>
 
+    error_page 497 =307 https://<%= config.hostname %>:<%= config.port %>$request_uri;
+
     ssl_certificate <%= gdk_root.join(config.nginx.ssl.certificate) %>;
     ssl_certificate_key <%= gdk_root.join(config.nginx.ssl.key) %>;
 <%- end -%>

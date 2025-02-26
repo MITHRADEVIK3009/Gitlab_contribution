@@ -49,10 +49,8 @@ class BulkImports::Entity < ApplicationRecord
   validates :destination_namespace, exclusion: [nil], if: :group
   validates :destination_namespace, presence: true, if: :project?
 
-  # TODO: Remove `on: :create` once the post migration SetOrganizationIdForBulkImportEntities has run
-  validate :validate_only_one_sharding_key_present, on: :create
+  validate :validate_only_one_sharding_key_present
   validate :validate_parent_is_a_group, if: :parent
-  validate :validate_imported_entity_type
   validate :validate_destination_namespace_ascendency, if: :group_entity?
   validate :validate_source_full_path_format
 
@@ -249,22 +247,6 @@ class BulkImports::Entity < ApplicationRecord
 
   def validate_parent_is_a_group
     errors.add(:parent, s_('BulkImport|must be a group')) unless parent.group_entity?
-  end
-
-  def validate_imported_entity_type
-    if group.present? && project_entity?
-      errors.add(
-        :group,
-        s_('BulkImport|expected an associated Project but has an associated Group')
-      )
-    end
-
-    if project.present? && group_entity?
-      errors.add(
-        :project,
-        s_('BulkImport|expected an associated Group but has an associated Project')
-      )
-    end
   end
 
   def validate_destination_namespace_ascendency

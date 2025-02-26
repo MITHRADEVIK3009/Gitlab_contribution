@@ -3,6 +3,8 @@
 require 'spec_helper'
 
 RSpec.describe Packages::Conan::MetadataExtractionService, feature_category: :package_registry do
+  using RSpec::Parameterized::TableSyntax
+
   let_it_be(:package_reference) { create(:conan_package_reference, info: {}) }
   let_it_be(:package_file) do
     create(:conan_package_file, :conan_package_info, conan_package_reference: package_reference)
@@ -12,8 +14,6 @@ RSpec.describe Packages::Conan::MetadataExtractionService, feature_category: :pa
     subject(:service) { described_class.new(package_file).execute }
 
     describe 'parsing conaninfo files' do
-      using RSpec::Parameterized::TableSyntax
-
       let(:expected_metadata) do
         Gitlab::Json.parse(fixture_file_upload("spec/fixtures/packages/conan/parsed_conaninfo/#{expected_json}").read)
       end
@@ -50,15 +50,24 @@ RSpec.describe Packages::Conan::MetadataExtractionService, feature_category: :pa
     end
 
     context 'with invalid conaninfo.txt' do
-      before do
-        package_file.file = fixture_file_upload('spec/fixtures/packages/conan/package_files/conaninfo_invalid.txt')
+      # rubocop:disable Layout/LineLength -- Required for formatting of table
+      where(:conaninfo_fixture, :expected_error) do
+        'conaninfo_invalid_line.txt'        | 'Error while parsing conaninfo.txt: Invalid section header: [missing_bracket'
+        'conaninfo_invalid_recipe_hash.txt' | 'Error '
+        'conaninfo_invalid_section.txt'     | 'Error '
       end
+      # rubocop:enable Layout/LineLength
 
-      it 'raises ExtractionError and does not update package reference info' do
-        expect { service }
-          .to raise_error(described_class::ExtractionError,
-            'Error while parsing conaninfo.txt: Invalid section header: [missing_bracket')
-          .and not_change { package_file.conan_file_metadatum.package_reference.reload.info }
+      with_them do
+        before do
+          package_file.file = fixture_file_upload("spec/fixtures/packages/conan/package_files/#{conaninfo_fixture}")
+        end
+
+        it 'raises ExtractionError and does not update package reference info' do
+          expect { service }
+            .to raise_error(described_class::ExtractionError, expected_error)
+            .and not_change { package_file.conan_file_metadatum.package_reference.reload.info }
+        end
       end
     end
   end

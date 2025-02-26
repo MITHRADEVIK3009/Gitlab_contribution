@@ -5,7 +5,8 @@ module Packages
     class MetadataExtractionService
       ExtractionError = Class.new(StandardError)
 
-      SECTION_HEADER_REGEX = /^\[([^\[\]]+)\]$/
+      SECTION_HEADER_REGEX = /^\[\w{1,50}\]$/
+      RECIPE_HASH_SECTION = 'recipe_hash'
 
       def initialize(package_file)
         @package_file = package_file
@@ -33,11 +34,18 @@ module Packages
             line = line.strip
             next if line.empty?
 
-            if section_header?(line)
+            section_name = section_name_from(line)
+
+            if section_name
               result[current_section] = current_data if current_section && current_data
-              current_section = extract_section_name(line)
+              current_section = section_name
               current_data = nil
             elsif current_section
+              if section_name == RECIPE_HASH_SECTION && !current_data
+                raise ExtractionError,
+                  'The recipe_hash section cannot have multiple lines.'
+              end
+
               current_data = process_section_line(current_section, line, current_data)
             end
           end
@@ -48,19 +56,12 @@ module Packages
         raise ExtractionError, "Error while parsing conaninfo.txt: #{e.message}"
       end
 
-      def section_header?(line)
-        return false unless line.include?('[') || line.include?(']')
-        return true if SECTION_HEADER_REGEX.match?(line)
-
-        raise ExtractionError, "Invalid section header: #{line}"
-      end
-
-      def extract_section_name(line)
-        line[1..-2].strip
+      def section_name_from(line)
+        line.match(SECTION_HEADER_REGEX)&.captures&.first
       end
 
       def process_section_line(section, line, data)
-        return line if section == 'recipe_hash'
+        return line if section == RECIPE_HASH_SECTION
         return process_key_value_line(line, data) if line.include?('=')
 
         process_array_line(line, data)

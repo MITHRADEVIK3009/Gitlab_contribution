@@ -58,12 +58,13 @@ module API
                     get urgency: :low do
                       not_found!('Package') unless package
 
-                      presenter = ::Packages::Conan::V2PackagePresenter.new(
-                        package,
-                        recipe_revision: params[:recipe_revision]
-                      )
+                      result = ::Packages::Conan::PackageFilesFinder
+                       .new(package, conan_file_type: :recipe_file, recipe_revision: params[:recipe_revision])
+                       .execute
+                       .payload
 
-                      present presenter, with: ::API::Entities::ConanPackage::ConanRecipeFilesList
+                      not_found!('Files') if result[:files].empty?
+                      present result, with: ::API::Entities::ConanPackage::ConanRecipeFilesList
                     end
 
                     params do

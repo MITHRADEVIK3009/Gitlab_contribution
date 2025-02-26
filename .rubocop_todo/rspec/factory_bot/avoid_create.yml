@@ -372,7 +372,7 @@ RSpec/FactoryBot/AvoidCreate:
     - 'spec/presenters/merge_request_presenter_spec.rb'
     - 'spec/presenters/milestone_presenter_spec.rb'
     - 'spec/presenters/packages/composer/packages_presenter_spec.rb'
-    - 'spec/presenters/packages/conan/v1_package_presenter_spec.rb'
+    - 'spec/presenters/packages/conan/package_presenter_spec.rb'
     - 'spec/presenters/packages/detail/package_presenter_spec.rb'
     - 'spec/presenters/packages/helm/index_presenter_spec.rb'
     - 'spec/presenters/packages/nuget/package_metadata_presenter_spec.rb'

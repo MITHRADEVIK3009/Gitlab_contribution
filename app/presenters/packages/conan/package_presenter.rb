@@ -2,7 +2,7 @@
 
 module Packages
   module Conan
-    class V1PackagePresenter
+    class PackagePresenter
       include API::Helpers::Packages::Conan::ApiHelpers
       include API::Helpers::RelatedResourcesHelpers
       include Gitlab::Utils::StrongMemoize

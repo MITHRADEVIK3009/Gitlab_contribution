@@ -113,7 +113,7 @@ module API
               get 'packages/:conan_package_reference', urgency: :low do
                 authorize_read_package!(project)
 
-                presenter = ::Packages::Conan::V1PackagePresenter.new(
+                presenter = ::Packages::Conan::PackagePresenter.new(
                   package,
                   current_user,
                   project,
@@ -141,7 +141,7 @@ module API
               get urgency: :low do
                 authorize_read_package!(project)
 
-                presenter = ::Packages::Conan::V1PackagePresenter.new(package, current_user, project)
+                presenter = ::Packages::Conan::PackagePresenter.new(package, current_user, project)
 
                 present presenter, with: ::API::Entities::ConanPackage::ConanRecipeSnapshot
               end

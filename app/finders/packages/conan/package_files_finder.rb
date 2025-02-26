@@ -11,13 +11,6 @@ module Packages
         ServiceResponse.success(payload: { files: package_files })
       end
 
-      def execute!
-        result = execute
-        raise ActiveRecord::RecordNotFound unless result.exists?
-
-        result
-      end
-
       private
 
       def package_files

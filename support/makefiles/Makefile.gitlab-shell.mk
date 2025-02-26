@@ -1,6 +1,5 @@
 gitlab_shell_clone_dir = gitlab-shell
 gitlab_shell_dir = ${gitlab_development_root}/${gitlab_shell_clone_dir}
-gitlab_shell_version = $(shell support/resolve-dependency-commitish "${gitlab_development_root}/gitlab/GITLAB_SHELL_VERSION")
 
 .PHONY: gitlab-shell-setup
 gitlab-shell-setup:  localhost.crt

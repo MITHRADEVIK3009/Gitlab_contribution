@@ -1,5 +1,4 @@
 gitlab_pages_dir = ${gitlab_development_root}/gitlab-pages
-gitlab_pages_version = $(shell support/resolve-dependency-commitish "${gitlab_development_root}/gitlab/GITLAB_PAGES_VERSION")
 
 ifeq ($(gitlab_pages_enabled),true)
 gitlab-pages-setup: gitlab-pages-update-timed

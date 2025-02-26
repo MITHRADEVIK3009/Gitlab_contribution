@@ -1,5 +1,4 @@
 gitaly_dir = ${gitlab_development_root}/gitaly
-gitaly_version = $(shell support/resolve-dependency-commitish "${gitlab_development_root}/gitlab/GITALY_SERVER_VERSION")
 
 .PHONY: gitaly-setup
 gitaly-setup: localhost.crt

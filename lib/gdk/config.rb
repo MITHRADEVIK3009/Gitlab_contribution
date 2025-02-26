@@ -332,6 +332,7 @@ module GDK
         bool(:enabled) { true }
         array(:allowed_scopes) { [] }
       end
+      string(:__version) { ConfigHelper.version_from(config, 'gitlab/GITLAB_SHELL_VERSION') }
     end
 
     settings :gitlab_ui do
@@ -378,6 +379,7 @@ module GDK
     settings :gitlab_elasticsearch_indexer do
       bool(:auto_update) { true }
       path(:__dir) { config.gdk_root.join('gitlab-elasticsearch-indexer') }
+      string(:__version) { ConfigHelper.version_from(config, 'gitlab/GITLAB_ELASTICSEARCH_INDEXER_VERSION') }
     end
 
     settings :registry do
@@ -461,11 +463,13 @@ module GDK
       # random 32-byte string
       string(:__auth_secret) { SecureRandom.alphanumeric(32) }
       string(:__auth_redirect_uri) { "http://#{config.gitlab_pages.__uri}/auth" }
+      string(:__version) { ConfigHelper.version_from(config, 'gitlab/GITLAB_PAGES_VERSION') }
     end
 
     settings :gitlab_k8s_agent do
       bool(:enabled) { false }
       bool(:auto_update) { true }
+      string(:__version) { ConfigHelper.version_from(config, 'gitlab/GITLAB_KAS_VERSION') }
       bool(:configure_only) { false }
 
       string(:agent_listen_network) { 'tcp' }
@@ -744,6 +748,7 @@ module GDK
       bool(:llm_cache) { false }
       bool(:debug) { true }
 
+      string(:__executor_version) { ConfigHelper.version_from(config, 'gitlab/DUO_WORKFLOW_EXECUTOR_VERSION') }
       # We build the executor for linux amd64 by default as we run
       # this in docker and assume you will be using linux amd64 docker
       # images. This means it may not run directly on your host.
@@ -897,6 +902,7 @@ module GDK
       path(:__build_bin_path) { config.gitaly.__build_path.join('bin') }
       path(:__build_bin_backup_path) { config.gitaly.__build_bin_path.join('gitaly-backup') }
       path(:__gitaly_build_bin_path) { config.gitaly.__build_bin_path.join('gitaly') }
+      string(:__version) { ConfigHelper.version_from(config, 'gitlab/GITALY_SERVER_VERSION') }
       array(:gitconfig) { [] }
       settings_array :__storages, size: -> { storage_count } do |i|
         string(:name) { i.zero? ? 'default' : "gitaly-#{i}" }

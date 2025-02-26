@@ -18,6 +18,7 @@ gitaly_repo = <%= config.repositories.gitaly %>
 gitaly_build_bin_dir = <%= config.gitaly.__build_bin_path %>
 gitaly_skip_compile = <%= config.gitaly.skip_compile? %>
 gitaly_skip_setup = <%= config.gitaly.skip_setup? %>
+gitaly_version = <%= config.gitaly.__version %>
 gitlab_development_root = <%= gdk_root %>
 <%-# GitLab Docs -%>
 docs_gitlab_com_enabled = <%= config.docs_gitlab_com.enabled? %>
@@ -37,6 +38,7 @@ gitlab_operator_repo = <%= config.repositories.gitlab_operator %>
 <%-# -%>
 gitlab_elasticsearch_indexer_enabled = <%= config.elasticsearch.enabled %>
 gitlab_elasticsearch_indexer_repo = <%= config.repositories.gitlab_elasticsearch_indexer %>
+gitlab_elasticsearch_indexer_version = <%= config.gitlab_elasticsearch_indexer.__version %>
 <%-# -%>
 gitlab_zoekt_indexer_repo = <%= config.repositories.gitlab_zoekt_indexer %>
 gitlab_zoekt_indexer_version = <%= config.zoekt.indexer_version %>
@@ -66,11 +68,14 @@ zoekt_repo = <%= config.repositories.zoekt %>
 zoekt_version = <%= config.zoekt.version %>
 gitlab_k8s_agent_enabled = <%= config.gitlab_k8s_agent? %>
 gitlab_k8s_agent_repo = <%= config.repositories.gitlab_k8s_agent %>
+gitlab_k8s_agent_version = <%= config.gitlab_k8s_agent.__version %>
 gitlab_pages_enabled = <%= config.gitlab_pages.enabled? %>
 gitlab_pages_port = <%= config.gitlab_pages.port %>
 gitlab_pages_repo = <%= config.repositories.gitlab_pages %>
+gitlab_pages_version = <%= config.gitlab_pages.__version %>
 gitlab_repo = <%= config.repositories.gitlab %>
 gitlab_shell_repo = <%= config.repositories.gitlab_shell %>
+gitlab_shell_version = <%= config.gitlab_shell.__version %>
 gitlab_shell_skip_compile = <%= config.gitlab_shell.skip_compile? %>
 gitlab_shell_skip_setup = <%= config.gitlab_shell.skip_setup? %>
 <%-# -%>
@@ -128,3 +133,4 @@ duo_workflow_service_version = <%= config.duo_workflow.service_version %>
 duo_workflow_executor_repo = <%= config.repositories.duo_workflow_executor %>
 duo_workflow_executor_build_os = <%= config.duo_workflow.executor_build_os %>
 duo_workflow_executor_build_arch = <%= config.duo_workflow.executor_build_arch %>
+duo_workflow_executor_version = <%= config.duo_workflow.__executor_version %>

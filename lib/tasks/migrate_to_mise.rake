@@ -104,7 +104,19 @@ class AsdfToMise
       step += 1
     end
 
-    GDK::Output.notice("#{step}. If you're using a shell other than Bash or Zsh, please follow https://mise.jdx.dev/getting-started.html#_2-activate-mise to activate mise.")
+    GDK::Output.notice(<<~MESSAGE)
+      #{step}. Mise is installed but might not yet be activated. If you're unsure, check your shell configuration or run:
+
+        - These commands if you use Bash:
+          - echo 'eval "$($MISE_INSTALL_PATH activate bash)"' >> ~/.bashrc
+          - echo 'eval "$($MISE_INSTALL_PATH hook-env)"' >> ~/.bashrc
+
+        - These commands if you use Zsh:
+          - echo 'eval "$($MISE_INSTALL_PATH activate zsh)"' >> ~/.zshrc
+          - echo 'eval "$($MISE_INSTALL_PATH hook-env)"' >> ~/.zshrc
+
+      For more information on activating mise, see https://mise.jdx.dev/getting-started.html#activate-mise.
+    MESSAGE
     GDK::Output.puts
 
     GDK::Output.notice("#{step + 1}. Please restart your terminal. Afterward, run this command:")

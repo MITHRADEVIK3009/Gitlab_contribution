@@ -73,19 +73,19 @@ module EE
         false
       end
 
-      condition(:ai_features_enabled) do
-        ::Gitlab::CurrentSettings.duo_features_enabled?
-      end
-
+      # lock_duo_features_enabled controls whether AI features are locked disabled
+      # in instance admin settings, see EE::ApplicationSetting.duo_availability= conditions
       condition(:ai_features_banned) do
         ::Gitlab::CurrentSettings.lock_duo_features_enabled?
       end
+
+      condition(:ai_features_enabled) { !ai_features_banned? }
 
       condition(:user_allowed_to_use_glab_ask_git_command) do
         @user.allowed_to_use?(:glab_ask_git_command, licensed_feature: :glab_ask_git_command)
       end
 
-      rule { ~ai_features_banned & user_allowed_to_use_glab_ask_git_command }.policy do
+      rule { ai_features_enabled & user_allowed_to_use_glab_ask_git_command }.policy do
         enable :access_glab_ask_git_command
       end
 
@@ -214,10 +214,10 @@ module EE
       end
 
       rule do
-        code_suggestions_licensed & ~ai_features_banned & code_suggestions_enabled_for_user
+        code_suggestions_licensed & ai_features_enabled & code_suggestions_enabled_for_user
       end.enable :access_code_suggestions
 
-      rule { duo_chat_enabled_for_user & ~ai_features_banned }.enable :access_duo_chat
+      rule { duo_chat_enabled_for_user & ai_features_enabled }.enable :access_duo_chat
 
       rule { runner_upgrade_management_available | user_belongs_to_paid_namespace }.enable :read_runner_upgrade_status
 

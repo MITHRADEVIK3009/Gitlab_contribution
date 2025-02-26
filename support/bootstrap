@@ -170,7 +170,6 @@ gdk_mark_bootstrapped() {
     echo "zsh:"
     echo "echo 'eval \"\$($MISE_INSTALL_PATH activate zsh)\"' >> ~/.zshrc"
     echo "echo 'eval \"\$($MISE_INSTALL_PATH hook-env)\"' >> ~/.zshrc"
-    # mise is automatically activated when using brew and fish
   fi
 }
 

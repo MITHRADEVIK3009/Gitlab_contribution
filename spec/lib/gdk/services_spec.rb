@@ -3,36 +3,7 @@
 RSpec.describe GDK::Services do
   subject(:services) { described_class }
 
-  let(:known_services) do
-    %i[
-      DocsGitlabCom
-      Clickhouse
-      GitlabAiGateway
-      GitlabHttpRouter
-      GitlabObservabilityBackend
-      GitlabTopologyService
-      GitlabWorkhorse
-      Minio
-      OpenBao
-      OpenBaoProxy
-      OpenLDAP
-      Postgresql
-      PostgresqlReplica
-      RailsBackgroundJobs
-      RailsWeb
-      Redis
-      RedisCluster
-      Vite
-      SidekiqCron
-      Sshd
-      SiphonProducerMainDb
-      SiphonClickhouseConsumer
-      Elasticsearch
-      Nginx
-      Gitaly
-      Nats
-    ]
-  end
+  let(:known_services) { described_class.all_service_names }
 
   describe '.all' do
     it 'return a list of all Service instances' do

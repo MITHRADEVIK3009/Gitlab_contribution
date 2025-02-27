@@ -24,6 +24,7 @@ variables:
     BUILD_OS: "linux"
 
 .compile-on-linux:
+  extends: !reference [.compile-on-linux-$BUILD_ARCH]
   extends:
     - .compile-on-linux-base
   parallel:
@@ -32,7 +33,7 @@ variables:
         - "amd64"
         - "arm64"
 
-.compile-on-linux-x86:
+.compile-on-linux-amd64:
   extends:
     - .compile-on-linux-base
   variables:
@@ -41,6 +42,7 @@ variables:
 .compile-on-linux-arm64:
   extends:
     - .compile-on-linux-base
+  image: registry.gitlab.com/gitlab-org/gitlab-omnibus-builder/ubuntu_22.04_arm64:5.27.0
   tags:
     - saas-linux-medium-arm64
   variables:
@@ -85,7 +87,7 @@ compile:macos:gitlab-workhorse:
 # runner than set up for cross-compiling.
 compile:linux-x86:gitaly:
   extends:
-    - .compile-on-linux-x86
+    - .compile-on-linux-amd64
   script:
     - support/ci/setup-compile gitaly
 

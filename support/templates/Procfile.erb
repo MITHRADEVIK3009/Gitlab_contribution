@@ -38,7 +38,6 @@ praefect: exec <%= config.praefect.__praefect_build_bin_path %> --config <%= con
 
 # Monitoring and tracing
 #
-<%= '#' unless config.prometheus? %>prometheus: exec docker run --rm <%= config.prometheus.__add_host_flags %> -p <%= config.prometheus.port %>:9090 -v <%= gdk_root.join('prometheus', 'prometheus.yml') %>:/etc/prometheus/prometheus.yml prom/prometheus:v2.25.0
 <%= '#' unless config.tracer.jaeger? %>jaeger: exec jaeger/jaeger-<%= config.tracer.jaeger.version %>/jaeger-all-in-one --memory.max-traces 512 --admin.http.host-port "<%= config.tracer.jaeger.listen_address %>:14269" --query.http-server.host-port "<%= config.tracer.jaeger.listen_address %>:16686" --collector.http-server.host-port "<%= config.tracer.jaeger.listen_address %>:14268" --collector.grpc-server.host-port "<%= config.tracer.jaeger.listen_address %>:14250" --collector.zipkin.host-port "<%= config.tracer.jaeger.listen_address %>:5555"
 
 # Additional services

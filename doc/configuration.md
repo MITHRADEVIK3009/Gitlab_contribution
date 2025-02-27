@@ -52,15 +52,13 @@ To have multiple GDK instances running concurrently, for example to test GitLab 
 initialize each into a separate GDK folder. To run them simultaneously, make sure they don't use
 conflicting port numbers.
 
-For example, you can create the following `gdk.yml` in the GitLab FOSS GDK to customise to avoid conflicting port numbers:
+For example, to start GDK ports at `5000` instead of the default `3000`:
 
-```yaml
-port: 3001
-webpack:
-  port: 3809
-gitlab_pages:
-  port: 3011
-```
+1. Run `gdk config set port_offset 5000` to update `gdk.yml`.
+1. Run `bundle exec rake claimed_ports` to verify the change.
+1. Run `gdk reconfigure` to apply the configuration changes.
+
+Now, GDK runs on port 5000, workhorse on 5007 etc.
 
 #### Overwriting configuration files
 
@@ -89,6 +87,7 @@ Here are a few settings worth mentioning:
 |--------------------------------- |-----------------------|--------------------------------------------------------------------------------------------|
 | `listen_address`                 | `127.0.0.1`           | Select the IP for GDK to listen on. Note, this is occasionally used as a hostname/URL (when running feature specs for example), so using 0.0.0.0 can be problematic. |
 | `port`                           | `3000`                | Select the port to run GDK on, useful when running multiple GDKs in parallel.              |
+| `port_offset`                    | `0`                   | Base value added to all GDK port numbers. Enables running multiple GDK instances simultaneously without port conflicts. |
 | `webpack.port`                   | `3808`                | Also useful to configure when running GDKs in parallel. [See below for more webpack options](#webpack-settings). |
 | `gitlab.rails.bundle_gemfile`    | `Gemfile`             | Set this to where GitLab should look for Gemfile. |
 | `gitlab.cache_classes`           | `false`               | Set this to `true` to disable the automatic reloading of Ruby classes when Ruby code is changed. |

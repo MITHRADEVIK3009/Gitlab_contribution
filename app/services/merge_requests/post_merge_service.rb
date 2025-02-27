@@ -94,9 +94,9 @@ module MergeRequests
 
       feature_flag_names.each do |name|
         ::FeatureFlags::CreateService.new(
-          project: merge_request.project,
-          current_user: current_user,
-          params: { name: name, active: false }
+          merge_request.project,
+          current_user,
+          { name: name, active: false }
         ).execute
       end
     end

@@ -77,8 +77,6 @@ RSpec.describe MergeRequests::PostMergeService, feature_category: :code_review_w
         target_branch: project.default_branch, source_branch: "test")
       service = described_class.new(project: mr.project, current_user: user)
       mr.project.add_maintainer(user)
-      puts(user.can?(:create_feature_flag, mr.project))
-      puts "Project Visibility: #{project.visibility_level}"
 
       expect { service.execute(mr) }.to change { Operations::FeatureFlag.count }.by(1)
     end

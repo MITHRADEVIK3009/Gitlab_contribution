@@ -1177,19 +1177,44 @@ RSpec.describe Ci::Runner, type: :model, factory_default: :keep, feature_categor
     end
   end
 
-  describe '#clear_heartbeat', :freeze_time do
+  describe '#clear_heartbeat' do
     let!(:runner) { create(:ci_runner) }
 
-    it 'clears contacted at' do
-      expect do
-        runner.heartbeat
-      end.to change { runner.reload.contacted_at }.from(nil).to(Time.current)
-        .and change { runner.reload.uncached_contacted_at }.from(nil).to(Time.current)
+    context 'when runner has been contacted recently', :freeze_time do
+      let(:online_deadline) { described_class.online_contact_time_deadline }
 
-      expect do
-        runner.clear_heartbeat
-      end.to change { runner.reload.contacted_at }.from(Time.current).to(nil)
-        .and change { runner.reload.uncached_contacted_at }.from(Time.current).to(nil)
+      it 'adjusts contacted at' do
+        runner.heartbeat
+
+        expect do
+          runner.clear_heartbeat
+        end.to change { runner.reload.contacted_at }.from(Time.current).to(online_deadline)
+          .and change { runner.reload.uncached_contacted_at }.from(Time.current).to(online_deadline)
+      end
+    end
+
+    context 'when runner has never been contacted' do
+      it 'does not change anything' do
+        expect do
+          runner.clear_heartbeat
+        end.to not_change { runner.reload.contacted_at }.from(nil)
+          .and not_change { runner.reload.uncached_contacted_at }.from(nil)
+      end
+    end
+
+    context 'when runner has not been contacted recently' do
+      let(:last_contact_timestamp) { 1.day.ago.floor }
+
+      it 'does not change anything' do
+        travel_to(last_contact_timestamp) do
+          runner.heartbeat
+        end
+
+        expect do
+          runner.clear_heartbeat
+        end.to not_change { runner.reload.contacted_at }.from(last_contact_timestamp)
+          .and not_change { runner.reload.uncached_contacted_at }.from(last_contact_timestamp)
+      end
     end
   end
 

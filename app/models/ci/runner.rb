@@ -505,10 +505,16 @@ module Ci
     end
 
     def clear_heartbeat
-      cleared_attributes = { contacted_at: nil }
+      ##
+      # Adjust contacted_at to the online time deadline (to make the runner offline), but don't clear
+      # it (to avoid runner immediately being seen as stale, despite previously being online).
+      #
+      return if contacted_at.nil? || contacted_at < self.class.online_contact_time_deadline
 
-      merge_cache_attributes(cleared_attributes)
-      update_columns(cleared_attributes)
+      modified_attributes = { contacted_at: self.class.online_contact_time_deadline }
+
+      merge_cache_attributes(modified_attributes)
+      update_columns(modified_attributes)
     end
 
     def pick_build!(build)

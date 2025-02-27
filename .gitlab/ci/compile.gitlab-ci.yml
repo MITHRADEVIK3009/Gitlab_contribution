@@ -17,7 +17,7 @@ variables:
 .compile-on-linux-base:
   extends:
     - .compile-job-base
-  image: golang:1.22.4
+  image: registry.gitlab.com/gitlab-org/gitlab-omnibus-builder/ubuntu_22.04:5.27.0
   tags:
     - gitlab-org
   variables:

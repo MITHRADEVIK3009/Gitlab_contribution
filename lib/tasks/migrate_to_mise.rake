@@ -29,9 +29,12 @@ class AsdfToMise
     @updated_shell_configs = []
     @backup_paths = []
 
+    mise_path = `which mise 2>/dev/null`.strip
+    mise_path = 'mise' if mise_path.empty?
+
     shell_configs = {
-      '~/.bashrc' => { asdf: 'asdf.sh', mise: 'eval "$(mise activate bash)"' },
-      '~/.zshrc' => { asdf: 'asdf.sh', mise: 'eval "$(mise activate zsh)"' },
+      '~/.bashrc' => { asdf: 'asdf.sh', mise: "eval \"$(#{mise_path} activate bash)\"" },
+      '~/.zshrc' => { asdf: 'asdf.sh', mise: "eval \"$(#{mise_path} activate zsh)\"" },
       '~/.config/fish/config.fish' => { asdf: 'asdf.fish', mise: 'mise activate fish' },
       '~/.config/elvish/rc.elv' => { asdf: 'asdf.elv', mise: 'mise activate elvish' },
       '~/.config/nushell/config.nu' => { asdf: 'asdf.nu', mise: 'mise activate nu' }

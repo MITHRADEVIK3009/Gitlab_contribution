@@ -45,4 +45,4 @@ gitlab-runner/.git/pull: gitlab-runner/.git
 	@echo "${DIVIDER}"
 	@echo "Updating gitlab-org/gitlab-runner"
 	@echo "${DIVIDER}"
-	$(Q)support/component-git-update gitlab_runner "${gitlab_runner_clone_dir}" main main
+	$(Q)support/component-git-update gitlab_runner "${gitlab_runner_dir}" main main

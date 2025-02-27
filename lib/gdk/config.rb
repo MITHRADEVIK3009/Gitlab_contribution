@@ -168,9 +168,6 @@ module GDK
       bool(:auto_reconfigure) { true }
       bool(:auto_rebase_projects) { false }
       bool(:use_bash_shim) { false }
-      settings :experimental do
-        bool(:auto_reconfigure) { config.gdk.auto_reconfigure? }
-      end
       bool(:overwrite_changes) { false }
       bool(:system_packages_opt_out) { false }
       bool(:rubygems_update_opt_out) { false }

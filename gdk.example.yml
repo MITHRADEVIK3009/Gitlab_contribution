@@ -59,8 +59,6 @@ gdk:
   auto_rebase_projects: false
   auto_reconfigure: true
   debug: false
-  experimental:
-    auto_reconfigure: true
   overwrite_changes: false
   preflight_checks_opt_out: false
   protected_config_files: []

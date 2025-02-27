@@ -7,6 +7,11 @@ RSpec.describe Notes::NoteMetadata, feature_category: :team_planning do
     it { is_expected.to belong_to(:note) }
   end
 
+  describe 'validations' do
+    it { is_expected.to validate_length_of(:attributed_author_name).is_at_most(255) }
+    it { is_expected.to validate_length_of(:attributed_author_email).is_at_most(255) }
+  end
+
   describe 'callbacks' do
     let_it_be(:note) { create(:note) }
     let_it_be(:email) { "#{'a' * 255}@example.com" }

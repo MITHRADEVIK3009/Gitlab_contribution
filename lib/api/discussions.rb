@@ -71,6 +71,11 @@ module API
           requires :body, type: String, desc: 'The content of a note'
           optional :created_at, type: String, desc: 'The creation date of the note'
 
+          optional :attributed_author, type: Hash do
+            requires :name, type: String, desc: "Attributed author name."
+            requires :email, type: String, desc: "Attributed author email."
+          end
+
           if [Commit, MergeRequest].include?(noteable_type)
             optional :position, type: Hash do
               requires :base_sha, type: String, desc: 'Base commit SHA in the source branch'
@@ -115,6 +120,7 @@ module API
             created_at: params[:created_at],
             type: type,
             noteable_type: noteables_str.classify,
+            attributed_author: params[:attributed_author],
             position: params[:position],
             id_key => noteable.id
           }

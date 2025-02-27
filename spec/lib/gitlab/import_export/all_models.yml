@@ -122,6 +122,8 @@ notes:
 note_metadata:
   - note
   - email_participant
+  - external_author_name
+  - external_author_email
 commit_notes:
 - namespace
 - award_emoji

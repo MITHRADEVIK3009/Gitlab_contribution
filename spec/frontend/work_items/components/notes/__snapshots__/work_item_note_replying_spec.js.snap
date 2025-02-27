@@ -3,6 +3,7 @@
 exports[`Work Item Note Replying should have the note body and header 1`] = `
 <note-header-stub
   actiontext=""
+  attributedauthorname=""
   author="[object Object]"
   emailparticipant=""
   noteabletype=""

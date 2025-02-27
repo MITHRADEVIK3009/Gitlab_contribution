@@ -39,6 +39,15 @@ module API
       expose(:noteable_iid) { |note| note.noteable.iid if NOTEABLE_TYPES_WITH_IID.include?(note.noteable_type) }
 
       expose(:commands_changes) { |note| note.commands_changes || {} }
+
+      expose :attributed_author do |note, _options|
+        note_metadata = note.note_metadata
+
+        {
+          name: note_metadata&.attributed_author_name,
+          avatar_url: GravatarService.new.execute(note_metadata&.attributed_author_email)
+        }
+      end
     end
 
     # To be returned if the note was command-only

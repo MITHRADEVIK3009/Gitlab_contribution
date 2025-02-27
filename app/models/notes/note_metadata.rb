@@ -6,6 +6,9 @@ module Notes
 
     EMAIL_PARTICIPANT_LENGTH = 255
 
+    validates :attributed_author_name, allow_blank: true, length: { maximum: 255 }
+    validates :attributed_author_email, allow_blank: true, length: { maximum: 255 }
+
     belongs_to :note, inverse_of: :note_metadata
 
     alias_attribute :external_author, :email_participant

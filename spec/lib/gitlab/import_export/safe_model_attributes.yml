@@ -96,6 +96,8 @@ Note:
 Notes::NoteMetadata:
 - note_id
 - email_participant
+- external_author_name
+- external_author_email
 - created_at
 - updated_at
 LabelLink:

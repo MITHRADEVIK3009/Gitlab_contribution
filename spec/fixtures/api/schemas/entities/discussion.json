@@ -213,6 +213,19 @@
               "string",
               "null"
             ]
+          },
+          "attributed_author_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "attributed_author_avatar_url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uri"
           }
         },
         "required": [

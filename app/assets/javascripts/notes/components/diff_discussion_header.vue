@@ -42,6 +42,9 @@ export default {
     author() {
       return this.firstNote.author;
     },
+    hasAttributedAuthor() {
+      return this.firstNote.attributed_author_name;
+    },
     resolvedText() {
       return this.discussion.resolved_by_push ? __('Automatically resolved') : __('Resolved');
     },
@@ -113,18 +116,29 @@ export default {
 <template>
   <div class="discussion-header gl-flex gl-items-center">
     <div v-once class="timeline-avatar gl-shrink-0 gl-self-start">
-      <gl-avatar-link
-        v-if="author"
-        :href="author.path"
-        :data-user-id="author.id"
-        :data-username="author.username"
-        class="js-user-link"
-      >
-        <gl-avatar :src="author.avatar_url" :alt="author.name" :size="32" />
-      </gl-avatar-link>
+      <template v-if="hasAttributedAuthor">
+        <gl-avatar :src="firstNote.attributed_author_avatar_url" :alt="author.name" :size="32" />
+      </template>
+
+      <template v-else>
+        <gl-avatar-link
+          v-if="author"
+          :href="author.path"
+          :data-user-id="author.id"
+          :data-username="author.username"
+          class="js-user-link"
+        >
+          <gl-avatar :src="author.avatar_url" :alt="author.name" :size="32" />
+        </gl-avatar-link>
+      </template>
     </div>
     <div class="timeline-content gl-ml-3 gl-w-full" :class="toggleClass">
-      <note-header :author="author" :created-at="firstNote.created_at" :note-id="firstNote.id">
+      <note-header
+        :author="author"
+        :created-at="firstNote.created_at"
+        :note-id="firstNote.id"
+        :attributed-author-name="firstNote.attributed_author_name"
+      >
         <span v-safe-html="headerText"></span>
       </note-header>
       <note-edited-text

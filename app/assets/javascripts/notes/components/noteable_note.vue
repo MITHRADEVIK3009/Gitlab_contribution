@@ -246,6 +246,9 @@ export default {
       const isFileComment = this.note.position?.position_type === 'file';
       return !this.isOverviewTab && (this.line || isFileComment);
     },
+    hasAttributedAuthor() {
+      return this.note.attributed_author_name;
+    },
   },
   created() {
     const line = this.note.position?.line_range?.start || this.line;
@@ -444,39 +447,61 @@ export default {
     </div>
 
     <div v-if="isMRDiffView" class="timeline-avatar gl-float-left gl-pt-2">
-      <gl-avatar-link
-        :href="author.path"
-        :data-user-id="authorId"
-        :data-username="author.username"
-        class="js-user-link"
-      >
+      <template v-if="hasAttributedAuthor">
         <gl-avatar
-          :src="author.avatar_url"
+          :src="note.attributed_author_avatar_url"
           :entity-name="author.username"
-          :alt="author.name"
+          :alt="note.attributed_author_name"
           :size="24"
         />
+      </template>
 
-        <slot name="avatar-badge"></slot>
-      </gl-avatar-link>
+      <template v-else>
+        <gl-avatar-link
+          :href="author.path"
+          :data-user-id="authorId"
+          :data-username="author.username"
+          class="js-user-link"
+        >
+          <gl-avatar
+            :src="author.avatar_url"
+            :entity-name="author.username"
+            :alt="author.name"
+            :size="24"
+          />
+
+          <slot name="avatar-badge"></slot>
+        </gl-avatar-link>
+      </template>
     </div>
 
     <div v-else class="timeline-avatar gl-float-left">
-      <gl-avatar-link
-        :href="author.path"
-        :data-user-id="authorId"
-        :data-username="author.username"
-        class="js-user-link gl-relative"
-      >
+      <template v-if="hasAttributedAuthor">
         <gl-avatar
-          :src="author.avatar_url"
+          :src="note.attributed_author_avatar_url"
           :entity-name="author.username"
-          :alt="author.name"
+          :alt="note.attributed_author_avatar_url"
           :size="32"
         />
+      </template>
 
-        <slot name="avatar-badge"></slot>
-      </gl-avatar-link>
+      <template v-else>
+        <gl-avatar-link
+          :href="author.path"
+          :data-user-id="authorId"
+          :data-username="author.username"
+          class="js-user-link gl-relative"
+        >
+          <gl-avatar
+            :src="author.avatar_url"
+            :entity-name="author.username"
+            :alt="author.name"
+            :size="32"
+          />
+
+          <slot name="avatar-badge"></slot>
+        </gl-avatar-link>
+      </template>
     </div>
 
     <div class="timeline-content">
@@ -489,6 +514,7 @@ export default {
           :is-imported="note.imported"
           :noteable-type="noteableType"
           :email-participant="note.external_author"
+          :attributed-author-name="note.attributed_author_name"
         >
           <template #note-header-info>
             <slot name="note-header-info"></slot>

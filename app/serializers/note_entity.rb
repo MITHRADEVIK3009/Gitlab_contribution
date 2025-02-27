@@ -3,6 +3,7 @@
 class NoteEntity < API::Entities::Note
   include RequestAwareEntity
   include NotesHelper
+  include AvatarsHelper
 
   expose :id do |note|
     # resource events are represented as notes too, but don't
@@ -14,6 +15,14 @@ class NoteEntity < API::Entities::Note
 
   expose :external_author do |note|
     note_presenter(note).external_author
+  end
+
+  expose :attributed_author_name do |note|
+    note_presenter(note).attributed_author_name
+  end
+
+  expose :attributed_author_avatar_url do |note|
+    avatar_icon_for_email(note_presenter(note).attributed_author_email)
   end
 
   expose :author, using: NoteUserEntity

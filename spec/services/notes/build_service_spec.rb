@@ -268,6 +268,15 @@ RSpec.describe Notes::BuildService, feature_category: :team_planning do
       end
     end
 
+    context 'when attributed_author is provided' do
+      let(:params) { { attributed_author: { name: 'Author name', email: 'user@example.com' } } }
+
+      it 'sets the correct note_metadata`' do
+        expect(new_note.note_metadata.attributed_author_name).to eq params[:attributed_author][:name]
+        expect(new_note.note_metadata.attributed_author_email).to eq params[:attributed_author][:email]
+      end
+    end
+
     context 'when noteable is not set' do
       let(:params) { { noteable_type: note.noteable_type, noteable_id: note.noteable_id } }
 

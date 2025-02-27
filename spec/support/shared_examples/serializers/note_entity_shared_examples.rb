@@ -19,7 +19,9 @@ RSpec.shared_examples 'note entity' do
         :report_abuse_path,
         :resolvable,
         :type,
-        :external_author
+        :external_author,
+        :attributed_author_name,
+        :attributed_author_avatar_url
       )
     end
 

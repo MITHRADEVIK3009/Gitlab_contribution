@@ -143,6 +143,18 @@ RSpec.describe API::Discussions, feature_category: :team_planning do
       end
     end
 
+    context "when attributed_author is provided" do
+      it "creates a new diff note with attributed_author" do
+        post api("/projects/#{project.id}/merge_requests/#{noteable['iid']}/discussions", user),
+          params: { body: 'hi!', attributed_author: { name: 'Author name', email: 'user@example.com' } }
+
+        expect(json_response['notes'].first['attributed_author']['name']).to eq('Author name')
+        expect(json_response['notes'].first['attributed_author']['avatar_url']).to eq(
+          GravatarService.new.execute('user@example.com')
+        )
+      end
+    end
+
     context "when position_type is file" do
       it "creates a new diff note" do
         position = diff_note.position.to_h.merge({ position_type: 'file' }).except(:ignore_whitespace_change)

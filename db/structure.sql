@@ -17306,7 +17306,11 @@ CREATE TABLE note_metadata (
     email_participant text,
     created_at timestamp with time zone,
     updated_at timestamp with time zone,
-    CONSTRAINT check_40aa5ff1c6 CHECK ((char_length(email_participant) <= 255))
+    attributed_author_name text,
+    attributed_author_email text,
+    CONSTRAINT check_40aa5ff1c6 CHECK ((char_length(email_participant) <= 255)),
+    CONSTRAINT check_e3a226c565 CHECK ((char_length(attributed_author_name) <= 255)),
+    CONSTRAINT check_f7ba8283ee CHECK ((char_length(attributed_author_email) <= 255))
 );
 
 CREATE SEQUENCE note_metadata_note_id_seq

@@ -74,6 +74,11 @@ export default {
       required: false,
       default: '',
     },
+    attributedAuthorName: {
+      type: String,
+      required: false,
+      default: '',
+    },
   },
   data() {
     return {
@@ -108,6 +113,9 @@ export default {
         !this.isInternalNote && this.author.username === 'support-bot' && this.emailParticipant
       );
     },
+    hasAttributedAuthor() {
+      return this.attributedAuthorName;
+    },
     authorLinkClasses() {
       return {
         hover: this.isUsernameLinkHovered,
@@ -119,7 +127,13 @@ export default {
       };
     },
     authorName() {
-      return this.isServiceDeskEmailParticipant ? this.emailParticipant : this.author.name;
+      if (this.hasAttributedAuthor) {
+        return this.attributedAuthorName;
+      }
+      if (this.isServiceDeskEmailParticipant) {
+        return this.emailParticipant;
+      }
+      return this.author.name;
     },
     internalNoteTooltip() {
       return s__('Notes|This internal note will always remain confidential');
@@ -156,6 +170,12 @@ export default {
         data-testid="author-name"
         v-text="authorName"
       ></span>
+      <span
+        v-else-if="hasAttributedAuthor"
+        class="note-header-author-name gl-font-bold"
+        data-testid="author-name"
+        v-text="authorName"
+      ></span>
       <a
         v-else
         ref="authorNameLink"
@@ -171,7 +191,7 @@ export default {
         ></span>
       </a>
       <span
-        v-if="!isSystemNote && !emailParticipant"
+        v-if="!isSystemNote && !emailParticipant && !hasAttributedAuthor"
         class="text-nowrap author-username -gl-m-2 gl-truncate gl-p-2"
       >
         <a
@@ -187,6 +207,19 @@ export default {
       <span v-if="emailParticipant" class="note-headline-light">{{
         __('(external participant)')
       }}</span>
+      <span v-if="hasAttributedAuthor" class="note-headline-light">
+        ({{ __('On behalf of') }}
+        <a
+          ref="authorUsernameLink"
+          class="author-username-link focus:gl-focus"
+          :href="authorHref"
+          @mouseenter="handleUsernameMouseEnter"
+          @mouseleave="handleUsernameMouseLeave"
+          ><span class="note-headline-light gl-hidden md:gl-inline"
+            >@{{ author.username }}</span
+          > </a
+        >)
+      </span>
     </template>
     <span v-else>{{ __('A deleted user') }}</span>
     <span class="note-headline-light note-headline-meta">

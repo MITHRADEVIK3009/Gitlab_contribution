@@ -950,6 +950,8 @@ Parameters for all comments:
 | `position[height]`                       | integer        | no                                   | For `image` diff notes, height of the image. |
 | `position[x]`                            | float          | no                                   | For `image` diff notes, X coordinate. |
 | `position[y]`                            | float          | no                                   | For `image` diff notes, Y coordinate. |
+| `attributed_author[name]`                | string          | no                                   | The displayed name of the user to be attributed as the author of the discussion. |
+| `attributed_author[email]`               | string          | no                                   | The email of the user to be attributed as the author of the discussion. This email will be used to fetch the Gravatar icon for the attributed author. |
 
 #### Create a new thread on the overview page
 

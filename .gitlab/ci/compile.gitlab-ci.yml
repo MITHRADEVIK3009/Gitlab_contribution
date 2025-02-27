@@ -17,7 +17,7 @@ variables:
 .compile-on-linux-base:
   extends:
     - .compile-job-base
-  image: golang:1.22.4
+  image: golang:1.22.4-bullseye
   tags:
     - gitlab-org
   variables:

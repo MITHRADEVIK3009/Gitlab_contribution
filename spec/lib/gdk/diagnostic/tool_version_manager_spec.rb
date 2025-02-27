@@ -65,7 +65,7 @@ RSpec.describe GDK::Diagnostic::ToolVersionManager do
 
       it 'returns a message' do
         expected = <<~MESSAGE
-          Starting March 1st, 2025, mise will replace asdf as the supported tool version manager for GDK.
+          Starting April 1st, 2025, mise will replace asdf as the supported tool version manager for GDK.
 
           The main benefit of mise is better performance, and it removes the manual setup we had to do
           with asdf, like installing dependencies in the right order when they depend on each other.
@@ -93,7 +93,7 @@ RSpec.describe GDK::Diagnostic::ToolVersionManager do
             ERROR: Your installed version of asdf (`#{asdf_version}`) has a bug that makes it incompatible with GDK.
             Please downgrade to `v0.15.0` or switch to `mise`.
 
-            Starting March 1st, 2025, mise will replace asdf as the supported tool version manager for GDK.
+            Starting April 1st, 2025, mise will replace asdf as the supported tool version manager for GDK.
           ERROR
         end
       end

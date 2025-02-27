@@ -76,22 +76,21 @@ module GDK
           end)
         end
 
-        redis_clusters = %i[rate_limiting cache repository_cache sessions shared_state trace_chunks]
-        if GDK.config.redis_cluster.enabled?
-          redis_clusters.each do |name|
-            tasks.add_template(
-              name: "gitlab/config/redis.#{name}.yml",
-              template: 'support/templates/gitlab/config/redis.cluster.yml.erb'
-            )
-          end
-        else
-          redis_clusters.each do |name|
-            tasks.add_template(
-              name: "gitlab/config/redis.#{name}.yml",
-              template: 'support/templates/gitlab/config/redis.sessions.yml.erb',
-              erb_extra_args: { cluster: name }
-            )
-          end
+        %i[rate_limiting cache repository_cache sessions shared_state trace_chunks].each do |name|
+          kwargs = if GDK.config.redis_cluster.enabled?
+                     {
+                       name: "gitlab/config/redis.#{name}.yml",
+                       template: 'support/templates/gitlab/config/redis.cluster.yml.erb'
+                     }
+                   else
+                     {
+                       name: "gitlab/config/redis.#{name}.yml",
+                       template: 'support/templates/gitlab/config/redis.sessions.yml.erb',
+                       erb_extra_args: { cluster: name }
+                     }
+                   end
+
+          tasks.add_template(**kwargs)
         end
 
         tasks.add_template(name: 'gitlab-topology-service/config.toml', no_op_condition: 'gitlab_topology_service_enabled')

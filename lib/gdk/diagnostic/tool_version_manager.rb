@@ -21,7 +21,7 @@ module GDK
         MESSAGE
 
         messages << <<~MESSAGE
-          Starting March 1st, 2025, mise will replace asdf as the supported tool version manager for GDK.
+          Starting April 1st, 2025, mise will replace asdf as the supported tool version manager for GDK.
 
           The main benefit of mise is better performance, and it removes the manual setup we had to do
           with asdf, like installing dependencies in the right order when they depend on each other.

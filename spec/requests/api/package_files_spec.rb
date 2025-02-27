@@ -6,9 +6,13 @@ RSpec.describe API::PackageFiles, feature_category: :package_registry do
   let_it_be(:user) { create(:user) }
   let_it_be_with_reload(:project) { create(:project, :public) }
   let_it_be(:package) { create(:maven_package, project: project) }
+  let_it_be(:project_maintainer) { create(:user, maintainer_of: [project]) }
+  let_it_be(:project_developer) { create(:user, developer_of: [project]) }
 
   describe 'GET /projects/:id/packages/:package_id/package_files' do
     let(:url) { "/projects/#{project.id}/packages/#{package.id}/package_files" }
+
+    let(:user) { project_developer }
 
     shared_examples 'handling job token and returning' do |status:|
       it "returns status #{status}" do
@@ -223,17 +227,17 @@ RSpec.describe API::PackageFiles, feature_category: :package_registry do
         expect(response).to have_gitlab_http_status(:not_found)
       end
 
-      it 'returns 403 for a user without enough permissions', :aggregate_failures do
-        project.add_developer(user)
+      context 'for project developer' do
+        let(:user) { project_developer }
 
-        expect { api_request }.not_to change { package.package_files.pending_destruction.count }
+        it 'returns 403 for a user without enough permissions', :aggregate_failures do
+          expect { api_request }.not_to change { package.package_files.pending_destruction.count }
 
-        expect(response).to have_gitlab_http_status(:forbidden)
+          expect(response).to have_gitlab_http_status(:forbidden)
+        end
       end
 
       it 'returns 204', :aggregate_failures do
-        project.add_maintainer(user)
-
         expect { api_request }.to change { package.package_files.pending_destruction.count }.by(1)
 
         expect(response).to have_gitlab_http_status(:no_content)
@@ -253,8 +257,6 @@ RSpec.describe API::PackageFiles, feature_category: :package_registry do
         let(:url) { "/projects/#{project.id}/packages/#{package.id}/package_files/999999" }
 
         it 'returns 404 when the package file does not exist', :aggregate_failures do
-          project.add_maintainer(user)
-
           expect { api_request }.not_to change { package.package_files.pending_destruction.count }
 
           expect(response).to have_gitlab_http_status(:not_found)
@@ -276,7 +278,7 @@ RSpec.describe API::PackageFiles, feature_category: :package_registry do
       end
 
       context 'with JOB-TOKEN auth' do
-        subject(:api_request) { delete api(url, job_token: job.token) }
+        let_it_be_with_refind(:project) { create(:project, :private) }
 
         let_it_be(:job) { create(:ci_build, :running, user: user, project: project) }
 

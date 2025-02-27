@@ -86,7 +86,7 @@ Predefined variables become available at three different phases of pipeline exec
 | `CI_JOB_IMAGE`                                  | Pipeline     | The name of the Docker image running the job. |
 | `CI_JOB_MANUAL`                                 | Pipeline     | Only available if the job was started manually. `true` when available. |
 | `CI_JOB_RETRIES_COUNT`                          | Pipeline     | Number of previous jobs retried. |
-| `CI_JOB_NAME`                                   | Pipeline     | The name of the job. |
+| `CI_JOB_NAME`                                   | Pipeline     | Number of times the job was retried in the pipeline. Introduced in GitLab 17.10. |
 | `CI_JOB_NAME_SLUG`                              | Pipeline     | `CI_JOB_NAME` in lowercase, shortened to 63 bytes, and with everything except `0-9` and `a-z` replaced with `-`. No leading / trailing `-`. Use in paths. Introduced in GitLab 15.4. |
 | `CI_JOB_STAGE`                                  | Pipeline     | The name of the job's stage. |
 | `CI_JOB_STATUS`                                 | Job-only     | The status of the job as each runner stage is executed. Use with [`after_script`](../yaml/_index.md#after_script). Can be `success`, `failed`, or `canceled`. |

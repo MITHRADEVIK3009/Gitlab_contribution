@@ -5,10 +5,6 @@ module GDK
     class GitMaintenance < Base
       TITLE = 'Git Maintenance Recommendation'
 
-      def correctable?
-        true
-      end
-
       def correct!
         repos_without_git_maintenance.map do |path|
           GDK::Shellout.new(%w[git maintenance start], chdir: path).execute(display_output: false)

@@ -3,13 +3,9 @@
 module GDK
   module Services
     # A second sidekiq Service to enable cron polling with COVERBAND_ENABLED=false
-    class SidekiqCron < Base
+    class SidekiqCron < RailsBackgroundJobs
       def name
         'sidekiq-cron'
-      end
-
-      def command
-        %(support/exec-cd gitlab bin/sidekiq-cluster cronjob --timeout #{config.gitlab.rails_background_jobs.timeout})
       end
 
       def enabled?
@@ -20,7 +16,8 @@ module GDK
         {
           COVERBAND_ENABLED: false,
           GITLAB_CRON_JOBS_POLL_INTERVAL: 1,
-          SIDEKIQ_VERBOSE: config.gitlab.rails_background_jobs.verbose?,
+          SIDEKIQ_VERBOSE: config.gitlab.sidekiq_cron.verbose?,
+          SIDEKIQ_QUEUES: config.gitlab.sidekiq_cron.sidekiq_queues.join(','),
           CACHE_CLASSES: config.gitlab.cache_classes,
           BUNDLE_GEMFILE: config.gitlab.rails.bundle_gemfile,
           SIDEKIQ_WORKERS: 1,

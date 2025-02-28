@@ -11,7 +11,26 @@ RSpec.describe GDK::Services::SidekiqCron do
 
   describe '#command' do
     it 'returns the necessary command to run GitLab Sidekiq cron service' do
-      expect(subject.command).to eq(%(support/exec-cd gitlab bin/sidekiq-cluster cronjob --timeout 10))
+      expect(subject.command).to eq(%(support/exec-cd gitlab bin/background_jobs start_foreground --timeout 10))
+    end
+  end
+
+  describe '#env' do
+    before do
+      stub_gdk_yaml({
+        'gitlab' => {
+          'sidekiq_cron' => {
+            'enabled' => true,
+            'sidekiq_queues' => %w[default mailers]
+          }
+        }
+      })
+    end
+
+    it 'specifes comma-separted queues' do
+      expect(subject.env[:COVERBAND_ENABLED]).to be false
+      expect(subject.env[:GITLAB_CRON_JOBS_POLL_INTERVAL]).to eq(1)
+      expect(subject.env[:SIDEKIQ_QUEUES]).to eq('default,mailers')
     end
   end
 

@@ -173,11 +173,6 @@ gitlab:
     enabled: false
     sidekiq_queues:
     - cronjob
-    sidekiq_routing_rules:
-    - - queue_namespace=cronjob
-      - cronjob
-    - - tags=cronjob_child
-      - cronjob
     timeout: 10
     verbose: false
   topology_service:

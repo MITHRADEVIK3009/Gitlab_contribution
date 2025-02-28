@@ -10,7 +10,6 @@
 <%= '#' unless config.pgbouncer_replicas? %>pgbouncer2: exec pgbouncer pgbouncers/pgbouncer-replica-2.ini
 <%= '#' unless config.pgbouncer_replicas? && config.postgresql.replica_2? %>pgbouncer2-1: exec pgbouncer pgbouncers/pgbouncer-replica-2-1.ini
 <%= '#' unless config.pgbouncer_replicas? && config.postgresql.replica_2? %>pgbouncer2-2: exec pgbouncer pgbouncers/pgbouncer-replica-2-2.ini
-<%= '#' unless config.load_balancing.discover? %>consul: exec /usr/bin/env PGPASSWORD=gitlab consul agent -config-file consul/config.json -dev
 
 # Geo
 #

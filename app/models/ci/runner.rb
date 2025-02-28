@@ -509,7 +509,7 @@ module Ci
       # Adjust contacted_at to the online time deadline (to make the runner offline), but don't clear
       # it (to avoid runner immediately being seen as stale, despite previously being online).
       #
-      return if contacted_at.nil? || contacted_at < self.class.online_contact_time_deadline
+      return unless online?
 
       modified_attributes = { contacted_at: self.class.online_contact_time_deadline }
 

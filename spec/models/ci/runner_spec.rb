@@ -1177,43 +1177,42 @@ RSpec.describe Ci::Runner, type: :model, factory_default: :keep, feature_categor
     end
   end
 
-  describe '#clear_heartbeat' do
-    let!(:runner) { create(:ci_runner) }
+  describe '#clear_heartbeat', :freeze_time do
+    let!(:runner) { create(:ci_runner, *args) }
+    let(:online_deadline) { described_class.online_contact_time_deadline }
 
-    context 'when runner has been contacted recently', :freeze_time do
-      let(:online_deadline) { described_class.online_contact_time_deadline }
+    subject(:clear_heartbeat) { runner.clear_heartbeat }
+
+    context 'when runner has been contacted recently' do
+      let(:args) { :online }
 
       it 'adjusts contacted at' do
-        runner.heartbeat
-
         expect do
-          runner.clear_heartbeat
+          clear_heartbeat
         end.to change { runner.reload.contacted_at }.from(Time.current).to(online_deadline)
           .and change { runner.reload.uncached_contacted_at }.from(Time.current).to(online_deadline)
       end
     end
 
     context 'when runner has never been contacted' do
+      let(:args) { nil }
+
       it 'does not change anything' do
         expect do
-          runner.clear_heartbeat
+          clear_heartbeat
         end.to not_change { runner.reload.contacted_at }.from(nil)
           .and not_change { runner.reload.uncached_contacted_at }.from(nil)
       end
     end
 
     context 'when runner has not been contacted recently' do
-      let(:last_contact_timestamp) { 1.day.ago.floor }
+      let(:args) { :offline }
 
       it 'does not change anything' do
-        travel_to(last_contact_timestamp) do
-          runner.heartbeat
-        end
-
         expect do
-          runner.clear_heartbeat
-        end.to not_change { runner.reload.contacted_at }.from(last_contact_timestamp)
-          .and not_change { runner.reload.uncached_contacted_at }.from(last_contact_timestamp)
+          clear_heartbeat
+        end.to not_change { runner.reload.contacted_at }.from(online_deadline)
+          .and not_change { runner.reload.uncached_contacted_at }.from(online_deadline)
       end
     end
   end

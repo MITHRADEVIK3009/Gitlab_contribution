@@ -4,6 +4,6 @@ stages:
 check_mr_title:
   stage: check_merge_request
   script:
-    - echo "Test variables"
+    - echo "Test variables2"
     - echo "Title $CI_MERGE_REQUEST_TITLE"
     - echo "DRAFT $CI_MERGE_REQUEST_DRAFT"

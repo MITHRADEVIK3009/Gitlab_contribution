@@ -45,12 +45,7 @@ module GDK
         tasks.add_template(name: 'gitlab/config/database.yml')
         tasks.add_template(name: 'gitlab/config/gitlab.yml')
         tasks.add_template(name: 'gitlab/config/puma.rb')
-        tasks.add_template(name: 'gitlab/config/redis.cache.yml', template: 'support/templates/gitlab/config/redis.sessions.yml.erb', erb_extra_args: { cluster: :cache })
-        tasks.add_template(name: 'gitlab/config/redis.repository_cache.yml', template: 'support/templates/gitlab/config/redis.sessions.yml.erb', erb_extra_args: { cluster: :repository_cache })
         tasks.add_template(name: 'gitlab/config/redis.queues.yml', template: 'support/templates/gitlab/config/redis.sessions.yml.erb', erb_extra_args: { cluster: :queues })
-        tasks.add_template(name: 'gitlab/config/redis.sessions.yml', erb_extra_args: { cluster: :sessions })
-        tasks.add_template(name: 'gitlab/config/redis.shared_state.yml', template: 'support/templates/gitlab/config/redis.sessions.yml.erb', erb_extra_args: { cluster: :shared_state })
-        tasks.add_template(name: 'gitlab/config/redis.trace_chunks.yml', template: 'support/templates/gitlab/config/redis.sessions.yml.erb', erb_extra_args: { cluster: :trace_chunks })
         tasks.add_template(name: 'gitlab/config/resque.yml', template: 'support/templates/gitlab/config/redis.sessions.yml.erb', erb_extra_args: { cluster: :shared_state })
         tasks.add_template(name: 'gitlab/config/session_store.yml')
 
@@ -81,10 +76,21 @@ module GDK
           end)
         end
 
-        if GDK.config.redis_cluster.enabled?
-          tasks.add_template(name: 'gitlab/config/redis.rate_limiting.yml', template: 'support/templates/gitlab/config/redis.cluster.yml.erb')
-        else
-          tasks.add_template(name: 'gitlab/config/redis.rate_limiting.yml', template: 'support/templates/gitlab/config/redis.sessions.yml.erb', erb_extra_args: { cluster: :rate_limiting })
+        %i[rate_limiting cache repository_cache sessions shared_state trace_chunks].each do |name|
+          kwargs = if GDK.config.redis_cluster.enabled?
+                     {
+                       name: "gitlab/config/redis.#{name}.yml",
+                       template: 'support/templates/gitlab/config/redis.cluster.yml.erb'
+                     }
+                   else
+                     {
+                       name: "gitlab/config/redis.#{name}.yml",
+                       template: 'support/templates/gitlab/config/redis.sessions.yml.erb',
+                       erb_extra_args: { cluster: name }
+                     }
+                   end
+
+          tasks.add_template(**kwargs)
         end
 
         tasks.add_template(name: 'gitlab-topology-service/config.toml', no_op_condition: 'gitlab_topology_service_enabled')

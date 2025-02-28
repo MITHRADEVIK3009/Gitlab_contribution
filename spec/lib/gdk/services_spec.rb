@@ -53,7 +53,8 @@ RSpec.describe GDK::Services do
         GDK::Services::RailsBackgroundJobs,
         GDK::Services::RailsWeb,
         GDK::Services::Redis,
-        GDK::Services::Sshd
+        GDK::Services::Sshd,
+        GDK::Services::Webpack
       ]
 
       expect(services.enabled.map(&:class)).to match_array(service_classes)

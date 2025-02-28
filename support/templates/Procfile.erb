@@ -52,8 +52,6 @@ praefect: exec <%= config.praefect.__praefect_build_bin_path %> --config <%= con
 <%= '#' unless config.zoekt? %>zoekt-webserver-development-1: exec /usr/bin/env PATH="$(pwd)/zoekt/bin:$PATH" zoekt/bin/zoekt-webserver -index zoekt-data/development/index -rpc -listen :<%= config.zoekt.web_port_dev_1 %>
 <%= '#' unless config.zoekt? %>zoekt-webserver-development-2: exec /usr/bin/env PATH="$(pwd)/zoekt/bin:$PATH" zoekt/bin/zoekt-webserver -index zoekt-data/development/index-2 -rpc -listen :<%= config.zoekt.web_port_dev_2 %>
 
-<%= '#' unless config.duo_workflow.enabled %>duo-workflow-service: exec /usr/bin/env PORT=<%= config.duo_workflow.port %> support/exec-cd duo-workflow-service poetry run duo-workflow-service
-
 # Gitlab Runner Binary
 #
 <%= '#' unless config.runner.__install_mode_binary %>runner: exec <%= config.runner.bin %> --log-level debug run --config <%= config.runner.config_file %>

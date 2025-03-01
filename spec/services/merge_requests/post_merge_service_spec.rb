@@ -81,6 +81,28 @@ RSpec.describe MergeRequests::PostMergeService, feature_category: :code_review_w
       expect { service.execute(mr) }.to change { Operations::FeatureFlag.count }.by(1)
     end
 
+    it 'creates a feature flag with truncated name if the name exceed character limit' do
+      feature_flag = 'Create ^new_feature_flag_with_extremely_long_name_for_testing_implementation_xyz_12345__'
+      truncated_feature_flag = 'new_feature_flag_with_extremely_long_name_for_testing_implement'
+      mr = create(:merge_request, description: feature_flag,
+        assignees: [user],
+        target_branch: project.default_branch, source_branch: "test")
+      service = described_class.new(project: mr.project, current_user: user)
+      mr.project.add_maintainer(user)
+
+      expect { service.execute(mr) }.to change { Operations::FeatureFlag.count }.by(1)
+      expect(Operations::FeatureFlag.last(1).map(&:name)).to contain_exactly(truncated_feature_flag)
+    end
+
+    it 'creates just one feature flag even if Creates ^flag was added more than once in a file' do
+      mr = create(:merge_request, description: 'Created ^new_feature Creating ^new_feature', assignees: [user],
+        target_branch: project.default_branch, source_branch: "test")
+      service = described_class.new(project: mr.project, current_user: user)
+      mr.project.add_maintainer(user)
+
+      expect { service.execute(mr) }.to change { Operations::FeatureFlag.count }.by(1)
+    end
+
     it 'schedules CleanupRefsService' do
       expect(MergeRequests::CleanupRefsService).to receive(:schedule).with(merge_request)
 

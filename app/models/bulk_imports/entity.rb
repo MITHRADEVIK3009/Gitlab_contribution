@@ -41,8 +41,6 @@ class BulkImports::Entity < ApplicationRecord
     inverse_of: :entity,
     foreign_key: :bulk_import_entity_id
 
-  validates :project, absence: true, if: :group
-  validates :group, absence: true, if: :project
   validates :source_type, presence: true
   validates :source_full_path, presence: true
   validates :destination_name, presence: true, if: -> { group || project }
@@ -51,6 +49,7 @@ class BulkImports::Entity < ApplicationRecord
 
   validate :validate_only_one_sharding_key_present
   validate :validate_parent_is_a_group, if: :parent
+  validate :validate_imported_entity_type
   validate :validate_destination_namespace_ascendency, if: :group_entity?
   validate :validate_source_full_path_format
 
@@ -247,6 +246,22 @@ class BulkImports::Entity < ApplicationRecord
 
   def validate_parent_is_a_group
     errors.add(:parent, s_('BulkImport|must be a group')) unless parent.group_entity?
+  end
+
+  def validate_imported_entity_type
+    if group.present? && project_entity?
+      errors.add(
+        :group,
+        s_('BulkImport|expected an associated Project but has an associated Group')
+      )
+    end
+
+    if project.present? && group_entity?
+      errors.add(
+        :project,
+        s_('BulkImport|expected an associated Group but has an associated Project')
+      )
+    end
   end
 
   def validate_destination_namespace_ascendency

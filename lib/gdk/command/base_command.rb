@@ -89,7 +89,6 @@ module GDK
         end
 
         notices << "Prometheus available at #{config.prometheus.__uri}." if config.prometheus?
-        notices << "Grafana available at #{config.grafana.__uri}." if config.grafana?
         notices << "A container registry is available at #{config.registry.__listen}." if config.registry?
 
         notices

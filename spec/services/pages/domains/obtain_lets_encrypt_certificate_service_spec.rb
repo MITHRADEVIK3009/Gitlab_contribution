@@ -5,7 +5,12 @@ require 'spec_helper'
 RSpec.describe Pages::Domains::ObtainLetsEncryptCertificateService, feature_category: :pages do
   include LetsEncryptHelpers
 
-  let(:pages_domain) { create(:pages_domain, :without_certificate, :without_key) }
+  let(:visibility_level) { Gitlab::VisibilityLevel::PUBLIC }
+  let(:pages_domain) do
+    create(:pages_domain, :without_certificate, :without_key,
+      project: create(:project, visibility_level: visibility_level))
+  end
+
   let(:service) { described_class.new(pages_domain) }
 
   subject(:execute_service) { service.execute }
@@ -85,17 +90,17 @@ RSpec.describe Pages::Domains::ObtainLetsEncryptCertificateService, feature_cate
     let(:pages_domain) { create(:pages_domain, project: create(:project, visibility_level: visibility_level)) }
     let(:service) { described_class.new(pages_domain) }
 
-    before do
-      allow_next_instance_of(::Gitlab::LetsEncrypt::Client) do |lets_encrypt_client|
-        allow(lets_encrypt_client).to receive(:new_order).with(pages_domain.domain)
-        .and_raise(
-          Acme::Client::Error,
-          "Let's Encrypt will not work unless your site is public. Edit this in Settings."
-        )
-      end
+    it 'logs an error message and does not proceed' do
+      expect(Gitlab::AppLogger).to receive(:error).with(
+        message: "Failed to obtain Let's Encrypt certificate",
+        acme_error: "Let's Encrypt will not work unless your site is public. You can edit this in Settings.",
+        project_id: pages_domain.project_id,
+        pages_domain: pages_domain.domain
+      )
+      expect(::Pages::Domains::CreateAcmeOrderService).not_to receive(:new)
+      expect(::Gitlab::LetsEncrypt::Client).not_to receive(:new)
+      service.execute
     end
-
-    it_behaves_like 'saves error and sends notification'
   end
 
   context 'when there is expired acme order' do

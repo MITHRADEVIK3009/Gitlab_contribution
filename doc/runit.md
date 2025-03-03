@@ -37,17 +37,17 @@ You can start, stop and restart individual services by specifying them
 on the command line. For example: `gdk restart postgresql redis`.
 
 Although `rails` really refers to more than one process, we have created
-a shortcut that lets you write, for example, `gdk stop rails` if you want to
+a shortcut that lets you write, for example, `gdk stop rails` if you want to
 reclaim some memory while not using `localhost:3000`.
 
 ## Logs
 
 Because runit is not attached to a terminal, the logs of the services
-you're running must go to files. 
+you're running must go to files.
 
 There are several ways to view realtime logs in your terminal
 
-- To watch every log at the same time, run `gdk tail`. 
+- To watch every log at the same time, run `gdk tail`.
   You can press Ctrl-C to exit and the services will keep running.
 - To watch a subset of services provide the name of the service as an extra parameter:
   run `gdk tail gitaly postgresql` or `gdk tail rails`.
@@ -55,7 +55,7 @@ There are several ways to view realtime logs in your terminal
 `runit` relies on a logging service called [svlogd](http://smarden.org/runit/svlogd.8.html).
 This service handles log rotation and compaction in the following way:
 
-- Each service is configured to store logs in the `log/<servicename>` folder. 
+- Each service is configured to store logs in the `log/<servicename>` folder.
 - Logs are written to a file called `current` (uncompressed).
 - Periodically, this log is compressed and renamed using the TAI64N format, for
   example: `@400000005f8eaf6f1a80ef5c.s`.

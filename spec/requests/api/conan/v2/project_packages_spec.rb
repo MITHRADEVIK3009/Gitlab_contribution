@@ -54,14 +54,18 @@ RSpec.describe API::Conan::V2::ProjectPackages, feature_category: :package_regis
     let(:url_suffix) { "#{recipe_path}/revisions/#{recipe_revision}/files" }
     let(:url) { "/projects/#{project_id}/packages/conan/v2/conans/#{url_suffix}" }
 
-    subject(:request) { get api(url), headers: headers }
+    subject(:api_request) { get api(url), headers: headers }
 
-    it_behaves_like 'enforcing read_packages job token policy'
+    it_behaves_like 'enforcing read_packages job token policy' do
+      subject(:request) { api_request }
+    end
+
     it_behaves_like 'conan FIPS mode'
     it_behaves_like 'accept get request on private project with access to package registry for everyone'
+    it { is_expected.to have_request_urgency(:low) }
 
     it 'returns the file list' do
-      request
+      api_request
 
       expect(response).to have_gitlab_http_status(:ok)
       expect(json_response).to eq({ 'files' => { 'conanfile.py' => {}, 'conanmanifest.txt' => {} } })

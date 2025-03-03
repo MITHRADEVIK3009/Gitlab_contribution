@@ -59,8 +59,9 @@ module API
                       not_found!('Package') unless package
 
                       files = ::Packages::Conan::PackageFilesFinder
-                       .new(package, conan_file_type: :recipe_file, recipe_revision: params[:recipe_revision])
-                       .execute
+                        .new(package, conan_file_type: :recipe_file, recipe_revision: params[:recipe_revision])
+                        .execute
+                        .index_with({})
 
                       not_found!('Files') if files.empty?
 

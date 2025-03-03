@@ -18,7 +18,8 @@ module Packages
 
       override :package_files
       def package_files
-        filter_files(package.installable_package_files)
+        # if pluck is removed or changed, also update spec/support/finder_collection_allowlist.yml
+        filter_files(package.installable_package_files).pluck_file_names
       end
     end
   end

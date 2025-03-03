@@ -88,7 +88,6 @@ module GDK
           notices << "Kubernetes proxy (via KAS) available at #{config.gitlab_k8s_agent.__k8s_api_url}."
         end
 
-        notices << "Prometheus available at #{config.prometheus.__uri}." if config.prometheus?
         notices << "A container registry is available at #{config.registry.__listen}." if config.registry?
 
         notices

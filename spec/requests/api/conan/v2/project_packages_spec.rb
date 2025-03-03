@@ -71,14 +71,14 @@ RSpec.describe API::Conan::V2::ProjectPackages, feature_category: :package_regis
       expect(json_response).to eq({ 'files' => { 'conanfile.py' => {}, 'conanmanifest.txt' => {} } })
     end
 
-    context "when the recipe revision is not found" do
+    context 'when the recipe revision is not found' do
       # This is a non-existent revision
       let(:recipe_revision) { 'da39a3ee5e6b4b0d3255bfef95601890afd80709' }
 
       it_behaves_like 'returning response status', :not_found
     end
 
-    context "when the package is not found" do
+    context 'when the package is not found' do
       # This is a non-existent revision
       let(:recipe_path) { 'test/9.0.0/namespace1+project-1/stable' }
 

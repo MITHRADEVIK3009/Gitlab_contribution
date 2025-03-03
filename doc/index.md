@@ -18,7 +18,7 @@ To install GDK, you must:
    - In two steps with the [simple installation](#simple-installation). This method separates dependency installation
      and GDK installation, for more control and customization. When using the simple installation method, you:
 
-     1. Install dependencies [using `asdf`](#install-dependencies-using-asdf) or [manually](#install-dependencies-manually).
+     1. Install dependencies [using `mise`](#install-dependencies-using-mise) or [manually](#install-dependencies-manually).
      1. [Use GDK to install GitLab](#use-gdk-to-install-gitlab).
 
 Use a [supported operating system](../README.md#supported-platforms).
@@ -82,7 +82,6 @@ The one-line installation:
 
 1. Prompts the user for a GDK directory name. The default is `gdk`.
 1. From the current working directory, clones the GDK project into the specified directory.
-1. Installs `asdf` and necessary `asdf` plugins.
 1. Runs `gdk install`.
 1. Runs `gdk start`.
 
@@ -93,8 +92,7 @@ Then install GDK with:
 curl "https://gitlab.com/gitlab-org/gitlab-development-kit/-/raw/main/support/install" | bash
 ```
 
-If you have any post-installation problems, see [Resolve installation errors](#resolve-installation-errors). A common
-post-installation problem is [incomplete `asdf` installation](troubleshooting/asdf.md#error-command-not-found-gdk).
+If you have any post-installation problems, see [Resolve installation errors](#resolve-installation-errors).
 
 ## Simple installation
 
@@ -105,40 +103,8 @@ After prerequisites are installed, you can install GDK dependencies and GDK itse
 Before [using GDK to install GitLab](#use-gdk-to-install-gitlab), you must install and configure some third-party
 software, either:
 
-- [Using `asdf`](#install-dependencies-using-asdf).
 - [Using `mise`](#install-dependencies-using-mise)
 - [Manually](#install-dependencies-manually).
-
-If you've previously [managed your own dependencies](advanced.md), you can [migrate to `asdf`](migrate_to_asdf.md)
-so that GDK can manage dependencies for you.
-
-#### Install dependencies using `asdf`
-
-Installing and managing dependencies automatically lets GDK manage dependencies for you using
-[`asdf`](https://asdf-vm.com/#/core-manage-asdf). Note that on a new workstation, you should be
-sure to [install `asdf`](https://asdf-vm.com/guide/getting-started.html#_3-install-asdf) before proceeding, as it is not installed by the `make` script below.
-
-1. Clone the `gitlab-development-kit` repository into your preferred location, if you haven't previously:
-
-   ```shell
-   git clone https://gitlab.com/gitlab-org/gitlab-development-kit.git gdk
-   ```
-
-1. Change into the GDK project directory:
-
-   ```shell
-   cd gdk
-   ```
-
-1. Install all dependencies using `asdf`:
-
-   ```shell
-   make bootstrap
-   ```
-
-1. If migrating from other version managers like RVM or rbenv, you can set
-   [`legacy_version_file`](https://asdf-vm.com/manage/configuration.html#legacy-version-file) in `.asdfrc` to load the
-   Ruby version from a different configuration file like `.ruby-version`.
 
 #### Install dependencies using `mise`
 
@@ -229,8 +195,7 @@ To install GitLab by using GDK, use one of these methods:
   gdk install
   ```
 
-If `gdk install` doesn't work, see [Resolve installation errors](#resolve-installation-errors). A common
-installation problem is [incomplete `asdf` installation](troubleshooting/asdf.md#error-command-not-found-gdk).
+If `gdk install` doesn't work, see [Resolve installation errors](#resolve-installation-errors).
 
 Use `gdk install shallow_clone=true` for faster clones that consumes less disk-space. The clone
 process uses [`git clone --depth=1`](https://www.git-scm.com/docs/git-clone#Documentation/git-clone.txt---depthltdepthgt).

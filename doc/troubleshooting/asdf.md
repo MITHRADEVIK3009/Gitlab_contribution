@@ -2,6 +2,10 @@
 
 The following are possible solutions to problems you might encounter with [`asdf`](https://asdf-vm.com) and GDK.
 
+> [!important]
+> `asdf` will have reduced support and [`mise` will be the new default tool version manager](https://gitlab.com/gitlab-org/gitlab-development-kit/-/issues/1683). You should
+> [migrate to `mise`](../howto/mise.md) as soon as possible.
+
 ## GDK update fails to find the `asdf` path
 
 GDK update might fail at the "Updating asdf release, plugins, and tools" step

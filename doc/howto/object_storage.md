@@ -7,7 +7,8 @@ environment.
 Prerequisites:
 
 - To use the GDK integration, you must install [MinIO](https://docs.minio.io/docs/minio-quickstart-guide) binary (no Docker image).
-- To use the [MinIO console](https://github.com/minio/console), you must have at least [version `2021-07-08T01-15-01Z`](https://github.com/minio/minio/releases/tag/RELEASE.2021-07-08T01-15-01Z). If you use [`asdf` to manage MinIO](../migrate_to_asdf.md), this dependency is managed for you.
+- To use the [MinIO console](https://github.com/minio/console), you must have at least [version `2021-07-08T01-15-01Z`](https://github.com/minio/minio/releases/tag/RELEASE.2021-07-08T01-15-01Z).
+  If you use `mise` to manage MinIO, this dependency is managed for you.
 
 You can enable the object store by adding the following to your `gdk.yml`:
 

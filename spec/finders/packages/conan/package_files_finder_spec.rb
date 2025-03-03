@@ -10,7 +10,7 @@ RSpec.describe Packages::Conan::PackageFilesFinder, feature_category: :package_r
   let(:finder) { described_class.new(package, params) }
 
   describe '#execute' do
-    subject(:package_files) { finder.execute }
+    subject(:found_package_files) { finder.execute }
 
     it { is_expected.to be_a(ActiveRecord::Relation).and match_array(package_files) }
 

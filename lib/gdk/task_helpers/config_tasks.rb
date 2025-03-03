@@ -10,7 +10,6 @@ module GDK
         super
 
         template = "support/templates/#{self[:name]}.erb"
-        warn "WARN: Superfluous use of `template` parameter for `#{name}` task" if template == self[:template]
         self[:template] ||= template
 
         self[:rake_dependencies] = attributes[:rake_dependencies] || []

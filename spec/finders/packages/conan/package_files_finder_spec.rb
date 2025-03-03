@@ -4,8 +4,7 @@ require 'spec_helper'
 
 RSpec.describe Packages::Conan::PackageFilesFinder, feature_category: :package_registry do
   let_it_be(:package) { create(:conan_package, without_package_files: true) }
-  let_it_be(:package_file1) { create(:conan_package_file, package: package) }
-  let_it_be(:package_file2) { create(:conan_package_file, package: package) }
+  let_it_be(:package_files) { create_list(:conan_package_file, 2, package: package) }
 
   let(:params) { {} }
   let(:finder) { described_class.new(package, params) }
@@ -13,8 +12,7 @@ RSpec.describe Packages::Conan::PackageFilesFinder, feature_category: :package_r
   describe '#execute' do
     subject(:package_files) { finder.execute }
 
-    it { is_expected.to be_a(ActiveRecord::Relation) }
-    it { is_expected.to contain_exactly(package_file1, package_file2) }
+    it { is_expected.to be_a(ActiveRecord::Relation).and match_array(package_files) }
 
     context 'when no files exist' do
       let_it_be(:package) { create(:conan_package, without_package_files: true) }

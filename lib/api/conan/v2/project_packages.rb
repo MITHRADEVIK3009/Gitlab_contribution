@@ -64,8 +64,7 @@ module API
 
                       not_found!('Files') if files.empty?
 
-                      result = { files: files }
-                      present result, with: ::API::Entities::ConanPackage::ConanRecipeFilesList
+                      present({ files: }, with: ::API::Entities::ConanPackage::ConanRecipeFilesList)
                     end
 
                     params do

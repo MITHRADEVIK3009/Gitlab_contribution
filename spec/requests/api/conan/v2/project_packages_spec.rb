@@ -64,7 +64,7 @@ RSpec.describe API::Conan::V2::ProjectPackages, feature_category: :package_regis
       request
 
       expect(response).to have_gitlab_http_status(:ok)
-      expect(json_response).to eq({ "files" => { "conanfile.py" => {}, "conanmanifest.txt" => {} } })
+      expect(json_response).to eq({ 'files' => { 'conanfile.py' => {}, 'conanmanifest.txt' => {} } })
     end
 
     context "when the recipe revision is not found" do

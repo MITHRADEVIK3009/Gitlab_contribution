@@ -1,8 +1,10 @@
 # Migrate to `mise` for dependency management
 
-> **Update (February 26, 2025):** We've extended the migration deadline from March 1st to April 1st to give everyone more time to transition.
-
-**Important:** Starting **April 1st**, `mise` will become the default tool version manager for GDK. To avoid any disruptions, please migrate from `asdf` to `mise` as soon as possible.
+> [!important]
+> **Update (February 26, 2025):** We've extended the migration due date from March 1st to April 1st to give everyone more time to transition.
+>
+> Starting **April 1st**, `mise` becomes the default tool version manager for GDK. To avoid any disruptions, please migrate
+> from `asdf` to `mise` as soon as possible.
 
 GDK now supports `mise` as an alternative to `asdf` for managing dependencies. **Note:** You can use either one, but please avoid using both at the same time.
 

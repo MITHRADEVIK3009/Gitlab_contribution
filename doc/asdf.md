@@ -1,12 +1,14 @@
 # `asdf`
 
-## What is `asdf`?
-
 [`asdf`](https://asdf-vm.com/) is a command line tool for installing and updating software such as Ruby, PostgreSQL, Node.js and many others.
 
 `asdf` defers the management of installing and updating software to [plugins](https://github.com/asdf-vm/asdf-plugins).
 
 The [GDK `.tool-versions` file](../.tool-versions) contains the specifics plugins and versions GDK requires.
+
+> [!important]
+> `asdf` will have reduced support and [`mise` will be the new default tool version manager](https://gitlab.com/gitlab-org/gitlab-development-kit/-/issues/1683). You should
+> [migrate to `mise`](howto/mise.md) as soon as possible.
 
 ## `asdf` benefits
 

@@ -1,23 +1,10 @@
 <script>
-import {
-  GlSearchBoxByType,
-  GlLabel,
-  GlLoadingIcon,
-  GlDropdownDivider,
-  GlDropdownSectionHeader,
-  GlFormCheckboxGroup,
-  GlDropdownForm,
-  GlAlert,
-  GlCollapsibleListbox,
-  GlOutsideDirective as Outside,
-} from '@gitlab/ui';
+import { GlLabel, GlCollapsibleListbox, GlOutsideDirective as Outside } from '@gitlab/ui';
 // eslint-disable-next-line no-restricted-imports
 import { mapActions, mapState, mapGetters } from 'vuex';
 import { difference, uniq } from 'lodash';
 import { rgbFromHex } from '@gitlab/ui/dist/utils/utils';
 import { slugify } from '~/lib/utils/text_utility';
-
-import DropdownKeyboardNavigation from '~/vue_shared/components/dropdown_keyboard_navigation.vue';
 
 import { I18N } from '~/vue_shared/global_search/constants';
 import {
@@ -28,7 +15,6 @@ import {
   LABEL_FILTER_HEADER,
   LABEL_FILTER_PARAM,
 } from '../../constants';
-import LabelDropdownItems from './label_dropdown_items.vue';
 
 import { trackSelectCheckbox, trackOpenDropdown } from './tracking';
 import { error } from 'ajv/dist/vocabularies/applicator/dependencies';
@@ -37,22 +23,13 @@ export default {
   name: 'LabelFilter',
   directives: { Outside },
   components: {
-    DropdownKeyboardNavigation,
-    GlSearchBoxByType,
-    LabelDropdownItems,
     GlLabel,
-    GlDropdownDivider,
-    GlDropdownSectionHeader,
-    GlFormCheckboxGroup,
-    GlDropdownForm,
-    GlLoadingIcon,
-    GlAlert,
+
     GlCollapsibleListbox,
   },
   data() {
     return {
       currentFocusIndex: SEARCH_BOX_INDEX,
-      isFocused: false,
       combinedSelectedLabels: [],
       dropdownSelectedLabels: [],
     };
@@ -69,23 +46,6 @@ export default {
       'unselectedLabels',
       'unappliedNewLabels',
     ]),
-    currentFocusedOption() {
-      return this.filteredLabels[this.currentFocusIndex] || null;
-    },
-    currentFocusedId() {
-      return `${slugify(this.currentFocusedOption?.parent_full_name || 'undefined-name')}_${slugify(
-        this.currentFocusedOption?.title || 'undefined-title',
-      )}`;
-    },
-    hasSelectedLabels() {
-      return this.filteredAppliedSelectedLabels?.length > 0;
-    },
-    hasUnselectedLabels() {
-      return this.filteredUnselectedLabels?.length > 0;
-    },
-    labelSearchBox() {
-      return this.$refs.searchLabelInputBox?.$el.querySelector('[role=searchbox]');
-    },
     combinedSelectedFilters() {
       const appliedSelectedLabelKeys = this.appliedSelectedLabels.map((label) => label.title);
       const { labels = [] } = this.query;
@@ -94,15 +54,6 @@ export default {
 
       return uniqueResults;
     },
-    searchLabels: {
-      get() {
-        return this.searchLabelString;
-      },
-      set(value) {
-        this.setLabelFilterSearch({ value });
-      },
-    },
-
     items() {
       return this.filteredUnselectedLabels.map((item) => ({ ...item, value: item.title }));
     },
@@ -128,7 +79,6 @@ export default {
     async onOpen() {
       trackOpenDropdown();
     },
-
     onLabelClose(event) {
       if (!event?.target?.closest('.gl-label')?.dataset) {
         return;
@@ -140,28 +90,13 @@ export default {
     inactiveLabelColor(label) {
       return `rgba(${rgbFromHex(label.color)}, 0.3)`;
     },
-    getLabelNameById(labelIds) {
-      const labelNames = labelIds.map((id) => {
-        const label = this.labelAggregationBuckets.find((filteredLabel) => {
-          return filteredLabel.key === String(id);
-        });
-        return label?.title;
-      });
-      return labelNames;
-    },
-    convertLabelNamesToIds(labelNames) {
-      const labels = labelNames.map((labelName) =>
-        this.labelAggregationBuckets.find((label) => {
-          return label.title === labelName;
-        }),
-      );
-      return labels.map((label) => label.key);
-    },
+
     onSearch(query) {
       this.searchQuery = query;
     },
     onSelect(value) {
       this.setQuery({ key: this.$options.LABEL_FILTER_PARAM, value });
+      trackSelectCheckbox(value);
     },
   },
   FIRST_DROPDOWN_INDEX,

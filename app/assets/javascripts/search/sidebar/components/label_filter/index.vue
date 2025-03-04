@@ -110,37 +110,54 @@ export default {
       {{ $options.LABEL_FILTER_HEADER }}
     </div>
     <div>
-      <gl-label
-        v-for="label in unappliedNewLabels"
-        :key="label.key"
-        class="gl-mb-2 gl-mr-2 gl-bg-subtle"
-        :data-key="label.key"
-        :background-color="inactiveLabelColor(label)"
-        :title="label.title"
-        :show-close-button="false"
-        data-testid="unapplied-label"
-      />
-      <gl-label
-        v-for="label in unselectedLabels"
-        :key="label.key"
-        class="gl-mb-2 gl-mr-2 gl-bg-subtle"
-        :data-key="label.key"
-        :background-color="inactiveLabelColor(label)"
-        :title="label.title"
-        :show-close-button="false"
-        data-testid="unselected-label"
-      />
-      <gl-label
-        v-for="label in appliedSelectedLabels"
-        :key="label.title"
-        class="gl-mb-2 gl-mr-2 gl-bg-subtle"
-        :data-title="label.title"
-        :background-color="label.color"
-        :title="label.title"
-        :show-close-button="true"
-        data-testid="label"
-        @close="onLabelClose"
-      />
+      <div v-if="appliedSelectedLabels.length" class="label-group">
+        <div class="gl-mb-1 gl-text-xs gl-text-subtle">
+          {{ $options.i18n.APPLIED_FILTERS_HEADING }}
+        </div>
+        <gl-label
+          v-for="label in appliedSelectedLabels"
+          :key="label.title"
+          class="gl-mb-2 gl-mr-2 gl-bg-subtle"
+          :data-title="label.title"
+          :background-color="label.color"
+          :title="label.title"
+          :show-close-button="true"
+          data-testid="applied-label"
+          @close="onLabelClose"
+        />
+      </div>
+
+      <div v-if="unappliedNewLabels.length" class="label-group">
+        <div class="gl-mb-1 gl-text-xs gl-text-subtle">
+          {{ $options.i18n.NEW_SELECTIONS_PENDING_HEADING }}
+        </div>
+        <gl-label
+          v-for="label in unappliedNewLabels"
+          :key="label.key"
+          class="gl-mb-2 gl-mr-2 gl-bg-subtle"
+          :data-key="label.key"
+          :background-color="inactiveLabelColor(label)"
+          :title="label.title"
+          :show-close-button="false"
+          data-testid="pending-label"
+        />
+      </div>
+
+      <div v-if="unselectedLabels.length" class="label-group">
+        <div class="gl-mb-1 gl-text-xs gl-text-subtle">
+          {{ $options.i18n.ACTIVE_FILTERS_TO_REMOVE_HEADING }}
+        </div>
+        <gl-label
+          v-for="label in unselectedLabels"
+          :key="label.key"
+          class="gl-mb-2 gl-mr-2 gl-bg-subtle"
+          :data-key="label.key"
+          :background-color="inactiveLabelColor(label)"
+          :title="label.title"
+          :show-close-button="false"
+          data-testid="removal-label"
+        />
+      </div>
     </div>
     <span :id="$options.SEARCH_INPUT_DESCRIPTION" role="region" class="gl-sr-only">
       {{ $options.i18n.DESCRIBE_LABEL_FILTER_INPUT }}

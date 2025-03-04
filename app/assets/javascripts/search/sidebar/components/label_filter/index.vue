@@ -65,11 +65,17 @@ export default {
     },
   },
   async created() {
-    await this.fetchAllAggregation();
+    // Use urlQuery to decide whether to fetch aggregations:
+    if (this.urlQuery?.[LABEL_FILTER_PARAM]?.length > 0) {
+      await this.fetchAllAggregation();
+    }
   },
   methods: {
     ...mapActions(['fetchAllAggregation', 'setQuery', 'closeLabel', 'setLabelFilterSearch']),
     async onOpen() {
+      if (this.items.length === 0) {
+        await this.fetchAllAggregation();
+      }
       trackOpenDropdown();
     },
     onLabelClose(event) {
@@ -151,7 +157,7 @@ export default {
       :searching="aggregations.fetching"
       :items="items"
       :error="$options.i18n.AGGREGATIONS_ERROR_MESSAGE"
-      @open="onOpen"
+      @shown="onOpen"
       @search="onSearch"
       @select="onSelect"
     >

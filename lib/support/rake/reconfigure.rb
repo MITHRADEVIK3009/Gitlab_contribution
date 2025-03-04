@@ -6,6 +6,7 @@ module Support
   module Rake
     class Reconfigure
       CORE_TARGETS = %w[
+        Procfile
         postgresql
         gdk-reconfigure-task
       ].freeze

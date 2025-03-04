@@ -54,7 +54,7 @@ module GDK
           return message if log_content.match?(pattern)
         end
 
-        log_content.lines.reverse.find { |line| !line.strip.empty? }
+        log_content
       end
     end
   end

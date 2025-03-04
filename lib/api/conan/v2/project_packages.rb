@@ -61,6 +61,7 @@ module API
                       files = ::Packages::Conan::PackageFilesFinder
                         .new(package, conan_file_type: :recipe_file, recipe_revision: params[:recipe_revision])
                         .execute
+                        .pluck_file_names
                         .index_with({})
 
                       not_found!('Files') if files.empty?

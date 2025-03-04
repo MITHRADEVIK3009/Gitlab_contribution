@@ -95,14 +95,19 @@ bootstrap() {
 }
 
 gdk_install() {
-  # shellcheck disable=SC1090
+  install_prefix=""
 
-  if [[ "${TOOL_VERSION_MANAGER}" == "asdf" ]]; then
-    echo "INFO: Sourcing asdf.sh to activate asdf"
-    source "${ASDF_SH_PATH}"
+  if [[ "$TOOL_VERSION_MANAGER" == "mise" ]]; then
+    echo "Running 'gdk install' using mise.."
+    install_prefix="mise exec --"
+  elif [[ "$TOOL_VERSION_MANAGER" == "asdf" ]]; then
+    echo "Running 'gdk install' using asdf.."
+    install_prefix="asdf exec"
+  else
+    echo "Running 'gdk install' without mise or asdf.."
   fi
 
-  gdk install gitlab_repo="$GITLAB_REPO_URL" telemetry_user="$GITLAB_USERNAME"
+  $install_prefix gdk install gitlab_repo="$GITLAB_REPO_URL" telemetry_user="$GITLAB_USERNAME"
 }
 
 echo

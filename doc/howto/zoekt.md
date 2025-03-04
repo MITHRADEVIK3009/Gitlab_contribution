@@ -69,6 +69,13 @@ To change this, set `indexer_version`:
 
 `indexer_version` is any valid ref that can be checked out.
 
+### Test changes to Zoekt setup instructions without changing the development environment
+
+To configure Zoekt in an environment without changing any of the settings
+for your current environment, use [GDK-in-a-box](https://docs.gitlab.com/development/contributing/first_contribution/configure-dev-env-gdk-in-a-box/).
+
+Before testing this, you must [configure a developer license in your GDK](https://gitlab.com/gitlab-org/gitlab-development-kit/-/tree/main/doc?ref_type=heads#configure-developer-license-in-gdk). 
+
 ## Troubleshooting
 
 ### No preset version installed for command go

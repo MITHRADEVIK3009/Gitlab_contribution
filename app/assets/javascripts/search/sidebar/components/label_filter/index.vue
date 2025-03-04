@@ -4,7 +4,6 @@ import { GlLabel, GlCollapsibleListbox, GlOutsideDirective as Outside } from '@g
 import { mapActions, mapState, mapGetters } from 'vuex';
 import { difference, uniq } from 'lodash';
 import { rgbFromHex } from '@gitlab/ui/dist/utils/utils';
-import { slugify } from '~/lib/utils/text_utility';
 import { I18N } from '~/vue_shared/global_search/constants';
 import {
   FIRST_DROPDOWN_INDEX,
@@ -15,7 +14,6 @@ import {
   LABEL_FILTER_PARAM,
 } from '../../constants';
 import { trackSelectCheckbox, trackOpenDropdown } from './tracking';
-import { error } from 'ajv/dist/vocabularies/applicator/dependencies';
 
 export default {
   name: 'LabelFilter',
@@ -33,10 +31,8 @@ export default {
   },
   i18n: I18N,
   computed: {
-    ...mapState(['searchLabelString', 'query', 'urlQuery', 'aggregations']),
+    ...mapState(['query', 'urlQuery', 'aggregations']),
     ...mapGetters([
-      'filteredLabels',
-      'labelAggregationBuckets',
       'filteredUnselectedLabels',
       'filteredAppliedSelectedLabels',
       'appliedSelectedLabels',

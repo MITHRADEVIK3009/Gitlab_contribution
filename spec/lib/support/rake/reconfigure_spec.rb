@@ -8,6 +8,7 @@ RSpec.describe Support::Rake::Reconfigure do
   describe '.make_tasks' do
     it 'returns all make targets' do
       expect(described_class.make_tasks.map(&:target)).to match_array(%w[
+        Procfile
         jaeger-setup
         postgresql
         openssh-setup

@@ -2,7 +2,7 @@
 
 desc 'Reconfigure your GDK'
 spinner_task reconfigure:  %w[
-  reconfigure:make:Procfile
+  Procfile
   reconfigure:make:postgresql
   reconfigure:subprojects
   reconfigure:make:gdk-reconfigure-task

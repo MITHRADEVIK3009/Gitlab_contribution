@@ -6,8 +6,10 @@ export const probesByCategory = (probes) => {
     category.values.some((value) => probes.some((probe) => probe.name === value)),
   );
 
-  return relevantCategories.map((category) => ({
+  const res = relevantCategories.map((category) => ({
     ...category,
     probes: probes.filter(({ name }) => category.values.includes(name)),
   }));
+
+  return res;
 };

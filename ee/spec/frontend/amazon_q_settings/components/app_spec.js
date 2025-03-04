@@ -78,7 +78,7 @@ describe('ee/amazon_q_settings/components/app.vue', () => {
       .findAllComponents(GlFormGroup)
       .wrappers.find((x) => x.attributes('label') === label);
 
-  const findStatusFormGroup = () => findFormGroup('Status');
+  const findHealthCheckFormGroup = () => findFormGroup('HealthCheck');
   const findSetupFormGroup = () => findFormGroup('Setup');
   const findDisconnectSuccess = () => wrapper.findComponent(DisconnectSuccessAlert);
   const findDisconnectWarning = () => wrapper.findComponent(DisconnectWarningModal);
@@ -138,7 +138,7 @@ describe('ee/amazon_q_settings/components/app.vue', () => {
     });
 
     it('does not render status', () => {
-      expect(findStatusFormGroup()).toBeUndefined();
+      expect(findHealthCheckFormGroup()).toBeUndefined();
     });
 
     it('does not render disconnect button', () => {
@@ -366,9 +366,8 @@ describe('ee/amazon_q_settings/components/app.vue', () => {
       });
     });
 
-    it('renders status', () => {
-      expect(findStatusFormGroup().exists()).toBe(true);
-      expect(findStatusFormGroup().text()).toBe(App.I18N_READY);
+    it('renders healthCheck', () => {
+      expect(findHealthCheckFormGroup().exists()).toBe(true);
     });
 
     it('does not render setup', () => {
@@ -457,13 +456,13 @@ describe('ee/amazon_q_settings/components/app.vue', () => {
       it('after loading, shows success state', async () => {
         expect(findDisconnectSuccess().exists()).toBe(false);
         expect(findArnField().attributes('value')).toBe(TEST_AMAZON_Q_VALID_ROLE_ARN);
-        expect(findStatusFormGroup().exists()).toBe(true);
+        expect(findHealthCheckFormGroup().exists()).toBe(true);
 
         await axios.waitForAll();
 
         expect(findDisconnectSuccess().exists()).toBe(true);
         expect(findArnField().attributes('value')).toBe('');
-        expect(findStatusFormGroup()).toBeUndefined();
+        expect(findHealthCheckFormGroup()).toBeUndefined();
       });
     });
 
@@ -480,7 +479,7 @@ describe('ee/amazon_q_settings/components/app.vue', () => {
       });
 
       it('ready status is still rendered', () => {
-        expect(findStatusFormGroup().exists()).toBe(true);
+        expect(findHealthCheckFormGroup().exists()).toBe(true);
       });
 
       it('disconnect button is not loading', () => {

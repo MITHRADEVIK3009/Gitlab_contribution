@@ -6343,6 +6343,18 @@ msgstr ""
 msgid "AmazonQ|Amazon Q Settings have been saved."
 msgstr ""
 
+msgid "AmazonQ|Amazon Q can successfully communicate with your GitLab instance."
+msgstr ""
+
+msgid "AmazonQ|Amazon Q is not operational. Resolve the issues and try again."
+msgstr ""
+
+msgid "AmazonQ|Amazon Q is not operational. Try running the health check again. "
+msgstr ""
+
+msgid "AmazonQ|Amazon Q should be operational."
+msgstr ""
+
 msgid "AmazonQ|Amazon Q will be turned off by default, but still be available to any groups or projects that have previously enabled it."
 msgstr ""
 
@@ -6415,6 +6427,9 @@ msgstr ""
 msgid "AmazonQ|Enable automatic code reviews"
 msgstr ""
 
+msgid "AmazonQ|Download Report"
+msgstr ""
+
 msgid "AmazonQ|Enter the IAM role's ARN."
 msgstr ""
 
@@ -6439,13 +6454,7 @@ msgstr ""
 msgid "AmazonQ|GitLab Duo with Amazon Q is ready to go! 🎉"
 msgstr ""
 
-msgid "AmazonQ|I understand that by selecting Save changes, GitLab creates a service account for Amazon Q and sends its credentials to AWS. Use of the Amazon Q Developer capabilities as part of GitLab Duo with Amazon Q is governed by the %{helpStart}AWS Customer Agreement%{helpEnd} or other written agreement between you and AWS governing your use of AWS services. Amazon Q Developer processes data across all US Regions and makes cross-region API calls when your requests require it."
-msgstr ""
-
-msgid "AmazonQ|I'm creating unit tests for the selected lines of code. I'll update this comment and this merge request when I'm done."
-msgstr ""
-
-msgid "AmazonQ|I'm creating unit tests for this merge request. I'll update this comment when I'm done."
+msgid "AmazonQ|I understand that by selecting Save changes, GitLab creates a service account for Amazon Q and sends its credentials to AWS. Use of the Amazon Q Developer capabilities as part of GitLab Duo with Amazon Q is governed by the %{helpStart}AWS Customer Agreement%{helpEnd} or other written agreement between you and AWS governing your use of AWS services."
 msgstr ""
 
 msgid "AmazonQ|I'm generating a fix for this review finding. I'll update this comment when I'm done."
@@ -6472,16 +6481,31 @@ msgstr ""
 msgid "AmazonQ|IAM role's ARN is valid"
 msgstr ""
 
+msgid "AmazonQ|IAM roles and IdP are correctly configured with the necessary permissions to access Amazon Q services."
+msgstr ""
+
 msgid "AmazonQ|If this is what you want, remove the IAM role's ARN. To completely remove GitLab Duo with Amazon Q, update the following in AWS:"
 msgstr ""
 
 msgid "AmazonQ|Instance ID"
 msgstr ""
 
+msgid "AmazonQ|No IAM permission issues were encountered during this request."
+msgstr ""
+
+msgid "AmazonQ|No health problems detected"
+msgstr ""
+
 msgid "AmazonQ|Off by default"
 msgstr ""
 
 msgid "AmazonQ|On by default"
+msgstr ""
+
+msgid "AmazonQ|Problems detected while running health check"
+msgstr ""
+
+msgid "AmazonQ|Problems detected with setup"
 msgstr ""
 
 msgid "AmazonQ|Provider URL"
@@ -6499,6 +6523,9 @@ msgstr ""
 msgid "AmazonQ|Review merge request for code quality and security issues"
 msgstr ""
 
+msgid "AmazonQ|Run health check"
+msgstr ""
+
 msgid "AmazonQ|Save changes"
 msgstr ""
 
@@ -6514,7 +6541,13 @@ msgstr ""
 msgid "AmazonQ|Sorry, I'm not able to complete the request at this moment. Please try again later."
 msgstr ""
 
-msgid "AmazonQ|Status"
+msgid "AmazonQ|Stored credentials are active and valid."
+msgstr ""
+
+msgid "AmazonQ|Tests are running"
+msgstr ""
+
+msgid "AmazonQ|The request was successfully transmitted from your GitLab instance to the AI Gateway."
 msgstr ""
 
 msgid "AmazonQ|Suggest a fix"
@@ -6526,7 +6559,13 @@ msgstr ""
 msgid "AmazonQ|To completely remove GitLab Duo with Amazon Q, update the following in AWS:"
 msgstr ""
 
-msgid "AmazonQ|Upgrade Java Maven application to Java 17"
+msgid "AmazonQ|Unable to run all steps. Request was throttled. Please try again."
+msgstr ""
+
+msgid "AmazonQ|Updating..."
+msgstr ""
+
+msgid "AmazonQ|Upgrade Java Maven application to Java 17 (Beta)"
 msgstr ""
 
 msgid "AmazonQ|Use Amazon Q to automate workflows, create a merge request from an issue, upgrade Java, and improve your code with AI-powered reviews."
@@ -17942,6 +17981,9 @@ msgstr ""
 msgid "Creating epic"
 msgstr ""
 
+msgid "Creation of member role is allowed only for root groups"
+msgstr ""
+
 msgid "Creator"
 msgstr ""
 
@@ -27449,6 +27491,12 @@ msgid "GithubIntegration|Static status check names (optional)"
 msgstr ""
 
 msgid "GithubIntegration|This requires mirroring your GitHub repository to this project. %{docs_link}"
+msgstr ""
+
+msgid "Gitlab inbound"
+msgstr ""
+
+msgid "Gitlab outbound"
 msgstr ""
 
 msgid "Gitpod"
@@ -50204,6 +50252,9 @@ msgid "Roadmap view"
 msgstr ""
 
 msgid "Role"
+msgstr ""
+
+msgid "Role authorization"
 msgstr ""
 
 msgid "Role promotions"

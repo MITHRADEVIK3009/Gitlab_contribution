@@ -25,6 +25,7 @@ import { awsIamRoleArnRegex } from '~/lib/utils/regexp';
 import { AVAILABILITY_OPTIONS as AVAILABILITY_OPTIONS_VALUES } from 'ee/ai/settings/constants';
 import DisconnectSuccessAlert from './disconnect_success_alert.vue';
 import DisconnectWarningModal from './disconnect_warning_modal.vue';
+import HealthCheckList from './health_check/health_check_list.vue';
 
 const AVAILABILITY_OPTIONS = [
   {
@@ -66,6 +67,7 @@ export default {
     GlFormCheckbox,
     GlSprintf,
     HelpPageLink,
+    HealthCheckList,
   },
   directives: {
     GlModal: GlModalDirective,
@@ -229,7 +231,6 @@ export default {
     },
   },
   AVAILABILITY_OPTIONS,
-  I18N_READY: s__('AmazonQ|GitLab Duo with Amazon Q is ready to go! 🎉'),
   I18N_STEP_IDENTITY_PROVIDER: s__(
     'AmazonQ|Create an identity provider for this GitLab instance within AWS using the following values. %{helpStart}Learn more%{helpEnd}.',
   ),
@@ -263,8 +264,8 @@ export default {
 
 <template>
   <gl-form @submit.prevent="submit">
-    <gl-form-group v-if="ready" :label="s__('AmazonQ|Status')">
-      {{ $options.I18N_READY }}
+    <gl-form-group v-if="ready" :label="s__('AmazonQ|HealthCheck')">
+      <health-check-list />
     </gl-form-group>
     <gl-form-group v-else :label="s__('AmazonQ|Setup')">
       <ol class="gl-mb-0 gl-list-inside gl-pl-0">

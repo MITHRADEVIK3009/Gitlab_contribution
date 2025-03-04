@@ -5,7 +5,6 @@ import { mapActions, mapState, mapGetters } from 'vuex';
 import { difference, uniq } from 'lodash';
 import { rgbFromHex } from '@gitlab/ui/dist/utils/utils';
 import { slugify } from '~/lib/utils/text_utility';
-
 import { I18N } from '~/vue_shared/global_search/constants';
 import {
   FIRST_DROPDOWN_INDEX,
@@ -15,7 +14,6 @@ import {
   LABEL_FILTER_HEADER,
   LABEL_FILTER_PARAM,
 } from '../../constants';
-
 import { trackSelectCheckbox, trackOpenDropdown } from './tracking';
 import { error } from 'ajv/dist/vocabularies/applicator/dependencies';
 
@@ -24,7 +22,6 @@ export default {
   directives: { Outside },
   components: {
     GlLabel,
-
     GlCollapsibleListbox,
   },
   data() {
@@ -49,19 +46,19 @@ export default {
     combinedSelectedFilters() {
       const appliedSelectedLabelKeys = this.appliedSelectedLabels.map((label) => label.title);
       const { labels = [] } = this.query;
-
-      const uniqueResults = uniq([...appliedSelectedLabelKeys, ...labels]);
-
-      return uniqueResults;
+      return uniq([...appliedSelectedLabelKeys, ...labels]);
     },
     items() {
-      return this.filteredUnselectedLabels.map((item) => ({ ...item, value: item.title }));
+      // Map items to include the required "value" property needed for GlCollapsibleListbox
+      return this.filteredUnselectedLabels.map((item) => ({
+        ...item,
+        value: item.title,
+      }));
     },
   },
   watch: {
     combinedSelectedFilters(newLabels, oldLabels) {
-      const hasDifference = difference(newLabels, oldLabels).length > 0;
-      if (hasDifference) {
+      if (difference(newLabels, oldLabels).length > 0) {
         this.combinedSelectedLabels = newLabels;
       }
     },
@@ -83,26 +80,23 @@ export default {
       if (!event?.target?.closest('.gl-label')?.dataset) {
         return;
       }
-
       const { title } = event.target.closest('.gl-label').dataset;
       this.closeLabel({ title });
     },
     inactiveLabelColor(label) {
       return `rgba(${rgbFromHex(label.color)}, 0.3)`;
     },
-
     onSearch(query) {
-      this.searchQuery = query;
+      this.setLabelFilterSearch({ value: query });
     },
     onSelect(value) {
-      this.setQuery({ key: this.$options.LABEL_FILTER_PARAM, value });
+      this.setQuery({ key: LABEL_FILTER_PARAM, value });
       trackSelectCheckbox(value);
     },
   },
   FIRST_DROPDOWN_INDEX,
   SEARCH_RESULTS_DESCRIPTION,
   SEARCH_INPUT_DESCRIPTION,
-  LABEL_FILTER_PARAM,
   LABEL_FILTER_HEADER,
 };
 </script>
@@ -145,9 +139,9 @@ export default {
         @close="onLabelClose"
       />
     </div>
-    <span :id="$options.SEARCH_INPUT_DESCRIPTION" role="region" class="gl-sr-only">{{
-      $options.i18n.DESCRIBE_LABEL_FILTER_INPUT
-    }}</span>
+    <span :id="$options.SEARCH_INPUT_DESCRIPTION" role="region" class="gl-sr-only">
+      {{ $options.i18n.DESCRIBE_LABEL_FILTER_INPUT }}
+    </span>
     <gl-collapsible-listbox
       ref="listbox"
       v-model="dropdownSelectedLabels"
@@ -171,9 +165,9 @@ export default {
           class="gl-mr-3 gl-inline-block gl-h-5 gl-min-w-5 gl-rounded-base gl-align-bottom"
           :style="{ 'background-color': item.color }"
         ></span>
-        <span class="label-title gl-m-0 gl-break-all gl-p-0 gl-text-align-inherit">{{
-          item.title
-        }}</span>
+        <span class="label-title gl-m-0 gl-break-all gl-p-0 gl-text-align-inherit">
+          {{ item.title }}
+        </span>
       </template>
     </gl-collapsible-listbox>
   </div>

@@ -65,14 +65,15 @@ export default {
     },
   },
   async created() {
-    // Use urlQuery to decide whether to fetch aggregations:
+    // Only preload labels if there is a label filter param in urlQuery
     if (this.urlQuery?.[LABEL_FILTER_PARAM]?.length > 0) {
       await this.fetchAllAggregation();
     }
   },
   methods: {
     ...mapActions(['fetchAllAggregation', 'setQuery', 'closeLabel', 'setLabelFilterSearch']),
-    async onOpen() {
+    async onShown() {
+      // only fetch labels when label dropdown is opened
       if (this.items.length === 0) {
         await this.fetchAllAggregation();
       }
@@ -157,7 +158,7 @@ export default {
       :searching="aggregations.fetching"
       :items="items"
       :error="$options.i18n.AGGREGATIONS_ERROR_MESSAGE"
-      @shown="onOpen"
+      @shown="onShown"
       @search="onSearch"
       @select="onSelect"
     >

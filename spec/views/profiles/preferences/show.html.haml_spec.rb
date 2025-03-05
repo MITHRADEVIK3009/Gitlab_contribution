@@ -58,7 +58,7 @@ RSpec.describe 'profiles/preferences/show' do
     it 'has helpful homepage setup guidance' do
       expect(rendered).to have_selector('[data-label="Homepage"]')
       expect(rendered).to have_selector("[data-description=" \
-                                        "'Choose what content you want to see by default on your homepage.']")
+                                        "'Choose a section of Your work page to be your homepage.']")
     end
   end
 

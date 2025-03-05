@@ -61,15 +61,15 @@ RSpec.describe PreferencesHelper, feature_category: :shared do
     context 'when feature flag your_work_projects_vue is enabled' do
       it 'returns expected options' do
         expect(helper.dashboard_choices).to match_array [
-          { text: "Your Contributed Projects (default)", value: 'projects' },
+          { text: "Contributed Projects (default)", value: 'projects' },
           { text: "Starred Projects", value: 'stars' },
           { text: "Member Projects", value: 'member_projects' },
-          { text: "Your Activity", value: 'your_activity' },
-          { text: "Your Projects' Activity", value: 'project_activity' },
+          { text: "Activity", value: 'your_activity' },
+          { text: "Projects' Activity", value: 'project_activity' },
           { text: "Starred Projects' Activity", value: 'starred_project_activity' },
           { text: "Followed Users' Activity", value: 'followed_user_activity' },
-          { text: "Your Groups", value: 'groups' },
-          { text: "Your To-Do List", value: 'todos' },
+          { text: "Groups", value: 'groups' },
+          { text: "To-Do List", value: 'todos' },
           { text: "Assigned issues", value: 'issues' },
           { text: "Assigned merge requests", value: 'merge_requests' }
         ]
@@ -83,14 +83,14 @@ RSpec.describe PreferencesHelper, feature_category: :shared do
 
       it 'returns expected options' do
         expect(helper.dashboard_choices).to match_array [
-          { text: "Your Projects (default)", value: 'projects' },
+          { text: "Projects (default)", value: 'projects' },
           { text: "Starred Projects", value: 'stars' },
-          { text: "Your Activity", value: 'your_activity' },
-          { text: "Your Projects' Activity", value: 'project_activity' },
+          { text: "Activity", value: 'your_activity' },
+          { text: "Projects' Activity", value: 'project_activity' },
           { text: "Starred Projects' Activity", value: 'starred_project_activity' },
           { text: "Followed Users' Activity", value: 'followed_user_activity' },
-          { text: "Your Groups", value: 'groups' },
-          { text: "Your To-Do List", value: 'todos' },
+          { text: "Groups", value: 'groups' },
+          { text: "To-Do List", value: 'todos' },
           { text: "Assigned issues", value: 'issues' },
           { text: "Assigned merge requests", value: 'merge_requests' }
         ]

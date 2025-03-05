@@ -191,7 +191,10 @@ export default {
     <div class="gl-mb-2 gl-text-sm gl-font-bold" data-testid="label-filter-title">
       {{ $options.LABEL_FILTER_HEADER }}
     </div>
-    <div>
+    <div v-if="unappliedNewLabels.length">
+      <div class="gl-mb-1 gl-text-xs gl-text-subtle">
+        {{ $options.i18n.NEW_SELECTIONS_PENDING_HEADING }}
+      </div>
       <gl-label
         v-for="label in unappliedNewLabels"
         :key="label.key"
@@ -202,6 +205,12 @@ export default {
         :show-close-button="false"
         data-testid="unapplied-label"
       />
+    </div>
+
+    <div v-if="unselectedLabels.length" class="label-group">
+      <div class="gl-mb-1 gl-text-xs gl-text-subtle">
+        {{ $options.i18n.ACTIVE_FILTERS_TO_REMOVE_HEADING }}
+      </div>
       <gl-label
         v-for="label in unselectedLabels"
         :key="label.key"
@@ -212,6 +221,12 @@ export default {
         :show-close-button="false"
         data-testid="unselected-label"
       />
+    </div>
+
+    <div v-if="appliedSelectedLabels.length" class="label-group">
+      <div class="gl-mb-1 gl-text-xs gl-text-subtle">
+        {{ $options.i18n.APPLIED_FILTERS_HEADING }}
+      </div>
       <gl-label
         v-for="label in appliedSelectedLabels"
         :key="label.title"

@@ -16167,6 +16167,9 @@ msgstr ""
 msgid "Contributed"
 msgstr ""
 
+msgid "Contributed Projects (default)"
+msgstr ""
+
 msgid "Contribution"
 msgstr ""
 
@@ -43475,6 +43478,9 @@ msgstr ""
 msgid "Preferences|Behavior"
 msgstr ""
 
+msgid "Preferences|Choose a section of Your work page to be your homepage."
+msgstr ""
+
 msgid "Preferences|Choose the appearance of the application."
 msgstr ""
 
@@ -43485,9 +43491,6 @@ msgid "Preferences|Choose the navigation theme."
 msgstr ""
 
 msgid "Preferences|Choose the syntax highlighting theme used when viewing or editing code in GitLab."
-msgstr ""
-
-msgid "Preferences|Choose what content you want to see by default on your homepage."
 msgstr ""
 
 msgid "Preferences|Choose what content you want to see on a project’s overview page."
@@ -45896,6 +45899,9 @@ msgstr ""
 msgid "Projects"
 msgstr ""
 
+msgid "Projects (default)"
+msgstr ""
+
 msgid "Projects API"
 msgstr ""
 
@@ -45945,6 +45951,9 @@ msgid "Projects with this topic"
 msgstr ""
 
 msgid "Projects with write access"
+msgstr ""
+
+msgid "Projects' Activity"
 msgstr ""
 
 msgid "ProjectsEdit|An error occurred updating this project. Please try again."
@@ -67254,9 +67263,6 @@ msgstr ""
 msgid "Your %{strong}%{plan_name}%{strong_close} subscription for %{strong}%{namespace_name}%{strong_close} will expire on %{strong}%{expires_on}%{strong_close}."
 msgstr ""
 
-msgid "Your Activity"
-msgstr ""
-
 msgid "Your CI runner usage CSV export containing the top %{exported_objects} has been added to this email as an attachment."
 msgstr ""
 
@@ -67291,9 +67297,6 @@ msgid "Your Chain of Custody CSV export for the group %{group_link} has been add
 msgstr ""
 
 msgid "Your Chain of Custody CSV export for the group %{group_name} has been added to this email as an attachment."
-msgstr ""
-
-msgid "Your Contributed Projects (default)"
 msgstr ""
 
 msgid "Your DevOps Reports give an overview of how you are using GitLab from a feature perspective. Use them to view how you compare with other organizations, and how your teams compare against each other."
@@ -67332,16 +67335,7 @@ msgstr ""
 msgid "Your GitLab version"
 msgstr ""
 
-msgid "Your Groups"
-msgstr ""
-
 msgid "Your Personal Access Token was revoked"
-msgstr ""
-
-msgid "Your Projects (default)"
-msgstr ""
-
-msgid "Your Projects' Activity"
 msgstr ""
 
 msgid "Your SSH key has expired"
@@ -67357,9 +67351,6 @@ msgid "Your SSH keys"
 msgstr ""
 
 msgid "Your Time-based OTP device was registered!"
-msgstr ""
-
-msgid "Your To-Do List"
 msgstr ""
 
 msgid "Your WebAuthn device did not send a valid JSON response."

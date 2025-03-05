@@ -22,8 +22,8 @@ components:
           targetPort: 3038
         - name: workhorse-3333
           targetPort: 3333
-        - name: registry-5000
-          targetPort: 5000
+        - name: registry-5100
+          targetPort: 5100
         - name: jaeger-5778
           targetPort: 5778
         - name: nginx-8080

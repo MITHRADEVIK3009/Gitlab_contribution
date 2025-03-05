@@ -83,7 +83,7 @@ geo:
   node_name: gdk
   registry_replication:
     enabled: false
-    primary_api_url: http://localhost:5000
+    primary_api_url: http://localhost:5100
   secondary: false
 git:
   bin: "/usr/local/bin/git"
@@ -493,7 +493,7 @@ registry:
   host: 127.0.0.1
   listen_address: 127.0.0.1
   notifications_enabled: false
-  port: 5000
+  port: 5100
   read_only_maintenance_enabled: false
   self_signed: false
   version: v4.14.0-gitlab

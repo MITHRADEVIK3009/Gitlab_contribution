@@ -643,7 +643,7 @@ module GDK
       string(:node_name) { config.gdk_root.basename.to_s }
       settings :registry_replication do
         bool(:enabled) { false }
-        string(:primary_api_url) { 'http://localhost:5000' }
+        string(:primary_api_url) { 'http://localhost:5100' }
       end
       settings :experimental do
         bool(:allow_secondary_tests_in_primary) { false }

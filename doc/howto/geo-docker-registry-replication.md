@@ -61,7 +61,7 @@ Enable registry replication on secondary node in your `gdk.yml`:
 geo:
   registry_replication:
     enabled: true
-    primary_api_url: http://localhost:5000 # internal address to the primary registry, will be used by GitLab to directly communicate with primary registry API
+    primary_api_url: http://localhost:5100 # internal address to the primary registry, will be used by GitLab to directly communicate with primary registry API
 ```
 
 ### Install certificates on the secondary node

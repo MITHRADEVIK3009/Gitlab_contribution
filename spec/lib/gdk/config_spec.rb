@@ -982,18 +982,18 @@ RSpec.describe GDK::Config do
 
       describe '#primary_api_url' do
         it 'returns default URL' do
-          expect(config.geo.registry_replication.primary_api_url).to eq('http://localhost:5000')
+          expect(config.geo.registry_replication.primary_api_url).to eq('http://localhost:5100')
         end
 
         context 'when URL is specified' do
           let(:yaml) do
             {
-              'geo' => { 'registry_replication' => { "primary_api_url" => 'http://localhost:5001' } }
+              'geo' => { 'registry_replication' => { "primary_api_url" => 'http://localhost:5101' } }
             }
           end
 
           it 'returns URL from configuration file' do
-            expect(config.geo.registry_replication.primary_api_url).to eq('http://localhost:5001')
+            expect(config.geo.registry_replication.primary_api_url).to eq('http://localhost:5101')
           end
         end
       end
@@ -2482,14 +2482,14 @@ RSpec.describe GDK::Config do
     end
 
     describe '#port' do
-      it 'returns 5000 by default' do
-        expect(config.registry.port).to eq(5000)
+      it 'returns 5100 by default' do
+        expect(config.registry.port).to eq(5100)
       end
     end
 
     describe '#__listen' do
-      it 'returns gdk.example.com:5000 by default' do
-        expect(config.registry.__listen).to eq('gdk.example.com:5000')
+      it 'returns gdk.example.com:5100 by default' do
+        expect(config.registry.__listen).to eq('gdk.example.com:5100')
       end
     end
 

@@ -147,9 +147,9 @@ RSpec.describe Packages::PackageFile, type: :model, feature_category: :package_r
     let(:package_files) { [package_file1, package_file2, package_file3, package_file4, package_file5] }
     let(:package_file_names) { package_files.map(&:file_name) }
 
-    subject { described_class.where(package_id: test_package_files.map(&:package_id)).pluck_file_names }
+    subject { described_class.where(package_id: package_files.map(&:package_id)).pluck_file_names }
 
-    it { is_expected.to match_array(test_package_file_names) }
+    it { is_expected.to match_array(package_file_names) }
 
     context 'when there are more than MAX_PLUCK records' do
       before do
@@ -158,7 +158,7 @@ RSpec.describe Packages::PackageFile, type: :model, feature_category: :package_r
 
       it 'limits the results to MAX_PLUCK' do
         expect(subject.length).to eq(2)
-        expect(test_package_file_names).to include(*subject)
+        expect(package_file_names).to include(*subject)
       end
     end
   end

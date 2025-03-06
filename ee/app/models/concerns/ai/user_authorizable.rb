@@ -101,34 +101,39 @@ module Ai
         allowed_to_use(...).namespace_ids
       end
 
-      def allowed_to_use(ai_feature, service_name: nil, licensed_feature: :ai_features)
-        feature_data = Gitlab::Llm::Utils::AiFeaturesCatalogue.search_by_name(ai_feature)
-        return Response.new(allowed?: false, namespace_ids: []) unless feature_data
-
-        service = CloudConnector::AvailableServices.find_by_name(service_name || ai_feature)
-        return Response.new(allowed?: false, namespace_ids: []) if service.name == :missing_service
-
-        # If the user has any relevant add-on purchase, they always have access to this service
-        purchases = service.add_on_purchases.assigned_to_user(self)
-
-        if purchases.any?
-          return Response.new(allowed?: true, namespace_ids: purchases.uniq_namespace_ids, enablement_type: 'add_on')
-        end
-
-        # If the user doesn't have add-on purchases and the service isn't free, they don't have access
-        return Response.new(allowed?: false, namespace_ids: []) unless service.free_access?
-
-        if Gitlab::Saas.feature_available?(:duo_chat_on_saas)
-          seats = namespaces_allowed_in_com(feature_data[:maturity])
-          if seats.any?
-            Response.new(allowed?: true, namespace_ids: seats, enablement_type: 'tier')
-          else
-            Response.new(allowed?: false, namespace_ids: [])
-          end
-        else
-          Response.new(allowed?: licensed_to_use_in_sm?(licensed_feature), namespace_ids: [])
-        end
+      def allowed_to_use(...)
+        Response.new(allowed?: true, namespace_ids: [])
       end
+
+      # def allowed_to_use(ai_feature, service_name: nil, licensed_feature: :ai_features)
+
+      #   feature_data = Gitlab::Llm::Utils::AiFeaturesCatalogue.search_by_name(ai_feature)
+      #   return Response.new(allowed?: false, namespace_ids: []) unless feature_data
+
+      #   service = CloudConnector::AvailableServices.find_by_name(service_name || ai_feature)
+      #   return Response.new(allowed?: false, namespace_ids: []) if service.name == :missing_service
+
+      #   # If the user has any relevant add-on purchase, they always have access to this service
+      #   purchases = service.add_on_purchases.assigned_to_user(self)
+
+      #   if purchases.any?
+      #     return Response.new(allowed?: true, namespace_ids: purchases.uniq_namespace_ids, enablement_type: 'add_on')
+      #   end
+
+      #   # If the user doesn't have add-on purchases and the service isn't free, they don't have access
+      #   return Response.new(allowed?: false, namespace_ids: []) unless service.free_access?
+
+      #   if Gitlab::Saas.feature_available?(:duo_chat_on_saas)
+      #     seats = namespaces_allowed_in_com(feature_data[:maturity])
+      #     if seats.any?
+      #       Response.new(allowed?: true, namespace_ids: seats, enablement_type: 'tier')
+      #     else
+      #       Response.new(allowed?: false, namespace_ids: [])
+      #     end
+      #   else
+      #     Response.new(allowed?: licensed_to_use_in_sm?(licensed_feature), namespace_ids: [])
+      #   end
+      # end
 
       private
 

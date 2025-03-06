@@ -144,8 +144,8 @@ RSpec.describe Packages::PackageFile, type: :model, feature_category: :package_r
   end
 
   describe '.pluck_file_names' do
-    let(:test_package_files) { [package_file1, package_file2, package_file3, package_file4, package_file5] }
-    let(:test_package_file_names) { test_package_files.map(&:file_name) }
+    let(:package_files) { [package_file1, package_file2, package_file3, package_file4, package_file5] }
+    let(:package_file_names) { package_files.map(&:file_name) }
 
     subject { described_class.where(package_id: test_package_files.map(&:package_id)).pluck_file_names }
 

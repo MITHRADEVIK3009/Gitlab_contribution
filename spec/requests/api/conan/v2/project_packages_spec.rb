@@ -82,7 +82,7 @@ RSpec.describe API::Conan::V2::ProjectPackages, feature_category: :package_regis
       # This is a non-existent revision
       let(:recipe_path) { 'test/9.0.0/namespace1+project-1/stable' }
 
-      it_behaves_like 'returning response status with message', status: :not_found, message: "404 Package Not Found"
+      it_behaves_like 'returning response status with message', status: :not_found, message: '404 Package Not Found'
     end
   end
 

@@ -99,6 +99,65 @@ Then run the daemon:
 ./run-slapd # stays attached in the current terminal
 ```
 
+We can add individual users, groups, and their membership as well if we so desire:
+
+```shell
+ cd <gdk-directory>/gitlab-openldap
+```
+
+Create an LDIF file with following content. Feel free to change user, group metadata:
+
+```shell
+# User Entries
+
+# User 1: guestuser
+dn: uid=guestuser,ou=people,dc=example,dc=com
+objectClass: inetOrgPerson
+objectClass: posixAccount
+objectClass: shadowAccount
+uid: guestuser
+sn: User
+givenName: Guest
+cn: Guest User
+displayName: Guest User
+uidNumber: 10001
+gidNumber: 10001
+# hashed value for 'password' - you may want to change this
+userPassword: {SSHA}qqLFjamdd1cru4RV815+FiSxh/54rfbd
+gecos: Guest User
+loginShell: /bin/bash
+homeDirectory: /home/guestuser
+shadowExpire: -1
+shadowFlag: 0
+shadowWarning: 7
+shadowMin: 8
+shadowMax: 999999
+shadowLastChange: 10877
+mail: guestuser@test.com
+postalCode: 10000
+l: Example City
+o: Example
+mobile: +1 555 123 4567
+title: Guest User
+initials: GU
+
+# Group Entries
+
+# Group 1: GUEST
+dn: cn=GUEST,ou=groups,dc=example,dc=com
+objectClass: groupOfNames
+cn: GUEST
+description: Group for guest users
+member: uid=guestuser,ou=people,dc=example,dc=com
+
+```
+
+Run an `ldapadd` command to add this to your LDAP server:
+
+```shell
+ldapadd -H "ldap://127.0.0.1:3890" -x -D "cn=admin,dc=example,dc=com" -w password -f <your new created ldif file name>.ldif
+```
+
 ### Configuring GitLab
 
 In `<gdk-directory>/gitlab/config/gitlab.yml` under `production:` and `ldap:`, change the following keys to the values

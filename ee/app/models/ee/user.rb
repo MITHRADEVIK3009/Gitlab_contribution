@@ -85,6 +85,9 @@ module EE
       has_many :minimal_access_groups, through: :minimal_access_group_members, source: :group
       has_many :elevated_members, -> { elevated_guests }, class_name: 'Member'
 
+      has_many :requested_member_approvals, class_name: '::GitlabSubscriptions::MemberManagement::MemberApproval', foreign_key: 'requested_by_id'
+      has_many :reviewed_member_approvals, class_name: '::GitlabSubscriptions::MemberManagement::MemberApproval', foreign_key: 'reviewed_by_id'
+
       has_many :users_ops_dashboard_projects
       has_many :ops_dashboard_projects, through: :users_ops_dashboard_projects, source: :project
       has_many :users_security_dashboard_projects
@@ -697,24 +700,6 @@ module EE
     end
 
     protected
-
-    override :ci_owned_group_runners
-    def ci_owned_group_runners
-      return super unless ::Feature.enabled?(:owned_runners_via_admin_runners, self)
-
-      cte_namespace_ids = ::Gitlab::SQL::CTE.new(
-        :cte_namespace_ids,
-        ::Ci::NamespaceMirror.from_union([
-          ci_namespace_mirrors_for_group_members(::Gitlab::Access::OWNER).select(:namespace_id),
-          ci_namespace_mirrors_permitted_to(:admin_runners).select(:namespace_id)
-        ])
-      )
-
-      ::Ci::Runner
-        .with(cte_namespace_ids.to_arel)
-        .joins(:runner_namespaces)
-        .where('ci_runner_namespaces.namespace_id IN (SELECT namespace_id FROM cte_namespace_ids)')
-    end
 
     override :password_required?
     def password_required?(*)

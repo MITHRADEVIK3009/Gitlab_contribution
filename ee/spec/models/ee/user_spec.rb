@@ -85,7 +85,8 @@ RSpec.describe User, feature_category: :system_access do
     it { is_expected.to have_many(:group_saml_identities).class_name('::Identity') }
     it { is_expected.to have_many(:group_saml_providers).through(:group_saml_identities).source(:saml_provider) }
     it { is_expected.to have_many(:project_deletion_schedules).class_name('::Projects::DeletionSchedule').inverse_of(:deleting_user) }
-
+    it { is_expected.to have_many(:requested_member_approvals).class_name('::GitlabSubscriptions::MemberManagement::MemberApproval').with_foreign_key(:requested_by_id) }
+    it { is_expected.to have_many(:reviewed_member_approvals).class_name('::GitlabSubscriptions::MemberManagement::MemberApproval').with_foreign_key(:reviewed_by_id) }
     it { is_expected.to have_one(:pipl_user).class_name('ComplianceManagement::PiplUser') }
     it { is_expected.to have_many(:user_member_roles) }
     it { is_expected.to have_many(:group_scim_identities).class_name('GroupScimIdentity') }
@@ -3741,14 +3742,8 @@ RSpec.describe User, feature_category: :system_access do
             create(:group_member, :guest, member_role: role, source: source, user: user)
           end
 
-          it { is_expected.to match_array(expected_runners) }
-
-          context 'with `owned_runners_via_admin_runners` disabled' do
-            before do
-              stub_feature_flags(owned_runners_via_admin_runners: false)
-            end
-
-            it { is_expected.to be_empty }
+          it "returns the expected runners", pending: 'Related to: https://gitlab.com/gitlab-org/gitlab/-/issues/477585' do
+            is_expected.to match_array(expected_runners)
           end
         end
       end
@@ -3760,7 +3755,7 @@ RSpec.describe User, feature_category: :system_access do
           create(:group_member, :guest, member_role: admin_runners_a, source: group_aa, user: user)
         end
 
-        it 'does not include ancestor groups of other project' do
+        it 'does not include ancestor groups of other project', pending: 'Related to: https://gitlab.com/gitlab-org/gitlab/-/issues/477585' do
           is_expected.to contain_exactly(group_aa_runner, group_aaa_runner)
         end
       end

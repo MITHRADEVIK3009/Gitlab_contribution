@@ -608,8 +608,7 @@ module EE
 
     override :block_seat_overages?
     def block_seat_overages?
-      ::Feature.enabled?(:block_seat_overages, self, type: :beta) &&
-        ::Gitlab::Saas.feature_available?(:gitlab_com_subscriptions) &&
+      ::Gitlab::Saas.feature_available?(:gitlab_com_subscriptions) &&
         namespace_settings.seat_control_block_overages?
     end
 
@@ -699,9 +698,13 @@ module EE
     end
 
     def vulnerability_scanners
-      if ::Feature.enabled?(:group_vulnerability_scanners_using_statistics, self)
+      # Disabling this feature flag would break GitLab.com post Secure Decomposition, so we are ensuring it's
+      # always active for GitLab.com. See https://gitlab.com/gitlab-org/gitlab/-/issues/523212 for more info.
+      # rubocop:disable Gitlab/AvoidGitlabInstanceChecks -- Intentional Platform disable
+      if ::Feature.enabled?(:group_vulnerability_scanners_using_statistics, self) || ::Gitlab.com?
         return ::Vulnerabilities::Scanner.where(project: Vulnerabilities::Statistic.by_group(self).unarchived.select(:project_id))
       end
+      # rubocop:enable Gitlab/AvoidGitlabInstanceChecks
 
       ::Vulnerabilities::Scanner.where(project: projects_for_group_and_its_subgroups_without_deleted)
         .allow_cross_joins_across_databases(url: 'https://gitlab.com/gitlab-org/gitlab/-/issues/514673')

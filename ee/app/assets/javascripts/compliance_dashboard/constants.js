@@ -67,20 +67,22 @@ export const i18n = {
   tooltipMessageNoAccess: s__(
     'ComplianceFrameworks|You must have the Owner role for the top-level group %{strongStart}namespace%{strongEnd}',
   ),
-  frameworksTab: s__('Compliance Center|Frameworks'),
-  projectsTab: __('Projects'),
-  projectTab: __('Project'),
   heading: __('Compliance center'),
-  standardsAdherenceTab: s__('Compliance Center|Standards Adherence'),
   subheading: s__(
     'Compliance Center|Report and manage standards adherence, violations, and compliance frameworks for the group. %{linkStart}Learn more%{linkEnd}.',
   ),
+  frameworksTab: s__('Compliance Center|Frameworks'),
+  projectsTab: __('Projects'),
+  projectTab: __('Project'),
+  standardsAdherenceTab: s__('Compliance Center|Standards Adherence'),
   violationsTab: s__('Compliance Center|Violations'),
 };
 
 export const POLICY_SCOPES_DOCS_URL = `${DOCS_URL_IN_EE_DIR}/user/application_security/policies/_index.html#scope`;
 
 export const CREATE_FRAMEWORKS_DOCS_URL = `${DOCS_URL_IN_EE_DIR}/user/group/compliance_frameworks.html#prerequisites`;
+
+export const STANDARDS_ADHERENCE_DOCS_URL = `${DOCS_URL_IN_EE_DIR}/user/compliance/compliance_center/compliance_standards_adherence_dashboard/`;
 
 export const FEEDBACK_ISSUE_URL = 'https://gitlab.com/gitlab-org/gitlab/-/issues/481586';
 

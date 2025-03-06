@@ -41,7 +41,7 @@ This document illustrates how to set up a SAML application in GDK using Okta as 
            label: 'Okta', 
            args: {
              assertion_consumer_service_url: '<GDK_URL>/users/auth/saml/callback',
-             idp_cert_fingerprint: '',
+             idp_cert_fingerprint: '<COPIED_SHA1_FROM_OKTA>',
              idp_sso_target_url: 'https://dev-12345678.okta.com/app/dev-12345678_xxxxxxx_1/xxxxxxxxxxxx/sso/saml',
              issuer: 'GDK_URL',
              name_identifier_format: 'urn:oasis:names:tc:SAML:2.0:nameid-format:persistent'

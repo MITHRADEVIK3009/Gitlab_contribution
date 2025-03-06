@@ -48,7 +48,7 @@ class AsdfToMise
       original = content.dup
 
       mise_line = "# Added by GDK bootstrap\n#{scripts[:mise]}"
-      pattern = %r{# Added by GDK bootstrap\nsource .*?/\.asdf/#{Regexp.escape(scripts[:asdf])}}
+      pattern = %r{# Added by GDK bootstrap\n(\.|source) .*?/\.asdf/#{Regexp.escape(scripts[:asdf])}}
 
       next unless content.match?(pattern)
 

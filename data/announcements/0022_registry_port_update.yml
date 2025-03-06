@@ -1,0 +1,14 @@
+---
+header: Default port for the registry changed from 5000 to 5100
+body: |
+  The default port for the registry has changed from `5000` to `5100` due to conflicts with macOS Control Center.
+
+  If you were using the default port, please run:
+
+  ```shell
+  gdk reconfigure && gdk restart
+  ```
+
+  If you have set a custom port in `gdk.yml`, you don't need to do anything.
+
+  For more details, see <https://gitlab.com/gitlab-org/gitlab-development-kit/-/issues/2479>.

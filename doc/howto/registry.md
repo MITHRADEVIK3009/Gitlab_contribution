@@ -6,24 +6,6 @@ Depending on your needs, you can set up Container Registry locally in the follow
 - Use the Container Registry as an insecure registry (can push and pull images).
 - Use the Container Registry with a self-signed certificate (can push and pull images).
 
-## Check AirPlay Receiver process on macOS
-
-If you are running macOS Monterey, the `AirPlay Receiver` process
-[may be listening on port 5000](https://developer.apple.com/forums/thread/682332). This
-interferes with the Container Registry if it's bound to localhost, as it
-listens on the same port. See the [Apple support thread](https://developer.apple.com/forums/thread/682332) for instructions on
-turning off AirPlay Receiver temporarily.
-
-To check if AirPlay Receiver is listening on port 5000, you can run
-`curl` with the `-i` flag to include protocol response headers:
-
-```shell
-curl -i registry.test:5000
-```
-
-If you see `Server: AirTunes/605.1` in the response, AirPlay Receiver is
-listening on the port and should be disabled.
-
 ## Set up Container Registry to display in UI only
 
 To set up Container Registry to display in the UI only (but not be able to push or pull images) add the following to your `gdk.yml`:
@@ -63,7 +45,7 @@ In these instructions, we assume you [set up `registry.test`](local_network.md).
      listen_address: 0.0.0.0
    ```
 
-1. Locate the Docker daemon configuration file and set the `insecure-registries` directive to point to the local registry `registry.test:5000`:
+1. Locate the Docker daemon configuration file and set the `insecure-registries` directive to point to the local registry `registry.test:5100`:
    - For Rancher Desktop, see [modify Docker daemon configuration in Rancher Desktop VM](https://github.com/rancher-sandbox/rancher-desktop/discussions/1477).
    - For Colima, see [How to customize Docker config e.g. add insecure registries?](https://github.com/abiosoft/colima/blob/main/docs/FAQ.md#how-to-customize-docker-config-eg-add-insecure-registries).
    - For general information, see the [Docker documentation](https://docs.docker.com/registry/insecure/#deploy-a-plain-http-registry).
@@ -104,10 +86,10 @@ registry   : level=warning msg="No HTTP secret provided - generated random secre
 registry   : level=info msg="redis not configured" go.version=go1.11.2 ...
 registry   : level=info msg="Starting upload purge in 13m0s" go.version=go1.11.2 ...
 registry   : level=info msg="using inmemory blob descriptor cache" go.version=go1.11.2 ...
-registry   : level=info msg="listening on [::]:5000" go.version=go1.11.2 ...
+registry   : level=info msg="listening on [::]:5100" go.version=go1.11.2 ...
 ```
 
-Visit `$REGISTRY_HOST:$REGISTRY_PORT` (such as `registry.test:5000`) in your browser.
+Visit `$REGISTRY_HOST:$REGISTRY_PORT` (such as `registry.test:5100`) in your browser.
 Any response, even a blank page, means that the registry is probably running. If the
 registry is running, the output of `gdk tail` changes.
 
@@ -120,7 +102,7 @@ If you're not using a self-signed certificate, you can instruct Docker to consid
 
 services:
   - name: docker:stable-dind
-    command: ["--insecure-registry=registry.test:5000"]
+    command: ["--insecure-registry=registry.test:5100"]
 ```
 
 ### Configure a local Docker-based runner
@@ -155,19 +137,19 @@ export GITLAB_TOKEN=...
 ##### Log in to the registry
 
 ```shell
-docker login gdk.test:5000 -u gitlab-token -p "$GITLAB_TOKEN"
+docker login gdk.test:5100 -u gitlab-token -p "$GITLAB_TOKEN"
 ```
 
 ##### Build and tag an image
 
 ```shell
-docker build -t gdk.test:5000/custom-docker-image .
+docker build -t gdk.test:5100/custom-docker-image .
 ```
 
 ##### Push the image to the local registry
 
 ```shell
-docker push gdk.test:5000/custom-docker-image
+docker push gdk.test:5100/custom-docker-image
 ```
 
 #### Using HTTP
@@ -201,7 +183,7 @@ The commands below assume a self-signed registry with authentication enabled, as
 
 ```shell
 curl --cacert registry_host.crt -H "Authorization: Bearer $GITLAB_REGISTRY_JWT" \
-  gdk.test:5000/v2/_catalog
+  gdk.test:5100/v2/_catalog
 ```
 
 ```json
@@ -220,7 +202,7 @@ curl --cacert registry_host.crt -H "Authorization: Bearer $GITLAB_REGISTRY_JWT" 
 
 ```shell
 curl --cacert registry_host.crt -H "Authorization: Bearer $GITLAB_REGISTRY_JWT" \
-  gdk.test:5000/v2/secure-group/tests/ruby-bundler/master/tags/list
+  gdk.test:5100/v2/secure-group/tests/ruby-bundler/master/tags/list
 ```
 
 ```json
@@ -237,7 +219,7 @@ curl --cacert registry_host.crt -H "Authorization: Bearer $GITLAB_REGISTRY_JWT" 
 
 ```shell
 curl --cacert registry_host.crt -H "Authorization: Bearer $GITLAB_REGISTRY_JWT" \
-  gdk.test:5000/v2/secure-group/tests/ruby-bundler/master/manifests/3bf5c8efcd276bf6133ccb787e54b7020a00b99c
+  gdk.test:5100/v2/secure-group/tests/ruby-bundler/master/manifests/3bf5c8efcd276bf6133ccb787e54b7020a00b99c
 ```
 
 ```json
@@ -259,7 +241,7 @@ curl --cacert registry_host.crt -H "Authorization: Bearer $GITLAB_REGISTRY_JWT" 
 curl --cacert registry_host.crt \
   -H "Authorization: Bearer $GITLAB_REGISTRY_JWT" \
   -H 'Accept: application/vnd.docker.distribution.manifest.v2+json' \
-  gdk.test:5000/v2/secure-group/tests/ruby-bundler/master/manifests/3bf5c8efcd276bf6133ccb787e54b7020a00b99c
+  gdk.test:5100/v2/secure-group/tests/ruby-bundler/master/manifests/3bf5c8efcd276bf6133ccb787e54b7020a00b99c
 ```
 
 ```json
@@ -284,7 +266,7 @@ curl --cacert registry_host.crt \
 
 ```shell
 curl --cacert registry_host.crt -H "Authorization: Bearer $GITLAB_REGISTRY_JWT" \
-  gdk.test:5000/v2/secure-group/tests/ruby-bundler/master/blobs/sha256:e79bb959ec00faf01da52437df4fad4537ec669f60455a38ad583ec2b8f00498
+  gdk.test:5100/v2/secure-group/tests/ruby-bundler/master/blobs/sha256:e79bb959ec00faf01da52437df4fad4537ec669f60455a38ad583ec2b8f00498
 ```
 
 ### Using a custom Docker image as the main pipeline build image
@@ -302,13 +284,13 @@ pipelines.
 1. Build and tag an image from within the same directory as the `Dockerfile` for the project.
 
    ```shell
-   docker build -t gdk.test:5000/custom-docker-image .
+   docker build -t gdk.test:5100/custom-docker-image .
    ```
 
 1. Push the image to the registry. (See [Configuring the GitLab Docker runner to automatically pull images](#configuring-the-gitlab-docker-runner-to-automatically-pull-images) for the preferred method which doesn't require you to constantly push the image after each change.)
 
    ```shell
-   docker push gdk.test:5000/custom-docker-image
+   docker push gdk.test:5100/custom-docker-image
    ```
 
    You should follow the directions given in the [Configuring the GitLab Docker runner to automatically pull images](#configuring-the-gitlab-docker-runner-to-automatically-pull-images) section to avoid pushing images altogether.
@@ -316,7 +298,7 @@ pipelines.
 1. Create a `.gitlab-ci.yml` and add it to the Git repository for the project. Configure the `image` directive in the `.gitlab-ci.yml` file to reference the `custom-docker-image` which was tagged and pushed in previous steps:
 
    ```yaml
-   image: gdk.test:5000/custom-docker-image
+   image: gdk.test:5100/custom-docker-image
 
    stages:
      - test
@@ -374,7 +356,7 @@ image: docker:stable
 
 services:
   - name: docker:stable-dind
-    command: ["--insecure-registry=gdk.test:5000"] # Only required if the registry is insecure
+    command: ["--insecure-registry=gdk.test:5100"] # Only required if the registry is insecure
 
 stages:
   - build
@@ -395,7 +377,7 @@ To verify that the build stage has successfully pushed an image to your local Gi
 **Some notes about the above `.gitlab-yml.ci` configuration file:**
 
 - The variable `DOCKER_TLS_CERTDIR: ""` is required in the `build` stage because of a breaking change introduced by Docker 19.03, described [here](https://about.gitlab.com/2019/07/31/docker-in-docker-with-docker-19-dot-03/).
-- It's only necessary to set `--insecure-registry=gdk.test:5000` for the `docker:stable-dind` if you have not set up a [trusted self-signed registry](#set-up-pushing-and-pulling-of-images-over-https).
+- It's only necessary to set `--insecure-registry=gdk.test:5100` for the `docker:stable-dind` if you have not set up a [trusted self-signed registry](#set-up-pushing-and-pulling-of-images-over-https).
 
 ### Pushing multi-arch images to local GitLab container registry
 
@@ -410,7 +392,7 @@ To verify that the build stage has successfully pushed an image to your local Gi
 1. If your local registry does not use HTTPS, add the following to `~/.docker/buildx/buildkitd.default.toml`. Create the file if it doesn't exist:
 
    ```toml
-   [registry."registry.test:5000"]
+   [registry."registry.test:5100"]
      http = true
      insecure = true
    ```
@@ -432,19 +414,19 @@ To verify that the build stage has successfully pushed an image to your local Gi
    1. Tag the multi-arch image so you can push it to your local registry:
 
       ```shell
-      docker tag alpine:latest registry.test:5000/path/to/project:platform-specific
+      docker tag alpine:latest registry.test:5100/path/to/project:platform-specific
       ```
 
    1. Push a single-architecture image from the multi-arch image that matches your host machine architecture:
 
       ```shell
-      docker push registry.test:5000/path/to/project:platform-specific
+      docker push registry.test:5100/path/to/project:platform-specific
       ```
 
    1. Push a multi-arch image to the local registry:
 
       ```shell
-      docker buildx imagetools create --builder=multi-arch-builder --tag registry.test:5000/path/to/project:multi-arch alpine:latest
+      docker buildx imagetools create --builder=multi-arch-builder --tag registry.test:5100/path/to/project:multi-arch alpine:latest
       ```
 
 ### Running container scanning on a local Docker image created by a build step in your pipeline
@@ -461,7 +443,7 @@ image: docker:stable
 
 services:
   - name: docker:stable-dind
-    command: ["--insecure-registry=gdk.test:5000"] # Only required if the registry is insecure
+    command: ["--insecure-registry=gdk.test:5100"] # Only required if the registry is insecure
 
 stages:
   - build
@@ -571,7 +553,7 @@ To test development versions of the container registry against GDK:
   Verify the logs have a field: `"version":"registry-dev"`:
 
    ```plaintext
-   2024-09-26_21:36:36.51052 registry              : {"go_version":"go1.22.0","instance_id":"2b3c8aba-4214-4f97-988b-21b6043e08be","level":"info","msg":"listening on [::]:5000","time":"2024-09-26T15:36:36.510-06:00","version":"registry-dev"}
+   2024-09-26_21:36:36.51052 registry              : {"go_version":"go1.22.0","instance_id":"2b3c8aba-4214-4f97-988b-21b6043e08be","level":"info","msg":"listening on [::]:5100","time":"2024-09-26T15:36:36.510-06:00","version":"registry-dev"}
    ```
 
 ### Use local GitLab container registry with AutoDevops pipelines
@@ -583,7 +565,7 @@ When testing AutoDevops pipelines with a local registry, you can receive errors 
   ```shell
   $ /build/build.sh
   Logging to GitLab Container Registry with CI credentials...
-  Error response from daemon: Get https://gdk.test:5000/v2/: x509: certificate signed by unknown authority
+  Error response from daemon: Get https://gdk.test:5100/v2/: x509: certificate signed by unknown authority
   ERROR: Job failed: command terminated with exit code 1
   ```
 
@@ -592,7 +574,7 @@ When testing AutoDevops pipelines with a local registry, you can receive errors 
   ```shell
   $ /build/build.sh
   Logging to GitLab Container Registry with CI credentials...
-  Error response from daemon: Get https://gdk.test:5000/v2/: http: server gave HTTP response to HTTPS client
+  Error response from daemon: Get https://gdk.test:5100/v2/: http: server gave HTTP response to HTTPS client
   ERROR: Job failed: command terminated with exit code 1
   ```
 
@@ -607,7 +589,7 @@ build:
   services:
     - name: docker:stable-dind
       # Only required if the registry is insecure or used self signed certificate
-      command: ["--insecure-registry=gdk.test:5000"]
+      command: ["--insecure-registry=gdk.test:5100"]
 ```
 
 And for example, if you have minikube as a Kubernetes runner
@@ -616,7 +598,7 @@ and you configured a self-signed registry, you can add a generated certificate t
 1. Run the following on your GDK instance:
 
    ```shell
-   $ cat ~/.docker/certs.d/gdk.test\:5000/ca.crt
+   $ cat ~/.docker/certs.d/gdk.test\:5100/ca.crt
    -----BEGIN CERTIFICATE-----
    ...
    -----END CERTIFICATE-----
@@ -626,8 +608,8 @@ and you configured a self-signed registry, you can add a generated certificate t
 
    ```shell
    $ minikube ssh
-   $ sudo mkdir -p /etc/docker/certs.d/gdk.test\:5000
-   $ sudo tee /etc/docker/certs.d/gdk.test\:5000/ca.crt > /dev/null <<EOT
+   $ sudo mkdir -p /etc/docker/certs.d/gdk.test\:5100
+   $ sudo tee /etc/docker/certs.d/gdk.test\:5100/ca.crt > /dev/null <<EOT
    -----BEGIN CERTIFICATE-----
    ...
    -----END CERTIFICATE-----
@@ -639,7 +621,7 @@ and you configured a self-signed registry, you can add a generated certificate t
 Or if you are using insecure registry, you can run minikube with command like:
 
 ```shell
-minikube start --insecure-registry="gdk.test:5000"
+minikube start --insecure-registry="gdk.test:5100"
 ```
 
 Then the AutoDevOps pipeline should be able to build images and run them inside of Kubernetes.

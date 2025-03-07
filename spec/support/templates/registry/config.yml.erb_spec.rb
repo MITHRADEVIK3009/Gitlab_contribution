@@ -23,7 +23,7 @@ RSpec.describe 'support/templates/registry/config.yml.erb' do
         'sslmode' => 'disable'
       },
       'health' => { 'storagedriver' => { 'enabled' => true, 'interval' => '10s', 'threshold' => 3 } },
-      'http' => { 'addr' => :'5000', 'headers' => { 'X-Content-Type-Options' => ['nosniff'] } },
+      'http' => { 'addr' => :'5100', 'headers' => { 'X-Content-Type-Options' => ['nosniff'] } },
       'log' => { 'level' => 'info' },
       'storage' => {
         'cache' => { 'blobdescriptor' => 'inmemory' },

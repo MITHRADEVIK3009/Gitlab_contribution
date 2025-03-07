@@ -167,7 +167,7 @@ Alternatively, you can set the `certificate-authority` of `agentk`'s Kubernetes 
    For example, with the default ports:
 
    - GitLab would now be available on `http://gdk.test:3000`.
-   - The registry would now be available on `https://gdk.test:5000`.
+   - The registry would now be available on `https://gdk.test:5100`.
 
 1. Run `gdk reconfigure` to apply the above change.
 1. Deploy `agentk`:

@@ -70,7 +70,7 @@ You can run the GitLab Docs site using HTTPS. For more information, see [NGINX](
 The full published documentation suite [includes additional documentation](https://docs.gitlab.com/development/documentation/site_architecture/)
 from outside the [`gitlab` project](https://gitlab.com/gitlab-org/gitlab).
 
-To be able to make and preview changes to the additional documentation:
+To make and preview changes to the additional documentation:
 
 1. Run the following commands as required:
 
@@ -84,10 +84,10 @@ To be able to make and preview changes to the additional documentation:
 1. Run `gdk update` to:
    - Clone the additional projects for the first time, or update existing local copies.
    - Compile a published version of the additional documentation.
-1. Start the `gitlab-docs` service if not already running:
+1. Start the `docs-gitlab-com` service if not already running:
 
    ```shell
-   gdk start gitlab-docs
+   gdk start docs-gitlab-com
    ```
 
 NOTE:

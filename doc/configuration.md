@@ -324,7 +324,7 @@ Under the `docs_gitlab_com` key, you can define the following settings:
 | Setting                       | Default | Description |
 |:------------------------------|:--------|:------------|
 | `docs_gitlab_com.enabled`     | `false` | Set to `true` to enable [`docs-gitlab-com`](https://gitlab.com/gitlab-org/technical-writing/docs-gitlab-com) to be managed by GDK. |
-| `docs_gitlab_com.auto_update` | `true`  | Set to `false` to disable updating the `gitlab-docs` checkout. |
+| `docs_gitlab_com.auto_update` | `true`  | Set to `false` to disable updating the `docs-gitlab-com` checkout. |
 | `docs_gitlab_com.port`        | `1313`  | The port for Hugo to listen on. |
 
 For more information on using GitLab Docs with GDK, see the [GitLab Docs how to](howto/gitlab_docs.md).

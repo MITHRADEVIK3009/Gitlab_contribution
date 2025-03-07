@@ -30,10 +30,6 @@ praefect: exec <%= config.praefect.__praefect_build_bin_path %> --config <%= con
 #
 <%= '#' unless config.gitlab_pages? %>gitlab-pages: exec gitlab-pages/bin/gitlab-pages -config=<%= gdk_root.join('gitlab-pages', 'gitlab-pages.conf') %>
 
-# Container Registry
-#
-<%= '#' unless config.registry? %>registry: exec support/exec-cd container-registry bin/registry serve <%= gdk_root.join('registry', 'config.yml') %>
-
 # Additional services
 #
 <%= '#' unless config.zoekt? %>gitlab-zoekt-indexer-development-1: exec gitlab-zoekt-indexer/bin/gitlab-zoekt-indexer -index_dir zoekt-data/development/index -listen :<%= config.zoekt.index_port_dev_1 %> -secret_path <%= config.gitlab_shell.dir.join('.gitlab_shell_secret') %> -self_url "http://localhost:<%= config.zoekt.index_port_dev_1 %>" -search_url "http://localhost:<%= config.zoekt.web_port_dev_1 %>" -gitlab_url <%= config.__uri %>

@@ -19,7 +19,7 @@ yum install nginx
 ```
 
 Versions of NGINX packaged with some Linux distributions might not work.
-You should install the [homebrew version of NGINX](https://formulae.brew.sh/formula/nginx) using
+You should install the [Homebrew version of NGINX](https://formulae.brew.sh/formula/nginx) using
 the [official NGINX installation](https://www.nginx.com/resources/wiki/start/topics/tutorials/install/).
 
 ## Add entry to /etc/hosts
@@ -137,8 +137,8 @@ GitLab should now be available for:
 
 GitLab Docs should now be available for:
 
-- HTTP: <http://gdk.test:3005>
-- HTTPS: <https://gdk.test:3030> (if you set up HTTPS).
+- HTTP: <http://gdk.test:1313>
+- HTTPS: <https://gdk.test:1313> (if you set up HTTPS).
 
 ## Troubleshooting
 

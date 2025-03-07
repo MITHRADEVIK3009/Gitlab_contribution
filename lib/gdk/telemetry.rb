@@ -39,6 +39,7 @@ module GDK
         architecture: GDK::Machine.architecture,
         version_manager: version_manager,
         team_member: team_member?,
+        enabled_services: enabled_services,
         session_id: session_id
       }
 
@@ -118,7 +119,8 @@ module GDK
         platform: GDK::Machine.platform,
         architecture: GDK::Machine.architecture,
         version_manager: version_manager,
-        team_member: team_member?
+        team_member: team_member?,
+        enabled_services: enabled_services
       })
     end
 
@@ -134,6 +136,10 @@ module GDK
     def self.team_member?
       Shellout.new(%w[git config --get user.email], chdir: GDK.config.gdk_root)
               .run.include?('@gitlab.com')
+    end
+
+    def self.enabled_services
+      (GDK::Services.enabled + GDK::Services.legacy.select(&:enabled?)).map(&:name)
     end
 
     def self.update_settings(username)

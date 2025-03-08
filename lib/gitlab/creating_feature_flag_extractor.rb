@@ -17,7 +17,7 @@ module Gitlab
       feature_flag_names = @description.to_s.scan(FEATURE_FLAG_CREATION_REGEX).flatten
 
       truncated_names = feature_flag_names.map do |name|
-        name.length > 63 ? name[0..62] : name
+        name.truncate(63, omission: '')
       end
 
       truncated_names.uniq

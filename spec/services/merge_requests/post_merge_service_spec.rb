@@ -81,6 +81,17 @@ RSpec.describe MergeRequests::PostMergeService, feature_category: :code_review_w
       expect { service.execute(mr) }.to change { Operations::FeatureFlag.count }.by(1)
     end
 
+    it 'does not create a feature flag if user includes Create ^<FF-name> but not authorized' do
+      mr = create(:merge_request, description: 'Created ^new_feature', assignees: [user],
+        target_branch: project.default_branch, source_branch: "test")
+      unauthorized_user = create(:user)
+      project.add_developer(unauthorized_user)
+      service = described_class.new(project: mr.project, current_user: unauthorized_user)
+      mr.project.add_maintainer(user)
+
+      expect { service.execute(mr) }.not_to change { Operations::FeatureFlag.count }
+    end
+
     it 'creates a feature flag with truncated name if the name exceed character limit' do
       feature_flag = 'Create ^new_feature_flag_with_extremely_long_name_for_testing_implementation_xyz_12345__'
       truncated_feature_flag = 'new_feature_flag_with_extremely_long_name_for_testing_implement'

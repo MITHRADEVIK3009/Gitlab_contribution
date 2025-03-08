@@ -43,6 +43,8 @@
 /coverage
 /db_backup
 /dev/
+/doc-site/public/
+/doc-site/.hugo_build.lock
 /elasticsearch*
 /env.runit
 /gdk-ce/**

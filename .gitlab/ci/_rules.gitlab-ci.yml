@@ -59,6 +59,7 @@
   - ".markdownlint.yml"
   - "package.json"
   - "yarn.lock"
+  - "doc-site/**/*"
 
 .docs-code-changes: &docs-code-changes
   - "**/*.{md}"

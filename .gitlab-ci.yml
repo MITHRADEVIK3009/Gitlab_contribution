@@ -41,6 +41,7 @@ stages:
   FF_USE_INIT_WITH_DOCKER_EXECUTOR: true
   TOOL_VERSION_MANAGER: "asdf"
   RUBYOPT: "--yjit"
+  HUGO_VERSION: "0.145.0"
 
 variables:
   <<: *default_variables

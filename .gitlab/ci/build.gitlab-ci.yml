@@ -5,6 +5,28 @@
   tags:
     - saas-linux-large-amd64
 
+build-docs:
+  stage: build
+  extends:
+    - .rules:docs-changes
+  image: hugomods/hugo:node-lts-${HUGO_VERSION}
+  script:
+    # Build the theme assets
+    - cd doc-site/themes/hugo-geekdoc
+    - npm install
+    - npm run build
+    - cd ../../
+    # Build the documentation site
+    - hugo --minify --contentDir ../docs
+  artifacts:
+    paths:
+      - doc-site/public/*
+    expire_in: 1 week
+  variables:
+    GIT_SUBMODULE_STRATEGY: recursive
+    GIT_SUBMODULE_PATHS: doc-site/themes/hugo-geekdoc
+    GIT_SUBMODULE_DEPTH: 1
+
 release-image:
   extends:
     - .build-job

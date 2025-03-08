@@ -87,6 +87,12 @@ export default {
             return res.data[key];
           });
 
+          reports.sort((a, b) => {
+            const scoreA = Number(a.create) + Number(a.update) + Number(a.delete);
+            const scoreB = Number(b.create) + Number(b.update) + Number(b.delete);
+            return scoreB - scoreA;
+          });
+
           const formattedData = this.prepareReports(reports);
 
           const { valid, invalid } = formattedData;

@@ -223,17 +223,16 @@ RSpec.describe RunPipelineScheduleWorker, feature_category: :pipeline_compositio
 
       before_all do
         project.add_maintainer(maintainer)
+        # Assign pipeline schedule a user and destroy that user
+        pipeline_schedule.update!(owner: user)
         user.destroy!
       end
 
       it 'sends an email notification to the project owner and maintainers' do
-        notification_service = instance_double(NotificationService)
-        allow(NotificationService).to receive(:new).and_return(notification_service)
+        expect(NotificationService).to receive_message_chain(:new, :pipeline_schedule_owner_unavailable)
+           .with(pipeline_schedule)
 
-        expect(notification_service).to receive(:pipeline_schedule_owner_unavailable)
-          .with(pipeline_schedule)
-
-        worker.perform(pipeline_schedule.id, user.id)
+        worker.perform(pipeline_schedule.id, maintainer.id)
       end
 
       it 'sends an email with the correct content' do
@@ -262,11 +261,15 @@ RSpec.describe RunPipelineScheduleWorker, feature_category: :pipeline_compositio
       it 'does not create a pipeline' do
         expect(Ci::CreatePipelineService).not_to receive(:new)
 
-        worker.perform(pipeline_schedule.id, user.id)
+        worker.perform(pipeline_schedule.id, maintainer.id)
       end
     end
 
     context 'when the schedule owner is still available' do
+      before_all do
+        project.add_developer(user)
+        pipeline_schedule.update!(owner: user)
+      end
       it 'does not send any email notifications' do
         notification_service = instance_double(NotificationService)
         allow(NotificationService).to receive(:new).and_return(notification_service)

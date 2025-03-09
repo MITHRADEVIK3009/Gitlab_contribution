@@ -336,6 +336,27 @@ RSpec.describe 'Copy as GFM', :js, feature_category: :markdown do
       end
 
       verify(
+        'PlantumlFilter: PlantUML diagram as converted from GFM to HTML',
+        <<~GFM
+          ```plantuml
+          Bob -> Sara : Hello
+          ```
+        GFM
+      )
+
+      verify(
+        'KrokiFilter: nomnoml diagram as converted from GFM to HTML',
+        <<~GFM
+          ```nomnoml
+          [Pirate|eyeCount: Int|raid();pillage()|
+            [beard]--[parrot]
+            [beard]-:>[foul mouth]
+          ]
+          ```
+        GFM
+      )
+
+      verify(
         'MermaidFilter: mermaid as converted from GFM to HTML',
         <<~GFM
           ```mermaid
@@ -851,6 +872,92 @@ RSpec.describe 'Copy as GFM', :js, feature_category: :markdown do
       output_gfm = html_to_gfm(html, 'transformCodeSelection', target: target)
       wait_for_requests
       expect(output_gfm.strip).to eq(gfm.strip)
+    end
+  end
+
+  describe '"Copy to clipboard" button' do
+    let_it_be(:project) { create(:project, :public) }
+    let_it_be(:user) { create(:user) }
+
+    let(:is_mac) { page.evaluate_script('navigator.platform').include?('Mac') }
+    # rubocop:disable RSpec/AvoidConditionalStatements -- We need to know which modifier key to use for the paste keyboard shortcut.
+    let(:modifier_key) { is_mac ? :command : :control }
+    # rubocop:enable RSpec/AvoidConditionalStatements
+
+    before_all do
+      project.add_maintainer(user)
+    end
+
+    shared_examples 'copies to clipboard' do |selector, markdown|
+      let(:issue) { create(:issue, project: project, description: markdown) }
+
+      before do
+        sign_in(user)
+        visit project_issue_path(project, issue)
+        wait_for_requests
+      end
+
+      it 'and pastes as GFM into Markdown field' do
+        within '.issuable-details .description' do
+          wrapper = find(selector)
+          wrapper.hover
+          within wrapper do
+            find('copy-code button').click
+          end
+        end
+        find('.tooltip', text: 'Copied')
+        sleep 2 # Allow extra time to ensure the clipboard's been populated.
+        comment_markdown_field = find('#note-body')
+        comment_markdown_field.send_keys([modifier_key, 'v'])
+
+        expect(comment_markdown_field.value).to eq markdown.strip
+      end
+    end
+
+    context 'for a code block' do
+      it_behaves_like 'copies to clipboard', '.markdown-code-block', <<~GFM
+        ```ruby
+        def foo
+          bar
+        end
+        ```
+      GFM
+    end
+
+    context 'for a Mermaid diagram' do
+      it_behaves_like 'copies to clipboard', '.markdown-code-block', <<~GFM
+        ```mermaid
+        graph TD;
+          A-->B;
+        ```
+      GFM
+    end
+
+    context 'for a Kroki diagram' do
+      before do
+        stub_application_setting(kroki_enabled: true, kroki_url: 'http://localhost:8000')
+      end
+
+      it_behaves_like 'copies to clipboard', '.diagram-wrapper', <<~GFM
+        ```nomnoml
+        [Pirate|eyeCount: Int|raid();pillage()|
+          [beard]--[parrot]
+          [beard]-:>[foul mouth]
+        ]
+        ```
+      GFM
+    end
+
+    context 'for a PlantUML diagram' do
+      before do
+        stub_application_setting(plantuml_enabled: true, plantuml_url: 'http://localhost:8080')
+      end
+
+      it_behaves_like 'copies to clipboard', '.diagram-wrapper', <<~GFM
+        ```plantuml
+        Bob -> Sara : Hello
+        ```
+      GFM
     end
   end
 

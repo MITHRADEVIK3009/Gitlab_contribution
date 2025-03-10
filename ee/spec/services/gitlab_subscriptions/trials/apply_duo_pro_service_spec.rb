@@ -25,18 +25,6 @@ RSpec.describe GitlabSubscriptions::Trials::ApplyDuoProService, :saas, feature_c
       it 'returns success: true' do
         expect(execute).to be_success
       end
-
-      context 'when pass_add_on_name_for_trial_requests is disabled' do
-        let(:trial_user_information) { { namespace_id: namespace.id } }
-
-        before do
-          stub_feature_flags(pass_add_on_name_for_trial_requests: false)
-        end
-
-        it 'returns success: true' do
-          expect(described_class.execute(apply_trial_params)).to be_success
-        end
-      end
     end
   end
 
@@ -60,16 +48,6 @@ RSpec.describe GitlabSubscriptions::Trials::ApplyDuoProService, :saas, feature_c
           expect(Onboarding::CreateIterableTriggerWorker).not_to receive(:perform_async)
 
           expect { execute }.to change { user.assigned_add_ons.count }.by(1)
-        end
-
-        context 'when auto_assign_duo_seat is disabled' do
-          before do
-            stub_feature_flags(auto_assign_duo_seat: false)
-          end
-
-          it 'does not auto-assigns a duo seat' do
-            expect { execute }.not_to change { user.assigned_add_ons.count }
-          end
         end
       end
 

@@ -75,6 +75,13 @@ class MergeRequestDiff < ApplicationRecord
   scope :viewable, -> { without_state(:empty) }
   scope :by_head_commit_sha, ->(sha) { where(head_commit_sha: sha) }
   scope :by_commit_sha, ->(sha) do
+    if Feature.enabled?(:commit_sha_scope_logger, type: :ops) # rubocop:disable Gitlab/FeatureFlagWithoutActor  -- TODO: No actor needed
+      Gitlab::AppLogger.info(
+        event: 'merge_request_diff_by_commit_sha_call',
+        message: "MergeRequestDiff.by_commit_sha called via #{caller_locations.reject { |line| line.path.include?('/gems/') }.first}"
+      )
+    end
+
     joins(:merge_request_diff_commits).where(merge_request_diff_commits: { sha: sha }).reorder(nil)
   end
 
@@ -345,11 +352,19 @@ class MergeRequestDiff < ApplicationRecord
   end
 
   def first_commit
-    commits.last
+    if Feature.enabled?(:optimized_commit_storage, project)
+      commits(load_from_gitaly: true).last
+    else
+      commits.last
+    end
   end
 
   def last_commit
-    commits.first
+    if Feature.enabled?(:optimized_commit_storage, project)
+      commits(load_from_gitaly: true).first
+    else
+      commits.first
+    end
   end
 
   def base_commit
@@ -847,7 +862,7 @@ class MergeRequestDiff < ApplicationRecord
   end
 
   def save_commits
-    MergeRequestDiffCommit.create_bulk(self.id, compare.commits.reverse)
+    MergeRequestDiffCommit.create_bulk(self.id, compare.commits.reverse, skip_commit_data: Feature.enabled?(:optimized_commit_storage, project))
     self.class.uncached { merge_request_diff_commits.reset }
   end
 

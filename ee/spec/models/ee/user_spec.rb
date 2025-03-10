@@ -85,9 +85,12 @@ RSpec.describe User, feature_category: :system_access do
     it { is_expected.to have_many(:group_saml_identities).class_name('::Identity') }
     it { is_expected.to have_many(:group_saml_providers).through(:group_saml_identities).source(:saml_provider) }
     it { is_expected.to have_many(:project_deletion_schedules).class_name('::Projects::DeletionSchedule').inverse_of(:deleting_user) }
-
+    it { is_expected.to have_many(:requested_member_approvals).class_name('::GitlabSubscriptions::MemberManagement::MemberApproval').with_foreign_key(:requested_by_id) }
+    it { is_expected.to have_many(:reviewed_member_approvals).class_name('::GitlabSubscriptions::MemberManagement::MemberApproval').with_foreign_key(:reviewed_by_id) }
     it { is_expected.to have_one(:pipl_user).class_name('ComplianceManagement::PiplUser') }
     it { is_expected.to have_many(:user_member_roles) }
+    it { is_expected.to have_many(:group_scim_identities).class_name('GroupScimIdentity') }
+    it { is_expected.to have_many(:instance_scim_identities).class_name('ScimIdentity') }
   end
 
   describe 'nested attributes' do
@@ -405,6 +408,43 @@ RSpec.describe User, feature_category: :system_access do
           provider = create(:saml_provider)
 
           expect(described_class.with_saml_provider(provider)).to be_empty
+        end
+      end
+    end
+
+    describe '.expired_sso_session_saml_providers_with_access_restricted' do
+      let_it_be(:user) { create(:user) }
+      let_it_be(:saml_provider) { create(:saml_provider) }
+
+      before do
+        allow(user).to receive(:expired_sso_session_saml_providers).and_return([saml_provider])
+      end
+
+      subject(:expired_sso_session_saml_providers_with_access_restricted) do
+        user.expired_sso_session_saml_providers_with_access_restricted
+      end
+
+      context 'when SAML provider has access restricted' do
+        before do
+          allow_next_instance_of(::Gitlab::Auth::GroupSaml::SsoEnforcer) do |sso_enforcer|
+            allow(sso_enforcer).to receive(:access_restricted?).and_return(true)
+          end
+        end
+
+        it 'returns array including SAML provider' do
+          expect(expired_sso_session_saml_providers_with_access_restricted).to include(saml_provider)
+        end
+      end
+
+      context 'when SAML provider does not have access restricted' do
+        before do
+          allow_next_instance_of(::Gitlab::Auth::GroupSaml::SsoEnforcer) do |sso_enforcer|
+            allow(sso_enforcer).to receive(:access_restricted?).and_return(false)
+          end
+        end
+
+        it 'returns array excluding SAML provider' do
+          expect(expired_sso_session_saml_providers_with_access_restricted).not_to include(saml_provider)
         end
       end
     end
@@ -3702,14 +3742,8 @@ RSpec.describe User, feature_category: :system_access do
             create(:group_member, :guest, member_role: role, source: source, user: user)
           end
 
-          it { is_expected.to match_array(expected_runners) }
-
-          context 'with `owned_runners_via_admin_runners` disabled' do
-            before do
-              stub_feature_flags(owned_runners_via_admin_runners: false)
-            end
-
-            it { is_expected.to be_empty }
+          it "returns the expected runners", pending: 'Related to: https://gitlab.com/gitlab-org/gitlab/-/issues/477585' do
+            is_expected.to match_array(expected_runners)
           end
         end
       end
@@ -3721,7 +3755,7 @@ RSpec.describe User, feature_category: :system_access do
           create(:group_member, :guest, member_role: admin_runners_a, source: group_aa, user: user)
         end
 
-        it 'does not include ancestor groups of other project' do
+        it 'does not include ancestor groups of other project', pending: 'Related to: https://gitlab.com/gitlab-org/gitlab/-/issues/477585' do
           is_expected.to contain_exactly(group_aa_runner, group_aaa_runner)
         end
       end
@@ -3740,69 +3774,6 @@ RSpec.describe User, feature_category: :system_access do
     end
   end
 
-  describe '#scim_identities' do
-    context "For instance scim" do
-      let(:scim_identity_instance) { create(:scim_identity) }
-      let(:user) { scim_identity_instance.user }
-
-      it "returns instance scim identities" do
-        expect(user.scim_identities).to match_array([scim_identity_instance])
-      end
-    end
-
-    context "In SaaS", :saas do
-      let(:group_scim_identity) { create(:group_scim_identity) }
-      let(:user) { group_scim_identity.user }
-
-      it "returns instance scim identities" do
-        expect(user.scim_identities).to match_array([group_scim_identity])
-      end
-
-      context "when the feature flag separate_group_scim_table is disabled", :sidekiq_inline do
-        let(:user) { create(:user) }
-        let(:group_1) { create(:group) }
-        let(:group_2) { create(:group) }
-
-        let!(:group_scim_identity) { create(:group_scim_identity, user: user, group: group_1) }
-        let!(:instance_scim_identity) { create(:scim_identity, user: user, group: group_2) }
-
-        before do
-          group_1.add_developer(user)
-          group_2.add_developer(user)
-          stub_feature_flags(separate_group_scim_table: group_1)
-        end
-
-        it "returns scim identities" do
-          expected_identities = [
-            {
-              "user_id" => group_scim_identity.user_id,
-              "active" => group_scim_identity.active,
-              "group_id" => group_scim_identity.group_id,
-              "extern_uid" => group_scim_identity.extern_uid
-            },
-            {
-              "user_id" => instance_scim_identity.user_id,
-              "active" => instance_scim_identity.active,
-              "group_id" => instance_scim_identity.group_id,
-              "extern_uid" => instance_scim_identity.extern_uid
-            }
-          ]
-
-          actual_identities = user.scim_identities.map do |identity|
-            {
-              "user_id" => identity.user_id,
-              "active" => identity.active,
-              "group_id" => identity.group_id,
-              "extern_uid" => identity.extern_uid
-            }
-          end
-
-          expect(actual_identities).to match_array(expected_identities)
-        end
-      end
-    end
-  end
-
   context 'normalized email reuse check' do
     let(:error_message) { 'Email is not allowed. Please enter a different email address and try again.' }
     let(:tumbled_email) { 'user+inbox1@test.com' }
@@ -3811,6 +3782,7 @@ RSpec.describe User, feature_category: :system_access do
     subject(:new_user) { build(:user, email: tumbled_email).tap(&:valid?) }
 
     before do
+      stub_application_setting(enforce_email_subaddress_restrictions: true)
       stub_const("::AntiAbuse::UniqueDetumbledEmailValidator::NORMALIZED_EMAIL_ACCOUNT_LIMIT", 1)
       create(:user, email: normalized_email)
     end

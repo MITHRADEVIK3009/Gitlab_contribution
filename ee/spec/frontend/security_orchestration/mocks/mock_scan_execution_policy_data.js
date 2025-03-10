@@ -96,18 +96,18 @@ actions:
 type: scan_execution_policy
 `;
 
-export const mockDastScanExecutionManifestWithoutType = `type: scan_execution_policy
-name: Scheduled Dast/SAST scan
-description: This policy enforces pipeline configuration to have a job with DAST scan
-enabled: false
-rules:
-  - type: pipeline
-    branches:
-      - main
-actions:
-  - scan: dast
-    site_profile: required_site_profile
-    scanner_profile: required_scanner_profile
+export const mockDastScanExecutionManifestWithoutType = (type) => `${type}:
+  - name: Scheduled Dast/SAST scan
+    description: This policy enforces pipeline configuration to have a job with DAST scan
+    enabled: false
+    rules:
+      - type: pipeline
+        branches:
+          - main
+    actions:
+      - scan: dast
+        site_profile: required_site_profile
+        scanner_profile: required_scanner_profile
 `;
 
 export const mockDastScanExecutionObject = {
@@ -214,6 +214,24 @@ export const mockGroupScanExecutionPolicy = {
 export const mockScanExecutionPoliciesResponse = [
   mockProjectScanExecutionPolicy,
   mockGroupScanExecutionPolicy,
+];
+
+export const mockScanExecutionPoliciesWithSameNamesDifferentSourcesResponse = [
+  mockProjectScanExecutionPolicy,
+  {
+    ...mockProjectScanExecutionPolicy,
+    updatedAt: new Date('2021-06-09T00:00:00.000Z').getDate(),
+    source: {
+      __typename: 'GroupSecurityPolicySource',
+      inherited: true,
+      namespace: {
+        __typename: 'Namespace',
+        id: '1',
+        fullPath: 'parent-group-path',
+        name: 'parent-group-name',
+      },
+    },
+  },
 ];
 
 export const mockScheduleScanExecutionPoliciesResponse = [

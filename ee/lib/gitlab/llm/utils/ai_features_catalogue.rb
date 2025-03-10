@@ -39,7 +39,7 @@ module Gitlab
             feature_category: :ai_abstraction_layer,
             execute_method: ::Llm::MergeRequests::SummarizeReviewService,
             maturity: :experimental,
-            self_managed: false,
+            self_managed: true,
             internal: false
           },
           measure_comment_temperature: {
@@ -61,8 +61,7 @@ module Gitlab
             internal: false
           },
           generate_commit_message: {
-            service_class: ::Gitlab::Llm::Completions::GenerateCommitMessage,
-            aigw_service_class: ::Gitlab::Llm::AiGateway::Completions::GenerateCommitMessage,
+            service_class: ::Gitlab::Llm::AiGateway::Completions::GenerateCommitMessage,
             prompt_class: ::Gitlab::Llm::Templates::GenerateCommitMessage,
             feature_category: :code_review_workflow,
             execute_method: ::Llm::GenerateCommitMessageService,
@@ -112,7 +111,7 @@ module Gitlab
             prompt_class: ::Gitlab::Llm::Templates::ReviewMergeRequest,
             feature_category: :code_review_workflow,
             execute_method: ::Llm::ReviewMergeRequestService,
-            maturity: :experimental,
+            maturity: :beta,
             self_managed: true,
             internal: true
           },

@@ -115,7 +115,7 @@
   :queue_namespace: :cronjob
 - :name: cronjob:analytics_dump_ai_user_metrics_write_buffer_cron
   :worker_name: Analytics::DumpAiUserMetricsWriteBufferCronWorker
-  :feature_category: :database
+  :feature_category: :value_stream_management
   :has_external_dependencies: false
   :urgency: :low
   :resource_boundary: :unknown
@@ -288,6 +288,16 @@
   :feature_category: :compliance_management
   :has_external_dependencies: false
   :urgency: :low
+  :resource_boundary: :unknown
+  :weight: 1
+  :idempotent: true
+  :tags: []
+  :queue_namespace: :cronjob
+- :name: cronjob:compliance_management_queue_refresh_of_broken_adherence_groups
+  :worker_name: ComplianceManagement::QueueRefreshOfBrokenAdherenceGroupsWorker
+  :feature_category: :compliance_management
+  :has_external_dependencies: false
+  :urgency: :throttled
   :resource_boundary: :unknown
   :weight: 1
   :idempotent: true
@@ -733,6 +743,16 @@
   :idempotent: true
   :tags: []
   :queue_namespace: :cronjob
+- :name: cronjob:search_zoekt_rollout
+  :worker_name: Search::Zoekt::RolloutWorker
+  :feature_category: :global_search
+  :has_external_dependencies: false
+  :urgency: :low
+  :resource_boundary: :unknown
+  :weight: 1
+  :idempotent: true
+  :tags: []
+  :queue_namespace: :cronjob
 - :name: cronjob:search_zoekt_scheduling
   :worker_name: Search::Zoekt::SchedulingWorker
   :feature_category: :global_search
@@ -1173,6 +1193,16 @@
   :idempotent: true
   :tags: []
   :queue_namespace: :security_scans
+- :name: security_scans:security_process_scan_events
+  :worker_name: Security::ProcessScanEventsWorker
+  :feature_category: :vulnerability_management
+  :has_external_dependencies: false
+  :urgency: :low
+  :resource_boundary: :cpu
+  :weight: 2
+  :idempotent: true
+  :tags: []
+  :queue_namespace: :security_scans
 - :name: security_scans:security_scan_result_policies_sync_findings_to_approval_rules
   :worker_name: Security::ScanResultPolicies::SyncFindingsToApprovalRulesWorker
   :feature_category: :security_policy_management
@@ -1458,6 +1488,96 @@
   :feature_category: :fleet_visibility
   :has_external_dependencies: true
   :urgency: :throttled
+  :resource_boundary: :unknown
+  :weight: 1
+  :idempotent: true
+  :tags: []
+  :queue_namespace:
+- :name: clusters_agents_auto_flow_merge_requests_closed_event
+  :worker_name: Clusters::Agents::AutoFlow::MergeRequests::ClosedEventWorker
+  :feature_category: :deployment_management
+  :has_external_dependencies: false
+  :urgency: :low
+  :resource_boundary: :unknown
+  :weight: 1
+  :idempotent: true
+  :tags: []
+  :queue_namespace:
+- :name: clusters_agents_auto_flow_merge_requests_created_event
+  :worker_name: Clusters::Agents::AutoFlow::MergeRequests::CreatedEventWorker
+  :feature_category: :deployment_management
+  :has_external_dependencies: false
+  :urgency: :low
+  :resource_boundary: :unknown
+  :weight: 1
+  :idempotent: true
+  :tags: []
+  :queue_namespace:
+- :name: clusters_agents_auto_flow_merge_requests_merged_event
+  :worker_name: Clusters::Agents::AutoFlow::MergeRequests::MergedEventWorker
+  :feature_category: :deployment_management
+  :has_external_dependencies: false
+  :urgency: :low
+  :resource_boundary: :unknown
+  :weight: 1
+  :idempotent: true
+  :tags: []
+  :queue_namespace:
+- :name: clusters_agents_auto_flow_merge_requests_reopened_event
+  :worker_name: Clusters::Agents::AutoFlow::MergeRequests::ReopenedEventWorker
+  :feature_category: :deployment_management
+  :has_external_dependencies: false
+  :urgency: :low
+  :resource_boundary: :unknown
+  :weight: 1
+  :idempotent: true
+  :tags: []
+  :queue_namespace:
+- :name: clusters_agents_auto_flow_merge_requests_updated_event
+  :worker_name: Clusters::Agents::AutoFlow::MergeRequests::UpdatedEventWorker
+  :feature_category: :deployment_management
+  :has_external_dependencies: false
+  :urgency: :low
+  :resource_boundary: :unknown
+  :weight: 1
+  :idempotent: true
+  :tags: []
+  :queue_namespace:
+- :name: clusters_agents_auto_flow_work_items_closed_event
+  :worker_name: Clusters::Agents::AutoFlow::WorkItems::ClosedEventWorker
+  :feature_category: :deployment_management
+  :has_external_dependencies: false
+  :urgency: :low
+  :resource_boundary: :unknown
+  :weight: 1
+  :idempotent: true
+  :tags: []
+  :queue_namespace:
+- :name: clusters_agents_auto_flow_work_items_created_event
+  :worker_name: Clusters::Agents::AutoFlow::WorkItems::CreatedEventWorker
+  :feature_category: :deployment_management
+  :has_external_dependencies: false
+  :urgency: :low
+  :resource_boundary: :unknown
+  :weight: 1
+  :idempotent: true
+  :tags: []
+  :queue_namespace:
+- :name: clusters_agents_auto_flow_work_items_reopened_event
+  :worker_name: Clusters::Agents::AutoFlow::WorkItems::ReopenedEventWorker
+  :feature_category: :deployment_management
+  :has_external_dependencies: false
+  :urgency: :low
+  :resource_boundary: :unknown
+  :weight: 1
+  :idempotent: true
+  :tags: []
+  :queue_namespace:
+- :name: clusters_agents_auto_flow_work_items_updated_event
+  :worker_name: Clusters::Agents::AutoFlow::WorkItems::UpdatedEventWorker
+  :feature_category: :deployment_management
+  :has_external_dependencies: false
+  :urgency: :low
   :resource_boundary: :unknown
   :weight: 1
   :idempotent: true
@@ -2623,6 +2743,16 @@
   :idempotent: true
   :tags: []
   :queue_namespace:
+- :name: search_elastic_commit_indexer
+  :worker_name: Search::Elastic::CommitIndexerWorker
+  :feature_category: :global_search
+  :has_external_dependencies: false
+  :urgency: :throttled
+  :resource_boundary: :unknown
+  :weight: 1
+  :idempotent: true
+  :tags: []
+  :queue_namespace:
 - :name: search_elastic_default_branch_changed
   :worker_name: Search::ElasticDefaultBranchChangedWorker
   :feature_category: :global_search
@@ -2753,16 +2883,6 @@
   :idempotent: true
   :tags: []
   :queue_namespace:
-- :name: search_zoekt_index_over_watermark_event
-  :worker_name: Search::Zoekt::IndexOverWatermarkEventWorker
-  :feature_category: :global_search
-  :has_external_dependencies: false
-  :urgency: :low
-  :resource_boundary: :unknown
-  :weight: 1
-  :idempotent: true
-  :tags: []
-  :queue_namespace:
 - :name: search_zoekt_index_to_evict_event
   :worker_name: Search::Zoekt::IndexToEvictEventWorker
   :feature_category: :global_search
@@ -2815,16 +2935,6 @@
   :queue_namespace:
 - :name: search_zoekt_namespace_indexer
   :worker_name: Search::Zoekt::NamespaceIndexerWorker
-  :feature_category: :global_search
-  :has_external_dependencies: false
-  :urgency: :low
-  :resource_boundary: :unknown
-  :weight: 1
-  :idempotent: true
-  :tags: []
-  :queue_namespace:
-- :name: search_zoekt_namespace_initial_indexing
-  :worker_name: Search::Zoekt::NamespaceInitialIndexingWorker
   :feature_category: :global_search
   :has_external_dependencies: false
   :urgency: :low
@@ -2985,6 +3095,16 @@
   :queue_namespace:
 - :name: security_orchestration_configuration_create_bot
   :worker_name: Security::OrchestrationConfigurationCreateBotWorker
+  :feature_category: :security_policy_management
+  :has_external_dependencies: false
+  :urgency: :low
+  :resource_boundary: :unknown
+  :weight: 1
+  :idempotent: true
+  :tags: []
+  :queue_namespace:
+- :name: security_orchestration_configuration_create_bot_for_namespace
+  :worker_name: Security::OrchestrationConfigurationCreateBotForNamespaceWorker
   :feature_category: :security_policy_management
   :has_external_dependencies: false
   :urgency: :low
@@ -3343,6 +3463,16 @@
   :idempotent: true
   :tags: []
   :queue_namespace:
+- :name: vulnerabilities_archival_archive
+  :worker_name: Vulnerabilities::Archival::ArchiveWorker
+  :feature_category: :vulnerability_management
+  :has_external_dependencies: false
+  :urgency: :low
+  :resource_boundary: :unknown
+  :weight: 1
+  :idempotent: true
+  :tags: []
+  :queue_namespace:
 - :name: vulnerabilities_mark_dropped_as_resolved
   :worker_name: Vulnerabilities::MarkDroppedAsResolvedWorker
   :feature_category: :static_application_security_testing
@@ -3375,6 +3505,16 @@
   :queue_namespace:
 - :name: vulnerabilities_process_archived_events
   :worker_name: Vulnerabilities::ProcessArchivedEventsWorker
+  :feature_category: :vulnerability_management
+  :has_external_dependencies: false
+  :urgency: :low
+  :resource_boundary: :unknown
+  :weight: 1
+  :idempotent: true
+  :tags: []
+  :queue_namespace:
+- :name: vulnerabilities_process_bulk_dismissed_events
+  :worker_name: Vulnerabilities::ProcessBulkDismissedEventsWorker
   :feature_category: :vulnerability_management
   :has_external_dependencies: false
   :urgency: :low

@@ -29,16 +29,13 @@ import {
   REQUIRE_APPROVAL_TYPE,
   DEFAULT_SCAN_RESULT_POLICY,
   DEFAULT_SCAN_RESULT_POLICY_WITH_SCOPE_WITH_GROUP_SETTINGS,
-  fromYaml,
 } from 'ee/security_orchestration/components/policy_editor/scan_result/lib';
 import EditorComponent from 'ee/security_orchestration/components/policy_editor/scan_result/editor_component.vue';
 import {
   DEFAULT_ASSIGNED_POLICY_PROJECT,
   NAMESPACE_TYPES,
-  USER_TYPE,
 } from 'ee/security_orchestration/constants';
 import {
-  mockAllApprovalTypesManifest,
   mockDefaultBranchesScanResultManifest,
   mockDefaultBranchesScanResultObject,
   mockDefaultBranchesScanResultObjectWithoutBotAction,
@@ -47,6 +44,7 @@ import {
   mockWarnActionScanResultObject,
   mockFallbackInvalidScanResultManifest,
   mockDefaultBranchesScanResultManifestNewFormat,
+  mockDefaultBranchesScanResultManifestWithWrapper,
 } from 'ee_jest/security_orchestration/mocks/mock_scan_result_policy_data';
 import {
   APPROVAL_POLICY_DEFAULT_POLICY,
@@ -71,6 +69,8 @@ import { SECURITY_POLICY_ACTIONS } from 'ee/security_orchestration/components/po
 import ActionSection from 'ee/security_orchestration/components/policy_editor/scan_result/action/action_section.vue';
 import RuleSection from 'ee/security_orchestration/components/policy_editor/scan_result/rule/rule_section.vue';
 import { mockLinkedSppItemsResponse } from 'ee_jest/security_orchestration/mocks/mock_apollo';
+import { fromYaml } from 'ee/security_orchestration/components/utils';
+import { POLICY_TYPE_COMPONENT_OPTIONS } from 'ee/security_orchestration/components/constants';
 import { goToRuleMode } from '../policy_editor_helper';
 
 jest.mock('lodash/uniqueId');
@@ -114,7 +114,6 @@ describe('EditorComponent', () => {
         ...propsData,
       },
       provide: {
-        actionApprovers: [],
         disableScanPolicyUpdate: false,
         policyEditorEmptyStateSvgPath,
         namespaceId: 1,
@@ -131,11 +130,16 @@ describe('EditorComponent', () => {
     provide = {},
     handler,
     hasActions = true,
+    hasRules = true,
   } = {}) => {
     const existingPolicy = { ...mockDefaultBranchesScanResultObject };
 
     if (!hasActions) {
       delete existingPolicy.actions;
+    }
+
+    if (!hasRules) {
+      delete existingPolicy.rules;
     }
 
     return factory({
@@ -224,7 +228,7 @@ describe('EditorComponent', () => {
         factoryWithExistingPolicy();
         expect(findEmptyActionsAlert().exists()).toBe(false);
         expect(findPolicyEditorLayout().props('yamlEditorValue')).toBe(
-          mockDefaultBranchesScanResultManifest,
+          mockDefaultBranchesScanResultManifestWithWrapper,
         );
 
         expect(findAllRuleSections()).toHaveLength(1);
@@ -574,20 +578,13 @@ describe('EditorComponent', () => {
             { approvals_required: 1, type: REQUIRE_APPROVAL_TYPE },
             { type: BOT_MESSAGE_TYPE, enabled: true },
           ]);
-          expect(findActionSection().props('existingApprovers')).toEqual({});
         });
       });
 
       describe('update', () => {
         beforeEach(() => {
-          factory({
-            provide: {
-              actionApprovers: [{ role: ['owner'] }],
-            },
-          });
+          factory();
         });
-
-        const newApprover = ['owner'];
 
         it('updates policy action when edited', async () => {
           const UPDATED_ACTION = {
@@ -598,28 +595,6 @@ describe('EditorComponent', () => {
           };
           await findActionSection().vm.$emit('changed', UPDATED_ACTION);
           expect(findActionSection().props('initAction')).toEqual(UPDATED_ACTION);
-        });
-
-        it('updates the policy approvers', async () => {
-          await findActionSection().vm.$emit('updateApprovers', { role: newApprover });
-
-          expect(findActionSection().props('existingApprovers')).toEqual({
-            role: newApprover,
-          });
-        });
-
-        it('updates the policy approvers when yaml is updated', async () => {
-          expect(findActionSection().props('existingApprovers')).toEqual({
-            role: newApprover,
-          });
-
-          await findPolicyEditorLayout().vm.$emit('update-yaml', mockAllApprovalTypesManifest);
-
-          expect(findActionSection().props('existingApprovers')).toEqual({
-            user: ['the.one'],
-            role: ['owner'],
-            group: [29],
-          });
         });
 
         it('creates an error when the action section emits one', async () => {
@@ -647,7 +622,7 @@ describe('EditorComponent', () => {
   describe('modifying a policy', () => {
     it.each`
       status                           | action                            | event              | factoryFn                    | yamlEditorValue
-      ${'creating a new policy'}       | ${undefined}                      | ${'save-policy'}   | ${factory}                   | ${policyBodyToYaml(fromYaml({ manifest: DEFAULT_SCAN_RESULT_POLICY }))}
+      ${'creating a new policy'}       | ${undefined}                      | ${'save-policy'}   | ${factory}                   | ${policyBodyToYaml(fromYaml({ manifest: DEFAULT_SCAN_RESULT_POLICY, type: POLICY_TYPE_COMPONENT_OPTIONS.approval.urlParameter }))}
       ${'updating an existing policy'} | ${undefined}                      | ${'save-policy'}   | ${factoryWithExistingPolicy} | ${mockDefaultBranchesScanResultManifestNewFormat}
       ${'deleting an existing policy'} | ${SECURITY_POLICY_ACTIONS.REMOVE} | ${'remove-policy'} | ${factoryWithExistingPolicy} | ${mockDefaultBranchesScanResultManifestNewFormat}
     `('emits "save" when $status', async ({ action, event, factoryFn, yamlEditorValue }) => {
@@ -685,43 +660,6 @@ describe('EditorComponent', () => {
       expect(findDisabledSection('rules').props('disabled')).toBe(true);
       expect(findDisabledSection('settings').props('disabled')).toBe(true);
       expect(findFallbackAndEdgeCasesSection().props('hasError')).toBe(true);
-    });
-
-    describe('existing approvers', () => {
-      const existingPolicyWithUserId = {
-        actions: [
-          buildBotMessageAction(),
-          { type: REQUIRE_APPROVAL_TYPE, approvals_required: 1, user_approvers_ids: [1] },
-        ],
-      };
-
-      const existingUserApprover = {
-        user: [{ id: 1, username: 'the.one', state: 'active', type: USER_TYPE }],
-      };
-      const nonExistingUserApprover = {
-        user: [{ id: 2, username: 'the.two', state: 'active', type: USER_TYPE }],
-      };
-
-      it.each`
-        title         | policy                      | approver                   | output
-        ${'does not'} | ${{}}                       | ${existingUserApprover}    | ${false}
-        ${'does'}     | ${{}}                       | ${nonExistingUserApprover} | ${true}
-        ${'does not'} | ${existingPolicyWithUserId} | ${existingUserApprover}    | ${false}
-        ${'does'}     | ${existingPolicyWithUserId} | ${nonExistingUserApprover} | ${true}
-      `(
-        '$title create an error when the policy does not match existing approvers',
-        async ({ policy, approver, output }) => {
-          factoryWithExistingPolicy({
-            policy,
-            provide: {
-              actionApprovers: [approver],
-            },
-          });
-
-          await goToRuleMode(findPolicyEditorLayout);
-          expect(findDisabledSection('actions').props('disabled')).toBe(output);
-        },
-      );
     });
   });
 
@@ -833,17 +771,17 @@ describe('EditorComponent', () => {
       };
 
       describe.each`
-        title                                                              | policy                                   | hasActions | hasAlert | alertVariant
-        ${'has require approval action and settings'}                      | ${settingsPolicy}                        | ${true}    | ${false} | ${''}
-        ${'has require approval action but does not have settings'}        | ${{}}                                    | ${true}    | ${false} | ${''}
-        ${'has settings but does not have actions'}                        | ${settingsPolicy}                        | ${false}   | ${true}  | ${'warning'}
-        ${'does not have actions or settings'}                             | ${{}}                                    | ${false}   | ${true}  | ${'warning'}
-        ${'has disabled bot action and has settings'}                      | ${disabledBotPolicyWithSettings}         | ${true}    | ${true}  | ${'warning'}
-        ${'has disabled bot action but does not have settings'}            | ${disabledBotPolicy}                     | ${true}    | ${true}  | ${'danger'}
-        ${'has disabled bot action and group branch modification setting'} | ${groupBranchModificationSettingsPolicy} | ${true}    | ${true}  | ${'warning'}
-      `('$title', ({ policy, hasActions, hasAlert, alertVariant }) => {
+        title                                                              | policy                                   | hasActions | hasRules | hasAlert | alertVariant
+        ${'has require approval action, settings and rules'}               | ${settingsPolicy}                        | ${true}    | ${true}  | ${false} | ${''}
+        ${'has require approval action and rules but no settings'}         | ${{}}                                    | ${true}    | ${true}  | ${false} | ${''}
+        ${'has settings but does not have actions, nor rules'}             | ${settingsPolicy}                        | ${false}   | ${false} | ${true}  | ${'warning'}
+        ${'does not have actions or settings'}                             | ${{}}                                    | ${false}   | ${true}  | ${true}  | ${'warning'}
+        ${'has disabled bot action and has settings'}                      | ${disabledBotPolicyWithSettings}         | ${true}    | ${true}  | ${true}  | ${'warning'}
+        ${'has disabled bot action but does not have settings'}            | ${disabledBotPolicy}                     | ${true}    | ${true}  | ${true}  | ${'danger'}
+        ${'has disabled bot action and group branch modification setting'} | ${groupBranchModificationSettingsPolicy} | ${true}    | ${true}  | ${true}  | ${'warning'}
+      `('$title', ({ policy, hasActions, hasRules, hasAlert, alertVariant }) => {
         beforeEach(() => {
-          factoryWithExistingPolicy({ policy, hasActions });
+          factoryWithExistingPolicy({ policy, hasActions, hasRules });
         });
 
         it('renders the alert appropriately', () => {

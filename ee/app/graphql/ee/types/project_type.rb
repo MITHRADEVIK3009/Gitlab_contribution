@@ -267,7 +267,7 @@ module EE
           resolver: ::Resolvers::SecurityOrchestration::SecurityPolicyProjectSuggestionsResolver
 
         field :dora,
-          ::Types::DoraType,
+          ::Types::Analytics::Dora::DoraType,
           null: true,
           method: :itself,
           description: "Project's DORA metrics."
@@ -371,6 +371,15 @@ module EE
           null: true,
           description: 'Software dependencies used by the project.',
           resolver: ::Resolvers::Sbom::DependenciesResolver
+
+        field :dependency_paths,
+          [::Types::Sbom::DependencyPathType],
+          null: true,
+          authorize: :read_dependency,
+          description: 'Ancestor dependency paths for a dependency used by the project. \
+          Returns `null` if `dependency_graph_graphql` feature flag is disabled.',
+          resolver: ::Resolvers::Sbom::DependencyPathsResolver,
+          experiment: { milestone: '17.10' }
 
         field :components,
           [::Types::Sbom::ComponentType],

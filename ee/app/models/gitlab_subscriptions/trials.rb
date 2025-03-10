@@ -2,10 +2,14 @@
 
 module GitlabSubscriptions
   module Trials
+    FREE_TRIAL_TYPE = 'ultimate_with_gitlab_duo_enterprise'
+    PREMIUM_TRIAL_TYPE = 'ultimate_on_premium_with_gitlab_duo_enterprise'
+    TRIAL_TYPES = [FREE_TRIAL_TYPE, PREMIUM_TRIAL_TYPE].freeze
+
     def self.single_eligible_namespace?(eligible_namespaces)
       return false unless eligible_namespaces.any? # executes query and now relation is loaded
 
-      eligible_namespaces.count == 1
+      eligible_namespaces.one?
     end
 
     def self.creating_group_trigger?(namespace_id)
@@ -19,8 +23,8 @@ module GitlabSubscriptions
       namespace_id.to_i.in?(eligible_namespaces.pluck_primary_key)
     end
 
-    def self.namespace_eligible?(namespace)
-      namespace_plan_eligible?(namespace) && namespace_add_on_eligible?(namespace)
+    def self.namespace_eligible?(namespace, user)
+      namespace_plan_eligible?(namespace) && namespace_add_on_eligible?(namespace, user)
     end
 
     def self.namespace_plan_eligible?(namespace)
@@ -31,8 +35,20 @@ module GitlabSubscriptions
       namespace.actual_plan_name.in?(::Plan::ULTIMATE_TRIAL_PLANS)
     end
 
-    def self.namespace_add_on_eligible?(namespace)
-      Namespaces::TrialEligibleFinder.new(namespace: namespace).execute.any?
+    def self.eligible_namespaces_for_user(user)
+      if Feature.enabled?(:use_ssot_for_ultimate_trial_eligibility, user)
+        Namespaces::TrialEligibleFinder.new(user: user, use_caching: true).execute
+      else
+        Namespaces::TrialEligibleFinder.new(user:).execute
+      end
+    end
+
+    def self.namespace_add_on_eligible?(namespace, user)
+      if Feature.enabled?(:use_ssot_for_ultimate_trial_eligibility, user)
+        Namespaces::TrialEligibleFinder.new(namespace: namespace, use_caching: true).execute.any?
+      else
+        Namespaces::TrialEligibleFinder.new(namespace:).execute.any?
+      end
     end
 
     def self.namespace_with_mid_trial_premium?(namespace, trial_starts_on)

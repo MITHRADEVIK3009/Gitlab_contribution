@@ -17,7 +17,8 @@ RSpec.describe Namespace, feature_category: :groups_and_projects do
   it { is_expected.to have_one(:security_orchestration_policy_configuration).class_name('Security::OrchestrationPolicyConfiguration').with_foreign_key(:namespace_id) }
   it { is_expected.to have_one :upcoming_reconciliation }
   it { is_expected.to have_one(:storage_limit_exclusion) }
-  it { is_expected.to have_one(:system_access_microsoft_application) }
+  it { is_expected.to have_one(:group_system_access_microsoft_application) }
+  it { is_expected.to have_one(:legacy_system_access_microsoft_application) }
   it { is_expected.to have_many(:ci_minutes_additional_packs) }
   it { is_expected.to have_many(:member_roles) }
   it { is_expected.to have_many(:subscription_add_on_purchases).class_name('GitlabSubscriptions::AddOnPurchase') }
@@ -28,7 +29,6 @@ RSpec.describe Namespace, feature_category: :groups_and_projects do
   it { is_expected.to have_many(:work_items_colors) }
   it { is_expected.to have_many(:audit_events_streaming_group_namespace_filters).class_name('AuditEvents::Group::NamespaceFilter') }
   it { is_expected.to have_many(:audit_events_streaming_instance_namespace_filters).class_name('AuditEvents::Instance::NamespaceFilter') }
-  it { is_expected.to have_many(:subscription_add_on_purchases).dependent(:destroy).class_name('GitlabSubscriptions::AddOnPurchase') }
 
   it { is_expected.to delegate_method(:trial?).to(:gitlab_subscription) }
   it { is_expected.to delegate_method(:trial_ends_on).to(:gitlab_subscription) }
@@ -45,18 +45,6 @@ RSpec.describe Namespace, feature_category: :groups_and_projects do
   it { is_expected.to delegate_method(:lock_duo_features_enabled).to(:namespace_settings) }
   it { is_expected.to delegate_method(:duo_availability).to(:namespace_settings) }
   it { is_expected.to delegate_method(:security_policy_management_project).to(:security_orchestration_policy_configuration) }
-
-  it do
-    is_expected.to have_many(:instance_runner_monthly_usages)
-    .class_name('Ci::Minutes::InstanceRunnerMonthlyUsage')
-    .inverse_of(:root_namespace)
-  end
-
-  it do
-    is_expected.to have_many(:hosted_runner_monthly_usages)
-    .class_name('Ci::Minutes::GitlabHostedRunnerMonthlyUsage')
-    .inverse_of(:root_namespace)
-  end
 
   shared_examples 'plan helper' do |namespace_plan|
     let(:namespace) { create(:namespace_with_plan, plan: "#{plan_name}_plan") }
@@ -1291,6 +1279,52 @@ RSpec.describe Namespace, feature_category: :groups_and_projects do
     end
   end
 
+  describe '#trial_active?', :saas do
+    let(:namespace) do
+      build(:namespace,
+        gitlab_subscription: build(:gitlab_subscription,
+          trial: trial,
+          trial_starts_on: trial_starts_on,
+          trial_ends_on: trial_ends_on
+        )
+      )
+    end
+
+    where(:trial, :trial_starts_on, :trial_ends_on, :result) do
+      false  | 60.days.ago  | Date.tomorrow | false
+      true   | nil          | Date.tomorrow | false
+      true   | 60.days.ago  | nil           | false
+      true   | 60.days.ago  | Date.current  | false
+      true   | 60.days.ago  | Date.tomorrow | true
+    end
+
+    subject { namespace.trial_active? }
+
+    with_them do
+      it { is_expected.to eq(result) }
+    end
+  end
+
+  describe '#trial_expired?', :saas do
+    let(:namespace) do
+      build(:namespace,
+        gitlab_subscription: build(:gitlab_subscription, trial_ends_on: trial_ends_on)
+      )
+    end
+
+    where(:trial_ends_on, :result) do
+      nil           | false
+      Date.tomorrow | false
+      Date.current  | true
+    end
+
+    subject { namespace.trial_expired? }
+
+    with_them do
+      it { is_expected.to eq(result) }
+    end
+  end
+
   describe '#file_template_project_id' do
     it 'is cleared before validation' do
       project = create(:project, namespace: namespace)
@@ -2069,8 +2103,9 @@ RSpec.describe Namespace, feature_category: :groups_and_projects do
     let_it_be(:parent_security_orchestration_policy_configuration) { create(:security_orchestration_policy_configuration, :namespace, namespace: parent_group) }
     let_it_be(:child_security_orchestration_policy_configuration) { create(:security_orchestration_policy_configuration, :namespace, namespace: child_group_2) }
     let_it_be(:child_project_security_orchestration_policy_configuration) { create(:security_orchestration_policy_configuration, project: child_group_project) }
+    let_it_be(:include_invalid) { false }
 
-    subject { parent_group.all_descendant_security_orchestration_policy_configurations }
+    subject { parent_group.all_descendant_security_orchestration_policy_configurations(include_invalid: include_invalid) }
 
     context 'when configuration is invalid' do
       before do
@@ -2081,6 +2116,12 @@ RSpec.describe Namespace, feature_category: :groups_and_projects do
 
       it 'returns empty list' do
         expect(subject).to be_empty
+      end
+
+      context 'when including invalid configurations' do
+        let_it_be(:include_invalid) { true }
+
+        it { is_expected.to contain_exactly(parent_security_orchestration_policy_configuration, child_security_orchestration_policy_configuration, child_project_security_orchestration_policy_configuration) }
       end
     end
 
@@ -2326,6 +2367,24 @@ RSpec.describe Namespace, feature_category: :groups_and_projects do
   describe '#block_seat_overages?' do
     it 'returns false' do
       expect(namespace.block_seat_overages?).to eq(false)
+    end
+  end
+
+  describe '#system_access_microsoft_application' do
+    let(:namespace) { create(:group) }
+    let!(:legacy_app) { create(:system_access_microsoft_application, namespace: namespace) }
+    let!(:group_app) { create(:system_access_group_microsoft_application, group: namespace) }
+
+    subject(:system_access_microsoft_application) { namespace.system_access_microsoft_application }
+
+    it { is_expected.to eq(group_app) }
+
+    context 'when group_microsoft_applications_table FF is disabled' do
+      before do
+        stub_feature_flags(group_microsoft_applications_table: false)
+      end
+
+      it { is_expected.to eq(legacy_app) }
     end
   end
 

@@ -2,6 +2,7 @@
 
 require 'spec_helper'
 
+# noinspection RubyArgCount -- Rubymine detecting wrong types, it thinks some #create are from Minitest, not FactoryBot
 RSpec.describe 'Map a cluster agent to a group', feature_category: :workspaces do
   include GraphqlHelpers
   include StubFeatureFlags
@@ -19,7 +20,7 @@ RSpec.describe 'Map a cluster agent to a group', feature_category: :workspaces d
   let(:stub_service_response) { ServiceResponse.success(payload: stub_service_payload) }
 
   let(:created_mapping) do
-    instance_double(RemoteDevelopment::RemoteDevelopmentNamespaceClusterAgentMapping)
+    instance_double(RemoteDevelopment::NamespaceClusterAgentMapping)
   end
 
   let(:all_mutation_args) do
@@ -37,13 +38,11 @@ RSpec.describe 'Map a cluster agent to a group', feature_category: :workspaces d
         namespace: namespace,
         cluster_agent: agent,
         user: current_user
-      },
-      auth_ability: :admin_remote_development_cluster_agent_mapping,
-      auth_subject: agent,
-      current_user: current_user
+      }
     }
   end
 
+  # @return [String]
   def mutation_response
     graphql_mutation_response(:namespace_create_remote_development_cluster_agent_mapping)
   end

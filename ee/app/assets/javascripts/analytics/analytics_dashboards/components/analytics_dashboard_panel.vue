@@ -1,4 +1,5 @@
 <script>
+import { merge } from 'lodash';
 import { GlButton, GlLink, GlSprintf } from '@gitlab/ui';
 import isString from 'lodash/isString';
 import * as Sentry from '~/sentry/sentry_browser_wrapper';
@@ -56,6 +57,8 @@ export default {
       import(
         'ee/analytics/analytics_dashboards/components/visualizations/contributions/contributions_by_user_table.vue'
       ),
+    NamespaceMetadata: () =>
+      import('ee/analytics/analytics_dashboards/components/visualizations/namespace_metadata.vue'),
   },
   inject: [
     'namespaceId',
@@ -117,6 +120,7 @@ export default {
       ],
       currentRequestNumber: 0,
       visualizationOptionOverrides: {},
+      visualizationQueryOverrides: {},
     };
   },
   computed: {
@@ -157,9 +161,12 @@ export default {
       });
     },
     visualizationOptions() {
+      return merge(this.visualization.options, this.visualizationOptionOverrides);
+    },
+    aggregatedQueryOverrides() {
       return {
-        ...this.visualization.options,
-        ...this.visualizationOptionOverrides,
+        ...this.queryOverrides,
+        ...this.visualizationQueryOverrides,
       };
     },
   },
@@ -168,7 +175,7 @@ export default {
       handler: 'onVisualizationChange',
       immediate: true,
     },
-    queryOverrides: 'fetchData',
+    aggregatedQueryOverrides: 'fetchData',
     filters: 'fetchData',
   },
   methods: {
@@ -179,7 +186,7 @@ export default {
     isValidAlertMessage(message) {
       return isString(message) || (isString(message.link) && isString(message.description));
     },
-    async onVisualizationChange() {
+    onVisualizationChange() {
       if (this.hasValidationErrors) {
         this.setAlerts({
           errors: this.validationErrors,
@@ -194,8 +201,11 @@ export default {
 
       this.fetchData();
     },
+    onUpdateQuery(queryOverrides) {
+      this.visualizationQueryOverrides = queryOverrides;
+    },
     async fetchData() {
-      const { queryOverrides, filters } = this;
+      const { aggregatedQueryOverrides, filters } = this;
       const { type: dataType, query } = this.visualization.data;
       this.loading = true;
       this.clearAlerts();
@@ -211,7 +221,7 @@ export default {
           namespace: this.namespace,
           isProject: this.isProject,
           query,
-          queryOverrides,
+          queryOverrides: aggregatedQueryOverrides,
           visualizationType: this.visualization.type,
           visualizationOptions: this.visualization.options,
           setAlerts: this.setAlerts,
@@ -320,6 +330,7 @@ export default {
         :options="visualizationOptions"
         @set-alerts="setAlerts"
         @showTooltip="handleShowTooltip"
+        @updateQuery="onUpdateQuery"
       />
     </template>
 

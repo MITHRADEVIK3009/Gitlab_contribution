@@ -77,6 +77,10 @@ RSpec.describe Resolvers::Vulnerabilities::IdentifierSearchResolver, feature_cat
 
         context 'when flags that solve cross-joins are disabled' do
           before do
+            # This test won't work in a decomposed GitLab, so we skip it.
+            # Consult https://gitlab.com/gitlab-org/gitlab/-/merge_requests/180764 for more info.
+            skip_if_multiple_databases_are_setup(:sec)
+
             stub_feature_flags(sum_vulnerability_count_for_group_using_vulnerability_statistics: false)
             stub_feature_flags(search_identifier_name_in_group_using_vulnerability_statistics: false)
           end
@@ -87,9 +91,6 @@ RSpec.describe Resolvers::Vulnerabilities::IdentifierSearchResolver, feature_cat
         end
 
         it_behaves_like 'handles invalid search input'
-        it_behaves_like 'handles a disabled feature flag' do
-          let(:feature_flag) { :vulnerability_filtering_by_identifier_group }
-        end
       end
 
       context 'with a project' do

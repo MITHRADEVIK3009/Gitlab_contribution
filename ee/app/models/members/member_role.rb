@@ -118,25 +118,30 @@ class MemberRole < ApplicationRecord # rubocop:disable Gitlab/NamespacedClass
       MemberRole.all_customizable_permissions.select { |_k, v| v[:skip_seat_consumption] }.keys
     end
 
-    def permission_enabled?(permission, user = nil)
-      if ::Feature.disabled?(:custom_admin_roles, user) && all_customizable_admin_permission_keys.include?(permission)
-        return false
-      end
-
+    def permission_enabled?(permission, user)
       return true unless ::Feature::Definition.get("custom_ability_#{permission}")
 
       ::Feature.enabled?("custom_ability_#{permission}", user)
     end
-  end
 
-  def enabled_permission_items
-    MemberRole.all_customizable_permissions.filter do |permission|
-      attributes[permission.to_s] && self.class.permission_enabled?(permission)
+    def admin_permission_enabled?(permission)
+      return false unless ::Feature.enabled?(:custom_admin_roles, :instance)
+      return true unless ::Feature::Definition.get("custom_ability_#{permission}")
+
+      ::Feature.enabled?("custom_ability_#{permission}", :instance)
     end
   end
 
-  def enabled_permissions
-    enabled_permission_items.keys
+  def enabled_permissions(user)
+    MemberRole.all_customizable_permissions.filter do |permission|
+      attributes[permission.to_s] && self.class.permission_enabled?(permission, user)
+    end
+  end
+
+  def enabled_admin_permissions
+    MemberRole.all_customizable_admin_permissions.filter do |permission|
+      attributes[permission.to_s] && self.class.admin_permission_enabled?(permission)
+    end
   end
 
   def dependent_security_policies
@@ -145,13 +150,13 @@ class MemberRole < ApplicationRecord # rubocop:disable Gitlab/NamespacedClass
     policies = Security::Policy.for_custom_role(id)
     return policies unless gitlab_com_subscription?
 
-    policies.for_policy_configuration(namespace.all_descendant_security_orchestration_policy_configurations)
+    policies.for_policy_configuration(
+      namespace.all_descendant_security_orchestration_policy_configurations(include_invalid: true)
+    )
   end
 
   def admin_related_role?
-    admin_related_permissions.present? && admin_related_permissions.all? do |permission|
-      self.class.permission_enabled?(permission)
-    end
+    enabled_admin_permissions.present?
   end
 
   private
@@ -160,10 +165,6 @@ class MemberRole < ApplicationRecord # rubocop:disable Gitlab/NamespacedClass
     return !namespace.licensed_feature_available?(:security_orchestration_policies) if gitlab_com_subscription?
 
     !License.feature_available?(:security_orchestration_policies)
-  end
-
-  def admin_related_permissions
-    self.class.all_customizable_admin_permission_keys & enabled_permissions
   end
 
   def belongs_to_top_level_namespace
@@ -199,9 +200,8 @@ class MemberRole < ApplicationRecord # rubocop:disable Gitlab/NamespacedClass
       next unless requirements.present? # skipping permissions that have no requirements
 
       requirements.each do |requirement|
-        available_from = self.class.all_customizable_permissions[requirement.to_sym][:available_from_access_level]
-        next if available_from && base_access_level >= available_from
         next if self[requirement] # the requirement is met
+        next if requirement_included_in_base_access_level?(requirement)
 
         errors.add(:base,
           format(s_("MemberRole|%{requirement} has to be enabled in order to enable %{permission}"),
@@ -209,6 +209,23 @@ class MemberRole < ApplicationRecord # rubocop:disable Gitlab/NamespacedClass
         )
       end
     end
+  end
+
+  def requirement_included_in_base_access_level?(requirement)
+    return false unless base_access_level
+
+    permission = self.class.all_customizable_permissions[requirement.to_sym]
+
+    group_levels = permission[:enabled_for_group_access_levels]
+    project_levels = permission[:enabled_for_project_access_levels]
+
+    enabled_for = if group_levels && project_levels
+                    group_levels & project_levels
+                  else
+                    group_levels || project_levels || []
+                  end
+
+    enabled_for.include?(base_access_level)
   end
 
   def ensure_at_least_one_permission_is_enabled

@@ -150,6 +150,7 @@ module GitlabSubscriptions
       microsoft_group_sync
       operations_dashboard
       package_forwarding
+      packages_virtual_registry
       pages_size_limit
       pages_multiple_versions
       productivity_analytics
@@ -187,7 +188,7 @@ module GitlabSubscriptions
       default_roles_assignees
       ci_component_usages_in_projects
       branch_rule_squash_options
-      ci_pipeline_bots
+      work_item_custom_status
     ].freeze
 
     ULTIMATE_FEATURES = %i[
@@ -264,6 +265,7 @@ module GitlabSubscriptions
       secret_detection
       security_configuration_in_ui
       security_dashboard
+      security_inventory
       security_on_demand_scans
       security_orchestration_policies
       security_training

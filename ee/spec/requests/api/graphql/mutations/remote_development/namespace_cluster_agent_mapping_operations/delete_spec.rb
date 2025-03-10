@@ -2,6 +2,7 @@
 
 require 'spec_helper'
 
+# noinspection RubyArgCount -- Rubymine detecting wrong types, it thinks some #create are from Minitest, not FactoryBot
 RSpec.describe 'Remove existing mapping between a cluster and a group', feature_category: :workspaces do
   include GraphqlHelpers
   include StubFeatureFlags
@@ -35,10 +36,7 @@ RSpec.describe 'Remove existing mapping between a cluster and a group', feature_
       domain_main_class_args: {
         namespace: namespace,
         cluster_agent: agent
-      },
-      auth_ability: :admin_remote_development_cluster_agent_mapping,
-      auth_subject: agent,
-      current_user: current_user
+      }
     }
   end
 

@@ -12,8 +12,6 @@ module EE
       desc "User is a security policy bot on the project"
       condition(:security_policy_bot) { user&.security_policy_bot? && team_member? }
 
-      condition(:ci_pipeline_bot) { user&.ci_pipeline_bot? && team_member? }
-
       with_scope :subject
       condition(:repository_mirrors_enabled) { @subject.feature_available?(:repository_mirrors) }
 
@@ -414,6 +412,10 @@ module EE
       rule { oncall_schedules_available & can?(:reporter_access) }.enable :read_incident_management_oncall_schedule
       rule { escalation_policies_available & can?(:reporter_access) }.enable :read_incident_management_escalation_policy
 
+      rule { can?(:read_code) }.policy do
+        enable :read_path_locks
+      end
+
       rule { can?(:developer_access) }.policy do
         enable :admin_issue_board
         enable :admin_feature_flags_issue_links
@@ -422,6 +424,10 @@ module EE
         enable :enable_continuous_vulnerability_scans
         enable :read_project_security_exclusions
         enable :read_security_settings
+      end
+
+      rule { can?(:push_code) }.policy do
+        enable :create_path_lock
       end
 
       rule { planner_or_reporter_access & iterations_available }.policy do
@@ -443,7 +449,7 @@ module EE
         enable :update_security_orchestration_policy_project
       end
 
-      rule { security_orchestration_policies_enabled & can?(:guest_access) }.policy do
+      rule { security_orchestration_policies_enabled & can?(:reporter_access) }.policy do
         enable :read_security_orchestration_policy_project
       end
 
@@ -650,7 +656,6 @@ module EE
         enable :manage_project_security_exclusions
         enable :read_project_security_exclusions
         enable :manage_security_settings
-        enable :admin_ci_pipeline_bots
       end
 
       rule { ~runner_performance_insights_available }.prevent :read_runner_usage
@@ -824,6 +829,8 @@ module EE
       rule { issue_analytics_enabled }.enable :read_issue_analytics
 
       rule { can?(:read_merge_request) & code_review_analytics_enabled }.enable :read_code_review_analytics
+
+      rule { private_project & planner }.prevent :read_code_review_analytics
 
       rule { (admin | reporter) & dora4_analytics_available }
         .enable :read_dora4_analytics
@@ -1025,10 +1032,6 @@ module EE
         enable :build_download_code
       end
 
-      rule { ci_pipeline_bot & can?(:developer_access) }.policy do
-        enable :create_bot_pipeline
-      end
-
       desc "SPP project access to read policy config for pipeline execution policy"
       condition(:spp_repository_access_allowed) do
         Security::OrchestrationPolicyConfiguration.policy_management_project?(project) &&
@@ -1178,20 +1181,6 @@ module EE
       end.enable :access_ai_review_mr
 
       rule { duo_workflow_token & ~duo_features_enabled }.prevent_all
-
-      MemberRole.all_customizable_admin_permission_keys.each do |ability|
-        desc "Admin custom role that enables #{ability.to_s.tr('_', ' ')}"
-        condition(:"admin_custom_role_enables_#{ability}", scope: :user) do
-          ::Authz::CustomAbility.allowed?(@user, ability)
-        end
-      end
-
-      rule { admin_custom_role_enables_read_admin_cicd }.policy do
-        enable :read_project
-        enable :read_commit_status
-        enable :read_build
-        enable :read_pipeline
-      end
     end
 
     override :lookup_access_level!

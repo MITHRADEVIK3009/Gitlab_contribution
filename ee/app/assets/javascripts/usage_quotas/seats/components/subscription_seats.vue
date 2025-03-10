@@ -1,12 +1,14 @@
 <script>
 import { GlTooltipDirective, GlSkeletonLoader } from '@gitlab/ui';
-// eslint-disable-next-line no-restricted-imports
-import { mapActions, mapState, mapGetters } from 'vuex';
 import getBillableMembersCountQuery from 'ee/subscriptions/graphql/queries/billable_members_count.query.graphql';
-import { updateSubscriptionPlanApolloCache } from 'ee/usage_quotas/seats/graphql/utils';
 import SubscriptionSeatsStatisticsCard from 'ee/usage_quotas/seats/components/subscription_seats_statistics_card.vue';
 import StatisticsSeatsCard from 'ee/usage_quotas/seats/components/statistics_seats_card.vue';
 import PublicNamespacePlanInfoCard from 'ee/usage_quotas/seats/components/public_namespace_plan_info_card.vue';
+import getGitlabSubscriptionQuery from 'ee/fulfillment/shared_queries/gitlab_subscription.query.graphql';
+import * as Sentry from '~/sentry/sentry_browser_wrapper';
+import { PLAN_CODE_FREE } from 'ee/usage_quotas/seats/constants';
+import { createAlert } from '~/alert';
+import { s__ } from '~/locale';
 import SubscriptionUpgradeInfoCard from './subscription_upgrade_info_card.vue';
 import SubscriptionUserList from './subscription_user_list.vue';
 
@@ -34,8 +36,31 @@ export default {
       update(data) {
         return data.group.billableMembersCount;
       },
-      error() {
-        this.receiveBillableMembersListError();
+      error(error) {
+        createAlert({
+          message: s__('Billing|An error occurred while loading billable members list.'),
+        });
+
+        Sentry.captureException(error);
+      },
+    },
+    plan: {
+      query: getGitlabSubscriptionQuery,
+      variables() {
+        return {
+          namespaceId: this.namespaceId,
+        };
+      },
+      update(data) {
+        this.usage = data?.subscription?.usage;
+        return data?.subscription?.plan;
+      },
+      error: (error) => {
+        createAlert({
+          message: s__('Billing|An error occurred while loading GitLab subscription details.'),
+        });
+
+        Sentry.captureException(error);
       },
     },
   },
@@ -45,23 +70,17 @@ export default {
     'explorePlansPath',
     'addSeatsHref',
     'hasNoSubscription',
+    'namespaceId',
+    'hasLimitedFreePlan',
   ],
   data() {
     return {
+      plan: {},
+      usage: {},
       billableMembersCount: 0,
     };
   },
   computed: {
-    ...mapState([
-      'namespaceId',
-      'hasError',
-      'maxSeatsUsed',
-      'seatsOwed',
-      'maxFreeNamespaceSeats',
-      'hasLimitedFreePlan',
-      'activeTrial',
-    ]),
-    ...mapGetters(['hasFreePlan', 'isLoading']),
     isPublicFreeNamespace() {
       return this.hasFreePlan && this.isPublicNamespace;
     },
@@ -72,28 +91,29 @@ export default {
       return this.hasLimitedFreePlan;
     },
     isLoaderShown() {
-      return this.isLoading || this.hasError;
+      return this.$apollo.loading;
+    },
+    hasFreePlan() {
+      return this.plan.code === PLAN_CODE_FREE;
+    },
+    seatsInSubscription() {
+      return this.usage?.seats_in_subscription;
+    },
+    activeTrial() {
+      return Boolean(this.plan?.trial);
+    },
+    seatsOwed() {
+      return this.usage?.seats_owed ?? 0;
+    },
+    maxSeatsUsed() {
+      return this.usage?.max_seats_used ?? 0;
     },
   },
-  created() {
-    /* This will be removed with https://gitlab.com/groups/gitlab-org/-/epics/11942 */
-    this.$store.subscribeAction({
-      after: (action, state) => {
-        if (action.type === 'receiveGitlabSubscriptionSuccess') {
-          updateSubscriptionPlanApolloCache(this.$apolloProvider, {
-            planCode: state.planCode,
-            planName: state.planName,
-            subscriptionId: state.namespaceId,
-            subscriptionEndDate: state.subscriptionEndDate,
-            subscriptionStartDate: state.subscriptionStartDate,
-          });
-        }
-      },
-    });
-    this.$store.dispatch('fetchInitialData');
-  },
   methods: {
-    ...mapActions(['receiveBillableMembersListError']),
+    refetchData() {
+      this.$apollo.queries.plan.refetch();
+      this.$apollo.queries.billableMembersCount.refetch();
+    },
   },
 };
 </script>
@@ -123,10 +143,14 @@ export default {
         </div>
       </div>
       <div v-else class="gl-grid gl-gap-5 md:gl-grid-cols-2">
-        <subscription-seats-statistics-card :billable-members-count="billableMembersCount" />
+        <subscription-seats-statistics-card
+          :billable-members-count="billableMembersCount"
+          :has-free-plan="hasFreePlan"
+          :active-trial="activeTrial"
+          :seats-in-subscription="seatsInSubscription"
+        />
         <subscription-upgrade-info-card
           v-if="showUpgradeInfoCard"
-          :max-namespace-seats="maxFreeNamespaceSeats"
           :explore-plans-path="explorePlansPath"
           :active-trial="activeTrial"
         />
@@ -134,14 +158,14 @@ export default {
         <!-- StatisticsSeatsCard will eventually be replaced. See https://gitlab.com/gitlab-org/gitlab/-/issues/429828 -->
         <statistics-seats-card
           v-else
+          :has-free-plan="hasFreePlan"
           :seats-used="maxSeatsUsed"
           :seats-owed="seatsOwed"
           :purchase-button-link="addSeatsHref"
-          :namespace-id="namespaceId"
         />
       </div>
     </div>
 
-    <subscription-user-list :has-free-plan="hasFreePlan" />
+    <subscription-user-list :has-free-plan="hasFreePlan" @refetchData="refetchData" />
   </section>
 </template>

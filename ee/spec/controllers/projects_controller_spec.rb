@@ -308,7 +308,7 @@ RSpec.describe ProjectsController, feature_category: :groups_and_projects do
             post :create, params: { project: templates_params }
 
             created_project = Project.find_by_path('foo')
-            expect(flash[:notice]).to eq "Project 'foo' was successfully created."
+            expect(flash[:notice]).to eq "Project &#39;foo&#39; was successfully created."
             expect(created_project.repository.empty?).to be false
           end
         end
@@ -1014,22 +1014,6 @@ RSpec.describe ProjectsController, feature_category: :groups_and_projects do
 
         it "doesn't mark for deletion" do
           expect { delete_project }.not_to change { project.reload.marked_for_deletion? }.from(false)
-        end
-
-        context 'with feature disabled' do
-          before do
-            stub_feature_flags(reject_security_policy_project_deletion: false)
-          end
-
-          it "doesn't alert" do
-            delete_project
-
-            expect(flash[:alert]).to be_nil
-          end
-
-          it 'marks for deletion' do
-            expect { delete_project }.to change { project.reload.marked_for_deletion? }.from(false).to(true)
-          end
         end
       end
 

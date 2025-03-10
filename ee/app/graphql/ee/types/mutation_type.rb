@@ -57,7 +57,8 @@ module EE
         mount_mutation ::Mutations::Iterations::Cadences::Destroy
         mount_mutation ::Mutations::MemberRoles::Update
         mount_mutation ::Mutations::MemberRoles::Create, experiment: { milestone: '16.5' }
-        mount_mutation ::Mutations::MemberRoles::CreateAdmin, experiment: { milestone: '17.7' }
+        mount_mutation ::Mutations::MemberRoles::Admin::Create, experiment: { milestone: '17.7' }
+        mount_mutation ::Mutations::MemberRoles::Admin::Update, experiment: { milestone: '17.10' }
         mount_mutation ::Mutations::MemberRoles::Delete, experiment: { milestone: '16.7' }
         mount_mutation ::Mutations::RequirementsManagement::CreateRequirement
         mount_mutation ::Mutations::RequirementsManagement::ExportRequirements
@@ -71,6 +72,7 @@ module EE
         mount_mutation ::Mutations::Security::Finding::Dismiss
         mount_mutation ::Mutations::Security::Finding::RevertToDetected
         mount_mutation ::Mutations::Security::Finding::SeverityOverride
+        mount_mutation ::Mutations::Vulnerabilities::Archival::Archive, experiment: { milestone: '17.10' }
         mount_mutation ::Mutations::Vulnerabilities::Create
         mount_mutation ::Mutations::Vulnerabilities::BulkDismiss
         mount_mutation ::Mutations::Vulnerabilities::RemoveAllFromProject
@@ -275,6 +277,8 @@ module EE
         mount_mutation ::Mutations::ComplianceManagement::ComplianceFramework::ComplianceRequirementsControls::Create,
           experiment: { milestone: '17.9' }
         mount_mutation ::Mutations::ComplianceManagement::ComplianceFramework::ComplianceRequirementsControls::Update,
+          experiment: { milestone: '17.9' }
+        mount_mutation ::Mutations::ComplianceManagement::ComplianceFramework::ComplianceRequirementsControls::Destroy,
           experiment: { milestone: '17.9' }
         mount_mutation ::Mutations::Ai::DuoSettings::Update, experiment: { milestone: '17.9' }
         mount_mutation ::Mutations::Ai::DeleteConversationThread, experiment: { milestone: '17.9' }

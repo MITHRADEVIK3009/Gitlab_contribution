@@ -3,6 +3,8 @@ import VueApollo from 'vue-apollo';
 import VueRouter from 'vue-router';
 import createDefaultClient from '~/lib/graphql';
 import { parseBoolean } from '~/lib/utils/common_utils';
+import { injectVueAppBreadcrumbs } from '~/lib/utils/breadcrumbs';
+import ComplianceDashboardBreadcrumbs from './components/compliance_dashboard_breadcrumbs.vue';
 import { createRouter } from './router';
 import {
   ROUTE_FRAMEWORKS,
@@ -30,6 +32,7 @@ export default () => {
     projectId,
     rootAncestorPath,
     rootAncestorName,
+    canAccessRootAncestorComplianceCenter,
     rootAncestorComplianceCenterPath,
     pipelineConfigurationFullPathEnabled,
     pipelineConfigurationEnabled,
@@ -75,6 +78,8 @@ export default () => {
     defaultClient: createDefaultClient(),
   });
 
+  injectVueAppBreadcrumbs(router, ComplianceDashboardBreadcrumbs);
+
   return new Vue({
     el,
     apolloProvider,
@@ -83,6 +88,7 @@ export default () => {
     provide: {
       namespaceType: projectPath ? 'project' : 'group',
       canAdminComplianceFrameworks: parseBoolean(canAdminComplianceFrameworks),
+      canAccessRootAncestorComplianceCenter: parseBoolean(canAccessRootAncestorComplianceCenter),
       groupPath,
       rootAncestorPath,
       pipelineConfigurationFullPathEnabled: parseBoolean(pipelineConfigurationFullPathEnabled),

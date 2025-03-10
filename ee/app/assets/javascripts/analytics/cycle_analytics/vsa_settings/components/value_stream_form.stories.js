@@ -5,8 +5,7 @@ import {
   formEvents,
   selectedValueStream,
   selectedValueStreamStages,
-  formSubmissionErrors as createValueStreamErrors,
-} from 'ee/analytics/cycle_analytics/vsa_settings/components/stories_constants';
+} from './stories_constants';
 import ValueStreamForm from './value_stream_form.vue';
 
 export default {
@@ -71,40 +70,6 @@ export const EditValueStreamWithHiddenStages = {
     state: {
       selectedValueStream,
       stages: selectedValueStreamStages({ addCustomStage: true, hideStages: true }),
-    },
-  }),
-  args: {
-    isEditing: true,
-  },
-};
-
-export const SavingNewValueStream = {
-  render: createStoryWithState({
-    state: {
-      isCreatingValueStream: true,
-    },
-  }),
-};
-
-export const UpdatingValueStream = {
-  render: createStoryWithState({
-    state: {
-      selectedValueStream,
-      stages: selectedValueStreamStages(),
-      isEditingValueStream: true,
-    },
-  }),
-  args: {
-    isEditing: true,
-  },
-};
-
-export const WithFormSubmissionErrors = {
-  render: createStoryWithState({
-    state: {
-      selectedValueStream,
-      stages: selectedValueStreamStages({ addCustomStage: true }),
-      createValueStreamErrors,
     },
   }),
   args: {

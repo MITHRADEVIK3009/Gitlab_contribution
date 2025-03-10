@@ -152,6 +152,53 @@ RSpec.describe EE::IntegrationsHelper, feature_category: :integrations do
         end
       end
     end
+
+    context 'when integration is at the instance level' do
+      subject(:form_data) { helper.integration_form_data(build(:amazon_q_integration)) }
+
+      context 'with Amazon Q integration' do
+        before do
+          ::Ai::Setting.instance.update!(
+            amazon_q_ready: true,
+            amazon_q_role_arn: 'role-arn'
+          )
+        end
+
+        it 'returns the data related to amazon q' do
+          identity_provider_params = {
+            instance_uid: 'instance_uid',
+            aws_provider_url: "https://auth.token.gitlab.com/cc/oidc/instance_uid",
+            aws_audience: "gitlab-cc-instance_uid"
+          }
+
+          expect_next_instance_of(::Ai::AmazonQ::IdentityProviderPayloadFactory) do |instance|
+            expect(instance).to receive(:execute).and_return({ ok: identity_provider_params })
+          end
+
+          is_expected.to include({
+            amazon_q: {
+              submit_url: admin_ai_amazon_q_settings_path,
+              disconnect_url: disconnect_admin_ai_amazon_q_settings_path,
+              ready: "true",
+              role_arn: "role-arn",
+              availability: :default_on
+            }.merge(identity_provider_params)
+          })
+
+          expect(flash[:alert]).to be_nil
+        end
+
+        it 'adds an error to flash if identity provider factory fails' do
+          expect_next_instance_of(::Ai::AmazonQ::IdentityProviderPayloadFactory) do |instance|
+            expect(instance).to receive(:execute).and_return({ err: { message: 'failure' } })
+          end
+
+          amazon_q_data
+
+          expect(flash[:alert]).to eq('Something went wrong retrieving the identity provider payload. failure')
+        end
+      end
+    end
   end
 
   describe '#integrations_allow_list_data' do
@@ -202,16 +249,16 @@ RSpec.describe EE::IntegrationsHelper, feature_category: :integrations do
     end
   end
 
-  describe '#jira_issue_breadcrumb_link' do
-    let(:expected_html) { '<img width="15" height="15" class="gl-mr-2 lazy" data-src="/assets/illustrations/logos/jira-d90a9462f8323a5a2d9aef3c3bbb5c8a40275419aabf3cfbe6826113162b18a1.svg" src="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==" /><a rel="noopener noreferrer" class="gl-flex gl-items-center gl-whitespace-nowrap" href="">my-ref</a>' }
+  describe '#external_issue_breadcrumb_title' do
+    let(:expected_title) { 'my-ref' }
 
-    subject { helper.jira_issue_breadcrumb_link(issue_reference) }
+    subject { helper.external_issue_breadcrumb_title(issue_reference) }
 
     context 'with a valid issue_reference' do
       let(:issue_reference) { 'my-ref' }
 
       it 'returns the correct HTML' do
-        is_expected.to eq(expected_html)
+        is_expected.to eq(expected_title)
       end
     end
 
@@ -219,7 +266,7 @@ RSpec.describe EE::IntegrationsHelper, feature_category: :integrations do
       let(:issue_reference) { "<script>alert('XSS')</script>my-ref" }
 
       it 'strips all tags' do
-        is_expected.to eq(expected_html)
+        is_expected.to eq(expected_title)
       end
     end
   end

@@ -2,6 +2,7 @@
 import { GlAlert, GlButton, GlForm, GlFormGroup, GlFormTextarea } from '@gitlab/ui';
 import { helpPagePath } from '~/helpers/help_page_helper';
 import * as Sentry from '~/sentry/sentry_browser_wrapper';
+import { TYPENAME_GROUP } from '~/graphql_shared/constants';
 import { getDraft, clearDraft, updateDraft } from '~/lib/utils/autosave';
 import { confirmAction } from '~/lib/utils/confirm_via_gl_modal/confirm_via_gl_modal';
 import { __, s__ } from '~/locale';
@@ -178,7 +179,7 @@ export default {
       return this.workItemDescription?.lastEditedBy?.webPath;
     },
     isGroupWorkItem() {
-      return this.workItemNamespaceId.includes('Group');
+      return this.workItemNamespaceId.includes(TYPENAME_GROUP);
     },
     workItemNamespaceId() {
       return this.workItem?.namespace?.id || '';
@@ -216,9 +217,6 @@ export default {
     showEditedAt() {
       return (this.taskCompletionStatus || this.lastEditedAt) && !this.editMode;
     },
-    canShowDescriptionTemplateSelector() {
-      return this.glFeatures.workItemDescriptionTemplates;
-    },
     descriptionTemplateContent() {
       return this.descriptionTemplate || '';
     },
@@ -235,6 +233,11 @@ export default {
         return ['full-screen'];
       }
       return [];
+    },
+    uploadsPath() {
+      return this.isGroupWorkItem
+        ? `/groups/${this.fullPath}/-/uploads`
+        : `/${this.fullPath}/uploads`;
     },
   },
   watch: {
@@ -311,7 +314,10 @@ export default {
       result() {
         const isDirty = this.descriptionText !== this.workItemDescription?.description;
         const isUnchangedTemplate = this.descriptionText === this.appliedTemplate;
-        const hasContent = this.descriptionText !== '';
+        const hasContent = this.descriptionText.trim() !== '';
+        if (this.descriptionTemplate === this.descriptionText) {
+          return;
+        }
         if (!isUnchangedTemplate && (isDirty || hasContent)) {
           this.showTemplateApplyWarning = true;
         } else {
@@ -452,10 +458,8 @@ export default {
         :class="formGroupClass"
         :label="__('Description')"
         label-for="work-item-description"
-        :label-sr-only="!canShowDescriptionTemplateSelector"
       >
         <work-item-description-template-listbox
-          v-if="canShowDescriptionTemplateSelector"
           :full-path="fullPath"
           :template="selectedTemplate"
           @selectTemplate="handleSelectTemplate"
@@ -497,10 +501,11 @@ export default {
           :quick-actions-docs-path="$options.quickActionsDocsPath"
           :autocomplete-data-sources="autocompleteDataSources"
           :restricted-tool-bar-items="restrictedToolBarItems"
+          :uploads-path="uploadsPath"
           enable-autocomplete
           supports-quick-actions
           :autofocus="autofocus"
-          :class="{ 'gl-mt-3': canShowDescriptionTemplateSelector }"
+          class="gl-mt-3"
           @input="setDescriptionText"
           @keydown.meta.enter="updateWorkItem"
           @keydown.ctrl.enter="updateWorkItem"

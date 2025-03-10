@@ -27,7 +27,7 @@ module EE
             group).to_s,
           pipeline_configuration_enabled: group.licensed_feature_available?(:compliance_pipeline_configuration).to_s,
 
-          migrate_pipeline_to_policy_path: help_page_path('user/group/compliance_pipelines.md',
+          migrate_pipeline_to_policy_path: help_page_path('user/compliance/compliance_pipelines.md',
             anchor: 'pipeline-execution-policies-migration'),
           pipeline_execution_policy_path: new_group_security_policy_url(group, type: :pipeline_execution_policy),
           group_security_policies_path: group_security_policies_path(group),
@@ -47,6 +47,7 @@ module EE
       can_admin_compliance_frameworks = can?(current_user, :admin_compliance_framework, container)
       adherence_report = can?(current_user, :read_compliance_adherence_report, container)
       violations_report = can?(current_user, :read_compliance_violations_report, container)
+      can_access_root_ancestor_compliance_center = can?(current_user, :read_compliance_dashboard, group.root_ancestor)
 
       {
         base_path: base_path(container),
@@ -61,6 +62,7 @@ module EE
         root_ancestor_compliance_center_path: group_security_compliance_dashboard_path(group.root_ancestor,
           vueroute: 'frameworks'),
 
+        can_access_root_ancestor_compliance_center: can_access_root_ancestor_compliance_center.to_s,
         feature_adherence_report_enabled: adherence_report.to_s,
         feature_violations_report_enabled: violations_report.to_s,
         active_compliance_frameworks: group.active_compliance_frameworks?.to_s,

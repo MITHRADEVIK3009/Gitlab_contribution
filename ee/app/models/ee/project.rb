@@ -217,10 +217,14 @@ module EE
 
       has_many :project_control_compliance_statuses,
         class_name: 'ComplianceManagement::ComplianceFramework::ProjectControlComplianceStatus'
+      has_many :project_requirement_compliance_statuses,
+        class_name: 'ComplianceManagement::ComplianceFramework::ProjectRequirementComplianceStatus'
 
       # WIP v2 approval rules as part of https://gitlab.com/groups/gitlab-org/-/epics/12955
       has_many :v2_approval_rules_projects, class_name: 'MergeRequests::ApprovalRulesProject', inverse_of: :project
       has_many :v2_approval_rules, through: :v2_approval_rules_projects, class_name: 'MergeRequests::ApprovalRule', source: :approval_rule
+
+      has_many :member_approvals, through: :members_and_requesters, class_name: '::GitlabSubscriptions::MemberManagement::MemberApproval'
 
       elastic_index_dependant_association :issues, on_change: :visibility_level
       elastic_index_dependant_association :issues, on_change: :archived
@@ -402,6 +406,13 @@ module EE
         joins('LEFT JOIN index_statuses ON projects.id = index_statuses.project_id')
            .where(index_statuses: { project_id: nil })
       }
+
+      scope :with_existing_dora_records, ->(from, to) do
+        condition = Dora::DailyMetrics.in_range_of(from, to)
+                                      .where(::Project.arel_table[:id].eq(Dora::DailyMetrics.arel_table[:project_id]))
+
+        where(condition.arel.exists)
+      end
 
       scope :with_dora_scores_for_date, ->(date) do
         joins(:dora_performance_scores).where(dora_performance_scores: { date: date })
@@ -742,7 +753,7 @@ module EE
       mirror? && !empty_repo?
     end
 
-    def fetch_mirror(forced: false, check_tags_changed: false)
+    def fetch_mirror(forced: false)
       return unless mirror?
 
       # Only send the password if it's needed
@@ -753,10 +764,7 @@ module EE
           username_only_import_url
         end
 
-      repository.fetch_upstream(url,
-        forced: forced,
-        check_tags_changed: check_tags_changed
-      )
+      repository.fetch_upstream(url, forced: forced)
     end
 
     def can_override_approvers?
@@ -1484,7 +1492,7 @@ module EE
     strong_memoize_attr :pages_parallel_deployments_limit
 
     def pages_parallel_deployments_count
-      ::PagesDeployment.count_versioned_deployments_for(self, pages_parallel_deployments_limit)
+      ::PagesDeployment.count_versioned_deployments_for(self, pages_parallel_deployments_limit + 1)
     end
     strong_memoize_attr :pages_parallel_deployments_count
 
@@ -1493,7 +1501,7 @@ module EE
 
       ::PagesDeployment.count_versioned_deployments_for(
         root_ancestor.all_projects.with_namespace_domain_pages,
-        pages_parallel_deployments_limit
+        pages_parallel_deployments_limit + 1
       )
     end
     strong_memoize_attr :pages_domain_level_parallel_deployments_count

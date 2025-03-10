@@ -71,8 +71,7 @@ RSpec.shared_examples 'migration backfills fields' do
       end
 
       it 'processes in batches', :aggregate_failures do
-        allow(migration).to receive(:batch_size).and_return(2)
-        allow(migration).to receive(:update_batch_size).and_return(1)
+        allow(migration).to receive_messages(batch_size: 2, update_batch_size: 1)
 
         expect(::Elastic::ProcessInitialBookkeepingService).to receive(:track!).exactly(3).times.and_call_original
 
@@ -272,8 +271,7 @@ RSpec.shared_examples 'migration reindex based on schema_version' do
       end
 
       it 'processes in batches', :aggregate_failures do
-        allow(migration).to receive(:batch_size).and_return(2)
-        allow(migration).to receive(:update_batch_size).and_return(1)
+        allow(migration).to receive_messages(batch_size: 2, update_batch_size: 1)
 
         expect(::Elastic::ProcessInitialBookkeepingService).to receive(:track!).exactly(3).times.and_call_original
 
@@ -434,8 +432,7 @@ RSpec.shared_examples 'migration creates a new index' do |version, klass|
     describe 'reindexing_cleanup!' do
       context 'when the index already exists' do
         before do
-          allow(helper).to receive(:index_exists?).and_return(true)
-          allow(helper).to receive(:create_standalone_indices).and_return(true)
+          allow(helper).to receive_messages(index_exists?: true, create_standalone_indices: true)
         end
 
         it 'deletes the index' do
@@ -594,8 +591,7 @@ RSpec.shared_examples 'migration reindexes all data' do
       end
 
       it 'processes in batches', :aggregate_failures do
-        allow(migration).to receive(:batch_size).and_return(1)
-        allow(migration).to receive(:limit_per_iteration).and_return(1)
+        allow(migration).to receive_messages(batch_size: 1, limit_per_iteration: 1)
 
         expect(::Elastic::ProcessInitialBookkeepingService).to receive(:track!)
           .exactly(objects.size).times.and_call_original
@@ -646,8 +642,7 @@ RSpec.shared_examples 'migration deletes documents based on schema version' do
   before do
     stub_ee_application_setting(elasticsearch_search: true, elasticsearch_indexing: true)
     set_elasticsearch_migration_to(version, including: false)
-    allow(migration).to receive(:helper).and_return(helper)
-    allow(migration).to receive(:client).and_return(client)
+    allow(migration).to receive_messages(helper: helper, client: client)
 
     # ensure objects are indexed
     objects
@@ -720,8 +715,7 @@ RSpec.shared_examples 'migration deletes documents based on schema version' do
 
       context 'when task in progress' do
         before do
-          allow(migration).to receive(:completed?).and_return(false)
-          allow(migration).to receive(:client).and_return(client)
+          allow(migration).to receive_messages(completed?: false, client: client)
           allow(helper).to receive(:task_status).and_return('completed' => false)
           migration.set_migration_state(task_id: 'task_1')
         end
@@ -805,5 +799,100 @@ RSpec.shared_examples 'migration deletes documents based on schema version' do
         }
       }
     })
+  end
+end
+
+RSpec.shared_examples 'migration removes field' do
+  let_it_be(:client) { ::Gitlab::Search::Client.new }
+  let(:migration) { described_class.new(version) }
+  let(:klass) { objects.first.class }
+  let(:index_name) { klass.__elasticsearch__.index_name }
+
+  before do
+    stub_ee_application_setting(elasticsearch_search: true, elasticsearch_indexing: true)
+    objects
+    ensure_elasticsearch_index!
+  end
+
+  describe 'migration options' do
+    it 'has migration options set', :aggregate_failures do
+      expect(migration).to be_batched
+      expect(migration.throttle_delay).to eq(expected_throttle_delay)
+    end
+  end
+
+  describe '#completed?' do
+    context 'when field is present in the mapping' do
+      before do
+        add_field_in_mapping!
+      end
+
+      context 'when some documents have the value for field set' do
+        before do
+          add_field_value_to_documents!(3)
+        end
+
+        it 'returns false' do
+          expect(migration.completed?).to be false
+        end
+      end
+
+      context 'when no documents have the value for field set' do
+        it 'returns true' do
+          expect(migration.completed?).to be true
+        end
+      end
+    end
+
+    context 'when field is not present in the mapping' do
+      it 'returns true' do
+        expect(migration.completed?).to be true
+      end
+    end
+  end
+
+  describe '#migrate' do
+    let(:original_target_doc_count) { 5 }
+    let(:batch_size) { 2 }
+
+    before do
+      add_field_in_mapping!
+      add_field_value_to_documents!(original_target_doc_count)
+      allow(migration).to receive(:batch_size).and_return(batch_size)
+    end
+
+    it 'completes the migration in batches' do
+      expect(documents_count_with_field).to eq original_target_doc_count
+      expect(migration.completed?).to be false
+      migration.migrate
+      expect(migration.completed?).to be false
+      expect(documents_count_with_field).to eq original_target_doc_count - batch_size
+      10.times do
+        break if migration.completed?
+
+        migration.migrate
+        sleep 0.01
+      end
+      expect(migration.completed?).to be true
+      expect(documents_count_with_field).to eq 0
+    end
+  end
+
+  def add_field_in_mapping!
+    client.indices.put_mapping(index: index_name,
+      body: { properties: { "#{field}": { type: type } } }
+    )
+  end
+
+  def add_field_value_to_documents!(count)
+    client.update_by_query(index: index_name, refresh: true, body: {
+      script: { source: "ctx._source.#{field}=1" }, max_docs: count
+    })
+  end
+
+  def documents_count_with_field
+    client.count(index: index_name,
+      body: { query: { bool: { must: { exists: { field: field } } } } }
+    )['count']
   end
 end

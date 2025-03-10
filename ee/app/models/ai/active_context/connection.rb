@@ -5,7 +5,11 @@ module Ai
     class Connection < ApplicationRecord
       self.table_name = :ai_active_context_connections
 
+      has_many :collections, class_name: 'Ai::ActiveContext::Collection'
+
       encrypts :options
+
+      has_many :migrations, class_name: 'Ai::ActiveContext::Migration'
 
       validates :name, presence: true, length: { maximum: 255 }, uniqueness: true
       validates :adapter_class, presence: true, length: { maximum: 255 }
@@ -15,7 +19,9 @@ module Ai
       validate :validate_options
       validates_uniqueness_of :active, conditions: -> { where(active: true) }, if: :active
 
-      scope :active, -> { where(active: true) }
+      def self.active
+        where(active: true).first
+      end
 
       private
 

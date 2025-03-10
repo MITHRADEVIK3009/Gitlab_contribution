@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 class AddNotesToWorkItems < Elastic::Migration
-  include Elastic::MigrationUpdateMappingsHelper
+  include ::Search::Elastic::MigrationUpdateMappingsHelper
 
   private
 
@@ -21,4 +21,4 @@ class AddNotesToWorkItems < Elastic::Migration
   end
 end
 
-AddNotesToWorkItems.prepend ::Elastic::MigrationObsolete
+AddNotesToWorkItems.prepend ::Search::Elastic::MigrationObsolete

@@ -11,14 +11,15 @@ module EE
         iterations: ::WorkItems::Widgets::Iteration,
         issue_weights: ::WorkItems::Widgets::Weight,
         requirements: [
-          ::WorkItems::Widgets::Status,
+          ::WorkItems::Widgets::VerificationStatus,
           ::WorkItems::Widgets::RequirementLegacy,
           ::WorkItems::Widgets::TestReports
         ],
         issuable_health_status: ::WorkItems::Widgets::HealthStatus,
         okrs: ::WorkItems::Widgets::Progress,
         epic_colors: ::WorkItems::Widgets::Color,
-        custom_fields: ::WorkItems::Widgets::CustomFields
+        custom_fields: ::WorkItems::Widgets::CustomFields,
+        security_dashboard: ::WorkItems::Widgets::Vulnerabilities
       }.freeze
 
       LICENSED_TYPES = { epic: :epics, objective: :okrs, key_result: :okrs, requirement: :requirements }.freeze
@@ -51,6 +52,10 @@ module EE
 
           if epic? && !resource_parent.try(:work_items_beta_feature_flag_enabled?)
             unavailable_widgets << ::WorkItems::Widgets::Assignees
+          end
+
+          if epic? && !resource_parent.try(:work_items_alpha_feature_flag_enabled?)
+            unavailable_widgets << ::WorkItems::Widgets::Milestone
           end
 
           if ::Feature.disabled?(:custom_fields_feature, resource_parent.root_ancestor)

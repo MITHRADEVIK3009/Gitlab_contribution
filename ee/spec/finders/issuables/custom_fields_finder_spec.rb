@@ -78,7 +78,7 @@ RSpec.describe Issuables::CustomFieldsFinder, feature_category: :team_planning d
     end
 
     context 'with a single work item type ID' do
-      let(:params) { { work_item_type_ids: [issue_type.correct_id] } }
+      let(:params) { { work_item_type_ids: [issue_type.id] } }
 
       it 'returns custom fields with matching work item type' do
         expect(custom_fields).to contain_exactly(custom_field_1, custom_field_2)
@@ -86,10 +86,10 @@ RSpec.describe Issuables::CustomFieldsFinder, feature_category: :team_planning d
     end
 
     context 'with multiple work item type IDs' do
-      let(:params) { { work_item_type_ids: [issue_type.correct_id, task_type.correct_id] } }
+      let(:params) { { work_item_type_ids: [issue_type.id, task_type.id] } }
 
-      it 'returns custom fields that match all work item types' do
-        expect(custom_fields).to contain_exactly(custom_field_1)
+      it 'returns custom fields that match any of the work item types' do
+        expect(custom_fields).to contain_exactly(custom_field_1, custom_field_2)
       end
     end
 
@@ -98,6 +98,27 @@ RSpec.describe Issuables::CustomFieldsFinder, feature_category: :team_planning d
 
       it 'returns custom fields that are not associated with any work item type' do
         expect(custom_fields).to contain_exactly(custom_field_archived)
+      end
+    end
+  end
+
+  context "when filtering by field type" do
+    let_it_be(:custom_field_number) { create(:custom_field, :number, namespace: group, name: 'number field') }
+
+    context "when field type is nil" do
+      let(:params) { {} }
+
+      it 'returns all custom fields for the group' do
+        expect(custom_fields).to contain_exactly(custom_field_1, custom_field_2, custom_field_archived,
+          custom_field_number)
+      end
+    end
+
+    context "when field is has a value" do
+      let(:params) { { field_type: "number" } }
+
+      it 'returns custom fields of type number' do
+        expect(custom_fields).to contain_exactly(custom_field_number)
       end
     end
   end

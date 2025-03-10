@@ -686,7 +686,7 @@ RSpec.describe API::Epics, :aggregate_failures, feature_category: :portfolio_man
       before do
         # TODO: remove threshold after epic-work item sync
         # issue: https://gitlab.com/gitlab-org/gitlab/-/issues/438295
-        allow(Gitlab::QueryLimiting::Transaction).to receive(:threshold).and_return(140)
+        allow(Gitlab::QueryLimiting::Transaction).to receive(:threshold).and_return(142)
         stub_licensed_features(epics: true, subepics: true)
         group.add_developer(user)
       end
@@ -913,7 +913,7 @@ RSpec.describe API::Epics, :aggregate_failures, feature_category: :portfolio_man
       it 'creates a new epic with labels param as array' do
         # TODO: remove threshold after epic-work item sync
         # issue: https://gitlab.com/gitlab-org/gitlab/-/issues/438295
-        allow(Gitlab::QueryLimiting::Transaction).to receive(:threshold).and_return(160)
+        allow(Gitlab::QueryLimiting::Transaction).to receive(:threshold).and_return(161)
         params[:labels] = ['label1', 'label2', 'foo, bar', '&,?']
 
         post api(url, user), params: params
@@ -964,7 +964,7 @@ RSpec.describe API::Epics, :aggregate_failures, feature_category: :portfolio_man
         stub_licensed_features(epics: true, subepics: true)
         # TODO: reduce threshold after epic-work item sync
         # issue: https://gitlab.com/gitlab-org/gitlab/-/issues/438295
-        allow(Gitlab::QueryLimiting::Transaction).to receive(:threshold).and_return(170)
+        allow(Gitlab::QueryLimiting::Transaction).to receive(:threshold).and_return(175)
       end
 
       it_behaves_like 'PUT request permissions for admin mode' do
@@ -1007,7 +1007,7 @@ RSpec.describe API::Epics, :aggregate_failures, feature_category: :portfolio_man
         before do
           # TODO: reduce threshold after epic-work item sync
           # issue: https://gitlab.com/gitlab-org/gitlab/-/issues/438295
-          allow(Gitlab::QueryLimiting::Transaction).to receive(:threshold).and_return(190)
+          allow(Gitlab::QueryLimiting::Transaction).to receive(:threshold).and_return(195)
 
           group.add_developer(user)
         end

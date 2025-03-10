@@ -39,7 +39,7 @@ exports[`Status Page settings form default state should match the default snapsh
       >
         <h2
           class="!gl-mb-2 gl-heading-2"
-          data-event-tracking="settings-block-title"
+          data-settings-block-title=""
         >
           Status page
         </h2>
@@ -56,6 +56,7 @@ exports[`Status Page settings form default state should match the default snapsh
   <gl-collapse-stub
     data-testid="settings-block-content"
     id="reference-1"
+    tag="div"
   >
     <div
       class="gl-pl-7 gl-pt-5 sm:gl-pl-8"

@@ -28,7 +28,7 @@ module EE
       self.reactive_cache_refresh_interval = 10.minutes
       self.reactive_cache_lifetime = 1.hour
 
-      add_authentication_token_field :saml_discovery_token, unique: false, token_generator: -> { Devise.friendly_token(8) } # rubocop:disable Gitlab/TokenWithoutPrefix -- wontfix; not used for authentication
+      add_authentication_token_field :saml_discovery_token, insecure: true, unique: false, token_generator: -> { Devise.friendly_token(8) } # rubocop:disable Gitlab/TokenWithoutPrefix -- wontfix; not used for authentication
 
       has_many :epics
       has_many :epic_boards, class_name: 'Boards::EpicBoard', inverse_of: :group
@@ -63,11 +63,8 @@ module EE
 
       has_many :allowed_email_domains, -> { order(id: :asc) }, autosave: true
 
-      # extra association can be removed with deletion of feature flag separate_group_scim_table
-      has_many :instance_scim_identities, class_name: 'ScimIdentity'
-      has_many :group_scim_identities
-      has_one :instance_scim_oauth_access_token, class_name: 'ScimOauthAccessToken'
-      has_one :group_scim_auth_access_token
+      has_many :scim_identities, class_name: 'GroupScimIdentity'
+      has_one :scim_auth_access_token, class_name: 'GroupScimAuthAccessToken'
 
       # We cannot simply set `has_many :audit_events, as: :entity, dependent: :destroy`
       # here since Group inherits from Namespace, the entity_type would be set to `Namespace`.
@@ -121,6 +118,8 @@ module EE
       delegate :enable_auto_assign_gitlab_duo_pro_seats, :enable_auto_assign_gitlab_duo_pro_seats=, :enable_auto_assign_gitlab_duo_pro_seats_human_readable, :enable_auto_assign_gitlab_duo_pro_seats_human_readable=, to: :namespace_settings, allow_nil: true
 
       delegate :extended_grat_expiry_webhooks_execute, :extended_grat_expiry_webhooks_execute=, to: :namespace_settings
+      delegate :require_dpop_for_manage_api_endpoints, :require_dpop_for_manage_api_endpoints=, to: :namespace_settings
+      delegate :require_dpop_for_manage_api_endpoints?, to: :namespace_settings
 
       # Use +checked_file_template_project+ instead, which implements important
       # visibility checks
@@ -317,16 +316,14 @@ module EE
       ::Feature.enabled?(:work_item_epics_ssot, root_ancestor)
     end
 
-    def scim_identities
-      return group_scim_identities if ::Feature.enabled?(:separate_group_scim_table, self)
-
-      instance_scim_identities
-    end
-
-    def scim_oauth_access_token
-      return group_scim_auth_access_token if ::Feature.enabled?(:separate_group_scim_table, self)
-
-      instance_scim_oauth_access_token
+    def ai_review_merge_request_allowed?(user)
+      ::Feature.enabled?(:ai_review_merge_request, user) &&
+        Ability.allowed?(user, :access_ai_review_mr, self) &&
+        ::Gitlab::Llm::FeatureAuthorizer.new(
+          container: self,
+          feature_name: :review_merge_request,
+          user: user
+        ).allowed?
     end
 
     class_methods do
@@ -611,8 +608,7 @@ module EE
 
     override :block_seat_overages?
     def block_seat_overages?
-      ::Feature.enabled?(:block_seat_overages, self, type: :beta) &&
-        ::Gitlab::Saas.feature_available?(:gitlab_com_subscriptions) &&
+      ::Gitlab::Saas.feature_available?(:gitlab_com_subscriptions) &&
         namespace_settings.seat_control_block_overages?
     end
 
@@ -702,9 +698,13 @@ module EE
     end
 
     def vulnerability_scanners
-      if ::Feature.enabled?(:group_vulnerability_scanners_using_statistics, self)
+      # Disabling this feature flag would break GitLab.com post Secure Decomposition, so we are ensuring it's
+      # always active for GitLab.com. See https://gitlab.com/gitlab-org/gitlab/-/issues/523212 for more info.
+      # rubocop:disable Gitlab/AvoidGitlabInstanceChecks -- Intentional Platform disable
+      if ::Feature.enabled?(:group_vulnerability_scanners_using_statistics, self) || ::Gitlab.com?
         return ::Vulnerabilities::Scanner.where(project: Vulnerabilities::Statistic.by_group(self).unarchived.select(:project_id))
       end
+      # rubocop:enable Gitlab/AvoidGitlabInstanceChecks
 
       ::Vulnerabilities::Scanner.where(project: projects_for_group_and_its_subgroups_without_deleted)
         .allow_cross_joins_across_databases(url: 'https://gitlab.com/gitlab-org/gitlab/-/issues/514673')

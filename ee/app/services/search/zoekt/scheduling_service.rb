@@ -6,26 +6,22 @@ module Search
       include Gitlab::Loggable
 
       CONFIG = {
-        adjust_indices_reserved_storage_bytes: {
-          period: 10.minutes,
-          if: -> { Index.should_be_reserved_storage_bytes_adjusted.exists? },
-          dispatch: { event: AdjustIndicesReservedStorageBytesEvent }
-        },
         indices_to_evict_check: {
-          period: 10.minutes,
           if: -> { Index.pending_eviction.exists? },
           dispatch: { event: IndexToEvictEvent }
         },
         index_mismatched_watermark_check: {
           period: 10.minutes,
-          if: -> {
-            Search::Zoekt::Index.with_mismatched_watermark_levels
-              .or(Search::Zoekt::Index.negative_reserved_storage_bytes).exists?
-          },
-          dispatch: { event: IndexWatermarkChangedEvent }
+          if: -> { Search::Zoekt::Index.with_mismatched_watermark_levels.exists? },
+          execute: -> {
+            info(
+              :index_mismatched_watermark_check,
+              message: "Detected indices with mismatched watermarks",
+              count: Search::Zoekt::Index.with_mismatched_watermark_levels.count
+            )
+          }
         },
         index_should_be_marked_as_orphaned_check: {
-          period: 10.minutes,
           if: -> { Index.should_be_marked_as_orphaned.exists? },
           dispatch: { event: OrphanedIndexEvent }
         },
@@ -34,7 +30,6 @@ module Search
           dispatch: { event: IndexMarkPendingEvictionEvent }
         },
         index_to_delete_check: {
-          period: 10.minutes,
           if: -> { Index.should_be_deleted.exists? },
           dispatch: { event: IndexMarkedAsToDeleteEvent }
         },
@@ -64,12 +59,10 @@ module Search
           dispatch: { event: OrphanedRepoEvent }
         },
         repo_to_index_check: {
-          period: 10.minutes,
           if: -> { Search::Zoekt::Repository.pending.exists? },
           dispatch: { event: RepoToIndexEvent }
         },
         repo_to_delete_check: {
-          period: 10.minutes,
           if: -> { ::Search::Zoekt::Repository.should_be_deleted.exists? },
           dispatch: { event: RepoMarkedAsToDeleteEvent }
         },
@@ -78,8 +71,6 @@ module Search
           dispatch: { event: UpdateIndexUsedStorageBytesEvent }
         },
         update_replica_states: {
-          period: 2.minutes,
-          if: -> { Feature.enabled? :zoekt_replica_state_updates, Feature.current_request },
           execute: -> { ReplicaStateService.execute }
         },
         saas_rollout: {
@@ -160,8 +151,8 @@ module Search
             break false
           end
 
-          # Call the execute block if provided
-          config[:execute].call if config[:execute]
+          # Call the execute block if provided, using self as the caller
+          instance_exec(&config[:execute]) if config[:execute]
 
           dispatch(config[:dispatch][:event], &config[:dispatch][:data]) if config[:dispatch]
         end
@@ -192,7 +183,6 @@ module Search
       # An initial implementation of eviction logic. For now, it's a .com-only task
       def eviction
         return false unless ::Gitlab::Saas.feature_available?(:exact_code_search)
-        return false if Feature.disabled?(:zoekt_reallocation_task, Feature.current_request)
 
         execute_every 5.minutes do
           nodes = ::Search::Zoekt::Node.online.find_each.to_a
@@ -350,11 +340,9 @@ module Search
         return if Gitlab::Saas.feature_available?(:exact_code_search)
         return unless Gitlab::CurrentSettings.zoekt_auto_index_root_namespace?
 
-        execute_every 10.minutes do
-          Namespace.group_namespaces.root_namespaces_without_zoekt_enabled_namespace.each_batch do |batch|
-            data = batch.pluck_primary_key.map { |id| { root_namespace_id: id } }
-            Search::Zoekt::EnabledNamespace.insert_all(data)
-          end
+        Namespace.group_namespaces.root_namespaces_without_zoekt_enabled_namespace.each_batch do |batch|
+          data = batch.pluck_primary_key.map { |id| { root_namespace_id: id } }
+          Search::Zoekt::EnabledNamespace.insert_all(data)
         end
       end
 

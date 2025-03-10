@@ -23,9 +23,7 @@ module Search
       end
 
       def enabled?
-        return false unless valid_arguments?
-
-        Feature.enabled?(:zoekt_cache_search_responses, current_user, type: :ops)
+        project_ids.is_a?(Array) && project_ids.present? && per_page <= max_per_page
       end
 
       def fetch
@@ -48,16 +46,7 @@ module Search
         "cache:zoekt:{#{user_id}}/#{search_fingerprint}/#{per_page}/#{page}"
       end
 
-      def legacy_cache_key(page: current_page)
-        user_id = current_user&.id || 0
-        "cache:zoekt:{#{user_id}}/#{legacy_search_fingerprint}/#{per_page}/#{page}"
-      end
-
       private
-
-      def valid_arguments?
-        project_ids.is_a?(Array) && project_ids.present? && per_page <= max_per_page
-      end
 
       def with_redis(&block)
         Gitlab::Redis::Cache.with(&block) # rubocop:disable CodeReuse/ActiveRecord -- this has nothing to do with AR
@@ -77,13 +66,9 @@ module Search
           "#{query}-#{project_ids_key}-#{search_mode}-#{multi_match_key}")
       end
 
-      def legacy_search_fingerprint
-        OpenSSL::Digest.hexdigest('SHA256', "#{query}-#{project_ids.sort.join(',')}-#{search_mode}-#{multi_match}")
-      end
-
       def read_cache
         data = with_redis do |redis|
-          redis.mget(cache_key, legacy_cache_key).compact.first
+          redis.get(cache_key)
         end
 
         return unless data

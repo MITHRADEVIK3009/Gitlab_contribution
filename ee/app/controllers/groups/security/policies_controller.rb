@@ -11,12 +11,11 @@ module Groups
 
       before_action do
         push_frontend_feature_flag(:scan_execution_policy_action_limit_group, group)
-        push_frontend_feature_flag(:security_policies_new_yaml_format, group)
         push_frontend_feature_flag(:exclude_license_packages, group)
-        push_frontend_feature_flag(:security_policy_custom_roles, group)
         push_frontend_feature_flag(:security_policies_split_view, group)
         push_frontend_feature_flag(:security_policies_skip_ci, group)
         push_frontend_feature_flag(:security_policy_approval_warn_mode, group)
+        push_frontend_feature_flag(:scheduled_pipeline_execution_policies, group)
       end
 
       feature_category :security_policy_management
@@ -33,8 +32,6 @@ module Groups
         @policy = policy
 
         render_404 if @policy.nil?
-
-        @approvers = approvers
       end
 
       def index
@@ -103,20 +100,6 @@ module Groups
 
       def policy_configuration
         @policy_configuration ||= group.security_orchestration_policy_configuration
-      end
-
-      def approvers
-        return unless ::Security::ScanResultPolicy::SCAN_RESULT_POLICY_TYPES.include?(@policy_type)
-
-        result = ::Security::SecurityOrchestrationPolicies::FetchPolicyApproversService.new(
-          policy: @policy,
-          container: group,
-          current_user: @current_user
-        ).execute
-
-        return unless result[:status] == :success
-
-        API::Entities::PolicyApprovers.represent(result[:approvers])
       end
     end
   end

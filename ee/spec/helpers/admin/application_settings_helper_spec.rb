@@ -88,7 +88,7 @@ RSpec.describe Admin::ApplicationSettingsHelper, feature_category: :ai_abstracti
             enabled_expanded_logging: enabled_expanded_logging.to_s,
             disabled_direct_connection_method: disabled_direct_code_suggestions.to_s,
             beta_self_hosted_models_enabled: terms_accepted.to_s,
-            toggle_beta_models_path: toggle_beta_models_admin_ai_self_hosted_models_path,
+            toggle_beta_models_path: admin_ai_duo_self_hosted_toggle_beta_models_path,
             duo_pro_visible: expected_duo_pro_visible_value,
             can_manage_self_hosted_models: can_manage_self_hosted_models.to_s,
             ai_gateway_url: ai_gateway_url
@@ -131,40 +131,71 @@ RSpec.describe Admin::ApplicationSettingsHelper, feature_category: :ai_abstracti
   describe '#admin_display_duo_addon_settings?' do
     subject(:display_duo_pro_settings) { helper.admin_display_duo_addon_settings? }
 
-    let(:code_suggestions_service) { double('CodeSuggestionsService') } # rubocop:disable RSpec/VerifiedDoubles -- Stubbed to test purchases call
+    let(:duo_start_date) { Date.current - 1.month }
+    let(:duo_end_date) { Date.current + 11.months }
+
+    let(:duo_enterprise_purchase) do
+      build(
+        :gitlab_subscription_add_on_purchase, :self_managed, :duo_enterprise,
+        started_at: duo_start_date,
+        expires_on: duo_end_date
+      )
+    end
+
+    let(:duo_pro_purchase) do
+      build(
+        :gitlab_subscription_add_on_purchase, :self_managed, :gitlab_duo_pro,
+        started_at: duo_start_date,
+        expires_on: duo_end_date
+      )
+    end
+
+    let(:duo_pro_purchased) { false }
+    let(:duo_enterprise_purchased) { false }
 
     before do
-      allow(CloudConnector::AvailableServices)
-        .to receive(:find_by_name)
-        .with(:code_suggestions)
-        .and_return(code_suggestions_service)
+      allow(GitlabSubscriptions::AddOnPurchase)
+        .to receive_message_chain(:for_duo_pro_or_duo_enterprise, :active, :any?)
+        .and_return(duo_pro_purchased)
+
+      allow(GitlabSubscriptions::AddOnPurchase)
+        .to receive_message_chain(:for_self_managed, :for_duo_enterprise, :active, :any?)
+        .and_return(duo_enterprise_purchased)
+
+      allow(::Ai::Setting).to receive(:self_hosted?).and_return(self_hosted)
     end
 
-    context 'when code suggestions service is available and purchased' do
-      before do
-        allow(code_suggestions_service).to receive(:purchased?).and_return(true)
+    context 'when using self-hosted models' do
+      let(:self_hosted) { true }
+
+      context 'when duo_enterprise is purchased' do
+        let(:duo_enterprise_purchased) { true }
+
+        it { is_expected.to be true }
       end
 
-      it { is_expected.to be true }
+      context 'when duo_enterprise is not purchased' do
+        let(:duo_enterprise_purchased) { false }
+
+        it { is_expected.to be false }
+      end
     end
 
-    context 'when code suggestions service is available but not purchased' do
-      before do
-        allow(code_suggestions_service).to receive(:purchased?).and_return(false)
+    context 'when not using self-hosted models' do
+      let(:self_hosted) { false }
+
+      context 'when duo_pro is purchased' do
+        let(:duo_pro_purchased) { true }
+
+        it { is_expected.to be true }
       end
 
-      it { is_expected.to be false }
-    end
+      context 'when neither duo_pro nor duo_enterprise is purchased' do
+        let(:duo_pro_purchased) { false }
+        let(:duo_enterprise_purchased) { false }
 
-    context 'when code suggestions service is not available' do
-      before do
-        allow(CloudConnector::AvailableServices)
-          .to receive(:find_by_name)
-          .with(:code_suggestions)
-          .and_return(nil)
+        it { is_expected.to be false }
       end
-
-      it { is_expected.to be_nil }
     end
   end
 

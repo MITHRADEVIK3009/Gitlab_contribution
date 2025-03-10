@@ -8,16 +8,8 @@ import { currentGroup } from 'jest/analytics/cycle_analytics/mock_data';
 import { HTTP_STATUS_NOT_FOUND, HTTP_STATUS_OK } from '~/lib/utils/http_status';
 import { allowedStages as stages, endpoints, valueStreams } from '../../mock_data';
 
-const mockStartEventIdentifier = 'issue_first_mentioned_in_commit';
-const mockEndEventIdentifier = 'issue_first_added_to_board';
-const mockEvents = {
-  startEventIdentifier: mockStartEventIdentifier,
-  endEventIdentifier: mockEndEventIdentifier,
-};
-
 stages[0].hidden = true;
 const activeStages = stages.filter(({ hidden }) => !hidden);
-const hiddenStage = stages[0];
 
 const [selectedStage] = activeStages;
 const selectedStageSlug = selectedStage.slug;
@@ -58,137 +50,6 @@ describe('Value Stream Analytics actions / value streams', () => {
         [{ type: types.SET_SELECTED_VALUE_STREAM, payload: vs }],
         [{ type: 'fetchValueStreamData' }],
       );
-    });
-  });
-
-  describe('createValueStream', () => {
-    const payload = {
-      name: 'cool value stream',
-      stages: [
-        {
-          ...selectedStage,
-          ...mockEvents,
-          id: null,
-        },
-        { ...hiddenStage, ...mockEvents },
-      ],
-    };
-
-    const createResp = { id: 'new value stream', is_custom: true, ...payload };
-
-    beforeEach(() => {
-      state = { currentGroup };
-    });
-
-    describe('with no errors', () => {
-      beforeEach(() => {
-        mock.onPost(endpoints.valueStreamData).replyOnce(HTTP_STATUS_OK, createResp);
-      });
-
-      it(`commits the ${types.REQUEST_CREATE_VALUE_STREAM} and ${types.RECEIVE_CREATE_VALUE_STREAM_SUCCESS} actions`, () => {
-        return testAction(
-          actions.createValueStream,
-          payload,
-          state,
-          [
-            {
-              type: types.REQUEST_CREATE_VALUE_STREAM,
-            },
-          ],
-          [{ type: 'receiveCreateValueStreamSuccess', payload: createResp }],
-        );
-      });
-    });
-
-    describe('with errors', () => {
-      const errors = { name: ['is taken'] };
-      const message = { message: 'error' };
-      const resp = { message, payload: { errors } };
-      beforeEach(() => {
-        mock.onPost(endpoints.valueStreamData).replyOnce(HTTP_STATUS_NOT_FOUND, resp);
-      });
-
-      it(`commits the ${types.REQUEST_CREATE_VALUE_STREAM} and ${types.RECEIVE_CREATE_VALUE_STREAM_ERROR} actions `, () => {
-        return testAction(
-          actions.createValueStream,
-          payload,
-          state,
-          [
-            { type: types.REQUEST_CREATE_VALUE_STREAM },
-            {
-              type: types.RECEIVE_CREATE_VALUE_STREAM_ERROR,
-              payload: { message, data: payload, errors },
-            },
-          ],
-          [],
-        );
-      });
-    });
-  });
-
-  describe('receiveCreateValueStreamSuccess', () => {
-    beforeEach(() => {
-      state = { ...state, valueStream: {} };
-    });
-
-    it(`will dispatch the "fetchCycleAnalyticsData" action and commit the ${types.RECEIVE_CREATE_VALUE_STREAM_SUCCESS} mutation`, () => {
-      return testAction({
-        action: actions.receiveCreateValueStreamSuccess,
-        payload: selectedValueStream,
-        state,
-        expectedMutations: [
-          { type: types.RECEIVE_CREATE_VALUE_STREAM_SUCCESS, payload: selectedValueStream },
-          { type: types.SET_CREATING_AGGREGATION, payload: true },
-        ],
-      });
-    });
-  });
-
-  describe('updateValueStream', () => {
-    const payload = {
-      name: 'cool value stream',
-      stages: [
-        {
-          ...selectedStage,
-          ...mockEvents,
-          id: 'stage-1',
-        },
-        { ...hiddenStage, ...mockEvents },
-      ],
-    };
-    const updateResp = { id: 'new value stream', is_custom: true, ...payload };
-
-    describe('with no errors', () => {
-      beforeEach(() => {
-        state = { currentGroup };
-        mock.onPut(endpoints.valueStreamData).replyOnce(HTTP_STATUS_OK, updateResp);
-      });
-
-      it(`commits the ${types.REQUEST_UPDATE_VALUE_STREAM} and ${types.RECEIVE_UPDATE_VALUE_STREAM_SUCCESS} mutations`, () => {
-        return testAction(actions.updateValueStream, payload, state, [
-          { type: types.REQUEST_UPDATE_VALUE_STREAM },
-          { type: types.RECEIVE_UPDATE_VALUE_STREAM_SUCCESS, payload: updateResp },
-        ]);
-      });
-    });
-
-    describe('with errors', () => {
-      const errors = { name: ['is taken'] };
-      const message = { message: 'error' };
-      const resp = { message, payload: { errors } };
-      beforeEach(() => {
-        mock.onPut(endpoints.valueStreamData).replyOnce(HTTP_STATUS_NOT_FOUND, resp);
-      });
-
-      it(`commits the ${types.REQUEST_UPDATE_VALUE_STREAM} and ${types.RECEIVE_UPDATE_VALUE_STREAM_ERROR} actions `, () => {
-        return testAction(actions.updateValueStream, payload, state, [
-          { type: types.REQUEST_UPDATE_VALUE_STREAM },
-          {
-            type: types.RECEIVE_UPDATE_VALUE_STREAM_ERROR,
-            payload: { message, data: payload, errors },
-          },
-        ]);
-      });
     });
   });
 

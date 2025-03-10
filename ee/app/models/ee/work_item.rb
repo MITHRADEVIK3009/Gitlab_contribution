@@ -10,6 +10,7 @@ module EE
 
       has_one :progress, class_name: 'WorkItems::Progress', foreign_key: 'issue_id', inverse_of: :work_item
       has_one :color, class_name: 'WorkItems::Color', foreign_key: 'issue_id', inverse_of: :work_item
+      has_one :current_status, class_name: 'WorkItems::Statuses::CurrentStatus'
 
       delegate :reminder_frequency, to: :progress, allow_nil: true
 
@@ -37,17 +38,18 @@ module EE
           :dates_source,
           :author,
           :sync_object,
-          ::Gitlab::Issues::TypeAssociationGetter.call,
+          :work_item_type,
           :assignees,
           :labels,
           :namespace,
           project: :project_feature
         )
 
-        ::Preloaders::NamespaceRootAncestorPreloader.new(preloaded_data.map(&:namespace)).execute
+        preloaded_data.each(&:lazy_labels)
+        ::Namespaces::Preloaders::NamespaceRootAncestorPreloader.new(preloaded_data.map(&:namespace)).execute
 
         if ::Feature.enabled?(:search_work_items_index_notes, ::Feature.current_request)
-          preloaded_data = preloaded_data.includes(:notes)
+          preloaded_data.each(&:lazy_user_notes)
         end
 
         preloaded_data
@@ -66,7 +68,7 @@ module EE
         return super unless work_item.epic_work_item? && !work_item.namespace.licensed_feature_available?(:subepics)
 
         non_epic_children = work_item.work_item_children.where.not(
-          correct_work_item_type_id: ::WorkItems::Type.default_by_type(:epic).correct_id
+          work_item_type_id: ::WorkItems::Type.default_by_type(:epic).id
         )
         keyset_order = ::WorkItem.work_item_children_keyset_order_config
 
@@ -102,6 +104,25 @@ module EE
 
     def elastic_reference
       ::Search::Elastic::References::WorkItem.serialize(self)
+    end
+
+    def lazy_user_notes
+      BatchLoader.for(id).batch(default_value: []) do |work_item_ids, loader|
+        legacy_epic_ids = ::Epic.where(issue_id: work_item_ids).select(:id)
+        epic_user_notes = ::Note.where(noteable_type: 'Epic', noteable_id: legacy_epic_ids)
+        epic_user_notes.each_batch do |batch|
+          batch.user.preload(:noteable).each do |note| # rubocop:disable Rails/FindEach -- Already operates on a sub batch
+            loader.call(note.noteable.issue_id) { |notes| notes << note }
+          end
+        end
+
+        issue_user_notes = ::Note.where(noteable_type: 'Issue', noteable_id: work_item_ids)
+        issue_user_notes.each_batch do |batch|
+          batch.user.each do |note|
+            loader.call(note.noteable_id) { |notes| notes << note }
+          end
+        end
+      end
     end
 
     private
@@ -145,7 +166,7 @@ module EE
     end
 
     def previous_type_was_epic?
-      changes["correct_work_item_type_id"].first == ::WorkItems::Type.default_by_type(:epic).correct_id
+      changes["work_item_type_id"].first == ::WorkItems::Type.default_by_type(:epic).id
     end
 
     override :validate_due_date?

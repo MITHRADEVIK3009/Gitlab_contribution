@@ -7,7 +7,7 @@ module Admin
     delegate :duo_availability,
       :instance_level_ai_beta_features_enabled,
       :enabled_expanded_logging,
-      to: :'Gitlab::CurrentSettings.current_application_settings'
+      to: :current_application_settings
 
     def ai_powered_testing_agreement
       safe_format(
@@ -28,7 +28,11 @@ module Admin
     end
 
     def admin_display_duo_addon_settings?
-      CloudConnector::AvailableServices.find_by_name(:code_suggestions)&.purchased?
+      if ::Ai::Setting.self_hosted?
+        GitlabSubscriptions::AddOnPurchase.for_self_managed.for_duo_enterprise.active.any?
+      else
+        GitlabSubscriptions::AddOnPurchase.for_duo_pro_or_duo_enterprise.active.any?
+      end
     end
 
     def admin_duo_home_app_data
@@ -89,13 +93,20 @@ module Admin
         duo_pro_visible: code_suggestions_purchased.to_s,
         disabled_direct_connection_method: disabled_direct_code_suggestions.to_s,
         beta_self_hosted_models_enabled: beta_self_hosted_models_enabled.to_s,
-        toggle_beta_models_path: toggle_beta_models_admin_ai_self_hosted_models_path,
+        toggle_beta_models_path: admin_ai_duo_self_hosted_toggle_beta_models_path,
         can_manage_self_hosted_models: can_manage_self_hosted_models.to_s,
         ai_gateway_url: ai_gateway_url
       }
     end
 
     private
+
+    def current_application_settings
+      # clear cached settings so that duo_availability shows up correctly
+      Gitlab::CurrentSettings.expire_current_application_settings
+
+      Gitlab::CurrentSettings.current_application_settings
+    end
 
     # rubocop:disable Gitlab/DocumentationLinks/HardcodedUrl
     # We want to link SaaS docs for flexibility for every URL related to Code Suggestions on Self Managed.

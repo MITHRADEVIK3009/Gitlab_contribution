@@ -77,12 +77,9 @@ module EE
 
         field :vulnerability_identifier_search,
           [GraphQL::Types::String],
-          experiment: { milestone: '17.8' },
           resolver: ::Resolvers::Vulnerabilities::IdentifierSearchResolver,
           null: true,
-          description: 'Search for vulnerabilities by identifier. ' \
-                     'Feature flag `vulnerability_filtering_by_identifier_group` ' \
-                     'has to be enabled for the group.'
+          description: 'Search for vulnerabilities by identifier.'
 
         field :vulnerability_severities_count, ::Types::VulnerabilitySeveritiesCountType,
           null: true,
@@ -119,14 +116,14 @@ module EE
               description: 'Plan from which to get billable members.'
           end
 
-        field :dora, ::Types::DoraType,
+        field :dora, ::Types::Analytics::Dora::GroupDoraType,
           null: true,
           method: :itself,
           description: "Group's DORA metrics."
 
-        field :dora_performance_score_counts, ::Types::Dora::PerformanceScoreCountType.connection_type,
+        field :dora_performance_score_counts, ::Types::Analytics::Dora::PerformanceScoreCountType.connection_type,
           null: true,
-          resolver: ::Resolvers::Dora::PerformanceScoresCountResolver, complexity: 10,
+          resolver: ::Resolvers::Analytics::Dora::PerformanceScoresCountResolver, complexity: 10,
           description: "Group's DORA scores for all projects by DORA key metric for the last complete month."
 
         field :external_audit_event_destinations,

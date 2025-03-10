@@ -360,6 +360,9 @@ RSpec.describe Group, feature_category: :groups_and_projects do
     it { is_expected.to delegate_method(:duo_availability=).to(:namespace_settings).with_arguments(:args) }
     it { is_expected.to delegate_method(:experiment_settings_allowed?).to(:namespace_settings) }
     it { is_expected.to delegate_method(:user_cap_enabled?).to(:namespace_settings) }
+    it { is_expected.to delegate_method(:require_dpop_for_manage_api_endpoints?).to(:namespace_settings) }
+    it { is_expected.to delegate_method(:require_dpop_for_manage_api_endpoints).to(:namespace_settings) }
+    it { is_expected.to delegate_method(:require_dpop_for_manage_api_endpoints=).to(:namespace_settings).with_arguments(:args) }
     it { is_expected.to delegate_method(:enterprise_users_extensions_marketplace_enabled=).to(:namespace_settings).with_arguments(:args) }
   end
 
@@ -779,6 +782,12 @@ RSpec.describe Group, feature_category: :groups_and_projects do
 
     context 'when group_vulnerability_scanners_using_statistics is disabled' do
       before do
+        # This test cannot pass in a post Sec Decomposition Gitlab instance, so we skip it if
+        # that's what we're running in.
+        # It won't be turned off post decomposition, so this will be cleaned up with the FF.
+        # Consult https://gitlab.com/gitlab-org/gitlab/-/merge_requests/180764 for more info.
+        skip_if_multiple_databases_are_setup(:sec)
+
         stub_feature_flags(group_vulnerability_scanners_using_statistics: false)
       end
 
@@ -3963,25 +3972,18 @@ RSpec.describe Group, feature_category: :groups_and_projects do
   end
 
   describe '#block_seat_overages?', :saas do
-    where(:subscriptions, :seat_control, :user_cap, :flag, :result) do
-      true  | :off            | nil | true  | false
-      true  | :user_cap       | 1   | true  | false
-      true  | :block_overages | nil | true  | true
-      true  | :off            | nil | false | false
-      true  | :user_cap       | 1   | false | false
-      true  | :block_overages | nil | false | false
-      false | :off            | nil | true  | false
-      false | :user_cap       | 1   | true  | false
-      false | :block_overages | nil | true  | false
-      false | :off            | nil | false | false
-      false | :user_cap       | 1   | false | false
-      false | :block_overages | nil | false | false
+    where(:subscriptions, :seat_control, :user_cap, :result) do
+      true  | :off            | nil | false
+      true  | :user_cap       | 1   | false
+      true  | :block_overages | nil | true
+      false | :off            | nil | false
+      false | :user_cap       | 1   | false
+      false | :block_overages | nil | false
     end
 
     with_them do
       before do
         stub_saas_features(gitlab_com_subscriptions: subscriptions)
-        stub_feature_flags(block_seat_overages: flag)
         group.namespace_settings.update!(seat_control: seat_control, new_user_signups_cap: user_cap)
       end
 
@@ -4320,6 +4322,30 @@ RSpec.describe Group, feature_category: :groups_and_projects do
     end
   end
 
+  describe '#work_item_status_feature_available?' do
+    subject { group.work_item_status_feature_available? }
+
+    before do
+      stub_feature_flags(work_item_status: true)
+    end
+
+    context 'when work_item_status licensed feature is enabled' do
+      before do
+        stub_licensed_features(work_item_custom_status: true)
+      end
+
+      it { is_expected.to be true }
+    end
+
+    context 'when work_item_status licensed feature is disabled' do
+      before do
+        stub_licensed_features(work_item_custom_status: false)
+      end
+
+      it { is_expected.to be false }
+    end
+  end
+
   describe '#can_manage_extensions_marketplace_for_enterprise_users?' do
     let_it_be(:root_group) { create(:group) }
     let_it_be(:child_group) { create(:group, parent: root_group) }
@@ -4456,59 +4482,69 @@ RSpec.describe Group, feature_category: :groups_and_projects do
 
   describe '#scim_identities' do
     let(:group) { create(:group) }
-    let(:instance_scim_identity) { create(:scim_identity, group: group) }
     let(:group_scim_identity) { create(:group_scim_identity, group: group) }
 
-    context 'when separate_group_scim_table feature flag is enabled' do
-      before do
-        stub_feature_flags(separate_group_scim_table: true)
-      end
-
-      it 'returns group_scim_identities' do
-        expect(group.scim_identities).to match_array([group_scim_identity])
-      end
-    end
-
-    context 'when separate_group_scim_table feature flag is disabled' do
-      before do
-        stub_feature_flags(separate_group_scim_table: false)
-      end
-
-      it 'returns instance_scim_identities' do
-        expect(group.scim_identities).to match_array([instance_scim_identity])
-      end
+    it 'returns group_scim_identities' do
+      expect(group.scim_identities).to match_array([group_scim_identity])
     end
   end
 
   describe '#scim_oauth_access_token' do
     let(:group) { create(:group) }
-    let!(:instance_scim_token) { create(:scim_oauth_access_token, group: group) }
     let!(:group_scim_token) { create(:group_scim_auth_access_token, group: group) }
 
-    context 'when separate_group_scim_table feature flag is enabled' do
-      before do
-        stub_feature_flags(separate_group_scim_table: true)
-      end
-
-      it 'returns group_scim_identities' do
-        expect(group.scim_oauth_access_token).to eql(group_scim_token)
-      end
-    end
-
-    context 'when separate_group_scim_table feature flag is disabled' do
-      before do
-        stub_feature_flags(separate_group_scim_table: false)
-      end
-
-      it 'returns instance_scim_identities' do
-        expect(group.scim_oauth_access_token).to eql(instance_scim_token)
-      end
+    it 'returns group_scim_identities' do
+      expect(group.scim_auth_access_token).to eql(group_scim_token)
     end
   end
 
   describe '#destroy' do
     it_behaves_like 'create audits for user add-on assignments' do
       let(:entity) { group }
+    end
+  end
+
+  describe '#ai_review_merge_request_allowed?' do
+    let_it_be(:group) { create(:group) }
+    let_it_be(:current_user) { create(:user, developer_of: group) }
+
+    let(:authorizer) { instance_double(::Gitlab::Llm::FeatureAuthorizer) }
+
+    subject(:ai_review_merge_request_allowed?) { group.ai_review_merge_request_allowed?(current_user) }
+
+    before do
+      # Set up the "happy path" - all conditions return true by default
+      stub_licensed_features(ai_review_mr: true)
+      allow(::Gitlab::Llm::FeatureAuthorizer).to receive(:new).and_return(authorizer)
+      allow(authorizer).to receive(:allowed?).and_return(true)
+      allow(Ability).to receive(:allowed?).with(current_user, :access_ai_review_mr, group).and_return(true)
+    end
+
+    # When all conditions are true, the method should return true
+    it { is_expected.to be(true) }
+
+    context 'when feature is not authorized' do
+      before do
+        allow(authorizer).to receive(:allowed?).and_return(false)
+      end
+
+      it { is_expected.to be(false) }
+    end
+
+    context 'when user lacks permission' do
+      before do
+        allow(Ability).to receive(:allowed?).with(current_user, :access_ai_review_mr, group).and_return(false)
+      end
+
+      it { is_expected.to be(false) }
+    end
+
+    context 'when ai_review_merge_request feature flag is disabled' do
+      before do
+        stub_feature_flags(ai_review_merge_request: false)
+      end
+
+      it { is_expected.to be(false) }
     end
   end
 end

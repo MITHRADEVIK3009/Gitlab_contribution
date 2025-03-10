@@ -147,6 +147,36 @@ RSpec.describe ::Search::Zoekt::Task, feature_category: :global_search do
       end
     end
 
+    context 'with failed zoekt task' do
+      it 'does not mark tasks as processing even with retries left' do
+        # Create a failed task that still has retries left
+        failed_task = create(:zoekt_task,
+          project: project_with_repo_1,
+          perform_at: 1.minute.ago,
+          state: :failed,
+          retries_left: 2)
+
+        # Run the task processing
+        expect do
+          described_class.each_task_for_processing(limit: 10) { |t| t }
+        end.not_to change { failed_task.reload.state }.from('failed')
+      end
+
+      it 'does not mark tasks as processing with no retries left' do
+        # Create a failed task with no retries left
+        failed_task = create(:zoekt_task,
+          project: project_with_repo_1,
+          perform_at: 1.minute.ago,
+          state: :failed,
+          retries_left: 0)
+
+        # Run the task processing
+        expect do
+          described_class.each_task_for_processing(limit: 10) { |t| t }
+        end.not_to change { failed_task.reload.state }.from('failed')
+      end
+    end
+
     context 'with missing gitaly repo' do
       let_it_be(:project_without_repo) { create(:project) }
       let_it_be(:task_with_invalid_repo) { create(:zoekt_task, project: project_without_repo) }
@@ -154,11 +184,12 @@ RSpec.describe ::Search::Zoekt::Task, feature_category: :global_search do
         create(:zoekt_task, task_type: :delete_repo, project: project_without_repo)
       end
 
-      it 'marks indexing tasks as orphaned and processes delete tasks' do
+      it 'marks indexing tasks as done, the repository as ready, and processes delete tasks' do
         expect do
           described_class.each_task_for_processing(limit: 10) { |t| t }
-        end.to change { task_with_invalid_repo.reload.state }.from('pending').to('orphaned')
+        end.to change { task_with_invalid_repo.reload.state }.from('pending').to('done')
         expect(delete_task_with_invalid_repo.reload).to be_processing
+        expect(task_with_invalid_repo.zoekt_repository.reload).to be_ready
       end
     end
 
@@ -169,11 +200,17 @@ RSpec.describe ::Search::Zoekt::Task, feature_category: :global_search do
         create(:zoekt_task, task_type: :delete_repo, project: project_pending_delete)
       end
 
-      it 'marks indexing tasks as skipped and processes delete tasks' do
-        expect do
-          described_class.each_task_for_processing(limit: 10) { |t| t }
-        end.to change { task_with_pending_delete.reload.state }.from('pending').to('skipped')
-        expect(delete_task_with_pending_delete.reload).to be_processing
+      context 'when zoekt_index_pending_delete_repos feature flag is disabled' do
+        before do
+          stub_feature_flags(zoekt_index_pending_delete_repos: false)
+        end
+
+        it 'marks indexing tasks as skipped and processes delete tasks' do
+          expect do
+            described_class.each_task_for_processing(limit: 10) { |t| t }
+          end.to change { task_with_pending_delete.reload.state }.from('pending').to('skipped')
+          expect(delete_task_with_pending_delete.reload).to be_processing
+        end
       end
     end
   end

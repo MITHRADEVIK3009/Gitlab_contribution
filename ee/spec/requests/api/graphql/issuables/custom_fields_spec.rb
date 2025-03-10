@@ -33,10 +33,10 @@ RSpec.describe 'Listing custom fields', feature_category: :team_planning do
 
   let(:query) do
     <<~QUERY
-    query($active: Boolean, $search: String, $workItemTypeIds: [WorkItemsTypeID!]) {
+    query($active: Boolean, $fieldType: CustomFieldType, $search: String, $workItemTypeIds: [WorkItemsTypeID!]) {
       group(fullPath: "#{group.full_path}") {
         id
-        customFields(active: $active, search: $search, workItemTypeIds: $workItemTypeIds) {
+        customFields(active: $active, fieldType: $fieldType, search: $search, workItemTypeIds: $workItemTypeIds) {
           nodes {
             id
             name
@@ -111,6 +111,17 @@ RSpec.describe 'Listing custom fields', feature_category: :team_planning do
     end
   end
 
+  context "when filtering by field type" do
+    it 'returns fields of the given type' do
+      post_graphql(query, current_user: guest, variables: { fieldType: 'TEXT' })
+
+      expect(response).to have_gitlab_http_status(:ok)
+      expect(graphql_data_at(:group, :customFields, :nodes)).to match([
+        custom_field_attributes(text_field)
+      ])
+    end
+  end
+
   context 'when searching by name' do
     it 'returns matching fields' do
       post_graphql(query, current_user: guest, variables: { search: 'field' })
@@ -124,8 +135,8 @@ RSpec.describe 'Listing custom fields', feature_category: :team_planning do
   end
 
   context 'when filtering by work item type ids', :aggregate_failures do
-    it 'returns matching fields while using work_item_types.correct_id' do
-      expect(task_type.to_global_id.model_id.to_i).to eq(task_type.attributes['correct_id'])
+    it 'returns matching fields while using work_item_types.id' do
+      expect(task_type.to_global_id.model_id.to_i).to eq(task_type.id)
 
       post_graphql(query, current_user: guest, variables: { work_item_type_ids: [task_type.to_global_id] })
 
@@ -137,7 +148,7 @@ RSpec.describe 'Listing custom fields', feature_category: :team_planning do
 
     context 'when an old global ID is used as a filter' do
       it 'returns matching fields' do
-        expect(task_type.old_id).not_to eq(task_type.correct_id)
+        expect(task_type.old_id).not_to eq(task_type.id)
 
         post_graphql(
           query,

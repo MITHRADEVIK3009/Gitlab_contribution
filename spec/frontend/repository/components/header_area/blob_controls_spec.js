@@ -13,6 +13,8 @@ import ShortcutsBlob from '~/behaviors/shortcuts/shortcuts_blob';
 import Shortcuts from '~/behaviors/shortcuts/shortcuts';
 import BlobLinePermalinkUpdater from '~/blob/blob_line_permalink_updater';
 import OverflowMenu from '~/repository/components/header_area/blob_overflow_menu.vue';
+import glFeatureFlagMixin from '~/vue_shared/mixins/gl_feature_flags_mixin';
+import OpenMrBadge from '~/repository/components/header_area/open_mr_badge.vue';
 import { blobControlsDataMock, refMock } from '../../mock_data';
 
 jest.mock('~/repository/utils/dom');
@@ -23,17 +25,22 @@ let router;
 let wrapper;
 let mockResolver;
 
-const createComponent = async (
+const createComponent = async ({
   props = {},
   blobInfoOverrides = {},
   glFeatures = { blobOverflowMenu: false },
-) => {
+  routerOverride = {},
+} = {}) => {
   Vue.use(VueApollo);
 
   const projectPath = 'some/project';
   router = createRouter(projectPath, refMock);
 
-  router.replace({ name: 'blobPath', params: { path: '/some/file.js' } });
+  await router.push({
+    name: 'blobPathDecoded',
+    params: { path: '/some/file.js' },
+    ...routerOverride,
+  });
 
   mockResolver = jest.fn().mockResolvedValue({
     data: {
@@ -59,8 +66,7 @@ const createComponent = async (
     apolloProvider: createMockApollo([[blobControlsQuery, mockResolver]]),
     provide: {
       glFeatures,
-      canModifyBlob: true,
-      canModifyBlobWithWebIde: true,
+      currentRef: refMock,
     },
     propsData: {
       projectPath,
@@ -68,20 +74,53 @@ const createComponent = async (
       refType: 'heads',
       ...props,
     },
-    mixins: [{ data: () => ({ ref: refMock }) }],
+    mixins: [{ data: () => ({ ref: refMock }) }, glFeatureFlagMixin()],
   });
 
   await waitForPromises();
 };
 
 describe('Blob controls component', () => {
+  const findOpenMrBadge = () => wrapper.findComponent(OpenMrBadge);
   const findFindButton = () => wrapper.findByTestId('find');
   const findBlameButton = () => wrapper.findByTestId('blame');
   const findPermalinkButton = () => wrapper.findByTestId('permalink');
   const findOverflowMenu = () => wrapper.findComponent(OverflowMenu);
   const { bindInternalEventDocument } = useMockInternalEventsTracking();
 
-  beforeEach(() => createComponent());
+  beforeEach(async () => {
+    await createComponent();
+  });
+
+  describe('MR badge', () => {
+    it('should render the baadge if `filter_blob_path` flag is on', async () => {
+      await createComponent({ glFeatures: { filterBlobPath: true } });
+      expect(findOpenMrBadge().exists()).toBe(true);
+      expect(findOpenMrBadge().props('blobPath')).toBe('/some/file.js');
+      expect(findOpenMrBadge().props('projectPath')).toBe('some/project');
+    });
+
+    it('should not render the baadge if `filter_blob_path` flag is off', async () => {
+      await createComponent({ glFeatures: { filterBlobPath: false } });
+      expect(findOpenMrBadge().exists()).toBe(false);
+    });
+  });
+
+  describe('showBlobControls', () => {
+    it('should not render blob controls when filePath does not exist', async () => {
+      await createComponent({
+        routerOverride: { name: 'blobPathDecoded', params: null },
+      });
+      expect(wrapper.element).not.toBeVisible();
+    });
+
+    it('should not render blob controls when route name is not blobPathDecoded', async () => {
+      await createComponent({
+        routerOverride: { name: 'blobPath', params: { path: '/some/file.js' } },
+      });
+      expect(wrapper.element).not.toBeVisible();
+    });
+  });
 
   describe('FindFile button', () => {
     it('renders FindFile button', () => {
@@ -112,13 +151,15 @@ describe('Blob controls component', () => {
     });
 
     it('does not render blame button when blobInfo.storedExternally is true', async () => {
-      await createComponent({}, { storedExternally: true });
+      await createComponent({ blobInfoOverrides: { storedExternally: true } });
 
       expect(findBlameButton().exists()).toBe(false);
     });
 
     it('does not render blame button when blobInfo.externalStorage is "lfs"', async () => {
-      await createComponent({}, { storedExternally: true, externalStorage: 'lfs' });
+      await createComponent({
+        blobInfoOverrides: { storedExternally: true, externalStorage: 'lfs' },
+      });
 
       expect(findBlameButton().exists()).toBe(false);
     });
@@ -141,7 +182,7 @@ describe('Blob controls component', () => {
   `(
     'does not render any buttons if router name is $name and router path is $path',
     async ({ name, path }) => {
-      router.replace({ name, params: { path } });
+      await router.replace({ name, params: { path } });
 
       await nextTick();
 
@@ -161,14 +202,15 @@ describe('Blob controls component', () => {
   });
 
   describe('BlobOverflow dropdown', () => {
-    it('renders BlobOverflow component with correct props', async () => {
-      await createComponent({}, {}, { blobOverflowMenu: true });
+    beforeEach(async () => {
+      await createComponent({ glFeatures: { blobOverflowMenu: true } });
+    });
 
+    it('renders BlobOverflow component with correct props', () => {
       expect(findOverflowMenu().exists()).toBe(true);
       expect(findOverflowMenu().props()).toEqual({
         projectPath: 'some/project',
         isBinary: true,
-        isEmpty: false,
         overrideCopy: true,
         isEmptyRepository: false,
         isUsingLfs: false,
@@ -176,23 +218,25 @@ describe('Blob controls component', () => {
     });
 
     it('passes the correct isBinary value to BlobOverflow when viewing a binary file', async () => {
-      await createComponent(
-        { isBinary: true },
-        {
+      await createComponent({
+        props: {
+          isBinary: true,
+        },
+        blobInfoOverrides: {
           simpleViewer: {
             ...blobControlsDataMock.repository.blobs.nodes[0].simpleViewer,
             fileType: 'podfile',
           },
         },
-        { blobOverflowMenu: true },
-      );
+        glFeatures: {
+          blobOverflowMenu: true,
+        },
+      });
 
       expect(findOverflowMenu().props('isBinary')).toBe(true);
     });
 
-    it('copies to clipboard raw blob text, when receives copy event', async () => {
-      await createComponent({}, {}, { blobOverflowMenu: true });
-
+    it('copies to clipboard raw blob text, when receives copy event', () => {
       jest.spyOn(navigator.clipboard, 'writeText');
       findOverflowMenu().vm.$emit('copy');
 

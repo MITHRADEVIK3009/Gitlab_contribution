@@ -39,7 +39,11 @@ module EE
         inverse_of: :namespace
       has_one :upcoming_reconciliation, inverse_of: :namespace,
         class_name: "GitlabSubscriptions::UpcomingReconciliation"
-      has_one :system_access_microsoft_application, class_name: '::SystemAccess::MicrosoftApplication'
+      has_one :group_system_access_microsoft_application,
+        class_name: '::SystemAccess::GroupMicrosoftApplication',
+        foreign_key: :group_id,
+        inverse_of: :group
+      has_one :legacy_system_access_microsoft_application, class_name: '::SystemAccess::MicrosoftApplication'
       has_one :onboarding_progress, class_name: 'Onboarding::Progress'
 
       has_many :gitlab_subscription_histories, class_name: "GitlabSubscriptions::SubscriptionHistory"
@@ -62,8 +66,8 @@ module EE
 
       has_one :zoekt_enabled_namespace, class_name: '::Search::Zoekt::EnabledNamespace',
         foreign_key: :root_namespace_id, inverse_of: :namespace
-      has_many :remote_development_namespace_cluster_agent_mappings,
-        class_name: 'RemoteDevelopment::RemoteDevelopmentNamespaceClusterAgentMapping',
+      has_many :namespace_cluster_agent_mappings,
+        class_name: 'RemoteDevelopment::NamespaceClusterAgentMapping',
         foreign_key: 'namespace_id',
         inverse_of: :namespace
       has_many :hosted_runner_monthly_usages,
@@ -438,7 +442,7 @@ module EE
     # Be sure to call this on root_ancestor since plans are only associated
     # with the top-level namespace, not with subgroups.
     def trial_active?
-      trial? && trial_starts_on.present? && trial_ends_on.present? && trial_ends_on >= Date.today
+      trial? && trial_starts_on.present? && trial_ends_on.present? && trial_ends_on > Date.current
     end
 
     def never_had_trial?
@@ -446,7 +450,7 @@ module EE
     end
 
     def trial_expired?
-      trial_ends_on.present? && trial_ends_on < Date.today
+      trial_ends_on.present? && trial_ends_on <= Date.current
     end
 
     # A namespace may not have a file template project
@@ -590,13 +594,13 @@ module EE
       security_orchestration_policies_for_namespaces(self_and_ancestor_ids, include_invalid: include_invalid)
     end
 
-    def all_descendant_security_orchestration_policy_configurations
+    def all_descendant_security_orchestration_policy_configurations(include_invalid: false)
       return [] if self_and_descendant_ids.blank?
 
       configurations = ::Security::OrchestrationPolicyConfiguration
         .for_namespace_and_projects(self_and_descendant_ids, all_project_ids)
 
-      validated_security_orchestration_policies(configurations)
+      validated_security_orchestration_policies(configurations, include_invalid: include_invalid)
     end
 
     def all_inherited_security_orchestration_policy_configurations(include_invalid: false)
@@ -606,7 +610,7 @@ module EE
     end
 
     def all_projects_pages_domains(only_verified: false)
-      domains = ::PagesDomain.where(project_id: all_projects)
+      domains = ::PagesDomain.for_project(all_project_ids)
       domains = domains.verified if only_verified
 
       domains
@@ -638,6 +642,14 @@ module EE
 
     def resource_parent
       self
+    end
+
+    def system_access_microsoft_application
+      if ::Feature.enabled?(:group_microsoft_applications_table, self)
+        group_system_access_microsoft_application
+      else
+        legacy_system_access_microsoft_application
+      end
     end
 
     private

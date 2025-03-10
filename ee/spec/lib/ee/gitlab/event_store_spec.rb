@@ -21,6 +21,10 @@ RSpec.describe Gitlab::EventStore, feature_category: :shared do
         ::MergeRequests::DiscussionsResolvedEvent,
         ::MergeRequests::MergeableEvent,
         ::MergeRequests::ViolationsUpdatedEvent,
+        ::MergeRequests::ClosedEvent,
+        ::MergeRequests::CreatedEvent,
+        ::MergeRequests::ReopenedEvent,
+        ::MergeRequests::UpdatedEvent,
         ::GitlabSubscriptions::RenewedEvent,
         ::Repositories::DefaultBranchChangedEvent,
         ::NamespaceSettings::AiRelatedSettingsChangedEvent,
@@ -75,7 +79,8 @@ RSpec.describe Gitlab::EventStore, feature_category: :shared do
         Security::PolicyDeletedEvent,
         ::Members::MembershipModifiedByAdminEvent,
         Repositories::ProtectedBranchCreatedEvent,
-        Repositories::ProtectedBranchDestroyedEvent
+        Repositories::ProtectedBranchDestroyedEvent,
+        Vulnerabilities::BulkDismissedEvent
       ])
     end
   end

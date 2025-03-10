@@ -48,17 +48,6 @@ RSpec.describe Search::Zoekt::Index, feature_category: :global_search do
     end
   end
 
-  describe 'callbacks' do
-    describe '#destroy!' do
-      it 'calls Search::Zoekt::NamespaceIndexerWorker for the namespace with delete operation' do
-        expect(Search::Zoekt::NamespaceIndexerWorker).to receive(:perform_async)
-          .with(zoekt_enabled_namespace.root_namespace_id, 'delete', zoekt_node.id)
-
-        zoekt_index.destroy!
-      end
-    end
-  end
-
   describe 'scopes' do
     let_it_be(:namespace_2) { create(:group) }
     let_it_be_with_reload(:zoekt_enabled_namespace_2) { create(:zoekt_enabled_namespace, namespace: namespace_2) }
@@ -162,21 +151,6 @@ RSpec.describe Search::Zoekt::Index, feature_category: :global_search do
       it 'returns all the indices whose used_storage_bytes_updated_at is less than last_indexed_at' do
         expect(results).to include idx, idx_2
         expect(results).not_to include idx_3
-      end
-    end
-
-    describe '.should_be_reserved_storage_bytes_adjusted' do
-      let_it_be(:overprovisioned_pending) { create(:zoekt_index, :overprovisioned) }
-      let_it_be(:overprovisioned_ready) { create(:zoekt_index, :overprovisioned, :ready) }
-      let_it_be(:high_watermark_exceeded_pending) { create(:zoekt_index, :high_watermark_exceeded) }
-      let_it_be(:high_watermark_exceeded_ready) { create(:zoekt_index, :high_watermark_exceeded, :ready) }
-      let_it_be(:healthy) { create(:zoekt_index, :healthy) }
-
-      subject(:scope) { described_class.should_be_reserved_storage_bytes_adjusted }
-
-      it 'returns correct indices' do
-        expect(scope).to include(overprovisioned_ready, high_watermark_exceeded_pending, high_watermark_exceeded_ready)
-        expect(scope).not_to include(overprovisioned_pending, healthy)
       end
     end
 
@@ -295,12 +269,14 @@ RSpec.describe Search::Zoekt::Index, feature_category: :global_search do
 
       it 'returns indices where watermark_level is mismatched (healthy)' do
         # Setup a healthy record but with incorrect watermark_level
-        create(
+        idx = create(
           :zoekt_index,
           used_storage_bytes: 40,
-          reserved_storage_bytes: 100,
-          watermark_level: :low_watermark_exceeded # Incorrect level
+          reserved_storage_bytes: 100
         )
+
+        # Skip active record callback: set_watermark_level
+        idx.update!(watermark_level: :low_watermark_exceeded) # Incorrect level
 
         expect(mismatched_indices.count).to eq(1)
         expect(mismatched_indices.first.watermark_level).to eq('low_watermark_exceeded')
@@ -320,12 +296,14 @@ RSpec.describe Search::Zoekt::Index, feature_category: :global_search do
 
       it 'detects overprovisioned mismatches' do
         # Setup an overprovisioned record with incorrect watermark_level
-        create(
+        idx = create(
           :zoekt_index,
           used_storage_bytes: 10,
-          reserved_storage_bytes: 100,
-          watermark_level: :healthy # Incorrect level
+          reserved_storage_bytes: 100
         )
+
+        # Skip active record callback: set_watermark_level
+        idx.update!(watermark_level: :healthy) # Incorrect level
 
         expect(mismatched_indices.count).to eq(1)
         expect(mismatched_indices.first.watermark_level).to eq('healthy')
@@ -333,11 +311,15 @@ RSpec.describe Search::Zoekt::Index, feature_category: :global_search do
 
       it 'handles edge cases at the exact boundary' do
         # Setup a record exactly at the STORAGE_LOW_WATERMARK
-        create(
+        idx = create(
           :zoekt_index,
           used_storage_bytes: (low_watermark * 100).to_i,
-          reserved_storage_bytes: 100,
-          watermark_level: :healthy
+          reserved_storage_bytes: 100
+        )
+
+        # Skip active record callback
+        idx.update!(
+          watermark_level: :healthy # Incorrect level
         )
 
         expect(mismatched_indices.count).to eq(1)
@@ -358,12 +340,13 @@ RSpec.describe Search::Zoekt::Index, feature_category: :global_search do
 
       it 'returns indices where watermark_level is mismatched (critical)' do
         # Setup a record that should be critical but has incorrect watermark_level
-        create(
+        idx = create(
           :zoekt_index,
           used_storage_bytes: (critical_watermark * 100) + 1,
-          reserved_storage_bytes: 100,
-          watermark_level: :high_watermark_exceeded # Incorrect level
+          reserved_storage_bytes: 100
         )
+
+        idx.update!(watermark_level: :high_watermark_exceeded) # Incorrect level
 
         expect(mismatched_indices.count).to eq(1)
         expect(mismatched_indices.first.watermark_level).to eq('high_watermark_exceeded')
@@ -383,136 +366,105 @@ RSpec.describe Search::Zoekt::Index, feature_category: :global_search do
     end
   end
 
-  describe '#update_reserved_storage_bytes!' do
-    let_it_be(:zoekt_node) { create(:zoekt_node, total_bytes: 100_000) }
-    let_it_be_with_reload(:idx) do
+  describe '#refresh_reserved_storage_bytes' do
+    let(:zoekt_node) { create(:zoekt_node, total_bytes: 1000, used_bytes: 300, indexed_bytes: 200) }
+    let(:idx) do
       create(:zoekt_index, used_storage_bytes: 90, reserved_storage_bytes: 100, node: zoekt_node)
     end
 
-    it 'updates indices with the sum of size_bytes for all associated repositories' do
+    before do
+      zoekt_node.save! # This triggers update_usable_storage_bytes to set usable_storage_bytes to 900
+      # Make sure we properly stub both indices and reserved_storage_bytes
+      allow(zoekt_node).to receive_messages(indices: [], reserved_storage_bytes: 0)
+    end
+
+    it 'updates reserved_storage_bytes with the ideal storage based on used bytes' do
       ideal_reserved_storage = idx.used_storage_bytes / described_class::STORAGE_IDEAL_PERCENT_USED
 
       expect do
-        idx.update_reserved_storage_bytes!
+        idx.refresh_reserved_storage_bytes
       end.to change {
-        idx.reload.reserved_storage_bytes
+        idx.reserved_storage_bytes
       }.from(100).to(ideal_reserved_storage)
-
-      expect(
-        idx.used_storage_bytes / idx.reserved_storage_bytes.to_f
-      ).to eq(described_class::STORAGE_IDEAL_PERCENT_USED)
     end
 
-    describe 'updates the watermark level to the appropriate state' do
-      let(:percent_used) { 0 }
-
-      before do
-        idx.high_watermark_exceeded!
-        allow(idx).to receive(:storage_percent_used).and_return(percent_used)
-      end
-
-      context 'when index should be marked as overprovisioned' do
-        let(:percent_used) { 0.01 }
-
-        it 'updates the watermark level to the appropriate state' do
-          expect { idx.update_reserved_storage_bytes! }.to change {
-            idx.reload.watermark_level
-          }.from("high_watermark_exceeded").to("overprovisioned")
-        end
-      end
-
-      context 'when index should be marked as healthy' do
-        let(:percent_used) { described_class::STORAGE_IDEAL_PERCENT_USED }
-
-        it 'updates the watermark level to the appropriate state' do
-          expect { idx.update_reserved_storage_bytes! }.to change {
-            idx.reload.watermark_level
-          }.from("high_watermark_exceeded").to("healthy")
-        end
-      end
-
-      context 'when index should be marked as low_watermark_exceeded' do
-        let(:percent_used) { described_class::STORAGE_LOW_WATERMARK }
-
-        it 'updates the watermark level to the appropriate state' do
-          expect { idx.update_reserved_storage_bytes! }.to change {
-            idx.reload.watermark_level
-          }.from("high_watermark_exceeded").to("low_watermark_exceeded")
-        end
-      end
-
-      context 'when index should be marked as high_watermark_exceeded' do
-        let(:percent_used) { described_class::STORAGE_HIGH_WATERMARK }
-
-        it 'updates the watermark level to the appropriate state' do
-          idx.low_watermark_exceeded!
-
-          expect { idx.update_reserved_storage_bytes! }.to change {
-            idx.reload.watermark_level
-          }.from("low_watermark_exceeded").to("high_watermark_exceeded")
-        end
-      end
-    end
-
-    context 'when the node only has a little bit more storage' do
-      let_it_be(:zoekt_node) { create(:zoekt_node, total_bytes: 102, used_bytes: 0) }
-
-      let_it_be(:idx) do
+    context 'when the node has limited storage' do
+      let(:zoekt_node) { create(:zoekt_node, total_bytes: 300, used_bytes: 198, indexed_bytes: 0) }
+      let(:idx) do
         create(:zoekt_index, used_storage_bytes: 90, reserved_storage_bytes: 100, node: zoekt_node)
       end
 
-      it 'increases the node reservation as much as possible' do
+      let(:other_index) { create(:zoekt_index, node: zoekt_node, reserved_storage_bytes: 100) }
+
+      before do
+        zoekt_node.save! # This triggers update_usable_storage_bytes to set usable_storage_bytes to 102
+        allow(zoekt_node).to receive_messages(indices: [other_index], reserved_storage_bytes: 100)
+      end
+
+      it 'increases the reserved storage only up to available node storage' do
+        # With the new formula:
+        # unclaimed_storage_bytes = usable_storage_bytes - reserved_storage_bytes
+        # unclaimed_storage_bytes = 102 - 100 = 2
+        #
+        # Available space for this index = unclaimed_storage_bytes + this index's current reserved_storage_bytes
+        # Available space = 2 + 100 = 102
+
         expect do
-          idx.update_reserved_storage_bytes!
+          idx.refresh_reserved_storage_bytes
         end.to change {
-          idx.reload.reserved_storage_bytes
+          idx.reserved_storage_bytes
         }.from(100).to(102)
       end
     end
 
     context 'when the node does not have any more storage' do
-      let_it_be(:zoekt_node) { create(:zoekt_node, total_bytes: 100, used_bytes: 0) }
-
-      let_it_be(:idx) do
+      let(:zoekt_node) { create(:zoekt_node, total_bytes: 300, used_bytes: 300, indexed_bytes: 0) }
+      let(:idx) do
         create(:zoekt_index, used_storage_bytes: 90, reserved_storage_bytes: 100, node: zoekt_node)
       end
 
-      it 'does not do anything' do
-        expect do
-          idx.update_reserved_storage_bytes!
-        end.not_to change {
-          idx.reload.reserved_storage_bytes
-        }
+      before do
+        zoekt_node.save! # This triggers update_usable_storage_bytes to set usable_storage_bytes to 0
+
+        # Set up the node to indicate it has no more available storage
+        # This means: usable_storage_bytes <= reserved_storage_bytes
+        # which gives unclaimed_storage_bytes <= 0
+        allow(zoekt_node).to receive_messages(usable_storage_bytes: 0, indices: [], reserved_storage_bytes: 0)
+
+        # Important: unclaimed_storage_bytes + current reserved space is now 0,
+        # so there's no room to grow beyond current reserved space
+
+        # Additionally, stub the index's ideal size determination to ensure
+        # it doesn't trigger the change
+        allow(idx).to receive(:ideal_reserved_storage_bytes).and_return(200)
       end
-    end
 
-    context 'when an exception occurs' do
-      it 'logs the error and re-raises the exception' do
-        stubbed_logger = instance_double(::Search::Zoekt::Logger)
-        expect(::Search::Zoekt::Logger).to receive(:build).and_return stubbed_logger
-
-        expect(stubbed_logger).to receive(:error).with({
-          class: 'Search::Zoekt::Index',
-          message: 'Error attempting to update reserved_storage_bytes',
-          error: 'Record invalid',
-          new_reserved_bytes: anything,
-          reserved_storage_bytes: anything,
-          index_id: idx.id
-        }.with_indifferent_access)
-
-        expect(idx).to receive(:save!).and_raise ActiveRecord::RecordInvalid
-
-        expect { idx.update_reserved_storage_bytes! }.to raise_error ActiveRecord::RecordInvalid
+      it 'does not change reserved_storage_bytes' do
+        expect do
+          idx.refresh_reserved_storage_bytes
+        end.not_to change { idx.reserved_storage_bytes }
       end
     end
 
     context 'when used_storage_bytes is 0' do
-      let_it_be(:index) { create(:zoekt_index, used_storage_bytes: 0) }
+      let(:idx) { create(:zoekt_index, used_storage_bytes: 0) }
 
-      it 'sets reserved_storage_bytes to DEFAULT_RESERVED_STORAGE_BYTES and watermark_level to overprovisioned' do
-        index.update_reserved_storage_bytes!
-        expect(index.reload.reserved_storage_bytes).to eq described_class::DEFAULT_RESERVED_STORAGE_BYTES
-        expect(index).to be_overprovisioned
+      it 'sets reserved_storage_bytes to DEFAULT_RESERVED_STORAGE_BYTES' do
+        expect do
+          idx.refresh_reserved_storage_bytes
+        end.to change {
+          idx.reserved_storage_bytes
+        }.to(described_class::DEFAULT_RESERVED_STORAGE_BYTES)
+      end
+
+      it 'does not perform division calculation' do
+        expect(idx).not_to receive(:storage_percent_used)
+        idx.refresh_reserved_storage_bytes
+      end
+
+      it 'does not check node unclaimed storage' do
+        expect(idx.node).not_to receive(:unclaimed_storage_bytes)
+        idx.refresh_reserved_storage_bytes
       end
     end
   end
@@ -524,47 +476,87 @@ RSpec.describe Search::Zoekt::Index, feature_category: :global_search do
     end
   end
 
-  describe '#refresh_storage_bytes!' do
-    let_it_be(:zoekt_index) { create(:zoekt_index) }
-    let(:repository_size) { 100.megabytes }
+  describe '#update_storage_bytes!' do
+    using RSpec::Parameterized::TableSyntax
 
     before do
-      travel_to Time.current
+      allow(zoekt_index).to receive(:refresh_used_storage_bytes)
+      allow(zoekt_index).to receive(:refresh_reserved_storage_bytes)
+      allow(zoekt_index).to receive(:save!)
+      allow(zoekt_index).to receive_messages(ready?: ready, overprovisioned?: overprovisioned,
+        high_watermark_exceeded?: high_watermark_exceeded)
+    end
+
+    where(:ready, :overprovisioned, :high_watermark_exceeded, :should_update_reserved_storage) do
+      true  | true  | false | true
+      true  | false | true  | true
+      true  | false | false | false
+      false | true  | false | false
+      false | false | true  | true
+      false | false | false | false
+    end
+
+    with_them do
+      it 'calls the correct methods' do
+        expect(zoekt_index).to receive(:refresh_used_storage_bytes).once
+        expect(zoekt_index).to receive(:save!).once
+
+        if should_update_reserved_storage
+          expect(zoekt_index).to receive(:refresh_reserved_storage_bytes).once
+        else
+          expect(zoekt_index).not_to receive(:refresh_reserved_storage_bytes)
+        end
+
+        zoekt_index.update_storage_bytes!
+      end
+    end
+  end
+
+  describe '#refresh_used_storage_bytes', :freeze_time do
+    let_it_be(:initial_time) { 10.minutes.ago }
+    let_it_be(:current_time) { Time.zone.now }
+    let_it_be(:zoekt_index) do
+      build(:zoekt_index, used_storage_bytes_updated_at: initial_time)
     end
 
     context 'when there are repositories with size_bytes' do
+      let(:repository_size) { 100.megabytes }
+      let(:repositories_association) { instance_double(ActiveRecord::Associations::CollectionProxy) }
+
       before do
-        create_list(:zoekt_repository, 3, zoekt_index: zoekt_index, size_bytes: repository_size)
+        allow(zoekt_index).to receive(:zoekt_repositories).and_return(repositories_association)
+        allow(repositories_association).to receive(:sum).with(:size_bytes).and_return(repository_size * 3)
       end
 
       it 'updates used_storage_bytes to the sum of repository sizes' do
-        expect { zoekt_index.refresh_storage_bytes! }.to change {
-          zoekt_index.reload.used_storage_bytes
+        expect { zoekt_index.refresh_used_storage_bytes }.to change {
+          zoekt_index.used_storage_bytes
         }.to(repository_size * 3)
       end
 
       it 'updates used_storage_bytes_updated_at to current time' do
-        expect { zoekt_index.refresh_storage_bytes! }.to change {
-          zoekt_index.reload.used_storage_bytes_updated_at
-        }.to(be_like_time(Time.current))
+        zoekt_index.refresh_used_storage_bytes
+        expect(zoekt_index.used_storage_bytes_updated_at).to be_like_time(current_time)
       end
     end
 
     context 'when there are no repositories or all repositories have zero size' do
+      let(:repositories_association) { instance_double(ActiveRecord::Associations::CollectionProxy) }
+
       before do
-        create_list(:zoekt_repository, 3, zoekt_index: zoekt_index, size_bytes: 0)
+        allow(zoekt_index).to receive(:zoekt_repositories).and_return(repositories_association)
+        allow(repositories_association).to receive(:sum).with(:size_bytes).and_return(0)
       end
 
       it 'sets used_storage_bytes to DEFAULT_USED_STORAGE_BYTES' do
-        expect { zoekt_index.refresh_storage_bytes! }.to change {
-          zoekt_index.reload.used_storage_bytes
+        expect { zoekt_index.refresh_used_storage_bytes }.to change {
+          zoekt_index.used_storage_bytes
         }.to(described_class::DEFAULT_USED_STORAGE_BYTES)
       end
 
       it 'updates used_storage_bytes_updated_at to current time' do
-        expect { zoekt_index.refresh_storage_bytes! }.to change {
-          zoekt_index.reload.used_storage_bytes_updated_at
-        }.to(be_like_time(Time.current))
+        zoekt_index.refresh_used_storage_bytes
+        expect(zoekt_index.used_storage_bytes_updated_at).to be_like_time(current_time)
       end
     end
   end

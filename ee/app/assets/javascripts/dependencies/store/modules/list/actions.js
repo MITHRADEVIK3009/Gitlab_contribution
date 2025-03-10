@@ -32,6 +32,8 @@ export const setPageInfo = ({ commit }, payload) => commit(types.SET_PAGE_INFO, 
 
 export const requestDependencies = ({ commit }) => commit(types.REQUEST_DEPENDENCIES);
 
+export const setComponentIds = ({ commit }, payload) => commit(types.SET_COMPONENT_IDS, payload);
+
 const parseCursorPagination = (headers) => {
   return {
     type: headers['X-PAGE-TYPE'],
@@ -128,15 +130,17 @@ export const toggleSortOrder = ({ commit, dispatch }) => {
   dispatch('fetchDependencies', { page: 1 });
 };
 
-export const fetchExport = ({ state, commit }) => {
+export const fetchExport = ({ state, commit }, params) => {
   if (!state.exportEndpoint) {
     return;
   }
 
   commit(types.SET_FETCHING_IN_PROGRESS, true);
 
+  const defaultParams = { send_email: true };
+
   axios
-    .post(state.exportEndpoint, { send_email: true })
+    .post(state.exportEndpoint, { ...defaultParams, ...params })
     .then((response) => {
       if (response?.status === HTTP_STATUS_CREATED) {
         commit(types.SET_FETCHING_IN_PROGRESS, false);

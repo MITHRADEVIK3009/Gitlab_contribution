@@ -4,34 +4,21 @@ require 'spec_helper'
 
 RSpec.describe ::Gitlab::Llm::Chain::Tools::EmbeddingsCompletion, feature_category: :duo_chat do
   let_it_be(:user) { create(:user) }
-  let_it_be(:embeddings) { build_list(:vertex_gitlab_documentation, 2) }
-
-  let(:empty_response_message) do
-    "I'm sorry, I couldn't find any documentation to answer your question. Error code: [M2000](https://docs.gitlab.com/ee/user/gitlab_duo_chat/troubleshooting.html#error-m2000)"
-  end
+  let_it_be(:search_documents) { build_list(:vertex_gitlab_documentation, 2) }
 
   let(:question) { 'A question' }
   let(:answer) { 'The answer.' }
   let(:logger) { instance_double('Gitlab::Llm::Logger') }
-  let(:instance) { described_class.new(current_user: user, question: question) }
+  let(:instance) { described_class.new(current_user: user, question: question, search_documents: search_documents) }
   let(:ai_gateway_request) { ::Gitlab::Llm::Chain::Requests::AiGateway.new(user) }
-  let(:attrs) { embeddings.pluck(:id).map { |x| "CNT-IDX-#{x}" }.join(", ") }
+  let(:attrs) { search_documents.pluck(:id).map { |x| "CNT-IDX-#{x}" }.join(", ") }
   let(:completion_response) { { 'response' => "#{answer} ATTRS: #{attrs}" } }
   let(:model) { ::Gitlab::Llm::Anthropic::Client::CLAUDE_3_5_SONNET }
-
-  let(:docs_search_client) { ::Gitlab::Llm::AiGateway::DocsClient.new(user) }
-  let(:docs_search_args) { { query: question } }
-  let(:docs_search_response) do
+  let(:inputs) do
     {
-      'response' => {
-        'results' => [
-          {
-            'id' => 1,
-            'content' => 'content',
-            'metadata' => 'metadata'
-          }
-        ]
-      }
+      question: question,
+      content_id: Gitlab::Llm::Anthropic::Templates::TanukiBot::CONTENT_ID_FIELD,
+      documents: search_documents
     }
   end
 
@@ -47,18 +34,18 @@ RSpec.describe ::Gitlab::Llm::Chain::Tools::EmbeddingsCompletion, feature_catego
       allow(::Gitlab::Llm::TanukiBot).to receive(:enabled_for?).and_return(true)
 
       allow(::Gitlab::Llm::Chain::Requests::AiGateway).to receive(:new).and_return(ai_gateway_request)
-      allow(::Gitlab::Llm::AiGateway::DocsClient).to receive(:new).and_return(docs_search_client)
 
       allow(ai_gateway_request).to receive(:request).and_return(completion_response)
-      allow(docs_search_client).to receive(:search).with(**docs_search_args).and_return(docs_search_response)
+
+      stub_feature_flags(prompt_migration_documentation_search: false)
     end
 
     it 'executes calls and returns ResponseModifier' do
       expect(ai_gateway_request).to receive(:request)
         .with({ prompt: instance_of(Array),
-          options: { model: model, max_tokens: 256 } })
+          options: { inputs: inputs, model: model, max_tokens: 256,
+                     use_ai_gateway_agent_prompt: false } }, unit_primitive: nil)
         .once.and_return(completion_response)
-      expect(docs_search_client).to receive(:search).with(**docs_search_args).and_return(docs_search_response)
 
       expect(execute).to be_an_instance_of(::Gitlab::Llm::Anthropic::ResponseModifiers::TanukiBot)
     end
@@ -68,13 +55,12 @@ RSpec.describe ::Gitlab::Llm::Chain::Tools::EmbeddingsCompletion, feature_catego
 
       expect(ai_gateway_request)
         .to receive(:request)
-        .with({ prompt: instance_of(Array), options:
-          { model: model, max_tokens: 256 } })
+        .with({ prompt: instance_of(Array),
+          options: { inputs: inputs, model: model, max_tokens: 256,
+                     use_ai_gateway_agent_prompt: false } }, unit_primitive: nil)
         .once
         .and_yield(answer)
         .and_return(completion_response)
-
-      expect(docs_search_client).to receive(:search).with(**docs_search_args).and_return(docs_search_response)
 
       expect { |b| instance.execute(&b) }.to yield_with_args(answer)
     end
@@ -87,37 +73,33 @@ RSpec.describe ::Gitlab::Llm::Chain::Tools::EmbeddingsCompletion, feature_catego
       execute
     end
 
-    context 'when user has AI features disabled' do
+    context "when tool calls agent registry" do
       before do
-        allow(::Gitlab::Llm::TanukiBot).to receive(:enabled_for?).with(user: user).and_return(false)
+        stub_feature_flags(prompt_migration_documentation_search: true)
       end
 
-      it 'returns an empty response message' do
-        expect(execute.response_body).to eq(empty_response_message)
+      let(:options) do
+        {
+          inputs: {
+            question: question,
+            content_id: "ATTRS",
+            documents: search_documents
+          },
+          use_ai_gateway_agent_prompt: true,
+          model: model,
+          max_tokens: 256
+        }
       end
-    end
 
-    context 'when the question is not provided' do
-      let(:question) { nil }
+      it "yields streamed response and returns correct response" do
+        expect(ai_gateway_request)
+          .to receive(:request)
+          .with({ options: options, prompt: instance_of(Array) }, unit_primitive: :documentation_search)
+          .once
+          .and_yield(answer)
+          .and_return(completion_response)
 
-      it 'returns an empty response message' do
-        expect(execute.response_body).to eq(empty_response_message)
-      end
-    end
-
-    context 'when no documents are found' do
-      let(:docs_search_response) { {} }
-
-      it 'returns an empty response message' do
-        expect(execute.response_body).to eq(empty_response_message)
-      end
-    end
-
-    context 'when DocsClient returns nil' do
-      let(:docs_search_response) { nil }
-
-      it 'returns an empty response message' do
-        expect(execute.response_body).to eq(empty_response_message)
+        expect(execute).to be_an_instance_of(::Gitlab::Llm::Anthropic::ResponseModifiers::TanukiBot)
       end
     end
   end

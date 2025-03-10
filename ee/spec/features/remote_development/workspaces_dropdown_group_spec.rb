@@ -2,6 +2,7 @@
 
 require 'spec_helper'
 
+# noinspection RubyArgCount -- Rubymine detecting wrong types, it thinks some #create are from Minitest, not FactoryBot
 RSpec.describe 'Remote Development workspaces dropdown group', :api, :js, feature_category: :workspaces do
   include_context 'with remote development shared fixtures'
   include_context 'file upload requests helpers'
@@ -35,6 +36,7 @@ RSpec.describe 'Remote Development workspaces dropdown group', :api, :js, featur
     allow(Gitlab::Kas).to receive(:verify_api_request).and_return(true)
 
     stub_licensed_features(remote_development: true)
+    stub_feature_flags(directory_code_dropdown_updates: false)
 
     # rubocop:disable RSpec/AnyInstanceOf -- It's NOT the next instance...
     allow_any_instance_of(Gitlab::Auth::AuthFinders)
@@ -111,10 +113,13 @@ RSpec.describe 'Remote Development workspaces dropdown group', :api, :js, featur
       end
 
       # @param [String] state
+      # @return [void]
       def expect_workspace_state_indicator(state)
         indicator = find_by_testid("workspace-state-indicator")
 
         expect(indicator).to have_text(state)
+
+        nil
       end
     end
   end

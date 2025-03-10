@@ -13,7 +13,7 @@ RSpec.describe Gitlab::Pages::DeploymentValidations, feature_category: :pages do
     instance_double(
       ::Gitlab::Ci::Build::Artifacts::Metadata::Entry,
       entries: [],
-      total_size: 50.megabyte
+      total_size: 50.megabytes
     )
   end
 
@@ -52,7 +52,7 @@ RSpec.describe Gitlab::Pages::DeploymentValidations, feature_category: :pages do
 
       context "when size is below the limit" do
         before do
-          allow(metadata_entry).to receive(:total_size).and_return(249.megabyte)
+          allow(metadata_entry).to receive(:total_size).and_return(249.megabytes)
         end
 
         include_examples "valid pages deployment"
@@ -60,7 +60,7 @@ RSpec.describe Gitlab::Pages::DeploymentValidations, feature_category: :pages do
 
       context "when size is above the limit" do
         before do
-          allow(metadata_entry).to receive(:total_size).and_return(251.megabyte)
+          allow(metadata_entry).to receive(:total_size).and_return(251.megabytes)
         end
 
         include_examples "invalid pages deployment",
@@ -75,7 +75,7 @@ RSpec.describe Gitlab::Pages::DeploymentValidations, feature_category: :pages do
 
       context "when size is below the limit" do
         before do
-          allow(metadata_entry).to receive(:total_size).and_return(99.megabyte)
+          allow(metadata_entry).to receive(:total_size).and_return(99.megabytes)
         end
 
         include_examples "valid pages deployment"
@@ -83,7 +83,7 @@ RSpec.describe Gitlab::Pages::DeploymentValidations, feature_category: :pages do
 
       context "when size is above the limit" do
         before do
-          allow(metadata_entry).to receive(:total_size).and_return(101.megabyte)
+          allow(metadata_entry).to receive(:total_size).and_return(101.megabytes)
         end
 
         include_examples "invalid pages deployment",
@@ -97,6 +97,9 @@ RSpec.describe Gitlab::Pages::DeploymentValidations, feature_category: :pages do
     let(:path_prefix) { "other_prefix" }
     let(:build_options) { { pages: { path_prefix: path_prefix } } }
     let(:pages_unique_domain_enabled) { false }
+    # project uses memoization on the main methods used here, so we need to use
+    # let instead of let_it_be to avoid state leakage
+    let(:project) { create(:project, :repository, namespace: group, max_pages_size: 250) }
 
     before do
       allow(::Gitlab::Pages)
@@ -123,14 +126,14 @@ RSpec.describe Gitlab::Pages::DeploymentValidations, feature_category: :pages do
         let(:pages_unique_domain_enabled) { false }
 
         include_examples "invalid pages deployment",
-          message: "Namespace reached its allowed limit of 2 extra deployments. Learn more: http://localhost/help/user/project/pages/_index.md#limits"
+          message: "Namespace reached its allowed limit of 2 extra deployments. Learn more: http://localhost/help/user/project/pages/parallel_deployments.md#limits"
       end
 
       context "when unique domains are enabled" do
         let(:pages_unique_domain_enabled) { true }
 
         include_examples "invalid pages deployment",
-          message: "Namespace reached its allowed limit of 2 extra deployments. Learn more: http://localhost/help/user/project/pages/_index.md#limits"
+          message: "Namespace reached its allowed limit of 2 extra deployments. Learn more: http://localhost/help/user/project/pages/parallel_deployments.md#limits"
       end
     end
 
@@ -142,6 +145,7 @@ RSpec.describe Gitlab::Pages::DeploymentValidations, feature_category: :pages do
 
         namespace = project.root_ancestor
         other_project = create(:project, group: namespace)
+        other_project.project_setting.update!(pages_unique_domain_enabled: false)
         create(:pages_deployment, project: other_project, path_prefix: path_prefix)
       end
 
@@ -149,7 +153,7 @@ RSpec.describe Gitlab::Pages::DeploymentValidations, feature_category: :pages do
         let(:pages_unique_domain_enabled) { false }
 
         include_examples "invalid pages deployment",
-          message: "Namespace reached its allowed limit of 2 extra deployments. Learn more: http://localhost/help/user/project/pages/_index.md#limits"
+          message: "Namespace reached its allowed limit of 2 extra deployments. Learn more: http://localhost/help/user/project/pages/parallel_deployments.md#limits"
       end
 
       context "when unique domains are enabled" do

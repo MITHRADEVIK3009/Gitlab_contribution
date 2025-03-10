@@ -73,7 +73,11 @@ module EE
 
           if state.project.use_elasticsearch? && !::Gitlab::Geo.secondary?
             state.run_after_commit do
-              ElasticCommitIndexerWorker.perform_async(state.project_id)
+              if ::Feature.enabled?(:rename_commit_indexer_worker, ::Feature.current_request)
+                ::Search::Elastic::CommitIndexerWorker.perform_async(state.project_id)
+              else
+                ElasticCommitIndexerWorker.perform_async(state.project_id)
+              end
             end
           end
 
@@ -216,9 +220,9 @@ module EE
     end
 
     def base_delay(timestamp)
-      return 0 unless self.last_update_started_at
+      return 0 unless last_update_started_at
 
-      duration = timestamp - self.last_update_started_at
+      duration = timestamp - last_update_started_at
 
       (BACKOFF_PERIOD + rand(JITTER)) * duration.seconds
     end

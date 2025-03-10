@@ -1,4 +1,4 @@
-import { intersection, isNumber, uniqBy, uniqueId, isEmpty } from 'lodash';
+import { intersection, isNumber, uniqBy, isEmpty } from 'lodash';
 import { isValidCron } from 'cron-validator';
 import { safeDump } from 'js-yaml';
 import { sprintf, s__ } from '~/locale';
@@ -518,23 +518,6 @@ export const mapBranchesToExceptions = (branches = []) => {
   return branches.map(mapExceptionsListBoxItem).filter(({ name }) => Boolean(name));
 };
 
-export const addIdsToPolicy = (policy) => {
-  const updatedPolicy = { ...policy };
-
-  if (updatedPolicy.actions) {
-    updatedPolicy.actions = policy.actions?.map((action) => ({
-      ...action,
-      id: uniqueId('action_'),
-    }));
-  }
-
-  if (updatedPolicy.rules) {
-    updatedPolicy.rules = policy.rules?.map((action) => ({ ...action, id: uniqueId('rule_') }));
-  }
-
-  return updatedPolicy;
-};
-
 export const removeIdsFromPolicy = (policy) => {
   const updatedPolicy = { ...policy };
 
@@ -703,21 +686,15 @@ export const policyBodyToYaml = (policy) => {
  * @returns {string}
  */
 export const policyToYaml = (policy, type) => {
-  const { securityPoliciesNewYamlFormat } = window.gon?.features || {};
+  const policyWithoutIds = removeIdsFromPolicy(policy);
+  const hasLegacyTypeRootProperty = 'type' in policyWithoutIds;
 
-  if (securityPoliciesNewYamlFormat) {
-    const policyWithoutIds = removeIdsFromPolicy(policy);
-    const hasLegacyTypeRootProperty = 'type' in policyWithoutIds;
-
-    if (hasLegacyTypeRootProperty) {
-      delete policyWithoutIds.type;
-    }
-
-    const payload = { [type]: [policyWithoutIds] };
-    return safeDump(payload);
+  if (hasLegacyTypeRootProperty) {
+    delete policyWithoutIds.type;
   }
 
-  return policyBodyToYaml(policy);
+  const payload = { [type]: [policyWithoutIds] };
+  return safeDump(payload);
 };
 
 /**
@@ -744,13 +721,21 @@ export const parseAllowDenyLicenseList = (rule = {}) => {
 /**
  * map licenses format from component to yaml
  * @param licenses
- * @returns {{name: *, packages: {excluding: {purls: []}}}[]}
+ * @returns {{name: *}[]}
  */
 export const mapComponentLicenseFormatToYaml = (licenses = []) =>
-  (licenses || []).map(({ license = {}, exceptions = [] }) => ({
-    name: license.value,
-    packages: { excluding: { purls: exceptions } },
-  }));
+  (licenses || []).map(({ license = {}, exceptions = [] }) => {
+    const licenseName = { name: license.value };
+
+    if (exceptions.length === 0) {
+      return licenseName;
+    }
+
+    return {
+      ...licenseName,
+      packages: { excluding: { purls: exceptions } },
+    };
+  });
 
 /**
  * find intersection in two collections or return original item
@@ -781,44 +766,6 @@ export const findItemsIntersection = ({
 
       return mapperFn(approver);
     })
-    .filter((item) => !isEmpty(item));
-};
-
-/**
- * Map yaml format for actions into
- * user group role component format
- * @param actions
- * @returns {{}[]|*[]}
- */
-export const mapYamlApproversActionsFormatToEditorFormat = (actions = []) => {
-  if (!actions) return [];
-
-  return actions
-    .map(
-      ({
-        group_approvers_ids: groupApproversIds,
-        user_approvers_ids: userApproversIds,
-        role_approvers: roleApprovers,
-        user_approvers: userApprovers,
-        group_approvers: groupApprovers,
-      }) => {
-        const result = {};
-
-        if (groupApproversIds || groupApprovers) {
-          result.group = groupApproversIds || groupApprovers;
-        }
-
-        if (userApproversIds || userApprovers) {
-          result.user = userApproversIds || userApprovers;
-        }
-
-        if (roleApprovers) {
-          result.role = roleApprovers;
-        }
-
-        return result;
-      },
-    )
     .filter((item) => !isEmpty(item));
 };
 

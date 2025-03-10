@@ -15,7 +15,7 @@ module Security
     include Presentable
     include PartitionedTable
 
-    MAX_PARTITION_SIZE = 100.gigabyte
+    MAX_PARTITION_SIZE = 100.gigabytes
     ATTRIBUTES_DELEGATED_TO_FINDING_DATA = %i[name description solution location identifiers links false_positive?
       assets evidence details remediation_byte_offsets
       raw_source_code_extract].freeze
@@ -130,6 +130,7 @@ module Security
     end
     scope :deduplicated, -> { where(deduplicated: true) }
     scope :grouped_by_scan_type, -> { joins(:scan).group('security_scans.scan_type') }
+    scope :left_joins_vulnerability_finding, -> { left_joins(:vulnerability_finding) }
     scope :false_positives, -> do
       where("COALESCE((finding_data -> 'false_positive?')::boolean, FALSE) IS TRUE")
     end

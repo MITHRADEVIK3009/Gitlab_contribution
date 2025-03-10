@@ -14,7 +14,6 @@ import { POLICY_TYPE_COMPONENT_OPTIONS } from 'ee/security_orchestration/compone
 import {
   policyBodyToYaml,
   policyToYaml,
-  mapYamlApproversActionsFormatToEditorFormat,
 } from 'ee/security_orchestration/components/policy_editor/utils';
 import {
   ACTION_SECTION_DISABLE_ERROR,
@@ -48,7 +47,6 @@ import {
   createPolicyObject,
   getInvalidBranches,
   getPolicyYaml,
-  approversOutOfSync,
   emptyBuildRule,
   humanizeInvalidBranchesError,
   BOT_MESSAGE_TYPE,
@@ -64,6 +62,7 @@ export default {
   SECURITY_POLICY_ACTIONS,
   EDITOR_MODE_YAML,
   EDITOR_MODE_RULE,
+  POLICY_TYPE: POLICY_TYPE_COMPONENT_OPTIONS.approval.urlParameter,
   i18n: {
     ACTION_SECTION_DISABLE_ERROR,
     ADD_ACTION_LABEL,
@@ -141,7 +140,6 @@ export default {
   },
   mixins: [glFeatureFlagsMixin()],
   inject: [
-    'actionApprovers',
     'disableScanPolicyUpdate',
     'namespaceId',
     'namespacePath',
@@ -182,7 +180,7 @@ export default {
     });
 
     const yamlEditorValue = this.existingPolicy
-      ? policyToYaml(this.existingPolicy, POLICY_TYPE_COMPONENT_OPTIONS.approval.urlParameter)
+      ? policyToYaml(this.existingPolicy, this.$options.POLICY_TYPE)
       : newPolicyYaml;
 
     const { policy, parsingError } = createPolicyObject(yamlEditorValue);
@@ -198,7 +196,6 @@ export default {
         'scan-result-policy-editor',
       ),
       mode: EDITOR_MODE_RULE,
-      existingApprovers: this.actionApprovers,
       yamlEditorValue,
     };
   },
@@ -241,6 +238,9 @@ export default {
         this.approversActions.length === 1 &&
         this.approversActions[0].approvals_required === 0
       );
+    },
+    hasNewSplitView() {
+      return this.glFeatures.securityPoliciesSplitView;
     },
     isProject() {
       return isProject(this.namespaceType);
@@ -309,7 +309,7 @@ export default {
       return this.policy.rules.some(this.ruleHasBranchesProperty);
     },
     settingAlert() {
-      if (this.hasEmptySettings && this.hasEmptyActions) {
+      if ((this.hasEmptySettings && this.hasEmptyActions) || this.hasEmptyRules) {
         return {
           variant: 'danger',
           title: this.$options.i18n.settingErrorTitle,
@@ -334,8 +334,9 @@ export default {
     },
   },
   methods: {
-    getExistingApprover(index) {
-      return this.existingApprovers[index] || {};
+    areManifestsEqual(manifest) {
+      const policyManifest = policyToYaml(this.policy, this.$options.POLICY_TYPE);
+      return policyManifest === manifest && this.hasNewSplitView;
     },
     ruleHasBranchesProperty(rule) {
       return BRANCHES_KEY in rule;
@@ -350,7 +351,6 @@ export default {
         (!this.hasWarnAction && type === WARN_TYPE)
       ) {
         this.policy.actions = [];
-        this.updatePolicyApprovers({}, 0);
       }
 
       switch (type) {
@@ -390,12 +390,10 @@ export default {
     removeApproverAction(index) {
       this.policy.actions?.splice(index, 1);
       this.updateYamlEditorValue(this.policy);
-      this.updatePolicyApprovers({}, index);
     },
     removeWarnAction() {
       this.policy.actions = [];
       this.updateYamlEditorValue(this.policy);
-      this.updatePolicyApprovers({}, 0);
     },
     updateAction(values, index) {
       this.policy.actions.splice(index, 1, values);
@@ -448,8 +446,11 @@ export default {
        * policy body is extracted
        * and policy type is added to a policy body
        */
-      const type = POLICY_TYPE_COMPONENT_OPTIONS.approval.urlParameter;
-      const policy = extractPolicyContent({ manifest: this.yamlEditorValue, type, withType: true });
+      const policy = extractPolicyContent({
+        manifest: this.yamlEditorValue,
+        type: this.$options.POLICY_TYPE,
+        withType: true,
+      });
 
       this.$emit('save', {
         action,
@@ -467,23 +468,21 @@ export default {
       this.updateYamlEditorValue(this.policy);
     },
     updateYaml(manifest) {
+      if (this.areManifestsEqual(manifest)) {
+        return;
+      }
+
       const { policy, parsingError } = createPolicyObject(manifest);
       this.yamlEditorValue = manifest;
       this.parsingError = parsingError;
       this.policy = policy;
-      this.updatePolicyApproversFromYaml();
     },
     updateYamlEditorValue(policy) {
-      this.yamlEditorValue = policyToYaml(
-        policy,
-        POLICY_TYPE_COMPONENT_OPTIONS.approval.urlParameter,
-      );
+      this.yamlEditorValue = policyToYaml(policy, this.$options.POLICY_TYPE);
     },
     async changeEditorMode(mode) {
       this.mode = mode;
       if (this.isRuleMode) {
-        this.parsingError = this.verifyActions();
-
         if (!this.hasEmptyRules && this.isProject && this.rulesHaveBranches) {
           this.invalidBranches = await getInvalidBranches({
             branches: this.allBranches,
@@ -491,19 +490,6 @@ export default {
           });
         }
       }
-    },
-    updatePolicyApprovers(values, index) {
-      this.existingApprovers[index] = values;
-    },
-    updatePolicyApproversFromYaml() {
-      this.existingApprovers = mapYamlApproversActionsFormatToEditorFormat(this.approversActions);
-    },
-    verifyActions() {
-      const hasInvalidApprovers = this.existingApprovers.some((existingApprovers, index) =>
-        approversOutOfSync(this.approversActions[index], existingApprovers),
-      );
-
-      return { ...this.parsingError, actions: hasInvalidApprovers };
     },
     shouldDisableActionSelector(filter) {
       if (filter === WARN_TYPE) {
@@ -608,15 +594,13 @@ export default {
         <div v-if="!hasWarnAction">
           <action-section
             v-for="(action, index) in approversActions"
-            :key="`${action.id}_${index}`"
+            :key="action.id"
             :data-testid="`action-${index}`"
             class="gl-mb-4"
             :action-index="index"
             :init-action="action"
             :errors="actionError.action"
-            :existing-approvers="getExistingApprover(index)"
             @error="handleParsingError"
-            @updateApprovers="updatePolicyApprovers($event, index)"
             @changed="updateAction($event, index)"
             @remove="removeApproverAction(index)"
           />
@@ -633,16 +617,14 @@ export default {
         <div v-else>
           <action-section
             v-for="(action, index) in approversActions"
-            :key="`${action.id}_${index}`"
+            :key="action.id"
             :data-testid="`warn-action`"
             class="gl-mb-4"
             :action-index="index"
             :init-action="action"
             :is-warn-type="true"
             :errors="actionError.action"
-            :existing-approvers="getExistingApprover(index)"
             @error="handleParsingError"
-            @updateApprovers="updatePolicyApprovers($event, index)"
             @changed="updateAction($event, index)"
             @remove="removeWarnAction"
           />

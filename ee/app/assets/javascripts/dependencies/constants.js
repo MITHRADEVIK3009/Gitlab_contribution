@@ -4,6 +4,10 @@ export const NAMESPACE_PROJECT = 'project';
 export const NAMESPACE_GROUP = 'group';
 export const NAMESPACE_ORGANIZATION = 'organization';
 
+export const EXPORT_FORMAT_CSV = 'csv';
+export const EXPORT_FORMAT_DEPENDENCY_LIST = 'dependency_list';
+export const EXPORT_FORMAT_JSON_ARRAY = 'json_array';
+
 export const DEPENDENCIES_TABLE_I18N = {
   component: s__('Dependencies|Component'),
   packager: s__('Dependencies|Packager'),
@@ -18,4 +22,5 @@ export const DEPENDENCIES_TABLE_I18N = {
   tooltipMoreText: s__('Dependencies|Learn more about direct dependents'),
   locationDependencyTitle: s__('Dependencies|List of direct dependents'),
   toggleVulnerabilityList: s__('Dependencies|Toggle vulnerability list'),
+  dependencyPathButtonText: s__('Dependencies|View dependency paths'),
 };

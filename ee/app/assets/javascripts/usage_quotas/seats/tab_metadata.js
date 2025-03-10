@@ -1,10 +1,6 @@
-// eslint-disable-next-line no-restricted-imports
-import Vuex from 'vuex';
 import { __ } from '~/locale';
 import { parseBoolean } from '~/lib/utils/common_utils';
 import apolloProvider from '../shared/provider';
-import { writeDataToApolloCache as writeSeatsDataToApolloCache } from './graphql/utils';
-import initialSeatUsageStore from './store';
 import SeatUsageApp from './components/subscription_seats.vue';
 
 export const parseProvideData = (el) => {
@@ -56,21 +52,13 @@ export const getSeatTabMetadata = ({ includeEl = false } = {}) => {
     enforcementFreeUserCapEnabled,
   } = parseProvideData(el);
 
-  const store = new Vuex.Store(
-    initialSeatUsageStore({
-      namespaceId,
-      maxFreeNamespaceSeats,
-      enforcementFreeUserCapEnabled,
-    }),
-  );
-
   const seatTabMetadata = {
     title: __('Seats'),
     hash: '#seats-quota-tab',
     testid: 'seats-tab',
     component: {
       name: 'SeatUsageTab',
-      apolloProvider: writeSeatsDataToApolloCache(apolloProvider, { subscriptionId: namespaceId }),
+      apolloProvider,
       provide: {
         subscriptionHistoryHref,
         explorePlansPath,
@@ -81,8 +69,9 @@ export const getSeatTabMetadata = ({ includeEl = false } = {}) => {
         addSeatsHref,
         seatUsageExportPath,
         hasNoSubscription,
+        maxFreeNamespaceSeats,
+        hasLimitedFreePlan: enforcementFreeUserCapEnabled,
       },
-      store,
       render(createElement) {
         return createElement(SeatUsageApp);
       },

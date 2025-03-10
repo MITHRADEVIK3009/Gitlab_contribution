@@ -6,7 +6,7 @@ module Search
       class WorkItem < Reference
         include Search::Elastic::Concerns::DatabaseReference
 
-        SCHEMA_VERSION = 24_47
+        SCHEMA_VERSION = 25_08
         NOTES_MAXIMUM_BYTES = 512.kilobytes
 
         override :serialize
@@ -69,18 +69,17 @@ module Search
         private
 
         def populate_notes(target, data)
-          notes_internal, notes = target.notes.user.partition(&:internal)
+          notes_internal, notes = target.lazy_user_notes.partition(&:internal)
 
-          internal_notes = notes_internal.sort_by(&:created_at).reverse.map(&:note).join("\n").presence
-          data['notes_internal'] = internal_notes.truncate_bytes(NOTES_MAXIMUM_BYTES) if internal_notes
-
+          notes_internal = notes_internal.sort_by(&:created_at).reverse.map(&:note).join("\n").presence
           notes = notes.sort_by(&:created_at).reverse.map(&:note).join("\n").presence
+
+          data['notes_internal'] = notes_internal.truncate_bytes(NOTES_MAXIMUM_BYTES) if notes_internal
           data['notes'] = notes.truncate_bytes(NOTES_MAXIMUM_BYTES) if notes
 
           data
         end
 
-        # rubocop: disable Metrics/AbcSize -- it's above the limit because we have feature flags that we will remove
         def build_indexed_json(target)
           data = {}
 
@@ -106,7 +105,6 @@ module Search
           data['traversal_ids'] = target.namespace.elastic_namespace_ancestry
           data['hashed_root_namespace_id'] = target.namespace.hashed_root_namespace_id
           data['work_item_type_id'] = target.work_item_type_id
-          data['correct_work_item_type_id'] = target.correct_work_item_type_id
 
           if ::Feature.enabled?(:search_work_items_index_notes, ::Feature.current_request)
             data = populate_notes(target, data)
@@ -134,7 +132,6 @@ module Search
 
           data
         end
-        # rubocop: enable Metrics/AbcSize
       end
     end
   end

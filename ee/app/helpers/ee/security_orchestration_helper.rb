@@ -23,7 +23,7 @@ module EE::SecurityOrchestrationHelper
     }
   end
 
-  def orchestration_policy_data(container, policy_type = nil, policy = nil, approvers = nil)
+  def orchestration_policy_data(container, policy_type = nil, policy = nil)
     return unless container
 
     disable_scan_policy_update = !can_modify_security_policy?(container)
@@ -39,7 +39,6 @@ module EE::SecurityOrchestrationHelper
       policy_type: policy_type,
       role_approver_types: Security::ScanResultPolicy::ALLOWED_ROLES,
       scan_policy_documentation_path: help_page_path('user/application_security/policies/_index.md'),
-      action_approvers: approvers&.to_json,
       software_licenses: software_licenses,
       global_group_approvers_enabled: Gitlab::CurrentSettings.security_policy_global_group_approvers_enabled.to_json,
       root_namespace_path: container.root_ancestor&.full_path,
@@ -148,9 +147,6 @@ module EE::SecurityOrchestrationHelper
   end
 
   def security_configurations_preventing_project_deletion(project)
-    return ::Security::OrchestrationPolicyConfiguration.none unless ::Feature.enabled?(
-      :reject_security_policy_project_deletion, project)
-
     unless project.licensed_feature_available?(:security_orchestration_policies)
       return ::Security::OrchestrationPolicyConfiguration.none
     end
@@ -159,8 +155,7 @@ module EE::SecurityOrchestrationHelper
   end
 
   def security_configurations_preventing_group_deletion(group)
-    unless ::Feature.enabled?(:reject_security_policy_project_deletion_groups, group) &&
-        group.licensed_feature_available?(:security_orchestration_policies)
+    unless group.licensed_feature_available?(:security_orchestration_policies)
       return ::Security::OrchestrationPolicyConfiguration.none
     end
 

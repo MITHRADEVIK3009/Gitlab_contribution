@@ -40,6 +40,7 @@ module Issuables
     scope :active, -> { where(archived_at: nil) }
     scope :archived, -> { where.not(archived_at: nil) }
     scope :ordered_by_status_and_name, -> { order(Arel.sql('archived_at IS NULL').desc, name: :asc) }
+    scope :of_field_type, ->(field_type) { where(field_type: field_type) }
 
     class << self
       def without_any_work_item_types
@@ -49,9 +50,7 @@ module Issuables
       def with_work_item_types(work_item_types)
         return without_any_work_item_types if work_item_types.empty?
 
-        work_item_types.inject(self) do |relation, work_item_type|
-          relation.where_exists(associated_work_item_type_relation(work_item_type: work_item_type))
-        end
+        where_exists(associated_work_item_type_relation(work_item_type: work_item_types))
       end
 
       private
@@ -63,12 +62,7 @@ module Issuables
           .where(work_item_type_custom_field_table[:namespace_id].eq(arel_table[:namespace_id]))
           .where(work_item_type_custom_field_table[:custom_field_id].eq(arel_table[:id]))
 
-        if work_item_type
-          # This can be removed when we move away from the correct_id column
-          # TODO: https://gitlab.com/gitlab-org/gitlab/-/issues/499911
-          type_id = work_item_type.try(:correct_id) || work_item_type
-          relation = relation.where(work_item_type_id: type_id)
-        end
+        relation = relation.where(work_item_type_id: work_item_type) if work_item_type
 
         relation
       end

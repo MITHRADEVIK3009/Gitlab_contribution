@@ -31,7 +31,6 @@ RSpec.describe ::Search::Elastic::References::WorkItem, :elastic_helpers, featur
         upvotes: object.upvotes_count,
         hidden: object.hidden?,
         work_item_type_id: object.work_item_type_id,
-        correct_work_item_type_id: object.correct_work_item_type_id,
         confidential: object.confidential,
         author_id: object.author_id,
         label_ids: [label.id.to_s],
@@ -94,7 +93,7 @@ RSpec.describe ::Search::Elastic::References::WorkItem, :elastic_helpers, featur
       it 'truncates notes fields' do
         create(:note, :internal, noteable: project_work_item, project: project, note: 'Newest')
 
-        stub_const('Search::Elastic::References::WorkItem::NOTES_MAXIMUM_BYTES', 10)
+        stub_const("#{described_class}::NOTES_MAXIMUM_BYTES", 10)
 
         expect(indexed_json[:notes_internal]).not_to include('Radiant')
         expect(indexed_json[:notes_internal]).to eq("Newest\n…")

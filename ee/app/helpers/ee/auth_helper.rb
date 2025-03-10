@@ -46,7 +46,7 @@ module EE
     def password_rule_list(basic)
       if ::License.feature_available?(:password_complexity)
         rules = []
-        rules.concat([:length, :common, :user_info]) if basic && display_password_requirements?
+        rules.concat([:length, :common, :user_info]) if basic
         rules << :number if ::Gitlab::CurrentSettings.password_number_required?
         rules << :lowercase if ::Gitlab::CurrentSettings.password_lowercase_required?
         rules << :uppercase if ::Gitlab::CurrentSettings.password_uppercase_required?
@@ -108,6 +108,40 @@ module EE
       saml_providers.any? do |provider|
         ::Gitlab::Auth::Saml::Config.new(provider).group_sync_enabled?
       end
+    end
+
+    def admin_service_accounts_data
+      {
+        base_path: admin_application_settings_service_accounts_path,
+        service_accounts: {
+          path: expose_url(api_v4_service_accounts_path),
+          docs_path: help_page_path('user/profile/service_accounts.md')
+        },
+        access_token: {
+          **expires_at_field_data,
+          create: expose_url(api_v4_users_personal_access_tokens_path(user_id: ':id')),
+          revoke: expose_url(api_v4_personal_access_tokens_path),
+          rotate: expose_url(api_v4_personal_access_tokens_path),
+          show: expose_url(api_v4_personal_access_tokens_path)
+        }
+      }
+    end
+
+    def groups_service_accounts_data(group)
+      {
+        base_path: group_settings_service_accounts_path(group),
+        service_accounts: {
+          path: expose_url(api_v4_groups_service_accounts_path(id: group.id)),
+          docs_path: help_page_path('user/profile/service_accounts.md')
+        },
+        access_token: {
+          **expires_at_field_data,
+          create: expose_url(api_v4_groups_service_accounts_personal_access_tokens_path(id: group.id, user_id: ':id')),
+          revoke: expose_url(api_v4_groups_service_accounts_personal_access_tokens_path(id: group.id, user_id: ':id')),
+          rotate: expose_url(api_v4_groups_service_accounts_personal_access_tokens_path(id: group.id, user_id: ':id')),
+          show: expose_url(api_v4_personal_access_tokens_path)
+        }
+      }
     end
   end
 end

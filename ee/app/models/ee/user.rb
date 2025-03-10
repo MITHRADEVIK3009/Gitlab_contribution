@@ -85,6 +85,9 @@ module EE
       has_many :minimal_access_groups, through: :minimal_access_group_members, source: :group
       has_many :elevated_members, -> { elevated_guests }, class_name: 'Member'
 
+      has_many :requested_member_approvals, class_name: '::GitlabSubscriptions::MemberManagement::MemberApproval', foreign_key: 'requested_by_id'
+      has_many :reviewed_member_approvals, class_name: '::GitlabSubscriptions::MemberManagement::MemberApproval', foreign_key: 'reviewed_by_id'
+
       has_many :users_ops_dashboard_projects
       has_many :ops_dashboard_projects, through: :users_ops_dashboard_projects, source: :project
       has_many :users_security_dashboard_projects
@@ -108,9 +111,8 @@ module EE
 
       has_many :smartcard_identities
 
-      # extra association can be removed with deletion of feature flag separate_group_scim_table
-      has_many :instance_scim_identities, class_name: 'ScimIdentity'
-      has_many :group_scim_identities
+      has_many :group_scim_identities, class_name: 'GroupScimIdentity'
+      has_many :instance_scim_identities, -> { where(group_id: nil) }, class_name: 'ScimIdentity'
 
       has_many :board_preferences, class_name: 'BoardUserPreference', inverse_of: :user
 
@@ -134,8 +136,13 @@ module EE
       has_many :assigned_add_ons, class_name: 'GitlabSubscriptions::UserAddOnAssignment', inverse_of: :user, dependent: :destroy
       # rubocop:enable Cop/ActiveRecordDependent -- legacy usage
 
-      has_many :created_remote_development_namespace_cluster_agent_mappings,
-        class_name: 'RemoteDevelopment::RemoteDevelopmentNamespaceClusterAgentMapping',
+      has_many :created_namespace_cluster_agent_mappings,
+        class_name: 'RemoteDevelopment::NamespaceClusterAgentMapping',
+        inverse_of: :user
+
+      has_many :created_organization_cluster_agent_mappings,
+        class_name: 'RemoteDevelopment::OrganizationClusterAgentMapping',
+        foreign_key: 'creator_id',
         inverse_of: :user
 
       has_many :country_access_logs, class_name: 'Users::CountryAccessLog', inverse_of: :user
@@ -311,6 +318,12 @@ module EE
     def toggle_star(project)
       super
       project.maintain_elasticsearch_update if self.active? && project.maintaining_elasticsearch?
+    end
+
+    def expired_sso_session_saml_providers_with_access_restricted
+      expired_sso_session_saml_providers.select do |saml_provider|
+        ::Gitlab::Auth::GroupSaml::SsoEnforcer.new(saml_provider, user: self).access_restricted?
+      end
     end
 
     def expired_sso_session_saml_providers
@@ -686,31 +699,7 @@ module EE
       ::Group.where(id: contributed_group_ids).not_aimed_for_deletion
     end
 
-    def scim_identities
-      return group_scim_identities if ::Gitlab.com? && ::Feature.enabled?(:separate_group_scim_table, :instance)
-
-      instance_scim_identities
-    end
-
     protected
-
-    override :ci_owned_group_runners
-    def ci_owned_group_runners
-      return super unless ::Feature.enabled?(:owned_runners_via_admin_runners, self)
-
-      cte_namespace_ids = ::Gitlab::SQL::CTE.new(
-        :cte_namespace_ids,
-        ::Ci::NamespaceMirror.from_union([
-          ci_namespace_mirrors_for_group_members(::Gitlab::Access::OWNER).select(:namespace_id),
-          ci_namespace_mirrors_permitted_to(:admin_runners).select(:namespace_id)
-        ])
-      )
-
-      ::Ci::Runner
-        .with(cte_namespace_ids.to_arel)
-        .joins(:runner_namespaces)
-        .where('ci_runner_namespaces.namespace_id IN (SELECT namespace_id FROM cte_namespace_ids)')
-    end
 
     override :password_required?
     def password_required?(*)
@@ -830,6 +819,7 @@ module EE
     end
 
     def associate_with_enterprise_group
+      # see callback reasoning: https://gitlab.com/gitlab-org/gitlab/-/merge_requests/130735#note_1556734817
       run_after_commit do
         ::Groups::EnterpriseUsers::AssociateWorker.perform_async(id)
       end

@@ -30,6 +30,12 @@ RSpec.describe Groups::DependenciesController, feature_category: :dependency_man
             expect(response).to have_gitlab_http_status(:ok)
           end
 
+          it 'pushes group dependency list CSV export feature flag' do
+            subject
+
+            expect(response.body).to have_pushed_frontend_feature_flags(groupDependencyListCsvExport: true)
+          end
+
           it 'returns the correct template' do
             subject
 
@@ -456,7 +462,7 @@ RSpec.describe Groups::DependenciesController, feature_category: :dependency_man
               end
 
               context 'when filtered by unknown licenses' do
-                let_it_be(:sbom_occurrence_unknown) { create(:sbom_occurrence, project: project) }
+                let_it_be(:sbom_occurrence_unknown) { create(:sbom_occurrence, :unknown, project: project) }
 
                 let(:params) do
                   {
@@ -473,7 +479,7 @@ RSpec.describe Groups::DependenciesController, feature_category: :dependency_man
               end
 
               context 'when filtered by multiple licenses' do
-                let_it_be(:sbom_occurrence_unknown) { create(:sbom_occurrence, project: project) }
+                let_it_be(:sbom_occurrence_unknown) { create(:sbom_occurrence, :unknown, project: project) }
 
                 let(:params) do
                   {

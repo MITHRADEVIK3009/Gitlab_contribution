@@ -1,8 +1,6 @@
 import { shallowMount } from '@vue/test-utils';
 import Vue from 'vue';
 import VueApollo from 'vue-apollo';
-// eslint-disable-next-line no-restricted-imports
-import Vuex from 'vuex';
 import getBillableMembersCountQuery from 'ee/subscriptions/graphql/queries/billable_members_count.query.graphql';
 import SubscriptionSeatsStatisticsCard from 'ee/usage_quotas/seats/components/subscription_seats_statistics_card.vue';
 import PublicNamespacePlanInfoCard from 'ee/usage_quotas/seats/components/public_namespace_plan_info_card.vue';
@@ -10,89 +8,73 @@ import StatisticsSeatsCard from 'ee/usage_quotas/seats/components/statistics_sea
 import SubscriptionUpgradeInfoCard from 'ee/usage_quotas/seats/components/subscription_upgrade_info_card.vue';
 import SubscriptionSeats from 'ee/usage_quotas/seats/components/subscription_seats.vue';
 import SubscriptionUserList from 'ee/usage_quotas/seats/components/subscription_user_list.vue';
-import { mockDataSeats, mockTableItems } from 'ee_jest/usage_quotas/seats/mock_data';
-import createMockApolloProvider from 'helpers/mock_apollo_helper';
+import { getMockSubscriptionData } from 'ee_jest/usage_quotas/seats/mock_data';
+import createMockApollo from 'helpers/mock_apollo_helper';
 import { extendedWrapper } from 'helpers/vue_test_utils_helper';
 import waitForPromises from 'helpers/wait_for_promises';
+import { createAlert } from '~/alert';
+import * as Sentry from '~/sentry/sentry_browser_wrapper';
 
-Vue.use(Vuex);
+jest.mock('~/alert');
+jest.mock('~/sentry/sentry_browser_wrapper');
 
-const actionSpies = {
-  fetchInitialData: jest.fn(),
-};
+Vue.use(VueApollo);
 
 const providedFields = {
-  maxFreeNamespaceSeats: 5,
   explorePlansPath: '/groups/test_group/-/billings',
   hasNoSubscription: false,
-  hasLimitedFreePlan: false,
   activeTrial: false,
   addSeatsHref: '/groups/test_group/-/seat_usage.csv',
 };
 
-const fakeStore = ({ initialState, initialGetters }) =>
-  new Vuex.Store({
-    actions: actionSpies,
-    getters: {
-      tableItems: () => mockTableItems,
-      isLoading: () => false,
-      hasFreePlan: () => false,
-      ...initialGetters,
-    },
-    state: {
-      hasError: false,
-      namespaceId: 1,
-      members: [...mockDataSeats.data],
-      total: 300,
-      page: 1,
-      perPage: 5,
-      sort: 'last_activity_on_desc',
-      ...providedFields,
-      ...initialState,
-    },
-  });
+const { subscription: defaultSubscriptionPlanData } = getMockSubscriptionData({
+  code: 'ultimate',
+  name: 'Ultimate',
+  maxSeatsUsed: 3,
+  seatsOwed: 1,
+});
 
-Vue.use(VueApollo);
+const { subscription: freeSubscriptionPlanData } = getMockSubscriptionData({
+  id: 2,
+  code: 'free',
+  name: 'Free',
+});
 
-describe('Subscription Seats', () => {
+describe('SubscriptionSeats', () => {
   /** @type {import('helpers/vue_test_utils_helper').ExtendedWrapper} */
   let wrapper;
 
   const fullPath = 'group-path';
   const { explorePlansPath, addSeatsHref } = providedFields;
 
-  const defaultBillableMembersCountMockHandler = jest.fn().mockResolvedValue({
-    data: {
-      group: {
-        id: 'gid://gitlab/Group/13',
-        billableMembersCount: 2,
-        enforceFreeUserCap: false,
+  /** @type { jest.Mock } */
+  let subscriptionQueryResolver;
+  /** @type { jest.Mock } */
+  let getBillableMembersCountQueryHandler;
+
+  const createComponent = ({ provide = {} } = {}) => {
+    const resolvers = {
+      Query: {
+        subscription: subscriptionQueryResolver,
       },
-    },
-  });
+    };
 
-  const defaultInitialState = {
-    total: 2,
-    maxSeatsUsed: 3,
-    seatsOwed: 1,
-  };
-
-  const createComponent = ({ initialState = {}, initialGetters = {}, provide = {} } = {}) => {
-    const { isPublicNamespace = false } = initialState;
-
-    const handlers = [[getBillableMembersCountQuery, defaultBillableMembersCountMockHandler]];
-    const apolloProvider = createMockApolloProvider(handlers);
+    const apolloProvider = createMockApollo(
+      [[getBillableMembersCountQuery, getBillableMembersCountQueryHandler]],
+      resolvers,
+    );
 
     wrapper = extendedWrapper(
       shallowMount(SubscriptionSeats, {
-        store: fakeStore({ initialState, initialGetters }),
         apolloProvider,
         provide: {
           fullPath,
-          isPublicNamespace,
+          isPublicNamespace: false,
           explorePlansPath,
           addSeatsHref,
+          namespaceId: 1,
           hasNoSubscription: null,
+          hasLimitedFreePlan: false,
           ...provide,
         },
       }),
@@ -106,50 +88,32 @@ describe('Subscription Seats', () => {
     wrapper.findComponent(SubscriptionSeatsStatisticsCard);
   const findStatisticsSeatsCard = () => wrapper.findComponent(StatisticsSeatsCard);
   const findSubscriptionUpgradeCard = () => wrapper.findComponent(SubscriptionUpgradeInfoCard);
-  const findSkeletonLoaderCards = () => wrapper.findByTestId('skeleton-loader-cards');
   const findSubscriptionUserList = () => wrapper.findComponent(SubscriptionUserList);
+  const findSkeletonLoaderCards = () => wrapper.findByTestId('skeleton-loader-cards');
 
-  describe('actions', () => {
+  beforeEach(() => {
+    getBillableMembersCountQueryHandler = jest.fn().mockResolvedValue({
+      data: {
+        group: {
+          id: 'gid://gitlab/Group/13',
+          billableMembersCount: 2,
+          enforceFreeUserCap: false,
+        },
+      },
+    });
+
+    subscriptionQueryResolver = jest.fn().mockResolvedValue(defaultSubscriptionPlanData);
+  });
+
+  describe('statistics cards', () => {
     beforeEach(() => {
       return createComponent();
-    });
-
-    it('dispatches fetchInitialData action', () => {
-      expect(actionSpies.fetchInitialData).toHaveBeenCalled();
-    });
-  });
-
-  describe('when is a public namespace', () => {
-    beforeEach(() => {
-      return createComponent({
-        initialState: {
-          ...defaultInitialState,
-          hasLimitedFreePlan: false,
-          activeTrial: false,
-          isPublicNamespace: true,
-        },
-        initialGetters: {
-          hasFreePlan: () => true,
-        },
-        provide: {
-          hasNoSubscription: true,
-        },
-      });
-    });
-
-    it('renders <public-namespace-plan-info-card>', () => {
-      expect(findPublicNamespacePlanInfoCard().exists()).toBe(true);
-    });
-  });
-
-  describe('statistics', () => {
-    beforeEach(() => {
-      return createComponent({ initialState: defaultInitialState });
     });
 
     it('renders <subscription-seats-statistics-card> with the necessary props', () => {
       expect(findSubscriptionSeatsStatisticsCard().props()).toMatchObject({
         billableMembersCount: 2,
+        seatsInSubscription: 0,
       });
     });
 
@@ -159,17 +123,29 @@ describe('Subscription Seats', () => {
       expect(findSubscriptionUpgradeCard().exists()).toBe(false);
       expect(statisticsSeatsCard.exists()).toBe(true);
       expect(statisticsSeatsCard.props()).toMatchObject({
+        hasFreePlan: false,
         seatsOwed: 1,
         seatsUsed: 3,
+      });
+    });
+
+    describe('when on free namespace', () => {
+      beforeEach(() => {
+        subscriptionQueryResolver.mockResolvedValue(freeSubscriptionPlanData);
+        return createComponent();
+      });
+
+      it('renders <statistics-seats-card> with hasFreePlan as true', () => {
+        expect(findStatisticsSeatsCard().props('hasFreePlan')).toBe(true);
       });
     });
 
     describe('for free namespace with limit', () => {
       beforeEach(() => {
         return createComponent({
-          initialState: { hasLimitedFreePlan: true },
           provide: {
             hasNoSubscription: true,
+            hasLimitedFreePlan: true,
           },
         });
       });
@@ -180,30 +156,25 @@ describe('Subscription Seats', () => {
         expect(findStatisticsSeatsCard().exists()).toBe(false);
         expect(upgradeInfoCard.exists()).toBe(true);
         expect(upgradeInfoCard.props()).toMatchObject({
-          maxNamespaceSeats: providedFields.maxFreeNamespaceSeats,
           explorePlansPath: providedFields.explorePlansPath,
           activeTrial: false,
         });
       });
     });
-  });
 
-  describe('Loading state', () => {
-    describe.each([
-      [true, false],
-      [false, true],
-    ])('Busy when isLoading=%s and hasError=%s', (isLoading, hasError) => {
+    describe('when is a public namespace', () => {
       beforeEach(() => {
+        subscriptionQueryResolver.mockResolvedValue(freeSubscriptionPlanData);
         return createComponent({
-          initialGetters: { isLoading: () => isLoading },
-          initialState: { hasError },
+          provide: {
+            hasNoSubscription: true,
+            isPublicNamespace: true,
+          },
         });
       });
 
-      it('displays loading skeletons instead of statistics cards', () => {
-        expect(findSkeletonLoaderCards().exists()).toBe(true);
-        expect(findSubscriptionSeatsStatisticsCard().exists()).toBe(false);
-        expect(findStatisticsSeatsCard().exists()).toBe(false);
+      it('renders <public-namespace-plan-info-card>', () => {
+        expect(findPublicNamespacePlanInfoCard().exists()).toBe(true);
       });
     });
   });
@@ -211,8 +182,79 @@ describe('Subscription Seats', () => {
   describe('subscription user list', () => {
     it('renders subscription users', async () => {
       await createComponent();
-
       expect(findSubscriptionUserList().exists()).toBe(true);
+    });
+
+    it('refetches data when findSubscriptionUserList emits refetchData', async () => {
+      await createComponent();
+
+      // Initial queries should have been called once
+      expect(subscriptionQueryResolver).toHaveBeenCalledTimes(1);
+      expect(getBillableMembersCountQueryHandler).toHaveBeenCalledTimes(1);
+
+      await findSubscriptionUserList().vm.$emit('refetchData');
+
+      // After refetch, queries should have been called twice more
+      expect(subscriptionQueryResolver).toHaveBeenCalledTimes(2);
+      expect(getBillableMembersCountQueryHandler).toHaveBeenCalledTimes(2);
+    });
+  });
+
+  describe('Loading state', () => {
+    beforeEach(() => {
+      getBillableMembersCountQueryHandler.mockImplementation(() => new Promise(() => {}));
+      subscriptionQueryResolver.mockImplementation(() => new Promise(() => {}));
+      return createComponent();
+    });
+
+    it('displays the loading skeleton', () => {
+      expect(findSkeletonLoaderCards().exists()).toBe(true);
+    });
+
+    it('hides the <subscription-seats-statistics-card>', () => {
+      expect(findSubscriptionSeatsStatisticsCard().exists()).toBe(false);
+    });
+
+    it('hides the <statistics-seats-card>', () => {
+      expect(findStatisticsSeatsCard().exists()).toBe(false);
+    });
+  });
+
+  describe('Error handling', () => {
+    const ERROR = new Error('error');
+
+    describe('when getBillableMembersCount query fails', () => {
+      beforeEach(() => {
+        getBillableMembersCountQueryHandler.mockRejectedValue(ERROR);
+        return createComponent();
+      });
+
+      it('calls createAlert when gitlab subscription query fails', () => {
+        expect(createAlert).toHaveBeenCalledWith({
+          message: 'An error occurred while loading billable members list.',
+        });
+      });
+
+      it('logs the error to Sentry', () => {
+        expect(Sentry.captureException).toHaveBeenCalledWith(ERROR);
+      });
+    });
+
+    describe('when gitlab subscription query fails', () => {
+      beforeEach(() => {
+        subscriptionQueryResolver.mockRejectedValue(ERROR);
+        return createComponent();
+      });
+
+      it('calls createAlert when gitlab subscription query fails', () => {
+        expect(createAlert).toHaveBeenCalledWith({
+          message: 'An error occurred while loading GitLab subscription details.',
+        });
+      });
+
+      it('logs the error to Sentry', () => {
+        expect(Sentry.captureException).toHaveBeenCalledWith(ERROR);
+      });
     });
   });
 });

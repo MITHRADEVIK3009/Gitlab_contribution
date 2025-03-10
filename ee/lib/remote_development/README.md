@@ -40,7 +40,6 @@
   - [Passing information along the ROP chain](#passing-information-along-the-rop-chain)
 - [Enforcement of patterns](#enforcement-of-patterns)
 - [Testing levels for the Workspaces feature](#testing-levels-for-the-workspaces-feature)
-- [Testing DeclarativePolicy authorization policies](#testing-declarativepolicy-authorization-policies)
 - [Testing ROP main classes](#testing-rop-main-classes)
   - [Matcher API](#matcher-api)
     - [Matcher entry](#matcher-entry)
@@ -64,6 +63,10 @@
   - [Usage of ENV vars to override settings at the instance level](#usage-of-env-vars-to-override-settings-at-the-instance-level)
 - [`workspaces_agent_configs` versioning](#workspaces_agent_configs-versioning)
   - [How is `workspaces` linked with versioned `workspaces_agent_configs`?](#how-is-workspaces-linked-with-versioned-workspaces_agent_configs)
+- [Using the DeclarativePolicy authorization framework](#using-the-declarativepolicy-authorization-framework)
+  - [DeclarativePolicy guidelines](#declarativepolicy-guidelines)
+  - [Testing DeclarativePolicy authorization policies](#testing-declarativepolicy-authorization-policies)
+  - [Guidelines for writing tests using this pattern](#guidelines-for-writing-tests-using-this-pattern)
 - [FAQ](#faq)
   - [Why is the Result class in the top level lib directory?](#why-is-the-result-class-in-the-top-level-lib-directory)
   - [What are all the `noinspection` comments in the code?](#what-are-all-the-noinspection-comments-in-the-code)
@@ -201,6 +204,169 @@ that the types are correct. See [this comment thread](https://gitlab.com/gitlab-
 #### Pattern matching and destructuring without types
 
 Also note that the destructuring a hash or array, even without the type checks (e.g. `x => {y: i}`), is still a form of type safety, because it will raise a `NoMatchingPatternKeyError` exception if the hash or array does not have the expected structure.
+
+#### Pattern matching with arrays
+
+This approach can also be used with structures that are a mix of arrays and hashes. In this example, the call to `#find`
+to search for a matching hash within an array can be replaced with
+an equivalent pattern matching structure which uses the `*_` syntax to match any number of elements.
+
+```ruby
+haystack = [
+  { type: :straw, value: :nope },
+  { type: :needle, value: "FOUND IT!" },
+  { type: :dirt, value: :nope },
+]
+
+puts haystack.find { |item| item.fetch(:type) == :needle }.fetch(:value)
+# => "FOUND IT!"
+
+haystack => [
+  *_,
+  { type: :needle, value: value },
+  *_
+]
+puts value
+# => "FOUND IT!"
+
+begin
+  haystack.find { |item| item.fetch(:type) == :gold }.fetch(:value)
+rescue => e
+  # Less descriptive error message:
+  p e
+  # #<NoMethodError: undefined method `fetch' for nil>
+end
+
+begin
+  haystack => [
+    *_,
+    { type: :missing_gold, value: String => value },
+    *_
+  ]
+rescue => e
+  # More descriptive error message:
+  p e
+  # #<NoMatchingPatternError: [{:type=>:straw, :value=>:nope}, {:type=>:needle, :value=>"FOUND IT!"}, {:type=>:dirt, :value=>:nope}]: [{:type=>:straw, :value=>:nope}, {:type=>:needle, :value=>"FOUND IT!"}, {:type=>:dirt, :value=>:nope}] does not match to find pattern>
+end
+```
+
+This approach can also be used to concisely replace combinations of `#find` and `#dig` for deeply-nested
+structures.
+
+```ruby
+array = [
+  { key: 1 },
+  {
+    key: 2,
+    a: {
+      b: {
+        value: "The value",
+      }
+    }
+  },
+  { key: 3 }
+]
+
+value = array.find { |item| item.fetch(:key) == 2 }.dig(:a, :b, :value)
+puts value.length
+# => 9
+
+array => [
+  *_,
+  {
+    key: 2,
+    a: {
+      b: {
+        value: value
+      }
+    }
+  },
+  *_
+]
+puts value.length
+# => 9
+```
+
+#### Type safety for hash keys: `#dig` vs. pattern matching vs. `#fetch`
+
+In cases where the expected key is not found, pattern matching will fail with a descriptive error, where
+`#dig` will just return `nil`:
+
+```ruby
+array = [
+  { key: 1 },
+  {
+    key: 2,
+    a: {
+      b: {
+        value: "The value",
+      }
+    }
+  },
+  { key: 3 }
+]
+
+# With #dig, an incorrect key will allow nil to be returned:
+value = array.find { |item| item.fetch(:key) == 2 }.dig(:MISSING, :b, :value)
+begin
+  puts value.length
+rescue => e
+  # No null-safety, less descriptive error message:
+  p e
+  # #<NoMethodError: undefined method `length' for nil>
+end
+
+# With pattern matching, an incorrect key will raise a descriptive error:
+begin
+  array => [
+    *_,
+    {
+      key: 2,
+      MISSING: {
+        b: {
+          value: value
+        }
+      }
+    },
+    *_
+  ]
+rescue => e
+  # More descriptive error message:
+  p e
+  # #<NoMatchingPatternError: [{:key=>1}, {:key=>2, :a=>{:b=>{:value=>"The value"}}}, {:key=>3}]: [{:key=>1}, {:key=>2, :a=>{:b=>{:value=>"The value"}}}, {:key=>3}] does not match to find pattern>
+end
+```
+
+You can also get null-safety if the `#dig` is replaced with multiple chained `#fetch` calls.
+
+This gives a more descriptive error message than dig, but it is different than pattern matching.
+`#fetch` will tell you the missing key, but won't print out the full data structure for you to look
+at. Pattern matching doesn't tell you the missing key, but will print out the full data structure.
+
+```ruby
+array => [
+  *_,
+  {
+    key: 2,
+    a: {
+      b: {
+        value: value
+      }
+    }
+  },
+  *_
+]
+
+# You can get nil safety by using #fetch instead of #dig
+begin
+  array.find { |item| item.fetch(:key) == 2 }.fetch(:a).fetch(:MISSING).fetch(:value)
+rescue => e
+  p e
+  # #<KeyError: key not found: :MISSING>
+end
+```
+
+You can choose which is more appropriate for your use case.
 
 #### Do not use type safety on unvalidated user-provided values
 
@@ -446,10 +612,7 @@ class Update < BaseMutation
   
     response = ::RemoteDevelopment::CommonService.execute(
       domain_main_class: ::RemoteDevelopment::WorkspaceOperations::Update::Main,
-      domain_main_class_args: domain_main_class_args,
-      auth_ability: :update_workspace,
-      auth_subject: workspace,
-      current_user: current_user
+      domain_main_class_args: domain_main_class_args
     )
   
     response_object = response.success? ? response.payload[:workspace] : nil
@@ -469,11 +632,14 @@ You will notice this looks very different than the [standard Service class patte
 
 Since all of our domain logic is in the domain layer and models, the Service layer is cohesive - it only has a limited set of explicit and specific responsibilities:
 
-1. Perform authorization, if necessary
 1. Accept the arguments passed from the API layer, and pass them to the correct `Main` class in the Domain Logic layer.
 1. Inject additional dependencies, such as [Remote Development Settings](#remote-development-settings) and logger, into the Domain Logic layer.
 1. Convert the "`response_hash`" return value from the Domain Logic layer into a `ServiceResponse` object.
 1. [Enforce at runtime](#enforcement-of-patterns) the [Functional Patterns](#functional-patterns) used within the domain.
+
+Currently, the only external entry point into the service layer (which is the only entry into our domain code) is via the GraphQL API layer.
+An internal rest endpoint [exists](https://gitlab.com/gitlab-org/gitlab/-/blob/ca57fdeefd84387919910644501f82ca5eb0b299/ee/lib/ee/api/internal/kubernetes.rb) which exercises domain logic, but it is internal with no user identity to authorize.
+We can leverage this setup to handle authorization centrally in the GraphQL API layer in line with [exceptions to defense-in-depth authorization](https://docs.gitlab.com/development/permissions/authorizations/#exceptions).
 
 Given this limited responsiblity and the strictly consistent patterns used in the Domain layer, this means we can use a single, generic `CommonService` class for the entire domain, and do not need to write (or test) individual service classes for each use case.
 The `GitLab::Fp` module stands for "Functional Programming", and contains helper methods used with these patterns. 
@@ -487,13 +653,7 @@ class CommonService
   extend Gitlab::Fp::RopHelpers
   extend ServiceResponseFactory
 
-  def self.execute(domain_main_class:, domain_main_class_args:, auth_ability:, auth_subject: nil, current_user: nil)
-    authorize!(
-      current_user: current_user,
-      auth_ability: auth_ability,
-      auth_subject: auth_subject
-    )
-
+  def self.execute(domain_main_class:, domain_main_class_args: )
     main_class_method = retrieve_single_public_singleton_method(domain_main_class)
 
     settings = ::RemoteDevelopment::Settings.get(RemoteDevelopment::Settings::DefaultSettings.default_settings.keys)
@@ -504,12 +664,6 @@ class CommonService
     )
 
     create_service_response(response_hash)
-  end
-
-  def self.authorize!(auth_ability:, auth_subject:, current_user:)
-    return unless auth_ability
-
-    raise "User is not authorized to perform this action" unless current_user.can?(auth_ability, auth_subject)
   end
 end
 ```
@@ -631,73 +785,6 @@ We also have a video of a pairing session where we discuss the testing pyramid a
 
 * **[Video of pairing session discussing Workspaces feature testing levels](https://youtu.be/wFI9ijOP-98?si=JdNc1JJYQd84hM_Q&t=418)**
 
-## Testing DeclarativePolicy authorization policies
-
-The matrix pattern is our standard approach for testing policies in the remote development domain. This pattern helps test different permission combinations systematically and ensures consistent test coverage across policy changes.
-
-Use this pattern when testing policies that require checking multiple permission combinations and edge cases, especially those involving:
-
-- User roles and permissions
-- Feature flags and licenses
-- Administrative access levels
-- Project based permissions
-
-Define your test matrix using the `where` block
-
-Example:
-```ruby
-  # Test matrix
-  where(:admin, :admin_mode, :licensed, :role_on_project, :allowed) do
-    true  | true  | true  | :none       | true  | # admin with admin mode: allowed
-    true  | false | true  | :none       | false | # admin without admin mode: not allowed
-    false | false | true  | :maintainer | true  | # maintainer access: allowed
-    false | false | true  | :developer  | false | # insufficient access: not allowed
-    false | false | false | :maintainer | false | # not licensed: not allowed
-  end
-```
-
-The spec matrix should include columns for:
-
-- Administrative flags (admin role, admin mode)
-- Feature flags and licensing (if applicable)
-- User role on a specific project
-- Expected outcome (:allowed -> true/false)
-- Comment explaining each test case
-
-For available user roles, refer to: https://docs.gitlab.com/ee/user/permissions.html#roles
-
-### Guidelines for writing tests using this pattern
-- Users can have multiple roles so it is important to test all edge cases such as insufficient permissions, missing licenses, conflicting roles
-- Order columns logically (admin → roles → outcome)
-- Group related scenarios together
-- Test both positive and negative cases
-- Verify fixture relationships in sanity checks
-- Include the `debug_policies` helper for troubleshooting
-- Note that the `debug_policies` is specific to each policy, so each spec/context has its own version.
-  It would likely introduce unnecessary complexity to try to generalize/abstract it, so we leave it inline in each spec file.
-- We are also OK with permanently committing this "debug code" to each of the policy spec files, because it's not intuitive
-  or straightforward to figure out how to recreate it. So, we leave it here to make it easier for future devs to easily enable
-  and use if needed.
-
-
-```ruby
-  # NOTE: Leaving this method here for future use. You can also set GITLAB_DEBUG_POLICIES=1. For more details, see:
-  #       https://docs.gitlab.com/ee/development/permissions/custom_roles.html#refactoring-abilities
-  # This may be generalized in the future for use across all policy specs
-  # Issue: https://gitlab.com/gitlab-org/gitlab/-/issues/463453
-  def debug_policies(user, workspace, policy_class, ability)
-    puts "\n\nPolicy debug for #{policy_class} policy:\n"
-    puts "user: #{user.username} (id: #{user.id}, admin: #{user.admin?}, " \
-      "admin_mode: #{user && Gitlab::Auth::CurrentUserMode.new(user).admin_mode?}" \
-      ")\n"
-
-    policy = policy_class.new(user, workspace)
-    puts "debugging :#{ability} ability:\n\n"
-    pp policy.debug(ability)
-    puts "\n\n"
-  end
-```
-
 ## Testing ROP main classes
 
 The ROP main class called by the service layer depends on ROP step classes chained together to execute functionality. Testing the ROP main class which mainly entails asserting the right
@@ -772,8 +859,8 @@ It expects the array to specify step classes in the same order as the chain of t
          ...
          with_err_result_for_step(
                     {
-                      step_class: RemoteDevelopment::WorkspaceOperations::Create::Authorizer,
-                      returned_message: RemoteDevelopment::Messages::Unauthorized.new(err_message_content)
+                      step_class: RemoteDevelopment::WorkspaceOperations::Create::Creator,
+                      returned_message: RemoteDevelopment::Messages::WorkspaceCreateFailed.new(err_message_content)
                     }
                   )
     ```
@@ -863,7 +950,7 @@ For example, the former approach is already being used to inject the existing Gi
 
 ### 'describe #method' RSpec blocks are usually unnecessary
 
-Since much of the Domain Logic layer logic is in classes with a single singleton (class) method entry point, there is no need to have `describe .method do` blocks in specs for these classes. Omitting it saves two characters worth of indentation line length. And most of these classes and methods are named with a standard and predictable convention anyway, such as `Authorizer.authorize` and `Creator.create`.
+Since much of the Domain Logic layer logic is in classes with a single singleton (class) method entry point, there is no need to have `describe .method do` blocks in specs for these classes. Omitting it saves two characters worth of indentation line length. And most of these classes and methods are named with a standard and predictable convention anyway, such as `DevfileFlattener.flatten` and `Creator.create`.
 
 We also tend to group all base `let` fixture declarations in the top-level global describe block rather than trying to sort them out into their specific contexts, for ease of writing/maintenance/readability/consistency. Only `let` declarations which override a global one of the same name are included in a specific context.
 
@@ -1121,6 +1208,92 @@ foo.save! # => A new agent version is created
 
 bar.reload.workspaces_agent_config # => workspaces_per_user_quota: 10
 ```
+
+## Using the DeclarativePolicy authorization framework
+
+### DeclarativePolicy guidelines
+
+We use the following guidelines to make policies more performant and easier to debug:
+
+1. Avoid booleans when composing rules, prefer one policy block per condition
+1. Avoid delegating to indirect policies we depend on; prefer explicit checks. See [this comment](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/180565#note_2369173516) and [this thread](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/180565#note_2371102626) for rationale
+1. Place prevent rules first (for performance)
+1. Place less-expensive rules first (for performance)
+
+Additional notes:
+
+- All "prevent" rules which check conditions for non-anonymous users must be prepended with `~admin &`
+- For documentation on the Declarative Policy framework, see: https://docs.gitlab.com/ee/development/policies.html
+- For instructions on debugging policies, see: https://docs.gitlab.com/ee/development/permissions/custom_roles.html#refactoring-abilities
+
+### Testing DeclarativePolicy authorization policies
+
+The matrix pattern is our standard approach for testing policies in the remote development domain. This pattern helps test different permission combinations systematically and ensures consistent test coverage across policy changes.
+
+Use this pattern when testing policies that require checking multiple permission combinations and edge cases, especially those involving:
+
+- User roles and permissions
+- Feature flags and licenses
+- Administrative access levels
+- Project based permissions
+
+Define your test matrix using the `where` block
+
+Example:
+```ruby
+  # Test matrix
+  where(:admin, :admin_mode, :licensed, :role_on_project, :allowed) do
+    true  | true  | true  | :none       | true  | # admin with admin mode: allowed
+    true  | false | true  | :none       | false | # admin without admin mode: not allowed
+    false | false | true  | :maintainer | true  | # maintainer access: allowed
+    false | false | true  | :developer  | false | # insufficient access: not allowed
+    false | false | false | :maintainer | false | # not licensed: not allowed
+  end
+```
+
+The spec matrix should include columns for:
+
+- Administrative flags (admin role, admin mode)
+- Feature flags and licensing (if applicable)
+- User role on a specific project
+- Expected outcome (:allowed -> true/false)
+- Comment explaining each test case
+
+For available user roles, refer to: https://docs.gitlab.com/ee/user/permissions.html#roles
+
+### Guidelines for writing tests using this pattern
+
+- Users can have multiple roles so it is important to test all edge cases such as insufficient permissions, missing licenses, conflicting roles
+- Order columns logically (admin → roles → outcome)
+- Group related scenarios together
+- Test both positive and negative cases
+- Verify fixture relationships in sanity checks
+- Include the `debug_policies` helper for troubleshooting
+- Note that the `debug_policies` is specific to each policy, so each spec/context has its own version.
+  It would likely introduce unnecessary complexity to try to generalize/abstract it, so we leave it inline in each spec file.
+- We are also OK with permanently committing this "debug code" to each of the policy spec files, because it's not intuitive
+  or straightforward to figure out how to recreate it. So, we leave it here to make it easier for future devs to easily enable
+  and use if needed.
+
+
+```ruby
+  # NOTE: Leaving this method here for future use. You can also set GITLAB_DEBUG_POLICIES=1. For more details, see:
+  #       https://docs.gitlab.com/ee/development/permissions/custom_roles.html#refactoring-abilities
+  # This may be generalized in the future for use across all policy specs
+  # Issue: https://gitlab.com/gitlab-org/gitlab/-/issues/463453
+  def debug_policies(user, workspace, policy_class, ability)
+    puts "\n\nPolicy debug for #{policy_class} policy:\n"
+    puts "user: #{user.username} (id: #{user.id}, admin: #{user.admin?}, " \
+      "admin_mode: #{user && Gitlab::Auth::CurrentUserMode.new(user).admin_mode?}" \
+      ")\n"
+
+    policy = policy_class.new(user, workspace)
+    puts "debugging :#{ability} ability:\n\n"
+    pp policy.debug(ability)
+    puts "\n\n"
+  end
+```
+
 
 ## FAQ
 

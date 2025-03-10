@@ -104,6 +104,7 @@ RSpec.describe Project, feature_category: :groups_and_projects do
     it { is_expected.to have_many(:security_exclusions).class_name('Security::ProjectSecurityExclusion') }
 
     it { is_expected.to have_many(:project_control_compliance_statuses) }
+    it { is_expected.to have_many(:project_requirement_compliance_statuses) }
 
     it { is_expected.to have_many(:instance_runner_monthly_usages).class_name('Ci::Minutes::InstanceRunnerMonthlyUsage') }
     it { is_expected.to have_many(:hosted_runner_monthly_usages).class_name('Ci::Minutes::GitlabHostedRunnerMonthlyUsage') }
@@ -232,6 +233,30 @@ RSpec.describe Project, feature_category: :groups_and_projects do
             jira_integration_licensed && jira_integration_active && jira_enforcement_licensed
           )
         end
+      end
+    end
+
+    describe '#work_item_status_feature_available?' do
+      subject { project.work_item_status_feature_available? }
+
+      before do
+        stub_feature_flags(work_item_status: true)
+      end
+
+      context 'when work_item_status licensed feature is enabled' do
+        before do
+          stub_licensed_features(work_item_custom_status: true)
+        end
+
+        it { is_expected.to be true }
+      end
+
+      context 'when work_item_status licensed feature is disabled' do
+        before do
+          stub_licensed_features(work_item_custom_status: false)
+        end
+
+        it { is_expected.to be false }
       end
     end
 
@@ -1081,6 +1106,18 @@ RSpec.describe Project, feature_category: :groups_and_projects do
       it 'returns records matching applied limit' do
         expect(described_class.stuck_mirrors(time_threshold, limit).count).to eq(1)
       end
+    end
+  end
+
+  describe '.with_existing_dora_records' do
+    it 'returns projects with existing DORA records for given timeframe' do
+      create(:dora_daily_metrics, date: 3.years.ago)
+      matched_dora = create(:dora_daily_metrics, date: 2.years.ago)
+      create(:dora_daily_metrics, date: 1.year.ago)
+      create(:project)
+
+      expect(described_class.with_existing_dora_records(2.years.ago - 1.day, 2.years.ago + 1.day))
+        .to contain_exactly(matched_dora.environment.project)
     end
   end
 
@@ -2065,7 +2102,7 @@ RSpec.describe Project, feature_category: :groups_and_projects do
       let(:project) { build(:project, :mirror, import_url: import_url, import_data_attributes: { auth_method: auth_method }) }
 
       specify do
-        expect(project.repository).to receive(:fetch_upstream).with(expected, forced: false, check_tags_changed: false)
+        expect(project.repository).to receive(:fetch_upstream).with(expected, forced: false)
         project.fetch_mirror
       end
     end

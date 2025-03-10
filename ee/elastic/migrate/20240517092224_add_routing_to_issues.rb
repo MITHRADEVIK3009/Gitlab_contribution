@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 class AddRoutingToIssues < Elastic::Migration
-  include Elastic::MigrationUpdateMappingsHelper
+  include ::Search::Elastic::MigrationUpdateMappingsHelper
 
   DOCUMENT_TYPE = Issue
 
@@ -12,4 +12,4 @@ class AddRoutingToIssues < Elastic::Migration
   end
 end
 
-AddRoutingToIssues.prepend ::Elastic::MigrationObsolete
+AddRoutingToIssues.prepend ::Search::Elastic::MigrationObsolete

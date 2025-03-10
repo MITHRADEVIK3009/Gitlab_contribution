@@ -2,6 +2,7 @@
 
 require 'spec_helper'
 
+# noinspection RubyArgCount -- Rubymine detecting wrong types, it thinks some #create are from Minitest, not FactoryBot
 RSpec.describe ::RemoteDevelopment::NamespaceClusterAgentMappingOperations::Create::Main, feature_category: :workspaces do
   let_it_be(:creator) { create(:user) }
   # NOTE: reload is necessary to calculate traversal IDs
@@ -18,14 +19,18 @@ RSpec.describe ::RemoteDevelopment::NamespaceClusterAgentMappingOperations::Crea
 
   context 'when params are valid' do
     it 'creates a new mapping for the given namespace and cluster agent and returns success' do
-      expect { response }.to change { RemoteDevelopment::RemoteDevelopmentNamespaceClusterAgentMapping.count }.by(1)
+      expect { response }.to change { RemoteDevelopment::NamespaceClusterAgentMapping.count }.by(1)
 
       expect(response.fetch(:status)).to eq(:success)
       expect(response[:message]).to be_nil
       expect(response[:payload]).not_to be_nil
-      expect(response.dig(:payload, :namespace_cluster_agent_mapping)).not_to be_nil
+      response => {
+        payload: {
+          namespace_cluster_agent_mapping: mapping
+        }
+      }
 
-      mapping = response.dig(:payload, :namespace_cluster_agent_mapping)
+      expect(mapping).not_to be_nil
       # noinspection RubyResolve - https://handbook.gitlab.com/handbook/tools-and-tips/editors-and-ides/jetbrains-ides/tracked-jetbrains-issues/#ruby-31542
       expect(mapping.cluster_agent_id).to eq(cluster_agent.id)
       expect(mapping.namespace_id).to eq(namespace.id)
@@ -39,7 +44,7 @@ RSpec.describe ::RemoteDevelopment::NamespaceClusterAgentMappingOperations::Crea
       let(:cluster_agent) { create(:cluster_agent) }
 
       it 'does not create the mapping and returns an error' do
-        expect { response }.not_to change { RemoteDevelopment::RemoteDevelopmentNamespaceClusterAgentMapping.count }
+        expect { response }.not_to change { RemoteDevelopment::NamespaceClusterAgentMapping.count }
 
         expect(response).to eq({
           status: :error,
@@ -56,7 +61,7 @@ RSpec.describe ::RemoteDevelopment::NamespaceClusterAgentMappingOperations::Crea
       end
 
       it 'does not create the mapping and returns an error' do
-        expect { response }.not_to change { RemoteDevelopment::RemoteDevelopmentNamespaceClusterAgentMapping.count }
+        expect { response }.not_to change { RemoteDevelopment::NamespaceClusterAgentMapping.count }
 
         expect(response).to eq({
           status: :error,

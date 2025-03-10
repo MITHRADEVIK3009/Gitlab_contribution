@@ -484,6 +484,11 @@ RSpec.describe Gitlab::CodeOwners::File, feature_category: :source_code_manageme
         CONTENT
       end
 
+      before do
+        allow(Gitlab::CodeOwners::UserPermissionCheck).to receive(:new).and_return(instance_double(
+          Gitlab::CodeOwners::UserPermissionCheck, errors: []))
+      end
+
       it 'matches non-excluded files to default owner' do
         entry = file.entries_for_path('file.txt').first
 
@@ -502,6 +507,12 @@ RSpec.describe Gitlab::CodeOwners::File, feature_category: :source_code_manageme
         entries = file.entries_for_path('config/database.rb')
 
         expect(entries).to be_empty
+      end
+
+      it 'does not require owners for exclusion patterns' do
+        expect(file.valid?).to eq(true)
+
+        expect(file.errors).to be_empty
       end
 
       context 'with nested exclusions' do
@@ -661,18 +672,6 @@ RSpec.describe Gitlab::CodeOwners::File, feature_category: :source_code_manageme
         ).and_return(instance_double(Gitlab::CodeOwners::UserPermissionCheck, errors: []))
 
         file.valid?
-      end
-
-      context 'when the validate_codeowner_users feature flag is not enabled' do
-        before do
-          stub_feature_flags(validate_codeowner_users: false)
-        end
-
-        it 'does not call UserPermissionCheck' do
-          expect(Gitlab::CodeOwners::UserPermissionCheck).not_to receive(:new)
-
-          file.valid?
-        end
       end
     end
   end

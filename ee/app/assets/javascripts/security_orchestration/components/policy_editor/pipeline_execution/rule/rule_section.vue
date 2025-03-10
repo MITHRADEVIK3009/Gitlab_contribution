@@ -1,7 +1,10 @@
 <script>
 import { GlLink, GlSprintf } from '@gitlab/ui';
+import glFeatureFlagsMixin from '~/vue_shared/mixins/gl_feature_flags_mixin';
 import { s__ } from '~/locale';
 import { helpPagePath } from '~/helpers/help_page_helper';
+import { DEFAULT_SCHEDULE, INJECT, SCHEDULE } from '../constants';
+import ScheduleForm from './schedule_form.vue';
 
 export default {
   i18n: {
@@ -13,6 +16,36 @@ export default {
   components: {
     GlLink,
     GlSprintf,
+    ScheduleForm,
+  },
+  mixins: [glFeatureFlagsMixin()],
+  props: {
+    schedules: {
+      type: Array,
+      required: false,
+      default: () => [DEFAULT_SCHEDULE],
+    },
+    strategy: {
+      type: String,
+      required: false,
+      default: INJECT,
+    },
+  },
+  computed: {
+    hasScheduledPipelines() {
+      return this.glFeatures.scheduledPipelineExecutionPolicies;
+    },
+    schedule() {
+      return this.schedules[0];
+    },
+    showTriggeredMessage() {
+      return !this.hasScheduledPipelines || this.strategy !== SCHEDULE;
+    },
+  },
+  methods: {
+    handleUpdateSchedules(schedule) {
+      this.$emit('changed', schedule);
+    },
   },
 };
 </script>
@@ -21,10 +54,11 @@ export default {
   <div
     class="security-policies-bg-subtle gl-flex gl-flex-col gl-gap-3 gl-rounded-base gl-p-5 lg:gl-flex-row"
   >
-    <gl-sprintf :message="$options.i18n.conditionText">
+    <gl-sprintf v-if="showTriggeredMessage" :message="$options.i18n.conditionText">
       <template #link="{ content }">
         <gl-link :href="$options.i18n.helpPageLink" target="_blank">{{ content }}</gl-link>
       </template>
     </gl-sprintf>
+    <schedule-form v-else :schedule="schedule" @changed="handleUpdateSchedules" />
   </div>
 </template>

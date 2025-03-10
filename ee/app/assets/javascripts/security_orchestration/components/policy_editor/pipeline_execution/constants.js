@@ -2,23 +2,23 @@ import { s__ } from '~/locale';
 import { mapToListboxItems } from 'ee/security_orchestration/utils';
 
 export const DEFAULT_PIPELINE_EXECUTION_POLICY = `pipeline_execution_policy:
-- name: ''
-  description: ''
-  enabled: true
-  pipeline_config_strategy: inject_policy
-  content:
-    include:
-      - project: ''
+  - name: ''
+    description: ''
+    enabled: true
+    pipeline_config_strategy: inject_policy
+    content:
+      include:
+        - project: ''
 `;
 
 export const INJECT_CI_PIPELINE_EXECUTION_POLICY = `pipeline_execution_policy:
-- name: ''
-  description: ''
-  enabled: true
-  pipeline_config_strategy: inject_ci
-  content:
-    include:
-      - project: ''
+  - name: ''
+    description: ''
+    enabled: true
+    pipeline_config_strategy: inject_ci
+    content:
+      include:
+        - project: ''
 `;
 
 export const PIPELINE_EXECUTION_POLICY_INVALID_STRATEGY = `type: pipeline_execution_policy
@@ -62,7 +62,22 @@ content:
     - project: ''
 `;
 
+export const HOUR_IN_SECONDS = 3600;
+export const DAILY = 'daily';
+export const DEFAULT_SCHEDULE = {
+  type: DAILY,
+  start_time: '00:00',
+  time_window: {
+    value: HOUR_IN_SECONDS,
+    distribution: 'random',
+  },
+  timezone: 'America/New_York',
+};
+
 export const CONDITIONS_LABEL = s__('ScanExecutionPolicy|Conditions');
+
+export const SCHEDULE = 'schedule';
+export const SCHEDULE_TEXT = s__('SecurityOrchestration|Schedule a new');
 
 export const DEPRECATED_INJECT = 'inject_ci';
 export const INJECT = 'inject_policy';
@@ -78,7 +93,10 @@ export const CUSTOM_STRATEGY_OPTIONS_WITH_DEPRECATED = {
   [DEPRECATED_INJECT]: s__('ScanExecutionPolicy|Inject without custom stages'),
 };
 
-export const CUSTOM_STRATEGY_OPTIONS_KEYS = Object.keys(CUSTOM_STRATEGY_OPTIONS_WITH_DEPRECATED);
+export const CUSTOM_STRATEGY_OPTIONS_KEYS = [
+  ...Object.keys(CUSTOM_STRATEGY_OPTIONS_WITH_DEPRECATED),
+  SCHEDULE,
+];
 export const CUSTOM_STRATEGY_OPTIONS_LISTBOX_ITEMS = mapToListboxItems(CUSTOM_STRATEGY_OPTIONS);
 export const CUSTOM_STRATEGY_OPTIONS_WITH_DEPRECATED_LISTBOX_ITEMS = mapToListboxItems(
   CUSTOM_STRATEGY_OPTIONS_WITH_DEPRECATED,

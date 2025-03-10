@@ -48,6 +48,7 @@ module Gitlab
       attr_reader :storage, :gl_repository, :gl_project_path, :container
 
       delegate :list_oversized_blobs, :list_all_blobs, :list_blobs, to: :gitaly_blob_client
+      delegate :repository_info, to: :gitaly_repository_client
 
       # This remote name has to be stable for all types of repositories that
       # can join an object pool. If it's structure ever changes, a migration
@@ -260,7 +261,8 @@ module Gitlab
           'ArchivePrefix' => prefix,
           'ArchivePath' => archive_file_path(storage_path, commit.id, prefix, format),
           'CommitId' => commit.id,
-          'GitalyRepository' => gitaly_repository.to_h
+          'GitalyRepository' => gitaly_repository.to_h,
+          'StoragePath' => storage_path
         }
       end
 
@@ -900,12 +902,11 @@ module Gitlab
       # forced - should we use --force flag?
       # no_tags - should we use --no-tags flag?
       # prune - should we use --prune flag?
-      # check_tags_changed - should we ask gitaly to calculate whether any tags changed?
       # resolved_address - resolved IP address for provided URL
-      def fetch_remote( # rubocop:disable Metrics/ParameterLists
+      def fetch_remote(
         url,
         refmap: nil, ssh_auth: nil, forced: false, no_tags: false, prune: true,
-        check_tags_changed: false, http_authorization_header: "", resolved_address: "")
+        http_authorization_header: "", resolved_address: "")
         wrapped_gitaly_errors do
           gitaly_repository_client.fetch_remote(
             url,
@@ -914,7 +915,6 @@ module Gitlab
             forced: forced,
             no_tags: no_tags,
             prune: prune,
-            check_tags_changed: check_tags_changed,
             timeout: GITLAB_PROJECTS_TIMEOUT,
             http_authorization_header: http_authorization_header,
             resolved_address: resolved_address
@@ -1331,7 +1331,7 @@ module Gitlab
       end
 
       def repository_info_size_megabytes
-        bytes = gitaly_repository_client.repository_info.size
+        bytes = repository_info.size
 
         Gitlab::Utils.bytes_to_megabytes(bytes).round(2)
       end

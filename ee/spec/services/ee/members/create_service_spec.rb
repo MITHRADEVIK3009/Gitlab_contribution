@@ -427,7 +427,6 @@ RSpec.describe Members::CreateService, feature_category: :groups_and_projects do
       before do
         stub_ee_application_setting(dashboard_limit: 3)
         stub_ee_application_setting(dashboard_limit_enabled: dashboard_limit_enabled)
-        stub_feature_flags(block_seat_overages: false)
       end
 
       subject(:execute_service) { described_class.new(user, params.merge({ source: invited_group })).execute }
@@ -801,7 +800,11 @@ RSpec.describe Members::CreateService, feature_category: :groups_and_projects do
     context 'queues member for admin approval' do
       it { expect { execute_service }.not_to change { project.members.count } }
 
-      it { expect { execute_service }.to change { ::Members::MemberApproval.count }.by(2) }
+      it do
+        expect { execute_service }.to change {
+          ::GitlabSubscriptions::MemberManagement::MemberApproval.count
+        }.by(2)
+      end
 
       it 'returns queued_users in the response' do
         expect(execute_service).to eq({

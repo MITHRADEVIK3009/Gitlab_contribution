@@ -26,7 +26,7 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
   context 'basic permissions' do
     let(:additional_guest_permissions) { %i[read_limit_alert] }
     let(:additional_reporter_permissions) do
-      %i[read_software_license_policy admin_value_stream read_product_analytics]
+      %i[read_software_license_policy admin_value_stream read_product_analytics read_path_locks]
     end
 
     let(:additional_developer_permissions) do
@@ -34,7 +34,7 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
         admin_vulnerability_feedback read_project_audit_events read_project_security_dashboard
         admin_vulnerability_issue_link admin_vulnerability_external_issue_link
         read_security_resource read_vulnerability_scanner admin_vulnerability read_vulnerability
-        create_vulnerability_export read_merge_train
+        create_vulnerability_export read_merge_train create_path_locks
       ]
     end
 
@@ -425,6 +425,7 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
       let(:project) { create(:project, group: root_group) }
       let(:member_with_identity) { identity.user }
       let(:member_without_identity) { create(:user) }
+      let(:project_member_without_identity) { create(:user) }
       let(:non_member) { create(:user) }
       let(:not_signed_in_user) { nil }
 
@@ -432,6 +433,7 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
         stub_licensed_features(group_saml: true)
         root_group.add_developer(member_with_identity)
         root_group.add_developer(member_without_identity)
+        project.add_developer(project_member_without_identity)
       end
 
       subject { described_class.new(current_user, resource) }
@@ -490,6 +492,11 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
         ref(:project)    | 'private' | true  | ref(:member_without_identity) | false | nil   | true | true  | nil  | 'allows to read project'
         ref(:project)    | 'private' | true  | ref(:member_without_identity) | false | nil   | nil  | nil   | true | 'allows to read project'
 
+        ref(:project)    | 'private' | true  | ref(:project_member_without_identity) | false | nil   | nil  | nil   | nil  | 'does not allow read project'
+        ref(:project)    | 'private' | true  | ref(:project_member_without_identity) | false | nil   | true | false | nil  | 'does not allow read project'
+        ref(:project)    | 'private' | true  | ref(:project_member_without_identity) | false | nil   | true | true  | nil  | 'allows to read project'
+        ref(:project)    | 'private' | true  | ref(:project_member_without_identity) | false | nil   | nil  | nil   | true | 'allows to read project'
+
         ref(:project)    | 'private' | true  | ref(:non_member)              | nil   | nil   | nil  | nil   | nil  | 'does not allow read project'
         ref(:project)    | 'private' | true  | ref(:non_member)              | nil   | nil   | true | false | nil  | 'does not allow read project'
         ref(:project)    | 'private' | true  | ref(:non_member)              | nil   | nil   | true | true  | nil  | 'allows to read project'
@@ -524,6 +531,11 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
         ref(:project)    | 'public'  | true  | ref(:member_without_identity) | false | nil   | true | false | nil  | 'does not allow read project'
         ref(:project)    | 'public'  | true  | ref(:member_without_identity) | false | nil   | true | true  | nil  | 'allows to read project'
         ref(:project)    | 'public'  | true  | ref(:member_without_identity) | false | nil   | nil  | nil   | true | 'allows to read project'
+
+        ref(:project)    | 'public' | true  | ref(:project_member_without_identity) | false | nil   | nil  | nil   | nil  | 'does not allow read project'
+        ref(:project)    | 'public' | true  | ref(:project_member_without_identity) | false | nil   | true | false | nil  | 'does not allow read project'
+        ref(:project)    | 'public' | true  | ref(:project_member_without_identity) | false | nil   | true | true  | nil  | 'allows to read project'
+        ref(:project)    | 'public' | true  | ref(:project_member_without_identity) | false | nil   | nil  | nil   | true | 'allows to read project'
 
         ref(:project)    | 'public'  | true  | ref(:non_member)              | nil   | nil   | nil  | nil   | nil  | 'allows to read project'
         ref(:project)    | 'public'  | true  | ref(:not_signed_in_user)      | nil   | nil   | nil  | nil   | nil  | 'allows to read project'
@@ -915,7 +927,31 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
           create(:security_orchestration_policy_configuration, project: project, security_policy_management_project: security_policy_management_project)
         end
 
+        context 'when current_user is guest of security_policy_management_project' do
+          let(:project) { security_policy_management_project }
+
+          before do
+            security_policy_management_project.add_guest(developer)
+          end
+
+          it { is_expected.to be_disallowed(:read_security_orchestration_policy_project) }
+          it { is_expected.to be_disallowed(:modify_security_policy) }
+        end
+
+        context 'when current_user is reporter of security_policy_management_project' do
+          let(:project) { security_policy_management_project }
+
+          before do
+            security_policy_management_project.add_reporter(developer)
+          end
+
+          it { is_expected.to be_allowed(:read_security_orchestration_policy_project) }
+          it { is_expected.to be_disallowed(:modify_security_policy) }
+        end
+
         context 'when current_user is developer of security_policy_management_project' do
+          let(:project) { security_policy_management_project }
+
           before do
             security_policy_management_project.add_developer(developer)
           end
@@ -923,7 +959,10 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
           it { is_expected.to be_allowed(:modify_security_policy) }
         end
 
-        context 'when current_user is not developer of security_policy_management_project' do
+        context 'when current_user is not member of security_policy_management_project' do
+          let(:project) { security_policy_management_project }
+
+          it { is_expected.to be_disallowed(:read_security_orchestration_policy_project) }
           it { is_expected.to be_disallowed(:modify_security_policy) }
         end
       end
@@ -1574,38 +1613,49 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
     end
 
     describe ':read_code_review_analytics' do
-      let(:project) { private_project }
+      let(:policy) { :read_code_review_analytics }
 
-      where(:role, :admin_mode, :allowed) do
-        :guest      | nil   | false
-        :planner    | nil   | true
-        :reporter   | nil   | true
-        :developer  | nil   | true
-        :maintainer | nil   | true
-        :owner      | nil   | true
-        :admin      | false | false
-        :admin      | true  | true
+      where(:role, :project_visibility, :allowed) do
+        :guest      | 'public'   | true
+        :planner    | 'public'   | true
+        :reporter   | 'public'   | true
+        :developer  | 'public'   | true
+        :maintainer | 'public'   | true
+        :owner      | 'public'   | true
+        :admin      | 'public'   | true
+        :guest      | 'internal' | true
+        :planner    | 'internal' | true
+        :reporter   | 'internal' | true
+        :developer  | 'internal' | true
+        :maintainer | 'internal' | true
+        :owner      | 'internal' | true
+        :admin      | 'internal' | true
+        :guest      | 'private'  | false
+        :planner    | 'private'  | false
+        :reporter   | 'private'  | true
+        :developer  | 'private'  | true
+        :maintainer | 'private'  | true
+        :owner      | 'private'  | true
+        :admin      | 'private'  | true
       end
 
       with_them do
         let(:current_user) { public_send(role) }
+        let(:project) { public_send(:"#{project_visibility}_project") }
 
         before do
-          stub_licensed_features(code_review_analytics: true)
-          enable_admin_mode!(current_user) if admin_mode
+          enable_admin_mode!(current_user) if role == :admin
         end
 
-        it { is_expected.to(allowed ? be_allowed(:read_code_review_analytics) : be_disallowed(:read_code_review_analytics)) }
-      end
+        it { is_expected.to(allowed ? be_allowed(policy) : be_disallowed(policy)) }
 
-      context 'with code review analytics is not available in license' do
-        let(:current_user) { owner }
+        context 'with code review analytics is not available in license' do
+          before do
+            stub_licensed_features(code_review_analytics: false)
+          end
 
-        before do
-          stub_licensed_features(code_review_analytics: false)
+          it { is_expected.to be_disallowed(:read_code_review_analytics) }
         end
-
-        it { is_expected.to be_disallowed(:read_code_review_analytics) }
       end
     end
 
@@ -3228,13 +3278,6 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
         end
       end
 
-      context 'for an admin member role with read_admin_cicd true' do
-        let(:member_role_abilities) { [:read_admin_cicd] }
-        let(:allowed_abilities) { %i[read_project read_commit_status read_build read_pipeline] }
-
-        it_behaves_like 'admin custom roles abilities'
-      end
-
       context 'for an admin member role with read_admin_dashboard true' do
         let(:member_role_abilities) { [:read_admin_dashboard] }
         let(:allowed_abilities) { %i[read_member_access_request] }
@@ -3470,30 +3513,6 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
               let(:project) { public_project_in_group }
 
               it_behaves_like 'allows to create_bot_pipeline'
-            end
-          end
-        end
-
-        context 'and user is a ci pipelines bot' do
-          let(:current_user) { create(:user, user_type: :ci_pipeline_bot) }
-
-          it { is_expected.not_to be_allowed(:create_bot_pipeline) }
-
-          context 'and user is a member of the project' do
-            context 'with reporter permissions' do
-              before do
-                project.add_reporter(current_user)
-              end
-
-              it { is_expected.not_to be_allowed(:create_bot_pipeline) }
-            end
-
-            context 'with developer permissions' do
-              before do
-                project.add_developer(current_user)
-              end
-
-              it { is_expected.to be_allowed(:create_bot_pipeline) }
             end
           end
         end
@@ -3903,10 +3922,9 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
         stub_licensed_features(observability: true)
       end
 
-      describe 'when observability and observability_tracing feature flags are disabled' do
+      describe 'when observability_features feature flag is disabled' do
         before do
           stub_feature_flags(observability_features: false)
-          stub_feature_flags(observability_tracing: false)
         end
 
         it { is_expected.to be_disallowed(:write_observability) }
@@ -3915,14 +3933,6 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
       describe 'when observability feature flag is enabled for root namespace' do
         before do
           stub_feature_flags(observability_features: project.root_namespace)
-        end
-
-        it { is_expected.to be_allowed(:write_observability) }
-      end
-
-      describe 'when observability_tracing feature flag is enabled for root namespace' do
-        before do
-          stub_feature_flags(observability_tracing: project.root_namespace)
         end
 
         it { is_expected.to be_allowed(:write_observability) }
@@ -4663,31 +4673,6 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
 
       where(:role, :allowed) do
         :guest      | false
-        :reporter   | false
-        :developer  | false
-        :maintainer | true
-        :auditor    | false
-        :owner      | true
-        :admin      | true
-      end
-
-      with_them do
-        let(:current_user) { public_send(role) }
-
-        before do
-          enable_admin_mode!(current_user) if role == :admin
-        end
-
-        it { is_expected.to(allowed ? be_allowed(policy) : be_disallowed(policy)) }
-      end
-    end
-
-    describe 'admin_ci_pipeline_bots' do
-      let(:policy) { :admin_ci_pipeline_bots }
-
-      where(:role, :allowed) do
-        :guest      | false
-        :planner    | false
         :reporter   | false
         :developer  | false
         :maintainer | true

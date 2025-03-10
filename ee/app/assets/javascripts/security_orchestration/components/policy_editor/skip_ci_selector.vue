@@ -2,9 +2,7 @@
 import { GlSprintf, GlLink, GlToggle } from '@gitlab/ui';
 import { s__ } from '~/locale';
 import { helpPagePath } from '~/helpers/help_page_helper';
-import { isNumeric } from '~/lib/utils/number_utils';
-import { getIdFromGraphQLId } from '~/graphql_shared/utils';
-import UserSelect from 'ee/security_orchestration/components/policy_editor/scan_result/action/user_select.vue';
+import UserSelect from 'ee/security_orchestration/components/shared/user_select.vue';
 
 export default {
   SKIP_CI_PATH: helpPagePath('ci/pipelines/_index.md', { anchor: 'skip-a-pipeline' }),
@@ -35,7 +33,7 @@ export default {
     },
     selectedUsers() {
       const { allowlist: { users = [] } = {} } = this.skipCiConfiguration || {};
-      return users.map(({ id }) => this.mapUserId(id)) || [];
+      return users.map(({ id }) => id) || [];
     },
   },
   methods: {
@@ -44,15 +42,12 @@ export default {
         allowed: !value,
       });
     },
-    updateUsers(users) {
+    updateUsers({ user_approvers_ids: users = [] }) {
       this.$emit('changed', 'skip_ci', {
         ...this.skipCiConfiguration,
         allowed: false,
-        allowlist: { users: users?.map(({ id }) => ({ id: this.mapUserId(id) })) },
+        allowlist: { users: users?.map((id) => ({ id })) },
       });
-    },
-    mapUserId(id) {
-      return isNumeric(id) ? id : getIdFromGraphQLId(id);
     },
   },
 };
@@ -85,9 +80,9 @@ export default {
         <user-select
           reset-on-empty
           :disabled="enabled"
-          :existing-approvers="selectedUsers"
+          :selected="selectedUsers"
           class="gl-ml-3"
-          @updateSelectedApprovers="updateUsers"
+          @select-items="updateUsers"
         />
       </div>
     </div>

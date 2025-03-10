@@ -35,9 +35,7 @@ describe('ValueStreamSelect', () => {
   const fakeStore = ({ initialState = {} }) =>
     new Vuex.Store({
       state: {
-        isCreatingValueStream: false,
         isDeletingValueStream: false,
-        createValueStreamErrors: {},
         deleteValueStreamError: null,
         valueStreams: [],
         selectedValueStream: {},
@@ -151,7 +149,7 @@ describe('ValueStreamSelect', () => {
 
         it('renders a create option for custom value streams', () => {
           expect(findCreateValueStreamOption().exists()).toBe(true);
-          expect(findCreateValueStreamOption().text()).toBe('New Value Stream');
+          expect(findCreateValueStreamOption().text()).toBe('New value stream');
           expect(findCreateValueStreamOption().attributes('href')).toBe(newValueStreamPath);
         });
 

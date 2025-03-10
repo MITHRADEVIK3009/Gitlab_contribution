@@ -5,7 +5,7 @@ require 'spec_helper'
 RSpec.describe ConcurrencyLimit::ResumeWorker, feature_category: :scalability do
   subject(:worker) { described_class.new }
 
-  let(:worker_with_concurrency_limit) { ElasticCommitIndexerWorker }
+  let(:worker_with_concurrency_limit) { Search::Elastic::CommitIndexerWorker }
   let(:concurrent_workers) { 5 }
 
   describe '#perform' do
@@ -16,7 +16,7 @@ RSpec.describe ConcurrencyLimit::ResumeWorker, feature_category: :scalability do
     end
 
     shared_examples 'report prometheus metrics' do |limit = described_class::BATCH_SIZE, queue_size = 10000|
-      it do
+      it 'reports worker queue size and concurrency limit to prometheus' do
         queue_size_gauge_double = instance_double(Prometheus::Client::Gauge)
         expect(Gitlab::Metrics).to receive(:gauge).at_least(:once)
                                                   .with(:sidekiq_concurrency_limit_queue_jobs, anything, {}, :max)
@@ -89,7 +89,7 @@ RSpec.describe ConcurrencyLimit::ResumeWorker, feature_category: :scalability do
     end
 
     context 'when worker_name is present' do
-      subject(:perform) { worker.perform('ElasticCommitIndexerWorker') }
+      subject(:perform) { worker.perform('Search::Elastic::CommitIndexerWorker') }
 
       context 'when there are no jobs in the queue' do
         before do

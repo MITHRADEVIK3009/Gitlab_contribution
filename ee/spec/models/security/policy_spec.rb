@@ -190,15 +190,17 @@ RSpec.describe Security::Policy, feature_category: :security_policy_management d
           :pipeline_execution_schedule_policy,
           content: {
             content: { include: [{ project: 'compliance-project', file: "compliance-pipeline.yml" }] },
-            schedule: {
-              cadence: '0 * * * *',
-              timezone: 'Europe/Berlin'
-            }
+            schedules: [
+              { type: "daily", start_time: "00:00", time_window: { value: 4000, distribution: 'random' } }
+            ]
           }
         )
       end
 
       it 'creates a new schedule with the right attributes' do
+        # Newly introduced columns will be written by https://gitlab.com/gitlab-org/gitlab/-/merge_requests/180714
+        pending "schedule creation not currently in place"
+
         expect { policy.link_project!(project) }.to change { Security::PolicyProjectLink.count }.by(1)
         .and change { Security::PipelineExecutionProjectSchedule.count }.by(1)
 
@@ -362,16 +364,6 @@ RSpec.describe Security::Policy, feature_category: :security_policy_management d
         it 'creates a new link to the config project' do
           expect { upsert! }.to change { Security::PipelineExecutionPolicyConfigLink.count }.by(1)
           expect(Security::PipelineExecutionPolicyConfigLink.last.project).to eq config_project
-        end
-
-        context 'when feature flag "pipeline_execution_policy_analyze_configs" is disabled' do
-          before do
-            stub_feature_flags(pipeline_execution_policy_analyze_configs: false)
-          end
-
-          it 'does not create a new link to the config project' do
-            expect { upsert! }.not_to change { Security::PipelineExecutionPolicyConfigLink.count }
-          end
         end
       end
     end
@@ -948,16 +940,6 @@ RSpec.describe Security::Policy, feature_category: :security_policy_management d
         let(:policy) { create(:security_policy, type) }
 
         it { expect  { update_links }.not_to change { Security::PipelineExecutionPolicyConfigLink.count } }
-      end
-    end
-
-    context 'when feature flag "pipeline_execution_policy_analyze_configs" is disabled' do
-      before do
-        stub_feature_flags(pipeline_execution_policy_analyze_configs: false)
-      end
-
-      it 'does not create a new link to the config project' do
-        expect { update_links }.not_to change { Security::PipelineExecutionPolicyConfigLink.count }
       end
     end
   end

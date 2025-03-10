@@ -19,9 +19,9 @@ module EE
             required: false,
             description: 'Input for progress widget.'
 
-          argument :status_widget, ::Types::WorkItems::Widgets::StatusInputType,
+          argument :verification_status_widget, ::Types::WorkItems::Widgets::VerificationStatusInputType,
             required: false,
-            description: 'Input for status widget.'
+            description: 'Input for verification status widget.'
 
           argument :health_status_widget, ::Types::WorkItems::Widgets::HealthStatusInputType,
             required: false,
@@ -30,6 +30,11 @@ module EE
           argument :color_widget, ::Types::WorkItems::Widgets::ColorInputType,
             required: false,
             description: 'Input for color widget.'
+
+          argument :custom_fields_widget, [::Types::WorkItems::Widgets::CustomFieldValueInputType],
+            required: false,
+            description: 'Input for custom fields widget.',
+            experiment: { milestone: '17.10' }
         end
       end
     end

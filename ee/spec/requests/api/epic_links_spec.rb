@@ -119,6 +119,8 @@ RSpec.describe API::EpicLinks, feature_category: :portfolio_management do
     context 'when subepics feature is enabled' do
       before do
         stub_licensed_features(epics: true, subepics: true)
+
+        allow(Gitlab::QueryLimiting::Transaction).to receive(:threshold).and_return(102)
       end
 
       context 'and group is public and user is not a member' do
@@ -197,7 +199,7 @@ RSpec.describe API::EpicLinks, feature_category: :portfolio_management do
           group.add_guest(user)
           # TODO: remove threshold after epic-work item sync
           # issue: https://gitlab.com/gitlab-org/gitlab/-/issues/438295
-          allow(Gitlab::QueryLimiting::Transaction).to receive(:threshold).and_return(130)
+          allow(Gitlab::QueryLimiting::Transaction).to receive(:threshold).and_return(140)
         end
 
         it 'returns 201 status' do

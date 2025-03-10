@@ -316,6 +316,14 @@ RSpec.describe Issuables::CustomField, feature_category: :team_planning do
       end
     end
 
+    describe ".of_field_type" do
+      let_it_be(:custom_field_number) { create(:custom_field, :number, namespace: group) }
+
+      it "returns custom field of a given field type" do
+        expect(described_class.of_field_type("number")).to contain_exactly(custom_field_number)
+      end
+    end
+
     describe 'work item type scopes' do
       let_it_be(:issue_type) { create(:work_item_type, :issue) }
       let_it_be(:task_type) { create(:work_item_type, :task) }
@@ -345,17 +353,17 @@ RSpec.describe Issuables::CustomField, feature_category: :team_planning do
         end
 
         context 'with array of work item type IDs' do
-          it 'returns custom fields that match the work item type IDs' do
+          it 'returns custom fields that match any of the work item type IDs' do
             expect(
-              described_class.with_work_item_types([issue_type.correct_id, task_type.correct_id])
-            ).to contain_exactly(custom_field)
+              described_class.with_work_item_types([issue_type.id, task_type.id])
+            ).to contain_exactly(custom_field, custom_field_2)
           end
         end
 
         context 'with array of work item type objects' do
-          it 'returns custom fields that match the work item types' do
+          it 'returns custom fields that match any of the work item types' do
             expect(described_class.with_work_item_types([issue_type, task_type])).to contain_exactly(
-              custom_field
+              custom_field, custom_field_2
             )
           end
         end

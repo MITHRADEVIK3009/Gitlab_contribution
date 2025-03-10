@@ -9,7 +9,14 @@ export default (el) => {
     return null;
   }
 
-  const { basePath, serviceAccountsPath, serviceAccountsDocsPath, accessTokenShow } = el.dataset;
+  const {
+    basePath,
+    serviceAccountsPath,
+    serviceAccountsDocsPath,
+    accessTokenRevoke,
+    accessTokenRotate,
+    accessTokenShow,
+  } = el.dataset;
 
   const router = createRouter(basePath);
 
@@ -21,6 +28,8 @@ export default (el) => {
     provide: {
       serviceAccountsPath,
       serviceAccountsDocsPath,
+      accessTokenRevoke,
+      accessTokenRotate,
       accessTokenShow,
     },
     render(createElement) {

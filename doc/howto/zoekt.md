@@ -30,18 +30,20 @@ assuming your local instance has a namespace called `flightjs` (which is a GDK
 seed by default), run the following from the Rails console:
 
 ```ruby
-ApplicationSetting.current.update!(zoekt_settings: { zoekt_indexing_enabled: true, zoekt_indexing_paused: false, zoekt_search_enabled: true, zoekt_cpu_to_tasks_ratio: 1.0 })
+ApplicationSetting.current.update!(zoekt_indexing_enabled: true, zoekt_search_enabled: true, zoekt_auto_index_root_namespace: true, zoekt_indexing_paused: false)
 zoekt_node = ::Search::Zoekt::Node.online.last
 namespace = Namespace.find_by_full_path("flightjs") # Some namespace you want to enable
 enabled_namespace = Search::Zoekt::EnabledNamespace.find_or_create_by(namespace: namespace)
 zoekt_node.indices.find_or_create_by!(zoekt_enabled_namespace_id: enabled_namespace.id, namespace_id: namespace.id, zoekt_replica_id: Search::Zoekt::Replica.for_enabled_namespace!(enabled_namespace).id)
 ```
 
+You can monitor the indexing progress via `bin/rails gitlab:zoekt:info`. When you see that replicas and indices are ready, you can perform the searches.
+
 Now, if you create a new public project in the `flightjs` namespace or update
 any existing public project in this namespace, it is indexed in Zoekt. Code
 searches within this project are served by Zoekt.
 
-Group-level searches in `flightjs` are also served by Zoekt. 
+Group-level searches in `flightjs` are also served by Zoekt.
 
 ### Switch to a different version of Zoekt
 
@@ -74,7 +76,7 @@ To change this, set `indexer_version`:
 To configure Zoekt in an environment without changing any of the settings
 for your current environment, use [GDK-in-a-box](https://docs.gitlab.com/development/contributing/first_contribution/configure-dev-env-gdk-in-a-box/).
 
-Before testing this, you must [configure a developer license in your GDK](https://gitlab.com/gitlab-org/gitlab-development-kit/-/tree/main/doc?ref_type=heads#configure-developer-license-in-gdk). 
+Before testing this, you must [configure a developer license in your GDK](https://gitlab.com/gitlab-org/gitlab-development-kit/-/tree/main/doc?ref_type=heads#configure-developer-license-in-gdk).
 
 ## Troubleshooting
 

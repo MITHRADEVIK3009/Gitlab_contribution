@@ -44,8 +44,11 @@ class SetupWorkspace
     start = Process.clock_gettime(Process::CLOCK_MONOTONIC)
     configure_gdk
 
-    success = GDK::Shellout.new('support/gitlab-remote-development/remote-development-gdk-bootstrap.sh',
-      chdir: ROOT_DIR).execute
+    # Instead GDK::Shellout use Process.spawn to let the process reuse the interactive TTY.
+    # This is cructial to run command like `gdk update` in parallel.
+    pid = Process.spawn('support/gitlab-remote-development/remote-development-gdk-bootstrap.sh', chdir: ROOT_DIR)
+    success = Process::Status.wait(pid).success?
+
     duration = Process.clock_gettime(Process::CLOCK_MONOTONIC) - start
 
     [success, duration]

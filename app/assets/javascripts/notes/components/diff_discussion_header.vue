@@ -117,7 +117,11 @@ export default {
   <div class="discussion-header gl-flex gl-items-center">
     <div v-once class="timeline-avatar gl-shrink-0 gl-self-start">
       <template v-if="hasAttributedAuthor">
-        <gl-avatar :src="firstNote.attributed_author_avatar_url" :alt="author.name" :size="32" />
+        <gl-avatar
+          :src="firstNote.attributed_author_avatar_url"
+          :alt="firstNote.attributed_author_name"
+          :size="32"
+        />
       </template>
 
       <template v-else>

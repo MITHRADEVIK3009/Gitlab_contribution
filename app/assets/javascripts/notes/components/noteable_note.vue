@@ -480,7 +480,7 @@ export default {
         <gl-avatar
           :src="note.attributed_author_avatar_url"
           :entity-name="author.username"
-          :alt="note.attributed_author_avatar_url"
+          :alt="note.attributed_author_name"
           :size="32"
         />
       </template>

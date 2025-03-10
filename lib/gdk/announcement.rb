@@ -95,14 +95,10 @@ end
 
 if defined?(TTY::Markdown)
   module GDKMarkdown
-    # Overwrite convert_codespan to use blue color instead of white,
-    # so inline code snippets look more prominent.
-    def convert_codespan(el, opts)
-      if @current_indent.zero? && !el.options[:lang] && el.value.lines.count == 1
-        @pastel.blue(el.value)
-      else
-        super
-      end
+    # Always use blue color instead to account for contrast issues in highlighted code.
+    # https://gitlab.com/gitlab-org/gitlab-development-kit/-/issues/2301
+    def convert_codespan(element, _opts)
+      @pastel.blue(element.value)
     end
   end
 

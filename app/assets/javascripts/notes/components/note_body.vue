@@ -14,6 +14,7 @@ import NoteForm from './note_form.vue';
 export default {
   components: {
     NoteEditedText,
+    AmazonQFixButton: () => import('ee_component/merge_requests/components/amazon_q/amazon_q_fix_button.vue'),
     NoteAwardsList,
     NoteAttachment,
     NoteForm,
@@ -236,6 +237,10 @@ export default {
       :restore-from-autosave="restoreFromAutosave"
       @handleFormUpdate="handleFormUpdate"
       @cancelForm="formCancelHandler"
+    />
+    <amazon-q-fix-button
+      :note="note"
+      class="gl-mt-3"
     />
     <!-- eslint-disable vue/no-mutating-props -->
     <textarea

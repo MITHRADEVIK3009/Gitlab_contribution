@@ -28,13 +28,14 @@ pages:
   needs:
     - job: build-docs
       artifacts: true
+      optional: true
     - job: yard
       artifacts: true
     - job: update
       artifacts: true
   script:
     - mkdir -p public/{gdk,yardoc}
-    - cp -r doc-site/public public
+    - if [ -d "doc-site/public" ]; then cp -r doc-site/public public; fi
     - cp -r yard public/yardoc
     - mv $GITLAB_LAST_VERIFIED_SHA_PATH public/gdk || true
   artifacts:

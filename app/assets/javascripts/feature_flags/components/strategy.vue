@@ -1,22 +1,26 @@
 <!-- eslint-disable vue/multi-word-component-names -->
 <script>
-import { GlAlert, GlButton, GlFormSelect, GlFormGroup, GlLink, GlToken } from '@gitlab/ui';
-import { isNumber } from 'lodash';
+import { GlAlert, GlButton, GlCard, GlFormSelect, GlFormGroup, GlLink, GlToken } from '@gitlab/ui';
+import { isNumber, uniqueId } from 'lodash';
 import { s__, __ } from '~/locale';
 import HelpIcon from '~/vue_shared/components/help_icon/help_icon.vue';
 import {
   EMPTY_PARAMETERS,
   STRATEGY_SELECTIONS,
   ROLLOUT_STRATEGY_PERCENT_ROLLOUT,
+  CONSTRAINT_OPERATOR_IN,
 } from '../constants';
 
 import NewEnvironmentsDropdown from './new_environments_dropdown.vue';
 import StrategyParameters from './strategy_parameters.vue';
+import EditConstraint from './constraints/edit_constraint.vue';
 
 export default {
   components: {
+    EditConstraint,
     GlAlert,
     GlButton,
+    GlCard,
     GlFormGroup,
     GlFormSelect,
     GlLink,
@@ -60,6 +64,8 @@ export default {
     considerFlexibleRollout: s__(
       'FeatureFlags|Consider using the more flexible "Percent rollout" strategy instead.',
     ),
+    constraintsLabel: s__('FeatureFlags|Constraints'),
+    addConstraintButton: s__('FeatureFlags|Add constraint'),
   },
 
   strategies: STRATEGY_SELECTIONS,
@@ -68,6 +74,7 @@ export default {
     return {
       environments: this.strategy.scopes || [],
       formStrategy: { ...this.strategy },
+      constraints: this.strategy.constraints || [],
     };
   },
   computed: {
@@ -124,6 +131,26 @@ export default {
       }
       this.onStrategyChange({ ...this.formStrategy, scopes: this.environments });
     },
+    keyFor(constraint) {
+      return constraint.id ?? constraint.tempId;
+    },
+    addConstraint() {
+      this.constraints.push({
+        contextName: '',
+        operator: CONSTRAINT_OPERATOR_IN,
+        value: [],
+        tempId: uniqueId('constraint_'),
+      });
+      this.onStrategyChange({ ...this.formStrategy, constraints: this.constraints });
+    },
+    updateConstraint(constraint, index) {
+      this.constraints[index] = constraint;
+      this.onStrategyChange({ ...this.formStrategy, constraints: this.constraints });
+    },
+    removeConstraint(constraint) {
+      this.constraints = this.constraints.filter((c) => c.id !== constraint);
+      this.onStrategyChange({ ...this.formStrategy, constraints: this.constraints });
+    },
   },
 };
 </script>
@@ -172,6 +199,23 @@ export default {
           />
         </div>
       </div>
+
+      <gl-card>
+        <label class="gl-block">{{ $options.i18n.constraintsLabel }}</label>
+        <div v-if="constraints.length" class="gl-flex gl-flex-col">
+          <edit-constraint
+            v-for="(constraint, constraintIdx) in constraints"
+            :key="keyFor(constraint)"
+            :constraint="constraint"
+            :index="constraintIdx"
+            @change="updateConstraint"
+            @delete="removeConstraint(constraint.id)"
+          />
+        </div>
+        <gl-button icon="plus" @click="addConstraint">{{
+          $options.i18n.addConstraintButton
+        }}</gl-button>
+      </gl-card>
 
       <label class="gl-block" :for="environmentsDropdownId">{{
         $options.i18n.environmentsLabel

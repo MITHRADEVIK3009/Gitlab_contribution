@@ -24,6 +24,7 @@ module Operations
       has_many :scopes, class_name: 'Operations::FeatureFlags::Scope'
       has_one :strategy_user_list
       has_one :user_list, through: :strategy_user_list
+      has_many :constraints, class_name: 'Operations::FeatureFlags::Constraint'
 
       validates :name,
         inclusion: {

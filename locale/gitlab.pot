@@ -24949,6 +24949,12 @@ msgstr ""
 msgid "Feature preview"
 msgstr ""
 
+msgid "FeatureFlagConstraint|Context field"
+msgstr ""
+
+msgid "FeatureFlagConstraint|Operator"
+msgstr ""
+
 msgid "FeatureFlags|%d user"
 msgid_plural "FeatureFlags|%d users"
 msgstr[0] ""
@@ -24975,7 +24981,13 @@ msgstr ""
 msgid "FeatureFlags|Active"
 msgstr ""
 
+msgid "FeatureFlags|Add constraint"
+msgstr ""
+
 msgid "FeatureFlags|Add strategy"
+msgstr ""
+
+msgid "FeatureFlags|After date"
 msgstr ""
 
 msgid "FeatureFlags|All Environments"
@@ -24987,6 +24999,12 @@ msgstr ""
 msgid "FeatureFlags|All users"
 msgstr ""
 
+msgid "FeatureFlags|Array operators"
+msgstr ""
+
+msgid "FeatureFlags|Before date"
+msgstr ""
+
 msgid "FeatureFlags|Configure"
 msgstr ""
 
@@ -24996,6 +25014,12 @@ msgstr ""
 msgid "FeatureFlags|Consider using the more flexible \"Percent rollout\" strategy instead."
 msgstr ""
 
+msgid "FeatureFlags|Constraints"
+msgstr ""
+
+msgid "FeatureFlags|Contains string"
+msgstr ""
+
 msgid "FeatureFlags|Create feature flag"
 msgstr ""
 
@@ -25003,6 +25027,9 @@ msgid "FeatureFlags|Current plan allows for %d feature flag."
 msgid_plural "FeatureFlags|Current plan allows for %d feature flags."
 msgstr[0] ""
 msgstr[1] ""
+
+msgid "FeatureFlags|Date operators"
+msgstr ""
 
 msgid "FeatureFlags|Delete %{name}?"
 msgstr ""
@@ -25022,7 +25049,13 @@ msgstr ""
 msgid "FeatureFlags|Enable features for specific users and environments by configuring feature flag strategies."
 msgstr ""
 
+msgid "FeatureFlags|Ends with"
+msgstr ""
+
 msgid "FeatureFlags|Environment Specs"
+msgstr ""
+
+msgid "FeatureFlags|Equal to"
 msgstr ""
 
 msgid "FeatureFlags|Feature Flag behavior is built up by creating a set of rules to define the status of target environments. A default wildcard rule %{codeStart}*%{codeEnd} for %{boldStart}All Environments%{boldEnd} is set, and you are able to add as many rules as you need by choosing environment specs below. You can toggle the behavior for each of your rules to set them %{boldStart}Active%{boldEnd} or %{boldStart}Inactive%{boldEnd}."
@@ -25052,6 +25085,12 @@ msgstr ""
 msgid "FeatureFlags|Get started with feature flags"
 msgstr ""
 
+msgid "FeatureFlags|Greater than"
+msgstr ""
+
+msgid "FeatureFlags|Greater than or equal to"
+msgstr ""
+
 msgid "FeatureFlags|ID"
 msgstr ""
 
@@ -25065,6 +25104,18 @@ msgid "FeatureFlags|Install a %{docsLinkAnchoredStart}compatible client library%
 msgstr ""
 
 msgid "FeatureFlags|Instance ID"
+msgstr ""
+
+msgid "FeatureFlags|Is in"
+msgstr ""
+
+msgid "FeatureFlags|Is not in"
+msgstr ""
+
+msgid "FeatureFlags|Less than"
+msgstr ""
+
+msgid "FeatureFlags|Less than or equal to"
 msgstr ""
 
 msgid "FeatureFlags|List details"
@@ -25091,6 +25142,9 @@ msgstr ""
 msgid "FeatureFlags|No user list selected"
 msgstr ""
 
+msgid "FeatureFlags|Numeric operators"
+msgstr ""
+
 msgid "FeatureFlags|Percent of users"
 msgstr ""
 
@@ -25109,10 +25163,16 @@ msgstr ""
 msgid "FeatureFlags|Set the Unleash client application name to the name of the environment your application runs in. This value is used to match environment scopes. See the %{linkStart}example client configuration%{linkEnd}."
 msgstr ""
 
+msgid "FeatureFlags|Starts with"
+msgstr ""
+
 msgid "FeatureFlags|Status"
 msgstr ""
 
 msgid "FeatureFlags|Strategies"
+msgstr ""
+
+msgid "FeatureFlags|String operators"
 msgstr ""
 
 msgid "FeatureFlags|There was an error fetching the feature flags."
@@ -63855,6 +63915,9 @@ msgid "Validated:"
 msgstr ""
 
 msgid "Validations failed."
+msgstr ""
+
+msgid "Validation|Invalid value type for operator"
 msgstr ""
 
 msgid "Validation|can contain only lowercase letters, digits, '_' and '-'. Must start with a letter, and cannot end with '-' or '_'"

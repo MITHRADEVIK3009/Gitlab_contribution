@@ -17659,6 +17659,26 @@ CREATE SEQUENCE operations_strategies_user_lists_id_seq
 
 ALTER SEQUENCE operations_strategies_user_lists_id_seq OWNED BY operations_strategies_user_lists.id;
 
+CREATE TABLE operations_strategy_constraints (
+    id bigint NOT NULL,
+    context_name text NOT NULL,
+    operator text NOT NULL,
+    value text NOT NULL,
+    operations_strategies_id bigint,
+    CONSTRAINT check_498895e18f CHECK ((char_length(value) <= 255)),
+    CONSTRAINT check_583de4cded CHECK ((char_length(context_name) <= 255)),
+    CONSTRAINT check_8693c46840 CHECK ((char_length(operator) <= 32))
+);
+
+CREATE SEQUENCE operations_strategy_constraints_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+ALTER SEQUENCE operations_strategy_constraints_id_seq OWNED BY operations_strategy_constraints.id;
+
 CREATE TABLE operations_user_lists (
     id bigint NOT NULL,
     project_id bigint NOT NULL,
@@ -25996,6 +26016,8 @@ ALTER TABLE ONLY operations_strategies ALTER COLUMN id SET DEFAULT nextval('oper
 
 ALTER TABLE ONLY operations_strategies_user_lists ALTER COLUMN id SET DEFAULT nextval('operations_strategies_user_lists_id_seq'::regclass);
 
+ALTER TABLE ONLY operations_strategy_constraints ALTER COLUMN id SET DEFAULT nextval('operations_strategy_constraints_id_seq'::regclass);
+
 ALTER TABLE ONLY operations_user_lists ALTER COLUMN id SET DEFAULT nextval('operations_user_lists_id_seq'::regclass);
 
 ALTER TABLE ONLY organization_cluster_agent_mappings ALTER COLUMN id SET DEFAULT nextval('organization_cluster_agent_mappings_id_seq'::regclass);
@@ -28622,6 +28644,9 @@ ALTER TABLE ONLY operations_strategies
 
 ALTER TABLE ONLY operations_strategies_user_lists
     ADD CONSTRAINT operations_strategies_user_lists_pkey PRIMARY KEY (id);
+
+ALTER TABLE ONLY operations_strategy_constraints
+    ADD CONSTRAINT operations_strategy_constraints_pkey PRIMARY KEY (id);
 
 ALTER TABLE ONLY operations_user_lists
     ADD CONSTRAINT operations_user_lists_pkey PRIMARY KEY (id);
@@ -34348,6 +34373,8 @@ CREATE INDEX index_operations_strategies_on_project_id ON operations_strategies 
 CREATE INDEX index_operations_strategies_user_lists_on_project_id ON operations_strategies_user_lists USING btree (project_id);
 
 CREATE INDEX index_operations_strategies_user_lists_on_user_list_id ON operations_strategies_user_lists USING btree (user_list_id);
+
+CREATE INDEX index_operations_strategy_constraints_on_strategies_id ON operations_strategy_constraints USING btree (operations_strategies_id);
 
 CREATE UNIQUE INDEX index_operations_user_lists_on_project_id_and_iid ON operations_user_lists USING btree (project_id, iid);
 
@@ -42669,6 +42696,9 @@ ALTER TABLE ONLY cluster_agent_tokens
 
 ALTER TABLE ONLY requirements_management_test_reports
     ADD CONSTRAINT fk_rails_d1e8b498bf FOREIGN KEY (author_id) REFERENCES users(id) ON DELETE SET NULL;
+
+ALTER TABLE ONLY operations_strategy_constraints
+    ADD CONSTRAINT fk_rails_d21146bb2a FOREIGN KEY (operations_strategies_id) REFERENCES operations_strategies(id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY pool_repositories
     ADD CONSTRAINT fk_rails_d2711daad4 FOREIGN KEY (source_project_id) REFERENCES projects(id) ON DELETE SET NULL;

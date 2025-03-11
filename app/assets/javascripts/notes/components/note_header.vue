@@ -113,9 +113,6 @@ export default {
         !this.isInternalNote && this.author.username === 'support-bot' && this.emailParticipant
       );
     },
-    hasAttributedAuthor() {
-      return this.attributedAuthorName;
-    },
     authorLinkClasses() {
       return {
         hover: this.isUsernameLinkHovered,
@@ -127,7 +124,7 @@ export default {
       };
     },
     authorName() {
-      if (this.hasAttributedAuthor) {
+      if (this.attributedAuthorName) {
         return this.attributedAuthorName;
       }
       if (this.isServiceDeskEmailParticipant) {
@@ -171,7 +168,7 @@ export default {
         v-text="authorName"
       ></span>
       <span
-        v-else-if="hasAttributedAuthor"
+        v-else-if="attributedAuthorName"
         class="note-header-author-name gl-font-bold"
         data-testid="author-name"
         v-text="authorName"
@@ -191,7 +188,7 @@ export default {
         ></span>
       </a>
       <span
-        v-if="!isSystemNote && !emailParticipant && !hasAttributedAuthor"
+        v-if="!isSystemNote && !emailParticipant && !attributedAuthorName"
         class="text-nowrap author-username -gl-m-2 gl-truncate gl-p-2"
       >
         <a
@@ -207,7 +204,7 @@ export default {
       <span v-if="emailParticipant" class="note-headline-light">{{
         __('(external participant)')
       }}</span>
-      <span v-if="hasAttributedAuthor" class="note-headline-light">
+      <span v-if="attributedAuthorName" class="note-headline-light">
         ({{ __('On behalf of') }}
         <a
           ref="authorUsernameLink"

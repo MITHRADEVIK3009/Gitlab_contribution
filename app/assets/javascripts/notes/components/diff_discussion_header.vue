@@ -42,7 +42,7 @@ export default {
     author() {
       return this.firstNote.author;
     },
-    hasAttributedAuthor() {
+    attributedAuthor() {
       return this.firstNote.attributed_author_name;
     },
     resolvedText() {
@@ -116,10 +116,10 @@ export default {
 <template>
   <div class="discussion-header gl-flex gl-items-center">
     <div v-once class="timeline-avatar gl-shrink-0 gl-self-start">
-      <template v-if="hasAttributedAuthor">
+      <template v-if="attributedAuthor">
         <gl-avatar
           :src="firstNote.attributed_author_avatar_url"
-          :alt="firstNote.attributed_author_name"
+          :alt="attributedAuthor"
           :size="32"
         />
       </template>
@@ -141,7 +141,7 @@ export default {
         :author="author"
         :created-at="firstNote.created_at"
         :note-id="firstNote.id"
-        :attributed-author-name="firstNote.attributed_author_name"
+        :attributed-author-name="attributedAuthor"
       >
         <span v-safe-html="headerText"></span>
       </note-header>

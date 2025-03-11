@@ -246,7 +246,7 @@ export default {
       const isFileComment = this.note.position?.position_type === 'file';
       return !this.isOverviewTab && (this.line || isFileComment);
     },
-    hasAttributedAuthor() {
+    attributedAuthor() {
       return this.note.attributed_author_name;
     },
   },
@@ -447,7 +447,7 @@ export default {
     </div>
 
     <div v-if="isMRDiffView" class="timeline-avatar gl-float-left gl-pt-2">
-      <template v-if="hasAttributedAuthor">
+      <template v-if="attributedAuthor">
         <gl-avatar
           :src="note.attributed_author_avatar_url"
           :entity-name="author.username"
@@ -476,7 +476,7 @@ export default {
     </div>
 
     <div v-else class="timeline-avatar gl-float-left">
-      <template v-if="hasAttributedAuthor">
+      <template v-if="attributedAuthor">
         <gl-avatar
           :src="note.attributed_author_avatar_url"
           :entity-name="author.username"

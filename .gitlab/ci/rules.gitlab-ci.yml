@@ -734,11 +734,7 @@
 
 .rails:rules:run-search-tests:
   rules:
-    - !reference [".rails:rules:default-branch-schedule-nightly--code-backstage-ee-only", rules]
-    - <<: *if-merge-request-labels-group-global-search
-      changes: *search-backend-patterns
-    - <<: *if-merge-request-labels-group-global-search
-      changes: *ci-patterns
+    - when: always
 
 .rails:rules:ee-and-foss-default-rules:
   rules:

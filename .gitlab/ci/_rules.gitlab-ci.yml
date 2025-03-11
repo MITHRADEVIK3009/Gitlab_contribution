@@ -59,11 +59,11 @@
   - ".markdownlint.yml"
   - "package.json"
   - "yarn.lock"
-  - "doc-site/**/*"
 
 .docs-code-changes: &docs-code-changes
   - "**/*.{md}"
   - "{doc}/**/*"
+  - "doc-site/**/*"
   - "**/*.{rb,erb,sh,yml,example,types}"
   - "{lib,gem,bin}/**/*"
   - "{spec,support}/**/*"
@@ -74,6 +74,7 @@
   - ".gitlab-ci.yml"
   - ".gitlab/ci/**/*"
   - "Gemfile{,.lock}"
+  - "Brewfile"
   - "Rakefile"
   - "Dockerfile"
   - "**/*/Dockerfile"
@@ -162,7 +163,7 @@
     - <<: *if-default-branch-schedule
       when: never
     - <<: *if-default-branch-refs
-      changes: *code-changes
+      changes: *docs-code-changes
 
 .rules:docs-changes:
   rules:

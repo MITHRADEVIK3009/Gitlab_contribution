@@ -40,14 +40,14 @@ ifeq ($(asdf_opt_out),false)
 	@echo "${DIVIDER}"
 	@echo "Installing nodejs first (required by markdownlint-cli2), then remaining tools from ${gitaly_dir}/.tool-versions"
 	@echo "${DIVIDER}"
-	$(Q)cd ${gitaly_dir} && egrep '^nodejs ' .tool-versions | awk '{ print $$1 " " $$2 }' | xargs -L 1 asdf install
-	$(Q)cd ${gitaly_dir} && ASDF_DEFAULT_TOOL_VERSIONS_FILENAME="${gitaly_dir}/.tool-versions" asdf install
+	$(Q)cd ${gitaly_dir} && egrep '^nodejs ' .tool-versions | awk '{ print $$1 " " $$2 }' | xargs -L 1 $(ASDF_INSTALL)
+	$(Q)cd ${gitaly_dir} && ASDF_DEFAULT_TOOL_VERSIONS_FILENAME="${gitaly_dir}/.tool-versions" $(ASDF_INSTALL)
 else ifeq ($(mise_enabled),true)
 	@echo
 	@echo "${DIVIDER}"
 	@echo "Installing mise tools from ${gitaly_dir}/.tool-versions"
 	@echo "${DIVIDER}"
-	$(Q)cd ${gitaly_dir} && mise install -y
+	$(Q)cd ${gitaly_dir} && $(MISE_INSTALL)
 else
 	@true
 endif

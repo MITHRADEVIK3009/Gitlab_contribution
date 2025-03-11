@@ -51,7 +51,7 @@ ifeq ($(asdf_opt_out),false)
 	@echo "Installing asdf tools from ${registry_dir}/.tool-versions (or default to Go 1.22)"
 	@echo "${DIVIDER}"
 	$(Q)cd ${registry_dir} && if [ ! -f .tool-versions ]; then echo "golang 1.22.0" > .tool-versions; fi
-	$(Q)cd ${registry_dir} && ASDF_DEFAULT_TOOL_VERSIONS_FILENAME="${registry_dir}/.tool-versions" asdf install
+	$(Q)cd ${registry_dir} && ASDF_DEFAULT_TOOL_VERSIONS_FILENAME="${registry_dir}/.tool-versions" $(ASDF_INSTALL)
 else
 	@true
 endif

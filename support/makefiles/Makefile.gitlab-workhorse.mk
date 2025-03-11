@@ -24,13 +24,13 @@ ifeq ($(asdf_opt_out),false)
 	@echo "${DIVIDER}"
 	@echo "Installing asdf tools from ${workhorse_dir}/.tool-versions"
 	@echo "${DIVIDER}"
-	$(Q)cd ${workhorse_dir} && ASDF_DEFAULT_TOOL_VERSIONS_FILENAME="${workhorse_dir}/.tool-versions" asdf install
+	$(Q)cd ${workhorse_dir} && ASDF_DEFAULT_TOOL_VERSIONS_FILENAME="${workhorse_dir}/.tool-versions" $(ASDF_INSTALL)
 else ifeq ($(mise_enabled),true)
 	@echo
 	@echo "${DIVIDER}"
 	@echo "Installing tools from ${workhorse_dir}/.tool-versions"
 	@echo "${DIVIDER}"
-	$(Q)cd ${workhorse_dir} && mise install -y
+	$(Q)cd ${workhorse_dir} && $(MISE_INSTALL)
 else
 	@true
 endif

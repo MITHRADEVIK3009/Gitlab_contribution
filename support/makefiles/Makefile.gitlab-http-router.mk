@@ -32,14 +32,14 @@ ifeq ($(asdf_opt_out),false)
 	@echo "${DIVIDER}"
 	@echo "Installing asdf tools from ${gitlab_http_router_dir}/.tool-versions"
 	@echo "${DIVIDER}"
-	$(Q)cd ${gitlab_http_router_dir} && ASDF_DEFAULT_TOOL_VERSIONS_FILENAME="${gitlab_http_router_dir}/.tool-versions" asdf install
+	$(Q)cd ${gitlab_http_router_dir} && ASDF_DEFAULT_TOOL_VERSIONS_FILENAME="${gitlab_http_router_dir}/.tool-versions" $(ASDF_INSTALL)
 	$(Q)cd ${gitlab_http_router_dir} && asdf reshim
 else ifeq ($(mise_enabled),true)
 	@echo
 	@echo "${DIVIDER}"
 	@echo "Installing mise tools from ${gitlab_http_router_dir}/.tool-versions"
 	@echo "${DIVIDER}"
-	$(Q)cd ${gitlab_http_router_dir} && mise install -y
+	$(Q)cd ${gitlab_http_router_dir} && $(MISE_INSTALL)
 else
 	@echo "No tooling manager found for ${gitlab_http_router_dir}"
 	@true

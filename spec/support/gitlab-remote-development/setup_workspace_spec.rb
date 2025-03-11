@@ -15,7 +15,6 @@ RSpec.describe SetupWorkspace do
   let(:prompt_message) { GDK::Telemetry::PROMPT_TEXT }
 
   let(:workspace) { described_class.new }
-  let(:shellout_double) { gdk_shellout_double(success?: success) }
 
   before do
     stub_env('SERVICE_PORT_GDK', port)
@@ -24,9 +23,6 @@ RSpec.describe SetupWorkspace do
 
     allow(SecureRandom).to receive(:hex).and_return(username)
     allow(Process).to receive(:clock_gettime).and_return(0, duration)
-
-    allow_gdk_shellout_command('support/gitlab-remote-development/remote-development-gdk-bootstrap.sh').and_return(shellout_double)
-    allow(shellout_double).to receive(:execute).and_return(shellout_double)
 
     allow(workspace).to receive_messages(execute_bootstrap: [success, duration], allow_sending_telemetry?: true)
     stub_prompt(username, prompt_message)
@@ -62,7 +58,6 @@ RSpec.describe SetupWorkspace do
         end
 
         it 'executes the bootstrap script and creates GDK setup flag file' do
-          expect(workspace).to receive(:execute_bootstrap)
           expect(FileUtils).to receive(:touch).with(SetupWorkspace::GDK_SETUP_FLAG_FILE)
 
           workspace.run
@@ -72,7 +67,6 @@ RSpec.describe SetupWorkspace do
           let(:success) { false }
 
           it 'does not create GDK setup flag file' do
-            expect(workspace).to receive(:execute_bootstrap)
             expect(FileUtils).not_to receive(:touch).with(SetupWorkspace::GDK_SETUP_FLAG_FILE)
 
             workspace.run

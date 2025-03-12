@@ -68,8 +68,8 @@ https:
 nginx:
   enabled: true
   ssl:
-    certificate: <path/to/file/gdk.test.pem>
-    key: <path/to/file/gdk.test-key.pem>
+    certificate: gdk.test.pem
+    key: gdk.test-key.pem
 ```
 
 ### Generate certificate

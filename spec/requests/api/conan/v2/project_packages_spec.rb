@@ -62,6 +62,7 @@ RSpec.describe API::Conan::V2::ProjectPackages, feature_category: :package_regis
 
     it_behaves_like 'conan FIPS mode'
     it_behaves_like 'accept get request on private project with access to package registry for everyone'
+
     it { is_expected.to have_request_urgency(:low) }
 
     it 'returns the file list' do
@@ -71,7 +72,7 @@ RSpec.describe API::Conan::V2::ProjectPackages, feature_category: :package_regis
       expect(json_response).to eq({ 'files' => { 'conanfile.py' => {}, 'conanmanifest.txt' => {} } })
     end
 
-    context 'when the recipe revision is not found' do
+    context 'when the recipe revision files are not found' do
       # This is a non-existent revision
       let(:recipe_revision) { 'da39a3ee5e6b4b0d3255bfef95601890afd80709' }
 

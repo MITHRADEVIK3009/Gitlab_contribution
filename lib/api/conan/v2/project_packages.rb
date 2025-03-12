@@ -64,7 +64,7 @@ module API
                         .pluck_file_names
                         .index_with({})
 
-                      not_found!('Files') if files.empty?
+                      not_found!('Recipe files') if files.empty?
 
                       present({ files: }, with: ::API::Entities::ConanPackage::ConanRecipeFilesList)
                     end

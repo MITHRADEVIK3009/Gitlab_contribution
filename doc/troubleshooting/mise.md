@@ -33,3 +33,13 @@ If you use SSH to connect to GitHub, `yarn` might fail because of a timeout. You
 #[url "git@github.com:"]
 #    insteadof = https://github.com/
 ```
+
+## Error: `command not found: gdk` or `mise is not activated`
+
+Check steps in <https://mise.jdx.dev/getting-started.html#activate-mise> to ensure you have activated `mise` correctly.
+
+If you use `zsh` than this should do the trick:
+
+```shell
+echo 'eval "$(mise activate zsh)"' >> ~/.zshrc
+```

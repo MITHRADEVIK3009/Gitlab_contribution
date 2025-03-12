@@ -23,13 +23,13 @@ ifeq ($(asdf_opt_out),false)
 	@echo "${DIVIDER}"
 	@echo "Installing asdf tools from ${gitlab_pages_dir}/.tool-versions"
 	@echo "${DIVIDER}"
-	$(Q)cd ${gitlab_pages_dir} && ASDF_DEFAULT_TOOL_VERSIONS_FILENAME="${gitlab_pages_dir}/.tool-versions" asdf install
+	$(Q)cd ${gitlab_pages_dir} && ASDF_DEFAULT_TOOL_VERSIONS_FILENAME="${gitlab_pages_dir}/.tool-versions" $(ASDF_INSTALL)
 else ifeq ($(mise_enabled),true)
 	@echo
 	@echo "${DIVIDER}"
 	@echo "Installing mise tools from ${gitlab_pages_dir}/.tool-versions"
 	@echo "${DIVIDER}"
-	$(Q)cd ${gitlab_pages_dir} && mise install -y
+	$(Q)cd ${gitlab_pages_dir} && $(MISE_INSTALL)
 else
 	@true
 endif

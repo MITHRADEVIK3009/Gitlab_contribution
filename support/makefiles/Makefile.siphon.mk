@@ -25,13 +25,13 @@ ifeq ($(asdf_opt_out),false)
 	@echo "Installing asdf tools from ${gitlab_siphon_dir}/.tool-versions"
 	@echo "${DIVIDER}"
 	$(Q)cd ${gitlab_siphon_dir} && egrep -v '^#' .tool-versions | awk '{ print $$1 }' | xargs -L 1 asdf plugin add
-	$(Q)cd ${gitlab_siphon_dir} && ASDF_DEFAULT_TOOL_VERSIONS_FILENAME="${gitlab_siphon_dir}/.tool-versions" asdf install
+	$(Q)cd ${gitlab_siphon_dir} && ASDF_DEFAULT_TOOL_VERSIONS_FILENAME="${gitlab_siphon_dir}/.tool-versions" $(ASDF_INSTALL)
 else ifeq ($(mise_enabled),true)
 	@echo
 	@echo "${DIVIDER}"
 	@echo "Installing mise tools from ${gitlab_siphon_dir}/.tool-versions"
 	@echo "${DIVIDER}"
-	$(Q)cd ${gitlab_siphon_dir} && mise install -y
+	$(Q)cd ${gitlab_siphon_dir} && $(MISE_INSTALL)
 else
 	@true
 endif

@@ -29,6 +29,9 @@ endif
 include gdk-config.mk
 endif
 
+ASDF_INSTALL := env -u MAKELEVEL asdf install
+MISE_INSTALL := env -u MAKELEVEL mise install -y
+
 ###############################################################################
 # Include all support/makefiles/*.mk files here                               #
 ###############################################################################

@@ -51,13 +51,13 @@ ifeq ($(asdf_opt_out),false)
 	@echo "${DIVIDER}"
 	@echo "Installing asdf tools from ${duo_workflow_executor_dir}/.tool-versions"
 	@echo "${DIVIDER}"
-	$(Q)cd ${duo_workflow_executor_dir} && ASDF_DEFAULT_TOOL_VERSIONS_FILENAME="${duo_workflow_executor_dir}/.tool-versions" asdf install
+	$(Q)cd ${duo_workflow_executor_dir} && ASDF_DEFAULT_TOOL_VERSIONS_FILENAME="${duo_workflow_executor_dir}/.tool-versions" $(ASDF_INSTALL)
 else ifeq ($(mise_enabled),true)
 	@echo
 	@echo "${DIVIDER}"
 	@echo "Installing mise tools from ${duo_workflow_executor_dir}/.tool-versions"
 	@echo "${DIVIDER}"
-	$(Q)cd ${duo_workflow_executor_dir} && mise install -y
+	$(Q)cd ${duo_workflow_executor_dir} && $(MISE_INSTALL)
 else
 	@true
 endif

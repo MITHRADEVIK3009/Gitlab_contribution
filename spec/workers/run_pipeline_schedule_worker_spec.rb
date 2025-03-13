@@ -237,17 +237,17 @@ RSpec.describe RunPipelineScheduleWorker, feature_category: :pipeline_compositio
         worker.perform(pipeline_schedule.id, maintainer.id)
       end
 
-      it 'sends an email with the correct content' do
+      it 'sends an email to correct recipients' do
         expect do
           worker.perform(pipeline_schedule.id, maintainer.id)
         end.to have_enqueued_job.on_queue('mailers')
-        # # Verify that emails are sent to all owners and maintainers
-        # pipeline_schedule.project.owners_and_maintainers.each do |user|
-        #   expect(ActionMailer::Base.deliveries).to include_an_email(
-        #     to: user.notification_email,
-        #     subject: "Assign a new owner to the pipeline schedule: #{pipeline_schedule.description}"
-        #   )
-        # end
+        # Verify that emails are sent to all owners and maintainers
+        pipeline_schedule.project.owners_and_maintainers.each do |user|
+          expect(ActionMailer::Base.deliveries).to include_an_email(
+            to: user.notification_email,
+            subject: "Assign a new owner to the pipeline schedule: #{pipeline_schedule.description}"
+          )
+        end
       end
 
       # it 'does not create a pipeline' do

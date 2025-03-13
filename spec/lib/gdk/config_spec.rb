@@ -3582,19 +3582,9 @@ RSpec.describe GDK::Config do
     end
 
     describe '#bin' do
-      it 'defaults bin to /usr/local/bin/openbao when no executable can be found' do
-        stub_env('PATH', tmp_path)
+      subject(:path) { default_config.openbao.bin }
 
-        expect(default_config.openbao.bin).to eq(Pathname.new('/usr/local/bin/bao'))
-      end
-
-      it 'returns bin full path based on find_executable' do
-        unstub_find_executable
-        stub_env('PATH', tmp_path)
-        custom_bin_path = Pathname.new(create_dummy_executable('bao'))
-
-        expect(default_config.openbao.bin).to eq(custom_bin_path)
-      end
+      it { is_expected.to eq(default_config.gdk_root.join('openbao', 'bin', 'bao')) }
     end
 
     describe '#__server_command' do

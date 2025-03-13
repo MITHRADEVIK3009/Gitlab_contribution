@@ -366,7 +366,7 @@ omnibus_gitlab:
   enabled: false
 openbao:
   auto_update: true
-  bin: "/usr/local/bin/bao"
+  bin: "/home/git/gdk/openbao/bin/bao"
   cluster_port: 8201
   dev_token: dev-only-token
   enabled: false
@@ -374,7 +374,7 @@ openbao:
   root_token: ''
   unseal_key: ''
   vault_proxy:
-    bin: "/usr/local/bin/bao"
+    bin: "/home/git/gdk/openbao/bin/bao"
     enabled: false
     port: 8100
 openldap:
@@ -518,7 +518,7 @@ repositories:
   gitlab_ui: https://gitlab.com/gitlab-org/gitlab-ui.git
   gitlab_zoekt_indexer: https://gitlab.com/gitlab-org/gitlab-zoekt-indexer.git
   omnibus_gitlab: https://gitlab.com/gitlab-org/omnibus-gitlab.git
-  openbao: https://github.com/openbao/openbao.git
+  openbao_internal: https://gitlab.com/gitlab-org/govern/secrets-management/openbao-internal.git
   registry: https://gitlab.com/gitlab-org/container-registry.git
   siphon: https://gitlab.com/gitlab-org/analytics-section/siphon.git
   zoekt: https://github.com/sourcegraph/zoekt.git

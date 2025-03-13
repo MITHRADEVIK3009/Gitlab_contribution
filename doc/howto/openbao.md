@@ -2,6 +2,27 @@
 
 OpenBao is backward compatible with Vault and can replace Vault without changing the existing setup. To avoid conflicts, disable Vault when enabling OpenBao.
 
+## Important: Binary Location
+
+GDK builds OpenBao from [an internal build system](https://gitlab.com/gitlab-org/govern/secrets-management/openbao-internal), which includes custom patches. The binary is located at `openbao/bin/bao` in your GDK directory.
+
+To use the OpenBao CLI commands in steps below, you can either:
+
+1. Add the binary to your PATH:
+
+   ```shell
+   # Add this to your .bashrc, .zshrc, or equivalent
+   export PATH="/path/to/your/gdk/openbao/bin:$PATH"
+   ```
+
+1. Or use the full path for each command:
+
+   ```shell
+   ./openbao/bin/bao status
+   ```
+
+## Setup Instructions
+
 You can configure the [OpenBao](https://openbao.org) to run locally in GDK.
 
 To configure:

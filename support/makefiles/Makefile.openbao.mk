@@ -1,3 +1,4 @@
+openbao_internal_dir = ${gitlab_development_root}/openbao-internal
 openbao_dir = ${gitlab_development_root}/openbao
 
 .PHONY: openbao-setup
@@ -9,22 +10,24 @@ openbao-setup:
 endif
 
 .PHONY: openbao-setup-run
-openbao-setup-run: openbao/.git openbao-common-setup
+openbao-setup-run: openbao-internal/.git openbao-compile
 
-openbao/.git:
-	$(Q)rm -fr openbao/config.hcl
-	$(Q)support/component-git-clone ${git_params} ${openbao_repo} openbao
+# Initial clone and submodule setup
+openbao-internal/.git:
+	$(Q)support/component-git-clone ${git_params} ${openbao_internal_repo} openbao-internal
+	$(Q)cd ${openbao_internal_dir} && git submodule init && git submodule update
+	$(Q)mkdir -p ${openbao_dir}
+	$(Q)mkdir -p ${openbao_dir}/data
 
-.PHONY: openbao-common-setup
-openbao-common-setup: openbao-install
-
-.PHONY: openbao-install
-openbao-install:
+.PHONY: openbao-compile
+openbao-compile:
 	@echo
 	@echo "${DIVIDER}"
-	@echo "Performing steps for ${openbao_dir}"
+	@echo "Compiling openbao using internal build system"
 	@echo "${DIVIDER}"
-	$(Q) cd ${openbao_dir} && make bootstrap && make dev
+	$(Q)support/asdf-exec ${openbao_internal_dir} make clean build
+	$(Q)mkdir -p ${openbao_dir}/bin
+	$(Q)cp ${openbao_internal_dir}/bin/bao ${openbao_dir}/bin/bao
 
 .PHONY: openbao-update
 ifeq ($(openbao_enabled),true)
@@ -35,21 +38,14 @@ openbao-update:
 endif
 
 .PHONY: openbao-update-run
-openbao-update-run: openbao/bin/openbao
+openbao-update-run: openbao-internal-pull openbao-compile
 
-.PHONY: openbao/.git/pull
-openbao/.git/pull: openbao/.git
+# Update the repo
+.PHONY: openbao-internal-pull
+openbao-internal-pull:
 	@echo
 	@echo "${DIVIDER}"
-	@echo "Updating openbao"
+	@echo "Updating openbao-internal"
 	@echo "${DIVIDER}"
-	$(Q)support/component-git-update openbao openbao "${openbao_version}" main
-
-.PHONY: openbao/bin/openbao
-openbao/bin/openbao: openbao/.git/pull
-	@echo
-	@echo "${DIVIDER}"
-	@echo "Compiling openbao"
-	@echo "${DIVIDER}"
-	$(Q)rm -f openbao/bin/bao
-	$(Q)support/asdf-exec ${openbao_dir} $(MAKE) ${QQ}
+	$(Q)support/component-git-update openbao-internal openbao-internal "" main
+	$(Q)cd ${openbao_internal_dir} && git submodule update

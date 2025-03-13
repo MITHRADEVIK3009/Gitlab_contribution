@@ -3,6 +3,9 @@
 require 'spec_helper'
 
 RSpec.describe GDK::Services::OpenBao do
+  let(:config) { GDK.config }
+  let(:bao) { config.openbao.bin }
+
   describe '#name' do
     it 'returns openbao' do
       expect(subject.name).to eq('openbao')
@@ -11,7 +14,7 @@ RSpec.describe GDK::Services::OpenBao do
 
   describe '#command' do
     it 'returns the necessary command to run openbao' do
-      expect(subject.command).to eq('/usr/local/bin/bao server --config /home/git/gdk/openbao/config.hcl')
+      expect(subject.command).to eq("#{bao} server --config /home/git/gdk/openbao/config.hcl")
     end
   end
 

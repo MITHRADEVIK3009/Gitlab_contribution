@@ -1,0 +1,7 @@
+---
+table_name: notes_bulk_operations
+classes:
+- Notes::NoteBulkOperation
+description: Join table for bulk_operations and notes.
+milestone: '17.10'
+gitlab_schema: gitlab_main_cell

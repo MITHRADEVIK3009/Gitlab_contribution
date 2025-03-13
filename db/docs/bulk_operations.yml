@@ -1,0 +1,7 @@
+---
+table_name: bulk_operations
+classes:
+- BulkOperation
+description: Stores information about bulk operation and it's associations.
+milestone: '17.10'
+gitlab_schema: gitlab_main_cell

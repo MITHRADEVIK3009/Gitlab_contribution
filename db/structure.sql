@@ -10284,6 +10284,28 @@ CREATE SEQUENCE bulk_imports_id_seq
 
 ALTER SEQUENCE bulk_imports_id_seq OWNED BY bulk_imports.id;
 
+CREATE TABLE bulk_operations (
+    id bigint NOT NULL,
+    uuid uuid NOT NULL,
+    operation_type text NOT NULL,
+    target_resource text,
+    status integer DEFAULT 0 NOT NULL,
+    user_id bigint,
+    created_at timestamp with time zone NOT NULL,
+    updated_at timestamp with time zone NOT NULL,
+    CONSTRAINT check_26955ae659 CHECK ((char_length(target_resource) <= 32)),
+    CONSTRAINT check_a7bb1c781e CHECK ((char_length(operation_type) <= 32))
+);
+
+CREATE SEQUENCE bulk_operations_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+ALTER SEQUENCE bulk_operations_id_seq OWNED BY bulk_operations.id;
+
 CREATE TABLE catalog_resource_component_last_usages (
     id bigint NOT NULL,
     component_id bigint NOT NULL,
@@ -17611,6 +17633,21 @@ CREATE TABLE notes (
     imported_from smallint DEFAULT 0 NOT NULL,
     CONSTRAINT check_1244cbd7d0 CHECK ((noteable_type IS NOT NULL))
 );
+
+CREATE TABLE notes_bulk_operations (
+    id bigint NOT NULL,
+    bulk_operation_id bigint NOT NULL,
+    note_id bigint NOT NULL
+);
+
+CREATE SEQUENCE notes_bulk_operations_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+ALTER SEQUENCE notes_bulk_operations_id_seq OWNED BY notes_bulk_operations.id;
 
 CREATE SEQUENCE notes_id_seq
     START WITH 1
@@ -25813,6 +25850,8 @@ ALTER TABLE ONLY bulk_import_trackers ALTER COLUMN id SET DEFAULT nextval('bulk_
 
 ALTER TABLE ONLY bulk_imports ALTER COLUMN id SET DEFAULT nextval('bulk_imports_id_seq'::regclass);
 
+ALTER TABLE ONLY bulk_operations ALTER COLUMN id SET DEFAULT nextval('bulk_operations_id_seq'::regclass);
+
 ALTER TABLE ONLY catalog_resource_component_last_usages ALTER COLUMN id SET DEFAULT nextval('catalog_resource_component_last_usages_id_seq'::regclass);
 
 ALTER TABLE ONLY catalog_resource_components ALTER COLUMN id SET DEFAULT nextval('catalog_resource_components_id_seq'::regclass);
@@ -26380,6 +26419,8 @@ ALTER TABLE ONLY note_diff_files ALTER COLUMN id SET DEFAULT nextval('note_diff_
 ALTER TABLE ONLY note_metadata ALTER COLUMN note_id SET DEFAULT nextval('note_metadata_note_id_seq'::regclass);
 
 ALTER TABLE ONLY notes ALTER COLUMN id SET DEFAULT nextval('notes_id_seq'::regclass);
+
+ALTER TABLE ONLY notes_bulk_operations ALTER COLUMN id SET DEFAULT nextval('notes_bulk_operations_id_seq'::regclass);
 
 ALTER TABLE ONLY notification_settings ALTER COLUMN id SET DEFAULT nextval('notification_settings_id_seq'::regclass);
 
@@ -27899,6 +27940,9 @@ ALTER TABLE ONLY bulk_import_trackers
 ALTER TABLE ONLY bulk_imports
     ADD CONSTRAINT bulk_imports_pkey PRIMARY KEY (id);
 
+ALTER TABLE ONLY bulk_operations
+    ADD CONSTRAINT bulk_operations_pkey PRIMARY KEY (id);
+
 ALTER TABLE ONLY catalog_resource_component_last_usages
     ADD CONSTRAINT catalog_resource_component_last_usages_pkey PRIMARY KEY (id);
 
@@ -29005,6 +29049,9 @@ ALTER TABLE ONLY note_diff_files
 
 ALTER TABLE ONLY note_metadata
     ADD CONSTRAINT note_metadata_pkey PRIMARY KEY (note_id);
+
+ALTER TABLE ONLY notes_bulk_operations
+    ADD CONSTRAINT notes_bulk_operations_pkey PRIMARY KEY (id);
 
 ALTER TABLE ONLY notes
     ADD CONSTRAINT notes_pkey PRIMARY KEY (id);
@@ -32590,6 +32637,10 @@ CREATE INDEX index_bulk_imports_on_updated_at_and_id_for_stale_status ON bulk_im
 
 CREATE INDEX index_bulk_imports_on_user_id ON bulk_imports USING btree (user_id);
 
+CREATE INDEX index_bulk_operations_on_user_id ON bulk_operations USING btree (user_id);
+
+CREATE UNIQUE INDEX index_bulk_operations_on_uuid ON bulk_operations USING btree (uuid);
+
 CREATE INDEX index_ca_enabled_incomplete_aggregation_stages_on_last_run_at ON analytics_cycle_analytics_stage_aggregations USING btree (last_run_at NULLS FIRST) WHERE ((last_completed_at IS NULL) AND (enabled = true));
 
 CREATE INDEX index_catalog_resource_components_on_catalog_resource_id ON catalog_resource_components USING btree (catalog_resource_id);
@@ -34687,6 +34738,8 @@ CREATE UNIQUE INDEX index_non_sql_service_pings_on_recorded_at ON non_sql_servic
 CREATE UNIQUE INDEX index_note_diff_files_on_diff_note_id ON note_diff_files USING btree (diff_note_id);
 
 CREATE INDEX index_note_metadata_on_note_id ON note_metadata USING btree (note_id);
+
+CREATE UNIQUE INDEX index_notes_bulk_operations_on_bulk_operation_and_note ON notes_bulk_operations USING btree (bulk_operation_id, note_id);
 
 CREATE INDEX index_notes_for_cherry_picked_merge_requests ON notes USING btree (project_id, commit_id) WHERE ((noteable_type)::text = 'MergeRequest'::text);
 
@@ -40288,6 +40341,9 @@ ALTER TABLE ONLY merge_requests_approval_rules_groups
 ALTER TABLE ONLY oauth_access_grants
     ADD CONSTRAINT fk_59cdb2323c FOREIGN KEY (organization_id) REFERENCES organizations(id) ON DELETE CASCADE;
 
+ALTER TABLE ONLY notes_bulk_operations
+    ADD CONSTRAINT fk_59e659c91e FOREIGN KEY (note_id) REFERENCES notes(id) ON DELETE CASCADE NOT VALID;
+
 ALTER TABLE ONLY packages_tags
     ADD CONSTRAINT fk_5a230894f6 FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE;
 
@@ -40863,6 +40919,9 @@ ALTER TABLE ONLY subscription_add_on_purchases
 
 ALTER TABLE p_ci_builds
     ADD CONSTRAINT fk_a2141b1522_p FOREIGN KEY (auto_canceled_by_partition_id, auto_canceled_by_id) REFERENCES p_ci_pipelines(partition_id, id) ON UPDATE CASCADE ON DELETE SET NULL;
+
+ALTER TABLE ONLY notes_bulk_operations
+    ADD CONSTRAINT fk_a35cadeaf1 FOREIGN KEY (bulk_operation_id) REFERENCES bulk_operations(id) ON DELETE CASCADE NOT VALID;
 
 ALTER TABLE ONLY protected_environment_approval_rules
     ADD CONSTRAINT fk_a3cc825836 FOREIGN KEY (protected_environment_project_id) REFERENCES projects(id) ON DELETE CASCADE;
@@ -42684,6 +42743,9 @@ ALTER TABLE ONLY approval_merge_request_rules_users
 
 ALTER TABLE ONLY audit_events_instance_streaming_event_type_filters
     ADD CONSTRAINT fk_rails_80e948655b FOREIGN KEY (external_streaming_destination_id) REFERENCES audit_events_instance_external_streaming_destinations(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY bulk_operations
+    ADD CONSTRAINT fk_rails_814451613e FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL;
 
 ALTER TABLE ONLY required_code_owners_sections
     ADD CONSTRAINT fk_rails_817708cf2d FOREIGN KEY (protected_branch_id) REFERENCES protected_branches(id) ON DELETE CASCADE;

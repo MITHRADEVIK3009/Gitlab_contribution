@@ -128,7 +128,7 @@ module GDK
       string(:gitlab_ui) { 'https://gitlab.com/gitlab-org/gitlab-ui.git' }
       string(:gitlab_zoekt_indexer) { 'https://gitlab.com/gitlab-org/gitlab-zoekt-indexer.git' }
       string(:omnibus_gitlab) { 'https://gitlab.com/gitlab-org/omnibus-gitlab.git' }
-      string(:openbao) { 'https://github.com/openbao/openbao.git' }
+      string(:openbao_internal) { 'https://gitlab.com/gitlab-org/govern/secrets-management/openbao-internal.git' }
       string(:registry) { 'https://gitlab.com/gitlab-org/container-registry.git' }
       string(:zoekt) { 'https://github.com/sourcegraph/zoekt.git' }
       string(:gitlab_observability_backend) { 'git@gitlab.com:gitlab-org/opstrace/opstrace.git' }
@@ -1073,7 +1073,7 @@ module GDK
     settings :openbao do
       bool(:enabled) { false }
       bool(:auto_update) { true }
-      path(:bin) { find_executable!('bao') || '/usr/local/bin/bao' }
+      path(:bin) { config.gdk_root.join('openbao', 'bin', 'bao') }
       string(:__server_command) { "#{bin} server --config #{config.gdk_root.join('openbao', 'config.hcl')}" }
       string(:dev_token) { 'dev-only-token' }
       string(:__listen) { "#{config.hostname}:#{port}" }

@@ -79,11 +79,13 @@ module GDK
     private
 
     def shellout(*args)
+      openbao_config = config.openbao
+
       sh = Shellout.new(
-        ['bao'].concat(*args),
+        [openbao_config.bin.to_s].concat(*args),
         env: {
-          'BAO_ADDR' => "http://#{config.openbao.__listen}",
-          'BAO_TOKEN' => config.openbao.root_token
+          'BAO_ADDR' => "http://#{openbao_config.__listen}",
+          'BAO_TOKEN' => openbao_config.root_token
         }
       )
 

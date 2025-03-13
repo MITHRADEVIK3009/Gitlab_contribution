@@ -29,6 +29,9 @@ RSpec.describe GDK::OpenBao do
   end
 
   describe '#initialize_server' do
+    let(:config) { GDK.config }
+    let(:bao) { config.openbao.bin }
+
     subject(:initialize_server) { open_bao.initialize_server }
 
     context 'when vault is not initialized' do
@@ -38,7 +41,7 @@ RSpec.describe GDK::OpenBao do
 
       it 'initializes the server' do
         expect_shellout(
-          %w[bao operator init -key-shares=1 -key-threshold=1 -format=json],
+          %W[#{bao} operator init -key-shares=1 -key-threshold=1 -format=json],
           { env: { 'BAO_ADDR' => 'http://127.0.0.1:8200', 'BAO_TOKEN' => '' } }
         )
 
@@ -60,6 +63,8 @@ RSpec.describe GDK::OpenBao do
   end
 
   describe '#unseal_vault' do
+    let(:config) { GDK.config }
+    let(:bao) { config.openbao.bin }
     let(:keys) { 'key1' }
 
     subject(:unseal_vault) { open_bao.unseal_vault(keys) }
@@ -71,7 +76,7 @@ RSpec.describe GDK::OpenBao do
 
       it 'unseals the vault' do
         expect_shellout(
-          %w[bao operator unseal key1],
+          %W[#{bao} operator unseal key1],
           { env: { 'BAO_ADDR' => 'http://127.0.0.1:8200', 'BAO_TOKEN' => '' } }
         )
 

@@ -3,6 +3,9 @@
 require 'spec_helper'
 
 RSpec.describe GDK::Services::OpenBaoProxy do
+  let(:config) { GDK.config }
+  let(:bao) { config.openbao.bin }
+
   describe '#name' do
     it 'returns openbao-proxy' do
       expect(subject.name).to eq('openbao-proxy')
@@ -11,7 +14,7 @@ RSpec.describe GDK::Services::OpenBaoProxy do
 
   describe '#command' do
     it 'returns the necessary command to run openbao' do
-      expect(subject.command).to eq('/usr/local/bin/bao proxy --config /home/git/gdk/openbao/proxy_config.hcl')
+      expect(subject.command).to eq("#{bao} proxy --config /home/git/gdk/openbao/proxy_config.hcl")
     end
   end
 

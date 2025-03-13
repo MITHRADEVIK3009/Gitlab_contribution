@@ -6,6 +6,8 @@ RSpec.describe GDK::Command::Start do
 
   before do
     allow_any_instance_of(GDK::Config).to receive_message_chain('gdk.start_hooks').and_return(hooks)
+    GDK::Services.instance_variable_set(:@enabled, nil)
+    GDK::Services.instance_variable_set(:@legacy, nil)
   end
 
   describe '#run' do

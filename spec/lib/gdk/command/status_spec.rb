@@ -1,6 +1,11 @@
 # frozen_string_literal: true
 
 RSpec.describe GDK::Command::Status do
+  before do
+    GDK::Services.instance_variable_set(:@enabled, nil)
+    GDK::Services.instance_variable_set(:@legacy, nil)
+  end
+
   context 'with no extra arguments' do
     context 'when rails_web.enabled is true' do
       it "displays 'GitLab available' message" do

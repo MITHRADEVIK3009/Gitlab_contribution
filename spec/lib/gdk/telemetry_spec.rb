@@ -33,6 +33,7 @@ RSpec.describe GDK::Telemetry, :with_telemetry do
       allow(GDK).to receive_message_chain(:config, :telemetry, :environment).and_return('native')
       allow(GDK).to receive_message_chain(:config, :asdf, :opt_out?).and_return(!asdf?)
       allow(GDK).to receive_message_chain(:config, :mise, :enabled?).and_return(mise?)
+      allow(described_class).to receive(:enabled_services).and_return(%w[mocked_service1 mocked_service2])
       allow(described_class).to receive_messages(client: client)
 
       stub_const('ARGV', args)
@@ -48,7 +49,7 @@ RSpec.describe GDK::Telemetry, :with_telemetry do
 
     it 'tracks the finish of the command' do
       expect(client).to receive(:identify).with('testuser')
-      expect(client).to receive(:track).with(a_string_starting_with('Finish'), hash_including(:duration, :environment, :platform, :architecture, :version_manager, :team_member, :session_id, :cpu_count))
+      expect(client).to receive(:track).with(a_string_starting_with('Finish'), hash_including(:duration, :environment, :platform, :architecture, :version_manager, :team_member, :enabled_services, :session_id, :cpu_count))
 
       described_class.with_telemetry(command) { true }
     end
@@ -56,7 +57,7 @@ RSpec.describe GDK::Telemetry, :with_telemetry do
     context 'when the block returns false' do
       it 'tracks the failure of the command' do
         expect(client).to receive(:identify).with('testuser')
-        expect(client).to receive(:track).with(a_string_starting_with('Failed'), hash_including(:duration, :environment, :platform, :architecture, :version_manager, :team_member, :session_id, :cpu_count))
+        expect(client).to receive(:track).with(a_string_starting_with('Failed'), hash_including(:duration, :environment, :platform, :architecture, :version_manager, :team_member, :enabled_services, :session_id, :cpu_count))
 
         described_class.with_telemetry(command) { false }
       end
@@ -171,6 +172,52 @@ RSpec.describe GDK::Telemetry, :with_telemetry do
     end
   end
 
+  describe '.enabled_services' do
+    let(:service1) { instance_double(GDK::Services::Base, name: 'service1') }
+    let(:service2) { instance_double(GDK::Services::Base, name: 'service2') }
+    let(:enabled_services) { [service1, service2] }
+
+    # rubocop:disable RSpec/VerifiedDoubles
+    # Can't reference the class directly since GDK::Services::Legacy is private.
+    # These will be removed once all services are converted to GDK::Services.
+    let(:enabled_legacy1) { double('legacy_service', enabled?: true, name: 'legacy1') }
+    let(:enabled_legacy2) { double('legacy_service', enabled?: true, name: 'legacy2') }
+    let(:disabled_legacy) { double('legacy_service', enabled?: false, name: 'disabled_legacy') }
+    # rubocop:enable RSpec/VerifiedDoubles
+    let(:legacy_services) { [enabled_legacy1, enabled_legacy2, disabled_legacy] }
+
+    before do
+      allow(GDK::Services).to receive_messages(enabled: enabled_services, legacy: legacy_services)
+      allow(File).to receive(:exist?).with(GDK.config.gdk_root.join('Procfile')).and_return(true)
+      described_class.instance_variable_set(:@enabled_services, nil)
+    end
+
+    it 'returns names of all enabled services' do
+      expect(described_class.enabled_services).to contain_exactly(
+        'service1',
+        'service2',
+        'legacy1',
+        'legacy2'
+      )
+    end
+
+    context 'when there are no enabled regular services' do
+      let(:enabled_services) { [] }
+
+      it 'returns only enabled legacy services' do
+        expect(described_class.enabled_services).to contain_exactly('legacy1', 'legacy2')
+      end
+    end
+
+    context 'when there are no enabled legacy services' do
+      let(:legacy_services) { [disabled_legacy] }
+
+      it 'returns only enabled regular services' do
+        expect(described_class.enabled_services).to contain_exactly('service1', 'service2')
+      end
+    end
+  end
+
   describe '.update_settings' do
     before do
       expect(GDK.config).to receive(:save_yaml!)
@@ -222,6 +269,7 @@ RSpec.describe GDK::Telemetry, :with_telemetry do
       GDK.config.bury!('telemetry.enabled', telemetry_enabled)
 
       allow(described_class).to receive(:init_sentry)
+      allow(described_class).to receive(:enabled_services).and_return(%w[mocked_service1 mocked_service2])
       allow(Sentry).to receive(:capture_exception)
     end
 
@@ -249,7 +297,7 @@ RSpec.describe GDK::Telemetry, :with_telemetry do
           expect(exception).to be_a(RuntimeError)
           expect(exception.message).to eq(raised.message)
           expect(exception.backtrace.first).not_to include(__FILE__)
-          expect(options[:extra]).to include(:environment, :platform, :architecture, :version_manager, :team_member, :cpu_count)
+          expect(options[:extra]).to include(:environment, :platform, :architecture, :version_manager, :team_member, :enabled_services, :cpu_count)
         end
       end
     end
@@ -264,7 +312,7 @@ RSpec.describe GDK::Telemetry, :with_telemetry do
           expect(exception).to be_a(StandardError)
           expect(exception.message).to eq(message)
           expect(exception.backtrace.first).not_to include(__FILE__)
-          expect(options[:extra]).to include(:environment, :platform, :architecture, :version_manager, :team_member, :cpu_count)
+          expect(options[:extra]).to include(:environment, :platform, :architecture, :version_manager, :team_member, :enabled_services, :cpu_count)
         end
       end
     end

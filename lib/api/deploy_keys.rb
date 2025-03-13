@@ -74,6 +74,81 @@ module API
       end
     end
 
+    desc 'Get a single instance deploy key' do
+      detail 'Get a single instance deploy key.'
+      success Entities::DeployKey
+      failure [
+        { code: 401, message: 'Unauthorized' },
+        { code: 404, message: 'Not found' }
+      ]
+      tags deploy_keys_tags
+    end
+    params do
+      requires :key_id, type: Integer, desc: 'The ID of the deploy key'
+    end
+    get "deploy_keys/:key_id" do
+      authenticated_as_admin!
+
+      deploy_key = DeployKey.find(params[:key_id])
+      not_found!('Deploy key') unless deploy_key
+
+      present deploy_key, with: Entities::DeployKey
+    end
+
+    desc 'Update instance deploy key' do
+      detail 'Updates an instance deploy key.'
+      success Entities::DeployKey
+      failure [
+        { code: 400, message: 'Bad request' },
+        { code: 401, message: 'Unauthorized' },
+        { code: 403, message: 'Forbidden' },
+        { code: 404, message: 'Not found' }
+      ]
+      tags deploy_keys_tags
+    end
+    params do
+      requires :key_id, type: Integer, desc: 'The ID of the deploy key'
+      requires :title, type: String, desc: "New deploy key's title"
+    end
+    put "deploy_keys/:key_id" do
+      authenticated_as_admin!
+
+      deploy_key = DeployKey.find(params[:key_id])
+      not_found!('Deploy key') unless deploy_key
+
+      update_params = {}
+      update_params[:deploy_key_attributes] = { id: params[:key_id] }
+      update_params[:deploy_key_attributes][:title] = params[:title] if params.key?(:title)
+
+      result = deploy_key.update(update_params)
+
+      if result
+        present deploy_key, with: Entities::DeployKey
+      else
+        render_validation_error!(deploy_key)
+      end
+    end
+
+    desc 'Delete instance deploy key' do
+      detail "Deletes an instance deploy key."
+      failure [
+        { code: 401, message: 'Unauthorized' },
+        { code: 404, message: 'Not found' }
+      ]
+      tags deploy_keys_tags
+    end
+    params do
+      requires :key_id, type: Integer, desc: 'The ID of the deploy key'
+    end
+    delete "deploy_keys/:key_id" do
+      authenticated_as_admin!
+
+      deploy_key = DeployKey.find(params[:key_id])
+      not_found!('Deploy key') unless deploy_key
+
+      destroy_conditionally!(deploy_key)
+    end
+
     params do
       requires :id, types: [String, Integer], desc: 'The ID or URL-encoded path of the project owned by the authenticated user'
     end

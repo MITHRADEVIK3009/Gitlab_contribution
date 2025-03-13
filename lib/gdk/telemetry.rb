@@ -39,6 +39,7 @@ module GDK
         architecture: GDK::Machine.architecture,
         version_manager: version_manager,
         team_member: team_member?,
+        enabled_services: enabled_services,
         session_id: session_id,
         cpu_count: Etc.nprocessors
       }
@@ -120,6 +121,7 @@ module GDK
         architecture: GDK::Machine.architecture,
         version_manager: version_manager,
         team_member: team_member?,
+        enabled_services: enabled_services,
         cpu_count: Etc.nprocessors
       })
     end
@@ -136,6 +138,22 @@ module GDK
     def self.team_member?
       Shellout.new(%w[git config --get user.email], chdir: GDK.config.gdk_root)
               .run.include?('@gitlab.com')
+    end
+
+    def self.enabled_services
+      return @enabled_services if @enabled_services
+
+      @enabled_services = []
+
+      procfile_path = GDK.config.gdk_root.join('Procfile')
+
+      @enabled_services = if File.exist?(procfile_path)
+                            (GDK::Services.enabled + GDK::Services.legacy.select(&:enabled?)).map(&:name)
+                          else
+                            GDK::Services.enabled.map(&:name)
+                          end
+
+      @enabled_services
     end
 
     def self.update_settings(username)

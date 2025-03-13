@@ -27,16 +27,8 @@ case "$1" in
     # We want to rebuild the image, if the Dockerfile, .tool-versions or packages_ubuntu.txt change.
     # We create a shasum of all these files and use it the image tag, so that other MRs that don't touch these files can benefit from this cache image.
     ci-build-if-necessary)
-        TOOL_VERSION_MANAGER=${TOOL_VERSION_MANAGER:-asdf}
-        dockerfile="Dockerfile"
-        image_prefix="asdf-bootstrapped-verify"
-
-        if [ "$TOOL_VERSION_MANAGER" = "mise" ]; then
-          dockerfile="support/ci/Dockerfile.mise"
-          image_prefix="mise-bootstrapped-verify"
-        fi
-
-        dependency_sha=$(cat support/bootstrap support/bootstrap-common.sh "$dockerfile" packages_ubuntu.txt .tool-versions | sha256sum | cut -d ' ' -f 1)
+        image_prefix="${TOOL_VERSION_MANAGER}-bootstrapped-verify"
+        dependency_sha=$(cat support/bootstrap support/bootstrap-common.sh Dockerfile packages_ubuntu.txt .tool-versions | sha256sum | cut -d ' ' -f 1)
         cache_image="${DEFAULT_IMAGE_WITHOUT_TAG}:${dependency_sha}"
         default_destinations="--tag ${cache_image} --tag ${DEFAULT_BRANCH_IMAGE}"
         bootstrapped_image="${CI_REGISTRY_IMAGE}/${image_prefix}"
@@ -64,9 +56,10 @@ case "$1" in
           --cache-from="${cache_image}" \
           --cache-from="${DEFAULT_BRANCH_IMAGE}" \
           --cache-from="${DEFAULT_MAIN_IMAGE}" \
+          --build-arg TOOL_VERSION_MANAGER="${TOOL_VERSION_MANAGER}" \
           ${destinations:-$default_destinations} \
           --push \
-          -f "$dockerfile" \
+          --file="Dockerfile" \
           .
         ;;
 

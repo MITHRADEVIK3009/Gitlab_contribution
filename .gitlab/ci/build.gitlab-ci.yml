@@ -8,7 +8,7 @@
 build-docs:
   stage: build
   extends:
-    - .rules:docs-changes
+    - .rules:deploy-pages
   image: hugomods/hugo:node-lts-${HUGO_VERSION}
   script:
     # Build the theme assets

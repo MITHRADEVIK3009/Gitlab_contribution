@@ -60,7 +60,7 @@ install_gdk() {
   mv gitlab/config/secrets.yml .
   rm -rf gitlab/ tmp/ || true
   git restore tmp
-  sudo cp ./support/completions/gdk.bash "/etc/profile.d/90-gdk"
+  sudo cp ./support/completions/gdk.bash "/etc/profile.d/90-gdk.sh"
   cd "${WORKSPACE_DIR_NAME}"
 
   # Set up a symlink in order to have our .tool-versions as defaults.

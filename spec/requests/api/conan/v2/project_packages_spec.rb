@@ -76,7 +76,8 @@ RSpec.describe API::Conan::V2::ProjectPackages, feature_category: :package_regis
       # This is a non-existent revision
       let(:recipe_revision) { 'da39a3ee5e6b4b0d3255bfef95601890afd80709' }
 
-      it_behaves_like 'returning response status', :not_found
+      it_behaves_like 'returning response status with message', status: :not_found,
+        message: '404 Recipe files Not Found'
     end
 
     context 'when the package is not found' do

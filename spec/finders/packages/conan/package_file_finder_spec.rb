@@ -6,7 +6,7 @@ RSpec.describe ::Packages::Conan::PackageFileFinder do
   let_it_be(:package_file) { package.package_files.first }
 
   let(:package_file_name) { package_file.file_name }
-  let(:params) { {} }
+  let(:params) { { file_name: package_file_name } }
 
   shared_examples 'package file finder examples' do
     it { is_expected.to eq(package_file) }
@@ -14,7 +14,7 @@ RSpec.describe ::Packages::Conan::PackageFileFinder do
     context 'with conan_file_type' do
       # conan packages contain a conanmanifest.txt file for both conan_file_types
       let(:package_file_name) { 'conanmanifest.txt' }
-      let(:params) { { conan_file_type: :recipe_file } }
+      let(:params) { { file_name: package_file_name, conan_file_type: :recipe_file } }
 
       it { expect(subject.conan_file_type).to eq('recipe_file') }
     end
@@ -23,7 +23,10 @@ RSpec.describe ::Packages::Conan::PackageFileFinder do
       let_it_be(:package_file) { package.package_files.find_by(file_name: 'conaninfo.txt') }
 
       let(:params) do
-        { conan_package_reference: package_file.conan_file_metadatum.package_reference_value }
+        {
+          file_name: package_file_name,
+          conan_package_reference: package_file.conan_file_metadatum.package_reference_value
+        }
       end
 
       it { expect(subject).to eq(package_file) }
@@ -31,13 +34,13 @@ RSpec.describe ::Packages::Conan::PackageFileFinder do
 
     context 'with file_name_like' do
       let(:package_file_name) { package_file.file_name.upcase }
-      let(:params) { { with_file_name_like: true } }
+      let(:params) { { file_name: package_file_name, with_file_name_like: true } }
 
       it { is_expected.to eq(package_file) }
     end
 
     context 'with recipe_revision' do
-      let(:params) { { recipe_revision: recipe_revision_value } }
+      let(:params) { { file_name: package_file_name, recipe_revision: recipe_revision_value } }
 
       context 'with default revision' do
         let(:recipe_revision_value) { Packages::Conan::FileMetadatum::DEFAULT_REVISION }
@@ -75,7 +78,7 @@ RSpec.describe ::Packages::Conan::PackageFileFinder do
   end
 
   describe '#execute' do
-    subject { described_class.new(package, package_file_name, params).execute }
+    subject { described_class.new(package, params).execute }
 
     it_behaves_like 'package file finder examples'
 
@@ -89,7 +92,7 @@ RSpec.describe ::Packages::Conan::PackageFileFinder do
   end
 
   describe '#execute!' do
-    subject { described_class.new(package, package_file_name, params).execute! }
+    subject { described_class.new(package, params).execute! }
 
     it_behaves_like 'package file finder examples'
 

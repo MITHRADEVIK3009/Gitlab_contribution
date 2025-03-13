@@ -2,23 +2,35 @@
 
 module Packages
   module Conan
-    class PackageFilesFinder < ::Packages::Conan::PackageFileFinder
-      extend ::Gitlab::Utils::Override
-
-      def initialize(package, params)
-        super(package, nil, params)
-      end
-
-      override :execute
-      def execute
-        package_files
-      end
-
+    class PackageFilesFinder < ::Packages::PackageFilesFinder
       private
 
-      override :package_files
       def package_files
-        filter_files(package.installable_package_files)
+        files = by_conan_file_type(super)
+        files = by_recipe_revision(files)
+        by_conan_package_reference(files)
+      end
+
+      def by_conan_file_type(files)
+        return files unless params[:conan_file_type]
+
+        files.with_conan_file_type(params[:conan_file_type])
+      end
+
+      def by_conan_package_reference(files)
+        return files unless params[:conan_package_reference]
+
+        files.with_conan_package_reference(params[:conan_package_reference])
+      end
+
+      def by_recipe_revision(files)
+        return files unless params[:recipe_revision]
+
+        if params[:recipe_revision] == Packages::Conan::FileMetadatum::DEFAULT_REVISION
+          files.without_conan_recipe_revision
+        else
+          files.with_conan_recipe_revision(params[:recipe_revision])
+        end
       end
     end
   end

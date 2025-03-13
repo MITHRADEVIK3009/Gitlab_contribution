@@ -143,26 +143,6 @@ RSpec.describe Packages::PackageFile, type: :model, feature_category: :package_r
     end
   end
 
-  describe '.pluck_file_names' do
-    let(:package_files) { [package_file1, package_file2, package_file3, package_file4, package_file5] }
-    let(:package_file_names) { package_files.map(&:file_name) }
-
-    subject { described_class.where(package_id: package_files.map(&:package_id)).pluck_file_names }
-
-    it { is_expected.to match_array(package_file_names) }
-
-    context 'when there are more than MAX_PLUCK records' do
-      before do
-        stub_const('ApplicationRecord::MAX_PLUCK', 2)
-      end
-
-      it 'limits the results to MAX_PLUCK' do
-        expect(subject.length).to eq(2)
-        expect(package_file_names).to include(*subject)
-      end
-    end
-  end
-
   context 'Conan scopes' do
     let_it_be(:package) { create(:conan_package, without_package_files: true) }
 

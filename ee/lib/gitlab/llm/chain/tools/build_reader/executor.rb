@@ -26,6 +26,11 @@ module Gitlab
 
             private
 
+            def by_iid(resource_identifier)
+              build_id = resource_identifier.to_i
+              ::Ci::Build.find(build_id)
+            end
+
             def extract_resource(text, type)
               return unless type == 'url'
 

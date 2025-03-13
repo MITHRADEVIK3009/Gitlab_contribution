@@ -23,11 +23,11 @@ class CellManager
     cells.all? do |cell|
       break unless gdk_build(cell)
 
-      sh = run_in_cell(cell[:name], %w[reconfigure], skip_directory_check: true)
+      sh = run_in_cell(cell[:id], %w[reconfigure], skip_directory_check: true)
       if sh.success?
-        GDK::Output.success("Cell #{cell[:name]} is ready.")
+        GDK::Output.success("Cell #{cell[:id]} is ready.")
       else
-        GDK::Output.error("Cell #{cell[:name]} failed to reconfigure.")
+        GDK::Output.error("Cell #{cell[:id]} failed to reconfigure.")
       end
 
       sh.success?
@@ -38,8 +38,8 @@ class CellManager
     return true unless enabled?
 
     cells.all? do |cell|
-      GDK::Output.info("Updating cell #{cell[:name]}")
-      run_in_cell(cell[:name], %w[update]).success?
+      GDK::Output.info("Updating cell #{cell[:id]}")
+      run_in_cell(cell[:id], %w[update]).success?
     end
   end
 
@@ -47,7 +47,7 @@ class CellManager
     return true unless enabled?
 
     cells.all? do |cell|
-      run_in_cell(cell[:name], %w[start]).success?
+      run_in_cell(cell[:id], %w[start]).success?
     end
   end
 
@@ -55,7 +55,7 @@ class CellManager
     return true unless enabled?
 
     cells.all? do |cell|
-      run_in_cell(cell[:name], %w[stop]).success?
+      run_in_cell(cell[:id], %w[stop]).success?
     end
   end
 
@@ -63,7 +63,7 @@ class CellManager
     return true unless enabled?
 
     cells.all? do |cell|
-      run_in_cell(cell[:name], %w[restart]).success?
+      run_in_cell(cell[:id], %w[restart]).success?
     end
   end
 
@@ -71,27 +71,28 @@ class CellManager
     return true unless enabled?
 
     cells.all? do |cell|
-      GDK::Output.info(cell[:name])
-      run_in_cell(cell[:name], %w[status]).success?
+      GDK::Output.info("cell-#{cell[:id]}")
+      run_in_cell(cell[:id], %w[status]).success?
     end
   end
 
-  def run_in_cell(name, args, quiet: false, skip_directory_check: false)
+  def run_in_cell(cell_id, args, quiet: false, skip_directory_check: false)
     return Result.new(false) unless enabled?
 
-    cell, _index = find_cell(name)
+    cell, _index = find_cell(cell_id)
     unless cell
-      GDK::Output.error("Cell #{name} not found. #{help_cell_list}")
+      GDK::Output.error("Cell #{cell_id} not found. #{help_cell_list}")
       return Result.new(false)
     end
 
     dir = directory_for_cell(cell)
     unless skip_directory_check || Dir.exist?(dir)
-      GDK::Output.error("Cell #{cell[:name]} doesn’t exist yet, run `gdk cells up` first.")
+      GDK::Output.error("Cell #{cell[:id]} doesn’t exist yet, run `gdk cells up` first.")
       return Result.new(false)
     end
 
-    sh = GDK::Shellout.new("gdk #{args.join ' '};", chdir: dir)
+    opts = { chdir: dir }
+    sh = GDK::Shellout.new("gdk #{args.join ' '};", **opts)
     sh.execute(display_output: !quiet)
 
     sh
@@ -101,15 +102,15 @@ class CellManager
     GDK.config.cells.enabled
   end
 
-  def cell_exist?(name)
-    !!find_cell(name)
+  def cell_exist?(id)
+    !!find_cell(id)
   end
 
-  def get_config_for(name)
-    cell = find_cell(name)
-    raise "No config for cell `#{name}` found" unless cell
+  def get_config_for(id)
+    cell = find_cell(id)
+    raise "No config for cell `#{id}` found" unless cell
 
-    cell_gdk_root = Pathname.new(directory_for_cell(name))
+    cell_gdk_root = Pathname.new(directory_for_cell(cell))
     cell_gdk_config_path = cell_gdk_root.join('gdk.yml')
 
     merged_cell_config(cell_gdk_config_path, cell)
@@ -117,8 +118,8 @@ class CellManager
 
   private
 
-  def find_cell(name)
-    cells.find { |cell| cell[:name] == name }
+  def find_cell(id)
+    cells.find { |cell| cell[:id] == id }
   end
 
   def port_offset_for(index)
@@ -131,7 +132,7 @@ class CellManager
     if Dir.exist?(cell_gdk_root)
       write_cell_config(cell_gdk_root, cell)
     else
-      GDK::Output.info("Cloning into GDK for #{cell[:name]}")
+      GDK::Output.info("Cloning into GDK for #{cell[:id]}")
       sh = GDK::Shellout.new(*%W[git clone #{GDK.root} #{cell_gdk_root}])
       sh.execute
       return false unless sh.success?
@@ -224,7 +225,7 @@ class CellManager
   def help_cell_list
     return 'Check doc/howto/cells.md on how to add local cell instances.' if cells.empty?
 
-    "Found: #{cells.map(&:name).join(', ')}."
+    "Found: #{cells.map(&:id).join(', ')}."
   end
 
   def cells
@@ -232,12 +233,12 @@ class CellManager
   end
 
   def directory_for_cell(cell)
-    "#{GDK.root}/gitlab-cells/#{cell['name']}"
+    "#{GDK.root}/gitlab-cells/cell-#{cell[:id]}"
   end
 
   def cell_config_for(gdk_config_path, yaml)
     # Currently, there's no good way of passing GDK root and config path to config
-    # so we overridde constants and assign YAML just for Cells.
+    # so we override constants and assign YAML just for Cells.
     # See https://gitlab.com/gitlab-org/gitlab-development-kit/-/merge_requests/4027#note_2148267092
     klass = Class.new(GDK::Config)
     klass.const_set(:FILE, gdk_config_path)

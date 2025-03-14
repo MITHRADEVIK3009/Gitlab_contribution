@@ -46,14 +46,14 @@ module GDK
     #
     # @return [Array<Class>] enabled services
     def self.enabled
-      @enabled ||= all.select(&:enabled?)
+      all.select(&:enabled?)
     end
 
     # Returns an Array of legacy services defined in +Procfile+.
     #
     # @return [Array<Class>] legacy services
     def self.legacy
-      @legacy ||= Legacy.new(GDK.root).all
+      Legacy.new(GDK.root).all
     end
 
     # Legacy services.

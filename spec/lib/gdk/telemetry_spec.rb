@@ -63,6 +63,17 @@ RSpec.describe GDK::Telemetry, :with_telemetry do
       end
     end
 
+    context 'when the block raises an error' do
+      it 'tracks the failure of the command' do
+        expect(client).to receive(:identify).with('testuser')
+        expect(client).to receive(:track).with(a_string_starting_with('Failed'), hash_including(:duration, :environment, :platform, :architecture, :version_manager, :team_member, :session_id, :cpu_count))
+
+        expect do
+          described_class.with_telemetry(command) { raise 'Test error' }
+        end.to raise_error('Test error')
+      end
+    end
+
     describe 'payload' do
       let(:payload) do
         payload = nil

@@ -109,6 +109,17 @@ integration:golang-upgrade-from-gitlab:
     - *golang-upgrade-common-script
     - *golang-upgrade-script
 
+integration:cells:
+  extends: .integration-base-job
+  variables:
+    TOOL_VERSIONS_PATH: gitlab/workhorse/.tool-versions
+    UPDATE_PATH: gitlab/workhorse
+  script:
+    - gdk config set cells.enabled true
+    - gdk config set cells.instance_count 1
+    - gdk cells up
+    - gdk reconfigure
+
 integration:performance:
   extends:
     - .integration-base-job

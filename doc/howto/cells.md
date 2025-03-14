@@ -105,8 +105,7 @@ Here's an example config with cell-specific configuration being overridden:
      enabled: true
      instance_count: 1
      instances:
-     - id: 2
-       skip_sequence_alteration: true # default value is (false), which is inherited from primary cell
+     - skip_sequence_alteration: true # default value is (false), which is inherited from primary cell
        sequence_range:
          - 1
          - 100000

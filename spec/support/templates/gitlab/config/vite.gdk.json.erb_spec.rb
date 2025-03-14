@@ -1,6 +1,9 @@
 # frozen_string_literal: true
 
 RSpec.describe 'support/templates/gitlab/config/vite.gdk.json.erb' do
+  let(:gdk_basepath) { GDK.config.gdk_root }
+  let(:key_path) { gdk_basepath.join('localhost.key').to_s }
+  let(:cert_path) { gdk_basepath.join('localhost.crt').to_s }
   let(:vite_settings) { {} }
   let(:nginx_settings) { {} }
   let(:yaml) do
@@ -89,7 +92,35 @@ RSpec.describe 'support/templates/gitlab/config/vite.gdk.json.erb' do
           'hmr' => {
             'clientPort' => 3011,
             'host' => '127.0.0.1',
-            'protocol' => 'ws'
+            'protocol' => 'wss'
+          },
+          'https' => {
+            'enabled' => true,
+            'key' => key_path,
+            'certificate' => cert_path
+          }
+        })
+      end
+    end
+
+    context 'when HTTPS is only enabled for vite' do
+      let(:vite_settings) { { 'enabled' => true, 'https' => { 'enabled' => true } } }
+
+      it 'sets the protocol to ws' do
+        expect(output).to eq({
+          'enabled' => true,
+          'public_host' => 'gdk.test',
+          'host' => '127.0.0.1',
+          'port' => 3038,
+          'hmr' => {
+            'clientPort' => 3038,
+            'host' => '127.0.0.1',
+            'protocol' => 'wss'
+          },
+          'https' => {
+            'enabled' => true,
+            'key' => key_path,
+            'certificate' => cert_path
           }
         })
       end
@@ -127,6 +158,11 @@ RSpec.describe 'support/templates/gitlab/config/vite.gdk.json.erb' do
               'clientPort' => 8080,
               'host' => 'gdk.test',
               'protocol' => 'wss'
+            },
+            'https' => {
+              'enabled' => true,
+              'key' => key_path,
+              'certificate' => cert_path
             }
           })
         end

@@ -587,6 +587,8 @@ username: git
 vite:
   enabled: false
   hot_module_reloading: true
+  https:
+    enabled: false
   port: 3038
   vue_version: 2
 webpack:

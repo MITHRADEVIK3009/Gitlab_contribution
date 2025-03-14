@@ -22,13 +22,21 @@ module GDK
 
       start = Process.clock_gettime(Process::CLOCK_MONOTONIC)
 
-      result = yield
-
-      duration = Process.clock_gettime(Process::CLOCK_MONOTONIC) - start
+      err = nil
+      begin
+        result = yield
+      rescue StandardError => e
+        err = e
+        result = false
+      ensure
+        duration = Process.clock_gettime(Process::CLOCK_MONOTONIC) - start
+      end
 
       send_telemetry(result, command, duration: duration)
 
       result
+    ensure
+      raise err if err
     end
 
     def self.send_telemetry(success, command, duration:)

@@ -71,7 +71,9 @@ setup_build_environment() {
       grep -E '^nodejs ' .tool-versions | awk '{ print $1 " " $2 }' | xargs -r -L 1 asdf install || true
     fi
 
-    echo "Running asdf install for macOS..."
+    echo "Running 'asdf plugin update ruby' for macOS..."
+    asdf plugin update ruby
+    echo "Running 'asdf install' for macOS..."
     asdf install
   fi
 }

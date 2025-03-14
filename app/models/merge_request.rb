@@ -2362,6 +2362,18 @@ class MergeRequest < ApplicationRecord
     target_branch == project.default_branch
   end
 
+  # Merge requests directly or transitively targeting this merge request by
+  # way of the associated source/target branches.
+  def source_merge_requests
+    stacked_merge_requests(:source)
+  end
+
+  # Merge requests directly or transitively targeted by this merge request by
+  # way of the associated source/target branches.
+  def target_merge_requests
+    stacked_merge_requests(:target)
+  end
+
   def merge_blocked_by_other_mrs?
     false # Overridden in EE
   end
@@ -2565,6 +2577,55 @@ class MergeRequest < ApplicationRecord
       [description.truncate(CI_MERGE_REQUEST_DESCRIPTION_MAX_LENGTH), 'true']
     else
       [description, 'false']
+    end
+  end
+
+  # Merge requests transitively targeted by or targeting this merge request by
+  # way of the associated source/target branches.
+  #
+  # @see #source_merge_requests
+  # @see #target_merge_requests
+  def stacked_merge_requests(direction)
+    strong_memoize_with(:stacked_merge_requests, direction) do
+      mrs = self.class.arel_table
+      stacked_mrs = Arel::Table.new(:stacked_merge_requests)
+
+      case direction
+      when :target
+        left_branch = :source_branch
+        left_project_id = :source_project_id
+        right_branch = :target_branch
+        right_project_id = :target_project_id
+      when :source
+        left_branch = :target_branch
+        left_project_id = :target_project_id
+        right_branch = :source_branch
+        right_project_id = :source_project_id
+      else
+        raise ArgumentError, "direction must either be :target or :source"
+      end
+
+      anchor = mrs.project(mrs[Arel.star]).where(
+        mrs[left_branch].eq(read_attribute(right_branch)).and(
+          mrs[left_project_id].eq(read_attribute(right_project_id))
+        )
+      )
+      recursive = mrs.project(mrs[Arel.star]).join(stacked_mrs).on(
+        mrs[left_branch].eq(stacked_mrs[right_branch]).and(
+          mrs[left_project_id].eq(stacked_mrs[right_project_id])
+        )
+      )
+      cte = Arel::Nodes::As.new(stacked_mrs, anchor.union(:all, recursive))
+
+      # Use `from()` so that we return an ActiveRecord::Relation. Note that
+      # Postgres will simplify the query prior to execution and performance
+      # will be identical to querying the CTE directly.
+      #
+      # Once Rails 7.2 is adopted, use of
+      # `ActiveRecord::QueryMethods#with_recursive` will also be an option and
+      # should be more readable (though identical in function and
+      # performance).
+      self.class.from(stacked_mrs.project(stacked_mrs[Arel.star]).with(:recursive, cte).as(mrs.name))
     end
   end
 end

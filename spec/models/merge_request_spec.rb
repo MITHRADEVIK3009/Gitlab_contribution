@@ -7107,4 +7107,27 @@ RSpec.describe MergeRequest, factory_default: :keep, feature_category: :code_rev
       it { is_expected.to eq(expected) }
     end
   end
+
+  context 'stacked merge requests' do
+    let(:mr1) { create(:merge_request, source_branch: 'change1', target_branch: mr2.source_branch) }
+    let(:mr2) { create(:merge_request, source_branch: 'change2', target_branch: mr3.source_branch) }
+    let(:mr3) { create(:merge_request, source_branch: 'change3', target_branch: mr4.source_branch) }
+    let(:mr4) { create(:merge_request, source_branch: 'change4', target_branch: 'main') }
+
+    describe '#source_merge_requests' do
+      subject { mr4.source_merge_requests }
+
+      before do
+        mr1
+      end
+
+      it { is_expected.to eq([mr3, mr2, mr1]) }
+    end
+
+    describe '#target_merge_requests' do
+      subject { mr1.target_merge_requests }
+
+      it { is_expected.to eq([mr2, mr3, mr4]) }
+    end
+  end
 end

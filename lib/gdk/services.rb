@@ -71,7 +71,7 @@ module GDK
 
       # Load a list of services from Procfile
       def all
-        GDK::Output.abort 'GDK services appear missing, have you run `gdk install`?' unless @procfile_path.exist?
+        return [] unless @procfile_path.exist?
 
         @procfile_path.readlines.filter_map do |line|
           line.chomp!

@@ -44,6 +44,10 @@ RSpec.describe GDK::Services do
   end
 
   describe '.enabled' do
+    before do
+      services.instance_variable_set(:@enabled, nil)
+    end
+
     it 'contains enabled Service classes' do
       service_classes = [
         GDK::Services::GitlabHttpRouter,

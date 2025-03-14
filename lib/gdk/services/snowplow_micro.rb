@@ -4,7 +4,7 @@ module GDK
   module Services
     class SnowplowMicro < Base
       def name
-        'snowplow_micro'
+        'snowplow-micro'
       end
 
       def enabled?

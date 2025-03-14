@@ -2,7 +2,7 @@
 
 RSpec.describe GDK::Services::SnowplowMicro do
   describe '#name' do
-    it { expect(subject.name).to eq('snowplow_micro') }
+    it { expect(subject.name).to eq('snowplow-micro') }
   end
 
   describe '#command' do

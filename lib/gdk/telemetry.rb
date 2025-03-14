@@ -141,19 +141,7 @@ module GDK
     end
 
     def self.enabled_services
-      return @enabled_services if @enabled_services
-
-      @enabled_services = []
-
-      procfile_path = GDK.config.gdk_root.join('Procfile')
-
-      @enabled_services = if File.exist?(procfile_path)
-                            (GDK::Services.enabled + GDK::Services.legacy.select(&:enabled?)).map(&:name)
-                          else
-                            GDK::Services.enabled.map(&:name)
-                          end
-
-      @enabled_services
+      GDK::ToolVersionsUpdater.enabled_services
     end
 
     def self.update_settings(username)

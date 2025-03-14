@@ -34,3 +34,10 @@ task 'preflight-update-checks' do
     GDK::Output.success("Successfully ran 'support/upgrade-postgresql' script!")
   end
 end
+
+namespace :update do
+  desc 'Tool versions update'
+  task 'tool-versions' do
+    GDK::ToolVersionsUpdater.new.run
+  end
+end

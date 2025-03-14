@@ -6,8 +6,9 @@ require 'net/http'
 desc 'Update your GDK'
 spinner_task update: %w[
   update:gdk_bundle_install
-  update:gitlab
   update:platform
+  update:tool-versions
+  update:gitlab
   preflight-checks
   preflight-update-checks
   update:subprojects

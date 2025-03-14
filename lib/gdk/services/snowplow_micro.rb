@@ -12,19 +12,11 @@ module GDK
       end
 
       def command
+        dir = config.gdk_root.join('snowplow')
+        port = config.snowplow_micro.port
+        image = config.snowplow_micro.image
+
         %(docker run --rm --mount type=bind,source=#{dir},destination=/config -p #{port}:9091 #{image} --collector-config /config/snowplow_micro.conf --iglu /config/iglu.json)
-      end
-
-      def dir
-        config.gdk_root.join('snowplow')
-      end
-
-      def port
-        config.snowplow_micro.port
-      end
-
-      def image
-        config.snowplow_micro.image
       end
     end
   end

@@ -7,6 +7,8 @@ import {
   GlFormTextarea,
 } from '@gitlab/ui';
 import { __ } from '~/locale';
+import glFeatureFlagsMixin from '~/vue_shared/mixins/gl_feature_flags_mixin';
+import InputsAdoptionBanner from '~/ci/common/pipeline_inputs/inputs_adoption_banner.vue';
 import { VARIABLE_TYPE, FILE_TYPE } from '../constants';
 
 export default {
@@ -16,7 +18,9 @@ export default {
     GlFormGroup,
     GlFormInput,
     GlFormTextarea,
+    InputsAdoptionBanner,
   },
+  mixins: [glFeatureFlagsMixin()],
   props: {
     initialVariables: {
       type: Array,
@@ -51,6 +55,9 @@ export default {
   computed: {
     varSecurityBtnText() {
       return this.showVarValues ? __('Hide values') : __('Reveal values');
+    },
+    isPipelineInputsFeatureAvailable() {
+      return this.glFeatures.ciInputsForPipelines;
     },
     hasExistingScheduleVariables() {
       return this.variables.length > 0;
@@ -114,7 +121,12 @@ export default {
 
 <template>
   <div>
-    <gl-form-group class="gl-mb-0" :label="s__('Pipeline|Variables')">
+    <gl-form-group
+      id="pipeline-form-ci-variable-type"
+      class="gl-mb-0"
+      :label="s__('Pipeline|Variables')"
+    >
+      <inputs-adoption-banner v-if="isPipelineInputsFeatureAvailable" class="gl-mt-0" />
       <div v-for="(variable, index) in variables" :key="`var-${index}`">
         <div
           v-if="!variable.destroy"
@@ -126,6 +138,7 @@ export default {
             :selected="variable.variableType"
             :class="$options.formElementClasses"
             :aria-label="s__('Pipeline|Variable type')"
+            toggle-aria-labelled-by="pipeline-form-ci-variable-type"
             block
             data-testid="pipeline-form-ci-variable-type"
             @select="setVariableType($event, variable.key)"
@@ -134,6 +147,7 @@ export default {
           <gl-form-input
             v-model="variable.key"
             :placeholder="s__('CiVariables|Input variable key')"
+            :aria-label="s__('CiVariables|Input variable key')"
             :class="$options.formElementClasses"
             data-testid="pipeline-form-ci-variable-key"
             @change="addEmptyVariable()"
@@ -151,6 +165,7 @@ export default {
             v-else
             v-model="variable.value"
             :placeholder="s__('CiVariables|Input variable value')"
+            :aria-label="s__('CiVariables|Input variable value')"
             class="gl-mb-3 gl-min-h-7"
             :style="$options.textAreaStyle"
             :no-resize="false"

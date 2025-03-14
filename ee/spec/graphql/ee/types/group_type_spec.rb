@@ -49,6 +49,7 @@ RSpec.describe GitlabSchema.types['Group'], feature_category: :groups_and_projec
   it { expect(described_class).to have_graphql_field(:dependencies) }
   it { expect(described_class).to have_graphql_field(:components) }
   it { expect(described_class).to have_graphql_field(:custom_fields) }
+  it { expect(described_class).to have_graphql_field(:allowed_statuses) }
 
   describe 'components' do
     let_it_be(:guest) { create(:user) }
@@ -402,7 +403,7 @@ RSpec.describe GitlabSchema.types['Group'], feature_category: :groups_and_projec
   describe 'dora field' do
     subject { described_class.fields['dora'] }
 
-    it { is_expected.to have_graphql_type(Types::Analytics::Dora::DoraType) }
+    it { is_expected.to have_graphql_type(Types::Analytics::Dora::GroupDoraType) }
   end
 
   describe 'group adjourned deletion fields', feature_category: :groups_and_projects do

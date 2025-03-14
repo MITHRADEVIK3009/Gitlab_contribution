@@ -69,7 +69,7 @@ class ApplicationSetting < ApplicationRecord
   # disabled in 17.0
   # https://docs.gitlab.com/ee/ci/runners/new_creation_workflow.html
   add_authentication_token_field :runners_registration_token, encrypted: :required
-  add_authentication_token_field :health_check_access_token # rubocop:todo -- https://gitlab.com/gitlab-org/gitlab/-/issues/376751
+  add_authentication_token_field :health_check_access_token, insecure: true # rubocop:todo -- https://gitlab.com/gitlab-org/gitlab/-/issues/376751
   add_authentication_token_field :static_objects_external_storage_auth_token, encrypted: :required # rubocop:todo -- https://gitlab.com/gitlab-org/gitlab/-/issues/439292
   add_authentication_token_field :error_tracking_access_token, encrypted: :required # rubocop:todo -- https://gitlab.com/gitlab-org/gitlab/-/issues/439292
 
@@ -573,6 +573,8 @@ class ApplicationSetting < ApplicationRecord
 
   with_options(numericality: { only_integer: true, greater_than: 0 }) do
     validates :ai_action_api_rate_limit,
+      :autocomplete_users_limit,
+      :autocomplete_users_unauthenticated_limit,
       :bulk_import_concurrent_pipeline_batch_limit,
       :code_suggestions_api_rate_limit,
       :concurrent_bitbucket_import_jobs_limit,
@@ -679,6 +681,8 @@ class ApplicationSetting < ApplicationRecord
   validates :resource_usage_limits, json_schema: { filename: 'resource_usage_limits' }
 
   jsonb_accessor :rate_limits,
+    autocomplete_users_limit: [:integer, { default: 300 }],
+    autocomplete_users_unauthenticated_limit: [:integer, { default: 100 }],
     concurrent_bitbucket_import_jobs_limit: [:integer, { default: 100 }],
     concurrent_bitbucket_server_import_jobs_limit: [:integer, { default: 100 }],
     concurrent_github_import_jobs_limit: [:integer, { default: 1000 }],
@@ -706,8 +710,7 @@ class ApplicationSetting < ApplicationRecord
     users_api_limit_gpg_key: [:integer, { default: 120 }]
 
   jsonb_accessor :service_ping_settings,
-    gitlab_environment_toolkit_instance: [:boolean, { default: false }],
-    product_usage_data_enabled: [:boolean, { default: false }]
+    gitlab_environment_toolkit_instance: [:boolean, { default: false }]
 
   jsonb_accessor :rate_limits_unauthenticated_git_http,
     throttle_unauthenticated_git_http_enabled: [:boolean, { default: false }],

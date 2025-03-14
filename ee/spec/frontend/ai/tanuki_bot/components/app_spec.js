@@ -8,7 +8,11 @@ import { sendDuoChatCommand } from 'ee/ai/utils';
 import TanukiBotChatApp from 'ee/ai/tanuki_bot/components/app.vue';
 import DuoChatCallout from 'ee/ai/components/global_callout/duo_chat_callout.vue';
 import TanukiBotSubscriptions from 'ee/ai/tanuki_bot/components/tanuki_bot_subscriptions.vue';
-import { GENIE_CHAT_RESET_MESSAGE, GENIE_CHAT_CLEAR_MESSAGE } from 'ee/ai/constants';
+import {
+  GENIE_CHAT_RESET_MESSAGE,
+  GENIE_CHAT_CLEAR_MESSAGE,
+  GENIE_CHAT_NEW_MESSAGE,
+} from 'ee/ai/constants';
 import {
   TANUKI_BOT_TRACKING_EVENT_NAME,
   WIDTH_OFFSET,
@@ -16,7 +20,10 @@ import {
 } from 'ee/ai/tanuki_bot/constants';
 import chatMutation from 'ee/ai/graphql/chat.mutation.graphql';
 import duoUserFeedbackMutation from 'ee/ai/graphql/duo_user_feedback.mutation.graphql';
+import deleteConversationThreadMutation from 'ee/ai/graphql/delete_conversation_thread.mutation.graphql';
 import getAiMessages from 'ee/ai/graphql/get_ai_messages.query.graphql';
+import getAiMessagesWithThread from 'ee/ai/graphql/get_ai_messages_with_thread.query.graphql';
+import getAiConversationThreads from 'ee/ai/graphql/get_ai_conversation_threads.query.graphql';
 import { shallowMountExtended } from 'helpers/vue_test_utils_helper';
 import createMockApollo from 'helpers/mock_apollo_helper';
 import { getMarkdown } from '~/rest_api';
@@ -35,6 +42,9 @@ import {
   GENERATE_MOCK_TANUKI_RES,
   MOCK_CHAT_CACHED_MESSAGES_RES,
   MOCK_SLASH_COMMANDS,
+  MOCK_TANUKI_MESSAGE,
+  MOCK_THREADS,
+  MOCK_THREADS_RESPONSE,
 } from '../mock_data';
 
 Vue.use(Vuex);
@@ -62,7 +72,10 @@ describeSkipVue3(skipReason, () => {
 
   const chatMutationHandlerMock = jest.fn().mockResolvedValue(MOCK_TANUKI_BOT_MUTATATION_RES);
   const duoUserFeedbackMutationHandlerMock = jest.fn().mockResolvedValue({});
+  const deleteConversationThreadMutationHandlerMock = jest.fn().mockResolvedValue({});
   const queryHandlerMock = jest.fn().mockResolvedValue(MOCK_CHAT_CACHED_MESSAGES_RES);
+  const threadQueryHandlerMock = jest.fn().mockResolvedValue({});
+  const conversationThreadsQueryHandlerMock = jest.fn().mockResolvedValue({});
   const slashCommandsQueryHandlerMock = jest.fn().mockResolvedValue(MOCK_SLASH_COMMANDS);
   const { bindInternalEventDocument } = useMockInternalEventsTracking();
 
@@ -99,7 +112,10 @@ describeSkipVue3(skipReason, () => {
     const apolloProvider = createMockApollo([
       [chatMutation, chatMutationHandlerMock],
       [duoUserFeedbackMutation, duoUserFeedbackMutationHandlerMock],
+      [deleteConversationThreadMutation, deleteConversationThreadMutationHandlerMock],
       [getAiMessages, queryHandlerMock],
+      [getAiMessagesWithThread, threadQueryHandlerMock],
+      [getAiConversationThreads, conversationThreadsQueryHandlerMock],
       [getAiSlashCommands, slashCommandsQueryHandlerMock],
     ]);
 
@@ -246,24 +262,48 @@ describeSkipVue3(skipReason, () => {
       performance.mark = jest.fn();
     });
 
-    it('calls the chat mutation', async () => {
-      expect(chatMutationHandlerMock).toHaveBeenCalledTimes(0);
+    describe('and the chat is not ready', () => {
+      beforeEach(async () => {
+        duoChatGlobalState.isShown = true;
+        await waitForPromises();
+      });
 
-      sendDuoChatCommand({ question: '/troubleshoot', resourceId: '1' });
-      await waitForPromises();
-
-      expect(chatMutationHandlerMock).toHaveBeenCalledTimes(1);
+      it('does not send the command to the api', () => {
+        sendDuoChatCommand({ question: '/troubleshoot', resourceId: '1' });
+        expect(chatMutationHandlerMock).not.toHaveBeenCalled();
+      });
     });
 
-    it('uses the command resourceId', async () => {
-      sendDuoChatCommand({ question: '/troubleshoot', resourceId: 'command::1' });
-      await waitForPromises();
+    describe('and the chat is ready', () => {
+      beforeEach(async () => {
+        duoChatGlobalState.isShown = true;
+        await waitForPromises();
+      });
 
-      expect(chatMutationHandlerMock).toHaveBeenCalledWith({
-        clientSubscriptionId: '123',
-        question: '/troubleshoot',
-        resourceId: 'command::1',
-        projectId: null,
+      it('calls the chat mutation', async () => {
+        sendDuoChatCommand({ question: '/troubleshoot', resourceId: '1' });
+        await waitForPromises();
+        expect(chatMutationHandlerMock).toHaveBeenCalledTimes(0);
+
+        await findSubscriptions().vm.$emit('subscription-ready');
+        await waitForPromises();
+
+        expect(chatMutationHandlerMock).toHaveBeenCalledTimes(1);
+      });
+
+      it('uses the command resourceId', async () => {
+        await findSubscriptions().vm.$emit('subscription-ready');
+        sendDuoChatCommand({ question: '/troubleshoot', resourceId: 'command::1' });
+        await waitForPromises();
+
+        expect(chatMutationHandlerMock).toHaveBeenCalledWith({
+          clientSubscriptionId: '123',
+          question: '/troubleshoot',
+          resourceId: 'command::1',
+          projectId: null,
+          conversationType: null,
+          threadId: null,
+        });
       });
     });
   });
@@ -291,6 +331,25 @@ describeSkipVue3(skipReason, () => {
         performance.mark = jest.fn();
       });
 
+      it.each([GENIE_CHAT_NEW_MESSAGE, GENIE_CHAT_RESET_MESSAGE, GENIE_CHAT_CLEAR_MESSAGE])(
+        'resets chat state when "%s" command is sent and multi-thread is enabled',
+        async (command) => {
+          createComponent({
+            glFeatures: { duoChatMultiThread: true },
+          });
+          findDuoChat().vm.$emit('send-chat-prompt', command);
+          await nextTick();
+
+          const duoChat = findDuoChat();
+          expect(duoChat.props('activeThreadId')).toBe('');
+          expect(actionSpies.setMessages).toHaveBeenCalledWith(expect.anything(), []);
+          expect(duoChat.props('multiThreadedView')).toBe('chat');
+          expect(actionSpies.setLoading).toHaveBeenCalledWith(expect.anything(), false);
+          expect(duoChat.props('canceledRequestIds')).toEqual([]);
+          expect(chatMutationHandlerMock).not.toHaveBeenCalled();
+        },
+      );
+
       it('does set loading to `true` for a message other than the reset or clear messages', () => {
         findDuoChat().vm.$emit('send-chat-prompt', MOCK_USER_MESSAGE.content);
         expect(actionSpies.setLoading).toHaveBeenCalled();
@@ -315,6 +374,8 @@ describeSkipVue3(skipReason, () => {
           question: MOCK_USER_MESSAGE.content,
           resourceId: MOCK_USER_ID,
           projectId: 'project-123',
+          conversationType: null,
+          threadId: null,
         });
       });
 
@@ -332,6 +393,8 @@ describeSkipVue3(skipReason, () => {
           question: MOCK_USER_MESSAGE.content,
           resourceId: MOCK_RESOURCE_ID,
           projectId: null,
+          conversationType: null,
+          threadId: null,
         });
       });
 
@@ -360,7 +423,7 @@ describeSkipVue3(skipReason, () => {
       });
 
       it.each([GENIE_CHAT_RESET_MESSAGE, GENIE_CHAT_CLEAR_MESSAGE])(
-        'does not set loading to `true` for "%s" message',
+        'does not set loading to `true` for "%s" message in single-thread mode',
         async (msg) => {
           actionSpies.setLoading.mockReset();
           findDuoChat().vm.$emit('send-chat-prompt', msg);
@@ -375,7 +438,9 @@ describeSkipVue3(skipReason, () => {
         ${null}             | ${MOCK_USER_ID}
       `(`with resourceId = $resourceId`, ({ resourceId, expectedResourceId }) => {
         it('calls correct GraphQL mutation with fallback to userId when input is submitted', async () => {
-          createComponent({ propsData: { userId: MOCK_USER_ID, resourceId } });
+          createComponent({
+            propsData: { userId: MOCK_USER_ID, resourceId },
+          });
           findDuoChat().vm.$emit('send-chat-prompt', MOCK_USER_MESSAGE.content);
 
           await nextTick();
@@ -385,6 +450,8 @@ describeSkipVue3(skipReason, () => {
             question: MOCK_USER_MESSAGE.content,
             clientSubscriptionId: '123',
             projectId: null,
+            conversationType: null,
+            threadId: null,
           });
         });
       });
@@ -767,6 +834,320 @@ describeSkipVue3(skipReason, () => {
       const duoChat = findDuoChat();
       expect(duoChat.exists()).toBe(true);
       expect(duoChat.props('shouldRenderResizable')).toBe(true);
+    });
+  });
+
+  describe('with duoChatMultiThread disabled', () => {
+    beforeEach(() => {
+      duoChatGlobalState.isShown = true;
+      createComponent({
+        glFeatures: { duoChatMultiThread: false },
+      });
+    });
+
+    it('includes all slash commands', async () => {
+      await waitForPromises();
+      const allCommands = findDuoChat().props().slashCommands;
+      expect(allCommands.some((cmd) => cmd.name === '/reset')).toBe(true);
+      expect(allCommands.some((cmd) => cmd.name === '/clear')).toBe(true);
+      expect(allCommands.some((cmd) => cmd.name === '/help')).toBe(true);
+    });
+  });
+
+  describe('with duoChatMultiThread enabled', () => {
+    beforeEach(async () => {
+      duoChatGlobalState.isShown = true;
+      createComponent({
+        glFeatures: { duoChatMultiThread: true },
+      });
+      await waitForPromises();
+    });
+
+    it('filters out reset and clear commands while preserving others and adds new command', async () => {
+      await waitForPromises();
+      const filteredCommands = findDuoChat().props().slashCommands;
+
+      // Verify filtered commands
+      expect(filteredCommands.some((cmd) => cmd.name === '/reset')).toBe(false);
+      expect(filteredCommands.some((cmd) => cmd.name === '/clear')).toBe(false);
+      expect(filteredCommands.some((cmd) => cmd.name === '/help')).toBe(true);
+
+      // Verify new command is added
+      const newCommand = filteredCommands.find((cmd) => cmd.name === '/new');
+      expect(newCommand).toBeDefined();
+      expect(newCommand).toMatchObject({
+        description: 'New chat conversation.',
+        name: '/new',
+        shouldSubmit: true,
+      });
+    });
+
+    describe('chat mutation selection and conversation type', () => {
+      const mockThreadId = 'thread-123';
+      const mockMessagesData = {
+        data: {
+          aiMessages: {
+            nodes: [MOCK_USER_MESSAGE, MOCK_TANUKI_MESSAGE],
+          },
+        },
+      };
+
+      it('uses correct conversation type DUO_CHAT when sending a message and no active thread exists', async () => {
+        findDuoChat().vm.$emit('send-chat-prompt', MOCK_USER_MESSAGE.content);
+
+        await nextTick();
+
+        expect(chatMutationHandlerMock).toHaveBeenCalledWith({
+          clientSubscriptionId: '123',
+          question: MOCK_USER_MESSAGE.content,
+          resourceId: 'gid://gitlab/Issue/1',
+          projectId: null,
+          conversationType: 'DUO_CHAT',
+        });
+      });
+
+      it('uses correct conversation type DUO_CHAT when sending a message and active thread exists', async () => {
+        threadQueryHandlerMock.mockResolvedValue(mockMessagesData);
+        createComponent({
+          glFeatures: { duoChatMultiThread: true },
+        });
+
+        findDuoChat().vm.$emit('thread-selected', { id: mockThreadId });
+        await waitForPromises();
+
+        findDuoChat().vm.$emit('send-chat-prompt', MOCK_USER_MESSAGE.content);
+        await nextTick();
+
+        expect(chatMutationHandlerMock).toHaveBeenCalledWith({
+          clientSubscriptionId: '123',
+          question: MOCK_USER_MESSAGE.content,
+          resourceId: MOCK_RESOURCE_ID,
+          projectId: null,
+          conversationType: 'DUO_CHAT',
+          threadId: mockThreadId,
+        });
+      });
+    });
+
+    describe('thread handling', () => {
+      describe('onThreadSelected', () => {
+        const mockThreadId = 'thread-123';
+        const mockMessagesData = {
+          data: {
+            aiMessages: {
+              nodes: [MOCK_USER_MESSAGE, MOCK_TANUKI_MESSAGE],
+            },
+          },
+        };
+
+        it('loads messages for selected thread', async () => {
+          threadQueryHandlerMock.mockResolvedValue(mockMessagesData);
+          createComponent();
+          await waitForPromises();
+
+          findDuoChat().vm.$emit('thread-selected', { id: mockThreadId });
+          await waitForPromises();
+
+          expect(threadQueryHandlerMock).toHaveBeenCalledWith(
+            expect.objectContaining({
+              threadId: mockThreadId,
+            }),
+          );
+
+          expect(actionSpies.setMessages).toHaveBeenCalledWith(
+            expect.anything(),
+            mockMessagesData.data.aiMessages.nodes,
+          );
+        });
+
+        it('handles errors when loading thread messages', async () => {
+          const error = new Error('Failed to load thread');
+          threadQueryHandlerMock.mockRejectedValue(error);
+          createComponent();
+          await waitForPromises();
+
+          findDuoChat().vm.$emit('thread-selected', { id: mockThreadId });
+          await waitForPromises();
+
+          expect(actionSpies.addDuoChatMessage).toHaveBeenCalledWith(
+            expect.anything(),
+            expect.objectContaining({
+              errors: [error.toString()],
+            }),
+          );
+        });
+      });
+
+      describe('onNewChat', () => {
+        it('resets chat state for new conversation', async () => {
+          findDuoChat().vm.$emit('new-chat');
+          await nextTick();
+
+          const duoChat = findDuoChat();
+          expect(duoChat.props('activeThreadId')).toBe('');
+          expect(actionSpies.setMessages).toHaveBeenCalledWith(expect.anything(), []);
+          expect(duoChat.props('multiThreadedView')).toBe('chat');
+          expect(actionSpies.setLoading).toHaveBeenCalledWith(expect.anything(), false);
+          expect(duoChat.props('canceledRequestIds')).toEqual([]);
+        });
+      });
+
+      describe('onBackToList', () => {
+        it('returns to thread list view', async () => {
+          conversationThreadsQueryHandlerMock.mockResolvedValue(MOCK_THREADS_RESPONSE);
+
+          createComponent({
+            glFeatures: { duoChatMultiThread: true },
+          });
+          const duoChat = findDuoChat();
+          await waitForPromises();
+
+          findDuoChat().vm.$emit('back-to-list');
+          await nextTick();
+          await waitForPromises();
+
+          expect(duoChat.props('multiThreadedView')).toBe('list');
+          expect(duoChat.props('activeThreadId')).toBe('');
+          expect(actionSpies.setMessages).toHaveBeenCalledWith(expect.anything(), []);
+          expect(threadQueryHandlerMock).toHaveBeenCalled();
+        });
+      });
+
+      describe('onDeleteThread', () => {
+        const mockThreadId = 'thread-123';
+
+        it('successfully deletes thread', async () => {
+          // Setup mock response that matches the mutation schema
+          deleteConversationThreadMutationHandlerMock.mockResolvedValue({
+            data: {
+              deleteConversationThread: {
+                success: true,
+                errors: [],
+              },
+            },
+          });
+
+          findDuoChat().vm.$emit('delete-thread', mockThreadId);
+          await nextTick();
+
+          // Verify mutation was called with correct variables
+          expect(deleteConversationThreadMutationHandlerMock).toHaveBeenCalledWith({
+            input: { threadId: mockThreadId },
+          });
+
+          // Verify thread list is refetched after successful deletion
+          expect(conversationThreadsQueryHandlerMock).toHaveBeenCalled();
+        });
+      });
+
+      describe('thread list loading', () => {
+        beforeEach(() => {
+          duoChatGlobalState.isShown = true;
+        });
+
+        it('auto-selects the most recent thread when in chat view', async () => {
+          conversationThreadsQueryHandlerMock.mockResolvedValue(MOCK_THREADS_RESPONSE);
+          threadQueryHandlerMock.mockResolvedValue({
+            data: {
+              aiMessages: {
+                nodes: [MOCK_USER_MESSAGE, MOCK_TANUKI_MESSAGE],
+              },
+            },
+          });
+
+          createComponent({
+            glFeatures: { duoChatMultiThread: true },
+          });
+          const duoChat = findDuoChat();
+          await waitForPromises();
+          await nextTick();
+
+          expect(duoChat.props('threadList')).toEqual(MOCK_THREADS);
+          expect(duoChat.props('activeThreadId')).toBe(MOCK_THREADS[0].id);
+        });
+
+        it('does not auto-select thread when in list view', async () => {
+          conversationThreadsQueryHandlerMock.mockResolvedValue(MOCK_THREADS_RESPONSE);
+          threadQueryHandlerMock.mockResolvedValue({
+            data: {
+              aiMessages: {
+                nodes: [MOCK_USER_MESSAGE, MOCK_TANUKI_MESSAGE],
+              },
+            },
+          });
+
+          createComponent({
+            glFeatures: { duoChatMultiThread: true },
+          });
+          const duoChat = findDuoChat();
+
+          duoChat.vm.$emit('back-to-list');
+          await nextTick();
+          await waitForPromises();
+          expect(duoChat.props('activeThreadId')).toBe('');
+          expect(duoChat.props('multiThreadedView')).toBe('list');
+          expect(duoChat.props('threadList')).toEqual(MOCK_THREADS);
+        });
+
+        it('does not auto-select when there are no threads', async () => {
+          conversationThreadsQueryHandlerMock.mockResolvedValue({
+            data: {
+              aiConversationThreads: {
+                nodes: [],
+                __typename: 'AiConversationsThreadConnection',
+              },
+            },
+          });
+
+          createComponent({
+            glFeatures: { duoChatMultiThread: true },
+          });
+          const duoChat = findDuoChat();
+
+          await nextTick();
+          await waitForPromises();
+          expect(duoChat.props('activeThreadId')).toBe('');
+          expect(duoChat.props('threadList')).toHaveLength(0);
+        });
+      });
+    });
+  });
+
+  describe('aiConversationThreads query', () => {
+    it.each`
+      isShown  | hasMultiThread | shouldSkip | description
+      ${false} | ${false}       | ${true}    | ${'when chat is hidden and multi-thread is disabled'}
+      ${false} | ${true}        | ${true}    | ${'when chat is hidden and multi-thread is enabled'}
+      ${true}  | ${false}       | ${true}    | ${'when chat is shown and multi-thread is disabled'}
+      ${true}  | ${true}        | ${false}   | ${'when chat is shown and multi-thread is enabled'}
+    `('skips query=$shouldSkip $description', async ({ isShown, hasMultiThread, shouldSkip }) => {
+      duoChatGlobalState.isShown = isShown;
+      createComponent({
+        glFeatures: { duoChatMultiThread: hasMultiThread },
+      });
+      await waitForPromises();
+
+      expect(conversationThreadsQueryHandlerMock).toHaveBeenCalledTimes(shouldSkip ? 0 : 1);
+    });
+  });
+
+  describe('aiMessages query', () => {
+    it.each`
+      hasMultiThread | expectedType  | description
+      ${false}       | ${null}       | ${'uses null conversation type when multi-thread is disabled'}
+      ${true}        | ${'DUO_CHAT'} | ${'uses DUO_CHAT conversation type when multi-thread is enabled'}
+    `('$description', async ({ hasMultiThread, expectedType }) => {
+      duoChatGlobalState.isShown = true;
+      createComponent({
+        glFeatures: { duoChatMultiThread: hasMultiThread },
+      });
+      await waitForPromises();
+
+      expect(queryHandlerMock).toHaveBeenCalledWith(
+        expect.objectContaining({
+          conversationType: expectedType,
+        }),
+      );
     });
   });
 });

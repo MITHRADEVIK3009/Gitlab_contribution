@@ -3,18 +3,39 @@
 module Types
   module WorkItems
     module Widgets
-      # rubocop:disable Graphql/AuthorizeTypes
+      # Disabling widget level authorization as it might be too granular
+      # and we already authorize the parent work item
+      # rubocop:disable Graphql/AuthorizeTypes -- reason above
       class StatusType < BaseObject
         graphql_name 'WorkItemWidgetStatus'
-        description 'Represents a status widget'
+        description 'Represents status widget'
 
         implements ::Types::WorkItems::WidgetInterface
 
-        # Only represents requirements status right now
-        field :status, GraphQL::Types::String,
+        field :id, Types::GlobalIDType,
           null: true,
-          experiment: { milestone: '15.5' },
-          description: 'Status of the work item.'
+          experiment: { milestone: '17.8' },
+          description: 'ID of the status.'
+
+        field :name, GraphQL::Types::String,
+          null: true,
+          experiment: { milestone: '17.8' },
+          description: 'Name of the status.'
+
+        field :icon_name, GraphQL::Types::String,
+          null: true,
+          experiment: { milestone: '17.8' },
+          description: 'Icon name of the status.'
+
+        field :color, GraphQL::Types::String,
+          null: true,
+          experiment: { milestone: '17.10' },
+          description: 'Color of the status.'
+
+        field :position, GraphQL::Types::Int,
+          null: true,
+          experiment: { milestone: '17.10' },
+          description: 'Position of the status within its category.'
       end
       # rubocop:enable Graphql/AuthorizeTypes
     end

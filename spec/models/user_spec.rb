@@ -2624,7 +2624,7 @@ RSpec.describe User, feature_category: :user_profile do
     end
   end
 
-  describe '#forget_me!' do
+  describe '#invalidate_all_remember_tokens!' do
     let(:user) { create(:user) }
 
     context 'when remember me application setting is disabled' do
@@ -2638,7 +2638,7 @@ RSpec.describe User, feature_category: :user_profile do
         expect(user.remember_created_at).not_to be_nil
 
         stub_application_setting(remember_me_enabled: false)
-        user.forget_me!
+        user.invalidate_all_remember_tokens!
 
         expect(user.remember_created_at).to be_nil
       end
@@ -3072,6 +3072,14 @@ RSpec.describe User, feature_category: :user_profile do
 
       it 'decrements star count of project' do
         expect { user.block }.to change { project.reload.star_count }.by(-1)
+      end
+
+      context 'when star count of project is 0' do
+        it 'does not decrement star count of project' do
+          project.update!(star_count: 0)
+
+          expect { user.block }.not_to change { project.reload.star_count }
+        end
       end
     end
 

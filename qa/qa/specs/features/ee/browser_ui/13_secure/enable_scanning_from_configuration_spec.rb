@@ -51,7 +51,11 @@ module QA
       describe 'enable dependency scanning from configuration' do
         it(
           'runs dependency scanning job when enabled from configuration',
-          testcase: 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/347621'
+          testcase: 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/347621',
+          quarantine: {
+            issue: 'https://gitlab.com/gitlab-org/gitlab/-/issues/524216',
+            type: :investigating
+          }
         ) do
           Page::Project::Menu.perform(&:go_to_security_configuration)
 
@@ -71,11 +75,9 @@ module QA
 
           Page::MergeRequest::Show.perform(&:merge_immediately!)
 
-          Flow::Pipeline.visit_latest_pipeline
+          Flow::Pipeline.wait_for_pipeline_creation_via_api(project: project)
 
-          Page::Project::Pipeline::Show.perform do |pipeline|
-            expect(pipeline).to have_job('gemnasium-dependency_scanning')
-          end
+          expect(project).to have_job('gemnasium-dependency_scanning')
 
           Page::Project::Menu.perform(&:go_to_security_configuration)
 
@@ -107,7 +109,11 @@ module QA
 
         it(
           'runs sast job when enabled from configuration',
-          testcase: 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/347685'
+          testcase: 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/347685',
+          quarantine: {
+            issue: 'https://gitlab.com/gitlab-org/gitlab/-/issues/524026',
+            type: :flaky
+          }
         ) do
           Page::Project::Menu.perform(&:go_to_security_configuration)
 
@@ -142,11 +148,9 @@ module QA
 
           Page::MergeRequest::Show.perform(&:merge_immediately!)
 
-          Flow::Pipeline.visit_latest_pipeline
+          Flow::Pipeline.wait_for_pipeline_creation_via_api(project: project)
 
-          Page::Project::Pipeline::Show.perform do |pipeline|
-            expect(pipeline).to have_job('semgrep-sast')
-          end
+          expect(project).to have_job('semgrep-sast')
 
           Page::Project::Menu.perform(&:go_to_security_configuration)
 

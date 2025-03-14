@@ -2977,25 +2977,6 @@ RSpec.describe Group, feature_category: :groups_and_projects do
       end
     end
 
-    context 'when feature flag is disabled' do
-      let(:data) { { interval: :thirty_days } }
-
-      before do
-        stub_feature_flags(extended_expiry_webhook_execution_setting: false)
-      end
-
-      it 'executes the webhook since the setting does not apply' do
-        group.namespace_settings.update!(extended_grat_expiry_webhooks_execute: false)
-
-        expect(WebHookService)
-          .to receive(:new)
-          .with(group_hook, data, 'resource_access_token_hooks', idempotency_key: anything)
-          .and_call_original
-
-        group.execute_hooks(data, :resource_access_token_hooks)
-      end
-    end
-
     context 'when setting extended_grat_expiry_webhooks_execute is disabled' do
       before do
         group.namespace_settings.update!(extended_grat_expiry_webhooks_execute: false)
@@ -4325,13 +4306,9 @@ RSpec.describe Group, feature_category: :groups_and_projects do
   describe '#work_item_status_feature_available?' do
     subject { group.work_item_status_feature_available? }
 
-    before do
-      stub_feature_flags(work_item_status: true)
-    end
-
     context 'when work_item_status licensed feature is enabled' do
       before do
-        stub_licensed_features(work_item_custom_status: true)
+        stub_licensed_features(work_item_status: true)
       end
 
       it { is_expected.to be true }
@@ -4339,7 +4316,15 @@ RSpec.describe Group, feature_category: :groups_and_projects do
 
     context 'when work_item_status licensed feature is disabled' do
       before do
-        stub_licensed_features(work_item_custom_status: false)
+        stub_licensed_features(work_item_status: false)
+      end
+
+      it { is_expected.to be false }
+    end
+
+    context 'when work_item_status_feature_flag is disabled' do
+      before do
+        stub_feature_flags(work_item_status_feature_flag: false)
       end
 
       it { is_expected.to be false }
@@ -4545,6 +4530,37 @@ RSpec.describe Group, feature_category: :groups_and_projects do
       end
 
       it { is_expected.to be(false) }
+    end
+  end
+
+  describe '#project_epics_enabled?' do
+    let_it_be(:root_group) { create(:group) }
+    let_it_be(:sub_group) { create(:group, parent: root_group) }
+
+    subject { sub_group.project_epics_enabled? }
+
+    context 'when FF enabled for root ancestor' do
+      before do
+        stub_feature_flags(project_work_item_epics: root_group)
+      end
+
+      it { is_expected.to eq(true) }
+    end
+
+    context 'when FF enabled for sub group' do
+      before do
+        stub_feature_flags(project_work_item_epics: sub_group)
+      end
+
+      it { is_expected.to eq(true) }
+    end
+
+    context 'when FF is disabled for root ancestor' do
+      before do
+        stub_feature_flags(project_work_item_epics: false)
+      end
+
+      it { is_expected.to eq(false) }
     end
   end
 end

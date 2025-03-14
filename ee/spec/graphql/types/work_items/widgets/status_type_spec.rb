@@ -2,12 +2,12 @@
 
 require 'spec_helper'
 
-RSpec.describe Types::WorkItems::Widgets::StatusType do
-  let(:fields) do
-    %i[type status]
+RSpec.describe Types::WorkItems::Widgets::StatusType, feature_category: :team_planning do
+  it 'exposes the expected fields' do
+    expected_fields = %i[id name icon_name color position]
+
+    expected_fields.each do |field|
+      expect(described_class).to have_graphql_field(field)
+    end
   end
-
-  specify { expect(described_class.graphql_name).to eq('WorkItemWidgetStatus') }
-
-  specify { expect(described_class).to have_graphql_fields(fields) }
 end

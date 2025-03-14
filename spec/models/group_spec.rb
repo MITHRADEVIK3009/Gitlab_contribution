@@ -628,16 +628,6 @@ RSpec.describe Group, feature_category: :groups_and_projects do
         group => 'FOR NO KEY UPDATE'
       )
     end
-
-    context 'when shared_namespace_locks is disabled' do
-      before do
-        stub_feature_flags(shared_namespace_locks: false)
-      end
-
-      it 'locks root ancestor', :lock_recorder do
-        expect { subject }.to lock_rows(root => 'FOR NO KEY UPDATE')
-      end
-    end
   end
 
   context 'when creating a new project' do
@@ -3572,7 +3562,7 @@ RSpec.describe Group, feature_category: :groups_and_projects do
       let(:import_export_upload) { create(:import_export_upload, group: group) }
 
       it 'returns nil' do
-        expect(group.import_export_upload_by_user(user)).to be nil
+        expect(group.import_export_upload_by_user(user)).to be_nil
       end
     end
   end
@@ -4218,7 +4208,7 @@ RSpec.describe Group, feature_category: :groups_and_projects do
     it 'returns nil if no readme project is present' do
       create(:project, :repository, namespace: group)
 
-      expect(group.group_readme).to be(nil)
+      expect(group.group_readme).to be_nil
     end
   end
 

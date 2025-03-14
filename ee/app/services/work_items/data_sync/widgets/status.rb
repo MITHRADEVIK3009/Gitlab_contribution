@@ -4,13 +4,8 @@ module WorkItems
   module DataSync
     module Widgets
       class Status < Base
-        def after_save_commit
-          # copy Status
-        end
-
-        def post_move_cleanup
-          # do it
-        end
+        # Need this class to make spec pass at https://gitlab.com/gitlab-org/gitlab/-/blob/master/ee/spec/models/ee/work_items/widget_definition_spec.rb#L49
+        # Will be implemented as part of https://gitlab.com/groups/gitlab-org/-/epics/14793
       end
     end
   end

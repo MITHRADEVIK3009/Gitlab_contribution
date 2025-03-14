@@ -150,6 +150,7 @@ module GitlabSubscriptions
       microsoft_group_sync
       operations_dashboard
       package_forwarding
+      packages_virtual_registry
       pages_size_limit
       pages_multiple_versions
       productivity_analytics
@@ -187,7 +188,7 @@ module GitlabSubscriptions
       default_roles_assignees
       ci_component_usages_in_projects
       branch_rule_squash_options
-      work_item_custom_status
+      work_item_status
     ].freeze
 
     ULTIMATE_FEATURES = %i[
@@ -212,6 +213,7 @@ module GitlabSubscriptions
       dast
       dependency_scanning
       dora4_analytics
+      description_composer
       enterprise_templates
       environment_alerts
       evaluate_group_level_compliance_pipeline

@@ -104,6 +104,7 @@ RSpec.describe Project, feature_category: :groups_and_projects do
     it { is_expected.to have_many(:security_exclusions).class_name('Security::ProjectSecurityExclusion') }
 
     it { is_expected.to have_many(:project_control_compliance_statuses) }
+    it { is_expected.to have_many(:project_requirement_compliance_statuses) }
 
     it { is_expected.to have_many(:instance_runner_monthly_usages).class_name('Ci::Minutes::InstanceRunnerMonthlyUsage') }
     it { is_expected.to have_many(:hosted_runner_monthly_usages).class_name('Ci::Minutes::GitlabHostedRunnerMonthlyUsage') }
@@ -238,13 +239,9 @@ RSpec.describe Project, feature_category: :groups_and_projects do
     describe '#work_item_status_feature_available?' do
       subject { project.work_item_status_feature_available? }
 
-      before do
-        stub_feature_flags(work_item_status: true)
-      end
-
       context 'when work_item_status licensed feature is enabled' do
         before do
-          stub_licensed_features(work_item_custom_status: true)
+          stub_licensed_features(work_item_status: true)
         end
 
         it { is_expected.to be true }
@@ -252,7 +249,15 @@ RSpec.describe Project, feature_category: :groups_and_projects do
 
       context 'when work_item_status licensed feature is disabled' do
         before do
-          stub_licensed_features(work_item_custom_status: false)
+          stub_licensed_features(work_item_status: false)
+        end
+
+        it { is_expected.to be false }
+      end
+
+      context 'when work_item_status_feature_flag is disabled' do
+        before do
+          stub_feature_flags(work_item_status_feature_flag: false)
         end
 
         it { is_expected.to be false }
@@ -1108,6 +1113,18 @@ RSpec.describe Project, feature_category: :groups_and_projects do
     end
   end
 
+  describe '.with_existing_dora_records' do
+    it 'returns projects with existing DORA records for given timeframe' do
+      create(:dora_daily_metrics, date: 3.years.ago)
+      matched_dora = create(:dora_daily_metrics, date: 2.years.ago)
+      create(:dora_daily_metrics, date: 1.year.ago)
+      create(:project)
+
+      expect(described_class.with_existing_dora_records(2.years.ago - 1.day, 2.years.ago + 1.day))
+        .to contain_exactly(matched_dora.environment.project)
+    end
+  end
+
   describe '#can_store_security_reports?' do
     context 'when the feature is enabled for the namespace' do
       it 'returns true' do
@@ -1715,23 +1732,6 @@ RSpec.describe Project, feature_category: :groups_and_projects do
             let(:data) { { interval: :seven_days } }
 
             it 'executes webhook' do
-              expect(WebHookService)
-                .to receive(:new)
-                .with(group_hook, data, 'resource_access_token_hooks', idempotency_key: anything)
-                .and_return(wh_service)
-
-              project.execute_hooks(data, :resource_access_token_hooks)
-            end
-          end
-
-          context 'when feature flag is disabled' do
-            let(:data) { { interval: :thirty_days } }
-
-            before do
-              stub_feature_flags(extended_expiry_webhook_execution_setting: false)
-            end
-
-            it 'adds webhook to the execution list since no setting is there' do
               expect(WebHookService)
                 .to receive(:new)
                 .with(group_hook, data, 'resource_access_token_hooks', idempotency_key: anything)
@@ -4757,6 +4757,48 @@ RSpec.describe Project, feature_category: :groups_and_projects do
     context 'project belongs to user' do
       it 'returns false' do
         expect(project.custom_roles_enabled?).to be false
+      end
+    end
+  end
+
+  describe '#project_epics_enabled?' do
+    context 'project belongs to group' do
+      let_it_be(:project) { create(:project, :in_group) }
+
+      context 'root ancestor has project epics available' do
+        it 'returns true' do
+          allow(project.group).to receive(:project_epics_enabled?).and_return(true)
+
+          expect(project.project_epics_enabled?).to be true
+        end
+      end
+
+      context 'when feature flag project_work_item_epics is disabled' do
+        before do
+          stub_feature_flags(project_work_item_epics: false)
+        end
+
+        it 'returns false' do
+          expect(project.project_epics_enabled?).to be false
+        end
+      end
+    end
+
+    context 'project belongs to user' do
+      let(:project) { build_stubbed(:project) }
+
+      it 'returns true' do
+        expect(project.project_epics_enabled?).to be true
+      end
+
+      context 'when feature flag project_work_item_epics is disabled' do
+        before do
+          stub_feature_flags(project_work_item_epics: false)
+        end
+
+        it 'returns false' do
+          expect(project.project_epics_enabled?).to be false
+        end
       end
     end
   end

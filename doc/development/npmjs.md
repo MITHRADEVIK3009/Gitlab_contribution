@@ -2,9 +2,8 @@
 stage: none
 group: unassigned
 info: Any user with at least the Maintainer role can merge updates to this content. For details, see https://docs.gitlab.com/ee/development/development_processes.html#development-guidelines-review.
+title: npm package publishing guidelines
 ---
-
-# npm package publishing guidelines
 
 GitLab uses npm packages as a means to improve code reuse and modularity in and across projects.
 This document outlines the best practices and guidelines for securely publishing npm packages to npmjs.com.
@@ -76,7 +75,7 @@ To set up publishing through GitLab CI/CD:
 
 ### Example CI/CD configuration
 
-Below is an example `.gitlab-ci.yml` configuration for publishing an NPM package. This codeblock isn't meant to be used as-is and will require changes depending on your configuration. This means that you will need to modify the example below to include the location of your npmjs publishing token. 
+Below is an example `.gitlab-ci.yml` configuration for publishing an NPM package. This codeblock isn't meant to be used as-is and will require changes depending on your configuration. This means that you will need to modify the example below to include the location of your npmjs publishing token.
 
 ```yaml
 stages:
@@ -93,7 +92,7 @@ test:
 
 build:
   stage: build
-  image: node:18
+  image: node:22
   script:
     - npm ci
     - npm run build

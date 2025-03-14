@@ -45,6 +45,7 @@
     - [Matcher entry](#matcher-entry)
     - [Matcher chain methods](#matcher-chain-methods)
   - [Matcher internals](#matcher-internals)
+- [Debugging](#debugging)
 - [Benefits](#benefits)
   - [Loose coupling, high cohesion](#loose-coupling-high-cohesion)
   - [No need to write or test service classes](#no-need-to-write-or-test-service-classes)
@@ -67,6 +68,7 @@
   - [DeclarativePolicy guidelines](#declarativepolicy-guidelines)
   - [Testing DeclarativePolicy authorization policies](#testing-declarativepolicy-authorization-policies)
   - [Guidelines for writing tests using this pattern](#guidelines-for-writing-tests-using-this-pattern)
+- [Coding standards for Remote Development domain](#coding-standards-for-remote-development-domain)
 - [FAQ](#faq)
   - [Why is the Result class in the top level lib directory?](#why-is-the-result-class-in-the-top-level-lib-directory)
   - [What are all the `noinspection` comments in the code?](#what-are-all-the-noinspection-comments-in-the-code)
@@ -368,6 +370,43 @@ end
 
 You can choose which is more appropriate for your use case.
 
+#### Usage of variables in pattern matching
+
+You can also use variables in pattern matching. In the following example, `id_to_find` is used in
+the pattern match via
+[the `^` pattern operator](https://docs.ruby-lang.org/en/master/syntax/pattern_matching_rdoc.html#label-Appendix+A.+Pattern+syntax)
+
+```ruby
+id_to_find = 2
+hash = [{ id: 1, value: "a" }, { id: 2, value: "b" }, { id: 3, value: "c" }]
+hash => [
+  *_,
+  {
+    id: ^id_to_find,
+    value: value
+  },
+  *_
+]
+puts value # => b
+```
+
+You can also use expressions via the `^(....)` pattern operator:
+
+```ruby
+major_release = 1
+minor_release = 2
+hash = [{ id: "1.1", value: "a" }, { id: "1.2", value: "b" }, { id: "1.3", value: "c" }]
+hash => [
+  *_,
+  {
+    id: ^("#{major_release}.#{minor_release}"),
+    value: value
+  },
+  *_
+]
+puts value # => b
+```
+
 #### Do not use type safety on unvalidated user-provided values
 
 We do not want to use type safety on values which come directly from user input, and have not yet been validated.
@@ -612,10 +651,7 @@ class Update < BaseMutation
   
     response = ::RemoteDevelopment::CommonService.execute(
       domain_main_class: ::RemoteDevelopment::WorkspaceOperations::Update::Main,
-      domain_main_class_args: domain_main_class_args,
-      auth_ability: :update_workspace,
-      auth_subject: workspace,
-      current_user: current_user
+      domain_main_class_args: domain_main_class_args
     )
   
     response_object = response.success? ? response.payload[:workspace] : nil
@@ -635,11 +671,14 @@ You will notice this looks very different than the [standard Service class patte
 
 Since all of our domain logic is in the domain layer and models, the Service layer is cohesive - it only has a limited set of explicit and specific responsibilities:
 
-1. Perform authorization, if necessary
 1. Accept the arguments passed from the API layer, and pass them to the correct `Main` class in the Domain Logic layer.
 1. Inject additional dependencies, such as [Remote Development Settings](#remote-development-settings) and logger, into the Domain Logic layer.
 1. Convert the "`response_hash`" return value from the Domain Logic layer into a `ServiceResponse` object.
 1. [Enforce at runtime](#enforcement-of-patterns) the [Functional Patterns](#functional-patterns) used within the domain.
+
+Currently, the only external entry point into the service layer (which is the only entry into our domain code) is via the GraphQL API layer.
+An internal rest endpoint [exists](https://gitlab.com/gitlab-org/gitlab/-/blob/ca57fdeefd84387919910644501f82ca5eb0b299/ee/lib/ee/api/internal/kubernetes.rb) which exercises domain logic, but it is internal with no user identity to authorize.
+We can leverage this setup to handle authorization centrally in the GraphQL API layer in line with [exceptions to defense-in-depth authorization](https://docs.gitlab.com/development/permissions/authorizations/#exceptions).
 
 Given this limited responsiblity and the strictly consistent patterns used in the Domain layer, this means we can use a single, generic `CommonService` class for the entire domain, and do not need to write (or test) individual service classes for each use case.
 The `GitLab::Fp` module stands for "Functional Programming", and contains helper methods used with these patterns. 
@@ -653,13 +692,7 @@ class CommonService
   extend Gitlab::Fp::RopHelpers
   extend ServiceResponseFactory
 
-  def self.execute(domain_main_class:, domain_main_class_args:, auth_ability:, auth_subject: nil, current_user: nil)
-    authorize!(
-      current_user: current_user,
-      auth_ability: auth_ability,
-      auth_subject: auth_subject
-    )
-
+  def self.execute(domain_main_class:, domain_main_class_args: )
     main_class_method = retrieve_single_public_singleton_method(domain_main_class)
 
     settings = ::RemoteDevelopment::Settings.get(RemoteDevelopment::Settings::DefaultSettings.default_settings.keys)
@@ -670,12 +703,6 @@ class CommonService
     )
 
     create_service_response(response_hash)
-  end
-
-  def self.authorize!(auth_ability:, auth_subject:, current_user:)
-    return unless auth_ability
-
-    raise "User is not authorized to perform this action" unless current_user.can?(auth_ability, auth_subject)
   end
 end
 ```
@@ -871,8 +898,8 @@ It expects the array to specify step classes in the same order as the chain of t
          ...
          with_err_result_for_step(
                     {
-                      step_class: RemoteDevelopment::WorkspaceOperations::Create::Authorizer,
-                      returned_message: RemoteDevelopment::Messages::Unauthorized.new(err_message_content)
+                      step_class: RemoteDevelopment::WorkspaceOperations::Create::Creator,
+                      returned_message: RemoteDevelopment::Messages::WorkspaceCreateFailed.new(err_message_content)
                     }
                   )
     ```
@@ -909,6 +936,26 @@ For the final configuration step in `setup_mock_expectations_for_steps`, we setu
 
 Finally, we call the passed block that in turn calls the ROP main class method being tested. We then use the `expected_return_value_matcher` configured in the `and_return_expected_value` matcher chain method to
 assert the expected return value.
+
+## Debugging
+
+Viewing workspaces logs:
+
+1. In terminal `tail -f log/remote_development.log | jq`
+
+Viewing workspaces logs with `config_to_apply` included in reconciliation response (which may contain
+sensitive information and secrets):
+
+1. Edit `env.runit` in GDK dir
+1. Add
+    ```
+    #--- Begin Workspaces settings ---#
+    export GITLAB_DEBUG_WORKSPACES_OBSERVE_CONFIG_TO_APPLY=true
+    #--- End Workspaces settings ---#
+    ```
+1. `gdk restart`
+1. In terminal `tail -f log/remote_development.log | jq`
+1. Search for `"config_to_apply":`
 
 ## Benefits
 
@@ -962,7 +1009,7 @@ For example, the former approach is already being used to inject the existing Gi
 
 ### 'describe #method' RSpec blocks are usually unnecessary
 
-Since much of the Domain Logic layer logic is in classes with a single singleton (class) method entry point, there is no need to have `describe .method do` blocks in specs for these classes. Omitting it saves two characters worth of indentation line length. And most of these classes and methods are named with a standard and predictable convention anyway, such as `Authorizer.authorize` and `Creator.create`.
+Since much of the Domain Logic layer logic is in classes with a single singleton (class) method entry point, there is no need to have `describe .method do` blocks in specs for these classes. Omitting it saves two characters worth of indentation line length. And most of these classes and methods are named with a standard and predictable convention anyway, such as `DevfileFlattener.flatten` and `Creator.create`.
 
 We also tend to group all base `let` fixture declarations in the top-level global describe block rather than trying to sort them out into their specific contexts, for ease of writing/maintenance/readability/consistency. Only `let` declarations which override a global one of the same name are included in a specific context.
 
@@ -1306,6 +1353,23 @@ For available user roles, refer to: https://docs.gitlab.com/ee/user/permissions.
   end
 ```
 
+## Coding standards for Remote Development domain
+
+In addition to the patterns/etc. mentioned above, there are other coding standards which we wish to
+enforce in the Remote Development domain / bounded context.
+
+Guidelines for these domain-specific standards:
+
+- They should not conflict with any standards in the wider codebase
+- They may introduce additional standards which do not exist in the wider codebase
+- They should be dicussed and have some level of consensus among the group's engineers, and the resulting
+  decision should be linked along with the standard in this section.
+- They should ideally be enforced by linters, but if that is not possible/practical/easy,
+   they can start with just documentation in this section.
+
+Existing standards:
+
+1. Prefer double-quotes over single-quotes for delimiting String literals, even non-interpolated ones. [team decision](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/124398#note_1444988985), [wider dicussion](https://gitlab.com/gitlab-org/gitlab/-/issues/198046)
 
 ## FAQ
 

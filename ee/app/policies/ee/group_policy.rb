@@ -630,6 +630,10 @@ module EE
         enable :read_billable_member
       end
 
+      rule { custom_role_enables_admin_group_member & ~owner }.policy do
+        prevent :activate_group_member
+      end
+
       rule { custom_role_enables_read_crm_contact }.enable(:read_crm_contact)
 
       rule { custom_role_enables_admin_group_member & service_accounts_available }.policy do
@@ -658,6 +662,8 @@ module EE
         enable :admin_member_role
         enable :view_member_roles
       end
+
+      rule { ~is_gitlab_com }.prevent :admin_member_role
 
       rule { custom_role_enables_admin_cicd_variables }.policy do
         enable :admin_cicd_variables

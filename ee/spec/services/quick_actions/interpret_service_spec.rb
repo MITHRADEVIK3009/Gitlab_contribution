@@ -736,6 +736,40 @@ RSpec.describe QuickActions::InterpretService, feature_category: :team_planning 
       end
     end
 
+    context 'set_parent command' do
+      context 'on an issue' do
+        let_it_be(:issue) { create(:issue, project: project) }
+
+        context 'when epics are enabled' do
+          before do
+            stub_licensed_features(epics: true)
+          end
+
+          it 'allows the /set_parent command' do
+            expect(service.available_commands(issue)).to include(a_hash_including(name: :set_parent))
+          end
+        end
+
+        context 'when epics are disabled' do
+          before do
+            stub_licensed_features(epics: false)
+          end
+
+          it 'does not allow the /set_parent command' do
+            expect(service.available_commands(issue)).not_to include(a_hash_including(name: :set_parent))
+          end
+        end
+      end
+
+      context 'on a work_item' do
+        let_it_be(:work_item) { create(:work_item, :task, project: project) }
+
+        it 'allows the /set_parent command' do
+          expect(service.available_commands(work_item)).to include(a_hash_including(name: :set_parent))
+        end
+      end
+    end
+
     context 'epic command' do
       let_it_be_with_reload(:epic) { create(:epic, group: group) }
       let_it_be_with_reload(:private_epic) { create(:epic, group: create(:group, :private)) }
@@ -1541,6 +1575,29 @@ RSpec.describe QuickActions::InterpretService, feature_category: :team_planning 
         it 'applies the correct explanation' do
           _, explanations = service.explain(content, issue_work_item)
           expect(explanations).to eq(["Change item's parent to #{epic_work_item.to_reference}."])
+        end
+      end
+    end
+
+    describe 'milestone command' do
+      context 'on group-level work items' do
+        let_it_be(:group_milestone) { create(:milestone, group: group, title: 'Group Milestone') }
+        let_it_be(:group_work_item) { create(:work_item, :epic, :group_level, namespace: group) }
+        let_it_be(:group_service) { described_class.new(container: group, current_user: developer) }
+
+        before do
+          group.add_developer(developer)
+          stub_licensed_features(epics: true)
+        end
+
+        it 'includes the milestone command in available commands for group level work items' do
+          expect(group_service.available_commands(group_work_item)).to include(a_hash_including(name: :milestone))
+        end
+
+        it 'updates the milestone on a group level work item' do
+          _, updates, _ = group_service.execute("/milestone %\"#{group_milestone.title}\"", group_work_item)
+
+          expect(updates).to eq(milestone_id: group_milestone.id)
         end
       end
     end

@@ -3,7 +3,7 @@ import {
   PAGINATION_SORT_DIRECTION_DESC,
 } from '~/analytics/cycle_analytics/constants';
 import { convertObjectPropsToCamelCase } from '~/lib/utils/common_utils';
-import { transformRawStages, prepareStageErrors, formatMedianValues } from '../utils';
+import { transformRawStages, formatMedianValues } from '../utils';
 import * as types from './mutation_types';
 
 export default {
@@ -92,18 +92,6 @@ export default {
     state.isFetchingGroupStagesAndEvents = false;
     state.stages = transformRawStages(stages);
   },
-  [types.REQUEST_GROUP_LABELS](state) {
-    state.isFetchingGroupLabels = true;
-    state.defaultGroupLabels = [];
-  },
-  [types.RECEIVE_GROUP_LABELS_ERROR](state) {
-    state.isFetchingGroupLabels = false;
-    state.defaultGroupLabels = [];
-  },
-  [types.RECEIVE_GROUP_LABELS_SUCCESS](state, groupLabels = []) {
-    state.isFetchingGroupLabels = false;
-    state.defaultGroupLabels = groupLabels.map(convertObjectPropsToCamelCase);
-  },
   [types.INITIALIZE_VSA](
     state,
     {
@@ -148,20 +136,6 @@ export default {
   },
   [types.INITIALIZE_VALUE_STREAM_SUCCESS](state) {
     state.isLoading = false;
-  },
-  [types.REQUEST_CREATE_VALUE_STREAM](state) {
-    state.createValueStreamErrors = {};
-  },
-  [types.RECEIVE_CREATE_VALUE_STREAM_ERROR](state, { data: { stages = [] }, errors = {} }) {
-    const { stages: stageErrors = {}, ...rest } = errors;
-    state.createValueStreamErrors = { ...rest, stages: prepareStageErrors(stages, stageErrors) };
-  },
-  [types.REQUEST_UPDATE_VALUE_STREAM](state) {
-    state.createValueStreamErrors = {};
-  },
-  [types.RECEIVE_UPDATE_VALUE_STREAM_ERROR](state, { data: { stages = [] }, errors = {} }) {
-    const { stages: stageErrors = {}, ...rest } = errors;
-    state.createValueStreamErrors = { ...rest, stages: prepareStageErrors(stages, stageErrors) };
   },
   [types.REQUEST_DELETE_VALUE_STREAM](state) {
     state.isDeletingValueStream = true;

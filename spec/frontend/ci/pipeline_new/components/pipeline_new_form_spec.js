@@ -35,9 +35,6 @@ jest.mock('~/lib/utils/url_utility', () => ({
 
 const defaultProps = {
   projectId: mockProjectId,
-  pipelinesPath: '/root/project/-/pipelines',
-  pipelinesEditorPath: '/root/project/-/ci/editor',
-  canViewPipelineEditor: true,
   defaultBranch: 'main',
   refParam: 'main',
   settingsLink: '',
@@ -46,10 +43,13 @@ const defaultProps = {
 };
 
 const defaultProvide = {
-  projectPath: '/root/project/-/pipelines/config_variables',
-  userRole: 'Maintainer',
+  canViewPipelineEditor: true,
   identityVerificationRequired: true,
   identityVerificationPath: '/test',
+  pipelineEditorPath: '/root/project/-/ci/editor',
+  pipelinesPath: '/root/project/-/pipelines',
+  projectPath: '/root/project/-/pipelines/config_variables',
+  userRole: 'Maintainer',
 };
 
 describe('Pipeline New Form', () => {
@@ -79,6 +79,7 @@ describe('Pipeline New Form', () => {
 
   const createComponentWithApollo = async ({
     props = {},
+    provide = {},
     mountFn = shallowMountExtended,
     stubs = {},
     ciInputsForPipelines = false,
@@ -90,6 +91,7 @@ describe('Pipeline New Form', () => {
       apolloProvider: mockApollo,
       provide: {
         ...defaultProvide,
+        ...provide,
         glFeatures: {
           ciInputsForPipelines,
         },
@@ -157,12 +159,10 @@ describe('Pipeline New Form', () => {
 
   describe('Pipeline variables form', () => {
     describe('when user has permission to view variables', () => {
-      beforeEach(async () => {
+      it('renders the pipeline variables form component', async () => {
         pipelineCreateMutationHandler.mockResolvedValue(mockPipelineCreateMutationResponse);
         await createComponentWithApollo();
-      });
 
-      it('renders the pipeline variables form component', () => {
         expect(findPipelineVariablesForm().exists()).toBe(true);
         expect(findPipelineVariablesForm().props()).toMatchObject({
           isMaintainer: true,
@@ -172,6 +172,9 @@ describe('Pipeline New Form', () => {
       });
 
       it('passes variables to the create mutation', async () => {
+        pipelineCreateMutationHandler.mockResolvedValue(mockPipelineCreateMutationResponse);
+        await createComponentWithApollo();
+
         const variables = [{ key: 'TEST_VAR', value: 'test_value' }];
         findPipelineVariablesForm().vm.$emit('variables-updated', variables);
         findForm().vm.$emit('submit', dummySubmitEvent);
@@ -180,9 +183,27 @@ describe('Pipeline New Form', () => {
         expect(pipelineCreateMutationHandler).toHaveBeenCalledWith({
           input: {
             ref: 'main',
-            projectPath: '/root/project/-/pipelines/config_variables',
+            projectPath: defaultProvide.projectPath,
             variables,
           },
+        });
+      });
+
+      describe('ref param', () => {
+        it('provides refParam as ref.fullName when available', async () => {
+          pipelineCreateMutationHandler.mockResolvedValue(mockPipelineCreateMutationResponse);
+          await createComponentWithApollo();
+
+          expect(findPipelineVariablesForm().props('refParam')).toBe(
+            `refs/heads/${defaultProps.refParam}`,
+          );
+        });
+
+        it('provides refParam as ref.shortName when available', async () => {
+          pipelineCreateMutationHandler.mockResolvedValue(mockPipelineCreateMutationResponse);
+          await createComponentWithApollo({ props: { refParam: 'another-branch' } });
+
+          expect(findPipelineVariablesForm().props('refParam')).toBe('another-branch');
         });
       });
     });
@@ -237,7 +258,7 @@ describe('Pipeline New Form', () => {
       expect(pipelineCreateMutationHandler).toHaveBeenCalledWith({
         input: {
           ref: 'main',
-          projectPath: '/root/project/-/pipelines/config_variables',
+          projectPath: defaultProvide.projectPath,
           variables: [],
         },
       });
@@ -305,7 +326,7 @@ describe('Pipeline New Form', () => {
 
       it('does not show pipeline configuration button for user who cannot view', async () => {
         await createComponentWithApollo({
-          props: { canViewPipelineEditor: false },
+          provide: { canViewPipelineEditor: false },
         });
 
         expect(findPipelineConfigButton().exists()).toBe(false);

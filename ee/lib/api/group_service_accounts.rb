@@ -12,6 +12,7 @@ module API
       set_current_organization
     end
 
+    helpers ::API::Helpers::PersonalAccessTokensHelpers
     helpers do
       def user
         user_group.provisioned_users.find_by_id(params[:user_id])
@@ -31,7 +32,7 @@ module API
       resource :service_accounts do
         desc 'Create a service account user' do
           detail 'Create a service account user'
-          success Entities::UserSafe
+          success Entities::ServiceAccount
           failure [
             { code: 400, message: '400 Bad request' },
             { code: 401, message: '401 Unauthorized' },
@@ -65,7 +66,7 @@ module API
 
         desc 'Get list of service account users' do
           detail 'Get list of service account users'
-          success Entities::UserSafe
+          success Entities::ServiceAccount
           failure [
             { code: 400, message: '400 Bad request' },
             { code: 401, message: '401 Unauthorized' },
@@ -121,6 +122,39 @@ module API
           end
         end
 
+        desc 'Update a service account user' do
+          detail 'Update a service account user'
+          success Entities::ServiceAccount
+          failure [
+            { code: 400, message: '400 Bad request' },
+            { code: 401, message: '401 Unauthorized' },
+            { code: 403, message: '403 Forbidden' },
+            { code: 404, message: '404 User not found' }
+          ]
+        end
+
+        params do
+          requires :user_id, type: Integer, desc: 'The ID of the service account user'
+          optional :name, type: String, desc: 'Name of the user'
+          optional :username, type: String, desc: 'Username of the user'
+        end
+
+        patch ":user_id" do
+          validate_service_account_user
+
+          update_params = declared_params(include_missing: false)
+
+          response = ::Namespaces::ServiceAccounts::UpdateService
+                       .new(current_user, user, update_params)
+                       .execute
+
+          if response.success?
+            present response.payload[:user], with: Entities::ServiceAccount, current_user: current_user
+          else
+            render_api_error!(response.message, response.reason)
+          end
+        end
+
         resource ":user_id/personal_access_tokens" do
           desc 'Create a personal access token. Available only for group owners.' do
             detail 'This feature was introduced in GitLab 16.1'
@@ -128,12 +162,10 @@ module API
           end
 
           params do
-            requires :name, type: String, desc: 'The name of the personal access token'
+            use :create_personal_access_token_params
             requires :scopes, type: Array[String], coerce_with: ::API::Validations::Types::CommaSeparatedToArray.coerce,
               values: ::Gitlab::Auth.all_available_scopes.map(&:to_s),
               desc: 'The array of scopes of the personal access token'
-            optional :expires_at, type: Date,
-              desc: 'The expiration date of the personal access token in ISO 8601 format'
           end
 
           post do

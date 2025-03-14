@@ -34,7 +34,7 @@ RSpec.describe 'getting a work item list for a project', feature_category: :team
   describe 'work items with widgets' do
     let(:widgets_data) { graphql_dig_at(items_data, :node, :widgets) }
 
-    context 'with status widget' do
+    context 'with verification status widget' do
       let_it_be(:work_item1) { create(:work_item, :satisfied_status, project: project) }
       let_it_be(:work_item2) { create(:work_item, :failed_status, project: project) }
       let_it_be(:work_item3) { create(:work_item, :requirement, project: project) }
@@ -46,8 +46,8 @@ RSpec.describe 'getting a work item list for a project', feature_category: :team
             id
             widgets {
               type
-              ... on WorkItemWidgetStatus {
-                status
+              ... on WorkItemWidgetVerificationStatus {
+                verificationStatus
               }
             }
           }
@@ -59,7 +59,7 @@ RSpec.describe 'getting a work item list for a project', feature_category: :team
         stub_licensed_features(requirements: true, okrs: true)
       end
 
-      it 'returns work items including status', :aggregate_failures do
+      it 'returns work items including verification status', :aggregate_failures do
         post_graphql(query, current_user: current_user)
 
         expect(item_ids).to contain_exactly(
@@ -68,9 +68,9 @@ RSpec.describe 'getting a work item list for a project', feature_category: :team
           work_item3.to_global_id.to_s
         )
         expect(widgets_data).to include(
-          a_hash_including('status' => 'satisfied'),
-          a_hash_including('status' => 'failed'),
-          a_hash_including('status' => 'unverified')
+          a_hash_including('verificationStatus' => 'satisfied'),
+          a_hash_including('verificationStatus' => 'failed'),
+          a_hash_including('verificationStatus' => 'unverified')
         )
       end
 
@@ -85,8 +85,8 @@ RSpec.describe 'getting a work item list for a project', feature_category: :team
       end
 
       context 'when filtering' do
-        context 'with status widget' do
-          let(:item_filter_params) { 'statusWidget: { status: FAILED }' }
+        context 'with verification status widget' do
+          let(:item_filter_params) { 'verificationStatusWidget: { verificationStatus: FAILED }' }
 
           it 'filters by status argument' do
             post_graphql(query, current_user: current_user)
@@ -380,6 +380,52 @@ RSpec.describe 'getting a work item list for a project', feature_category: :team
 
     %w[created updated due closed].each do |field|
       it_behaves_like 'filters work items by date', field
+    end
+  end
+
+  context 'when work item epics are present' do
+    let_it_be(:epic1) { create(:work_item, :epic, project: project) }
+    let_it_be(:epic2) { create(:work_item, :epic, project: project) }
+    let_it_be(:issue) { create(:work_item, :issue, project: project) }
+
+    context 'when licensed feature is available' do
+      before do
+        stub_licensed_features(epics: true)
+      end
+
+      it 'returns work items including epics' do
+        post_graphql(query, current_user: current_user)
+
+        expect(item_ids).to contain_exactly(
+          epic1.to_global_id.to_s,
+          epic2.to_global_id.to_s,
+          issue.to_global_id.to_s
+        )
+      end
+
+      context 'when feature flag project_work_item_epics is disabled' do
+        before do
+          stub_feature_flags(project_work_item_epics: false)
+        end
+
+        it 'returns work items excluding epics' do
+          post_graphql(query, current_user: current_user)
+
+          expect(item_ids).to contain_exactly(issue.to_global_id.to_s)
+        end
+      end
+    end
+
+    context 'when licensed feature is not available' do
+      before do
+        stub_licensed_features(epics: false)
+      end
+
+      it 'returns work items excluding epics' do
+        post_graphql(query, current_user: current_user)
+
+        expect(item_ids).to contain_exactly(issue.to_global_id.to_s)
+      end
     end
   end
 

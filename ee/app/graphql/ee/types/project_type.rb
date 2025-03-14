@@ -389,6 +389,14 @@ module EE
           resolver: ::Resolvers::Sbom::ComponentResolver,
           experiment: { milestone: '17.9' }
 
+        field :component_versions,
+          [::Types::Sbom::ComponentVersionType],
+          null: false,
+          authorize: :read_dependency,
+          description: 'Find software dependency versions by component.',
+          resolver: ::Resolvers::Sbom::ComponentVersionResolver,
+          experiment: { milestone: '17.10' }
+
         field :merge_requests_disable_committers_approval, GraphQL::Types::Boolean,
           null: false,
           description: 'Indicates that committers of the given merge request cannot approve.'
@@ -589,6 +597,10 @@ module EE
         field :target_branch_rules, ::Types::Projects::TargetBranchRuleType.connection_type,
           null: true,
           description: 'Target branch rules of the project.'
+
+        field :allowed_statuses, ::Types::WorkItems::Widgets::StatusType.connection_type,
+          null: true, description: 'Allowed statuses for the project.',
+          experiment: { milestone: '17.8' }, resolver: ::Resolvers::WorkItems::Widgets::StatusResolver
       end
 
       def tracking_key

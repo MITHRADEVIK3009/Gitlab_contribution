@@ -579,7 +579,8 @@ reconfigure the GitLab application servers to remove the `default` storage becau
 
 To work around the limitation:
 
-1. Define an additional storage location on the new Gitaly service and configure the additional storage to be `default`.
+1. Define an additional storage location on the new Gitaly service and configure the additional storage to be `default`. The storage location must have a
+   Gitaly service running and available to avoid issues with database migrations that expect working storages.
 1. In the [**Admin** area](../repository_storage_paths.md#configure-where-new-repositories-are-stored), set `default` to a weight of zero
    to prevent repositories being stored there.
 
@@ -1116,10 +1117,7 @@ When you enable commit signing in Gitaly:
 
 - GitLab signs all commits made through the UI.
 - The signature verifies the committer's identity, not the author's identity.
-- GitLab uses these default values for the committer:
-
-  - Email: `noreply@gitlab.com`
-  - Name: `GitLab`
+- You can configure Gitaly to reflect that a commit has been committed by your instance by setting `committer_email` and `committer_name`. For example, on GitLab.com these configuration options are set to `noreply@gitlab.com` and `GitLab`.
 
 `rotated_signing_keys` is a list of keys to use for verification only. Gitaly tries to verify a web commit using the configured `signing_key`, and then uses
 the rotated keys one by one until it succeeds. Set the `rotated_signing_keys` option when either:

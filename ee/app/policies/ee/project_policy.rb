@@ -41,6 +41,11 @@ module EE
         in_group? && @subject.feature_available?(:project_level_compliance_violations_report)
       end
 
+      with_scope :subject
+      condition(:project_epics_available) do
+        @subject.project_epics_enabled? && @subject.licensed_feature_available?(:epics)
+      end
+
       with_scope :global
       condition(:is_development) { Rails.env.development? }
 
@@ -564,6 +569,7 @@ module EE
       rule { can?(:read_security_resource) }.policy do
         enable :read_project_security_dashboard
         enable :create_vulnerability_export
+        enable :create_vulnerability_archive_export
         enable :admin_vulnerability_issue_link
         enable :admin_vulnerability_merge_request_link
         enable :admin_vulnerability_external_issue_link
@@ -876,6 +882,10 @@ module EE
 
       rule { can_admin_compliance_framework_in_group }.enable :admin_compliance_framework
 
+      rule { project_epics_available & planner_or_reporter_access & can?(:create_issue) }.policy do
+        enable :create_epic
+      end
+
       rule { (admin | owner | auditor) & project_level_compliance_dashboard_enabled }.policy do
         enable :read_compliance_dashboard
       end
@@ -926,6 +936,7 @@ module EE
         enable :read_vulnerability
         enable :read_security_resource
         enable :create_vulnerability_export
+        enable :create_vulnerability_archive_export
       end
 
       rule { custom_role_enables_admin_merge_request }.policy do

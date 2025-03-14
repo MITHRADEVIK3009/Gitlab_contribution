@@ -157,6 +157,17 @@ module EE
           experiment: { milestone: '17.8' },
           resolver: ::Resolvers::RemoteDevelopment::Namespace::ClusterAgentsResolver
 
+        field :custom_fields,
+          null: true,
+          description: 'Custom fields configured for the namespace. ' \
+            'Available only when feature flag `custom_fields_feature` is enabled.',
+          resolver: ::Resolvers::Issuables::CustomFieldsResolver,
+          experiment: { milestone: '17.10' }
+
+        field :allowed_statuses, ::Types::WorkItems::Widgets::StatusType.connection_type,
+          null: true, description: 'Allowed statuses for the namespace.',
+          experiment: { milestone: '17.8' }, resolver: ::Resolvers::WorkItems::Widgets::StatusResolver
+
         def product_analytics_stored_events_limit
           object.root_ancestor.product_analytics_stored_events_limit
         end

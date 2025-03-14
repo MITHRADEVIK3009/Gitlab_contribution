@@ -806,15 +806,15 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
     end
 
     describe 'vulnerability permissions' do
-      describe 'dismiss_vulnerability' do
-        context 'with developer' do
-          let(:current_user) { developer }
+      context 'with developer' do
+        let(:current_user) { developer }
 
-          include_context 'when security dashboard feature is not available'
-          it { is_expected.to be_disallowed(:admin_vulnerability) }
-          it { is_expected.to be_disallowed(:read_vulnerability) }
-          it { is_expected.to be_disallowed(:create_vulnerability_export) }
-        end
+        include_context 'when security dashboard feature is not available'
+
+        it { is_expected.to be_disallowed(:admin_vulnerability) }
+        it { is_expected.to be_disallowed(:read_vulnerability) }
+        it { is_expected.to be_disallowed(:create_vulnerability_export) }
+        it { is_expected.to be_disallowed(:create_vulnerability_archive_export) }
       end
     end
 
@@ -2912,6 +2912,7 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
           [
             :access_security_and_compliance,
             :create_vulnerability_export,
+            :create_vulnerability_archive_export,
             :read_security_resource,
             :read_vulnerability,
             :read_vulnerability_feedback,
@@ -4801,6 +4802,52 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
 
       it 'denies access to pages multiple deployments' do
         is_expected.not_to allow_action(:pages_multiple_versions)
+      end
+    end
+  end
+
+  describe 'create_epic' do
+    where(:current_user, :match_role_permissions) do
+      ref(:owner)      | be_allowed(:create_epic)
+      ref(:maintainer) | be_allowed(:create_epic)
+      ref(:developer)  | be_allowed(:create_epic)
+      ref(:reporter)   | be_allowed(:create_epic)
+      ref(:planner)    | be_allowed(:create_epic)
+      ref(:guest)      | be_disallowed(:create_epic)
+      ref(:non_member) | be_disallowed(:create_epic)
+    end
+
+    with_them do
+      context 'when epics feature is available' do
+        before do
+          stub_licensed_features(epics: true)
+        end
+
+        it { is_expected.to match_role_permissions }
+
+        context 'when project_work_item_epics feature flag is disabled' do
+          before do
+            stub_feature_flags(project_work_item_epics: false)
+          end
+
+          it { is_expected.to be_disallowed(:create_epic) }
+        end
+
+        context 'when issues are disabled for the project' do
+          before do
+            project.update!(issues_enabled: false)
+          end
+
+          it { is_expected.to be_disallowed(:create_epic) }
+        end
+      end
+
+      context 'when epic feature is not available' do
+        before do
+          stub_licensed_features(epics: false)
+        end
+
+        it { is_expected.to be_disallowed(:create_epic) }
       end
     end
   end

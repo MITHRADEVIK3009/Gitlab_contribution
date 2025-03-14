@@ -3,18 +3,22 @@
 module WorkItems
   module Widgets
     class Status < Base
-      # Adding this because test report 'passed' status should render a 'satisfied' badge
-      # for verification status, which is aligned with the current implementation and the widget
-      # requirements described at https://gitlab.com/gitlab-org/gitlab/-/issues/362155#verification-status-badge-display
-      STATUS_MAP = {
-        'passed' => 'satisfied',
-        'failed' => 'failed'
-      }.with_indifferent_access.freeze
+      # TODO - remove this once the widget table is implementeed
+      # https://gitlab.com/gitlab-org/gitlab/-/issues/498393
+      include GlobalID::Identification
 
-      def status
-        last_status = work_item.requirement&.last_test_report_state
+      # TODO - remove this once the widget table is implementeed
+      # All the below fields gets delegated to the model https://gitlab.com/gitlab-org/gitlab/-/issues/498393
+      def id
+        '10'
+      end
 
-        STATUS_MAP[last_status] || 'unverified'
+      def name
+        'Status'
+      end
+
+      def icon_name
+        'status icon'
       end
     end
   end

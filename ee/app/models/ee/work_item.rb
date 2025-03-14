@@ -86,16 +86,12 @@ module EE
 
     override :skip_metrics?
     def skip_metrics?
-      super || epic_work_item?
+      super || group_epic_work_item?
     end
 
     override :use_elasticsearch?
     def use_elasticsearch?
       namespace.use_elasticsearch?
-    end
-
-    def epic_work_item?
-      work_item_type.epic?
     end
 
     def es_parent
@@ -123,6 +119,14 @@ module EE
           end
         end
       end
+    end
+
+    override :supports_parent?
+    def supports_parent?
+      return false if work_item_type.issue? && !licensed_feature_available?(:epics)
+      return false if work_item_type.epic? && !licensed_feature_available?(:subepics)
+
+      hierarchy_supports_parent?
     end
 
     private

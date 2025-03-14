@@ -132,7 +132,7 @@ class Projects::MilestonesController < Projects::ApplicationController
 
   def flash_notice_for(milestone, group)
     safe_link = view_context.link_to('<u>group milestone</u>'.html_safe, group_milestone_path(group, milestone.iid))
-    view_context.safe_join([ERB::Util.html_escape(milestone.title), " promoted to ", safe_link])
+    view_context.safe_join([ERB::Util.html_escape(milestone.title), " promoted to ", safe_link, "."])
   end
 
   def destroy

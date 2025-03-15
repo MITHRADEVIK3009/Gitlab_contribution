@@ -1581,7 +1581,7 @@ class MergeRequest < ApplicationRecord
   end
 
   # Return the set of feature flags that will be created when merge request is accepted
-  def create_feature_flag
+  def extract_create_feature_flag_names
     if target_branch == project.default_branch
       Gitlab::CreatingFeatureFlagExtractor.new(description).extract_feature_flag_names
     end

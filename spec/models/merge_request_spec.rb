@@ -1961,6 +1961,50 @@ RSpec.describe MergeRequest, factory_default: :keep, feature_category: :code_rev
     end
   end
 
+  describe '#extract_create_feature_flag_names' do
+    let(:project) { create(:project) }
+    let(:description) { "This MR introduces new feature flags: create ^flag1, create ^flag2" }
+
+    subject { create(:merge_request, source_project: project, description: description) }
+
+    before do
+      subject.project.add_developer(subject.author)
+    end
+
+    context 'when target branch is the default branch' do
+      before do
+        allow(subject.project).to receive(:default_branch).and_return(subject.target_branch)
+      end
+
+      it 'extracts feature flag names from the description' do
+        extracted_flags = subject.extract_create_feature_flag_names
+
+        expect(extracted_flags).to contain_exactly('flag1', 'flag2')
+      end
+
+      it 'returns nil if no feature flags are found in the description' do
+        subject.description = "This MR does not include any feature flags."
+
+        extracted_flags = subject.extract_create_feature_flag_names
+
+        expect(extracted_flags).to eq([])
+      end
+    end
+
+    context 'when target branch is not the default branch' do
+      before do
+        allow(subject.project).to receive(:default_branch).and_return('main')
+        subject.target_branch = 'feature-branch'
+      end
+
+      it 'returns nil' do
+        extracted_flags = subject.extract_create_feature_flag_names
+
+        expect(extracted_flags).to be_nil
+      end
+    end
+  end
+
   describe '#issues_mentioned_but_not_closing' do
     let(:closing_issue) { create :issue, project: subject.project }
     let(:mentioned_issue) { create :issue, project: subject.project }

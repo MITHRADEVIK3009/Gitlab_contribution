@@ -89,7 +89,7 @@ module MergeRequests
     def create_feature_flag(merge_request)
       return unless current_user.can?(:create_feature_flag, merge_request.project)
 
-      feature_flag_names = merge_request.create_feature_flag
+      feature_flag_names = merge_request.extract_create_feature_flag_names
       return unless feature_flag_names
 
       feature_flag_names.each do |name|

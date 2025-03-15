@@ -71,6 +71,7 @@ export default {
       'FeatureFlags|Enable features for specific users and environments by configuring feature flag strategies.',
     ),
     noStrategiesText: s__('FeatureFlags|Feature Flag has no strategies'),
+    optionalText: s__('FeatureFlags|(optional)'),
   },
 
   ROLLOUT_STRATEGY_ALL_USERS,
@@ -159,33 +160,18 @@ export default {
     <fieldset>
       <div class="-gl-mx-5 gl-flex gl-flex-wrap">
         <div class="gl-mb-5 gl-w-full gl-px-5 md:gl-basis-1/3">
-          <label for="feature-flag-name" class="gl-font-bold"
-            >{{ s__('FeatureFlags|Name') }} *</label
-          >
-          <input id="feature-flag-name" v-model="formName" class="form-control" />
-        </div>
-      </div>
-
-      <div class="-gl-mx-5 gl-flex gl-flex-wrap">
-        <div class="gl-mb-5 gl-w-full gl-px-5 md:gl-basis-1/3">
-          <label for="feature-flag-description" class="gl-font-bold">
-            {{ s__('FeatureFlags|Description') }}
+          <label for="feature-flag-name" class="gl-font-bold">
+            {{ s__('FeatureFlags|Name') }}
           </label>
-          <textarea
-            id="feature-flag-description"
-            v-model="formDescription"
+          <input
+            id="feature-flag-name"
+            v-model="formName"
             class="form-control"
-            rows="4"
-          ></textarea>
+            required
+            aria-required="true"
+          />
         </div>
       </div>
-
-      <related-issues-root
-        v-if="showRelatedIssues"
-        :endpoint="featureFlagIssuesEndpoint"
-        :can-admin="true"
-        :show-categorized-issues="false"
-      />
 
       <div class="-gl-mx-5 gl-flex gl-flex-wrap">
         <div class="gl-mb-5 gl-w-full gl-px-5">
@@ -211,6 +197,28 @@ export default {
       <div v-else class="gl-border-t gl-flex gl-w-full gl-justify-center gl-py-6">
         <span>{{ $options.translations.noStrategiesText }}</span>
       </div>
+
+      <div class="-gl-mx-5 gl-flex gl-flex-wrap">
+        <div class="gl-mb-5 gl-w-full gl-px-5 md:gl-basis-1/3">
+          <label for="feature-flag-description" class="gl-font-bold">
+            {{ s__('FeatureFlags|Description') }} {{ $options.translations.optionalText }}
+          </label>
+          <textarea
+            id="feature-flag-description"
+            v-model="formDescription"
+            class="form-control"
+            rows="4"
+            aria-required="false"
+          ></textarea>
+        </div>
+      </div>
+
+      <related-issues-root
+        v-if="showRelatedIssues"
+        :endpoint="featureFlagIssuesEndpoint"
+        :can-admin="true"
+        :show-categorized-issues="false"
+      />
     </fieldset>
 
     <div class="gl-mr-6">

@@ -1962,7 +1962,7 @@ RSpec.describe MergeRequest, factory_default: :keep, feature_category: :code_rev
   end
 
   describe '#extract_create_feature_flag_names' do
-    let(:project) { create(:project) }
+    let_it_be(:project) { create(:project) }
     let(:description) { "This MR introduces new feature flags: create ^flag1, create ^flag2" }
 
     subject { create(:merge_request, source_project: project, description: description) }

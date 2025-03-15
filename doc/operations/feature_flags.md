@@ -60,6 +60,28 @@ To create and enable a feature flag:
 To change these settings, select **Edit** ({{< icon name="pencil" >}})
 next to any feature flag in the list.
 
+### Create feature flag automatically
+
+Alternatively, you can create feature flags in GitLab by including text matching the [feature flag creation pattern](#feature-flag-creation-pattern) in MR description to create the feature flag when the merge request has been merged. The created feature flag will be disabled for all environments by default. Later on, developers/operators can jump into the FF page or use API and manipulate the flag for A/B testing or such. You can also create multiple feature flags in one MR. 
+
+For example, if you include `create ^new_feature create ^new_feature_2` in merge description:
+
+- new_feature and new_feature_2 feature flags will be created automatically when the MR is merged.
+
+#### Feature flag creation pattern
+
+To automatically create feature flag, use the following keywords followed by the `^` and name of feature flag.
+
+Available keywords:
+
+- Create, Created, Creating, create, created, creating
+
+The default feature flag creation pattern regex:
+
+```shell
+\b[Cc]reat(?:e[sd]?|ing) \^([a-zA-Z0-9_\-]+)\b
+```
+
 ## Maximum number of feature flags
 
 The maximum number of feature flags per project on GitLab Self-Managed

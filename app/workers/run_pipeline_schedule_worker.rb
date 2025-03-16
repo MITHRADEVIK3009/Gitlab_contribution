@@ -56,7 +56,7 @@ class RunPipelineScheduleWorker
     owner = schedule.owner
     project = schedule.project
 
-    if owner.nil? || !owner.can?(:read_project, project)
+    if owner.nil? || !owner.can?(:create_pipeline, project)
       notify_project_owner(schedule)
       false
     else

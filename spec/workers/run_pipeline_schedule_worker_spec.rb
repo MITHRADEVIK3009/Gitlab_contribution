@@ -223,11 +223,11 @@ RSpec.describe RunPipelineScheduleWorker, feature_category: :pipeline_compositio
 
     context 'when the schedule owner is no longer available' do
       let_it_be(:maintainer) { create(:user) }
-      let_it_be(:new_owner) { create(:user) }
+      let_it_be(:maintainer_2) { create(:user) }
 
       before_all do
         project.add_maintainer(maintainer)
-        project.add_owner(new_owner)
+        project.add_maintainer(maintainer_2)
         user.destroy!
       end
 
@@ -240,15 +240,13 @@ RSpec.describe RunPipelineScheduleWorker, feature_category: :pipeline_compositio
 
       it 'sends an email to correct recipients' do
         expect do
-          worker.perform(pipeline_schedule.id, maintainer.id)
-        end.to have_enqueued_job.on_queue('mailers')
-        # Verify that emails are sent to all owners and maintainers
-        pipeline_schedule.project.owners_and_maintainers.each do |user|
-          expect(ActionMailer::Base.deliveries).to include_an_email(
-            to: user.notification_email,
-            subject: "Assign a new owner to the pipeline schedule: #{pipeline_schedule.description}"
-          )
-        end
+          perform_enqueued_jobs do
+            worker.perform(pipeline_schedule.id, maintainer.id)
+          end
+        end.to change { ActionMailer::Base.deliveries.count }.by(2)
+
+        expect(ActionMailer::Base.deliveries.first.to).to include(maintainer.email)
+        expect(ActionMailer::Base.deliveries.last.to).to include(maintainer_2.email)
       end
 
       it 'does not create a pipeline' do

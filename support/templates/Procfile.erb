@@ -18,7 +18,6 @@
 
 # Backend services
 #
-<%= '#' unless config.gitlab_k8s_agent.enabled and !config.gitlab_k8s_agent.configure_only %>gitlab-k8s-agent: exec /usr/bin/env OWN_PRIVATE_API_URL='<%= config.gitlab_k8s_agent.__private_api_url %>' <%= config.gitlab_k8s_agent.__command %> --configuration-file '<%= config.gitlab_k8s_agent.__config_file %>'
 <% if config.praefect? -%>
 praefect: exec <%= config.praefect.__praefect_build_bin_path %> --config <%= config.praefect.config_file %> serve
 <% config.praefect.__nodes.each_with_index do |praefect_node, index| -%>

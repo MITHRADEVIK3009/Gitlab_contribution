@@ -19,7 +19,8 @@ class RunPipelineScheduleWorker
 
     return unless schedule && schedule.project && user
 
-    check_if_schedule_owner_still_available(schedule)
+    return unless check_if_schedule_owner_still_available(schedule)
+
     options.symbolize_keys!
 
     if options[:scheduling]
@@ -54,9 +55,13 @@ class RunPipelineScheduleWorker
   def check_if_schedule_owner_still_available(schedule)
     owner = schedule.owner
     project = schedule.project
-    return unless owner.nil? || !owner.can?(:read_project, project)
 
-    notify_project_owner(schedule)
+    if owner.nil? || !owner.can?(:read_project, project)
+      notify_project_owner(schedule)
+      false
+    else
+      true
+    end
   end
 
   def notify_project_owner(schedule)

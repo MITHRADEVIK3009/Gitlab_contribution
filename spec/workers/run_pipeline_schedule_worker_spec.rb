@@ -11,9 +11,12 @@ RSpec.describe RunPipelineScheduleWorker, feature_category: :pipeline_compositio
     let_it_be(:group) { create(:group) }
     let_it_be(:project) { create(:project, :repository, namespace: group) }
     let_it_be(:user) { create(:user) }
-    let_it_be(:pipeline_schedule) { create(:ci_pipeline_schedule, :nightly, project: project) }
-
+    let_it_be(:pipeline_schedule) { create(:ci_pipeline_schedule, :nightly, project: project, owner: user) }
     let(:worker) { described_class.new }
+
+    before_all do
+      project.add_developer(user)
+    end
 
     around do |example|
       travel_to(pipeline_schedule.next_run_at + 1.hour) do
@@ -225,8 +228,6 @@ RSpec.describe RunPipelineScheduleWorker, feature_category: :pipeline_compositio
       before_all do
         project.add_maintainer(maintainer)
         project.add_owner(new_owner)
-        # Assign pipeline schedule a user and destroy that user
-        pipeline_schedule.update!(owner: user)
         user.destroy!
       end
 
@@ -250,18 +251,14 @@ RSpec.describe RunPipelineScheduleWorker, feature_category: :pipeline_compositio
         end
       end
 
-      # it 'does not create a pipeline' do
-      #   expect(Ci::CreatePipelineService).not_to receive(:new)
+      it 'does not create a pipeline' do
+        expect(Ci::CreatePipelineService).not_to receive(:new)
 
-      #   worker.perform(pipeline_schedule.id, maintainer.id)
-      # end
+        worker.perform(pipeline_schedule.id, maintainer.id)
+      end
     end
 
     context 'when the schedule owner is still available' do
-      before_all do
-        project.add_developer(user)
-        pipeline_schedule.update!(owner: user)
-      end
       it 'does not send any email notifications' do
         notification_service = instance_double(NotificationService)
         allow(NotificationService).to receive(:new).and_return(notification_service)

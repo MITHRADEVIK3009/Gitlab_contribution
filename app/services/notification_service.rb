@@ -572,8 +572,8 @@ class NotificationService
   end
 
   def pipeline_schedule_owner_unavailable(schedule)
-    project_maintainers_recipients(schedule, action: 'failed').each do |recipient|
-      mailer.pipeline_schedule_owner_unavailable_email(schedule, recipient.user).deliver_later
+    schedule.project.owners_and_maintainers.each do |recipient|
+      mailer.pipeline_schedule_owner_unavailable_email(schedule, recipient).deliver_later
     end
   end
 

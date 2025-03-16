@@ -223,11 +223,13 @@ RSpec.describe RunPipelineScheduleWorker, feature_category: :pipeline_compositio
 
     context 'when the schedule owner is no longer available' do
       let_it_be(:maintainer) { create(:user) }
+      let_it_be(:project_owner) { create(:user) }
       let_it_be(:maintainer_2) { create(:user) }
 
       before_all do
         project.add_maintainer(maintainer)
         project.add_maintainer(maintainer_2)
+        project.add_owner(project_owner)
         user.destroy!
       end
 
@@ -243,10 +245,10 @@ RSpec.describe RunPipelineScheduleWorker, feature_category: :pipeline_compositio
           perform_enqueued_jobs do
             worker.perform(pipeline_schedule.id, maintainer.id)
           end
-        end.to change { ActionMailer::Base.deliveries.count }.by(2)
+        end.to change { ActionMailer::Base.deliveries.count }.by(3)
 
         expect(ActionMailer::Base.deliveries.first.to).to include(maintainer.email)
-        expect(ActionMailer::Base.deliveries.last.to).to include(maintainer_2.email)
+        expect(ActionMailer::Base.deliveries.last.to).to include(project_owner.email)
       end
 
       it 'does not create a pipeline' do

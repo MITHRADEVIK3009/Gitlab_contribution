@@ -115,13 +115,13 @@ module Packages
           .where(arel_table[:package_type].eq(Arel.sql(rules_cte_package_type)))
           .where("#{rules_cte_package_name} ILIKE #{::Gitlab::SQL::Glob.to_like('package_name_pattern')}")
 
-        # protection_rule_for_push_exists_subquery = select(1)
+        # minimum_access_level_for_push_exists_subquery = select(1)
         #   .where("#{rules_cte_project_id} = project_id")
         #   .where(arel_table[:package_type].eq(Arel.sql(rules_cte_package_type)))
         #   .where("#{rules_cte_package_name} ILIKE #{::Gitlab::SQL::Glob.to_like('package_name_pattern')}")
         #   .where("#{rules_cte_minimum_access_level_for_push} < minimum_access_level_for_push")
 
-        # protection_rule_for_delete_exists_subquery = select(1)
+        # minimum_access_level_for_delete_exists_subquery = select(1)
         #   .where("#{rules_cte_project_id} = project_id")
         #   .where(arel_table[:package_type].eq(Arel.sql(rules_cte_package_type)))
         #   .where("#{rules_cte_package_name} ILIKE #{::Gitlab::SQL::Glob.to_like('package_name_pattern')}")
@@ -132,8 +132,8 @@ module Packages
           rules_cte_package_type,
           rules_cte_package_name,
           sanitize_sql_array(['EXISTS(?) AS protected', protection_rule_exsits_subquery])
-          # sanitize_sql_array(['EXISTS(?) AS protected_for_push', protection_rule_for_push_exists_subquery]),
-          # sanitize_sql_array(['EXISTS(?) AS protected_for_delete', protection_rule_for_delete_exists_subquery])
+          # sanitize_sql_array(['MAX(?) AS protected_for_push', minimum_access_level_for_push_exists_subquery]),
+          # sanitize_sql_array(['MAX(?) AS protected_for_delete', minimum_access_level_for_delete_exists_subquery])
         ).from(Arel.sql(cte_name.to_s))
 
         connection.exec_query(query.with(cte.to_arel).to_sql)

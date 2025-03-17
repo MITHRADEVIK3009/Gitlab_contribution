@@ -92,18 +92,18 @@ export default {
       return this.packageEntity.protectionRuleExists;
     },
     badgeProtectedTooltipText() {
+      // const protectedForActions = [
+      //   this.packageProtectedForDelete && 'delete',
+      //   this.packageProtectedForPush && 'push',
+      // ];
+      // if (this.packageProtectedForPush) {
+      //   return __(`${this.$options.i18n.badgeProtectedTooltipText  } PUSH`);
+      // }
 
-      const protectedForActions = [
-        (this.packageProtectedForDelete && 'delete'),
-        (this.packageProtectedForPush && 'push'),
-      ]
-      if (this.packageProtectedForPush) {
-        return this.$options.i18n.badgeProtectedTooltipText + ' PUSH';
-      }
-
-      if (this.packageProtectedForDelete) {
-        return this.$options.i18n.badgeProtectedTooltipText + ' DELETE';
-      }
+      // if (this.packageProtectedForDelete) {
+      //   return __(`${this.$options.i18n.badgeProtectedTooltipText  } DELETE`);
+      // }
+      return this.$options.i18n.badgeProtectedTooltipText;
     },
     packageProtectedForPush() {
       return this.packageEntity.protectionRuleExists;
@@ -168,10 +168,7 @@ export default {
             :tag-display-limit="1"
           />
 
-          <protected-badge
-            v-if="showBadgeProtected"
-            :tooltip-text="badgeProtectedTooltipText"
-          />
+          <protected-badge v-if="showBadgeProtected" :tooltip-text="badgeProtectedTooltipText" />
 
           <gl-badge v-if="showDeprecatedBadge" variant="warning">
             {{ s__('PackageRegistry|deprecated') }}

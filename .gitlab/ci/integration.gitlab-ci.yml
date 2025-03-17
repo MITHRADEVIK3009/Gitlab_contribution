@@ -119,6 +119,15 @@ integration:cells:
     - gdk config set cells.instance_count 1
     - gdk cells up
     - gdk reconfigure
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+      changes:
+        - .gitlab/ci/integration.gitlab-ci.yml
+        - lib/gdk/command/cells.rb
+        - lib/cell_manager.rb
+        - lib/gdk/services/gitlab_topology_service.rb
+        - lib/gdk/services/gitlab_http_router.rb
+        - support/templates/gitlab-topology-service/config.toml.erb
 
 integration:performance:
   extends:

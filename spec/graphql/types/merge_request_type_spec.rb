@@ -40,6 +40,7 @@ RSpec.describe GitlabSchema.types['MergeRequest'], feature_category: :code_revie
       auto_merge_strategy merge_user award_emoji prepared_at codequality_reports_comparer supports_lock_on_merge
       mergeability_checks merge_after
       allows_multiple_assignees allows_multiple_reviewers retargeted name
+      source_merge_requests target_merge_requests
     ]
 
     expect(described_class).to have_graphql_fields(*expected_fields).at_least
@@ -312,6 +313,72 @@ RSpec.describe GitlabSchema.types['MergeRequest'], feature_category: :code_revie
         noteable = create(:merge_request, source_project: project, source_branch: 'improve/awesome')
         create(:discussion_note_on_merge_request, :resolved, noteable: noteable, project: project)
       end
+    end
+  end
+
+  describe '#source_merge_requests' do
+    subject(:execute_query) { GitlabSchema.execute(query, context: { current_user: current_user }).as_json }
+
+    let_it_be(:current_user) { create :admin }
+    let_it_be(:project) { create(:project, :public) }
+    let_it_be(:merge_request) { create(:merge_request, target_project: project, source_project: project) }
+    let_it_be(:query) do
+      %(
+        {
+          project(fullPath: "#{project.full_path}") {
+            mergeRequests {
+              nodes {
+                sourceMergeRequests {
+                  nodes {
+                    iid
+                  }
+                }
+              }
+            }
+          }
+        }
+      )
+    end
+
+    it 'delegates the #source_merge_requests call to the merge request entity' do
+      expect_next_found_instance_of(MergeRequest) do |instance|
+        expect(instance).to receive(:source_merge_requests)
+      end
+
+      execute_query
+    end
+  end
+
+  describe '#target_merge_requests' do
+    subject(:execute_query) { GitlabSchema.execute(query, context: { current_user: current_user }).as_json }
+
+    let_it_be(:current_user) { create :admin }
+    let_it_be(:project) { create(:project, :public) }
+    let_it_be(:merge_request) { create(:merge_request, target_project: project, source_project: project) }
+    let_it_be(:query) do
+      %(
+        {
+          project(fullPath: "#{project.full_path}") {
+            mergeRequests {
+              nodes {
+                targetMergeRequests {
+                  nodes {
+                    iid
+                  }
+                }
+              }
+            }
+          }
+        }
+      )
+    end
+
+    it 'delegates the #target_merge_requests call to the merge request entity' do
+      expect_next_found_instance_of(MergeRequest) do |instance|
+        expect(instance).to receive(:target_merge_requests)
+      end
+
+      execute_query
     end
   end
 end

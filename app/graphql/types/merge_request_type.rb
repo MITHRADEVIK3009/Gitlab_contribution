@@ -304,6 +304,20 @@ module Types
     field :hidden, GraphQL::Types::Boolean, null: true,
       description: 'Indicates the merge request is hidden because the author has been banned.', method: :hidden?
 
+    field :source_merge_requests, connection_type,
+      null: true,
+      complexity: 5,
+      description: 'Merge requests that directly or transitively target the merge request.' do
+        extension ::Gitlab::Graphql::Limit::FieldCallCount, limit: 1
+      end
+
+    field :target_merge_requests, connection_type,
+      null: true,
+      complexity: 5,
+      description: 'Merge requests directly or transitively targeted by the merge request.' do
+        extension ::Gitlab::Graphql::Limit::FieldCallCount, limit: 1
+      end
+
     markdown_field :title_html, null: true
     markdown_field :description_html, null: true
 

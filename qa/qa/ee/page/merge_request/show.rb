@@ -20,6 +20,10 @@ module QA
                 element 'approver-list-content'
               end
 
+              view 'ee/app/assets/javascript/merge_requests/components/fix_button.vue' do
+                element 'fix-button'
+              end
+
               view 'ee/app/assets/javascripts/vue_merge_request_widget/widgets/security_reports/mr_widget_security_reports.vue' do
                 element 'vulnerability-report-grouped'
                 element 'sast-scan-report'

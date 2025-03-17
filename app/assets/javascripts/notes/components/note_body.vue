@@ -13,6 +13,8 @@ import NoteForm from './note_form.vue';
 
 export default {
   components: {
+    FixButton: () =>
+      import('ee_component/merge_requests/components/fix_button.vue'),
     NoteEditedText,
     NoteAwardsList,
     NoteAttachment,
@@ -209,6 +211,10 @@ export default {
       :restore-from-autosave="restoreFromAutosave"
       @handleFormUpdate="handleFormUpdate"
       @cancelForm="formCancelHandler"
+    />
+    <fix-button
+      v-if="note.author.user_type == 'service_account' && note.author.username == 'amazon-q'"
+      :note="note"
     />
     <!-- eslint-disable vue/no-mutating-props -->
     <textarea

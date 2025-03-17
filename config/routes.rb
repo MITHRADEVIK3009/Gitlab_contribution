@@ -181,6 +181,7 @@ InitializerConnections.raise_if_new_database_connection do
         draw :gitlab_subscriptions
         draw :phone_verification
         draw :arkose
+        draw :amazon_q
 
         # https://gitlab.com/gitlab-org/gitlab/-/issues/292690
         scope '/push_from_secondary/:geo_node_id' do

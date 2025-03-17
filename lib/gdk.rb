@@ -38,9 +38,19 @@ module GDK
   # Do not remove because we need to support that use case where a new GDK binary
   # calls older GDK code.
   def self.main
+    @pwd = Dir.pwd
+    Dir.chdir(GDK.root)
+
     setup_rake
 
     Command.run(ARGV)
+  ensure
+    Dir.chdir(@pwd)
+    @pwd = nil
+  end
+
+  def self.pwd
+    @pwd || Dir.pwd
   end
 
   def self.setup_rake

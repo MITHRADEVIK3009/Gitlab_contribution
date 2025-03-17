@@ -18,7 +18,7 @@ RSpec.describe GDK::Command::Env do
       it 'executes passed arguments withing gitaly specific ENV context' do
         command = 'pdw'
 
-        expect(subject).to receive(:exec).with(env, command)
+        expect(subject).to receive(:exec).with(env, command, chdir: GDK.pwd)
 
         subject.run(command)
       end

@@ -23,6 +23,29 @@ RSpec.describe GDK do
     end
   end
 
+  describe '.pwd' do
+    it 'returns the current working directory' do
+      expect(Dir).to receive(:pwd).and_return('/foo')
+
+      expect(described_class.pwd).to eq('/foo')
+    end
+
+    context 'while executing GDK.main' do
+      it 'returns the user\'s working directory' do
+        allow(described_class).to receive(:setup_rake)
+        allow(Dir).to receive(:chdir)
+
+        args = ['args']
+        stub_const('ARGV', args)
+        allow(GDK::Command).to receive(:run).with(args) do
+          expect(described_class.pwd).to eq(Dir.pwd)
+        end
+
+        described_class.main
+      end
+    end
+  end
+
   describe '.setup_rake' do
     it 'initializes rake' do
       expect(Rake.application).to receive(:init)

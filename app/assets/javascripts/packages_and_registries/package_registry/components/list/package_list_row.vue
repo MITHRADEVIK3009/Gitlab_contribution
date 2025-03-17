@@ -91,6 +91,26 @@ export default {
     showBadgeProtected() {
       return this.packageEntity.protectionRuleExists;
     },
+    badgeProtectedTooltipText() {
+
+      const protectedForActions = [
+        (this.packageProtectedForDelete && 'delete'),
+        (this.packageProtectedForPush && 'push'),
+      ]
+      if (this.packageProtectedForPush) {
+        return this.$options.i18n.badgeProtectedTooltipText + ' PUSH';
+      }
+
+      if (this.packageProtectedForDelete) {
+        return this.$options.i18n.badgeProtectedTooltipText + ' DELETE';
+      }
+    },
+    packageProtectedForPush() {
+      return this.packageEntity.protectionRuleExists;
+    },
+    packageProtectedForDelete() {
+      return this.packageEntity.protectionRuleExists;
+    },
     showDeprecatedBadge() {
       return this.packageEntity.status === PACKAGE_DEPRECATED_STATUS;
     },
@@ -150,7 +170,7 @@ export default {
 
           <protected-badge
             v-if="showBadgeProtected"
-            :tooltip-text="$options.i18n.badgeProtectedTooltipText"
+            :tooltip-text="badgeProtectedTooltipText"
           />
 
           <gl-badge v-if="showDeprecatedBadge" variant="warning">

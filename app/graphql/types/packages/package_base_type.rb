@@ -47,6 +47,8 @@ module Types
               .for_push_exists_for_projects_and_packages(projects_and_packages)
               .each do |row|
                 loader.call([row['project_id'], row['package_name'], row['package_type']], row['protected'])
+                # loader.call([row['project_id'], row['package_name'], row['package_type']], row['protected'],
+                # row['protected_for_push'], row['protected_for_delete'])
               end
           end
         end

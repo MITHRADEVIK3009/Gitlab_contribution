@@ -410,7 +410,13 @@ RSpec.describe Packages::Protection::Rule, type: :model, feature_category: :pack
     end
 
     let_it_be(:project2) { create(:project) }
-    let_it_be(:project2_ppr) do create(:package_protection_rule, project: project2) end
+    let_it_be(:project2_ppr) do
+      create(:package_protection_rule,
+        project: project2,
+        minimum_access_level_for_push: :admin,
+        minimum_access_level_for_delete: nil
+      )
+    end
 
     let_it_be(:unprotected_project) { create(:project) }
 

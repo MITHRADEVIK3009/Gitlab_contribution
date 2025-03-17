@@ -25065,9 +25065,6 @@ msgstr ""
 msgid "FeatureFlags|%{percent} randomly"
 msgstr ""
 
-msgid "FeatureFlags|(optional)"
-msgstr ""
-
 msgid "FeatureFlags|* (All Environments)"
 msgstr ""
 
@@ -25112,7 +25109,7 @@ msgstr ""
 msgid "FeatureFlags|Delete feature flag"
 msgstr ""
 
-msgid "FeatureFlags|Description"
+msgid "FeatureFlags|Description (optional)"
 msgstr ""
 
 msgid "FeatureFlags|Edit Feature flag"

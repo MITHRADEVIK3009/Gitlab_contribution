@@ -122,6 +122,13 @@ asdf_is_available() {
 }
 
 asdf_opt_out() {
+  # TOOL_VERSION_MANAGER is used when building Docker images because gdk.yml isn't available
+  # at the time the support/bootstrap script runs.
+  if [[ "${TOOL_VERSION_MANAGER:-}" == "mise" ]]; then
+    echo "INFO: TOOL_VERSION_MANAGER is set to mise. Opting out of asdf."
+    return 0
+  fi
+
   if ! gdk_command_enabled; then
     opt_out=$(awk '/asdf/{ getline; print $2 }' "${ROOT_PATH}/gdk.yml" 2> /dev/null)
   else
@@ -150,7 +157,7 @@ asdf_tool_installed() {
 mise_config_enabled() {
   # TOOL_VERSION_MANAGER is used when building Docker images because gdk.yml isn't available
   # at the time the support/bootstrap script runs.
-  if [[ "${TOOL_VERSION_MANAGER:-asdf}" == "mise" ]]; then
+  if [[ "${TOOL_VERSION_MANAGER:-}" == "mise" ]]; then
     echo "INFO: TOOL_VERSION_MANAGER is set to mise. Forcing mise to be enabled."
     return 0
   fi

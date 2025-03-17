@@ -1,0 +1,22 @@
+#import "~/graphql_shared/fragments/related_merge_request.fragment.graphql"
+
+query queryMergeRequestStack($projectPath: ID!, $iid: String!) {
+  project(fullPath: $projectPath) {
+    id
+    mergeRequest(iid: $iid) {
+      ...RelatedMergeRequest
+
+      sourceMergeRequests {
+        nodes {
+          ...RelatedMergeRequest
+        }
+      }
+
+      targetMergeRequests {
+        nodes {
+          ...RelatedMergeRequest
+        }
+      }
+    }
+  }
+}

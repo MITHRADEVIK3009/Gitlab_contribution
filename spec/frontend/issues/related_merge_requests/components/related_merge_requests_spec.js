@@ -28,6 +28,7 @@ const mockData = {
           nodes: [
             {
               id: 'gid://gitlab/MergeRequest/42',
+              iid: '18',
               reference: '!18',
               state: 'merged',
               title: ':star: hello world',
@@ -54,6 +55,7 @@ const mockData = {
             },
             {
               id: 'gid://gitlab/MergeRequest/34',
+              iid: '10',
               reference: '!10',
               state: 'opened',
               title: 'Draft: :parrot: Title with custom emoji',

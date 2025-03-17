@@ -103,6 +103,16 @@ const mixins = {
       required: false,
       default: null,
     },
+    iconNameOverride: {
+      type: String,
+      required: false,
+      default: null,
+    },
+    iconVariantOverride: {
+      type: String,
+      required: false,
+      default: null,
+    },
   },
   mixins: [timeagoMixin],
   computed: {
@@ -131,6 +141,10 @@ const mixins = {
       return !isEmpty(this.milestone);
     },
     iconName() {
+      if (this.iconNameOverride !== null) {
+        return this.iconNameOverride;
+      }
+
       if (this.isMergeRequest && this.isMerged) {
         return 'merge';
       }
@@ -138,6 +152,10 @@ const mixins = {
       return this.isOpen ? 'issue-open-m' : 'issue-close';
     },
     iconVariant() {
+      if (this.iconVariantOverride !== null) {
+        return this.iconVariantOverride;
+      }
+
       if (this.isMergeRequest && this.isClosed) {
         return 'danger';
       }

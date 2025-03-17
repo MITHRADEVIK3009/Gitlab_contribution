@@ -61,6 +61,11 @@ export default {
       required: false,
       default: '',
     },
+    isActive: {
+      type: Boolean,
+      required: false,
+      default: false,
+    },
   },
   data() {
     return {
@@ -124,6 +129,7 @@ export default {
     :class="{
       'issuable-info-container': !canReorder,
       'card-body': canReorder,
+      'gl-bg-gray-50': isActive,
     }"
     class="item-body gl-flex gl-items-center gl-gap-3"
   >

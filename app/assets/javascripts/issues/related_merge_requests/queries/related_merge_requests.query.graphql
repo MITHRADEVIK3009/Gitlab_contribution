@@ -1,7 +1,5 @@
-#import "~/graphql_shared/fragments/ci_icon.fragment.graphql"
 #import "~/graphql_shared/fragments/page_info.fragment.graphql"
-#import "~/graphql_shared/fragments/user.fragment.graphql"
-#import "~/graphql_shared/fragments/milestone.fragment.graphql"
+#import "~/graphql_shared/fragments/related_merge_request.fragment.graphql"
 
 query fetchRelatedMergeRequests($projectPath: ID!, $iid: String!, $after: String = "") {
   project(fullPath: $projectPath) {
@@ -14,31 +12,7 @@ query fetchRelatedMergeRequests($projectPath: ID!, $iid: String!, $after: String
           ...PageInfo
         }
         nodes {
-          id
-          reference
-          state
-          title
-          createdAt
-          mergedAt
-          webUrl
-          milestone {
-            ...MilestoneFragment
-          }
-          project {
-            id
-            fullPath
-          }
-          assignees {
-            nodes {
-              ...User
-            }
-          }
-          headPipeline {
-            id
-            detailedStatus {
-              ...CiIcon
-            }
-          }
+          ...RelatedMergeRequest
         }
       }
     }

@@ -1,16 +1,21 @@
 /* eslint-disable func-names, no-underscore-dangle, consistent-return */
 
 import $ from 'jquery';
+import Vue from 'vue';
+import VueApollo from 'vue-apollo';
 import { createAlert } from '~/alert';
 import { TYPE_MERGE_REQUEST } from '~/issues/constants';
 import toast from '~/vue_shared/plugins/global_toast';
 import { __ } from '~/locale';
 import { loadingIconForLegacyJS } from '~/loading_icon_for_legacy_js';
+import createDefaultClient from '~/lib/graphql';
 import MergeRequestTabs from 'jh_else_ce/merge_request_tabs';
 import axios from './lib/utils/axios_utils';
 import { addDelimiter } from './lib/utils/text_utility';
 import { getParameterValues, setUrlParams } from './lib/utils/url_utility';
 import TaskList from './task_list';
+
+import MergeRequestStack from './merge_requests/components/merge_request_stack.vue';
 
 function MergeRequest(opts) {
   // Initialize MergeRequest behavior
@@ -24,6 +29,7 @@ function MergeRequest(opts) {
 
   this.initTabs();
   this.initMRBtnListeners();
+  this.initMergeRequestStack();
 
   if ($('.description.js-task-list-container').length) {
     this.taskList = new TaskList({
@@ -125,6 +131,33 @@ MergeRequest.prototype.initMRBtnListeners = function () {
         _this.submitNoteForm($this.closest('form'), $this);
       }
     }
+  });
+};
+
+MergeRequest.prototype.initMergeRequestStack = function () {
+  const el = document.querySelector('#js-merge-request-stack');
+
+  if (!el) {
+    return undefined;
+  }
+  Vue.use(VueApollo);
+
+  const { projectPath, iid } = el.dataset;
+  const apolloProvider = new VueApollo({
+    defaultClient: createDefaultClient(),
+  });
+
+  return new Vue({
+    apolloProvider,
+    el,
+    name: 'MergeRequestStackRoot',
+    render: (createElement) =>
+      createElement(MergeRequestStack, {
+        props: {
+          projectPath,
+          iid,
+        },
+      }),
   });
 };
 

@@ -77,6 +77,9 @@
                 - add_page_startup_api_call discussions_path(@merge_request, per_page: 20)
                 - add_page_startup_api_call widget_project_json_merge_request_path(@project, @merge_request, format: :json)
                 - add_page_startup_api_call cached_widget_project_json_merge_request_path(@project, @merge_request, format: :json)
+
+              #js-merge-request-stack{ data: { project_path: @project.full_path, iid: @issuable.iid } }
+
               #js-vue-mr-discussions{ data: { notes_data: notes_data(@merge_request).to_json,
                 endpoint_metadata: @endpoint_metadata_url,
                 noteable_data: serialize_issuable(@merge_request, serializer: 'noteable'),

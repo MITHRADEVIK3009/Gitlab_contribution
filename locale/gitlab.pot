@@ -56270,6 +56270,9 @@ msgstr ""
 msgid "Something went wrong while fetching the environments for this merge request. Please try again."
 msgstr ""
 
+msgid "Something went wrong while fetching the merge request stack. Refresh the page to try again."
+msgstr ""
+
 msgid "Something went wrong while fetching the packages list."
 msgstr ""
 
@@ -56742,6 +56745,9 @@ msgid "SquashTmIntegration|Squash TM webhook URL"
 msgstr ""
 
 msgid "SquashTmIntegration|Update Squash TM requirements when GitLab issues are modified."
+msgstr ""
+
+msgid "Stack"
 msgstr ""
 
 msgid "Stack trace"

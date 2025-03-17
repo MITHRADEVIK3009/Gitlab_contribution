@@ -307,14 +307,14 @@ module Types
     field :source_merge_requests, connection_type,
       null: true,
       complexity: 5,
-      description: 'Merge requests that directly or transitively target the merge request.' do
+      description: 'Merge requests that directly or indirectly target the merge request.' do
         extension ::Gitlab::Graphql::Limit::FieldCallCount, limit: 1
       end
 
     field :target_merge_requests, connection_type,
       null: true,
       complexity: 5,
-      description: 'Merge requests directly or transitively targeted by the merge request.' do
+      description: 'Merge requests directly or indirectly targeted by the merge request.' do
         extension ::Gitlab::Graphql::Limit::FieldCallCount, limit: 1
       end
 

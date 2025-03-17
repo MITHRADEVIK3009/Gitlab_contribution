@@ -15,11 +15,11 @@ asdf_install() {
   if [[ ! -d "${CURRENT_ASDF_DIR}" ]]; then
     git clone https://github.com/asdf-vm/asdf.git "${CURRENT_ASDF_DIR}" --branch ${ASDF_VERSION_TO_INSTALL}
 
-    asdf_add_initializer "${HOME}/.bashrc" "asdf.sh"
-    asdf_add_initializer "${HOME}/.zshrc" "asdf.sh"
-    asdf_add_initializer "${HOME}/.config/fish/config.fish" "asdf.fish"
-    asdf_add_initializer "${HOME}/.config/elvish/rc.elv" "asdf.elv"
-    asdf_add_initializer "${HOME}/.config/nushell/config.nu" "asdf.nu"
+    add_tool_initializer "${HOME}/.bashrc" "asdf.sh"
+    add_tool_initializer "${HOME}/.zshrc" "asdf.sh"
+    add_tool_initializer "${HOME}/.config/fish/config.fish" "asdf.fish"
+    add_tool_initializer "${HOME}/.config/elvish/rc.elv" "asdf.elv"
+    add_tool_initializer "${HOME}/.config/nushell/config.nu" "asdf.nu"
 
     return 0
   fi
@@ -27,9 +27,17 @@ asdf_install() {
   return 0
 }
 
-asdf_add_initializer() {
-  [[ -f "${1}" ]] && echo -e "\n# Added by GDK bootstrap\nsource ${CURRENT_ASDF_DIR}/${2}" >> "${1}"
-  return 0;
+add_tool_initializer() {
+  local shell_file="$1"
+  local init_command="$2"
+
+  [[ -f "${shell_file}" ]] && {
+    if ! grep -Fq "${init_command}" "${shell_file}"; then
+      echo -e "\n# Added by GDK bootstrap\n${init_command}" >> "${shell_file}"
+    fi
+  }
+
+  return 0
 }
 
 asdf_install_tools() {
@@ -107,6 +115,12 @@ mise_install() {
     header_print "Installing mise..."
     curl -fsSL https://mise.run | bash
   fi
+
+  add_tool_initializer "${HOME}/.bashrc" "eval \"\$(${MISE_INSTALL_PATH} activate bash)\""
+  add_tool_initializer "${HOME}/.zshrc" "eval \"\$(${MISE_INSTALL_PATH} activate zsh)\""
+  add_tool_initializer "${HOME}/.config/fish/config.fish" "${MISE_INSTALL_PATH} activate fish | source"
+
+  return 0
 }
 
 mise_activate() {
@@ -144,33 +158,6 @@ gdk_mark_bootstrapped() {
 
   echo
   info "Bootstrap successful!"
-
-  info "To make sure GDK commands are available in this shell, please run the command corresponding to your shell."
-  echo
-
-  if ! asdf_opt_out; then
-    echo "sh / bash / zsh:"
-    echo "source \"${CURRENT_ASDF_DIR}/asdf.sh\""
-    echo
-    echo "fish:"
-    echo "source \"${CURRENT_ASDF_DIR}/asdf.fish\""
-    echo
-    echo "elvish:"
-    echo "source \"${CURRENT_ASDF_DIR}/asdf.elv\""
-    echo
-    echo "nushell:"
-    echo "source \"${CURRENT_ASDF_DIR}/asdf.nu\""
-  fi
-
-  if mise_config_enabled; then
-    echo "bash:"
-    echo "echo 'eval \"\$($MISE_INSTALL_PATH activate bash)\"' >> ~/.bashrc"
-    echo "echo 'eval \"\$($MISE_INSTALL_PATH hook-env)\"' >> ~/.bashrc"
-    echo
-    echo "zsh:"
-    echo "echo 'eval \"\$($MISE_INSTALL_PATH activate zsh)\"' >> ~/.zshrc"
-    echo "echo 'eval \"\$($MISE_INSTALL_PATH hook-env)\"' >> ~/.zshrc"
-  fi
 }
 
 ###############################################################################

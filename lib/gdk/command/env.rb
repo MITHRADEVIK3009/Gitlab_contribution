@@ -13,7 +13,7 @@ module GDK
           return true
         end
 
-        exec(env, *args)
+        exec(env, *args, chdir: GDK.pwd)
       end
 
       private

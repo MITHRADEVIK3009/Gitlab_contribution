@@ -2,11 +2,10 @@
 
 If you wish to clone and keep an updated [GitLab Agent for Kubernetes](https://gitlab.com/gitlab-org/cluster-integration/gitlab-agent) as part of your GDK, do the following:
 
-1. Install [Bazel](https://www.bazel.build/)
+1. Install build dependencies
 
-   The recommended way to install Bazel is to use [Bazelisk](https://github.com/bazelbuild/bazelisk). Bazelisk is a version manager for Bazel, much like `rbenv` for Ruby. For
-   information on installing Bazelisk, see the [installation instructions](https://docs.bazel.build/versions/master/install-bazelisk.html). If you follow the installation
-   instructions for a Linux system, rename the Bazelisk binary executable to `bazel`.
+   The recommended way to install Bazel is to use mise.
+   Just run `mise install` in the GitLab agent root directory.
 
 1. Add the following settings in your `gdk.yml`:
 
@@ -332,7 +331,7 @@ gdk restart gitlab-k8s-agent
 
 ## (Optional) Run KAS manually
 
-When working on KAS, it can be convenient to run KAS manually instead of running it through the GDK `Procfile`. 
+When working on KAS, it can be convenient to run KAS manually instead of running it through the GDK `Procfile`.
 For example, this method can be ideal if you want to run KAS with a debugger, directly from the IDE, or run multiple KAS replicas.
 
 ```shell

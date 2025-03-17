@@ -3,11 +3,11 @@
 require 'rails_helper'
 
 RSpec.describe Ai::AmazonQ::CreateNoteService, feature_category: :ai_agents do
-  let(:author) { create(:user) }
-  let(:project) { create(:project) }
-  let(:note) { build(:note, project: project) }
-  let(:source) { create(:issue, project: project) }
-  let(:command) { 'dev' }
+  let_it_be(:author) { create(:user) }
+  let_it_be(:project) { create(:project) }
+  let_it_be(:note) { build(:note, project: project) }
+  let_it_be(:source) { create(:issue, project: project) }
+  let_it_be(:command) { 'dev' }
 
   let(:service) { described_class.new(author: author, note: note, source: source, command: command) }
 

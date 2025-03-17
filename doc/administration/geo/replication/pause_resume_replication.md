@@ -24,8 +24,8 @@ In some circumstances, like during [upgrades](upgrading_the_geo_sites.md) or a
 
 If you plan to allow user activity on your secondary sites during the upgrade,
 do not pause replication for a [zero-downtime upgrade](../../../update/zero_downtime.md). While paused, the secondary site gets more and more out-of-date.
-One known effect is that more and more Git fetches get redirected or proxied to the primary site. There may be additional unknown effects.
 
+One known effect is that more and more Git fetches get redirected or proxied to the primary site. There may be additional unknown effects.
 For example, pausing a secondary site with a separate URL may break sign-in at the secondary site's URL. You land on the primary site's root URL, without a new session on the secondary site's URL.
 
 ## Pause and resume

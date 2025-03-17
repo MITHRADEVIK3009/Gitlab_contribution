@@ -36,7 +36,7 @@ module Ai
       def generate_note_message
         command_map = case source
                       when MergeRequest
-                        note.is_a(DiffNote) ? q_merge_request_diff_sub_commands : q_merge_request_sub_commands
+                        note.is_a?(DiffNote) ? q_merge_request_diff_sub_commands : q_merge_request_sub_commands
                       when Issue then q_issue_sub_commands
                       end
         command_map&.[](command.to_sym)

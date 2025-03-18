@@ -52,7 +52,7 @@ module GDK
       end
 
       def truncate_log_files
-        execute_rake_task('gitlab:truncate_logs', 'gitlab.rake', args: 'false')
+        run_rake('gitlab:truncate_logs', 'false')
       end
 
       def unnecessary_installed_versions_of_software
@@ -65,17 +65,7 @@ module GDK
       def uninstall_unnecessary_software
         return true if unnecessary_installed_versions_of_software.empty?
 
-        execute_rake_task('asdf:uninstall_unnecessary_software', 'asdf.rake', args: 'false')
-      end
-
-      def execute_rake_task(task_name, rake_file, args: nil)
-        Kernel.load(GDK.root.join('lib', 'tasks', rake_file))
-
-        Rake::Task[task_name].invoke(args)
-        true
-      rescue RuntimeError => e
-        GDK::Output.error(e)
-        false
+        run_rake('asdf:uninstall_unnecessary_software', 'false')
       end
     end
   end

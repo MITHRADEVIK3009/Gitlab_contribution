@@ -69,7 +69,7 @@ RSpec.describe GDK::Command::Cleanup do
           allow(rake_truncate_double).to receive(:invoke).with('false').and_raise(exception)
 
           expect_warn_and_puts
-          expect(GDK::Output).to receive(:error).with(exception)
+          expect(GDK::Output).to receive(:error).with('a failure occured', exception)
 
           expect_rake_uninstall
 

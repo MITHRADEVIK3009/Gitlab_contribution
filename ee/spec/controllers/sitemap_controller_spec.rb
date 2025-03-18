@@ -39,7 +39,7 @@ RSpec.describe SitemapController, feature_category: :shared do
           end
         end
 
-        context 'when the sitemap was created suscessfully' do
+        context 'when the sitemap was created successfully' do
           let(:result) { ServiceResponse.success(payload: { sitemap: 'foo' }) }
 
           it 'returns sitemap' do

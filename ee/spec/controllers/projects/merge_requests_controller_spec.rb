@@ -199,7 +199,7 @@ RSpec.describe Projects::MergeRequestsController do
           expect(merge_request.reload.approvals_before_merge).to eq(2)
         end
 
-        it 'does not allow approvels before merge lower than the project setting' do
+        it 'does not allow approvals before merge lower than the project setting' do
           update_merge_request(approvals_before_merge: 0)
 
           expect(merge_request.reload.approvals_before_merge).to eq(1)

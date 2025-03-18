@@ -104,7 +104,9 @@ RSpec.describe GDK::Command::Cleanup do
           it 'does not prompt about uninstalling unnecessary software' do
             stub_env('GDK_CLEANUP_SOFTWARE', 'false')
             stub_prompt('n')
-            expect(GDK::Output).not_to receive(:puts).with('- Uninstall any asdf software that is not defined in .tool-versions', stderr: true)
+            expect(GDK::Output).not_to receive(:puts).with(
+              '- Uninstall any asdf software that is not defined in .tool-versions', stderr: true
+            )
             expect(subject.run).to be_truthy
           end
 
@@ -132,13 +134,15 @@ RSpec.describe GDK::Command::Cleanup do
     end
 
     def expect_warn_and_puts(show_uninstall_software: true)
-      expect(GDK::Output).to receive(:warn).with("About to perform the following actions:").ordered
+      expect(GDK::Output).to receive(:warn).with('About to perform the following actions:').ordered
       expect(GDK::Output).to receive(:puts).with(stderr: true).ordered
       expect(GDK::Output).to receive(:puts).with('- Truncate gitlab/log/* files', stderr: true).ordered
       expect(GDK::Output).to receive(:puts).with(stderr: true).ordered
 
       if show_uninstall_software
-        expect(GDK::Output).to receive(:puts).with('- Uninstall any asdf software that is not defined in .tool-versions:', stderr: true).ordered
+        expect(GDK::Output).to receive(:puts).with(
+          '- Uninstall any asdf software that is not defined in .tool-versions:', stderr: true
+        ).ordered
         software_to_uninstall.sort_by { |n, _| n }.each do |name, versions|
           expect(GDK::Output).to receive(:puts).with("#{name} #{versions.keys.join(' ')}").ordered
         end

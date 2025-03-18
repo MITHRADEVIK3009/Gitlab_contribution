@@ -14,7 +14,7 @@ module GDK
       private
 
       def continue?
-        GDK::Output.warn("About to perform the following actions:")
+        GDK::Output.warn('About to perform the following actions:')
         GDK::Output.puts(stderr: true)
         GDK::Output.puts('- Truncate gitlab/log/* files', stderr: true)
 

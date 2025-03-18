@@ -90,8 +90,8 @@ To make and preview changes to the additional documentation:
    gdk start docs-gitlab-com
    ```
 
-NOTE:
-`gitlab_runner` should not be confused with [`runner`](runner.md).
+> [!note]
+> `gitlab_runner` should not be confused with [`runner`](runner.md).
 
 By default, the cloned repositories of the `gitlab_runner`, `omnibus_gitlab`, `charts_gitlab`, and `gitlab_operator`
 components are:

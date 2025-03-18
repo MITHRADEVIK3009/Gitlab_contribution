@@ -256,8 +256,8 @@ Experimental settings may be promoted to stable settings or they may be deprecat
 
 Before and after hooks are supported for `gdk start`, `gdk stop`, and `gdk update`.
 
-NOTE:
-Hooks are executed with the GDK root directory as the working directory. Execution halts if a command completes with a non-zero exit code.
+> [!note]
+> Hooks are executed with the GDK root directory as the working directory. Execution halts if a command completes with a non-zero exit code.
 
 | Setting                    | Default | Description                                                         |
 |----------------------------|---------|---------------------------------------------------------------------|
@@ -268,8 +268,8 @@ Hooks are executed with the GDK root directory as the working directory. Executi
 | `gdk.update_hooks.before`  | `[]`    | Array of commands to be executed sequentially before `gdk update`.  |
 | `gdk.update_hooks.after`   | `[]`    | Array of commands to be executed sequentially after `gdk update`.   |
 
-NOTE:
-When running `gdk restart`, `gdk.stop_hooks` (both before & after) are executed before restarting and `gdk.start_hooks` (both before & after) are executed after restarting.
+> [!note]
+> When running `gdk restart`, `gdk.stop_hooks` (both before & after) are executed before restarting and `gdk.start_hooks` (both before & after) are executed after restarting.
 
 A common use for GDK hooks is
 [removing uncommitted changes to `gitlab/db/structure.sql`](troubleshooting/postgresql.md#gdk-update-leaves-gitlabdb-with-uncommitted-changes),
@@ -305,8 +305,8 @@ or [truncating the Rails logs in `gitlab/log`](troubleshooting/ruby.md#truncate-
 
 ### Skip compile
 
-NOTE:
-The following settings are experimental and might change in the future.
+> [!note]
+> The following settings are experimental and might change in the future.
 
 For some software, it's possible to download the pre-compiled binaries instead of
 compiling them.

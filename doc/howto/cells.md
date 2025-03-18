@@ -54,10 +54,10 @@ After setting up the main GDK instance, you can enable the additional cells usin
 To access the cell instance, you can now visit the URL that's shown in
 your terminal in your browser.
 
-WARNING:
-A cell inherits configuration from the main GDK, including any user-defined ports.
-This can lead to a port binding error for the cell’s workhorse, as it attempts to use the same port.
-The default port for the main GDK is 3000, which does not need to be explicitly specified.
+> [!warning]
+> A cell inherits configuration from the main GDK, including any user-defined ports.
+> This can lead to a port binding error for the cell’s workhorse, as it attempts to use the same port.
+> The default port for the main GDK is 3000, which does not need to be explicitly specified.
 
 ### Adding a cell instance
 

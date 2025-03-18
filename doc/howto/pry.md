@@ -33,7 +33,7 @@ When you have finished debugging, remove the `binding.pry` breakpoint and go
 back to using Puma in the background. Terminate `gdk rails s` by pressing Ctrl-C
 and run `gdk start rails-web`.
 
-NOTE:
-It's not possible to submit commits from the web without at least two Puma server
-threads running. This means when running Puma in the foreground for debugging,
-actions such as creating a file from the web time out.
+> [!note]
+> It's not possible to submit commits from the web without at least two Puma server
+> threads running. This means when running Puma in the foreground for debugging,
+> actions such as creating a file from the web time out.

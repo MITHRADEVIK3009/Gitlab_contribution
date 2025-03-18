@@ -16,8 +16,8 @@ You can set up a runner to execute using either of the following approaches:
 - [Directly on your workstation](#executing-a-runner-directly-on-your-workstation)
 - [From within Docker](#executing-a-runner-from-within-docker) (recommended)
 
-NOTE:
-In the configuration examples, `runner` should not be confused with [`gitlab_runner`](gitlab_docs.md).
+> [!note]
+> In the configuration examples, `runner` should not be confused with [`gitlab_runner`](gitlab_docs.md).
 
 ## Executing a runner directly on your workstation
 

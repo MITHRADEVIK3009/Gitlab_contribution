@@ -191,9 +191,9 @@ to upgrade your PostgreSQL version while retaining your current data.
 
 ## Fix conflicts in database migrations if you use the same db for CE and EE
 
-NOTE:
-The recommended way to fix the problem is to rebuild your database and move
-your EE development into a new directory.
+> [!note]
+> The recommended way to fix the problem is to rebuild your database and move
+> your EE development into a new directory.
 
 In case you use the same database for both CE and EE development, sometimes you
 can get stuck in a situation when the migration is up in `rake db:migrate:status`,

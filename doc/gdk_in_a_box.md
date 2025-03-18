@@ -16,10 +16,9 @@ If you have any issues, the simplest and fastest solution is to:
 
 Some troubleshooting solutions are detailed in the [feedback issue](https://gitlab.com/gitlab-org/gitlab-development-kit/-/issues/2035).
 
-NOTE:
-
-Your GitLab instance will be restored to defaults.
-Be sure to commit and push all changes beforehand, or they will be lost.
+> [!note]
+> Your GitLab instance will be restored to defaults.
+> Be sure to commit and push all changes beforehand, or they will be lost.
 
 ## Building GDK-in-a-box
 

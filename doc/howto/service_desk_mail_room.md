@@ -98,10 +98,10 @@ After configuring services test:
 1. Compose an email to send to the email address set in the Service Desk settings page.
 1. Check that an issue is created on the Service Desk issue board.
 
-NOTE:
-GDK is by default not prepared to send emails using SMTP, which only applies to production mode. In development mode,
-GDK uses `letter_opener_web` to show sent messages in a web interface under
-`http://<gdk_host>:<gdk_port>/rails/letter_opener`. [How can I send notification emails via SMTP?](email.md)
+> [!note]
+> GDK is by default not prepared to send emails using SMTP, which only applies to production mode. In development mode,
+> GDK uses `letter_opener_web` to show sent messages in a web interface under
+> `http://<gdk_host>:<gdk_port>/rails/letter_opener`. [How can I send notification emails via SMTP?](email.md)
 
 ## Troubleshooting
 

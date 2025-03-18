@@ -194,16 +194,16 @@ You can use an [AUR package helper](https://wiki.archlinux.org/index.php/AUR_hel
 
 ### Fedora
 
-NOTE:
-These instructions don't account for using `asdf` for managing some dependencies.
+> [!note]
+> These instructions don't account for using `asdf` for managing some dependencies.
 
 We assume you are using Fedora >= 31.
 
-NOTE:
-Fedora 32 ships PostgreSQL 11.x and Fedora 32+ ships PostgreSQL 12.x in default repositories.
-You can use `postgresql:11` or `postgresql:12` module to install PostgreSQL 11 or 12.
-But keep in mind that replaces the default version of PostgreSQL package, so you cannot
-use both versions at once.
+> [!note]
+> Fedora 32 ships PostgreSQL 11.x and Fedora 32+ ships PostgreSQL 12.x in default repositories.
+> You can use `postgresql:11` or `postgresql:12` module to install PostgreSQL 11 or 12.
+> But keep in mind that replaces the default version of PostgreSQL package, so you cannot
+> use both versions at once.
 
 ```shell
 sudo dnf module enable postgresql:12 # or postgresql:11
@@ -246,8 +246,8 @@ before continuing.
 
 ### CentOS
 
-NOTE:
-These instructions don't account for using `asdf` for managing some dependencies.
+> [!note]
+> These instructions don't account for using `asdf` for managing some dependencies.
 
 We assume you are using CentOS >= 8.
 
@@ -275,9 +275,9 @@ Follow [runit install instruction](#runit) to install it manually.
 
 ### Red Hat Enterprise Linux
 
-NOTE:
-These instructions don't account for using `asdf` for managing some dependencies, and
-were tested on RHEL 8.3.
+> [!note]
+> These instructions don't account for using `asdf` for managing some dependencies, and
+> were tested on RHEL 8.3.
 
 To install dependencies for RHEL:
 
@@ -302,22 +302,22 @@ sudo usermod -a -G rvm <username>
 
 Follow [runit install instruction](#runit) to install it manually.
 
-NOTE:
-Although RHEL8 has a FIPS-compliant mode and GitLab can be installed with it
-enabled, GitLab is not FIPS-compliant and doesn't run correctly with it
-enabled. [Epic &5104](https://gitlab.com/groups/gitlab-org/-/epics/5104) tracks
-the status of GitLab FIPS compliance.
+> [!note]
+> Although RHEL8 has a FIPS-compliant mode and GitLab can be installed with it
+> enabled, GitLab is not FIPS-compliant and doesn't run correctly with it
+> enabled. [Epic &5104](https://gitlab.com/groups/gitlab-org/-/epics/5104) tracks
+> the status of GitLab FIPS compliance.
 
 ### OpenSUSE
 
-NOTE:
-These instructions don't account for using `asdf` for managing some dependencies.
+> [!note]
+> These instructions don't account for using `asdf` for managing some dependencies.
 
 This was tested on `openSUSE Tumbleweed (20200628)`.
 
-NOTE:
-OpenSUSE LEAP is currently not supported, because since a8e2f74d PostgreSQL 11+
-is required, but `LEAP 15.1` includes PostgreSQL 10 only.
+> [!note]
+> OpenSUSE LEAP is currently not supported, because since a8e2f74d PostgreSQL 11+
+> is required, but `LEAP 15.1` includes PostgreSQL 10 only.
 
 To install dependencies for OpenSUSE:
 

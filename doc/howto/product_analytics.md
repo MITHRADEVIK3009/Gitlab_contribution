@@ -28,8 +28,8 @@ To automatically set up Product Analytics, in your `gitlab` directory run the fo
 RAILS_ENV=development bundle exec rake gitlab:product_analytics:setup\['gitlab-org'\]
 ```
 
-NOTE:
-You can replace `gitlab-org` with the group name you want to enable Product Analytics on.
+> [!note]
+> You can replace `gitlab-org` with the group name you want to enable Product Analytics on.
 
 After running the command [set up the DevKit](#set-up-the-product-analytics-devkit) if you haven't already done so.
 
@@ -73,8 +73,8 @@ Once set up, you can follow the [instructions](#view-product-analytics-dashboard
 
 Product analytics features are behind feature flags and must be enabled to use them in GDK.
 
-NOTE:
-The one-line setup command enables all product analytics related feature flags.
+> [!note]
+> The one-line setup command enables all product analytics related feature flags.
 
 | Feature flag                                 | Default enabled | Introduced by                                                  |
 |----------------------------------------------|-----------------|----------------------------------------------------------------|

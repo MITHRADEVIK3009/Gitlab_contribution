@@ -194,9 +194,9 @@ function gitlab-helm() {
 }
 ```
 
-WARNING:
-The credentials should be cleared when switching `kubectl`
-contexts, to avoid performing Helm operations on the wrong cluster:
+> [!warning]
+> The credentials should be cleared when switching `kubectl`
+> contexts, to avoid performing Helm operations on the wrong cluster:
 
 ```shell
 function gitlab-helm-purge-credentials() {

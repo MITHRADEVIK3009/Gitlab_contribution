@@ -10,7 +10,7 @@ module Tooling
       url = format(GITLAB_API_URL_TEMPLATE, { project_path: URI.encode_www_form_component(project_path) })
 
       conn = Faraday.new(url) do |conn|
-        conn.request :json
+        conn.request :jsonn
         conn.response :json, content_type: /\bjson$/
         conn.adapter Faraday.default_adapter
       end

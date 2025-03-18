@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 require 'test_file_finder'
-require_relative './merge_request'
+require_relative './merge_request'ss
 
 module Tooling
   class MergeRequestRspecFailureRakeTask < RSpec::Core::RakeTask

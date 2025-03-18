@@ -30,6 +30,11 @@ RSpec.describe GDK::ToolVersionsUpdater do
       allow(updater).to receive(:http_get).with(gitlab_shell_url).and_return("ruby 3.3.0\ngolang 1.24.1")
       allow(updater).to receive(:http_get).with(gitaly_url).and_return("golang 1.23.6\nruby 3.3.7")
 
+      allow(updater).to receive(:root_tool_versions).and_return({
+        'markdownlint-cli2' => ['0.17.1'],
+        'vale' => ['3.9.3']
+      })
+
       allow(GDK::Output).to receive(:info)
       allow(GDK::Output).to receive(:debug)
       allow(GDK::Output).to receive(:success)
@@ -40,6 +45,8 @@ RSpec.describe GDK::ToolVersionsUpdater do
         golang 1.23.6 1.24.1
         nodejs 20.12.2
         yarn 1.22.19
+        markdownlint-cli2 0.17.1
+        vale 3.9.3
       CONTENT
 
       expect(File).to receive(:write).with(described_class::COMBINED_TOOL_VERSIONS_FILE, expected_content)

@@ -54,11 +54,23 @@ module GDK
         end
       end
 
-      threads
-        .flat_map { |thread| thread.join[:tools] }
-        .select { |x| x }
+      service_tool_versions = threads
+                              .flat_map { |thread| thread.join[:tools] }
+                              .select { |x| x }
+                              .group_by(&:first)
+                              .transform_values { |x| x.flat_map(&:last).uniq }
+
+      service_tool_versions.merge(root_tool_versions) do |_tool_name, versions_from_services, versions_from_root|
+        (versions_from_services + versions_from_root).uniq
+      end
+    end
+
+    def root_tool_versions
+      path = GDK.root.join('.tool-versions')
+
+      parse_tool_versions(File.read(path))
         .group_by(&:first)
-        .transform_values { |x| x.flat_map(&:last).uniq }
+        .transform_values { |x| x.map(&:last) }
     end
 
     def get_version(config)
@@ -86,8 +98,10 @@ module GDK
 
     def parse_tool_versions(content)
       content.each_line.flat_map do |line|
+        line = line.strip
+        next [] if line.empty? || line.start_with?('#')
+
         line = line.split('#', 2).first.strip
-        next if line.empty?
 
         tool, *version_numbers = line.split
         version_numbers.map { |version| [tool, version] }

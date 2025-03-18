@@ -134,5 +134,59 @@ module API
         end
       end
     end
+
+    resource :projects, requirements: API::NAMESPACE_OR_PROJECT_REQUIREMENTS do
+      desc 'Create multiple notes' do
+        detail 'Creates notes for multiple noteables of the same type'
+        success code: 202
+        failure [
+          { code: 401, message: 'Unauthorized' },
+          { code: 404, message: 'Not found' },
+          { code: 422, message: 'Unprocessable entity' }
+        ]
+      end
+      params do
+        requires :id, type: String, desc: 'The ID of the project'
+        requires :noteable_type, type: String, values: %w[issue], desc: 'The type of noteable', allow_blank: false
+        requires :noteable_ids, type: Array[Integer],
+          coerce_with: Validations::Types::CommaSeparatedToIntegerArray.coerce,
+          desc: 'The IDs of the noteables',
+          allow_blank: false
+        requires :body, type: String, desc: 'The content of the note', allow_blank: false
+        optional :internal, type: Boolean, desc: 'Internal note flag, default is false'
+      end
+      post ':id/issues/bulk_notes', feature_category: :team_planning do
+        authorize! :create_note, user_project
+
+        allowlist = Gitlab::CurrentSettings.current_application_settings.notes_create_limit_allowlist
+        check_rate_limit! :notes_create, scope: current_user, users_allowlist: allowlist
+
+        bulk_operation_uuid = Gitlab::UUID.v5("bulk_notes_#{Time.current.to_i}_#{current_user.id}")
+
+        notes_params = {
+          note: params[:body],
+          internal: params.fetch(:internal, false)
+        }.to_json
+
+        # rubocop:disable CodeReuse/Worker -- bulk operation can be massive - it should run in background.
+        # To fetch the result user can use the separate API GET request with bulk_operation_uuid.
+        WorkItems::BulkNotesCreateWorker.perform_async(
+          current_user.id,
+          user_project.id,
+          bulk_operation_uuid,
+          params[:noteable_type],
+          params[:noteable_ids],
+          notes_params
+        )
+        # rubocop:enable CodeReuse/Worker
+
+        status :accepted
+        {
+          message: 'Notes creation job was scheduled',
+          bulk_operation_uuid: bulk_operation_uuid,
+          notes_count: params[:noteable_ids].size
+        }
+      end
+    end
   end
 end

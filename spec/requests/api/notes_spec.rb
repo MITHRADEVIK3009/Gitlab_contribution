@@ -507,4 +507,107 @@ RSpec.describe API::Notes, feature_category: :team_planning do
       end
     end
   end
+
+  describe 'POST /projects/:id/issues/bulk_notes' do
+    let(:issue1) { create(:issue, project: project, author: user) }
+    let(:issue2) { create(:issue, project: project, author: user) }
+
+    let(:request_path) { "/projects/#{project.id}/issues/bulk_notes" }
+    let(:noteable_type) { 'issue' }
+    let(:noteable_ids) { [issue1.iid, issue2.iid] }
+    let(:note_body) { 'Test note content' }
+    let(:params) do
+      {
+        noteable_type: noteable_type,
+        noteable_ids: noteable_ids,
+        body: note_body,
+        internal: false
+      }
+    end
+
+    subject { post api(request_path, user), params: params }
+
+    context 'when unauthenticated' do
+      before do
+        post api(request_path), params: params
+      end
+
+      it 'returns 401' do
+        expect(response).to have_gitlab_http_status(:unauthorized)
+      end
+    end
+
+    context 'when authenticated' do
+      context 'when user does not have permission to create notes' do
+        subject { post api(request_path, user), params: params }
+
+        before do
+          allow(Ability).to receive(:allowed?).and_call_original
+          allow(Ability).to receive(:allowed?).with(user, :create_note, project).and_return(false)
+        end
+
+        it 'returns 403' do
+          subject
+
+          expect(response).to have_gitlab_http_status(:forbidden)
+        end
+      end
+
+      context 'when user has permission to create notes' do
+        before do
+          project.add_developer(user)
+        end
+
+        it 'schedules a background job' do
+          expect(WorkItems::BulkNotesCreateWorker).to receive(:perform_async)
+            .with(user.id, project.id, kind_of(String), noteable_type, noteable_ids, kind_of(String))
+
+          subject
+        end
+
+        it 'returns accepted status with job details' do
+          subject
+
+          expect(response).to have_gitlab_http_status(:accepted)
+          expect(json_response).to include(
+            'message' => 'Notes creation job was scheduled',
+            'bulk_operation_uuid' => kind_of(String),
+            'notes_count' => 2
+          )
+        end
+
+        context 'with invalid parameters' do
+          context 'when noteable_type is invalid' do
+            let(:noteable_type) { 'invalid' }
+
+            it 'returns 400' do
+              subject
+
+              expect(response).to have_gitlab_http_status(:bad_request)
+            end
+          end
+
+          context 'when noteable_ids is empty' do
+            let(:noteable_ids) { [] }
+
+            it 'returns 400' do
+              subject
+
+              expect(response).to have_gitlab_http_status(:bad_request)
+            end
+          end
+
+          context 'when body is empty' do
+            let(:note_body) { '' }
+
+            it 'returns 400' do
+              subject
+
+              expect(response).to have_gitlab_http_status(:bad_request)
+            end
+          end
+        end
+      end
+    end
+  end
 end

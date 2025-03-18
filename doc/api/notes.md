@@ -221,6 +221,42 @@ curl --request DELETE --header "PRIVATE-TOKEN: <your_access_token>" \
   --url "https://gitlab.example.com/api/v4/projects/5/issues/11/notes/636"
 ```
 
+### Create multiple issue notes
+
+Creates notes for multiple issues in a project.
+
+```plaintext
+POST /projects/:id/issues/bulk_notes
+```
+
+Parameters:
+
+| Attribute      | Type           | Required | Description |
+| -------------- | -------------- | -------- | ----------- |
+| `id`           | integer/string | yes      | The ID or [URL-encoded path of the project](rest/index.md#namespaced-paths) |
+| `noteable_type`| string         | yes      | The type of noteable. Currently only supports `issue` |
+| `noteable_ids` | array[integer] | yes      | The IIDs of the issues to create notes for |
+| `body`         | string         | yes      | The content of the note. Limited to 1,000,000 characters |
+| `internal`     | boolean        | no       | The internal flag of a note. Default is `false` |
+
+```shell
+curl --request POST --header "PRIVATE-TOKEN: <your_access_token>" \
+     --header 'Content-Type: application/json' --data '{"noteable_type": "issue", "ids": [1, 2], "body": "Bulk note content"}' \
+     "https://gitlab.example.com/api/v4/projects/5/issues/bulk_notes"
+```
+
+Example response:
+
+```json
+{
+  "message": "Notes creation job was scheduled",
+  "bulk_operation_uuid": "8b8a82b7-e9be-5c96-b7b9-af42f0d541f9",
+  "notes_count": 2
+}
+```
+
+The endpoint schedules an asynchronous job to create the notes and returns a 202 Accepted status code.
+
 ## Snippets
 
 The Snippets Notes API is intended for project-level snippets, and not for personal snippets.

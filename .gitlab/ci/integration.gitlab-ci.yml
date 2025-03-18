@@ -109,6 +109,22 @@ integration:golang-upgrade-from-gitlab:
     - *golang-upgrade-common-script
     - *golang-upgrade-script
 
+integration:postgres-upgrade:
+  extends:
+    - .integration-base-job
+    - .rules:postgres-upgrade
+  script:
+    - source support/ci/functions.sh
+    - init
+    - cd_into_checkout_path "gitlab"
+    - sed -i -E "s/(postgres) ([0-9]+\.[0-9]+) ([0-9]+\.[0-9]+)/\1 $TARGET_POSTGRES_VERSION \2/" .tool-versions
+    - cd_into_checkout_path
+    - sed -i -E "s/(postgres) ([0-9]+\.[0-9]+) ([0-9]+\.[0-9]+)/\1 $TARGET_POSTGRES_VERSION \2/" .tool-versions
+    - run_timed_command "gdk config set pgvector.enabled true"
+    - run_timed_command "GDK_SELF_UPDATE=0 gdk update"
+    - run_timed_command "gdk start"
+    - run_timed_command "test_url"
+
 integration:cells:
   extends: .integration-base-job
   variables:

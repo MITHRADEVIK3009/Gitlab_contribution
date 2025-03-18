@@ -23,8 +23,8 @@ module GDK
         raise NotImplementedError
       end
 
-      def run_rake(name, **args)
-        Rake::Task[name].invoke(**args)
+      def run_rake(name, *args)
+        Rake::Task[name].invoke(*args)
         true
       rescue RuntimeError => e
         out.error(e.message, e)
@@ -77,11 +77,11 @@ module GDK
 
       def ready_messages
         services = GDK::Services
-          .enabled
-          .sort_by { |service| READY_MESSAGE_ORDER.index(service.class) || READY_MESSAGE_ORDER.size }
+                   .enabled
+                   .sort_by { |service| READY_MESSAGE_ORDER.index(service.class) || READY_MESSAGE_ORDER.size }
         notices = services
-          .filter_map(&:ready_message)
-          .flat_map { |message| message.split("\n") }
+                  .filter_map(&:ready_message)
+                  .flat_map { |message| message.split("\n") }
 
         if config.gitlab_k8s_agent?
           notices << "GitLab Agent Server (KAS) available at #{config.gitlab_k8s_agent.__url_for_agentk}."

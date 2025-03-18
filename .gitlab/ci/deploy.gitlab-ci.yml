@@ -33,6 +33,7 @@ pages:
       artifacts: true
     - job: update
       artifacts: true
+      optional: true
   script:
     - mkdir -p public/{gdk,yardoc}
     - cp -r doc-site/public public

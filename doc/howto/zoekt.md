@@ -47,7 +47,7 @@ Group-level searches in `flightjs` are also served by Zoekt.
 
 ### Switch to a different version of Zoekt
 
-The default Zoekt version is defined in [`lib/gdk/config.rb`](../../lib/gdk/config.rb).
+The default Zoekt version is defined in [`lib/gdk/config.rb`](https://gitlab.com/gitlab-org/gitlab-development-kit/-/blob/main/lib/gdk/config.rb).
 
 You can change this by setting `repo` and/or `version`:
 
@@ -61,7 +61,7 @@ Here, `repo` is any valid repository URL that can be cloned, and
 
 ### Switch to a different version of GitLab Zoekt Indexer
 
-The default GitLab Zoekt Indexer version is defined in [`lib/gdk/config.rb`](../../lib/gdk/config.rb).
+The default GitLab Zoekt Indexer version is defined in [`lib/gdk/config.rb`](https://gitlab.com/gitlab-org/gitlab-development-kit/-/blob/main/lib/gdk/config.rb).
 
 To change this, set `indexer_version`:
 

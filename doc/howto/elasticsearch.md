@@ -22,7 +22,7 @@ To enable the service and make it run as part of `gdk start`:
 
 #### Other versions of Elasticsearch
 
-The default Elasticsearch version is defined in [`lib/gdk/config.rb`](../../lib/gdk/config.rb).
+The default Elasticsearch version is defined in [`lib/gdk/config.rb`](https://gitlab.com/gitlab-org/gitlab-development-kit/-/blob/main/lib/gdk/config.rb).
 
 For example, to use 7.5.2:
 

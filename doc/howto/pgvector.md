@@ -19,7 +19,7 @@ To enable building and installing it into PostgreSQL:
 ### Switch to a different version of pgvector
 
 The default pgvector version is defined in
-[`lib/gdk/config.rb`](../../lib/gdk/config.rb).
+[`lib/gdk/config.rb`](https://gitlab.com/gitlab-org/gitlab-development-kit/-/blob/main/lib/gdk/config.rb).
 
 You can change this by setting `repo` and/or `version`:
 

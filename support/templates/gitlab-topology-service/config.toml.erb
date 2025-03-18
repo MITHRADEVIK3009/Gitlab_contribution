@@ -8,7 +8,7 @@ sequence_range = [1, <%= config.cells.global_sequence_range %>]
 
 <%- cell_manager = CellManager.new -%>
 <%- config.cells.instances.elems.each do |instance| -%>
-<%- cell_config = cell_manager.get_config_for(instance.fetch('name')) -%>
+<%- cell_config = cell_manager.get_config_for(instance.fetch('id')) -%>
 [[cells]]
 id = <%= instance.id %>
 address = "<%= cell_config.nginx? ? cell_config.nginx.__listen_address : cell_config.workhorse.__listen_address %>"

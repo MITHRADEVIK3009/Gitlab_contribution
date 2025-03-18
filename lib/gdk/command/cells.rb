@@ -19,13 +19,14 @@ module GDK
         when 'update'
           update
         else
-          return run_in_cell(subcommand, args) if cell_manager.cell_exist?(subcommand)
+          id = subcommand.to_s.delete_prefix('cell-').to_i
+          return run_in_cell(id, args) if cell_manager.cell_exist?(id)
 
           GDK::Output.warn('Usage: gdk cells up')
           GDK::Output.warn('       gdk cells start|stop|restart')
           GDK::Output.warn('       gdk cells status')
           GDK::Output.warn('       gdk cells update')
-          GDK::Output.warn('       gdk cells <cell> <command...>')
+          GDK::Output.warn('       gdk cells cell-<ID> <command...>')
           abort
         end
       end
@@ -48,8 +49,8 @@ module GDK
         cell_manager.restart
       end
 
-      def run_in_cell(name, args = [])
-        cell_manager.run_in_cell(name, args).success?
+      def run_in_cell(cell_id, args = [])
+        cell_manager.run_in_cell(cell_id, args).success?
       end
 
       def stop

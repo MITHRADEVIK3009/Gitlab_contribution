@@ -166,13 +166,13 @@ RSpec.describe GDK::Command::Config do
               enabled: true
               instance_count: 1
               instances:
-              - name: foo
+              - id: 5
           YAML
 
           expect(GDK::Output).to receive(:success)
-            .with("'cells.instances.0.name' is now set to 'foo' (previously using default 'cell-2').")
+            .with("'cells.instances.0.id' is now set to '5' (previously using default '2').")
 
-          subject.run(%w[set cells.instances.0.name foo])
+          subject.run(%w[set cells.instances.0.id 5])
         end
       end
 

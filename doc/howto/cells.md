@@ -10,11 +10,11 @@ to the Main cell, which did exist in all GDKs by default.
 For example, if you set `cells.instance_count` to `2`. You get 3 total cells. They are represented
 in this table.
 
-| Cell name | Other names    | Cell ID | Optional | Cell Default Database Sequence range |
-|-----------|----------------|---------|----------|--------------------------------------|
-| cell-1    | Main / Primary | 1       | No       | [0 \* RANGE + 1, 1 \* RANGE]         |
-| cell-2    | Additional     | 2       | Yes      | [1 \* RANGE + 1, 2 \* RANGE]         |
-| cell-3    | Additional     | 3       | Yes      | [2 \* RANGE + 1, 3 \* RANGE]         |
+| Cell ID | Other names             | Optional | Cell Default Database Sequence range |
+|---------|-------------------------|----------|--------------------------------------|
+| 1       | Primary / Legacy / Main | No       | [0 \* RANGE + 1, 1 \* RANGE]         |
+| 2       | Additional              | Yes      | [1 \* RANGE + 1, 2 \* RANGE]         |
+| 3       | Additional              | Yes      | [2 \* RANGE + 1, 3 \* RANGE]         |
 
 Where `RANGE` = `2 ** 41`.
 
@@ -105,8 +105,7 @@ Here's an example config with cell-specific configuration being overridden:
      enabled: true
      instance_count: 1
      instances:
-     - name: cell-2
-       skip_sequence_alteration: true # default value is (false), which is inherited from primary cell
+     - skip_sequence_alteration: true # default value is (false), which is inherited from primary cell
        sequence_range:
          - 1
          - 100000

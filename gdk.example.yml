@@ -118,7 +118,6 @@ gitlab:
   cache_classes: false
   cell:
     id: 1
-    name: cell-1
     skip_sequence_alteration: false
   default_branch: master
   dir: "/home/git/gdk/gitlab"

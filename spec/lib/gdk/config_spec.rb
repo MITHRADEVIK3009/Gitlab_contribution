@@ -1748,8 +1748,7 @@ RSpec.describe GDK::Config do
 
       describe 'cell' do
         describe '#cell_id' do
-          it 'defaults to cell-1' do
-            expect(config.gitlab.cell.name).to eq("cell-1")
+          it 'defaults to 1' do
             expect(config.gitlab.cell.id).to eq(1)
           end
         end

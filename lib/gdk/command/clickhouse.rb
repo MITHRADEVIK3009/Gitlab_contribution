@@ -11,7 +11,16 @@ module GDK
           exit(-1)
         end
 
-        exec(*GDK::Clickhouse.new.client_cmd(args), chdir: GDK.root)
+        exec(*command(args), chdir: GDK.root)
+      end
+
+      private
+
+      def command(args = [])
+        clickhouse = config.clickhouse
+
+        base = %W[#{clickhouse.bin} client --port=#{clickhouse.tcp_port}]
+        (base + args).flatten
       end
     end
   end

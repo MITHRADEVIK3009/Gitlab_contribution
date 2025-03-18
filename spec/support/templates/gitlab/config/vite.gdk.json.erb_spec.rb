@@ -32,11 +32,11 @@ RSpec.describe 'support/templates/gitlab/config/vite.gdk.json.erb' do
     it 'equals default settings' do
       expect(output).to eq({
         'enabled' => false,
-        'host' => '127.0.0.1',
+        'host' => 'gdk.test',
         'port' => 3038,
         'hmr' => {
           'clientPort' => 3038,
-          'host' => '127.0.0.1',
+          'host' => 'gdk.test',
           'protocol' => 'ws'
         }
       })
@@ -49,7 +49,7 @@ RSpec.describe 'support/templates/gitlab/config/vite.gdk.json.erb' do
     it 'sets hmr to nil' do
       expect(output).to eq({
         'enabled' => true,
-        'host' => '127.0.0.1',
+        'host' => 'gdk.test',
         'port' => 3011,
         'hmr' => nil
       })
@@ -62,11 +62,11 @@ RSpec.describe 'support/templates/gitlab/config/vite.gdk.json.erb' do
     it 'equals default settings' do
       expect(output).to eq({
         'enabled' => true,
-        'host' => '127.0.0.1',
+        'host' => 'gdk.test',
         'port' => 3011,
         'hmr' => {
           'clientPort' => 3011,
-          'host' => '127.0.0.1',
+          'host' => 'gdk.test',
           'protocol' => 'ws'
         }
       })
@@ -80,11 +80,11 @@ RSpec.describe 'support/templates/gitlab/config/vite.gdk.json.erb' do
       it 'sets the protocol to ws' do
         expect(output).to eq({
           'enabled' => true,
-          'host' => '127.0.0.1',
+          'host' => 'gdk.test',
           'port' => 3011,
           'hmr' => {
             'clientPort' => 3011,
-            'host' => '127.0.0.1',
+            'host' => 'gdk.test',
             'protocol' => 'ws'
           }
         })
@@ -97,7 +97,7 @@ RSpec.describe 'support/templates/gitlab/config/vite.gdk.json.erb' do
       it 'sets the nginx port in hash' do
         expect(output).to eq({
           'enabled' => true,
-          'host' => '127.0.0.1',
+          'host' => 'gdk.test',
           'port' => 3011,
           'hmr' => {
             'clientPort' => 8080,
@@ -115,7 +115,7 @@ RSpec.describe 'support/templates/gitlab/config/vite.gdk.json.erb' do
         it 'sets the protocol to wss' do
           expect(output).to eq({
             'enabled' => true,
-            'host' => '127.0.0.1',
+            'host' => 'gdk.test',
             'port' => 3011,
             'hmr' => {
               'clientPort' => 8080,

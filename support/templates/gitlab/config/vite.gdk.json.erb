@@ -3,7 +3,7 @@
     if config.vite.hot_module_reloading?
       {
         clientPort: (config.nginx? ? config.nginx.__port : config.vite.port),
-        host: (config.nginx? ? config.hostname : config.listen_address),
+        host: config.hostname,
         protocol: (config.nginx? && config.https? ? "wss" : "ws")
       }
     else
@@ -13,7 +13,7 @@
 <%= JSON.pretty_generate(
   {
     enabled: service(:Vite).enabled?,
-    host: config.listen_address,
+    host: config.hostname,
     port: config.vite.port,
     hmr: hmr,
   },

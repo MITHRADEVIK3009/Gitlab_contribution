@@ -18,10 +18,10 @@ Alternatively, if you are using Homebrew on MacOS, you can install
 brew install --cask google-cloud-sdk
 ```
 
-NOTE:
-If you have installed `gcloud` via Homebrew Cask, as described
-above, you need to add the following lines in your profile
-to set the correct PATH to be able to run `gcloud` and the `kubectl` binary below.
+> [!note]
+> If you have installed `gcloud` via Homebrew Cask, as described
+> above, you need to add the following lines in your profile
+> to set the correct PATH to be able to run `gcloud` and the `kubectl` binary below.
 
 ```shell
 # For bash users, add to ~/.bash_profile
@@ -167,14 +167,14 @@ You can find and delete any unused persistent disks following these steps:
    the name you are expecting and they are not in use it is safe to delete
    them.
 
-NOTE:
-When running the integration tests, it creates clusters named
-`qa-cluster-<timestamp>-<random-suffix>`. As such it is
-actually safe and encouraged for you to also delete unused persistent disks
-created by these automated tests. The disk name starts with
-`gke-qa-cluster-`. Also note there can be many such disks here as our
-automated tests do not clean these up after each run. It is a good idea to
-clean them up yourself while you're on this page.
+> [!note]
+> When running the integration tests, it creates clusters named
+> `qa-cluster-<timestamp>-<random-suffix>`. As such it is
+> actually safe and encouraged for you to also delete unused persistent disks
+> created by these automated tests. The disk name starts with
+> `gke-qa-cluster-`. Also note there can be many such disks here as our
+> automated tests do not clean these up after each run. It is a good idea to
+> clean them up yourself while you're on this page.
 
 ## Tips, Troubleshooting and Useful Commands
 

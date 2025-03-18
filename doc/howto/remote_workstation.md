@@ -36,8 +36,8 @@ Here are the recommended settings for creating a GCE VM:
 - Name: yourname-workstation
 - Region: Cheapest low CO2 region physically closest to you available
 - Instance type: `e2-standard-4` (`e2-standard-8` if you need more vCPUs)
-- Boot Disk: 20GB Balanced PD /w Ubuntu 21.10 Minimal
-  - NOTE: 20GB is the minimum required size, because the approximate size of a minimal GDK install along with the system packages is around ~14GB.
+- Boot Disk: 20GB Balanced PD /w Ubuntu 21.10 Minimal. 20GB is the minimum required size, because the approximate size
+  of a minimal GDK install along with the system packages is around ~14GB.
 - Security: Secure Boot, vTPM, Integrity Monitoring
 - SSH: Add your newly created FIDO2 public SSH key and enable "Block project-wide SSH keys"
 

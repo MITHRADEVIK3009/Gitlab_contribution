@@ -388,7 +388,9 @@ To verify that the build stage has successfully pushed an image to your local Gi
    sudo ln -sf $HOME/.colima/default/docker.sock /var/run/docker.sock
    ```
 
-    NOTE: Run `colima start` and create this symlink whenever you restart your computer.
+   > [!note]
+   > Run `colima start` and create this symlink whenever you restart your computer.
+
 1. If your local registry does not use HTTPS, add the following to `~/.docker/buildx/buildkitd.default.toml`. Create the file if it doesn't exist:
 
    ```toml
@@ -464,8 +466,8 @@ container_scanning:
     CS_REGISTRY_INSECURE: "true" # see note below for discussion
 ```
 
-NOTE:
-The contents of the above `.gitlab-ci.yml` file differs depending on how the container registry has been configured:
+> [!note]
+> The contents of the above `.gitlab-ci.yml` file differs depending on how the container registry has been configured:
 
 1. When the local container registry is insecure because `registry.self_signed: false` has been
    configured, the above `.gitlab-ci.yml` file can be used.

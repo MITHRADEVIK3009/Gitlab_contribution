@@ -27,16 +27,16 @@ This installation method is a simpler alternative to
    1. **Enable AI Gateway in SaaS**: Option to enable the AI Gateway in a SaaS configuration. If you answer no (`N`), the GDK runs in self-managed mode.
    1. **Enable hot reload**: It will enable hot reloading, which allows the application to update in real-time as you make code changes, without requiring a full restart.
 
-   **NOTE**:
-   If you update steps or documentation for setting up AI Gateway, check and update this Rake task as well if necessary.
+   > [!note]
+   > If you update steps or documentation for setting up AI Gateway, check and update this Rake task as well if necessary.
 
    You can watch the status of the service by running `gdk tail gitlab-ai-gateway`.
 
    To check if your monolith is using the correct URL after restarting, run `bundle exec rake cache:clear` and then visit `http://<your-gdk-url>/help/instance_configuration#ai_gateway_url`.
 
-   **NOTE**:
-   When you access the AI Gateway URL directly, you'll see a `{"error":"No authorization header presented"}` error message. This is expected and doesn't affect the usage of AI features locally in GDK.
-   You can [bypass authentication](https://gitlab.com/gitlab-org/modelops/applied-ml/code-suggestions/ai-assist/-/blob/main/docs/auth.md#bypass-authentication-and-authorization-for-testing-features) by modifying the AI Gateway's environment configuration, but this should only be done for using the OpenAPI playground. Make sure to revert any authentication bypass changes before pushing to production.
+   > [!note]
+   > When you access the AI Gateway URL directly, you'll see a `{"error":"No authorization header presented"}` error message. This is expected and doesn't affect the usage of AI features locally in GDK.
+   > You can [bypass authentication](https://gitlab.com/gitlab-org/modelops/applied-ml/code-suggestions/ai-assist/-/blob/main/docs/auth.md#bypass-authentication-and-authorization-for-testing-features) by modifying the AI Gateway's environment configuration, but this should only be done for using the OpenAPI playground. Make sure to revert any authentication bypass changes before pushing to production.
 
 1. Go to the [AI Gateway OpenAPI playground](http://localhost:5052/docs)
    to verify that your local AI Gateway started successfully.

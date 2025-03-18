@@ -46,9 +46,19 @@ namespace :update do
     raise StandardError, 'support/platform-update failed to succeed' unless sh.success?
   end
 
+  desc 'Update GitLab repository'
+  task 'gitlab-git-pull' do
+    success = GDK::Project::Base.new(
+      'gitlab',
+      GDK.config.gdk_root.join('gitlab'),
+      GDK.config.gitlab.default_branch
+    ).update('master')
+    raise "GitLab 'git pull' failed" unless success
+  end
+
   desc nil
   task 'gitlab' => %w[
-    make:gitlab-git-pull
+    gitlab-git-pull
     make:gitlab-setup
     make:postgresql
   ]

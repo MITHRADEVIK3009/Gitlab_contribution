@@ -52,8 +52,8 @@ Configure GDK to support Temporal Workflow data encryption when using Temporal C
 
 Prerequisites:
 
-- GDK setup with [NGINX](./nginx.md)
-- GDK setup with [HTTPS](./nginx.md#update-gdkyml-for-https-optional)
+- GDK setup with [NGINX](nginx.md)
+- GDK setup with [HTTPS](nginx.md#update-gdkyml-for-https-optional)
 
 To turn on `workflow_data_encryption`, add the following configuration:
 

@@ -11,7 +11,7 @@ Before attempting the specific troubleshooting steps documented below, try runni
   bundle exec rails db:migrate RAILS_ENV=development
   ```
 
-For more information about how to update GDK, see [Update GDK](../../doc/gdk_commands.md#update-gdk). 
+For more information about how to update GDK, see [Update GDK](../gdk_commands.md#update-gdk).
 
 ## Get the debug output
 

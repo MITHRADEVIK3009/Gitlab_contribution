@@ -1,6 +1,6 @@
 # Okta SAML
 
-For Group SAML steps, follow [SAML](/saml.md)
+For Group SAML steps, follow [SAML](saml.md)
 
 This document illustrates how to set up a SAML application in GDK using Okta as the identity provider. 
 
@@ -51,6 +51,6 @@ This document illustrates how to set up a SAML application in GDK using Okta as 
 
 1. Run `gdk restart`.
 1. Now your GDK should have the Okta sign in option:
-![GDKWithOktaSignIn](./img/gdk-with-okta-signin.png)
+   ![GDKWithOktaSignIn](img/gdk-with-okta-signin.png)
 1. Sign in to GDK using the user account you created in the preceding step. Select the user account's profile and go to **Edit Profile > Account > Service sign-in** and connect to Okta. Under **Connected accounts** you should now see **Okta Active**. If the user account isn't verified as described earlier in this guide, the status will be **Connect Okta**. If this is the case, validate the user account.
 1. Sign out and sign in with Okta. Single-sign on should now work.

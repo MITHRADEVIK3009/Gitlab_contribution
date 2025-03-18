@@ -9,8 +9,8 @@ Docker image, both to test instance-wide SAML and the multi-tenant Group SAML us
 
 To use Group SAML with GDK, you must:
 
-- Set up [HTTPS](./nginx.md) for GitLab.
-- Have a [Premium or Ultimate](/doc/index.md#use-gitlab-enterprise-features) subscription tier.
+- Set up [HTTPS](nginx.md) for GitLab.
+- Have a [Premium or Ultimate](../index.md#use-gitlab-enterprise-features) subscription tier.
 
 You also need to enable Group SAML in your `gdk.yml`:
 

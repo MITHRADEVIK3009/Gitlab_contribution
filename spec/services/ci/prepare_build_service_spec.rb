@@ -37,7 +37,7 @@ RSpec.describe Ci::PrepareBuildService, feature_category: :continuous_integratio
 
         subject
         # verify the prereq states are persisted
-        expect(Ci::BuildPrerequisiteState.find_by(prereq_id: 12345).build_id).to eq(build.id)
+        expect(Ci::BuildPrerequisiteState.find_by(prereq_state: 12345).build_id).to eq(build.id)
       end
 
       include_examples 'build enqueueing'

@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 FactoryBot.define do
-  factory :build_prerequisite_state, class: 'BuildPrerequisiteState' do
+  factory :ci_build_prerequisite_state, class: 'BuildPrerequisiteState' do
     build { association :build }
     state
     message

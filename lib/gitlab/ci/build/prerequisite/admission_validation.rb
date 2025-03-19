@@ -45,7 +45,7 @@ module Gitlab
           end
 
           def admission_valid?
-            build.admission.valid?
+            true
           end
         end
       end

@@ -41,7 +41,7 @@ class AddBuildsForeignKeyToBuildPrerequisiteStates < Gitlab::Database::Migration
 
   def down
     with_lock_retries do
-      remove_foreign_key :p_ci_build_prerequisite_states, column: [:partition_id, :build_id]
+      remove_foreign_key_if_exists(:p_ci_build_prerequisite_states, column: :build_id, reverse_lock_order: true)
     end
   end
 end

@@ -25,11 +25,11 @@ module Ci
     validates :project_id, presence: true
 
     def complete?
-      state.nil?
+      state.present?
     end
 
     def complete!
-      prereq = build.fetch_prereq(prereq_id)
+      prereq = build.fetch_prereq(prereq_type)
       prereq.complete!
       # attempt to transition as each prereq completes
       build.enqueue_preparing!

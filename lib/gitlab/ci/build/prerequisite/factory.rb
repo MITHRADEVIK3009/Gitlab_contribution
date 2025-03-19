@@ -21,6 +21,10 @@ module Gitlab
             build_prerequisites.select(&:unmet?)
           end
 
+          def all
+            build_prerequisites
+          end
+
           private
 
           def build_prerequisites

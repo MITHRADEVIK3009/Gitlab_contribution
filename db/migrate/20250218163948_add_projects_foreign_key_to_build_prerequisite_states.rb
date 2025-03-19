@@ -40,7 +40,7 @@ class AddProjectsForeignKeyToBuildPrerequisiteStates < Gitlab::Database::Migrati
 
   def down
     with_lock_retries do
-      remove_foreign_key :p_ci_build_prerequisite_states, column: :project_id
+      remove_foreign_key_if_exists(:p_ci_build_prerequisite_states, column: :project_id, reverse_lock_order: true)
     end
   end
 end

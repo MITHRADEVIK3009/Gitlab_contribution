@@ -553,15 +553,19 @@ module Ci
     end
 
     def any_unmet_prerequisites?
-      prerequisites.present?
+      unmet_prerequisites.present?
     end
 
-    def fetch_prereq(prereq_id)
-      prerequisites.find { |prereq| prereq == prereq_id }
+    def unmet_prerequisites
+      Gitlab::Ci::Build::Prerequisite::Factory.new(self).unmet
+    end
+
+    def fetch_prereq(prereq_type)
+      prerequisites.find { |prereq| prereq == prereq_type }
     end
 
     def prerequisites
-      Gitlab::Ci::Build::Prerequisite::Factory.new(self).unmet
+      Gitlab::Ci::Build::Prerequisite::Factory.new(self).all
     end
 
     def triggered_by?(current_user)

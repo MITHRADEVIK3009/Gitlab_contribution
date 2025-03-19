@@ -15,10 +15,12 @@ module Ci
 
     def perform(prereq_id)
       prereq = Ci::BuildPrerequisiteState.find(prereq_id) # rubocop:disable Gitlab/NoFindInWorkers -- Need to use find or find_by both are prevented by cop
+      return if prereq.blank?
+
       prereq.complete!
     rescue StandardError => e
       Gitlab::ErrorTracking.track_exception(e, build_id: prereq.build_id)
-      retry_optimistic_lock(self, name: "build_prerequisite_#{prereq.build.name}") do
+      retry_optimistic_lock(prereq, name: "build_prerequisite_#{prereq.build.name}") do
         prereq.build.drop(:unmet_prerequisites)
       end
     end

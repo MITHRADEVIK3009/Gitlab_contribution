@@ -44431,7 +44431,7 @@ msgstr ""
 msgid "Preferences|Render whitespace characters in the Web IDE"
 msgstr ""
 
-msgid "Preferences|Show one file at a time on merge request's Changes tab"
+msgid "Preferences|Show one file at a time on pull request's Changes tab"
 msgstr ""
 
 msgid "Preferences|Show shortcut buttons above files on project overview"

@@ -46,7 +46,7 @@ describe('ee/amazon_q_settings/components/amazon_q_settings_block.vue', () => {
 
     it('renders settings block description', () => {
       expect(findSettingsBlockDescription().text()).toEqual(
-        'Use GitLab Duo with Amazon Q to create and review merge requests and upgrade Java. Amazon Q Developer processes data across all US Regions, and makes cross-region API calls when your requests require it. GitLab Duo with Amazon Q is separate from GitLab Duo Pro and Enterprise. Learn more.',
+        'Use GitLab Duo with Amazon Q to create and review merge requests and upgrade Java. GitLab Duo with Amazon Q is separate from GitLab Duo Pro and Enterprise. Learn more.',
       );
       expect(findSettingsBlockDescriptionLink().text()).toEqual('Learn more');
       expect(findSettingsBlockDescriptionLink().attributes('href')).toEqual(

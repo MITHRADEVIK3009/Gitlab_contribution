@@ -24,7 +24,7 @@ export default {
     ),
     settingsBlockTitle: __('Amazon Q'),
     settingsBlockDescription: s__(
-      'AmazonQ|Use GitLab Duo with Amazon Q to create and review merge requests and upgrade Java. Amazon Q Developer processes data across all US Regions, and makes cross-region API calls when your requests require it. GitLab Duo with Amazon Q is separate from GitLab Duo Pro and Enterprise. %{linkStart}Learn more%{linkEnd}.',
+      'AmazonQ|Use GitLab Duo with Amazon Q to create and review merge requests and upgrade Java. GitLab Duo with Amazon Q is separate from GitLab Duo Pro and Enterprise. %{linkStart}Learn more%{linkEnd}.',
     ),
   },
   props: {

@@ -116,9 +116,13 @@ mise_install() {
     curl -fsSL https://mise.run | bash
   fi
 
+  # For more information on setting up mise in different shells, see https://mise.jdx.dev/installing-mise.html#shells.
   add_tool_initializer "${HOME}/.bashrc" "eval \"\$(${MISE_INSTALL_PATH} activate bash)\""
   add_tool_initializer "${HOME}/.zshrc" "eval \"\$(${MISE_INSTALL_PATH} activate zsh)\""
   add_tool_initializer "${HOME}/.config/fish/config.fish" "${MISE_INSTALL_PATH} activate fish | source"
+  add_tool_initializer "${HOME}/.config/elvish/rc.elv" "var mise: = (ns [&])\neval (\$(${MISE_INSTALL_PATH} activate elvish | slurp)) &ns=\$mise: &on-end={|ns| set mise: = \$ns }\nmise:activate"
+  add_tool_initializer "${HOME}/.config/nushell/env.nu" "let mise_path = \$nu.default-config-dir | path join mise.nu\n^mise activate nu | save \$mise_path --force"
+  add_tool_initializer "${HOME}/.config/nushell/config.nu" "use (\$nu.default-config-dir | path join mise.nu)"
 
   return 0
 }

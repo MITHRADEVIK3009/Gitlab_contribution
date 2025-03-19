@@ -32,13 +32,12 @@ Manage GDK:
   gdk install gitlab_repo=https://my-fork           # Install everything
   gdk update                                        # Pull application changes from Git
   gdk reconfigure                                   # Delete and regenerate all config files created by GDK
+  gdk diff-config                                   # Preview `gdk reconfigure` config changes
 
   gdk config list                                   # List all config keys and values
   gdk config get postgresql.port                    # Get configuration value
   gdk config set postgresql.port <port>             # Set configuration value
   gdk config set sshd.hostkeyalgorithms rsa,ed25519 # Set array configuration with comma-separated values
-  gdk diff-config                                   # Print difference between current
-                                                    #  and new configuration values
 
   gdk telemetry                                     # Opt in or out of error tracking and analytic data collection
 

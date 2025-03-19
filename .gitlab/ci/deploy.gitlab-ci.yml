@@ -36,8 +36,8 @@ pages:
       optional: true
   script:
     - mkdir -p public/{gdk,yardoc}
-    - cp -r doc-site/public public
-    - cp -r yard public/yardoc
+    - mv doc-site/public/* public
+    - mv yard/* public/yardoc
     - mv $GITLAB_LAST_VERIFIED_SHA_PATH public/gdk || true
   artifacts:
     paths:

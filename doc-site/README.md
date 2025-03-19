@@ -1,7 +1,7 @@
 # GDK documentation
 
 GDK documentation can be built by using the Hugo static site generator and the [Geekdoc Hugo theme](https://geekdocs.de). When changes a pushed to the `main` branch, configuration
-in this directory is used to build and deploy the GDK documentation to <https://gitlab-org.gitlab.io/gitlab-development-kit/docs/>.
+in this directory is used to build and deploy the GDK documentation to <https://gitlab-org.gitlab.io/gitlab-development-kit/>.
 
 ## Set up local preview
 

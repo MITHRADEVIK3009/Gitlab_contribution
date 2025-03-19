@@ -1,0 +1,11 @@
+---
+table_name: note_bulk_operations
+classes:
+- BulkOperations::NoteBulkOperation
+feature_categories:
+- team_planning
+description: Join table for bulk_operations and notes.
+milestone: '17.10'
+gitlab_schema: gitlab_main_cell
+sharding_key:
+  namespace_id: namespaces

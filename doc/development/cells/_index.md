@@ -179,7 +179,7 @@ We need to backfill a `sharding_key` to hundreds of tables that do not have one.
 This process will involve creating a merge request like
 <https://gitlab.com/gitlab-org/gitlab/-/merge_requests/136800> to add the new
 column, backfill the data from a related table in the database, and then create
-subsequent merge requests to add indexes, foreign keys and not-null
+subsequent migrations to add indexes, foreign keys and not-null
 constraints.
 
 In order to minimize the amount of repetitive effort for developers we've

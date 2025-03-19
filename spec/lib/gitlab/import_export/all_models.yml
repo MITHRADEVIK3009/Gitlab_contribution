@@ -119,9 +119,19 @@ notes:
 - review
 - note_metadata
 - user_agent_detail
+- bulk_operations
+- note_bulk_operations
 note_metadata:
   - note
   - email_participant
+bulk_operations:
+  - namespace
+  - user
+  - note_bulk_operations
+  - notes
+note_bulk_operations:
+  - bulk_operation
+  - note
 commit_notes:
 - namespace
 - award_emoji
@@ -139,6 +149,8 @@ commit_notes:
 - review
 - note_metadata
 - user_agent_detail
+- bulk_operations
+- note_bulk_operations
 label_links:
 - target
 - label

@@ -280,6 +280,8 @@ class User < ApplicationRecord
   has_many :bulk_imports
   has_one :namespace_import_user, class_name: 'Import::NamespaceImportUser', inverse_of: :import_user
 
+  has_many :bulk_operations, inverse_of: :user
+
   has_many :custom_attributes, class_name: 'UserCustomAttribute'
   has_one  :trusted_with_spam_attribute, -> { UserCustomAttribute.trusted_with_spam }, class_name: 'UserCustomAttribute'
   has_many :callouts, class_name: 'Users::Callout'

@@ -43,6 +43,7 @@ RSpec.describe Namespace, feature_category: :groups_and_projects do
     it { is_expected.to have_many(:value_streams) }
     it { is_expected.to have_many(:non_archived_projects).class_name('Project') }
     it { is_expected.to have_many(:bot_users).through(:bot_user_details).source(:user) }
+    it { is_expected.to have_many(:bulk_operations).inverse_of(:namespace) }
 
     it do
       is_expected.to have_many(:bot_user_details)

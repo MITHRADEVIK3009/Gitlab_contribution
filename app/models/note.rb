@@ -84,6 +84,9 @@ class Note < ApplicationRecord
   has_one :note_diff_file, inverse_of: :diff_note, foreign_key: :diff_note_id
   has_many :diff_note_positions
 
+  has_many :note_bulk_operations, class_name: 'BulkOperations::NoteBulkOperation', inverse_of: :note
+  has_many :bulk_operations, through: :note_bulk_operations
+
   # rubocop:disable Cop/ActiveRecordDependent -- polymorphic association
   has_many :events, as: :target, dependent: :delete_all
   # rubocop:enable Cop/ActiveRecordDependent

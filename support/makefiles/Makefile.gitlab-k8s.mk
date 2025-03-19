@@ -16,7 +16,7 @@ gitlab-k8s-agent-update:
 endif
 
 .PHONY: gitlab-k8s-agent-update-run
-gitlab-k8s-agent-update-run: ${gitlab_k8s_agent_clone_dir}/.git gitlab-k8s-agent/.git/pull gitlab-k8s-agent/build/gdk/bin/kas_race
+gitlab-k8s-agent-update-run: ${gitlab_k8s_agent_clone_dir}/.git gitlab-k8s-agent/.git/pull gitlab-k8s-agent/build/gdk/bin/kas_race gitlab-k8s-agent-mise-install
 
 
 .PHONY: gitlab-k8s-agent-clean
@@ -24,25 +24,30 @@ gitlab-k8s-agent-clean:
 	$(Q)rm -rf "${gitlab_k8s_agent_clone_dir}/build/gdk/bin"
 	cd "${gitlab_k8s_agent_clone_dir}" && bazel clean
 
-gitlab-k8s-agent/build/gdk/bin/kas_race: ${gitlab_k8s_agent_clone_dir}/.git gitlab-k8s-agent/bazel
+gitlab-k8s-agent-mise-install:
+ifeq ($(asdf_opt_out),false)
+	@echo
+	@echo "${DIVIDER}"
+	@echo "Installing asdf tools from ${gitlab_k8s_agent_clone_dir}/.tool-versions"
+	@echo "${DIVIDER}"
+	$(Q)cd ${gitlab_k8s_agent_clone_dir} && ASDF_DEFAULT_TOOL_VERSIONS_FILENAME="${gitlab_k8s_agent_clone_dir}/.tool-versions" $(ASDF_INSTALL)
+else ifeq ($(mise_enabled),true)
+	@echo
+	@echo "${DIVIDER}"
+	@echo "Installing mise tools from ${gitlab_k8s_agent_clone_dir}"
+	@echo "${DIVIDER}"
+	$(Q)cd ${gitlab_k8s_agent_clone_dir} && $(MISE_INSTALL)
+else
+	@true
+endif
+
+gitlab-k8s-agent/build/gdk/bin/kas_race: ${gitlab_k8s_agent_clone_dir}/.git
 	@echo
 	@echo "${DIVIDER}"
 	@echo "Installing gitlab-org/cluster-integration/gitlab-agent"
 	@echo "${DIVIDER}"
 	$(Q)mkdir -p "${gitlab_k8s_agent_clone_dir}/build/gdk/bin"
 	$(Q)support/asdf-exec "${gitlab_k8s_agent_clone_dir}" $(MAKE) gdk-install TARGET_DIRECTORY="$(CURDIR)/${gitlab_k8s_agent_clone_dir}/build/gdk/bin" ${QQ}
-
-ifeq ($(platform),darwin)
-gitlab-k8s-agent/bazel: /usr/local/bin/bazelisk
-	$(Q)touch $@
-else
-.PHONY: gitlab-k8s-agent/bazel
-gitlab-k8s-agent/bazel:
-	@echo "INFO: To install bazel, please consult the docs at https://gitlab.com/gitlab-org/gitlab-development-kit/-/blob/main/doc/howto/kubernetes_agent.md"
-endif
-
-/usr/local/bin/bazelisk:
-	$(Q)brew install bazelisk
 
 ${gitlab_k8s_agent_clone_dir}/.git:
 	$(Q)GIT_REVISION="${gitlab_k8s_agent_version}" support/component-git-clone ${git_params} ${gitlab_k8s_agent_repo} ${gitlab_k8s_agent_clone_dir} ${QQ}

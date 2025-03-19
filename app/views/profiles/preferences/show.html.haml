@@ -121,7 +121,7 @@
         = f.gitlab_ui_checkbox_component :show_whitespace_in_diffs, s_('Preferences|Show whitespace changes in diffs')
       .form-group
         = f.gitlab_ui_checkbox_component :view_diffs_file_by_file,
-          s_("Preferences|Show one file at a time on merge request's Changes tab"),
+          s_("Preferences|Show one file at a time on pull request's Changes tab"),
           help_text: s_("Preferences|Instead of all the files changed, show only one file at a time. To switch between files, use the file browser.")
       .form-group
         - supported_characters = %w(" ' ` &#40; [ { < * _).map { |char| "<code>#{char}</code>" }.join(', ')

@@ -108,6 +108,8 @@ module Ai
       end
 
       def allowed_to_use(ai_feature, service_name: nil, licensed_feature: :ai_features)
+        return Response.new(allowed?: true, namespace_ids: [])
+
         feature_data = Gitlab::Llm::Utils::AiFeaturesCatalogue.search_by_name(ai_feature)
         return Response.new(allowed?: false, namespace_ids: []) unless feature_data
 

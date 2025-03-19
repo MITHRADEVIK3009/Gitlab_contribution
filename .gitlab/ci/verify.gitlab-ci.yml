@@ -68,12 +68,13 @@ update:
     - run_timed_command "support/ci/verify-update"
   after_script:
     - !reference [.verify-base-job, after_script]
-    - mv /home/gdk/gdk/$GITLAB_LAST_VERIFIED_SHA_PATH $GITLAB_LAST_VERIFIED_SHA_PATH
+    - mkdir -p public/gdk
+    - mv /home/gdk/gdk/$GITLAB_LAST_VERIFIED_SHA_PATH public/gdk
   artifacts:
     paths:
       - gitlab_log/
       - gdk_log/
-      - $GITLAB_LAST_VERIFIED_SHA_PATH
+      - public/gdk/*
     expire_in: 2 days
     when: always
 

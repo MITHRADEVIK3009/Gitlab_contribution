@@ -16,7 +16,7 @@ yard:
   artifacts:
     expire_in: 1 week
     paths:
-      - yard/*
+      - public/yard/*
   parallel:
     matrix:
       - RUBY_VERSION: ['3.2', '3.3', '3.4']
@@ -35,10 +35,8 @@ pages:
       artifacts: true
       optional: true
   script:
-    - mkdir -p public/{gdk,yardoc}
-    - mv doc-site/public/* public
-    - mv yard/* public/yardoc
-    - mv $GITLAB_LAST_VERIFIED_SHA_PATH public/gdk || true
+    - echo "Deploying gitlab pages..."
+    - ls -lhR public
   artifacts:
     paths:
       - public

@@ -125,6 +125,7 @@
 /postgresql_geo_port
 /postgresql_port
 /prometheus/prometheus.yml
+/public
 /redis-cluster/*.conf
 /redis/*.conf
 /redis/dump.rdb

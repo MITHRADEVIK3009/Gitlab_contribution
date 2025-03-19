@@ -333,8 +333,8 @@ end
 
 RSpec.shared_examples 'email with default notification reason' do
   it do
-    is_expected.to have_body_text("You're receiving this email because of your account")
-    is_expected.to have_plain_text_content("You're receiving this email because of your account")
+    is_expected.to have_body_text("You&#39;re receiving this email because of your account")
+    is_expected.to have_plain_text_content("You&#39;re receiving this email because of your account")
   end
 end
 

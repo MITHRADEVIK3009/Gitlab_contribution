@@ -484,12 +484,13 @@ module EmailsHelper
 
     case reason
     when NotificationReason::OWN_ACTIVITY
-      _(
-        "You're receiving this email because of your activity on %{host}. " \
-          "%{unsubscribe_link_start}Unsubscribe%{unsubscribe_link_end} from this thread &middot; " \
-          "%{manage_notifications_link_start}Manage all notifications%{manage_notifications_link_end} &middot; " \
-          "%{help_link_start}Help%{help_link_end}"
-      ).html_safe % {
+      safe_format(
+        _(
+          "You're receiving this email because of your activity on %{host}. " \
+            "%{unsubscribe_link_start}Unsubscribe%{unsubscribe_link_end} from this thread &middot; " \
+            "%{manage_notifications_link_start}Manage all notifications%{manage_notifications_link_end} &middot; " \
+            "%{help_link_start}Help%{help_link_end}"
+        ),
         host: gitlab_host_link(format),
         unsubscribe_link_start: unsubscribe_link_start,
         unsubscribe_link_end: unsubscribe_link_end,
@@ -497,14 +498,15 @@ module EmailsHelper
         manage_notifications_link_end: manage_notifications_link_end,
         help_link_start: help_link_start,
         help_link_end: help_link_end
-      }
+      )
     when NotificationReason::ASSIGNED
-      _(
-        "You're receiving this email because you have been assigned an item on %{host}. " \
-          "%{unsubscribe_link_start}Unsubscribe%{unsubscribe_link_end} from this thread &middot; " \
-          "%{manage_notifications_link_start}Manage all notifications%{manage_notifications_link_end} &middot; " \
-          "%{help_link_start}Help%{help_link_end}"
-      ).html_safe % {
+      safe_format(
+        _(
+          "You're receiving this email because you have been assigned an item on %{host}. " \
+            "%{unsubscribe_link_start}Unsubscribe%{unsubscribe_link_end} from this thread &middot; " \
+            "%{manage_notifications_link_start}Manage all notifications%{manage_notifications_link_end} &middot; " \
+            "%{help_link_start}Help%{help_link_end}"
+        ),
         host: gitlab_host_link(format),
         unsubscribe_link_start: unsubscribe_link_start,
         unsubscribe_link_end: unsubscribe_link_end,
@@ -512,14 +514,15 @@ module EmailsHelper
         manage_notifications_link_end: manage_notifications_link_end,
         help_link_start: help_link_start,
         help_link_end: help_link_end
-      }
+      )
     when NotificationReason::MENTIONED
-      _(
-        "You're receiving this email because you have been mentioned on %{host}. " \
-          "%{unsubscribe_link_start}Unsubscribe%{unsubscribe_link_end} from this thread &middot; " \
-          "%{manage_notifications_link_start}Manage all notifications%{manage_notifications_link_end} &middot; " \
-          "%{help_link_start}Help%{help_link_end}"
-      ).html_safe % {
+      safe_format(
+        _(
+          "You're receiving this email because you have been mentioned on %{host}. " \
+            "%{unsubscribe_link_start}Unsubscribe%{unsubscribe_link_end} from this thread &middot; " \
+            "%{manage_notifications_link_start}Manage all notifications%{manage_notifications_link_end} &middot; " \
+            "%{help_link_start}Help%{help_link_end}"
+        ),
         host: gitlab_host_link(format),
         unsubscribe_link_start: unsubscribe_link_start,
         unsubscribe_link_end: unsubscribe_link_end,
@@ -527,14 +530,15 @@ module EmailsHelper
         manage_notifications_link_end: manage_notifications_link_end,
         help_link_start: help_link_start,
         help_link_end: help_link_end
-      }
+      )
     else
-      _(
-        "You're receiving this email because of your account on %{host}. " \
-          "%{unsubscribe_link_start}Unsubscribe%{unsubscribe_link_end} from this thread &middot; " \
-          "%{manage_notifications_link_start}Manage all notifications%{manage_notifications_link_end} &middot; " \
-          "%{help_link_start}Help%{help_link_end}"
-      ).html_safe % {
+      safe_format(
+        _(
+          "You're receiving this email because of your account on %{host}. " \
+            "%{unsubscribe_link_start}Unsubscribe%{unsubscribe_link_end} from this thread &middot; " \
+            "%{manage_notifications_link_start}Manage all notifications%{manage_notifications_link_end} &middot; " \
+            "%{help_link_start}Help%{help_link_end}"
+        ),
         host: gitlab_host_link(format),
         unsubscribe_link_start: unsubscribe_link_start,
         unsubscribe_link_end: unsubscribe_link_end,
@@ -542,7 +546,7 @@ module EmailsHelper
         manage_notifications_link_end: manage_notifications_link_end,
         help_link_start: help_link_start,
         help_link_end: help_link_end
-      }
+      )
     end
   end
 
@@ -558,17 +562,18 @@ module EmailsHelper
     }
     help_link_end = '</a>'.html_safe
 
-    _(
-      "You're receiving this email because of your account on %{host}. %{manage_label_subscriptions_link_start}" \
-        "Manage label subscriptions%{manage_label_subscriptions_link_end} &middot; " \
-        "%{help_link_start}Help%{help_link_end}"
-    ).html_safe % {
+    safe_format(
+      _(
+        "You're receiving this email because of your account on %{host}. %{manage_label_subscriptions_link_start}" \
+          "Manage label subscriptions%{manage_label_subscriptions_link_end} &middot; " \
+          "%{help_link_start}Help%{help_link_end}"
+      ),
       host: gitlab_host_link(format),
       manage_label_subscriptions_link_start: manage_label_subscriptions_link_start,
       manage_label_subscriptions_link_end: manage_label_subscriptions_link_end,
       help_link_start: help_link_start,
       help_link_end: help_link_end
-    }
+    )
   end
 
   def notification_reason_text_with_manage_notifications_and_help_links(reason:, format:)
@@ -585,49 +590,55 @@ module EmailsHelper
 
     case reason
     when NotificationReason::MENTIONED
-      _(
-        "You're receiving this email because you have been mentioned on %{host}. " \
-          "%{manage_notifications_link_start}Manage all notifications%{manage_notifications_link_end} &middot; " \
-          "%{help_link_start}Help%{help_link_end}"
-      ).html_safe % {
+      safe_format(
+        _(
+          "You're receiving this email because you have been mentioned on %{host}. " \
+            "%{manage_notifications_link_start}Manage all notifications%{manage_notifications_link_end} &middot; " \
+            "%{help_link_start}Help%{help_link_end}"
+        ),
         host: gitlab_host_link(format),
         manage_notifications_link_start: manage_notifications_link_start,
         manage_notifications_link_end: manage_notifications_link_end,
         help_link_start: help_link_start,
         help_link_end: help_link_end
-      }
+      )
     else
-      _(
-        "You're receiving this email because of your account on %{host}. %{manage_notifications_link_start}Manage " \
-          "all notifications%{manage_notifications_link_end} &middot; %{help_link_start}Help%{help_link_end}"
-      ).html_safe % {
+      safe_format(
+        _(
+          "You're receiving this email because of your account on %{host}. %{manage_notifications_link_start}Manage " \
+            "all notifications%{manage_notifications_link_end} &middot; %{help_link_start}Help%{help_link_end}"
+        ),
         host: gitlab_host_link(format),
         manage_notifications_link_start: manage_notifications_link_start,
         manage_notifications_link_end: manage_notifications_link_end,
         help_link_start: help_link_start,
         help_link_end: help_link_end
-      }
+      )
     end
   end
 
   def notification_reason_text_without_links(reason:, format:)
     case reason
     when NotificationReason::OWN_ACTIVITY
-      _("You're receiving this email because of your activity on %{host}.").html_safe % {
+      safe_format(
+        _("You're receiving this email because of your activity on %{host}."),
         host: gitlab_host_link(format)
-      }
+      )
     when NotificationReason::ASSIGNED
-      _("You're receiving this email because you have been assigned an item on %{host}.").html_safe % {
+      safe_format(
+        _("You're receiving this email because you have been assigned an item on %{host}."),
         host: gitlab_host_link(format)
-      }
+      )
     when NotificationReason::MENTIONED
-      _("You're receiving this email because you have been mentioned on %{host}.").html_safe % {
+      safe_format(
+        _("You're receiving this email because you have been mentioned on %{host}."),
         host: gitlab_host_link(format)
-      }
+      )
     else
-      _("You're receiving this email because of your account on %{host}.").html_safe % {
+      safe_format(
+        _("You're receiving this email because of your account on %{host}."),
         host: gitlab_host_link(format)
-      }
+      )
     end
   end
 end

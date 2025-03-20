@@ -44,7 +44,7 @@ module API
                   namespace 'files' do
                     desc 'List recipe files' do
                       detail 'This feature was introduced in GitLab 17.11'
-                      success code: 200, model: ::API::Entities::ConanPackage::ConanRecipeFilesList
+                      success code: 200, model: ::API::Entities::Packages::Conan::RecipeFilesList
                       failure [
                         { code: 400, message: 'Bad Request' },
                         { code: 401, message: 'Unauthorized' },
@@ -66,7 +66,7 @@ module API
 
                       not_found!('Recipe files') if files.empty?
 
-                      present({ files: }, with: ::API::Entities::ConanPackage::ConanRecipeFilesList)
+                      present({ files: }, with: ::API::Entities::Packages::Conan::RecipeFilesList)
                     end
 
                     params do

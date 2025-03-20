@@ -20,13 +20,14 @@ RSpec.describe Packages::PackageFileFinder do
   end
 
   shared_examples 'not returning pending_destruction package files' do
-    let_it_be(:package_file_pending_destruction) do
+    let_it_be(:recent_package_file_pending_destruction) do
       create(:package_file, :pending_destruction, package: package, file_name: package_file.file_name)
     end
 
-    it 'does not return the pending_destruction package file' do
-      expect(package.package_files.last).to eq(package_file_pending_destruction)
-      expect(subject).not_to eq(package_file_pending_destruction)
+    it 'returns the correct package file' do
+      expect(package.package_files.last).to eq(recent_package_file_pending_destruction)
+
+      expect(subject).to eq(package_file)
     end
   end
 

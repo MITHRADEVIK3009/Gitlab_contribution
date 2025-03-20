@@ -23,7 +23,7 @@ RSpec.describe ::Packages::PackageFilesFinder, feature_category: :package_regist
     end
 
     context 'when there are pending_destruction package files' do
-      let_it_be(:package_file_pending_destruction) do
+      let(:package_file_pending_destruction) do
         create(:package_file, :pending_destruction, package: package, file_name: package_file.file_name)
       end
 
@@ -32,9 +32,9 @@ RSpec.describe ::Packages::PackageFilesFinder, feature_category: :package_regist
     end
 
     context 'with unknown file_name' do
-      let(:package_file_name) { 'unknown.jpg' }
+      let(:params) { { file_name: 'unknown.jpg' } }
 
-      it { is_expected.to eq(package_files) }
+      it { is_expected.to be_empty }
     end
   end
 end

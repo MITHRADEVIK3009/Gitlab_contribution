@@ -11,29 +11,12 @@ endif
 .PHONY: gitlab-setup
 gitlab-setup: gitlab/.git gitlab-config gitlab-asdf-install .gitlab-bundle .gitlab-gdk-gem .gitlab-lefthook .gitlab-yarn .gitlab-translations
 
-.PHONY: gitlab/git-checkout-auto-generated-files
-gitlab/git-checkout-auto-generated-files:
-	$(Q)support/retry-command '$(gitlab_git_cmd) ls-tree HEAD --name-only -- Gemfile.lock db/structure.sql db/schema.rb ee/db/geo/structure.sql ee/db/geo/schema.rb | xargs $(gitlab_git_cmd) checkout --'
-
 gitlab/doc/api/graphql/reference/gitlab_schema.json: .gitlab-bundle
 	@echo
 	@echo "${DIVIDER}"
 	@echo "Generating gitlab GraphQL schema files"
 	@echo "${DIVIDER}"
 	$(Q)$(gitlab_rake_cmd) gitlab:graphql:schema:dump ${QQ}
-
-.PHONY: gitlab-git-pull
-gitlab-git-pull: gitlab-git-pull-timed
-
-.PHONY: gitlab-git-pull-run
-gitlab-git-pull-run: gitlab/.git/pull
-
-gitlab/.git/pull: gitlab/git-checkout-auto-generated-files
-	@echo
-	@echo "${DIVIDER}"
-	@echo "Updating gitlab-org/gitlab"
-	@echo "${DIVIDER}"
-	$(Q)support/component-git-update gitlab "${gitlab_dir}" $(default_branch) master
 
 gitlab/.git:
 	@echo

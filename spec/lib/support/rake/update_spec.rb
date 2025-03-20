@@ -8,7 +8,6 @@ RSpec.describe Support::Rake::Update do
   describe '.make_tasks' do
     it 'returns all make targets' do
       expect(described_class.make_tasks.map(&:target)).to match_array(%w[
-        gitlab-git-pull
         gitlab-setup
         postgresql
         gitlab/doc/api/graphql/reference/gitlab_schema.json

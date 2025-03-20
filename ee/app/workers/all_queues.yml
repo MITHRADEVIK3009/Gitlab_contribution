@@ -63,6 +63,16 @@
   :idempotent: true
   :tags: []
   :queue_namespace: :cronjob
+- :name: cronjob:ai_active_context_migration
+  :worker_name: Ai::ActiveContext::MigrationWorker
+  :feature_category: :global_search
+  :has_external_dependencies: false
+  :urgency: :low
+  :resource_boundary: :cpu
+  :weight: 1
+  :idempotent: true
+  :tags: []
+  :queue_namespace: :cronjob
 - :name: cronjob:analytics_cycle_analytics_consistency
   :worker_name: Analytics::CycleAnalytics::ConsistencyWorker
   :feature_category: :value_stream_management
@@ -341,16 +351,6 @@
   :resource_boundary: :unknown
   :weight: 1
   :idempotent: false
-  :tags: []
-  :queue_namespace: :cronjob
-- :name: cronjob:elastic_indexing_control
-  :worker_name: ElasticIndexingControlWorker
-  :feature_category: :global_search
-  :has_external_dependencies: false
-  :urgency: :low
-  :resource_boundary: :unknown
-  :weight: 1
-  :idempotent: true
   :tags: []
   :queue_namespace: :cronjob
 - :name: cronjob:elastic_migration
@@ -3235,6 +3235,16 @@
   :queue_namespace:
 - :name: security_scan_result_policies_add_approvers_to_rules
   :worker_name: Security::ScanResultPolicies::AddApproversToRulesWorker
+  :feature_category: :security_policy_management
+  :has_external_dependencies: false
+  :urgency: :low
+  :resource_boundary: :unknown
+  :weight: 1
+  :idempotent: true
+  :tags: []
+  :queue_namespace:
+- :name: security_scan_result_policies_cleanup_merge_request_violations
+  :worker_name: Security::ScanResultPolicies::CleanupMergeRequestViolationsWorker
   :feature_category: :security_policy_management
   :has_external_dependencies: false
   :urgency: :low

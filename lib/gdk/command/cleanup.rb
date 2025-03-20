@@ -17,7 +17,7 @@ module GDK
         GDK::Output.warn('About to perform the following actions:')
         GDK::Output.puts(stderr: true)
         GDK::Output.puts('- Truncate gitlab/log/* files', stderr: true)
-        GDK::Output.puts('- Truncate tmp/log/gitlab-http-router.log file', stderr: true)
+        GDK::Output.puts("- Truncate #{GDK::Services::GitlabHttpRouter::LOG_PATH} file", stderr: true)
 
         if unnecessary_installed_versions_of_software.any?
           GDK::Output.puts(stderr: true)

@@ -54,11 +54,21 @@ module GDK
         end
       end
 
+      threads << Thread.new do
+        Thread.current[:tools] = root_tool_versions
+      end
+
       threads
         .flat_map { |thread| thread.join[:tools] }
         .select { |x| x }
         .group_by(&:first)
         .transform_values { |x| x.flat_map(&:last).uniq }
+    end
+
+    def root_tool_versions
+      path = GDK.root.join('.tool-versions')
+
+      parse_tool_versions(File.read(path))
     end
 
     def get_version(config)

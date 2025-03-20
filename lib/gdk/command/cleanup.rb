@@ -17,6 +17,7 @@ module GDK
         GDK::Output.warn('About to perform the following actions:')
         GDK::Output.puts(stderr: true)
         GDK::Output.puts('- Truncate gitlab/log/* files', stderr: true)
+        GDK::Output.puts('- Truncate tmp/log/gitlab-http-router.log file', stderr: true)
 
         if unnecessary_installed_versions_of_software.any?
           GDK::Output.puts(stderr: true)
@@ -45,6 +46,7 @@ module GDK
 
       def execute
         truncate_log_files
+        truncate_http_router_log_files
         uninstall_unnecessary_software
       rescue StandardError => e
         GDK::Output.error(e)
@@ -53,6 +55,10 @@ module GDK
 
       def truncate_log_files
         run_rake('gitlab:truncate_logs', 'false')
+      end
+
+      def truncate_http_router_log_files
+        run_rake('gitlab:truncate_http_router_logs', 'false')
       end
 
       def unnecessary_installed_versions_of_software

@@ -68,8 +68,12 @@ RSpec.describe GDK::Command::Cleanup do
           rake_truncate_double = stub_rake_truncate
           allow(rake_truncate_double).to receive(:invoke).with('false').and_raise(exception)
 
+          rake_http_router_truncate_double = stub_rake_http_router_truncate
+          allow(rake_http_router_truncate_double).to receive(:invoke).with('false').and_raise(exception)
+
           expect_warn_and_puts
-          expect(GDK::Output).to receive(:error).with('a failure occured', exception)
+
+          expect(GDK::Output).to receive(:error).twice.with('a failure occured', exception)
 
           expect_rake_uninstall
 
@@ -114,6 +118,7 @@ RSpec.describe GDK::Command::Cleanup do
             stub_env('GDK_CLEANUP_SOFTWARE', 'false')
             stub_prompt('y')
             allow(stub_rake_truncate).to receive(:invoke)
+            allow(stub_rake_http_router_truncate).to receive(:invoke)
 
             expect(stub_rake_uninstall).not_to receive(:invoke)
             expect(subject.run).to be_truthy
@@ -125,6 +130,7 @@ RSpec.describe GDK::Command::Cleanup do
             stub_env('GDK_CLEANUP_SOFTWARE', 'true')
             stub_prompt('y')
             allow(stub_rake_truncate).to receive(:invoke)
+            allow(stub_rake_http_router_truncate).to receive(:invoke)
 
             expect(stub_rake_uninstall).to receive(:invoke)
             expect(subject.run).to be_truthy
@@ -136,8 +142,7 @@ RSpec.describe GDK::Command::Cleanup do
     def expect_warn_and_puts(show_uninstall_software: true)
       expect(GDK::Output).to receive(:warn).with('About to perform the following actions:').ordered
       expect(GDK::Output).to receive(:puts).with(stderr: true).ordered
-      expect(GDK::Output).to receive(:puts).with('- Truncate gitlab/log/* files', stderr: true).ordered
-      expect(GDK::Output).to receive(:puts).with(stderr: true).ordered
+      expect_truncate_puts
 
       if show_uninstall_software
         expect(GDK::Output).to receive(:puts).with(
@@ -154,8 +159,15 @@ RSpec.describe GDK::Command::Cleanup do
       expect(GDK::Output).to receive(:puts).with(stderr: true).at_least(:once).ordered
     end
 
+    def expect_truncate_puts
+      expect(GDK::Output).to receive(:puts).with('- Truncate gitlab/log/* files', stderr: true).ordered
+      expect(GDK::Output).to receive(:puts).with('- Truncate tmp/log/gitlab-http-router.log file', stderr: true).ordered
+      expect(GDK::Output).to receive(:puts).with(stderr: true).ordered
+    end
+
     def expect_rake_truncate_and_uninstall
       expect_rake_truncate
+      expect_rake_http_router_truncate
       expect_rake_uninstall
     end
 
@@ -163,8 +175,16 @@ RSpec.describe GDK::Command::Cleanup do
       stub_rake_task('gitlab:truncate_logs', 'gitlab.rake')
     end
 
+    def stub_rake_http_router_truncate
+      stub_rake_task('gitlab:truncate_http_router_logs', 'gitlab.rake')
+    end
+
     def expect_rake_truncate
       expect_rake_task('gitlab:truncate_logs', 'gitlab.rake', args: 'false')
+    end
+
+    def expect_rake_http_router_truncate
+      expect_rake_task('gitlab:truncate_http_router_logs', 'gitlab.rake', args: 'false')
     end
 
     def stub_rake_uninstall

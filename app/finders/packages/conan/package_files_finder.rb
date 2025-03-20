@@ -3,12 +3,15 @@
 module Packages
   module Conan
     class PackageFilesFinder < ::Packages::PackageFilesFinder
+      MAX_FILES_COUNT = 500
+
       private
 
       def package_files
         files = by_conan_file_type(super)
         files = by_recipe_revision(files)
-        by_conan_package_reference(files)
+        files = by_conan_package_reference(files)
+        files.limit_recent(MAX_FILES_COUNT)
       end
 
       def by_conan_file_type(files)

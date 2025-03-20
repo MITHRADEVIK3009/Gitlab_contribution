@@ -4,16 +4,29 @@ require 'spec_helper'
 
 RSpec.describe Packages::Conan::PackageFilesFinder, feature_category: :package_registry do
   let_it_be(:package) { create(:conan_package) }
-  let(:package_files) { package.package_files }
-  let(:package_file) { package.package_files.first }
+  let_it_be(:aditional_recipe_revision) { create(:conan_recipe_revision, package: package) }
 
+  let_it_be(:package_file_without_revision) do
+    create(:conan_package_file, :conan_recipe_file,
+      package: package, conan_recipe_revision: nil)
+  end
+
+  let_it_be(:aditional_package_file) do
+    create(:conan_package_file, :conan_recipe_file, package: package,
+      conan_recipe_revision: aditional_recipe_revision)
+  end
+
+  let(:package_files) { package.package_files }
   let(:params) { {} }
   let(:finder) { described_class.new(package, params) }
+
+  let(:package_file) do
+    package.package_files.find { |f| f.conan_file_metadatum.recipe_revision_value != aditional_recipe_revision }
+  end
 
   describe '#execute' do
     subject(:found_package_files) { finder.execute }
 
-    it { is_expected.not_to be_empty }
     it { is_expected.to be_a(ActiveRecord::Relation).and match_array(package_files) }
 
     context 'with conan_file_type' do
@@ -35,14 +48,33 @@ RSpec.describe Packages::Conan::PackageFilesFinder, feature_category: :package_r
         end
       end
 
-      it { expect(found_package_files).to eq(expected_package_files) }
+      it { expect(found_package_files).to match_array(expected_package_files) }
+    end
+
+    context 'with file_name' do
+      let(:package_file_name) { package_file.file_name }
+      let(:params) { { file_name: package_file_name } }
+
+      let(:expected_package_files) do
+        package_files.select do |file|
+          file.file_name == package_file_name
+        end
+      end
+
+      it { is_expected.to match_array(expected_package_files) }
     end
 
     context 'with file_name_like' do
       let(:package_file_name) { package_file.file_name.upcase }
       let(:params) { { file_name: package_file_name, with_file_name_like: true } }
 
-      it { is_expected.to eq([package_file]) }
+      let(:expected_package_files) do
+        package_files.select do |file|
+          file.file_name.upcase == package_file_name
+        end
+      end
+
+      it { is_expected.to match_array(expected_package_files) }
     end
 
     context 'with recipe_revision' do
@@ -50,13 +82,9 @@ RSpec.describe Packages::Conan::PackageFilesFinder, feature_category: :package_r
 
       context 'with default revision' do
         let(:recipe_revision_value) { Packages::Conan::FileMetadatum::DEFAULT_REVISION }
-        let_it_be(:package_file_without_revision) do
-          create(:conan_package_file, :conan_recipe_file,
-            package: package, conan_recipe_revision: nil)
-        end
 
         it 'returns package files without recipe revision' do
-          expect(found_package_files).to eq([package_file_without_revision])
+          expect(found_package_files).to match_array([package_file_without_revision])
         end
       end
 
@@ -69,7 +97,7 @@ RSpec.describe Packages::Conan::PackageFilesFinder, feature_category: :package_r
         end
 
         it 'returns package files with matching recipe revision' do
-          expect(found_package_files).to eq(expected_package_files)
+          expect(found_package_files).to match_array(expected_package_files)
         end
       end
     end
@@ -78,6 +106,18 @@ RSpec.describe Packages::Conan::PackageFilesFinder, feature_category: :package_r
       let_it_be(:package) { create(:conan_package, without_package_files: true) }
 
       it { is_expected.to be_empty }
+    end
+
+    context 'when the limit is reached' do
+      before do
+        stub_const("#{described_class}::MAX_FILES_COUNT", 2)
+      end
+
+      let(:expected_package_files) { package_files.sort_by(&:created_at).last(2) }
+
+      it 'limits the number of files to MAX_FILES_COUNT' do
+        expect(found_package_files).to match_array(expected_package_files)
+      end
     end
   end
 end

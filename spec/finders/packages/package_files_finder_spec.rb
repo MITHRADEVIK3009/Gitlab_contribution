@@ -4,9 +4,9 @@ require 'spec_helper'
 
 RSpec.describe ::Packages::PackageFilesFinder, feature_category: :package_registry do
   let_it_be_with_reload(:package) { create(:maven_package) }
+
   let(:package_files) { package.package_files }
   let(:package_file) { package_files.first }
-
   let(:package_file_name) { package_file.file_name }
   let(:params) { {} }
 

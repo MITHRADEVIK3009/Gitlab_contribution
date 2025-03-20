@@ -7,7 +7,7 @@ namespace :gitlab do
       GDK::Output.warn('About to truncate gitlab/log/* files.')
       GDK::Output.puts(stderr: true)
 
-      next if ENV.fetch('GDK_GITLAB_TRUNCATE_LOGS_CONFIRM', 'false') == 'true' || !GDK::Output.interactive?
+      next unless GDK::Output.interactive?
 
       prompt_response = GDK::Output.prompt('Are you sure? [y/N]').match?(/\Ay(?:es)*\z/i)
       next unless prompt_response
@@ -27,7 +27,7 @@ namespace :gitlab do
       GDK::Output.warn("About to truncate #{GDK::Services::GitlabHttpRouter::LOG_PATH} file.")
       GDK::Output.puts(stderr: true)
 
-      next if ENV.fetch('GDK_GITLAB_TRUNCATE_LOGS_CONFIRM', 'false') == 'true' || !GDK::Output.interactive?
+      next unless GDK::Output.interactive?
 
       prompt_response = GDK::Output.prompt('Are you sure? [y/N]').match?(/\Ay(?:es)*\z/i)
       next unless prompt_response

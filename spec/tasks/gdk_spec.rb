@@ -23,10 +23,19 @@ RSpec.describe 'rake gdk:migrate:fix_telemetry_user' do
     stub_gdk_yaml(<<~YAML)
       telemetry:
         enabled: #{enabled}
-        username: #{username}
+        username: #{username.inspect}
     YAML
 
     allow(GDK.config).to receive(:save_yaml!)
+  end
+
+  shared_examples 'random username' do
+    it 'shuffles a new username' do
+      expect { task.invoke }.to output(/Fixing hardcoded telemetry username./).to_stdout
+
+      expect(GDK.config.telemetry.username).not_to eq(username)
+      expect(GDK.config.telemetry.username).to match(/^\h{32}$/)
+    end
   end
 
   context 'when enabled' do
@@ -35,12 +44,13 @@ RSpec.describe 'rake gdk:migrate:fix_telemetry_user' do
     context 'when hardcoded' do
       let(:username) { 'telemetry_user' }
 
-      it 'shuffles a new username' do
-        expect { task.invoke }.to output(/Fixing hardcoded telemetry username./).to_stdout
+      it_behaves_like 'random username'
+    end
 
-        expect(GDK.config.telemetry.username).not_to eq(username)
-        expect(GDK.config.telemetry.username).not_to match(/^\h{16}$/)
-      end
+    context 'when empty' do
+      let(:username) { '' }
+
+      it_behaves_like 'random username'
     end
 
     context 'when not hardcoded' do

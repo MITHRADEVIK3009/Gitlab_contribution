@@ -43,7 +43,7 @@ module API
                 namespace ':recipe_revision' do
                   namespace 'files' do
                     desc 'List recipe files' do
-                      detail 'This feature was introduced in GitLab 17.10'
+                      detail 'This feature was introduced in GitLab 17.11'
                       success code: 200, model: ::API::Entities::ConanPackage::ConanRecipeFilesList
                       failure [
                         { code: 400, message: 'Bad Request' },

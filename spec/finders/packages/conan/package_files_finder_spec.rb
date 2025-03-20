@@ -4,8 +4,8 @@ require 'spec_helper'
 
 RSpec.describe Packages::Conan::PackageFilesFinder, feature_category: :package_registry do
   let_it_be(:package) { create(:conan_package) }
-  let_it_be(:package_files) { package.package_files }
-  let_it_be(:package_file) { package.package_files.first }
+  let(:package_files) { package.package_files }
+  let(:package_file) { package.package_files.first }
 
   let(:params) { {} }
   let(:finder) { described_class.new(package, params) }

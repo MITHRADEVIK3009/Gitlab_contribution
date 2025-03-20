@@ -11,7 +11,9 @@ namespace :gdk do
   namespace :migrate do
     desc "Replaces hardcoded `telemetry_user` with an unique one"
     task :fix_telemetry_user do
-      if GDK.config.telemetry? && GDK.config.telemetry.username == 'telemetry_user'
+      invalid_ids = ['telemetry_user', '']
+
+      if GDK.config.telemetry? && invalid_ids.include?(GDK.config.telemetry.username)
         GDK::Output.info 'Fixing hardcoded telemetry username.'
         GDK::Telemetry.update_settings('')
       end

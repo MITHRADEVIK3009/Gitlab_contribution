@@ -161,7 +161,7 @@ RSpec.describe GDK::Command::Cleanup do
 
     def expect_truncate_puts
       expect(GDK::Output).to receive(:puts).with('- Truncate gitlab/log/* files', stderr: true).ordered
-      expect(GDK::Output).to receive(:puts).with('- Truncate tmp/log/gitlab-http-router.log file', stderr: true).ordered
+      expect(GDK::Output).to receive(:puts).with("- Truncate #{GDK::Services::GitlabHttpRouter::LOG_PATH} file", stderr: true).ordered
       expect(GDK::Output).to receive(:puts).with(stderr: true).ordered
     end
 

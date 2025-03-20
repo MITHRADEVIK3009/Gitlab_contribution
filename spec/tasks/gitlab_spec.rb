@@ -48,7 +48,7 @@ RSpec.describe 'rake gitlab:truncate_http_router_logs', :hide_output do
   end
 
   let(:http_router_log_dir) { Pathname.new(Dir.mktmpdir('')) }
-  let(:http_router_log_file) { http_router_log_dir.join('tmp/log/gitlab-http-router.log') }
+  let(:http_router_log_file) { http_router_log_dir.join(GDK::Services::GitlabHttpRouter::LOG_PATH) }
 
   before do
     allow(GDK.config).to receive(:gdk_root).and_return(http_router_log_dir)

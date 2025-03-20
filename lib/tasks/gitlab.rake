@@ -24,7 +24,7 @@ namespace :gitlab do
   desc 'GitLab: Truncate http router logs'
   task :truncate_http_router_logs, [:prompt] do |_, args|
     if args[:prompt] != 'false'
-      GDK::Output.warn('About to truncate tmp/log/gitlab-http-router.log file.')
+      GDK::Output.warn("About to truncate #{GDK::Services::GitlabHttpRouter::LOG_PATH} file.")
       GDK::Output.puts(stderr: true)
 
       next if ENV.fetch('GDK_GITLAB_TRUNCATE_LOGS_CONFIRM', 'false') == 'true' || !GDK::Output.interactive?
@@ -35,13 +35,13 @@ namespace :gitlab do
       GDK::Output.puts(stderr: true)
     end
 
-    http_router_log_file = GDK.config.gdk_root.join('tmp/log/gitlab-http-router.log')
+    http_router_log_file = GDK.config.gdk_root.join(GDK::Services::GitlabHttpRouter::LOG_PATH)
     next unless http_router_log_file.exist?
 
     result = http_router_log_file.truncate(0).zero?
-    raise 'Truncation of tmp/log/gitlab-http-router.log file failed.' unless result
+    raise "Truncation of #{GDK::Services::GitlabHttpRouter::LOG_PATH} file failed." unless result
 
-    GDK::Output.success('Truncated tmp/log/gitlab-http-router.log file.')
+    GDK::Output.success("Truncated #{GDK::Services::GitlabHttpRouter::LOG_PATH} file.")
   end
 
   desc 'GitLab: Recompile translations'

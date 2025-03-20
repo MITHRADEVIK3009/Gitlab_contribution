@@ -8,6 +8,7 @@ module GDK
       BASE_COMMAND = 'support/exec-cd gitlab-http-router npm run dev -- -c wrangler.toml --ip %{ip} --port %{port} --var GITLAB_PROXY_HOST:%{proxy_host} --var GITLAB_RULES_CONFIG:%{rules_config}'
       TOPOLOGY_SERVICE_COMMAND = ' --var GITLAB_TOPOLOGY_SERVICE_URL:http://localhost:%{port}'
       HTTPS_COMMAND = ' --local-protocol https --https-key-path %{key_path} --https-cert-path %{certificate_path}'
+      LOG_PATH = 'tmp/log/gitlab-http-router.log'
 
       def name
         'gitlab-http-router'
@@ -41,7 +42,7 @@ module GDK
 
       def env
         {
-          WRANGLER_LOG_PATH: config.gdk_root.join('tmp/log/gitlab-http-router.log')
+          WRANGLER_LOG_PATH: config.gdk_root.join(LOG_PATH)
         }.merge(https_env)
       end
 

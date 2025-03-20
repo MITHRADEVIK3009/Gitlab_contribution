@@ -88,6 +88,10 @@ class PagesDomain < ApplicationRecord
     where(project_id: project_id).ids
   end
 
+  def self.declarative_policy_class
+    'Pages::DomainPolicy'
+  end
+
   def verified?
     !!verified_at
   end

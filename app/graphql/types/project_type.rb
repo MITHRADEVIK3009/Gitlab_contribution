@@ -813,6 +813,10 @@ module Types
       null: false,
       description: "Project's Pages site uses a unique subdomain."
 
+    field :pages_domains, [Types::Pages::PagesDomainType],
+      null: true,
+      description: "List of the project's Pages Domains."
+
     def ci_pipeline_creation_request(request_id:)
       ::Ci::PipelineCreation::Requests.get_request(object, request_id)
     end

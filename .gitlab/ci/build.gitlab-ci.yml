@@ -17,7 +17,7 @@ build-docs:
     - npm run build
     - cd ../../
     # Build the documentation site
-    - hugo --minify --contentDir ../docs --destination ../public
+    - hugo --minify --contentDir ../docs --destination ../public --baseURL "${CI_PAGES_URL}"
   artifacts:
     paths:
       - public/*

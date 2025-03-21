@@ -111,7 +111,7 @@ module EE
     end
 
     def pipeline_finished(pipeline, ref_status: nil, recipients: nil)
-      return if super.nil? || !pipeline.user.service_account? || recipients.present?
+      return if super.nil? || !pipeline.user&.service_account? || recipients.present?
 
       status = pipeline_notification_status(ref_status, pipeline)
       email_template = email_template_name(status)

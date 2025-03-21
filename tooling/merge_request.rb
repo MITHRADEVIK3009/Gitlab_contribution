@@ -4,7 +4,7 @@ require 'faraday'
 
 module Tooling
   class MergeRequest
-    GITLAB_API_URL_TEMPLATE = 'https://gitlab.com/api/v4/projects/%{project_path}/merge_requests'
+    GITLAB_API_URL_TEMPLATE = 'https://gitlab.com/api/v4/projects/%{project_path}/merge_requestss'
 
     def self.for(branch:, project_path:)
       url = format(GITLAB_API_URL_TEMPLATE, { project_path: URI.encode_www_form_component(project_path) })

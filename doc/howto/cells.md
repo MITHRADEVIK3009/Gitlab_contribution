@@ -16,7 +16,8 @@ in this table.
 | 2       | Additional              | Yes      | [1 \* RANGE + 1, 2 \* RANGE]         |
 | 3       | Additional              | Yes      | [2 \* RANGE + 1, 3 \* RANGE]         |
 
-Where `RANGE` = `2 ** 41`.
+For `development` environment, this `RANGE` is equal to `1_000_000_000`.
+But for `production`, it's equal to `2 ** 41`.
 
 ## Setting up cells locally
 
@@ -106,9 +107,6 @@ Here's an example config with cell-specific configuration being overridden:
      instance_count: 1
      instances:
      - skip_sequence_alteration: true # default value is (false), which is inherited from primary cell
-       sequence_range:
-         - 1
-         - 100000
        config: # Only for cell-2
          gitlab:
            rails:

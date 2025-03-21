@@ -184,45 +184,94 @@ RSpec.describe GDK::Telemetry, :with_telemetry do
   end
 
   describe '.update_settings' do
+    let(:generated_username) { SecureRandom.hex }
+
     before do
-      expect(GDK.config).to receive(:save_yaml!)
+      allow(GDK.config).to receive_message_chain(:telemetry, :enabled).and_return(enabled)
     end
 
-    context 'when username is not .' do
-      let(:username) { 'testuser' }
-
-      it 'updates the settings with the provided username and enables telemetry' do
-        expect(GDK.config).to receive(:bury!).with('telemetry.enabled', true)
-        expect(GDK.config).to receive(:bury!).with('telemetry.username', username)
-
-        described_class.update_settings(username)
-      end
-    end
-
-    context 'when username is .' do
-      let(:username) { '.' }
-
-      it 'updates the settings with an empty username and disables telemetry' do
-        expect(GDK.config).to receive(:bury!).with('telemetry.enabled', false)
-        expect(GDK.config).to receive(:bury!).with('telemetry.username', '')
-
-        described_class.update_settings(username)
-      end
-    end
-
-    context 'when username is empty' do
-      let(:username) { '' }
-      let(:set_username) { SecureRandom.hex }
+    context "when answer is 'y'" do
+      let(:answer) { 'y' }
 
       before do
-        allow(SecureRandom).to receive(:hex).and_return(set_username)
+        allow(GDK.config).to receive_message_chain(:telemetry, :username).and_return(existing_username)
       end
 
-      it 'updates the settings with an generated username and enables telemetry' do
-        expect(GDK.config).to receive(:bury!).with('telemetry.enabled', true)
-        expect(GDK.config).to receive(:bury!).with('telemetry.username', set_username)
+      context 'and telemetry is already enabled' do
+        let(:enabled) { true }
 
-        described_class.update_settings(username)
+        context 'with already anonymized username' do
+          let(:existing_username) { 'a' * 32 }
+
+          it 'keeps telemetry enabled and does not change the username' do
+            expect(GDK.config).not_to receive(:bury!).with('telemetry.enabled', anything)
+            expect(GDK.config).not_to receive(:bury!).with('telemetry.username', anything)
+
+            described_class.update_settings(answer)
+          end
+        end
+
+        context 'with non-anonymized username' do
+          let(:existing_username) { 'test_user' }
+
+          before do
+            allow(SecureRandom).to receive(:hex).and_return(generated_username)
+          end
+
+          it 'keeps telemetry enabled but anonymizes username' do
+            expect(GDK.config).not_to receive(:bury!).with('telemetry.enabled', anything)
+            expect(GDK.config).to receive(:bury!).with('telemetry.username', generated_username)
+            expect(GDK.config).to receive(:save_yaml!)
+            expect(GDK::Output).to receive(:info).with('Telemetry username has been anonymized.')
+
+            described_class.update_settings(answer)
+          end
+        end
+      end
+
+      context 'when telemetry is currently disabled' do
+        let(:enabled) { false }
+        let(:existing_username) { 'test_user' }
+
+        before do
+          allow(SecureRandom).to receive(:hex).and_return(generated_username)
+        end
+
+        it 'enables telemetry and sets anonymized username' do
+          expect(GDK.config).to receive(:bury!).with('telemetry.enabled', true)
+          expect(GDK.config).to receive(:bury!).with('telemetry.username', generated_username)
+          expect(GDK.config).to receive(:save_yaml!)
+          expect(GDK::Output).to receive(:info).with('Telemetry username has been anonymized.')
+
+          described_class.update_settings(answer)
+        end
+      end
+    end
+
+    context "when answer is 'n'" do
+      let(:answer) { 'n' }
+
+      context 'when telemetry is already disabled' do
+        let(:enabled) { false }
+
+        it 'keeps telemetry disabled and does not change the username' do
+          expect(GDK.config).not_to receive(:bury!).with('telemetry.enabled', anything)
+          expect(GDK.config).not_to receive(:bury!).with('telemetry.username', anything)
+
+          described_class.update_settings(answer)
+        end
+      end
+
+      context 'when telemetry is currently enabled' do
+        let(:enabled) { true }
+
+        it 'disables telemetry and does not change the username' do
+          expect(GDK.config).to receive(:bury!).with('telemetry.enabled', false)
+          expect(GDK.config).not_to receive(:bury!).with('telemetry.username', anything)
+          expect(GDK.config).to receive(:save_yaml!)
+
+          described_class.update_settings(answer)
+        end
       end
     end
   end

@@ -9,12 +9,10 @@ module GDK
     ANALYTICS_APP_ID = 'e2e967c0-785f-40ae-9b45-5a05f729a27f'
     ANALYTICS_BASE_URL = 'https://collector.prod-1.gl-product-analytics.com'
     SENTRY_DSN = 'https://4e771163209528e15a6a66a6e674ddc3@new-sentry.gitlab.net/38'
-    PROMPT_TEXT = <<-TEXT
-      To improve GDK, GitLab would like to collect basic error and usage, including your platform and architecture. Please choose one of the following options:
+    PROMPT_TEXT = <<~TEXT.chomp
+      To improve GDK, GitLab would like to collect basic error and usage information, including your platform and architecture.
 
-      - To send data to GitLab, enter your GitLab username.
-      - To send data to GitLab anonymously, leave blank.
-      - To avoid sending data to GitLab, enter a period ('.').
+      Would you like to send telemetry anonymously to GitLab? [y/n]:
     TEXT
 
     def self.with_telemetry(command)
@@ -152,20 +150,26 @@ module GDK
       GDK::ToolVersionsUpdater.enabled_services
     end
 
-    def self.update_settings(username)
-      enabled = true
-      username = username.to_s
+    def self.update_settings(answer)
+      enabled = answer == 'y'
 
-      if username.empty?
-        username = SecureRandom.hex
-      elsif username == '.'
-        username = ''
-        enabled = false
+      if enabled != GDK.config.telemetry.enabled
+        GDK.config.bury!('telemetry.enabled', enabled)
+        changes_made = true
       end
 
-      GDK.config.bury!('telemetry.enabled', enabled)
-      GDK.config.bury!('telemetry.username', username)
-      GDK.config.save_yaml!
+      if enabled
+        username = GDK.config.telemetry.username
+        anonymized = /\A\h{32}\z/.match?(username)
+
+        unless anonymized
+          GDK.config.bury!('telemetry.username', SecureRandom.hex)
+          GDK::Output.info('Telemetry username has been anonymized.')
+          changes_made = true
+        end
+      end
+
+      GDK.config.save_yaml! if changes_made
     end
   end
 end

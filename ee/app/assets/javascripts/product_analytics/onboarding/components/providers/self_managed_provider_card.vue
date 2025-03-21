@@ -87,7 +87,7 @@ export default {
       <img class="gl-dark-invert-keep-hue" :src="$options.CloudUserIllustrationPath" :alt="''" />
     </div>
     <div class="gl-flex gl-w-full gl-grow gl-flex-col">
-      <h3 class="gl-mt-0 gl-text-size-h2">
+      <h3 class="gl-mt-0 gl-heading-2">
         {{ s__('ProductAnalytics|Self-managed provider') }}
       </h3>
       <p class="gl-mb-6">

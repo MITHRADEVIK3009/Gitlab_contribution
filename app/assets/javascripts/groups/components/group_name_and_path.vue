@@ -311,6 +311,7 @@ export default {
       {{ $options.i18n.inputs.name.warningForUsingDotInName }}
     </gl-alert>
 
+
     <div :class="newSubgroup && 'row gl-mb-3'">
       <gl-form-group v-if="newSubgroup" class="col-sm-6 gl-pr-0" :label="inputLabels.subgroupPath">
         <div class="input-group gl-flex-nowrap">

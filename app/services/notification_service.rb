@@ -92,6 +92,15 @@ class NotificationService
     end
   end
 
+  def deploy_token_about_to_expire(recipient, resource, token_name, params = {})
+    mailer.deploy_token_about_to_expire_email(
+      recipient,
+      resource,
+      token_name,
+      params
+    ).deliver_later
+  end
+
   # Notify the owner of the account when a new personal access token is created
   def access_token_created(user, token_name)
     return unless user.can?(:receive_notifications)

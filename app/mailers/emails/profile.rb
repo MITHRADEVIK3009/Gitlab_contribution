@@ -120,6 +120,27 @@ module Emails
       )
     end
 
+    def deploy_token_about_to_expire_email(recipient, resource, token_name, params = {})
+      params = params.with_indifferent_access
+      @user = recipient
+      @token_name = token_name
+      @days_to_expire = params.fetch(:days_to_expire, DeployToken::DAYS_TO_EXPIRE)
+      @resource = resource
+      
+      @target_url = project_settings_repository_url(resource, anchor: "js-deploy-tokens")
+      @reason_text = _('You are receiving this email because you are either an Owner or Maintainer of the project.')
+
+      email_with_layout(
+        to: recipient.notification_email_or_default,
+        subject: subject(
+          safe_format(
+            _("Your deploy token will expire in %{days_to_expire} or less"),
+            days_to_expire: pluralize(@days_to_expire, _('day'))
+          )
+        )
+      )
+    end
+
     def access_token_expired_email(user, token_names = [])
       return unless user && user.active?
 

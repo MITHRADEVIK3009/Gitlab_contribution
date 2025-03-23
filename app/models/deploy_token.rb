@@ -11,6 +11,11 @@ class DeployToken < ApplicationRecord
     read_virtual_registry write_virtual_registry].freeze
   GITLAB_DEPLOY_TOKEN_NAME = 'gitlab-deploy-token'
   DEPLOY_TOKEN_PREFIX = 'gldt-'
+  NOTIFICATION_INTERVALS = {
+    seven_days: 0..7,
+    thirty_days: 8..30,
+    sixty_days: 31..60
+  }.freeze
 
   add_authentication_token_field :token, encrypted: :required, format_with_prefix: :prefix_for_deploy_token
 

@@ -78,6 +78,10 @@ class NotifyPreview < ActionMailer::Preview
     Notify.access_token_created_email(user, 'token_name').message
   end
 
+  def deploy_token_about_to_expire_email
+    Notify.deploy_token_about_to_expire_email(user, project, 'token_name').message
+  end
+
   def access_token_expired_email
     token_names = []
     Notify.access_token_expired_email(user, token_names).message

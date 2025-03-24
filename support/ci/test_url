@@ -28,7 +28,7 @@ do
     echo "{\"gitlab_last_verified_sha\": \"${SHA}\"}" > "${GITLAB_LAST_VERIFIED_SHA_PATH}"
     exit 0
   else
-    if grep -r -A 10 "bundler: failed to load commad" $LOG_DIR; then
+    if grep -r -A 10 "bundler: failed to load commad" "$LOG_DIR"; then
       echo "${TIMESTAMP} : Failures found in logs. Aborting early."
     else
       echo "${TIMESTAMP} : Failed on GDK attempt #${i}. Trying for up to ${TOTAL_DURATION} minutes."

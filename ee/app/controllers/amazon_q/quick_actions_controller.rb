@@ -46,13 +46,6 @@ module AmazonQ
         input: "",
         discussion_id: @note.discussion_id
       ).execute
-
-      Ai::AmazonQ::CreateNoteService.new(
-        author: Ai::Setting.instance.amazon_q_service_account_user,
-        note: @note,
-        source: @merge_request,
-        command: command
-      ).execute
     end
 
     def permitted_params

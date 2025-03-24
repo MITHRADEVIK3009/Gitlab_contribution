@@ -65,20 +65,12 @@ module Gitlab
         matches = []
 
         parsed_data.each do |_, section_entries|
-          if codeowners_file_exclusions_enabled?
-            matching_patterns = section_entries.keys.reverse.select { |pattern| path_matches?(pattern, path) }
-            matching_entries = matching_patterns.map { |pattern| section_entries[pattern] }
+          matching_patterns = section_entries.keys.reverse.select { |pattern| path_matches?(pattern, path) }
+          matching_entries = matching_patterns.map { |pattern| section_entries[pattern] }
 
-            next if matching_entries.any?(&:exclusion?)
+          next if matching_entries.any?(&:exclusion?)
 
-            matches << matching_entries.first.dup if matching_entries.any?
-          else
-            matching_pattern = section_entries.keys.reverse.detect do |pattern|
-              path_matches?(pattern, path)
-            end
-
-            matches << section_entries[matching_pattern].dup if matching_pattern
-          end
+          matches << matching_entries.first.dup if matching_entries.any?
         end
 
         matches
@@ -86,16 +78,17 @@ module Gitlab
 
       def valid?
         parsed_data
-        validate_users
+
+        if project && Feature.enabled?(:accessible_code_owners_validation, project)
+          OwnerValidation::Process.new(project, self).execute
+        else
+          validate_users
+        end
 
         errors.none?
       end
 
       private
-
-      def codeowners_file_exclusions_enabled?
-        Feature.enabled?(:codeowners_file_exclusions, project)
-      end
 
       def project
         @blob&.repository&.project
@@ -131,13 +124,11 @@ module Gitlab
 
           next if skip?(line)
 
-          section_parser = SectionParser.new(line, parsed_sectional_data)
+          section_parser = SectionParser.new(line, parsed_sectional_data, line_number)
           parsed_section = section_parser.execute
 
           # Report errors even if the section is successfully parsed
-          unless section_parser.valid?
-            section_parser.errors.each { |error| errors.add(error, line_number) }
-          end
+          errors.merge(section_parser.errors) unless section_parser.valid?
 
           # Detect section headers and consider next lines in the file as part ot the section.
           if parsed_section
@@ -172,7 +163,7 @@ module Gitlab
       def extract_entry_info(line)
         pattern, _separator, entry_owners = line.partition(/(?<!\\)\s+/)
 
-        is_exclusion_pattern = codeowners_file_exclusions_enabled? && pattern.start_with?('!')
+        is_exclusion_pattern = pattern.start_with?('!')
         pattern = pattern[1..] if is_exclusion_pattern
 
         [pattern, entry_owners, is_exclusion_pattern]

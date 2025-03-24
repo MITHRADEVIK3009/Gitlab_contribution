@@ -23,6 +23,7 @@ import {
   TODO_WAIT_BEFORE_RELOAD,
   TABS_INDICES,
 } from '~/todos/constants';
+import { setGlobalTodoCount, userCounts } from '~/super_sidebar/user_counts_manager';
 import getTodosQuery from './queries/get_todos.query.graphql';
 import getPendingTodosCount from './queries/get_pending_todos_count.query.graphql';
 import TodoItem from './todo_item.vue';
@@ -72,7 +73,6 @@ export default {
       pageInfo: {},
       todos: [],
       currentTab: TABS_INDICES.pending,
-      pendingTodosCount: '-',
       queryFilterValues: {
         groupId: [],
         projectId: [],
@@ -116,17 +116,24 @@ export default {
         this.needsRefresh = false;
       },
     },
-    pendingTodosCount: {
+    // eslint-disable-next-line @gitlab/vue-no-undef-apollo-properties -- The query is not tied to an internal state property
+    refreshPendingCount: {
       query: getPendingTodosCount,
       variables() {
         return this.queryFilterValues;
       },
-      update({ currentUser: { todos: { count } } = {} }) {
-        return count;
+      manual: true,
+      result({ loading, data }) {
+        if (!loading) {
+          setGlobalTodoCount(data?.currentUser?.todos?.count);
+        }
       },
     },
   },
   computed: {
+    pendingTodosCount() {
+      return userCounts.todos;
+    },
     statusByTab() {
       return STATUS_BY_TAB[this.currentTab];
     },
@@ -140,9 +147,6 @@ export default {
       // Ignore sort value. It is always present and not really a filter.
       const { sort: _, ...filters } = this.queryFilterValues;
       return Object.values(filters).some((value) => value.length > 0);
-    },
-    isOnDoneTab() {
-      return this.currentTab === TABS_INDICES.done;
     },
     isOnSnoozedTab() {
       return this.currentTab === TABS_INDICES.snoozed;
@@ -294,7 +298,7 @@ export default {
       this.updateAllQueries(false);
     },
     updateCounts() {
-      return this.$apollo.queries.pendingTodosCount.refetch();
+      return this.$apollo.queries.refreshPendingCount.refetch();
     },
     async updateAllQueries(showLoading = true) {
       this.$root.$emit('bv::hide::tooltip', 'todo-refresh-btn');
@@ -397,7 +401,12 @@ export default {
 
     <div>
       <div class="gl-flex gl-flex-col">
-        <div v-show="showSelectAll" class="gl-flex gl-items-baseline gl-gap-2 gl-px-5 gl-py-3">
+        <div
+          v-show="showSelectAll"
+          data-testid="todos-bulk-bar-container"
+          class="todos-bulk-bar gl-border-b gl-z-2 gl-flex gl-items-baseline gl-gap-2 gl-bg-default gl-px-5 gl-py-3"
+          :class="{ 'is-sticky': selectedIds.length }"
+        >
           <gl-form-checkbox
             v-model="selectAllChecked"
             data-testid="todos-select-all"

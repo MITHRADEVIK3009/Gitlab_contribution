@@ -54,6 +54,7 @@ export const userPermissionsMock = {
   forkProject: true,
   downloadCode: true,
   createMergeRequestIn: true,
+  adminPathLocks: true,
   __typename: 'ProjectPermissions',
 };
 
@@ -61,22 +62,6 @@ export const projectMock = {
   __typename: 'Project',
   id: 'gid://gitlab/Project/7',
   userPermissions: userPermissionsMock,
-  pathLocks: {
-    __typename: 'PathLockConnection',
-    nodes: [
-      {
-        __typename: 'PathLock',
-        id: 'gid://gitlab/PathLock/2',
-        path: 'locked_file.js',
-        user: {
-          id: 'gid://gitlab/User/1',
-          username: 'root',
-          name: 'Administrator',
-          __typename: 'UserCore',
-        },
-      },
-    ],
-  },
   repository: {
     empty: false,
   },
@@ -256,11 +241,11 @@ export const headerAppInjected = {
   isReadmeView: false,
   isFork: false,
   needsToFork: true,
-  gitpodEnabled: false,
+  isGitpodEnabledForUser: false,
   isBlob: true,
   showEditButton: true,
   showWebIdeButton: true,
-  showGitpodButton: false,
+  isGitpodEnabledForInstance: false,
   showPipelineEditorUrl: true,
   webIdeUrl: 'https://gitlab.com/project/-/ide/',
   editUrl: 'https://gitlab.com/project/-/edit/main/',
@@ -282,6 +267,7 @@ export const headerAppInjected = {
     'https://gitlab.com/example-group/example-project/-/jobs/artifacts/main/download?job=build',
   ],
   isBinary: false,
+  rootRef: 'main',
 };
 
 export const FILE_SIZE_3MB = 3000000;
@@ -293,3 +279,5 @@ export const currentUserDataMock = {
   preferencesGitpodPath: 'preferences/gitpod/path',
   profileEnableGitpodPath: 'profile/enable/gitpod/path',
 };
+
+export const applicationInfoMock = { gitpodEnabled: true };

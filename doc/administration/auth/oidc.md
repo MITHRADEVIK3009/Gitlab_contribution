@@ -1459,14 +1459,11 @@ To enable step-up authentication for Admin Mode:
            label: 'Provider name',
            args: {
              name: 'openid_connect',
-             ...
+             # ...
+             allow_authorize_params: ["claims"], # Match this to the parameters defined in `step_up_auth => admin_mode => params`
            },
            step_up_auth: {
              admin_mode: {
-               # The `documentation_link` field is a URL to custom (internal) documentation that explains
-               # the identity provider configuration. Use this to provide guidance on how to set up
-               # and manage the identity provider for step-up authentication in your organization.
-               documentation_link: "<Link to internal documentation of the OIDC step-up mechanism>",
                id_token: {
                  # The `required` field declares which claims are required in the ID token with exact match.
                  # In this example, the 'acr' (Authentication Context Class Reference) claim
@@ -1526,29 +1523,27 @@ To configure step-up authentication for Admin Mode in GitLab using Keycloak:
      omniauth:
        providers:
        - { name: 'openid_connect',
-         label: 'Keycloak',
-         args: {
-           name: 'openid_connect',
-           # ...
-           allow_authorize_params: ["claims"] # Match this to the parameters defined in `step_up_auth => admin_mode => params`
-         },
-         step_up_auth: {
-           admin_mode: {
-             documentation_link: "<Link to internal documentation of the OIDC step-up mechanism>",
-             id_token: {
-               required: {
-                 acr: 'gold'
+           label: 'Keycloak',
+           args: {
+             name: 'openid_connect',
+             # ...
+             allow_authorize_params: ["claims"] # Match this to the parameters defined in `step_up_auth => admin_mode => params`
+           },
+           step_up_auth: {
+             admin_mode: {
+               id_token: {
+                 # In this example, the 'acr' claim must have the value 'gold' that is also defined in the Keycloak documentation.
+                 required: {
+                   acr: 'gold'
+                 }
+               },
+               params: {
+                 claims: { id_token: { acr: { essential: true, values: ['gold'] } } }
                }
              },
-             params: {
-               claims: { id_token: { acr: { essential: true, values: ['gold'] } } }
-             }
-           },
+           }
          }
-       }
    ```
-
-   - In this example configuration file, the `acr` value is 'gold'. Follow the [Keycloak documentation on creating a browser login flow with step-up authentication](https://www.keycloak.org/docs/latest/server_admin/#_step-up-flow) that represents a higher security level.
 
 1. Save the configuration file and restart GitLab for the changes to take effect.
 
@@ -1571,4 +1566,7 @@ To configure step-up authentication for Admin Mode in GitLab using Keycloak:
    [`oauth2-server-php`](https://github.com/bshaffer/oauth2-server-php), you may have to
    [add a configuration parameter to Apache](https://github.com/bshaffer/oauth2-server-php/issues/926#issuecomment-387502778).
 
-1. **Step-up authentication only**: Ensure that any parameters defined in `step_up_auth => admin_mode => params` are also defined in `args => allow_authorize_params`. This includes the parameters in the request query parameters used to redirect to the IdP authorization endpoint.
+1. **Step-up authentication only**: Ensure that any parameters defined in
+   `step_up_auth => admin_mode => params` are also defined in `args => allow_authorize_params`.
+   This includes the parameters in the request query parameters used to
+   redirect to the IdP authorization endpoint.

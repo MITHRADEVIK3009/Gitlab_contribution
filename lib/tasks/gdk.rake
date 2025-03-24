@@ -2,20 +2,23 @@
 
 namespace :gdk do
   migrations = %w[
-    migrate:fix_telemetry_user
+    migrate:anonymize_telemetry_username
   ]
 
-  desc "Run migration related to GDK setup"
+  desc 'Run migration related to GDK setup'
   task migrate: migrations
 
   namespace :migrate do
-    desc "Replaces hardcoded `telemetry_user` with an unique one"
-    task :fix_telemetry_user do
-      invalid_ids = ['telemetry_user', '']
+    desc 'Replaces telemetry username with an anonymous ID'
+    task :anonymize_telemetry_username do
+      next unless GDK.config.telemetry.enabled?
 
-      if GDK.config.telemetry? && invalid_ids.include?(GDK.config.telemetry.username)
-        GDK::Output.info 'Fixing hardcoded telemetry username.'
+      username = GDK.config.telemetry.username
+      anonymized = /\A\h{32}\z/.match?(username)
+
+      unless anonymized
         GDK::Telemetry.update_settings('')
+        GDK::Output.info('Telemetry username has been anonymized.')
       end
     end
   end

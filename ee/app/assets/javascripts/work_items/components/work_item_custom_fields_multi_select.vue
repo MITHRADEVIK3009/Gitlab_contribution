@@ -152,6 +152,7 @@ export default {
       query: customFieldSelectOptionsQuery,
       variables() {
         return {
+          fullPath: this.groupPath,
           fieldId: this.customFieldId,
         };
       },
@@ -159,7 +160,7 @@ export default {
         return !this.searchStarted || !this.customFieldId;
       },
       update(data) {
-        return data?.customField?.selectOptions || [];
+        return data?.group?.customField?.selectOptions || [];
       },
       error(e) {
         const msg = sprintf(

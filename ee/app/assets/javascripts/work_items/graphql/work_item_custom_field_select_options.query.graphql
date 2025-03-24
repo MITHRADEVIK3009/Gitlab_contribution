@@ -1,9 +1,12 @@
-query customFieldSelectOptions($fieldId: IssuablesCustomFieldID!) {
-  customField(id: $fieldId) {
+query customFieldSelectOptions($fullPath: ID!, $fieldId: IssuablesCustomFieldID!) {
+  group(fullPath: $fullPath) {
     id
-    selectOptions {
+    customField(id: $fieldId) {
       id
-      value
+      selectOptions {
+        id
+        value
+      }
     }
   }
 }

@@ -221,9 +221,11 @@ export default {
       </gl-disclosure-dropdown-group>
 
       <gl-disclosure-dropdown-group v-if="canDestroy">
-        <gl-disclosure-dropdown-item v-gl-modal="$options.deleteModalId" variant="danger">
+        <gl-disclosure-dropdown-item v-gl-modal="$options.deleteModalId">
           <template #list-item>
-            {{ $options.i18n.deleteButtonText }}
+            <span class="gl-text-red-500">
+              {{ $options.i18n.deleteButtonText }}
+            </span>
           </template>
         </gl-disclosure-dropdown-item>
       </gl-disclosure-dropdown-group>
@@ -282,9 +284,11 @@ export default {
       </gl-disclosure-dropdown-group>
 
       <gl-disclosure-dropdown-group v-if="canDestroy">
-        <gl-disclosure-dropdown-item v-gl-modal="$options.deleteModalId" variant="danger">
+        <gl-disclosure-dropdown-item v-gl-modal="$options.deleteModalId">
           <template #list-item>
-            {{ $options.i18n.deleteButtonText }}
+            <span class="gl-text-red-500">
+              {{ $options.i18n.deleteButtonText }}
+            </span>
           </template>
         </gl-disclosure-dropdown-item>
       </gl-disclosure-dropdown-group>

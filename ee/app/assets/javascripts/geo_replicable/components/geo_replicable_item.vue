@@ -28,8 +28,12 @@ export default {
     GlSprintf,
   },
   mixins: [glFeatureFlagsMixin()],
-  inject: ['replicableBasePath', 'graphqlRegistryClass'],
+  inject: ['replicableBasePath'],
   props: {
+    name: {
+      type: String,
+      required: true,
+    },
     registryId: {
       type: [String, Number],
       required: true,
@@ -72,14 +76,8 @@ export default {
         },
       ];
     },
-    id() {
-      return getIdFromGraphQLId(this.registryId);
-    },
     detailsPath() {
-      return `${this.replicableBasePath}/${getIdFromGraphQLId(this.id)}`;
-    },
-    name() {
-      return `${this.graphqlRegistryClass}/${this.id}`;
+      return `${this.replicableBasePath}/${getIdFromGraphQLId(this.registryId)}`;
     },
   },
   methods: {

@@ -5,7 +5,7 @@ module Geo
     BaseError = Class.new(StandardError)
     class StatusTimeoutError < BaseError
       def message
-        "Generating Geo node status is taking too long"
+        "Job running too long, approaching deduplication TTL"
       end
     end
   end

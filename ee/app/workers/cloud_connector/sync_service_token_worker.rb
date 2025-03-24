@@ -10,8 +10,7 @@ module CloudConnector
 
     idempotent!
 
-    # Retry for up to approximately 17 hours
-    sidekiq_options retry: 12
+    sidekiq_options retry: 3
 
     worker_has_external_dependencies!
 

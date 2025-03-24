@@ -98,8 +98,10 @@ export default {
         };
       },
       update(data) {
-        const linkedProjects = data?.project?.securityPolicyProjectLinkedProjects?.nodes || [];
-        const linkedGroups = data?.project?.securityPolicyProjectLinkedGroups?.nodes || [];
+        const {
+          securityPolicyProjectLinkedProjects: { nodes: linkedProjects = [] },
+          securityPolicyProjectLinkedGroups: { nodes: linkedGroups = [] },
+        } = data?.project || {};
 
         const items = [...linkedProjects, ...linkedGroups];
 

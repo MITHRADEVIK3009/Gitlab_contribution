@@ -23,8 +23,7 @@ module PackageMetadata
       wolfi: "wolfi",
       cargo: "cargo",
       swift: "swift",
-      conda: "conda",
-      pub: "pub"
+      conda: "conda"
     }.with_indifferent_access.freeze
 
     def self.configs_for(data_type)

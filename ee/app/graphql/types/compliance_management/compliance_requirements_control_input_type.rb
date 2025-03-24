@@ -12,7 +12,7 @@ module Types
 
       argument :expression,
         GraphQL::Types::String,
-        required: false,
+        required: true,
         description: 'Expression of the compliance control.'
 
       argument :control_type,

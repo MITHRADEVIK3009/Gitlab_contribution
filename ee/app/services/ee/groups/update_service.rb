@@ -37,7 +37,7 @@ module EE
         end
 
         update_cascading_settings
-        handle_pending_members
+        activate_pending_members
         update_amazon_q_service_account!
         publish_ai_settings_changed_event
       end
@@ -159,14 +159,11 @@ module EE
         end
       end
 
-      def handle_pending_members
+      def activate_pending_members
         settings = group.namespace_settings
 
-        case settings.previous_changes[:seat_control]
-        when %w[user_cap off]
+        if settings.previous_changes[:seat_control] == %w[user_cap off]
           ::Members::ActivateService.for_group(group).execute(current_user: current_user)
-        when %w[user_cap block_overages]
-          ::Members::DeletePendingMembersWorker.perform_async(group.id, current_user.id)
         end
       end
 

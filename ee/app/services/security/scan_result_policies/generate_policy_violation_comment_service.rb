@@ -8,11 +8,14 @@ module Security
 
       LOCK_SLEEP_SEC = 0.5.seconds
 
-      attr_reader :merge_request, :project
+      attr_reader :merge_request, :project, :report_type, :violated_policy, :requires_approval
 
-      def initialize(merge_request)
+      def initialize(merge_request, params = {})
         @merge_request = merge_request
         @project = merge_request.project
+        @report_type = params['report_type']
+        @violated_policy = params['violated_policy']
+        @requires_approval = params['requires_approval']
       end
 
       def execute

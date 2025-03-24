@@ -62,9 +62,12 @@ exports[`Project Header matches the snapshot 1`] = `
     >
       <gl-disclosure-dropdown-item-stub
         data-testid="remove-project-button"
-        variant="danger"
       >
-        Remove
+        <span
+          class="gl-text-red-500"
+        >
+          Remove
+        </span>
       </gl-disclosure-dropdown-item-stub>
     </gl-disclosure-dropdown-stub>
   </div>

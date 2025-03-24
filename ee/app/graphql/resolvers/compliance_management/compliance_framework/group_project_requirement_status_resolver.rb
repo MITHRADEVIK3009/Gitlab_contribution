@@ -15,16 +15,10 @@ module Resolvers
         authorize :read_compliance_adherence_report
         authorizes_object!
 
-        argument :filters, Types::ComplianceManagement::ComplianceFramework::GroupProjectRequirementStatusInputType,
-          required: false,
-          default_value: {},
-          description: 'Filters applied when retrieving compliance requirement statuses.'
-
-        def resolve(**args)
+        def resolve
           requirement_status_records = ::ComplianceManagement::ComplianceFramework::ProjectRequirementStatusFinder.new(
             group,
-            current_user,
-            args[:filters].to_h
+            current_user
           ).execute
 
           offset_pagination(requirement_status_records)

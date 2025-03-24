@@ -8,9 +8,10 @@ module Security
       include ::Security::ScanResultPolicies::PolicyViolationCommentGenerator
       include ::Security::ScanResultPolicies::VulnerabilityStatesHelper
 
-      def initialize(merge_request, approval_rules)
+      def initialize(merge_request, approval_rules, report_type)
         @merge_request = merge_request
         @approval_rules = approval_rules
+        @report_type = report_type
         @passed_rules = Set.new
         @failed_rules = Set.new
       end
@@ -20,7 +21,12 @@ module Security
         ApprovalMergeRequestRule.remove_required_approved(passed_rules) if passed_rules.any?
 
         violations.execute
-        generate_policy_bot_comment(merge_request)
+
+        generate_policy_bot_comment(
+          merge_request,
+          approval_rules.applicable_to_branch(merge_request.target_branch),
+          report_type
+        )
       end
 
       def pass!(approval_rule)
@@ -34,9 +40,7 @@ module Security
         failed_rules.add(approval_rule)
         return unless approval_rule.scan_result_policy_read
 
-        violations.add_violation(
-          approval_rule.scan_result_policy_read, approval_rule.report_type, data, context: context
-        )
+        violations.add_violation(approval_rule.scan_result_policy_read, data, context: context)
       end
 
       def error!(approval_rule, error, **extra_data)
@@ -58,7 +62,7 @@ module Security
 
       private
 
-      attr_reader :merge_request, :passed_rules, :failed_rules, :approval_rules
+      attr_reader :merge_request, :passed_rules, :failed_rules, :approval_rules, :report_type
 
       delegate :project, to: :merge_request
 
@@ -137,7 +141,7 @@ module Security
       strong_memoize_attr :active_scan_execution_policy_scans
 
       def violations
-        @violations ||= Security::SecurityOrchestrationPolicies::UpdateViolationsService.new(merge_request)
+        @violations ||= Security::SecurityOrchestrationPolicies::UpdateViolationsService.new(merge_request, report_type)
       end
 
       def track_unblock_event(rule)

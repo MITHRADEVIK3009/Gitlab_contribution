@@ -329,7 +329,10 @@ module RemoteDevelopment
             gitlab_workspaces_proxy_namespace = workspaces_agent_config.gitlab_workspaces_proxy_namespace
             egress_ip_rules = workspaces_agent_config.network_policy_egress
 
-            policy_types = %w[Ingress Egress]
+            policy_types = [
+              -"Ingress",
+              -"Egress"
+            ]
 
             proxy_namespace_selector = {
               matchLabels: {

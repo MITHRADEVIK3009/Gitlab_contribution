@@ -33,12 +33,12 @@ module Types
         field :suggestion_size,
           GraphQL::Types::String,
           null: true,
-          description: 'Size of the code suggestion measured in lines of code.'
+          description: 'Size of the code suggestion.'
 
         field :unique_tracking_id,
           GraphQL::Types::String,
           null: true,
-          description: 'Unique tracking number of sequence of events for one suggestion.'
+          description: 'Unique tracking number.'
 
         def payload
           @payload ||= object.payload || {}

@@ -83,7 +83,7 @@ In the IDEs, GitLab Duo Chat knows about these areas:
 | Selected lines in the editor | With the lines selected, ask about `this code` or `this file`. Chat is not aware of the file; you must select the lines you want to ask about. |
 | Epics                        | Ask about the URL. |
 | Issues                       | Ask about the URL. |
-| Files                        | Use the `/include` command to search for project files to add to Duo Chat's context. After you've added the files, you can ask Duo Chat questions about the file contents. Available for VS Code and JetBrains IDEs. For more information, see [Ask about specific files](examples.md#ask-about-specific-files-in-the-ide). |
+| Files                        | Use the `/include` command to search for project files to add to Duo Chat's context. After you've added the files, you can ask Duo Chat questions about the file contents. Available for VS Code and JetBrains IDEs. For more information, see [Ask about specific files](examples.md#ask-about-specific-files). |
 
 In addition, in the IDEs, when you use any of the slash commands,
 like `/explain`, `/refactor`, `/fix`, or `/tests,` Duo Chat has access to the
@@ -125,7 +125,7 @@ if you clear the context by typing `/reset` or `/clear` and selecting **Send**.
 
 {{< alert type="note" >}}
 
-Only the last 25 messages are retained in the chat history.
+Only the last 50 messages are retained in the chat history. The chat history expires 3 days after last use.
 
 {{< /alert >}}
 
@@ -173,7 +173,7 @@ In GitLab 17.10 and later, you can have multiple simultaneous conversations with
 
 1. To switch between conversations, in your Chat history, select the appropriate conversation.
 
-   Every conversation persists an unlimited number of messages. However, only the last 25 messages are sent to the LLM to fit the content in the LLM's context window.
+   Every conversation persists an unlimited number of messages. However, only the last 50 messages are sent to the LLM to fit the content in the LLM's context window.
 
 #### Delete a conversation
 
@@ -383,7 +383,7 @@ For tips and tricks about integrating GitLab Duo Chat into your AI-powered DevSe
 read the blog post:
 [10 best practices for using AI-powered GitLab Duo Chat](https://about.gitlab.com/blog/2024/04/02/10-best-practices-for-using-ai-powered-gitlab-duo-chat/).
 
-[View examples of how to use GitLab Duo Chat](examples.md).
+[View examples of how to use GitLab Duo Chat](../gitlab_duo_chat/examples.md).
 
 ## Give feedback
 

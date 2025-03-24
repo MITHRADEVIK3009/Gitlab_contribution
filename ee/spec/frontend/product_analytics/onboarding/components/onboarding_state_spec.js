@@ -28,14 +28,14 @@ describe('OnboardingState', () => {
   const createApolloSuccess = (state) =>
     jest.fn().mockResolvedValue(getProductAnalyticsStateResponse(state));
 
-  const createWrapper = ({ props = {}, apolloMock } = {}) => {
+  const createWrapper = (props = {}, apolloMock) => {
     wrapper = shallowMountExtended(OnboardingState, {
       apolloProvider: createMockApollo([[getProductAnalyticsState, apolloMock]]),
       provide: {
         namespaceFullPath: TEST_PROJECT_FULL_PATH,
       },
       propsData: {
-        stateProp: '',
+        state: '',
         pollState: false,
         ...props,
       },
@@ -49,7 +49,7 @@ describe('OnboardingState', () => {
 
   describe('default behaviour', () => {
     beforeEach(() => {
-      createWrapper({ apolloMock: createApolloSuccess(STATE_CREATE_INSTANCE) });
+      createWrapper({}, createApolloSuccess(STATE_CREATE_INSTANCE));
       return waitForPromises();
     });
 
@@ -60,7 +60,7 @@ describe('OnboardingState', () => {
 
   describe(`when the response is ${STATE_COMPLETE}`, () => {
     beforeEach(() => {
-      createWrapper({ apolloMock: createApolloSuccess(STATE_COMPLETE) });
+      createWrapper({}, createApolloSuccess(STATE_COMPLETE));
       return waitForPromises();
     });
 
@@ -71,10 +71,7 @@ describe('OnboardingState', () => {
 
   describe('when a fatal error occurs', () => {
     beforeEach(() => {
-      createWrapper({
-        props: { stateProp: STATE_LOADING_INSTANCE },
-        apolloMock: mockApolloFatalError,
-      });
+      createWrapper(STATE_LOADING_INSTANCE, mockApolloFatalError);
       return waitForPromises();
     });
 
@@ -93,10 +90,7 @@ describe('OnboardingState', () => {
     const mock = createApolloSuccess(STATE_CREATE_INSTANCE);
 
     it('polls when pollState is true', async () => {
-      createWrapper({
-        props: { stateProp: STATE_CREATE_INSTANCE, pollState: true },
-        apolloMock: mock,
-      });
+      createWrapper({ state: STATE_CREATE_INSTANCE, pollState: true }, mock);
 
       await waitForPromises();
 
@@ -112,7 +106,7 @@ describe('OnboardingState', () => {
       ${STATE_COMPLETE}           | ${false} | ${0}
     `('when the state is "$state"', ({ state, polls, pollInterval }) => {
       beforeEach(() => {
-        createWrapper({ props: { stateProp: state }, apolloMock: mock });
+        createWrapper({ state }, mock);
         return waitForPromises();
       });
 

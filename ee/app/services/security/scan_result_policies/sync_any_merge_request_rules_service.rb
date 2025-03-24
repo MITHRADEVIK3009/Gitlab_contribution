@@ -7,11 +7,10 @@ module Security
       include ::Security::ScanResultPolicies::PolicyViolationCommentGenerator
       include ::Security::ScanResultPolicies::PolicyLogger
 
-      REPORT_TYPE = :any_merge_request
-
       def initialize(merge_request)
         @merge_request = merge_request
-        @violations = Security::SecurityOrchestrationPolicies::UpdateViolationsService.new(merge_request)
+        @violations = Security::SecurityOrchestrationPolicies::UpdateViolationsService
+                        .new(merge_request, :any_merge_request)
         @violations_by_policy = {}
       end
 
@@ -46,7 +45,7 @@ module Security
         )
         save_violation_data(violated_policies)
         violations.execute
-        generate_policy_bot_comment(merge_request)
+        generate_policy_bot_comment(merge_request, violated_rules, :any_merge_request)
       end
 
       def evaluate_policy_violations(scan_result_policy_reads)
@@ -156,7 +155,7 @@ module Security
 
       def save_violation_data(violated_policies)
         violated_policies.each do |policy|
-          violations.add_violation(policy, REPORT_TYPE, { commits: violations_by_policy[policy.id] })
+          violations.add_violation(policy, { commits: violations_by_policy[policy.id] })
         end
       end
     end

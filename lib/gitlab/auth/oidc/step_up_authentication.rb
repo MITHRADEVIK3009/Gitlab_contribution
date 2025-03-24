@@ -48,7 +48,9 @@ module Gitlab
                         end
                       end
             step_up_auth_flows
-              .select { |step_up_auth_flow| step_up_auth_flow.scope.to_s == scope.to_s }
+              .select do |step_up_auth_flow|
+                step_up_auth_flow.scope.to_s == scope.to_s
+              end
               .select(&:enabled_by_config?)
               .any?(&:succeeded?)
           end

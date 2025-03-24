@@ -181,7 +181,9 @@ module AuthHelper
 
     base_params
       .merge!(config_params)
-      .transform_values { |v| v.is_a?(Hash) ? v.to_json : v }
+      .transform_values do |v|
+        v.is_a?(Hash) ? v.to_json : v
+      end
   end
 
   def provider_image_tag(provider, size = 64)

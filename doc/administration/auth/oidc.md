@@ -1421,7 +1421,7 @@ To configure a custom duration for your ID tokens:
 
 {{< details >}}
 
-- Tier: Free
+- Tier: Free, Premium, Ultimate
 - Offering: GitLab Self-Managed
 - Status: Experiment
 
@@ -1429,23 +1429,27 @@ To configure a custom duration for your ID tokens:
 
 {{< history >}}
 
-- [Introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/474650) in GitLab 17.10 [with a flag](../feature_flags.md) named `gitlab_com_derisk`. Disabled by default.
+- [Introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/474650) in GitLab 17.11 [with a flag](../feature_flags.md) named `gitlab_com_derisk`. Disabled by default.
 
 {{< /history >}}
 
-Step-up authentication provides an additional layer of authentication for certain privileged actions or sensitive operations, such as Admin area access. It is used in scenarios where the default level of authentication is not sufficient to protect critical resources or perform high-risk actions.
+In some cases, default authentication methods don't sufficiently protect critical resources or
+high-risk actions. Step-up authentication adds an extra authentication layer for privileged actions
+or sensitive operations, such as accessing the Admin area.
 
-With step-up authentication, users must provide additional credentials or undergo a more rigorous authentication process before they can access certain features or perform specific actions. This can include methods such as two-factor authentication (2FA), biometric authentication, or one-time passwords (OTP).
+With step-up authentication, users must provide additional credentials before they can access
+certain features or perform specific actions. These additional methods can include methods such
+as two-factor authentication (2FA), biometric authentication, or one-time passwords (OTP).
 
-The OIDC standard includes the concept of authentication context class references (`ACR`). The `ACR` concept is used to configure and implement step-up authentication for different scenarios, such as Admin Mode.
+The OIDC standard includes authentication context class references (`ACR`). The `ACR` concept
+helps configure and implement step-up authentication for different scenarios, such as Admin Mode.
 
 ### Enable step-up authentication for Admin Mode
 
 To enable step-up authentication for Admin Mode:
 
-1. Go to the OIDC OmniAuth provider configuration YAML file in GitLab (`gitlab.yml`).
-1. Choose the designated OmniAuth provider for the step-up authentication.
-1. Update this OmniAuth provider's configuration:
+1. Edit your GitLab configuration file (`gitlab.yml` or `/etc/gitlab/gitlab.rb`) to enable
+   step-up authentication for an specific OmniAuth provider.
 
    ```yaml
    production: &base
@@ -1459,23 +1463,22 @@ To enable step-up authentication for Admin Mode:
            },
            step_up_auth: {
              admin_mode: {
-               # URL to custom (internal) documentation explaining the identity provider configuration.
-               # This link can be used to provide specific guidance to administrators on how to set up
+               # The `documentation_link` field is a URL to custom (internal) documentation that explains
+               # the identity provider configuration. Use this to provide guidance on how to set up
                # and manage the identity provider for step-up authentication in your organization.
                documentation_link: "<Link to internal documentation of the OIDC step-up mechanism>",
                id_token: {
-                 # The config field `required` declares which claims are required in the ID token with exact match.
-                 # Example: The 'acr' (Authentication Context Class Reference) claim
+                 # The `required` field declares which claims are required in the ID token with exact match.
+                 # In this example, the 'acr' (Authentication Context Class Reference) claim
                  # must have the value 'gold' to pass the step-up authentication challenge.
                  # This ensures a specific level of authentication assurance.
                  required: {
                    acr: 'gold'
                  }
                },
-               # The `params` field defines request query parameters sent to the identity provider's authorization endpoint.
-               # Example: The `claims` parameter is added to the authorization request. Its value is a JSON object, encoded and URL-escaped.
-               # Hence, the resulting URL will be https://identity.provider.example.com/api?claims=%7B%22id_token%22%3A%7B%22acr%22%3A%7B%22essential%22%3Atrue%2C%22values%22%3A%5B%22gold%22%5D%7D%7D%7D
-               # This instructs the identity provider to include an 'acr' claim with the value 'gold' in the ID token.
+               # The `params` field defines any additional parameters that are sent during the authentication process.
+               # In this example, the `claims` parameter is added to the authorization request and instructs the
+               # identity provider to include an 'acr' claim with the value 'gold' in the ID token.
                # The 'essential: true' indicates that this claim is required for successful authentication.
                params: {
                  claims: {
@@ -1492,21 +1495,13 @@ To enable step-up authentication for Admin Mode:
          }
    ```
 
-   In the preceding example:
-
-   - `enabled` specifies whether the step-up authentication for Admin Mode is enabled or not.
-   - `id_token` specifies the claims that need to be required in the ID token for step-up authentication.
-     In this case, the `acr` value is required and has to be the value `gold`.
-   - `params` specifies the additional parameters that are sent during the authentication process.
-     In this case, the `claims` parameter is set to request the `acr` value `gold`.
-
-1. Save the `gitlab.yml` configuration file.
-
-1. Restart GitLab for the changes to take effect.
+1. Save the configuration file and restart GitLab for the changes to take effect.
 
 {{< alert type="note" >}}
 
-Although OIDC is standardized, different Identity Providers (IdPs) might have unique requirements. The `params` setting allows a flexible hash to define necessary parameters for step-up authentication. These values vary based on the requirements of the IdP.
+Although OIDC is standardized, different Identity Providers (IdPs) might have unique requirements.
+The `params` setting allows a flexible hash to define necessary parameters for step-up authentication.
+These values can vary based on the requirements for each IdP.
 
 {{< /alert >}}
 
@@ -1518,13 +1513,13 @@ To configure step-up authentication for Admin Mode in GitLab using Keycloak:
 
 1. [Configure Keycloak](#configure-keycloak) in GitLab.
 
-1. [Create a browser login flow with step-up authentication in Keycloak](https://www.keycloak.org/docs/latest/server_admin/#_step-up-flow).
-
-   The Keycloak documentation defines two values for level of authentication, `silver` and `gold`.
-   Use these values in the following configuration example.
+1. Follow the steps in the Keycloak documentation to [create a browser login flow with step-up authentication in Keycloak](https://www.keycloak.org/docs/latest/server_admin/#_step-up-flow).
 
 1. Edit your GitLab configuration file (`gitlab.yml` or `/etc/gitlab/gitlab.rb`) to enable
    step-up authentication in the Keycloak OIDC provider configuration.
+
+   Keycloak defines two different authentication levels: `silver` and `gold`. The following example
+   uses `gold` to represent the increased security level.
 
    ```yaml
    production: &base
@@ -1535,7 +1530,7 @@ To configure step-up authentication for Admin Mode in GitLab using Keycloak:
          args: {
            name: 'openid_connect',
            # ...
-           allow_authorize_params: ["claims"] # <= These allowed authorize parameters should match the params used for the step-up mechanism
+           allow_authorize_params: ["claims"] # Match this to the parameters defined in `step_up_auth => admin_mode => params`
          },
          step_up_auth: {
            admin_mode: {
@@ -1555,9 +1550,7 @@ To configure step-up authentication for Admin Mode in GitLab using Keycloak:
 
    - In this example configuration file, the `acr` value is 'gold'. Follow the [Keycloak documentation on creating a browser login flow with step-up authentication](https://www.keycloak.org/docs/latest/server_admin/#_step-up-flow) that represents a higher security level.
 
-1. Save the `gitlab.yml` file.
-
-1. Restart GitLab for the changes to take effect.
+1. Save the configuration file and restart GitLab for the changes to take effect.
 
 ## Troubleshooting
 
@@ -1578,4 +1571,4 @@ To configure step-up authentication for Admin Mode in GitLab using Keycloak:
    [`oauth2-server-php`](https://github.com/bshaffer/oauth2-server-php), you may have to
    [add a configuration parameter to Apache](https://github.com/bshaffer/oauth2-server-php/issues/926#issuecomment-387502778).
 
-1. **Step-up authentication only**: Ensure that the parameters (see `step_up_auth => admin_mode => params`) are allowed in the configuration entry argument `args => allow_authorize_params`. This ensures that the parameters are included in the request query parameters used to redirect to the authorization endpoint of the IdP.
+1. **Step-up authentication only**: Ensure that any parameters defined in `step_up_auth => admin_mode => params` are also defined in `args => allow_authorize_params`. This includes the parameters in the request query parameters used to redirect to the IdP authorization endpoint.

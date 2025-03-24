@@ -99,8 +99,8 @@ a preconfigured virtual machine you can download and boot to instantly start dev
 Gitpod and Remote Development use a single container solution,
 but we are not yet ready to recommend a Docker solution for your primary development environment.
 
-- About [75% of GDK users are on macOS](https://gdk-stats-826305.gitlab.io/#demographics), which is
-  supported by Docker and other containerization tools but usually requires a virtual machine (VM).
+- About [75% of GDK users are on macOS](https://gdk-stats-826305.gitlab.io/#demographics) (as of March 2025),
+  which is supported by Docker and other containerization tools but usually requires a virtual machine (VM).
   Running and managing a VM adds to the overall complexity.
 - The performance of Docker or containerization on macOS is still unpredictable.
   It's getting better all the time, but for some users (both GitLab team members and our community)

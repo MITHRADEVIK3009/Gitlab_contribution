@@ -120,10 +120,8 @@ cells:
   script:
     - run_timed_command "support/ci/verify-cells"
   after_script:
-    # In `after_script`, the working directory always starts at `CI_PROJECT_DIR`
-    - mkdir -p gitlab_log gdk_log gdk_cells_log gitlab_cells_log
-    - mv /home/gdk/gdk/gitlab/log/*.log gitlab_log/
-    - mv /home/gdk/gdk/log/ gdk_log/
+    - !reference [.verify-base-job, after_script]
+    - mkdir -p gdk_cells_log gitlab_cells_log
     - mv /home/gdk/gdk/gitlab-cells/cell-2/gitlab/log/*.log gitlab_cells_log/
     - mv /home/gdk/gdk/gitlab-cells/cell-2/log/ gdk_cells_log/
   artifacts:

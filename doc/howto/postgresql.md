@@ -1,4 +1,6 @@
-# PostgreSQL
+---
+title: PostgreSQL
+---
 
 GDK users often need to interact with PostgreSQL.
 
@@ -6,7 +8,7 @@ GDK users often need to interact with PostgreSQL.
 
 ### Command-line access
 
-GDK uses the PostgreSQL binaries installed on your system (see [install](../index.md) section),
+GDK uses the PostgreSQL binaries installed on your system (see [install](../_index.md) section),
 but keeps the data files within the GDK directory structure, under `gitlab-development-kit/postgresql/data`.
 
 This means that the databases cannot be seen with `psql -l`, but you can use the `gdk psql` wrapper
@@ -63,7 +65,7 @@ script fails for some reason.
 
 ## Run the upgrade script
 
-For [systems that support simple installation](../index.md), there is a convenient script that
+For [systems that support simple installation](../_index.md), there is a convenient script that
 automatically runs `pg_upgrade` with the correct parameters:
 
 ```shell

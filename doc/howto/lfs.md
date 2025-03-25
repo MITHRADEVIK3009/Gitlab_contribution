@@ -1,4 +1,6 @@
-# Git LFS
+---
+title: Git LFS
+---
 
 By default, Git LFS over HTTP is available in GDK without any extra configuration.
 

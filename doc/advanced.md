@@ -1,7 +1,9 @@
-# Advanced dependency instructions
+---
+title: Advanced dependency instructions
+---
 
 The following are dependency installation instructions for systems other than
-those covered in the [main dependency installation instructions](index.md#install-prerequisites).
+those covered in the [main dependency installation instructions](_index.md#install-prerequisites).
 
 These instructions may contain advanced configuration options that
 [may not be officially supported](../README.md#installation).
@@ -16,7 +18,7 @@ GDK supports macOS 10.14 (Mojave) and later. To install dependencies for macOS:
    [`Brewfile`](https://gitlab.com/gitlab-org/gitlab-development-kit/-/blob/main/Brewfile).
    You can:
      - Reuse an existing checkout if you have one, but make sure it's up to date.
-     - Use this check out again when you [use GDK to install GitLab](index.md#use-gdk-to-install-gitlab).
+     - Use this check out again when you [use GDK to install GitLab](_index.md#use-gdk-to-install-gitlab).
 
 1. Install [`nvm`](https://github.com/nvm-sh/nvm#installing-and-updating). It should automatically
    configure it for your shell.
@@ -50,12 +52,12 @@ using rbenv, such as:
 ## Ubuntu and Debian
 
 The following are instructions for Ubuntu and Debian users that don't want
-[GDK to manage their dependencies](index.md#install-dependencies).
+[GDK to manage their dependencies](_index.md#install-dependencies).
 
 These instructions help you install dependencies for Ubuntu, assuming you're using an active
 LTS release (16.04, 18.04, 20.04, 22.04) or higher, and Debian:
 
-1. [Install `git` and `make`](index.md#install-prerequisites).
+1. [Install `git` and `make`](_index.md#install-prerequisites).
 1. Clone the `gitlab-development-kit` repository into your preferred location, if you haven't previously:
 
    ```shell
@@ -133,8 +135,8 @@ LTS release (16.04, 18.04, 20.04, 22.04) or higher, and Debian:
    source ~/.bashrc
    ```
 
-1. Complete the rest of the [manual instructions](index.md#install-dependencies-manually), then
-   [use GDK to install GitLab](index.md#use-gdk-to-install-gitlab).
+1. Complete the rest of the [manual instructions](_index.md#install-dependencies-manually), then
+   [use GDK to install GitLab](_index.md#use-gdk-to-install-gitlab).
 
 ## Install dependencies for other Linux distributions
 
@@ -148,13 +150,13 @@ for details and instructions about how to apply this change.
 ### Arch and Manjaro Linux
 
 The following are instructions for Arch and Manjaro users that don't want
-[GDK to manage their dependencies with `asdf`](index.md#install-dependencies).
+[GDK to manage their dependencies with `asdf`](_index.md#install-dependencies).
 These steps should also work for other
 [Arch-based distribution](https://wiki.archlinux.org/index.php/Arch-based_distributions) that use systemd.
 
 To install dependencies for Arch Linux:
 
-1. [Install `git` and `make`](index.md#arch-and-manjaro-linux)
+1. [Install `git` and `make`](_index.md#arch-and-manjaro-linux)
 
 1. In the root of the `gdk` directory, run:
 
@@ -169,7 +171,7 @@ To install dependencies for Arch Linux:
 The Arch Linux core repository no longer contains the `runit` package. You must
 install [`runit-systemd`](https://aur.archlinux.org/packages/runit-systemd/) from the Arch User Repository (AUR).
 
-If you're installing dependencies with [`asdf`](index.md#install-dependencies), `runit-systemd` is
+If you're installing dependencies with [`asdf`](_index.md#install-dependencies), `runit-systemd` is
 installed as part of the `make bootstrap` command.
 
 You can use an [AUR package helper](https://wiki.archlinux.org/index.php/AUR_helpers):
@@ -408,7 +410,7 @@ The following `bundle config` option is recommended before you run
 bundle config build.gpgme --use-system-libraries
 ```
 
-Now you can proceed to [set up GDK](index.md).
+Now you can proceed to [set up GDK](_index.md).
 
 ### Void Linux
 
@@ -428,7 +430,7 @@ sudo xbps-install ruby ruby-devel minio icu icu-libs icu-devel \
 This platform is not officially supported, but it is supported by wider community members.
 
 The following are instructions for Gentoo users who don't want
-[GDK to manage their dependencies with `asdf`](index.md#install-dependencies).
+[GDK to manage their dependencies with `asdf`](_index.md#install-dependencies).
 
 Install the required packages:
 
@@ -481,7 +483,7 @@ version (for example, going from Ruby 3.0 to Ruby 3.1), the Gem path will change
 you will have to update `GEM_HOME` and install gems again running `bundle
 install` in the Ruby projects.
 
-Now you can proceed to [set up GDK](index.md).
+Now you can proceed to [set up GDK](_index.md).
 
 ## Install FreeBSD dependencies
 
@@ -621,4 +623,4 @@ https://static.rust-lang.org/
 
 ## Next Steps
 
-After you've completed the steps on this page, [use GDK to install GitLab](index.md#use-gdk-to-install-gitlab).
+After you've completed the steps on this page, [use GDK to install GitLab](_index.md#use-gdk-to-install-gitlab).

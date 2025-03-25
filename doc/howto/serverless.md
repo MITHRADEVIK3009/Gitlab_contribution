@@ -1,4 +1,6 @@
-# Serverless (Knative)
+---
+title: Serverless (Knative)
+---
 
 This document instructs you to set up a working GitLab instance that can
 deploy Serverless applications (that is, Knative services) to a Kubernetes cluster
@@ -6,7 +8,7 @@ via GitLab CI/CD.
 
 ## Prerequisites
 
-Please follow all the instructions for [setting up Kubernetes](kubernetes/index.md) before following
+Please follow all the instructions for [setting up Kubernetes](kubernetes/_index.md) before following
 any steps in here.
 
 ## Minimal getting started guide

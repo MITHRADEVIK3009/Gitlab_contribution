@@ -1,4 +1,6 @@
-# Configuration
+---
+title: Configuration
+---
 
 This document describes how you can configure your GDK environment.
 

@@ -1,4 +1,6 @@
-# .gdkrc.custom
+---
+title: .gdkrc.custom
+---
 
 The `<GDK_ROOT>/.gdkrc.custom` file allows customization of the GDK executing
 environment by enhancing variables and logic defined in `<GDK_ROOT>/.gdkrc`.

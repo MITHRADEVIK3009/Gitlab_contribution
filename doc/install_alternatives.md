@@ -1,6 +1,8 @@
-# Alternative GDK installation methods
+---
+title: Alternative GDK installation methods
+---
 
-In addition to the [primary installation process](index.md#use-gdk-to-install-gitlab), you can install GDK
+In addition to the [primary installation process](_index.md#use-gdk-to-install-gitlab), you can install GDK
 using alternative methods.
 
 ## Install GDK to alternative platforms

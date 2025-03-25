@@ -1,4 +1,6 @@
-# Local network binding
+---
+title: Local network binding
+---
 
 - `gdk.test` is the standard hostname for referring to the local GDK instance.
 - `registry.test` is the standard hostname for referring to a local [container registry](registry.md).

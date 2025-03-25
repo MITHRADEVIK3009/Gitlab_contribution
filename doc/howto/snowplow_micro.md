@@ -1,4 +1,6 @@
-# Snowplow Micro
+---
+title: Snowplow Micro
+---
 
 You can use GDK to run Snowplow Micro collector.
 

@@ -1,4 +1,6 @@
-# GDK maintenance
+---
+title: GDK maintenance
+---
 
 [[_TOC_]]
 

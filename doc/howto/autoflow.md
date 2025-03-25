@@ -1,4 +1,6 @@
-# AutoFlow (experimental)
+---
+title: AutoFlow (experimental)
+---
 
 The following sections document how to set up AutoFlow in GDK.
 

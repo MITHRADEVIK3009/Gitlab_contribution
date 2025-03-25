@@ -1,4 +1,8 @@
-# GitLab Agent Server (KAS)
+---
+title: GitLab Agent Server (KAS)
+---
+
+## Run KAS from within GDK
 
 If you wish to clone and keep an updated [GitLab Agent for Kubernetes](https://gitlab.com/gitlab-org/cluster-integration/gitlab-agent) as part of your GDK, do the following:
 
@@ -246,7 +250,7 @@ To configure GDK and KAS:
    echo <token> > /home/dev/otel-token.txt
    ```
 
-1. Perform steps required to [run KAS from within GDK](#gitlab-agent-server-kas).
+1. Perform steps required to [run KAS from within GDK](#run-kas-from-within-gdk).
 1. Configure the `kubectl` plugin for `asdf`:
 
    ```shell

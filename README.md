@@ -32,8 +32,8 @@ The following installation methods are supported, actively maintained, and teste
 Requires at least 16 GB RAM and 30 GB disk space.
 Available for [supported platforms](#supported-platforms).
 
-- [One-line installation](doc/index.md#one-line-installation).
-- [Simple installation](doc/index.md#simple-installation).
+- [One-line installation](doc/_index.md#one-line-installation).
+- [Simple installation](doc/_index.md#simple-installation).
 - [GDK-in-a-box](doc/gdk_in_a_box.md). Requires at least 30 GB disk space.
 
 #### Remote
@@ -71,7 +71,7 @@ supported installation methods:
 
 ## Post-installation
 
-- [Use GDK](doc/howto/index.md).
+- [Use GDK](doc/howto/_index.md).
 - [Update an existing installation](doc/gdk_commands.md#update-gdk).
 - [Login credentials (root login and password)](doc/gdk_commands.md#get-the-login-credentials).
 

@@ -1,4 +1,6 @@
-# Configure and use SSH in GDK
+---
+title: Configure and use SSH in GDK
+---
 
 GitLab can provide access to its repositories over SSH instead of HTTPS. There
 are two ways to enable this in GDK. Either:

@@ -1,4 +1,6 @@
-# Okta SAML
+---
+title: Okta SAML
+---
 
 For Group SAML steps, follow [SAML](saml.md)
 

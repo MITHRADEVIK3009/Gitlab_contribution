@@ -1,4 +1,6 @@
-# Load Testing
+---
+title: Load Testing
+---
 
 ## Large Staging Collider
 

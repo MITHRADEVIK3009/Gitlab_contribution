@@ -1,4 +1,6 @@
-# Lefthook
+---
+title: Lefthook
+---
 
 [Lefthook](https://github.com/evilmartians/lefthook) is a Git hooks manager that allows
 custom logic to be executed prior to Git committing or pushing. GDK comes with

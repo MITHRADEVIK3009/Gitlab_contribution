@@ -1,4 +1,6 @@
-# Database load balancing
+---
+title: Database load balancing
+---
 
 This document describes the required steps to enable and test the [database load balancing](https://docs.gitlab.com/ee/administration/database_load_balancing.html) feature in GDK.
 

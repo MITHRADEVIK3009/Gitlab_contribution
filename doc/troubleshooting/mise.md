@@ -1,4 +1,6 @@
-# Troubleshooting mise
+---
+title: Troubleshooting mise
+---
 
 The following are possible solutions to problems you might encounter with
 [mise](https://mise.jdx.dev/) and GDK.

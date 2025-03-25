@@ -1,4 +1,6 @@
-# OpenBao
+---
+title: OpenBao
+---
 
 OpenBao is backward compatible with Vault and can replace Vault without changing the existing setup. To avoid conflicts, disable Vault when enabling OpenBao.
 

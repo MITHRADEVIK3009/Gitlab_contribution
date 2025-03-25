@@ -1,4 +1,6 @@
-# Using feature flags
+---
+title: Using feature flags
+---
 
 To use feature flags in the GDK, you can:
 

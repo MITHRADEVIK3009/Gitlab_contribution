@@ -1,4 +1,6 @@
-# GDK-in-a-box
+---
+title: GDK-in-a-box
+---
 
 GDK-in-a-box provides a preconfigured virtual machine you can download and boot
 to instantly start developing.

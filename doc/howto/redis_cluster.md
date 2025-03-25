@@ -1,4 +1,6 @@
-# Redis Cluster
+---
+title: Redis Cluster
+---
 
 Redis Cluster is Redis with cluster-mode enabled.
 

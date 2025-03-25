@@ -1,4 +1,6 @@
-# Troubleshooting GDK
+---
+title: Troubleshooting GDK
+---
 
 Many problems caused by switching branches can be resolved by updating Node.js
 modules, Ruby gems, and performing database migrations.
@@ -255,8 +257,8 @@ might be running an unsupported version.
 If the supported version is not available for you from pre-compiled packages, try following the
 instructions for:
 
-- [Ubuntu or Debian](../index.md#ubuntu-or-debian).
-- [Arch and Manjaro](../index.md#arch-and-manjaro-linux).
+- [Ubuntu or Debian](../_index.md#ubuntu-or-debian).
+- [Arch and Manjaro](../_index.md#arch-and-manjaro-linux).
 
 If that doesn't give you the supported version, you might have to [compile Git from source](https://docs.gitlab.com/ee/install/installation.html#git).
 

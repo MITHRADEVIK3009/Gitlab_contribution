@@ -1,4 +1,6 @@
-# Flux CD
+---
+title: Flux CD
+---
 
 Installing and configuring [Flux CD](https://fluxcd.io/) locally allows you to test and develop [GitOps](https://docs.gitlab.com/ee/user/clusters/agent/gitops.html)-related features and integrations.
 

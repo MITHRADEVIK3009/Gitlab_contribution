@@ -1,4 +1,6 @@
-# GitLab AI Gateway
+---
+title: GitLab AI Gateway
+---
 
 Configure the [GitLab AI Gateway](https://gitlab.com/gitlab-org/modelops/applied-ml/code-suggestions/ai-assist)
 to run locally in GDK.

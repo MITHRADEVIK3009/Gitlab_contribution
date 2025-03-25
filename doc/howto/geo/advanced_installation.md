@@ -1,4 +1,6 @@
-# GitLab Geo - Advanced Installation
+---
+title: GitLab Geo - Advanced Installation
+---
 
 If you are looking for the one-line installation method for Geo, see [GitLab Geo - Easy installation](../geo.md#easy-installation).
 
@@ -38,7 +40,7 @@ The new GDK's URL `http://127.0.0.1:3001` is the unified URL. You can still visi
 ### Prerequisites
 
 Development on GitLab Geo requires two GDK instances running side-by-side. You can use an existing
-GDK instance based on the [the usual installation instructions](../../index.md#use-gdk-to-install-gitlab) documentation
+GDK instance based on the [the usual installation instructions](../../_index.md#use-gdk-to-install-gitlab) documentation
 as the primary node.
 
 In these instructions we assume:

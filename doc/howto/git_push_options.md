@@ -1,4 +1,6 @@
-# Enabling Git push options
+---
+title: Enabling Git push options
+---
 
 To support Git [push options](https://docs.gitlab.com/ee/user/project/push_options.html)
 with GDK, run the following command:

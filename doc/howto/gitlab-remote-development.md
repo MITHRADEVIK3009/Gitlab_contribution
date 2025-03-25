@@ -1,4 +1,6 @@
-# GitLab Remote Development
+---
+title: GitLab Remote Development
+---
 
 ## Setting up Remote Development locally
 

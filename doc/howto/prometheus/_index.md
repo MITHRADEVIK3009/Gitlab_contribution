@@ -1,4 +1,6 @@
-# Using Prometheus with GDK
+---
+title: Using Prometheus with GDK
+---
 
 This page details how to:
 

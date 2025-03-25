@@ -1,4 +1,6 @@
-# Kubernetes - tips and troubleshooting
+---
+title: Kubernetes - tips and troubleshooting
+---
 
 - [Tips](#tips)
 - [Troubleshooting](#troubleshooting)
@@ -71,7 +73,7 @@ needed.
 
 ### The Ingress is never assigned an IP address
 
-If your Ingress is never assigned an IP address and you've waited for the IP address to appear on the cluster page for several minutes, it's quite possible that your GCP project has hit a limit of static IP addresses. See [how to clean up unused load balancers above](index.md#unused-load-balancers).
+If your Ingress is never assigned an IP address and you've waited for the IP address to appear on the cluster page for several minutes, it's quite possible that your GCP project has hit a limit of static IP addresses. See [how to clean up unused load balancers above](_index.md#unused-load-balancers).
 
 ### Error due to `Insufficient regional quota` for `DISKS_TOTAL_GB`
 
@@ -83,4 +85,4 @@ ResponseError: code=403, message=Insufficient regional quota to satisfy request:
 ```
 
 this would indicate you have reached your limit of persistent disks. See
-[how to clean up unused persistent disks above](index.md#unused-persistent-disks).
+[how to clean up unused persistent disks above](_index.md#unused-persistent-disks).

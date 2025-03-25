@@ -1,4 +1,6 @@
-# LDAP
+---
+title: LDAP
+---
 
 You can run an OpenLDAP daemon inside the GDK if you want to work on the
 GitLab LDAP integration.

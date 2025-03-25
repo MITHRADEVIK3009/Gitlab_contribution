@@ -1,4 +1,6 @@
-# Developing GitLab with GDK on Gitpod
+---
+title: Developing GitLab with GDK on Gitpod
+---
 
 GDK can be used with [Gitpod](https://www.gitpod.io) using the GitLab
 [Gitpod integration](https://docs.gitlab.com/ee/integration/gitpod.html).

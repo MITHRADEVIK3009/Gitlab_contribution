@@ -1,4 +1,6 @@
-# Rails Web
+---
+title: Rails Web
+---
 
 Rails Web is enabled by default.
 If you don't want GDK to automatically start the Rails Web service:

@@ -1,4 +1,6 @@
-# Apple M1/M2 machines
+---
+title: Apple M1/M2 machines
+---
 
 ## `Bad CPU type in executable Target`
 

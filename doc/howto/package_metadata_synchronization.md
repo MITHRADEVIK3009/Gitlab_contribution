@@ -1,4 +1,6 @@
-# Enable Package Metadata Database synchronization
+---
+title: Enable Package Metadata Database synchronization
+---
 
 The SBOM-based security scanning and license compliance features rely on a data synchronization process that is disabled
 by default on the GDK. To develop these features, you must:

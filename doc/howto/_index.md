@@ -1,6 +1,8 @@
-# How to use GitLab Development Kit
+---
+title: How to use GitLab Development Kit
+---
 
-Before using the GDK features below, see [install instructions](../index.md).
+Before using the GDK features below, see [install instructions](../_index.md).
 
 Main purpose of GitLab Development Kit is to make GitLab development easier.
 Please see [GitLab Contributor documentation](https://docs.gitlab.com/ee/development/index.html)
@@ -10,7 +12,7 @@ to learn how to contribute to GitLab.
 
 - [Browse your development GitLab server](browse.md)
 - [GDK commands](../gdk_commands.md)
-- [Installation, configuration, and development troubleshooting](../troubleshooting/index.md)
+- [Installation, configuration, and development troubleshooting](../troubleshooting/_index.md)
 - [Cheat sheet](../../HELP): `gdk help`
 
 ## Tips and tricks
@@ -47,7 +49,7 @@ to learn how to contribute to GitLab.
 - [HTTPS](nginx.md)
 - [Improving dependency management performance with `mise`](mise.md)
 - [Kerberos](kerberos.md)
-- [Kubernetes](kubernetes/index.md)
+- [Kubernetes](kubernetes/_index.md)
 - [LDAP](ldap.md)
 - [Lefthook](lefthook.md)
 - [NFS](nfs.md)
@@ -68,6 +70,6 @@ to learn how to contribute to GitLab.
 - [Update external dependencies](update_external_dependencies.md)
 - [Use Container Registry with GDK](registry.md)
 - [Use GitLab Runner with GDK](runner.md)
-- [Use Prometheus with GDK](prometheus/index.md)
+- [Use Prometheus with GDK](prometheus/_index.md)
 - [Use Caddy to make GDK on a virtual machine publicly accessible](public_gdk.md)
 - [OpenBao](openbao.md)

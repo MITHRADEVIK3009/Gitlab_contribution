@@ -1,4 +1,6 @@
-# Product Analytics
+---
+title: Product Analytics
+---
 
 [Product Analytics](https://docs.gitlab.com/ee/user/product_analytics/) must be run locally in conjunction with the [Product Analytics DevKit](https://gitlab.com/gitlab-org/analytics-section/product-analytics/devkit).
 

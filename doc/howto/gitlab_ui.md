@@ -1,4 +1,6 @@
-# GitLab UI
+---
+title: GitLab UI
+---
 
 If you wish to clone and keep an updated [GitLab UI](https://gitlab.com/gitlab-org/gitlab-ui/)
 as part of your GDK:

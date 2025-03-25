@@ -1,4 +1,6 @@
-# Cells
+---
+title: Cells
+---
 
 [[_TOC_]]
 

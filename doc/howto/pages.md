@@ -1,4 +1,6 @@
-# Pages
+---
+title: Pages
+---
 
 This page contains information about developing GitLab Pages inside the GDK. This method allows you test GitLab Pages from deployment to visiting your static site.
 

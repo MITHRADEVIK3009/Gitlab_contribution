@@ -1,4 +1,6 @@
-# Troubleshooting PostgreSQL
+---
+title: Troubleshooting PostgreSQL
+---
 
 [[_TOC_]]
 

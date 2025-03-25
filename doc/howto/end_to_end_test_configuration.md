@@ -1,4 +1,6 @@
-# Debugging Automation Tests
+---
+title: Debugging Automation Tests
+---
 
 There are multiple ways of approaching debugging a failing test case. Each method has its advantages and
 disadvantages, also some methods are dependent on the IDE that you are using.

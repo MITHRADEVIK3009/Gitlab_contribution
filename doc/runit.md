@@ -1,4 +1,6 @@
-# runit process supervision
+---
+title: runit process supervision
+---
 
 ## Why runit
 

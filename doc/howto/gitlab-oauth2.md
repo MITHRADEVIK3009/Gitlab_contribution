@@ -1,4 +1,6 @@
-# GitLab.com OAuth2 authentication
+---
+title: GitLab.com OAuth2 authentication
+---
 
 Import projects from GitLab.com and login to your GitLab instance with your GitLab.com account.
 

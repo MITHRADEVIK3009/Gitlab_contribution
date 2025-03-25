@@ -1,11 +1,13 @@
-# Using GitLab Runner with GDK
+---
+title: Using GitLab Runner with GDK
+---
 
 Most features of [GitLab CI/CD](http://docs.gitlab.com/ee/ci/) need a
 [runner](https://docs.gitlab.com/runner/) to be registered with
 the GitLab installation. This how-to takes you through the necessary steps to
 do so when GitLab is running under GDK.
 
-Before setting up a runner, you must have [set up the GDK](../index.md) for your workstation.
+Before setting up a runner, you must have [set up the GDK](../_index.md) for your workstation.
 
 The GDK supports managing the runner configuration file and the process itself, either with a native binary
 or within a Docker container. Running jobs inside a Docker executor is supported in both cases; you can use a native

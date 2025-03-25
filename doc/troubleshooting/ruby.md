@@ -1,4 +1,6 @@
-# Troubleshooting Ruby
+---
+title: Troubleshooting Ruby
+---
 
 The following are possible solutions to problems you might encounter with Ruby and GDK.
 

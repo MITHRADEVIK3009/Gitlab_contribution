@@ -1,4 +1,6 @@
-# Running in K3d
+---
+title: Running in K3d
+---
 
 ## Prerequisite(s)
 

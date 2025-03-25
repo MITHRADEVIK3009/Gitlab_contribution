@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 module QA
-  RSpec.describe 'Govern', :runner, product_group: :threat_insights do
+  RSpec.describe 'Govern', :runner, product_group: :security_insights do
     describe 'Security Dashboard in a Project' do
       let!(:project) do
         create(:project, :with_readme, name: 'project-with-secure', description: 'Project with Secure')
@@ -89,7 +89,7 @@ module QA
 
         Page::Project::Issue::Show.perform do |issue|
           aggregate_failures "testing edited vulnerability issue" do
-            expect(issue).to have_title("Investigate vulnerability: #{vulnerability_name}")
+            expect(issue).to have_issue_title("Investigate vulnerability: #{vulnerability_name}")
             expect(issue).to have_text(edited_vulnerability_issue_description)
             expect(issue).to have_label(label.title)
           end

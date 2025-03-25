@@ -19,6 +19,8 @@ module Gitlab
       # and only do that when it's needed.
       def rate_limits # rubocop:disable Metrics/AbcSize
         {
+          autocomplete_users: { threshold: -> { application_settings.autocomplete_users_limit }, interval: 1.minute },
+          autocomplete_users_unauthenticated: { threshold: -> { application_settings.autocomplete_users_unauthenticated_limit }, interval: 1.minute },
           issues_create: { threshold: -> { application_settings.issues_create_limit }, interval: 1.minute },
           notes_create: { threshold: -> { application_settings.notes_create_limit }, interval: 1.minute },
           project_export: { threshold: -> { application_settings.project_export_limit }, interval: 1.minute },
@@ -96,7 +98,9 @@ module Gitlab
           downstream_pipeline_trigger: {
             threshold: -> { application_settings.downstream_pipeline_trigger_limit_per_project_user_sha }, interval: 1.minute
           },
-          expanded_diff_files: { threshold: 6, interval: 1.minute }
+          expanded_diff_files: { threshold: 6, interval: 1.minute },
+          glql: { threshold: 1, interval: 15.minutes },
+          bulk_delete_todos: { threshold: 6, interval: 1.minute }
         }.freeze
       end
 
@@ -225,7 +229,7 @@ module Gitlab
           message: 'Application_Rate_Limiter_Request',
           env: type,
           remote_ip: request.ip,
-          request_method: request.request_method,
+          method: request.request_method,
           path: request_path(request)
         }
 

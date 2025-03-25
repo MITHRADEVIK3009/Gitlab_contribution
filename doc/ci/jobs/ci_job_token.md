@@ -140,7 +140,7 @@ You can also add a group or project to the allowlist [with the API](../../api/gr
 
 {{< history >}}
 
-- [Introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/478540) in GitLab 17.10. [Deployed behind the `:authentication_logs_migration_for_allowlist` feature flag](../../user/feature_flags.md), disabled by default.
+- [Introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/478540) in GitLab 17.10.
 
 {{< /history >}}
 
@@ -165,7 +165,7 @@ it [compacts the allowlist](#allowlist-compaction) to stay under the 200 entry l
 
 {{< history >}}
 
-- Introduced in [GitLab 17.10](https://gitlab.com/gitlab-org/gitlab/-/issues/498125). [Deployed behind the `:authentication_logs_migration_for_allowlist` feature flag](../../user/feature_flags.md), disabled by default.
+- Introduced in [GitLab 17.10](https://gitlab.com/gitlab-org/gitlab/-/issues/498125).
 
 {{< /history >}}
 
@@ -486,6 +486,25 @@ is more than 100, download the CSV file to view the log.
 
 New authentications to a project can take up to 5 minutes to appear in the authentication log.
 
+## Use legacy format for CI/CD tokens
+
+{{< history >}}
+
+- [Introduced](https://gitlab.com/gitlab-org/gitlab/-/work_items/514860) in GitLab 17.10.
+
+{{< /history >}}
+
+Beginning in GitLab 18.0, CI/CD job tokens use the JWT standard by default. All new projects created after February 21, 2025 on GitLab.com or from 17.10 on GitLab Self-Managed use this standard. Existing projects can continue to use the legacy format by configuring the top-level group for their project. This setting is only available until the GitLab 18.3 release.
+
+To use the legacy format for your CI/CD tokens:
+
+1. On the left sidebar, select **Search or go to** and find your group.
+1. Select **Settings > CI/CD**.
+1. Expand **General pipelines**.
+1. Turn off **Enable JWT format for CI/CD job tokens**.
+
+Your CI/CD tokens now use the legacy format. If you want to use the JWT format again later, you can re-enable this setting.
+
 ## Troubleshooting
 
 CI job token failures are usually shown as responses like `404 Not Found` or similar:
@@ -534,3 +553,26 @@ While troubleshooting CI/CD job token authentication issues, be aware that:
   - To remove project access.
 - The CI job token becomes invalid if the job is no longer running, has been erased,
   or if the project is in the process of being deleted.
+
+### JWT format job token errors
+
+There are some known issues with the JWT format for CI/CD job tokens.
+
+#### `Error when persisting the task ARN.` error with EC2 Fargate Runner custom executor
+
+There is [a bug](https://gitlab.com/gitlab-org/ci-cd/custom-executor-drivers/fargate/-/issues/86)
+in version `0.5.0` and earlier of the EC2 Fargate custom executor. This issue causes this error:
+
+- `Error when persisting the task ARN. Will stop the task for cleanup`
+
+To fix this issue, upgrade to version `0.5.1` or later of the Fargate custom executor.
+
+#### `invalid character '\n' in string literal` error with `base64` encoding
+
+If you use `base64` to encode job tokens, you could receive an `invalid character '\n'` error.
+
+The default behavior of the `base64` command wraps strings that are longer than 79 characters.
+When `base64` encoding JWT format job tokens during job execution, for example with
+`echo $CI_JOB_TOKEN | base64`, the token is rendered invalid.
+
+To fix this issue, use `base64 -w0` to disable automatically wrapping the token.

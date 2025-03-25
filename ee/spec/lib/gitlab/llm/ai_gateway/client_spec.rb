@@ -162,7 +162,7 @@ RSpec.describe Gitlab::Llm::AiGateway::Client, feature_category: :ai_abstraction
     end
 
     context 'when calling AI Gateway with Claude 2.1 model' do
-      let(:model) { Gitlab::Llm::Concerns::AvailableModels::CLAUDE_2_1 }
+      let(:model) { Gitlab::Llm::Concerns::AvailableModels::CLAUDE_3_5_SONNET }
       let(:options) { { model: model } }
 
       it 'returns expected response' do
@@ -170,6 +170,74 @@ RSpec.describe Gitlab::Llm::AiGateway::Client, feature_category: :ai_abstraction
           .with(anything, hash_including(timeout: described_class::DEFAULT_TIMEOUT))
           .and_call_original
         expect(complete.parsed_response).to eq(expected_response)
+      end
+    end
+  end
+
+  describe '#complete_prompt' do
+    let(:prompt_version) { nil }
+    let(:model_metadata) { nil }
+
+    subject(:complete_prompt) do
+      ai_client.complete_prompt(
+        base_url: ::Gitlab::AiGateway.url,
+        prompt_name: 'test_prompt_name',
+        inputs: { 'test' => 'Hello' },
+        timeout: 10,
+        prompt_version: prompt_version,
+        model_metadata: model_metadata
+      )
+    end
+
+    it 'calls complete with the right parameters' do
+      expected_body = {
+        'inputs' => { 'test' => 'Hello' },
+        'prompt_version' => '^3.0.0'
+      }
+      expected_url = "#{::Gitlab::AiGateway.url}/v1/prompts/test_prompt_name"
+
+      expect(::Gitlab::Llm::PromptVersions).to receive(:version_for_prompt).with('test_prompt_name/base')
+                                                                         .and_return("^3.0.0")
+      expect(ai_client).to receive(:complete).with(url: expected_url, body: expected_body, timeout: 10)
+
+      complete_prompt
+    end
+
+    context 'with explicit prompt version' do
+      let(:prompt_version) { '5.0.0' }
+
+      it 'uses the version passed as argument' do
+        expect(::Gitlab::Llm::PromptVersions).not_to receive(:version_for_prompt)
+
+        expected_body = {
+          'inputs' => { 'test' => 'Hello' },
+          'prompt_version' => '5.0.0'
+        }
+        expected_url = "#{::Gitlab::AiGateway.url}/v1/prompts/test_prompt_name"
+
+        expect(ai_client).to receive(:complete).with(url: expected_url, body: expected_body, timeout: 10)
+
+        complete_prompt
+      end
+    end
+
+    context 'with model metadata' do
+      let(:model_metadata) { { name: 'mistral' } }
+
+      it 'fetches the right prompt version based on the metadata' do
+        expected_body = {
+          'inputs' => { 'test' => 'Hello' },
+          'prompt_version' => '^3.0.0',
+          'model_metadata' => model_metadata
+        }
+        expected_url = "#{::Gitlab::AiGateway.url}/v1/prompts/test_prompt_name"
+
+        expect(::Gitlab::Llm::PromptVersions).to receive(:version_for_prompt).with('test_prompt_name/mistral')
+                                                                             .and_return("^3.0.0")
+
+        expect(ai_client).to receive(:complete).with(url: expected_url, body: expected_body, timeout: 10)
+
+        complete_prompt
       end
     end
   end

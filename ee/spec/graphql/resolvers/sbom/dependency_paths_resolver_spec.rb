@@ -14,6 +14,7 @@ RSpec.describe Resolvers::Sbom::DependencyPathsResolver, feature_category: :vuln
   let_it_be(:project) { create(:project, namespace: namespace) }
 
   let_it_be(:component) { create(:sbom_component, name: "activestorage") }
+  let_it_be(:occurrence) { create(:sbom_occurrence, component: component) }
 
   subject(:get_paths) { sync(resolve_dependency_paths(args: args)) }
 
@@ -27,7 +28,7 @@ RSpec.describe Resolvers::Sbom::DependencyPathsResolver, feature_category: :vuln
 
       let(:args) do
         {
-          component: component.to_gid
+          occurrence: occurrence.to_gid
         }
       end
 
@@ -45,13 +46,13 @@ RSpec.describe Resolvers::Sbom::DependencyPathsResolver, feature_category: :vuln
 
       let(:args) do
         {
-          component: component.to_gid
+          occurrence: occurrence.to_gid
         }
       end
 
       let(:result) do
         [Sbom::DependencyPath.new(
-          id: component.id,
+          id: occurrence.id,
           project_id: project.id,
           dependency_name: component.name,
           full_path: %w[ancestor_1 ancestor_2 dependency],
@@ -61,17 +62,17 @@ RSpec.describe Resolvers::Sbom::DependencyPathsResolver, feature_category: :vuln
         )]
       end
 
-      it 'returns data from DependencyPath.find' do
-        expect(::Sbom::DependencyPath).to receive(:find)
-          .with(id: component.id.to_s, project_id: project.id)
-          .and_return(result)
+      it 'returns data from DependencyPathFinder' do
+        expect_next_instance_of(::Sbom::DependencyPathsFinder) do |finder|
+          expect(finder).to receive(:execute).and_return(result)
+        end
         is_expected.to eq(result)
       end
 
       it 'records execution time' do
-        expect(::Sbom::DependencyPath).to receive(:find)
-          .with(id: component.id.to_s, project_id: project.id)
-          .and_return(result)
+        expect_next_instance_of(::Sbom::DependencyPathsFinder) do |finder|
+          expect(finder).to receive(:execute).and_return(result)
+        end
         expect(Gitlab::Metrics).to receive(:measure)
           .with(:dependency_path_cte)
           .and_call_original
@@ -80,9 +81,9 @@ RSpec.describe Resolvers::Sbom::DependencyPathsResolver, feature_category: :vuln
       end
 
       it 'records metrics' do
-        expect(::Sbom::DependencyPath).to receive(:find)
-          .with(id: component.id.to_s, project_id: project.id)
-          .and_return(result)
+        expect_next_instance_of(::Sbom::DependencyPathsFinder) do |finder|
+          expect(finder).to receive(:execute).and_return(result)
+        end
         counter_double = instance_double(Prometheus::Client::Counter)
         expect(Gitlab::Metrics).to receive(:counter)
           .with(:dependency_path_cte_paths_found, 'Count of Dependency Paths found using the recursive CTE')

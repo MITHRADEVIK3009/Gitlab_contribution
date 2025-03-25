@@ -66,7 +66,7 @@ module EE
 
             not_found! unless member
             bad_request! unless group.root?
-            bad_request! unless can?(current_user, :admin_group_member, group)
+            bad_request! unless can?(current_user, :activate_group_member, group)
 
             result =
               if member.invite?
@@ -87,7 +87,7 @@ module EE
             group = find_group!(params[:id])
 
             bad_request! unless group.root?
-            bad_request! unless can?(current_user, :admin_group_member, group)
+            bad_request! unless can?(current_user, :activate_group_member, group)
 
             result = ::Members::ActivateService.for_group(group).execute(current_user: current_user)
 
@@ -229,7 +229,7 @@ module EE
           delete ":id/billable_members/:user_id", feature_category: :seat_cost_management do
             group = find_group!(params[:id])
 
-            result = ::BillableMembers::DestroyService.new(group, user_id: params[:user_id], current_user: current_user).execute
+            result = ::Members::ScheduleDeletionService.new(group, params[:user_id], current_user).execute
 
             if result[:status] == :success
               no_content!

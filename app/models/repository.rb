@@ -238,16 +238,20 @@ class Repository
   def has_ambiguous_refs?
     return false unless branch_names.present? && tag_names.present?
 
-    with_slash, no_slash = (branch_names + tag_names).partition { |ref| ref.include?('/') }
+    with_slash = []
+    no_slash = []
+    (branch_names + tag_names).each do |ref|
+      slash_index = ref.index('/')
+      if slash_index.present?
+        with_slash << ref.first(slash_index)
+      else
+        no_slash << ref
+      end
+    end
 
     return false if with_slash.empty?
 
-    prefixes = no_slash.map { |ref| Regexp.escape(ref) }.join('|')
-    prefix_regex = %r{^(#{prefixes})/}
-
-    with_slash.any? do |ref|
-      prefix_regex.match?(ref)
-    end
+    with_slash.intersect?(no_slash)
   end
   cache_method :has_ambiguous_refs?
 
@@ -259,8 +263,8 @@ class Repository
     end
   end
 
-  def add_branch(user, branch_name, ref, expire_cache: true)
-    branch = raw_repository.add_branch(branch_name, user: user, target: ref)
+  def add_branch(user, branch_name, ref, expire_cache: true, skip_ci: false)
+    branch = raw_repository.add_branch(branch_name, user: user, target: ref, skip_ci: skip_ci)
 
     after_create_branch(expire_cache: expire_cache)
 
@@ -1342,6 +1346,21 @@ class Repository
     when FORMAT_SHA256
       Gitlab::Git::SHA256_BLANK_SHA
     end
+  end
+
+  def ignore_revs_file_blob
+    return unless Feature.enabled?(:blame_ignore_revs, project)
+    return unless project&.default_branch
+
+    blob_at(project.default_branch, Gitlab::Blame::IGNORE_REVS_FILE_NAME, limit: 0)
+  end
+
+  def diffs_by_changed_paths(diff_refs, offset = 0, batch_size = 30)
+    Gitlab::Git::BlobPairsDiffs
+      .new(self)
+      .diffs_by_changed_paths(diff_refs, offset, batch_size) do |diff_files|
+        yield diff_files
+      end
   end
 
   private

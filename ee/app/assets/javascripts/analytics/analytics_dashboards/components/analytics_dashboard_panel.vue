@@ -18,6 +18,8 @@ export default {
     GlLink,
     GlSprintf,
     GlButton,
+    AreaChart: () =>
+      import('ee/analytics/analytics_dashboards/components/visualizations/area_chart.vue'),
     LineChart: () =>
       import('ee/analytics/analytics_dashboards/components/visualizations/line_chart.vue'),
     ColumnChart: () =>
@@ -68,6 +70,7 @@ export default {
     'rootNamespaceName',
     'rootNamespaceFullPath',
     'dataSourceClickhouse',
+    'overviewCountsAggregationEnabled',
   ],
   props: {
     visualization: {
@@ -235,6 +238,7 @@ export default {
             this.visualizationOptionOverrides = visualizationOptionOverrides;
           },
           dataSourceClickhouse: this.dataSourceClickhouse,
+          overviewCountsAggregationEnabled: this.overviewCountsAggregationEnabled,
         });
 
         if (this.currentRequestNumber === requestNumber) {

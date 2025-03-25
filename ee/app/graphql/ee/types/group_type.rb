@@ -116,7 +116,7 @@ module EE
               description: 'Plan from which to get billable members.'
           end
 
-        field :dora, ::Types::Analytics::Dora::DoraType,
+        field :dora, ::Types::Analytics::Dora::GroupDoraType,
           null: true,
           method: :itself,
           description: "Group's DORA metrics."
@@ -359,6 +359,14 @@ module EE
             'Available only when feature flag `custom_fields_feature` is enabled.',
           resolver: ::Resolvers::Issuables::CustomFieldResolver,
           experiment: { milestone: '17.6' }
+
+        field :project_compliance_requirements_status,
+          ::Types::ComplianceManagement::ComplianceFramework::ProjectRequirementStatusType.connection_type,
+          null: true,
+          description: 'Compliance standards adherence for the projects in a group and its subgroups.',
+          resolver: ::Resolvers::ComplianceManagement::ComplianceFramework::GroupProjectRequirementStatusResolver,
+          authorize: :read_compliance_adherence_report,
+          experiment: { milestone: '17.10' }
 
         def epics_enabled
           object.licensed_feature_available?(:epics)

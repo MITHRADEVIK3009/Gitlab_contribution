@@ -3,7 +3,6 @@
 require 'spec_helper'
 
 RSpec.describe 'Epic Work Item sync', :js, feature_category: :portfolio_management do
-  include WorkItemFeedbackHelpers
   include ListboxHelpers
 
   let_it_be(:user) { create(:user) }
@@ -17,7 +16,7 @@ RSpec.describe 'Epic Work Item sync', :js, feature_category: :portfolio_manageme
   let(:start_date) { 1.day.after(Time.current).to_date }
   let(:due_date) { 5.days.after(start_date) }
   let(:description_input) do
-    "#{description}\n/parent_epic #{parent_epic.to_reference}\n"
+    "#{description}\n/set_parent #{parent_epic.to_reference}\n"
   end
 
   before_all do
@@ -167,6 +166,9 @@ RSpec.describe 'Epic Work Item sync', :js, feature_category: :portfolio_manageme
     describe 'from work item to epic' do
       before do
         stub_feature_flags(work_item_epics_list: false, work_item_epics: true)
+        # TODO: remove threshold after epic-work item sync
+        # issue: https://gitlab.com/gitlab-org/gitlab/-/issues/438295
+        allow(Gitlab::QueryLimiting::Transaction).to receive(:threshold).and_return(130)
       end
 
       subject(:create_epic_work_item) do
@@ -207,8 +209,6 @@ RSpec.describe 'Epic Work Item sync', :js, feature_category: :portfolio_manageme
         work_item = WorkItem.last
         visit group_work_item_path(group, work_item.iid)
 
-        close_work_item_feedback_popover_if_present
-
         find_by_testid('work-item-edit-form-button').click
         find_by_testid('work-item-title-input').fill_in with: updated_title
         fill_in 'work-item-description', with: updated_description
@@ -219,7 +219,7 @@ RSpec.describe 'Epic Work Item sync', :js, feature_category: :portfolio_manageme
         find_by_testid('confidentiality-toggle-action').click
         wait_for_requests
 
-        within(find_by_testid('work-item-rolledup-dates')) do
+        within(find_by_testid('work-item-due-dates')) do
           click_button 'Edit'
         end
         fill_in('start-date-input', with: start_date.iso8601)

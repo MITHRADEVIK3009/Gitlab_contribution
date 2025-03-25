@@ -51,9 +51,13 @@ RSpec.describe Gitlab::Llm::AiGateway::Completions::Base, feature_category: :ai_
     shared_examples 'executing successfully' do
       it 'executes the response service and returns its result' do
         if http_response
-          expect(client).to receive(:complete).with(url: "#{Gitlab::AiGateway.url}/v1/prompts/#{ai_action}",
-            body: { 'inputs' => inputs })
-            .and_return(http_response)
+          expect(client).to receive(:complete_prompt).with(
+            base_url: ::Gitlab::AiGateway.url,
+            prompt_name: ai_action,
+            inputs: inputs,
+            prompt_version: nil,
+            model_metadata: nil
+          ).and_return(http_response)
         end
 
         expect(response_modifier_class).to receive(:new).with(processed_response)
@@ -97,6 +101,7 @@ RSpec.describe Gitlab::Llm::AiGateway::Completions::Base, feature_category: :ai_
       let(:processed_response) { { 'detail' => 'An unexpected error has occurred.' } }
 
       before do
+        allow(::Ai::AmazonQ).to receive(:connected?).and_return(false)
         allow(Gitlab::Json).to receive(:parse).and_raise(StandardError)
       end
 
@@ -129,9 +134,43 @@ RSpec.describe Gitlab::Llm::AiGateway::Completions::Base, feature_category: :ai_
       end
 
       it 'includes prompt_version in the request body' do
-        expect(client).to receive(:complete).with(
-          url: "#{Gitlab::AiGateway.url}/v1/prompts/#{ai_action}",
-          body: { 'inputs' => inputs, 'prompt_version' => '2.0.0' }
+        expect(client).to receive(:complete_prompt).with(
+          base_url: ::Gitlab::AiGateway.url,
+          prompt_name: ai_action,
+          inputs: inputs,
+          prompt_version: '2.0.0',
+          model_metadata: nil
+        ).and_return(http_response)
+
+        expect(response_modifier_class).to receive(:new).with(processed_response)
+          .and_return(response_modifier)
+        expect(Gitlab::Llm::GraphqlSubscriptionResponseService).to receive(:new)
+          .with(user, resource, response_modifier, options: response_options).and_return(response_service)
+        expect(response_service).to receive(:execute).and_return(result)
+
+        is_expected.to be(result)
+      end
+    end
+
+    context 'when feature setting is present' do
+      let(:ai_action) { :duo_chat }
+      let!(:feature_setting) do
+        create(:ai_feature_setting, feature: ai_action)
+      end
+
+      it 'includes model_metadata in the request body' do
+        expect(client).to receive(:complete_prompt).with(
+          base_url: ::Gitlab::AiGateway.url,
+          prompt_name: ai_action,
+          inputs: inputs,
+          prompt_version: nil,
+          model_metadata: {
+            provider: :openai,
+            name: 'mistral',
+            endpoint: 'http://localhost:11434/v1',
+            api_key: 'token',
+            identifier: 'provider/some-model'
+          }
         ).and_return(http_response)
 
         expect(response_modifier_class).to receive(:new).with(processed_response)

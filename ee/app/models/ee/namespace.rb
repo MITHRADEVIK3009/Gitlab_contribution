@@ -66,8 +66,8 @@ module EE
 
       has_one :zoekt_enabled_namespace, class_name: '::Search::Zoekt::EnabledNamespace',
         foreign_key: :root_namespace_id, inverse_of: :namespace
-      has_many :remote_development_namespace_cluster_agent_mappings,
-        class_name: 'RemoteDevelopment::RemoteDevelopmentNamespaceClusterAgentMapping',
+      has_many :namespace_cluster_agent_mappings,
+        class_name: 'RemoteDevelopment::NamespaceClusterAgentMapping',
         foreign_key: 'namespace_id',
         inverse_of: :namespace
       has_many :hosted_runner_monthly_usages,
@@ -569,6 +569,16 @@ module EE
       end
     end
 
+    def seat_control_available?
+      user_cap_available? || block_overages_available?
+    end
+
+    def block_overages_available?
+      group_namespace? &&
+        ::Gitlab::Saas.feature_available?(:gitlab_com_subscriptions) &&
+        has_paid_hosted_plan? && subscription_not_expired?
+    end
+
     def user_cap_available?
       return false unless group_namespace?
       return false unless ::Gitlab.com?
@@ -652,7 +662,20 @@ module EE
       end
     end
 
+    def projects_with_repository_size_limit_usage_ratio_greater_than(ratio:)
+      projects_subject_to_repository_size_limits
+        .with_total_repository_size_greater_than(repository_size_usage_ratio_arel(ratio))
+    end
+
     private
+
+    def has_paid_hosted_plan?
+      has_subscription? && gitlab_subscription.has_a_paid_hosted_plan?
+    end
+
+    def subscription_not_expired?
+      has_subscription? && !gitlab_subscription.expired?
+    end
 
     def security_orchestration_policies_for_namespaces(namespace_ids, include_invalid: false)
       validated_security_orchestration_policies(
@@ -754,6 +777,11 @@ module EE
     end
 
     def projects_for_repository_size_excess
+      projects_subject_to_repository_size_limits
+        .with_total_repository_size_greater_than(repository_size_limit_arel)
+    end
+
+    def projects_subject_to_repository_size_limits
       projects_with_limits = ::Project.without_unlimited_repository_size_limit
 
       if actual_repository_size_limit.to_i > 0
@@ -761,9 +789,7 @@ module EE
         projects_with_limits = projects_with_limits.or(::Project.without_repository_size_limit)
       end
 
-      all_projects
-        .merge(projects_with_limits)
-        .with_total_repository_size_greater_than(repository_size_limit_arel)
+      all_projects.merge(projects_with_limits)
     end
 
     def repository_size_limit_arel
@@ -777,6 +803,13 @@ module EE
       else
         ::Project.arel_table[:repository_size_limit]
       end
+    end
+
+    def repository_size_usage_ratio_arel(ratio)
+      Arel::Nodes::Multiplication.new(
+        repository_size_limit_arel,
+        Arel::Nodes::SqlLiteral.new(ratio.to_s)
+      )
     end
 
     def hosted_plan_for(subscription)

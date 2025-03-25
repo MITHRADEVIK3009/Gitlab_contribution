@@ -10,10 +10,13 @@ import RolesApp from 'ee/roles_and_permissions/components/app.vue';
 import RolesTable from 'ee/roles_and_permissions/components/roles_table.vue';
 import DeleteRoleModal from 'ee/roles_and_permissions/components/delete_role_modal.vue';
 import RolesExport from 'ee/roles_and_permissions/components/roles_export.vue';
+import PageHeading from '~/vue_shared/components/page_heading.vue';
+import CrudComponent from '~/vue_shared/components/crud_component.vue';
 import { createAlert } from '~/alert';
 import {
   standardRoles,
   memberRoles,
+  adminRoles,
   groupRolesResponse,
   instanceRolesResponse,
 } from '../mock_data';
@@ -36,6 +39,7 @@ describe('Roles app', () => {
     newRolePath = 'new/role/path',
     membersPermissionsDetailedExport = true,
     exportGroupMemberships = true,
+    customAdminRoles = true,
   } = {}) => {
     wrapper = shallowMountExtended(RolesApp, {
       apolloProvider: createMockApollo([
@@ -43,11 +47,11 @@ describe('Roles app', () => {
         [instanceRolesQuery, instanceRolesQueryHandler],
       ]),
       provide: {
-        glFeatures: { membersPermissionsDetailedExport },
+        glFeatures: { membersPermissionsDetailedExport, customAdminRoles },
         glAbilities: { exportGroupMemberships },
       },
       propsData: { groupFullPath, newRolePath },
-      stubs: { GlSprintf },
+      stubs: { GlSprintf, PageHeading, CrudComponent },
       mocks: { $toast: { show: mockToastShow } },
     });
 
@@ -65,20 +69,20 @@ describe('Roles app', () => {
     });
 
     it('shows the title', () => {
-      expect(wrapper.find('h2').text()).toBe('Roles and permissions');
+      expect(wrapper.findByTestId('page-heading').text()).toBe('Roles and permissions');
     });
 
     it('shows the New role button', () => {
       const button = wrapper.findComponent(GlButton);
 
       expect(button.text()).toBe('New role');
-      expect(button.props('variant')).toBe('confirm');
+      expect(button.props('size')).toBe('small');
       expect(button.attributes('href')).toBe('new/role/path');
     });
 
     describe('sub-title', () => {
       it('shows the sub-title', () => {
-        expect(wrapper.find('p').text()).toBe(
+        expect(wrapper.findByTestId('page-heading-description').text()).toBe(
           'Manage which actions users can take with roles and permissions.',
         );
       });
@@ -118,10 +122,6 @@ describe('Roles app', () => {
       expect(queryHandler).toHaveBeenCalledWith(expectedQueryData);
     });
 
-    it('shows expected role counts', () => {
-      expect(findRoleCounts().text()).toBe('Roles: 2 Custom 6 Default');
-    });
-
     // Remove the Minimal Access role from standardRoles with slice(), it shouldn't be shown.
     it.each(standardRoles.slice(1))(`passes '$name' role to roles table`, (role) => {
       expect(findRolesTable().props('roles')).toContainEqual(role);
@@ -135,6 +135,30 @@ describe('Roles app', () => {
       expect(findRolesTable().props('roles')).not.toContainEqual(
         expect.objectContaining({ name: 'Minimal Access' }),
       );
+    });
+  });
+
+  describe('for Self-Managed', () => {
+    beforeEach(() => createComponent({ groupFullPath: null }));
+
+    it('shows role counts', () => {
+      expect(findRoleCounts().text()).toBe('6 Default 2 Custom 2 Admin');
+    });
+
+    it('passes admin roles to roles table', () => {
+      expect(findRolesTable().props('roles')).toEqual(expect.arrayContaining(adminRoles));
+    });
+  });
+
+  describe('for SaaS', () => {
+    beforeEach(() => createComponent({ customAdminRoles: false }));
+
+    it('shows role counts', () => {
+      expect(findRoleCounts().text()).toBe('6 Default 2 Custom');
+    });
+
+    it('does not pass admin roles to roles table', () => {
+      expect(findRolesTable().props('roles')).not.toEqual(expect.arrayContaining(adminRoles));
     });
   });
 

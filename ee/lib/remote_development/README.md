@@ -45,6 +45,8 @@
     - [Matcher entry](#matcher-entry)
     - [Matcher chain methods](#matcher-chain-methods)
   - [Matcher internals](#matcher-internals)
+- [Local smoke test suite](#local-smoke-test-suite)
+- [Debugging](#debugging)
 - [Benefits](#benefits)
   - [Loose coupling, high cohesion](#loose-coupling-high-cohesion)
   - [No need to write or test service classes](#no-need-to-write-or-test-service-classes)
@@ -67,6 +69,7 @@
   - [DeclarativePolicy guidelines](#declarativepolicy-guidelines)
   - [Testing DeclarativePolicy authorization policies](#testing-declarativepolicy-authorization-policies)
   - [Guidelines for writing tests using this pattern](#guidelines-for-writing-tests-using-this-pattern)
+- [Coding standards for Remote Development domain](#coding-standards-for-remote-development-domain)
 - [FAQ](#faq)
   - [Why is the Result class in the top level lib directory?](#why-is-the-result-class-in-the-top-level-lib-directory)
   - [What are all the `noinspection` comments in the code?](#what-are-all-the-noinspection-comments-in-the-code)
@@ -77,7 +80,7 @@
 - The `Main` class is the entry point for each sub-module, and is found at `ee/lib/remote_development/**/main.rb`
 - Have a look through the ["Railway Oriented Programming"](https://fsharpforfunandprofit.com/rop/) presentation slides (middle of that page) to understand the patterns used in the Domain Logic layer.
 - Prefer `ee/spec/lib/remote_development/fast_spec_helper.rb` instead of `spec_helper` where possible. See [Avoid coupling Domain Logic layer to Rails application](#avoid-coupling-domain-logic-layer-to-rails-application).
-- Use `scripts/remote_development/run-smoke-test-suite.sh` locally, to get a faster feedback than pushing to CI and waiting for a build.
+- Use `scripts/remote_development/run-smoke-test-suite.sh` locally, to get a faster feedback than pushing to CI and waiting for a build. See ["Local smoke test suite"](#local-smoke-test-suite) for more details.
 - Use `scripts/remote_development/run-e2e-tests.sh` to easily run the QA E2E tests.
 - If you use [RubyMine](https://handbook.gitlab.com/handbook/tools-and-tips/editors-and-ides/jetbrains-ides/rubymine/), you will get a lot of extra help, because we try to keep the `Inspect Code` clean and green for all Remote Development files, and also maintain YARD annotations, which means you will get fast in-IDE feedback about many errors such as type violations, etc, which are not caught by the standard Gitlab static linters such as RuboCop, ESLint, etc.
 
@@ -368,6 +371,43 @@ end
 
 You can choose which is more appropriate for your use case.
 
+#### Usage of variables in pattern matching
+
+You can also use variables in pattern matching. In the following example, `id_to_find` is used in
+the pattern match via
+[the `^` pattern operator](https://docs.ruby-lang.org/en/master/syntax/pattern_matching_rdoc.html#label-Appendix+A.+Pattern+syntax)
+
+```ruby
+id_to_find = 2
+hash = [{ id: 1, value: "a" }, { id: 2, value: "b" }, { id: 3, value: "c" }]
+hash => [
+  *_,
+  {
+    id: ^id_to_find,
+    value: value
+  },
+  *_
+]
+puts value # => b
+```
+
+You can also use expressions via the `^(....)` pattern operator:
+
+```ruby
+major_release = 1
+minor_release = 2
+hash = [{ id: "1.1", value: "a" }, { id: "1.2", value: "b" }, { id: "1.3", value: "c" }]
+hash => [
+  *_,
+  {
+    id: ^("#{major_release}.#{minor_release}"),
+    value: value
+  },
+  *_
+]
+puts value # => b
+```
+
 #### Do not use type safety on unvalidated user-provided values
 
 We do not want to use type safety on values which come directly from user input, and have not yet been validated.
@@ -612,10 +652,7 @@ class Update < BaseMutation
   
     response = ::RemoteDevelopment::CommonService.execute(
       domain_main_class: ::RemoteDevelopment::WorkspaceOperations::Update::Main,
-      domain_main_class_args: domain_main_class_args,
-      auth_ability: :update_workspace,
-      auth_subject: workspace,
-      current_user: current_user
+      domain_main_class_args: domain_main_class_args
     )
   
     response_object = response.success? ? response.payload[:workspace] : nil
@@ -635,11 +672,14 @@ You will notice this looks very different than the [standard Service class patte
 
 Since all of our domain logic is in the domain layer and models, the Service layer is cohesive - it only has a limited set of explicit and specific responsibilities:
 
-1. Perform authorization, if necessary
 1. Accept the arguments passed from the API layer, and pass them to the correct `Main` class in the Domain Logic layer.
 1. Inject additional dependencies, such as [Remote Development Settings](#remote-development-settings) and logger, into the Domain Logic layer.
 1. Convert the "`response_hash`" return value from the Domain Logic layer into a `ServiceResponse` object.
 1. [Enforce at runtime](#enforcement-of-patterns) the [Functional Patterns](#functional-patterns) used within the domain.
+
+Currently, the only external entry point into the service layer (which is the only entry into our domain code) is via the GraphQL API layer.
+An internal rest endpoint [exists](https://gitlab.com/gitlab-org/gitlab/-/blob/ca57fdeefd84387919910644501f82ca5eb0b299/ee/lib/ee/api/internal/kubernetes.rb) which exercises domain logic, but it is internal with no user identity to authorize.
+We can leverage this setup to handle authorization centrally in the GraphQL API layer in line with [exceptions to defense-in-depth authorization](https://docs.gitlab.com/development/permissions/authorizations/#exceptions).
 
 Given this limited responsiblity and the strictly consistent patterns used in the Domain layer, this means we can use a single, generic `CommonService` class for the entire domain, and do not need to write (or test) individual service classes for each use case.
 The `GitLab::Fp` module stands for "Functional Programming", and contains helper methods used with these patterns. 
@@ -653,13 +693,7 @@ class CommonService
   extend Gitlab::Fp::RopHelpers
   extend ServiceResponseFactory
 
-  def self.execute(domain_main_class:, domain_main_class_args:, auth_ability:, auth_subject: nil, current_user: nil)
-    authorize!(
-      current_user: current_user,
-      auth_ability: auth_ability,
-      auth_subject: auth_subject
-    )
-
+  def self.execute(domain_main_class:, domain_main_class_args: )
     main_class_method = retrieve_single_public_singleton_method(domain_main_class)
 
     settings = ::RemoteDevelopment::Settings.get(RemoteDevelopment::Settings::DefaultSettings.default_settings.keys)
@@ -670,12 +704,6 @@ class CommonService
     )
 
     create_service_response(response_hash)
-  end
-
-  def self.authorize!(auth_ability:, auth_subject:, current_user:)
-    return unless auth_ability
-
-    raise "User is not authorized to perform this action" unless current_user.can?(auth_ability, auth_subject)
   end
 end
 ```
@@ -871,8 +899,8 @@ It expects the array to specify step classes in the same order as the chain of t
          ...
          with_err_result_for_step(
                     {
-                      step_class: RemoteDevelopment::WorkspaceOperations::Create::Authorizer,
-                      returned_message: RemoteDevelopment::Messages::Unauthorized.new(err_message_content)
+                      step_class: RemoteDevelopment::WorkspaceOperations::Create::Creator,
+                      returned_message: RemoteDevelopment::Messages::WorkspaceCreateFailed.new(err_message_content)
                     }
                   )
     ```
@@ -909,6 +937,69 @@ For the final configuration step in `setup_mock_expectations_for_steps`, we setu
 
 Finally, we call the passed block that in turn calls the ROP main class method being tested. We then use the `expected_return_value_matcher` configured in the `and_return_expected_value` matcher chain method to
 assert the expected return value.
+
+## Local smoke test suite
+
+### Smoke test suite overview
+
+There is a [`scripts/remote_development/run-smoke-test-suite.sh` script](https://gitlab.com/gitlab-org/gitlab/blob/master/scripts/remote_development/run-smoke-test-suite.sh)
+which you can run locally before you push your changes.
+
+This suite runs only the linters and tests which are closely related to Remote Development (this includes specs in `lib/gitlab/fp`). 
+
+This suite gives quick local feedback on things you might have broken with your local changes, without having to push and wait for a CI pipeline to run to find out.
+
+The suite is split up into multiple stages, with the fastest ones running first, and the slower ones running last. For example, RuboCop linter and specs which use `fast_spec_helper` run first, and the Capybara browser-based feature specs run last. This gives you the fastest feedback on anything you have broken.
+
+### Skipping stages in the smoke test suite
+
+You can skip stages in the suite by setting environment variables like `SKIP_<stage>=1`.
+
+For example, to skip the final feature specs (because they are slow) you can set the `SKIP_FEATURE=1` variable:
+
+```sh
+SKIP_FEATURE=1 scripts/remote_development/run-smoke-test-suite.sh
+```
+
+You can see all of the supported `SKIP_*` variables in a comment at the bottom of the `scripts/remote_development/run-smoke-test-suite.sh` script, for easy copy-paste to the command line. Just delete the one(s) you don't want to skip.
+
+### Note on RuboCop stage of the smoke test suite
+
+When GitLab adds new RuboCop rules, any existing violations are ignored by adding new entries in files under `.rubocop-todo`. However, this can result in those violations going unnoticed and never getting fixed, and piling up.
+
+So, in the Remote Development domain, we prefer to proactively fix all new violations as soon as they appear in the codebase. The other reason for fixing them proactively is that we use a custom approach for managing our RuboCop todo files, which RubyMine is not aware of. So even if there is a todo entry, RubyMine will still flag it as a warning.
+
+This means that when you run `scripts/remote_development/run-smoke-test-suite.sh`, it will fail on the RuboCop stage, even though it might not be failing in CI, because CI observes the TODOs.
+
+You can temporarily ignore these by setting `REVEAL_RUBOCOP_TODO=0`, but we should fix them proactively as soon as we notice them.
+
+Here's what to do if you see a RuboCop failure in the smoke test suite that is occurring on master, but is ignored with a `.rubocop-todo` entry:
+
+1. Ensure nobody else on the team is already addressing it
+1. If not, let people know you are fixing it, and open a new MR on master to:
+    1. Fix the rubocop violation OR add an inline `# rubocop:disable ... -- ...` with a link to an issue to fix it
+    1. Remove the todo entry(s)
+1. Tell engineers on the team to rebase once the MR with the fix is merged.
+
+## Debugging
+
+Viewing workspaces logs:
+
+1. In terminal `tail -f log/remote_development.log | jq`
+
+Viewing workspaces logs with `config_to_apply` included in reconciliation response (which may contain
+sensitive information and secrets):
+
+1. Edit `env.runit` in GDK dir
+1. Add
+    ```
+    #--- Begin Workspaces settings ---#
+    export GITLAB_DEBUG_WORKSPACES_OBSERVE_CONFIG_TO_APPLY=true
+    #--- End Workspaces settings ---#
+    ```
+1. `gdk restart`
+1. In terminal `tail -f log/remote_development.log | jq`
+1. Search for `"config_to_apply":`
 
 ## Benefits
 
@@ -962,7 +1053,7 @@ For example, the former approach is already being used to inject the existing Gi
 
 ### 'describe #method' RSpec blocks are usually unnecessary
 
-Since much of the Domain Logic layer logic is in classes with a single singleton (class) method entry point, there is no need to have `describe .method do` blocks in specs for these classes. Omitting it saves two characters worth of indentation line length. And most of these classes and methods are named with a standard and predictable convention anyway, such as `Authorizer.authorize` and `Creator.create`.
+Since much of the Domain Logic layer logic is in classes with a single singleton (class) method entry point, there is no need to have `describe .method do` blocks in specs for these classes. Omitting it saves two characters worth of indentation line length. And most of these classes and methods are named with a standard and predictable convention anyway, such as `DevfileFlattener.flatten` and `Creator.create`.
 
 We also tend to group all base `let` fixture declarations in the top-level global describe block rather than trying to sort them out into their specific contexts, for ease of writing/maintenance/readability/consistency. Only `let` declarations which override a global one of the same name are included in a specific context.
 
@@ -1306,6 +1397,23 @@ For available user roles, refer to: https://docs.gitlab.com/ee/user/permissions.
   end
 ```
 
+## Coding standards for Remote Development domain
+
+In addition to the patterns/etc. mentioned above, there are other coding standards which we wish to
+enforce in the Remote Development domain / bounded context.
+
+Guidelines for these domain-specific standards:
+
+- They should not conflict with any standards in the wider codebase
+- They may introduce additional standards which do not exist in the wider codebase
+- They should be dicussed and have some level of consensus among the group's engineers, and the resulting
+  decision should be linked along with the standard in this section.
+- They should ideally be enforced by linters, but if that is not possible/practical/easy,
+   they can start with just documentation in this section.
+
+Existing standards:
+
+1. Prefer double-quotes over single-quotes for delimiting String literals, even non-interpolated ones. [team decision](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/124398#note_1444988985), [wider dicussion](https://gitlab.com/gitlab-org/gitlab/-/issues/198046)
 
 ## FAQ
 

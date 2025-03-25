@@ -178,7 +178,7 @@ you can sign individual commits manually, or configure Git to default to signed 
      ```
 
   1. Enter the passphrase of your GPG key when asked.
-  1. Push to GitLab and check that your commits [are verified](../signed_commits/_index.md#verify-commits).
+  1. Push to GitLab and check that your commits [are verified](_index.md#verify-commits).
 - Sign all Git commits by default by running this command:
 
   ```shell
@@ -266,7 +266,7 @@ If you must unverify both future and past commits,
   - [Managing OpenPGP Keys](https://riseup.net/en/security/message-security/openpgp/gpg-keys)
   - [OpenPGP Best Practices](https://riseup.net/en/security/message-security/openpgp/best-practices)
   - [Creating a new GPG key with subkeys](https://www.void.gr/kargig/blog/2013/12/02/creating-a-new-gpg-key-with-subkeys/) (advanced)
-  - [Review existing GPG keys in your instance](../../../../administration/credentials_inventory.md#review-existing-gpg-keys)
+  - [View GPG keys in your instance](../../../../administration/credentials_inventory.md#view-gpg-keys)
 
 ## Troubleshooting
 

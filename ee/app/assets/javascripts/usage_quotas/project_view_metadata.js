@@ -1,12 +1,15 @@
 import { PROJECT_VIEW_TYPE } from '~/usage_quotas/constants';
-import { getStorageTabMetadata } from '~/usage_quotas/storage/tab_metadata';
-import { getTransferTabMetadata } from './transfer/tab_metadata';
+import { getProjectStorageTabMetadata } from '~/usage_quotas/storage/project/tab_metadata';
+import { mountUsageQuotasApp } from '~/usage_quotas/utils';
+import { getProjectTransferTabMetadata } from './transfer/project_tab_metadata';
 import { getObservabilityTabMetadata } from './observability/tab_metadata';
 import { getPagesTabMetadata } from './pages/tab_metadata';
 
-export const usageQuotasTabsMetadata = [
-  getStorageTabMetadata({ viewType: PROJECT_VIEW_TYPE }),
-  getTransferTabMetadata({ viewType: PROJECT_VIEW_TYPE }),
+const usageQuotasTabsMetadata = [
+  getProjectStorageTabMetadata(),
+  getProjectTransferTabMetadata(),
   getObservabilityTabMetadata(),
   getPagesTabMetadata({ viewType: PROJECT_VIEW_TYPE }),
 ].filter(Boolean);
+
+export default () => mountUsageQuotasApp(usageQuotasTabsMetadata);

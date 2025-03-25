@@ -119,6 +119,15 @@ module Sbom
       where(component_id: component_ids)
     end
 
+    scope :filter_by_component_version_ids, ->(component_version_ids) do
+      where(component_version_id: component_version_ids)
+    end
+
+    # This filter will be used with either project/group(traversal_ids) filter and component selected
+    scope :filter_by_non_component_version_ids, ->(component_version_ids) do
+      where.not(component_version_id: component_version_ids)
+    end
+
     scope :filter_by_search_with_component_and_group, ->(search, component_id, group) do
       relation = for_namespace_and_descendants(group)
         .where(component_version_id: component_id)
@@ -188,7 +197,7 @@ module Sbom
       {
         blob_path: input_file_blob_path,
         path: input_file_path,
-        top_level: false,
+        top_level: top_level?,
         ancestors: ancestors
       }
     end
@@ -213,5 +222,14 @@ module Sbom
                 .then { |serialized_array| self.class.connection.quote(serialized_array) }
                 .then { |quoted_array| Arel::Nodes::SqlLiteral.new(quoted_array) }
     end
+
+    # rubocop:disable Performance/AncestorsInclude -- ancestors here isn't hierarchy related but a model attribute
+    def top_level?
+      # This solution is to avoid adding a new column to sbom_occurrences.
+      # See https://gitlab.com/gitlab-org/security-products/analyzers/dependency-scanning/-/merge_requests/134#note_2369125306
+      # for more details.
+      ancestors.include?({})
+    end
+    # rubocop:enable Performance/AncestorsInclude
   end
 end

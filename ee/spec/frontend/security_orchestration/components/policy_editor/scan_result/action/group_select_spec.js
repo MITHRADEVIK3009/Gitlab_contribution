@@ -45,6 +45,7 @@ const DESCENDANT_GROUP_RESPONSE = {
           {
             ...group2,
           },
+          null,
         ],
         __typename: 'GroupConnection',
       },
@@ -63,6 +64,7 @@ const NAMESPACE_GROUP_RESPONSE = {
         {
           ...group2,
         },
+        null,
       ],
       __typename: 'GroupConnection',
     },
@@ -79,10 +81,16 @@ describe('GroupSelect component', () => {
     .fn()
     .mockResolvedValue(NAMESPACE_GROUP_RESPONSE);
 
-  const createComponent = ({ propsData = {}, provide = {} } = {}) => {
+  const createComponent = ({ propsData = {}, provide = {}, handlers = {} } = {}) => {
     const fakeApollo = createMockApollo([
-      [searchDescendantGroups, searchDescendantGroupsQueryHandlerSuccess],
-      [searchNamespaceGroups, searchNamespaceGroupsQueryHandlerSuccess],
+      [
+        searchDescendantGroups,
+        handlers.searchDescendantGroupsQueryHandler || searchDescendantGroupsQueryHandlerSuccess,
+      ],
+      [
+        searchNamespaceGroups,
+        handlers.searchNamespaceGroupsQueryHandler || searchNamespaceGroupsQueryHandlerSuccess,
+      ],
     ]);
 
     wrapper = mountExtended(GroupSelect, {
@@ -187,7 +195,7 @@ describe('GroupSelect component', () => {
       });
     });
 
-    it('contains the root group and descendent group', async () => {
+    it('contains the root group and descendent group and filtes out null values', async () => {
       createComponent({ provide: { globalGroupApproversEnabled: false } });
       await waitForApolloAndVue();
       await waitForPromises();
@@ -287,6 +295,21 @@ describe('GroupSelect component', () => {
       await wrapper.findByTestId(`listbox-item-${group2.id}`).vm.$emit('select', true);
 
       expect(wrapper.emitted('select-items')).toEqual([[{ group_approvers_ids: [2, 3] }]]);
+    });
+  });
+
+  describe('error handling', () => {
+    it('emits error when query fails', async () => {
+      createComponent({
+        handlers: {
+          searchNamespaceGroupsQueryHandler: jest.fn().mockRejectedValue({}),
+        },
+      });
+
+      await waitForApolloAndVue();
+      await waitForPromises();
+
+      expect(wrapper.emitted('error')).toHaveLength(1);
     });
   });
 });

@@ -39,6 +39,16 @@ RSpec.describe ComplianceManagement::ComplianceFramework::ComplianceRequirements
         merge_request_prevent_committers_approval: 3,
         project_visibility_not_internal: 4,
         default_branch_protected: 5,
+        auth_sso_enabled: 6,
+        scanner_secret_detection_running: 7,
+        scanner_dep_scanning_running: 8,
+        scanner_container_scanning_running: 9,
+        scanner_license_compliance_running: 10,
+        scanner_dast_running: 11,
+        scanner_api_security_running: 12,
+        scanner_fuzz_testing_running: 13,
+        scanner_code_quality_running: 14,
+        scanner_iac_running: 15,
         external_control: 10000
       )
     end
@@ -149,6 +159,30 @@ RSpec.describe ComplianceManagement::ComplianceFramework::ComplianceRequirements
 
         control.external_url = 'https://localhost:1337/bar'
         expect(control).to be_valid
+      end
+
+      context 'when in SaaS context' do
+        it 'validates presence', :aggregate_failures do
+          stub_saas_features gitlab_com_subscriptions: true
+
+          control.external_url = nil
+          expect(control).not_to be_valid
+
+          control.external_url = 'udp://example.com:1701'
+          expect(control).not_to be_valid
+
+          control.external_url = 'https://example.com/bar'
+          expect(control).to be_valid
+
+          control.external_url = 'https://localhost:1337/bar'
+          expect(control).not_to be_valid
+
+          control.external_url = 'https://0.0.0.0:1337/bar'
+          expect(control).not_to be_valid
+
+          control.external_url = 'https://127.0.0.1:1337/bar'
+          expect(control).not_to be_valid
+        end
       end
     end
 

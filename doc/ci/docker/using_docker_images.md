@@ -147,7 +147,7 @@ When a CI job runs in a Docker container, the `before_script`, `script`, and `af
 
 {{< history >}}
 
-- Introduced in GitLab and GitLab Runner 9.4. Read more about the [extended configuration options](../docker/using_docker_images.md#extended-docker-configuration-options).
+- Introduced in GitLab and GitLab Runner 9.4. Read more about the [extended configuration options](using_docker_images.md#extended-docker-configuration-options).
 
 {{< /history >}}
 
@@ -231,6 +231,12 @@ To access private container registries, the GitLab Runner process can use:
 - [Statically defined credentials](#use-statically-defined-credentials). A username and password for a specific registry.
 - [Credentials Store](#use-a-credentials-store). For more information, see [the relevant Docker documentation](https://docs.docker.com/reference/cli/docker/login/#credential-stores).
 - [Credential Helpers](#use-credential-helpers). For more information, see [the relevant Docker documentation](https://docs.docker.com/reference/cli/docker/login/#credential-helpers).
+
+When you use the [GitLab Container Registry](../../user/packages/container_registry/_index.md) on the same GitLab instance,
+GitLab provides default credentials for this registry. With these credentials, the `CI_JOB_TOKEN` is used for authentication.
+To use the job token, the user starting the job must have at least the Developer role for the project where the private image is hosted.
+The project hosting the private image must also allow the other project to authenticate with the job token. This access is disabled by default.
+For more details, see [CI/CD job token](../jobs/ci_job_token.md#control-job-token-access-to-your-project).
 
 To define which option should be used, the runner process reads the configuration in this order:
 

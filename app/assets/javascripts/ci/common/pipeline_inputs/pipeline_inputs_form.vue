@@ -1,57 +1,89 @@
 <script>
-import { __ } from '~/locale';
+import { s__ } from '~/locale';
+import { createAlert } from '~/alert';
+import { reportToSentry } from '~/ci/utils';
 import CrudComponent from '~/vue_shared/components/crud_component.vue';
-import PipelineInputsTable from './pipeline_inputs_table.vue';
+import InputsTableSkeletonLoader from './pipeline_inputs_table/inputs_table_skeleton_loader.vue';
+import PipelineInputsTable from './pipeline_inputs_table/pipeline_inputs_table.vue';
+import getPipelineInputsQuery from './graphql/queries/pipeline_creation_inputs.query.graphql';
 
 export default {
   name: 'PipelineInputsForm',
   components: {
     CrudComponent,
+    InputsTableSkeletonLoader,
     PipelineInputsTable,
   },
+  inject: ['projectPath'],
+  props: {
+    queryRef: {
+      type: String,
+      required: true,
+    },
+    savedInputs: {
+      type: Array,
+      required: false,
+      default: () => [],
+    },
+  },
+  emits: ['update-inputs'],
   data() {
     return {
-      inputs: [
-        {
-          name: 'username',
-          description: __('This is a username.'),
-          type: 'string',
-          value: 'test',
-        },
-        {
-          name: 'priority',
-          description: '',
-          type: 'string',
-          options: ['1', '2', '3'],
-          value: '2',
-        },
-        {
-          name: 'thisOrThat',
-          description: __('testing a boolean'),
-          type: 'boolean',
-          value: 'false',
-          required: true,
-        },
-        {
-          name: 'lalala',
-          description: __('This is something else.'),
-          type: 'number',
-          value: 0,
-        },
-        {
-          name: 'userID',
-          description: __('This is an ID.'),
-          type: 'array',
-          value: [{ hello: '2' }, '4', '6'],
-        },
-      ],
+      inputs: [],
     };
   },
+  apollo: {
+    inputs: {
+      query: getPipelineInputsQuery,
+      variables() {
+        return {
+          fullPath: this.projectPath,
+          ref: this.queryRef,
+        };
+      },
+      skip() {
+        return !this.projectPath;
+      },
+      update({ project }) {
+        const queryInputs = project?.ciPipelineCreationInputs || [];
+        const savedInputsMap = Object.fromEntries(
+          this.savedInputs.map(({ name, value }) => [name, value]),
+        );
+
+        // if there are any saved inputs, overwrite the values
+        return queryInputs.map((input) => ({
+          ...input,
+          default: savedInputsMap[input.name] ?? input.default,
+        }));
+      },
+      error(error) {
+        createAlert({
+          message: s__('Pipelines|There was a problem fetching the pipeline inputs.'),
+        });
+        reportToSentry(this.$options.name, error);
+      },
+    },
+  },
+  computed: {
+    hasInputs() {
+      return Boolean(this.inputs.length);
+    },
+    isLoading() {
+      return this.$apollo.queries.inputs.loading;
+    },
+  },
   methods: {
-    handleInputUpdated(updatedInput) {
+    handleInputsUpdated(updatedInput) {
       this.inputs = this.inputs.map((input) =>
         input.name === updatedInput.name ? updatedInput : input,
       );
+
+      const nameValuePairs = this.inputs.map((input) => ({
+        name: input.name,
+        value: input.default,
+      }));
+
+      this.$emit('update-inputs', nameValuePairs);
     },
   },
 };
@@ -64,6 +96,12 @@ export default {
     :title="s__('Pipelines|Inputs')"
     icon="code"
   >
-    <pipeline-inputs-table :inputs="inputs" @update="handleInputUpdated" />
+    <inputs-table-skeleton-loader v-if="isLoading" />
+    <template v-else>
+      <pipeline-inputs-table v-if="hasInputs" :inputs="inputs" @update="handleInputsUpdated" />
+      <div v-else class="gl-flex gl-justify-center gl-text-subtle">
+        {{ s__('Pipelines|There are no inputs for this configuration.') }}
+      </div>
+    </template>
   </crud-component>
 </template>

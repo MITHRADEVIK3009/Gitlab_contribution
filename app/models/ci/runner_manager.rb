@@ -10,6 +10,7 @@ module Ci
 
     # For legacy reasons, the table name is ci_runner_machines in the database
     self.table_name = 'ci_runner_machines'
+    self.primary_key = :id
 
     AVAILABLE_STATUSES = %w[online offline never_contacted stale].freeze
     AVAILABLE_STATUSES_INCL_DEPRECATED = AVAILABLE_STATUSES
@@ -162,6 +163,10 @@ module Ci
         # We save data without validation, it will always change due to `contacted_at`
         update_columns(values) if persist_cached_data?
       end
+    end
+
+    def supports_after_script_on_cancel?
+      !!runtime_features['cancel_gracefully']
     end
 
     private

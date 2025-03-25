@@ -32,7 +32,7 @@ RSpec.describe Packages::Conan::RecipeRevision, type: :model, feature_category: 
 
     it 'has unique revision scoped to package_id' do
       # ignore case, same revision string with different case are converted to same hexa binary
-      is_expected.to validate_uniqueness_of(:revision).scoped_to(:package_id).case_insensitive
+      is_expected.to validate_uniqueness_of(:revision).scoped_to(:package_id).case_insensitive.on(%i[create update])
     end
 
     context 'when validating hex format and length' do
@@ -57,6 +57,17 @@ RSpec.describe Packages::Conan::RecipeRevision, type: :model, feature_category: 
           end
         end
       end
+    end
+  end
+
+  describe 'scopes' do
+    describe '.order_by_id_desc' do
+      let_it_be(:revision_1) { create(:conan_recipe_revision) }
+      let_it_be(:revision_2) { create(:conan_recipe_revision) }
+
+      subject { described_class.order_by_id_desc }
+
+      it { is_expected.to eq([revision_2, revision_1]) }
     end
   end
 end

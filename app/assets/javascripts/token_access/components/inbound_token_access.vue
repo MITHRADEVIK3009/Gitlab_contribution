@@ -17,7 +17,6 @@ import { helpPagePath } from '~/helpers/help_page_helper';
 import { TYPENAME_CI_JOB_TOKEN_ACCESSIBLE_GROUP } from '~/graphql_shared/constants';
 import CrudComponent from '~/vue_shared/components/crud_component.vue';
 import ConfirmActionModal from '~/vue_shared/components/confirm_action_modal.vue';
-import glFeatureFlagsMixin from '~/vue_shared/mixins/gl_feature_flags_mixin';
 import inboundRemoveProjectCIJobTokenScopeMutation from '../graphql/mutations/inbound_remove_project_ci_job_token_scope.mutation.graphql';
 import inboundRemoveGroupCIJobTokenScopeMutation from '../graphql/mutations/inbound_remove_group_ci_job_token_scope.mutation.graphql';
 import inboundUpdateCIJobTokenScopeMutation from '../graphql/mutations/inbound_update_ci_job_token_scope.mutation.graphql';
@@ -92,8 +91,7 @@ export default {
   directives: {
     GlTooltip: GlTooltipDirective,
   },
-  mixins: [glFeatureFlagsMixin()],
-  inject: ['enforceAllowlist', 'fullPath', 'projectAllowlistLimit'],
+  inject: ['enforceAllowlist', 'fullPath', 'projectAllowlistLimit', 'isJobTokenPoliciesEnabled'],
   apollo: {
     authLogCount: {
       query: getAuthLogCountQuery,
@@ -189,9 +187,6 @@ export default {
         this.allowlistLoadingMessage.length > 0
       );
     },
-    isJobTokenPoliciesEnabled() {
-      return this.glFeatures.addPoliciesToCiJobToken;
-    },
     ciJobTokenHelpPage() {
       return helpPagePath('ci/jobs/ci_job_token', {
         anchor: 'control-job-token-access-to-your-project',
@@ -217,9 +212,6 @@ export default {
     allowlist() {
       const { groups, projects } = this.groupsAndProjectsWithAccess;
       return [...groups, ...projects];
-    },
-    canAutopopulateAuthLog() {
-      return this.glFeatures.authenticationLogsMigrationForAllowlist;
     },
     disclosureDropdownOptions() {
       return [
@@ -492,11 +484,10 @@ export default {
     <crud-component
       :title="$options.i18n.cardHeaderTitle"
       :description="$options.i18n.cardHeaderDescription"
-      :toggle-text="!canAutopopulateAuthLog ? $options.i18n.addGroupOrProject : undefined"
       class="gl-mt-5"
       @hideForm="hideSelectedAction"
     >
-      <template v-if="canAutopopulateAuthLog" #actions="{ showForm }">
+      <template #actions="{ showForm }">
         <gl-collapsible-listbox
           v-model="selectedAction"
           :items="crudFormActions"

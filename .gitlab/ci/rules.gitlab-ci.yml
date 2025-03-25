@@ -177,6 +177,9 @@
 .if-merge-request-tier-3: &if-merge-request-tier-3
   if: '($CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_EVENT_TYPE != "merge_train") && $CI_MERGE_REQUEST_LABELS =~ /pipeline::tier-3/'
 
+.if-merge-train: &if-merge-train
+  if: $CI_MERGE_REQUEST_EVENT_TYPE == "merge_train"
+
 .if-schedule-pipeline: &if-schedule-pipeline
   if: '$CI_PIPELINE_SOURCE == "schedule"'
 
@@ -698,6 +701,8 @@
 
 .rubocop-patterns: &rubocop-patterns
   - ".{rubocop,rubocop_todo}.yml"
+  - "{,spec/}rubocop/cop/.rubocop.yml"
+  - ".rubocop/*.yml"
   - ".rubocop_todo/**/*.yml"
   - "{,ee/,jh/}rubocop/**/*"  # We might be changing custom cops
   - "{,ee/,jh/}Gemfile.lock"  # This should include gitlab-styles, rubocop itself, and any plugins we might be using
@@ -759,9 +764,9 @@
   - "doc/ci/jobs/fine_grained_permissions.md"
   - "tooling/ci/job_tokens/docs/templates/fine_grained_permissions.md.erb"
 
-.cng-orchestrator-patterns: &cng-orchestrator-patterns
-  - "qa/gems/gitlab-cng/**/*.rb"
-  - "qa/gems/gitlab-cng/{Gemfile,Gemfile.lock}"
+.gitlab-orchestrator-patterns: &gitlab-orchestrator-patterns
+  - "qa/gems/gitlab-orchestrator/**/*.rb"
+  - "qa/gems/gitlab-orchestrator/{Gemfile,Gemfile.lock}"
 
 .observability-code-patterns: &observability-code-patterns
   # backend
@@ -1269,6 +1274,10 @@
     - <<: *if-default-refs
       changes: *docs-deprecations-and-removals-patterns
 
+.docs:rules:rubocop-docs-site:
+  rules:
+    - <<: *if-dot-com-ee-schedule-default-branch-maintenance
+
 ##################
 # GraphQL rules  #
 ##################
@@ -1634,19 +1643,35 @@
 ############
 .qa:rules:update-gem-cache:
   rules:
+    - <<: *if-merge-train
+      when: never
     - if: '$CI_COMMIT_REF_NAME == $CI_DEFAULT_BRANCH || $CI_COMMIT_REF_NAME =~ /^[\d-]+-stable(-ee)?$/ || $CI_COMMIT_REF_NAME =~ /^\d+-\d+-auto-deploy-\d+$/ || $CI_COMMIT_REF_NAME =~ /^security\//'
       changes:
         - qa/Gemfile.lock
-    - <<: *if-schedule-maintenance
-    - <<: *if-security-schedule
-    - <<: *if-foss-schedule
-    - <<: *if-merge-request-labels-update-caches
+    - <<: *if-merge-request
+      changes:
+        - qa/Gemfile.lock
+    - when: manual
+      allow_failure: true
 
 .qa:rules:update-gem-cache-e2e:
   rules:
     - <<: *if-not-dot-com-gitlab-org-and-not-jihulab
       when: never
     - !reference [.qa:rules:update-gem-cache, rules]
+
+.qa:rules:update-orchestrator-gem-cache:
+  rules:
+    - <<: *if-merge-train
+      when: never
+    - if: '$CI_COMMIT_REF_NAME == $CI_DEFAULT_BRANCH || $CI_COMMIT_REF_NAME =~ /^[\d-]+-stable(-ee)?$/ || $CI_COMMIT_REF_NAME =~ /^\d+-\d+-auto-deploy-\d+$/ || $CI_COMMIT_REF_NAME =~ /^security\//'
+      changes:
+        - qa/gems/gitlab-orchestrator/Gemfile.lock
+    - <<: *if-merge-request
+      changes:
+        - qa/gems/gitlab-orchestrator/Gemfile.lock
+    - when: manual
+      allow_failure: true
 
 .qa:rules:metadata-lint:
   rules:
@@ -1655,14 +1680,14 @@
     - <<: *if-default-refs
       changes: *ci-qa-patterns
 
-.qa:rules:gitlab-cng:
+.qa:rules:gitlab-orchestrator:
   rules:
     - <<: *if-merge-request
-      changes: *cng-orchestrator-patterns
+      changes: *gitlab-orchestrator-patterns
     - <<: *if-merge-request
       changes: *rubocop-patterns
     - <<: *if-default-refs
-      changes: *cng-orchestrator-patterns
+      changes: *gitlab-orchestrator-patterns
 
 .qa:rules:code-merge-request:
   rules:
@@ -1824,6 +1849,8 @@
     # this rule needs to be synced with .notify:rules:notify-test-on-omnibus-failure to produce failure notification in stable branch merge requests
     - <<: *if-merge-request-targeting-stable-branch
       changes: *setup-test-env-patterns
+      variables:
+        MR_STABLE_BRANCH_CODE_PATTERNS: "true"
     # add option to trigger test-on-omnibus manually on qa changes ahead of tier-2
     - <<: *if-merge-request
       changes: *qa-patterns
@@ -1840,6 +1867,8 @@
       changes: *code-qa-patterns
       when: manual
       allow_failure: true
+      variables:
+        MR_CODE_PATTERNS: "true"
     - !reference [".qa:rules:e2e-schedule-blocking", rules]
 
 # Note: If any changes are made to this rule, the following should also be updated - .qa:rules:test-on-omnibus-ce:follow-up
@@ -2358,36 +2387,6 @@
     - !reference [".rails:rules:system-default-rules", rules]
     - <<: *if-default-refs
       changes: *code-backstage-patterns
-
-.rails:rules:ee-gitlab-duo-chat-base:
-  rules:
-    - !reference [".strict-ee-only-rules", rules]
-    - if: '$ANTHROPIC_API_KEY == null'
-      when: never
-    - <<: *if-fork-merge-request
-      when: never
-
-.rails:rules:ee-gitlab-duo-chat-optional:
-  rules:
-    - !reference [".rails:rules:ee-gitlab-duo-chat-base", rules]
-    - <<: *if-merge-request
-      changes: *backend-patterns
-      when: manual
-      allow_failure: true
-
-.rails:rules:ee-gitlab-duo-chat-always:
-  rules:
-    - !reference [".rails:rules:ee-gitlab-duo-chat-base", rules]
-    - <<: *if-merge-request
-      changes: *ai-patterns
-
-.rails:rules:ee-gitlab-duo-chat-qa-full:
-  rules:
-    - !reference [".rails:rules:ee-gitlab-duo-chat-optional", rules]
-    - <<: *if-default-branch-refs
-      changes: *setup-test-env-patterns
-      when: manual
-      allow_failure: true
 
 .rails:rules:db:check-schema:
   rules:
@@ -3404,9 +3403,10 @@
 ##############################
 .ai-gateway:rules:tagging:
   rules:
-    - if: '$AIGW_PIPELINE_TRIGGER_TOKEN == null'
+    - if: '$AIGW_TAGGING_ACCESS_TOKEN == null'
       when: never
-    - if: '$CI_COMMIT_TAG =~ /^v\d+\.\d+\.\d+-ee$/'
+    - if: '$CI_COMMIT_TAG && $CI_COMMIT_TAG =~ /^v\d+\.\d+\.\d+(-ee)?$/'
+      # Only run when a version tag is created (release is cut)
 
 ###################
 # Benchmark rules #

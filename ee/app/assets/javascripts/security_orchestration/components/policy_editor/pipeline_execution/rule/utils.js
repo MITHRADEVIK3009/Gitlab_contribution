@@ -1,12 +1,14 @@
 import { __ } from '~/locale';
+import { getWeekdayNames } from '~/lib/utils/datetime_utility';
 import { DAILY, HOUR_IN_SECONDS } from '../constants';
 
 const DAY_IN_SECONDS = HOUR_IN_SECONDS * 24;
-const DEFAULT_START_TIME = '00:00';
 const DEFAULT_START_WEEKDAY = 'monday';
 const DEFAULT_START_MONTH_DAY = '1';
 const WEEKLY = 'weekly';
 const MONTHLY = 'monthly';
+
+export const isCadenceWeekly = (cadence) => cadence === WEEKLY;
 
 export const CADENCE_OPTIONS = [
   { value: DAILY, text: __('Daily') },
@@ -16,7 +18,6 @@ export const CADENCE_OPTIONS = [
 
 const CADENCE_CONFIG = {
   [DAILY]: {
-    start_time: DEFAULT_START_TIME,
     time_window: { value: HOUR_IN_SECONDS },
   },
   [WEEKLY]: {
@@ -30,7 +31,7 @@ const CADENCE_CONFIG = {
 };
 
 export const updateScheduleCadence = ({ schedule, cadence }) => {
-  const { start_time, days, days_of_month, ...updatedSchedule } = schedule;
+  const { days, days_of_month, ...updatedSchedule } = schedule;
   updatedSchedule.type = cadence;
 
   if (CADENCE_CONFIG[cadence]) {
@@ -45,3 +46,20 @@ export const updateScheduleCadence = ({ schedule, cadence }) => {
 
   return updatedSchedule;
 };
+
+/**
+ * Time options in one hour increments for the daily scheduler
+ * @returns {Array} Array of time options
+ */
+export const HOUR_MINUTE_LIST = Array.from(Array(24).keys()).map((num) => {
+  const hour = num.toString().length === 1 ? `0${num}:00` : `${num}:00`;
+  return { value: hour, text: hour };
+});
+
+/**
+ * Weekday options for the weekly scheduler
+ * @returns {Array} Array of weekday options
+ */
+export const WEEKDAY_OPTIONS = getWeekdayNames().map((day) => {
+  return { value: day.toLowerCase(), text: day };
+});

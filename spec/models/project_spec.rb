@@ -5767,9 +5767,9 @@ RSpec.describe Project, factory_default: :keep, feature_category: :groups_and_pr
   end
 
   describe '#predefined_project_variables' do
-    let_it_be(:project) { create(:project, :repository) }
+    let(:project_with_pre_defined_var) { create(:project, :repository) }
 
-    subject { project.predefined_project_variables.to_runner_variables }
+    subject { project_with_pre_defined_var.predefined_project_variables.to_runner_variables }
 
     specify do
       expect(subject).to include(
@@ -5779,7 +5779,7 @@ RSpec.describe Project, factory_default: :keep, feature_category: :groups_and_pr
 
     context 'when ci config path is overridden' do
       before do
-        project.update!(ci_config_path: 'random.yml')
+        project_with_pre_defined_var.update!(ci_config_path: 'random.yml')
       end
 
       it do
@@ -6449,16 +6449,6 @@ RSpec.describe Project, factory_default: :keep, feature_category: :groups_and_pr
 
       context 'when interval is seven days' do
         let(:data) { { interval: :seven_days } }
-
-        it_behaves_like 'webhook is added to execution list'
-      end
-
-      context 'when feature flag is disabled' do
-        let(:data) { { interval: :thirty_days } }
-
-        before do
-          stub_feature_flags(extended_expiry_webhook_execution_setting: false)
-        end
 
         it_behaves_like 'webhook is added to execution list'
       end
@@ -8204,7 +8194,7 @@ RSpec.describe Project, factory_default: :keep, feature_category: :groups_and_pr
       let(:import_export_upload) { create(:import_export_upload, project: project) }
 
       it 'returns nil' do
-        expect(project.import_export_upload_by_user(user)).to be nil
+        expect(project.import_export_upload_by_user(user)).to be_nil
       end
     end
   end
@@ -8238,7 +8228,7 @@ RSpec.describe Project, factory_default: :keep, feature_category: :groups_and_pr
 
     context 'when no jira imports' do
       it 'returns nil' do
-        expect(project.latest_jira_import).to be nil
+        expect(project.latest_jira_import).to be_nil
       end
     end
 
@@ -9164,6 +9154,14 @@ RSpec.describe Project, factory_default: :keep, feature_category: :groups_and_pr
     end
   end
 
+  describe '#work_item_status_feature_available?' do
+    let_it_be(:group_project) { create(:project, :in_subgroup) }
+
+    it "return false" do
+      expect(group_project.work_item_status_feature_available?).to be false
+    end
+  end
+
   describe 'serialization' do
     let(:object) { build(:project) }
 
@@ -9924,10 +9922,9 @@ RSpec.describe Project, factory_default: :keep, feature_category: :groups_and_pr
 
   describe '#uploads_sharding_key' do
     it 'returns namespace_id' do
-      namespace = build_stubbed(:namespace)
-      project = build_stubbed(:project, namespace: namespace)
+      project = build_stubbed(:project)
 
-      expect(project.uploads_sharding_key).to eq(namespace_id: namespace.id)
+      expect(project.uploads_sharding_key).to eq(project_id: project.id)
     end
   end
 
@@ -9956,6 +9953,74 @@ RSpec.describe Project, factory_default: :keep, feature_category: :groups_and_pr
       it 'returns false' do
         expect(project.pages_domain_present?('https://unknown.com')).to be(false)
       end
+    end
+  end
+
+  describe '#has_container_registry_protected_tag_rules?' do
+    let_it_be_with_refind(:project) { create(:project) }
+
+    subject { project.has_container_registry_protected_tag_rules?(action: 'delete', access_level: Gitlab::Access::OWNER) }
+
+    it 'returns false when there is no matching tag protection rule' do
+      create(:container_registry_protection_tag_rule,
+        project: project,
+        minimum_access_level_for_push: :admin,
+        minimum_access_level_for_delete: :maintainer
+      )
+
+      expect(subject).to eq(false)
+    end
+
+    it 'returns true when there exists a matching tag protection rule' do
+      create(
+        :container_registry_protection_tag_rule,
+        project: project,
+        minimum_access_level_for_push: :maintainer,
+        minimum_access_level_for_delete: :admin
+      )
+
+      expect(subject).to eq(true)
+    end
+
+    it 'memoizes the call' do
+      allow(project.container_registry_protection_tag_rules).to receive(:for_actions_and_access).and_call_original
+
+      2.times do
+        project.has_container_registry_protected_tag_rules?(action: 'push', access_level: :maintainer)
+      end
+
+      expect(project.container_registry_protection_tag_rules).to have_received(:for_actions_and_access).with(%w[push], :maintainer).once
+    end
+  end
+
+  describe '#job_token_policies_enabled?' do
+    let_it_be(:project) { build_stubbed(:project) }
+
+    subject { project.job_token_policies_enabled? }
+
+    where(:flag_enabled, :setting_enabled, :result) do
+      true  | true  | true
+      true  | false | true
+      false | true  | true
+      false | false | false
+    end
+
+    before do
+      project.clear_memoization(:job_token_policies_enabled?)
+      stub_feature_flags(add_policies_to_ci_job_token: flag_enabled)
+      allow(project).to receive_message_chain(:namespace, :root_ancestor, :namespace_settings,
+        :job_token_policies_enabled?).and_return(setting_enabled)
+    end
+
+    with_them do
+      it { is_expected.to eq(result) }
+    end
+  end
+
+  context 'with loose foreign key on projects.pool_repository_id' do
+    it_behaves_like 'cleanup by a loose foreign key' do
+      let_it_be(:parent) { create(:pool_repository) }
+      let_it_be(:model) { create(:project, pool_repository: parent) }
     end
   end
 end

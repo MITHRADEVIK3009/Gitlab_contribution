@@ -126,10 +126,6 @@ export default {
   computed: {
     ...mapState(['isToggleStateButtonLoading']),
     ...mapGetters(['openState', 'getBlockedByIssues']),
-    ...mapGetters(['getNoteableData']),
-    isLocked() {
-      return this.getNoteableData.discussion_locked;
-    },
     isClosed() {
       return this.openState === STATUS_CLOSED;
     },
@@ -230,7 +226,6 @@ export default {
   },
   methods: {
     ...mapActions(['toggleStateButtonLoading']),
-    ...mapActions(['updateLockedAttribute']),
     toggleIssueState() {
       if (!this.isClosed && this.getBlockedByIssues?.length) {
         this.$refs.blockedByIssuesModal.show();
@@ -413,11 +408,10 @@ export default {
           <gl-dropdown-divider />
           <gl-disclosure-dropdown-item
             v-gl-modal="$options.deleteModalId"
+            variant="danger"
             @action="track('click_dropdown')"
           >
-            <template #list-item>
-              <span class="gl-text-red-500">{{ deleteButtonText }}</span>
-            </template>
+            <template #list-item>{{ deleteButtonText }}</template>
           </gl-disclosure-dropdown-item>
         </template>
         <gl-disclosure-dropdown-item

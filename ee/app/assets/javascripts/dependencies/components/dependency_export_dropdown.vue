@@ -9,30 +9,36 @@ import {
 import { mapActions, mapState } from 'vuex';
 import { s__ } from '~/locale';
 import {
-  EXPORT_FORMATS,
+  EXPORT_FORMAT_CSV,
+  EXPORT_FORMAT_DEPENDENCY_LIST,
+  EXPORT_FORMAT_JSON_ARRAY,
   NAMESPACE_GROUP,
   NAMESPACE_ORGANIZATION,
   NAMESPACE_PROJECT,
 } from '../constants';
 
+const availableForContainers = (supportedContainers) => {
+  return (component) => supportedContainers.includes(component.container);
+};
+
 const exportFormats = [
   {
-    type: EXPORT_FORMATS.dependencyList,
+    type: EXPORT_FORMAT_DEPENDENCY_LIST,
     buttonText: s__('Dependencies|Export as JSON'),
-    availableFor: [NAMESPACE_PROJECT],
     testid: 'dependency-list-item',
+    available: availableForContainers([NAMESPACE_PROJECT]),
   },
   {
-    type: EXPORT_FORMATS.jsonArray,
+    type: EXPORT_FORMAT_JSON_ARRAY,
     buttonText: s__('Dependencies|Export as JSON'),
-    availableFor: [NAMESPACE_GROUP],
     testid: 'json-array-item',
+    available: availableForContainers([NAMESPACE_GROUP]),
   },
   {
-    type: EXPORT_FORMATS.csv,
+    type: EXPORT_FORMAT_CSV,
     buttonText: s__('Dependencies|Export as CSV'),
-    availableFor: [NAMESPACE_PROJECT, NAMESPACE_ORGANIZATION],
     testid: 'csv-item',
+    available: availableForContainers([NAMESPACE_PROJECT, NAMESPACE_GROUP, NAMESPACE_ORGANIZATION]),
   },
 ];
 
@@ -47,6 +53,8 @@ export default {
     GlTooltip: GlTooltipDirective,
   },
   props: {
+    // Used in availability check.
+    // eslint-disable-next-line vue/no-unused-properties
     container: {
       type: String,
       required: true,
@@ -60,7 +68,7 @@ export default {
       },
     }),
     availableFormats() {
-      return exportFormats.filter((format) => format.availableFor.includes(this.container));
+      return exportFormats.filter((format) => format.available(this));
     },
     multipleFormats() {
       return this.availableFormats.length > 1;

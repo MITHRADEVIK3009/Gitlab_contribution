@@ -8,8 +8,8 @@ title: GLQL fields
 {{< details >}}
 
 - Tier: Free, Premium, Ultimate
-- Offering: GitLab.com, GitLab Self-Managed
-- Status: Experiment
+- Offering: GitLab.com, GitLab Self-Managed, GitLab Dedicated
+- Status: Beta
 
 {{< /details >}}
 
@@ -17,7 +17,9 @@ title: GLQL fields
 
 - [Introduced](https://gitlab.com/groups/gitlab-org/-/epics/14767) in GitLab 17.4 [with a flag](../../administration/feature_flags.md) named `glql_integration`. Disabled by default.
 - Enabled on GitLab.com in GitLab 17.4 for a subset of groups and projects.
-
+- Promoted to [beta](../../policy/development_stages_support.md#beta) status in GitLab 17.10.
+- [Changed](https://gitlab.com/gitlab-org/gitlab/-/issues/476990) from experiment to beta in GitLab 17.10.
+- Enabled on GitLab.com, GitLab Self-Managed, and GitLab Dedicated in GitLab 17.10.
 {{< /history >}}
 
 {{< alert type="flag" >}}
@@ -54,7 +56,7 @@ This page lists fields available to use as filters when querying issues or work 
 **Allowed value types**:
 
 - `Enum` (one of `Issue`, `Incident`, `TestCase`, `Requirement`, `Task`, `Ticket`, `Objective`,
-  `KeyResult`, `Epic`, or `MergeRequest`)
+  `KeyResult`, or `MergeRequest`)
 - `List` (containing one or more `enum` values above)
 
 **Allowed in columns of a GLQL view**: Only for issue and work item types.
@@ -593,8 +595,8 @@ This page lists fields available to use as filters when querying issues or work 
 - If omitted when using inside a GLQL view in a group object (like an epic), `group` is assumed to
   be the current group.
 - Using the `group` field queries all objects in that group, all its subgroups, and child projects.
-- By default, issues or merge requests are searched only in direct descendant projects in a group.
-  To query in the entire hierarchy of a project use the [`includeSubgroups` field](#include-subgroups).
+- By default, issues or merge requests are searched in all descendant projects across all subgroups.
+  To query only the direct child projects of the group, set the [`includeSubgroups` field](#include-subgroups) to `false`.
 
 **Examples**:
 
@@ -1079,7 +1081,7 @@ This page lists fields available to use as filters when querying issues or work 
 - List all merge requests reviewed by current user and `@johndoe`
 
   ```plaintext
-  type = MergeRequest and reviwer = (currentUser(), @johndoe)
+  type = MergeRequest and reviewer = (currentUser(), @johndoe)
   ```
 
 ## State

@@ -70,7 +70,7 @@ import {
   TEST_DASHBOARD_GRAPHQL_SUCCESS_RESPONSE,
   TEST_CUSTOM_DASHBOARD_GRAPHQL_SUCCESS_RESPONSE,
   TEST_VISUALIZATIONS_GRAPHQL_SUCCESS_RESPONSE,
-  getGraphQLDashboard,
+  getGraphQLDashboardWithPanels,
   mockDateRangeFilterChangePayload,
   mockFilteredSearchChangePayload,
 } from '../mock_data';
@@ -206,6 +206,7 @@ describe('AnalyticsDashboard', () => {
         FilteredSearchFilter,
         RouterLink: true,
         RouterView: true,
+        ProjectsFilter,
         CustomizableDashboard: stubComponent(CustomizableDashboard, {
           methods: {
             ...stubMockMethods,
@@ -589,7 +590,9 @@ describe('AnalyticsDashboard', () => {
       ({ userDefined, slug, editingEnabled }) => {
         beforeEach(async () => {
           setupDashboard(
-            createDashboardGraphqlSuccessResponse(getGraphQLDashboard({ userDefined, slug })),
+            createDashboardGraphqlSuccessResponse(
+              getGraphQLDashboardWithPanels({ userDefined, slug }),
+            ),
             slug,
           );
 
@@ -854,7 +857,9 @@ describe('AnalyticsDashboard', () => {
   `('when a dashboard is userDefined=$userDefined is viewed', ({ userDefined, event, title }) => {
     beforeEach(() => {
       setupDashboard(
-        createDashboardGraphqlSuccessResponse(getGraphQLDashboard({ userDefined, title })),
+        createDashboardGraphqlSuccessResponse(
+          getGraphQLDashboardWithPanels({ userDefined, title }),
+        ),
       );
 
       return waitForPromises();
@@ -894,7 +899,9 @@ describe('AnalyticsDashboard', () => {
       'when the dashboard slug is "$slug" and userDefined is $userDefined then the banner is $showsBanner',
       async ({ slug, userDefined, showsBanner }) => {
         setupDashboard(
-          createDashboardGraphqlSuccessResponse(getGraphQLDashboard({ slug, userDefined })),
+          createDashboardGraphqlSuccessResponse(
+            getGraphQLDashboardWithPanels({ slug, userDefined }),
+          ),
         );
 
         await waitForPromises();
@@ -910,7 +917,7 @@ describe('AnalyticsDashboard', () => {
 
     const setupGroupDashboardWithFilters = (filters) => {
       setupDashboard(
-        createGroupDashboardGraphqlSuccessResponse(getGraphQLDashboard({ filters })),
+        createGroupDashboardGraphqlSuccessResponse(getGraphQLDashboardWithPanels({ filters })),
         'test-dashboard-with-filters',
       );
 
@@ -927,7 +934,7 @@ describe('AnalyticsDashboard', () => {
 
     const setupDashboardWithFilters = (filters) => {
       setupDashboard(
-        createDashboardGraphqlSuccessResponse(getGraphQLDashboard({ filters })),
+        createDashboardGraphqlSuccessResponse(getGraphQLDashboardWithPanels({ filters })),
         'test-dashboard-with-filters',
       );
       createWrapper({});
@@ -995,10 +1002,7 @@ describe('AnalyticsDashboard', () => {
     });
 
     describe('projects  filter', () => {
-      // In Vue3 this is kebabbed, in Vue2 it is not :( https://gitlab.com/gitlab-org/gitlab/-/issues/509355
-      const findDropdownGroupNamespace = () =>
-        findProjectsFilter().attributes('group-namespace') ||
-        findProjectsFilter().attributes('groupnamespace');
+      const findDropdownGroupNamespace = () => findProjectsFilter().props('groupNamespace');
 
       describe('when dashboard is group-level', () => {
         beforeEach(async () => {
@@ -1010,20 +1014,36 @@ describe('AnalyticsDashboard', () => {
           expect(findDropdownGroupNamespace()).toBe(TEST_CUSTOM_DASHBOARDS_GROUP.fullPath);
         });
 
+        it('synchronizes the filters with the URL', () => {
+          expect(findUrlSync().props()).toMatchObject({
+            historyUpdateMethod: HISTORY_REPLACE_UPDATE_METHOD,
+            urlParamsUpdateStrategy: URL_SET_PARAMS_STRATEGY,
+            query: filtersToQueryParams(defaultFilters),
+          });
+        });
+
         describe('on project selection', () => {
+          const selectedProject = {
+            id: 'gid://test-project',
+            name: 'test-project',
+            fullPath: 'test/project',
+          };
+
           beforeEach(async () => {
-            await findProjectsFilter().vm.$emit('projectSelected', {
-              projectNamespace: 'test-project',
-              projectId: 123,
+            await findProjectsFilter().vm.$emit('projectSelected', selectedProject);
+          });
+
+          it('synchronizes the filters with the URL', () => {
+            expect(findUrlSync().props()).toMatchObject({
+              historyUpdateMethod: HISTORY_REPLACE_UPDATE_METHOD,
+              urlParamsUpdateStrategy: URL_SET_PARAMS_STRATEGY,
+              query: filtersToQueryParams({ projectFullPath: selectedProject.fullPath }),
             });
           });
 
           it('updates the slot filters', () => {
             expect(findAllPanels().at(0).props('filters')).toMatchObject({
-              project: {
-                projectNamespace: 'test-project',
-                projectId: 123,
-              },
+              projectFullPath: selectedProject.fullPath,
             });
           });
         });

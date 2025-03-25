@@ -318,6 +318,18 @@ export default {
       await Promise.all(createRequirementPromises);
     },
     async createRequirementAtIndex(requirement, frameworkId, index = null) {
+      const controls = (
+        requirement.stagedControls ||
+        requirement.complianceRequirementsControls?.nodes ||
+        []
+      ).map((control) => ({
+        name: control.name,
+        controlType: control.controlType || 'internal',
+        externalUrl: control.externalUrl || '',
+        expression: control.expression || '',
+        ...(control.secretToken && { secretToken: control.secretToken }),
+      }));
+
       const { data } = await this.$apollo.mutate({
         mutation: createRequirementMutation,
         variables: {
@@ -326,8 +338,8 @@ export default {
             params: {
               name: requirement.name,
               description: requirement.description,
-              controlExpression: requirement.controlExpression,
             },
+            controls,
           },
         },
         ...(this.isNewFramework
@@ -374,6 +386,14 @@ export default {
       });
     },
     async updateRequirement(requirement) {
+      const controls = (requirement.stagedControls || []).map((control) => ({
+        name: control.name,
+        controlType: control.controlType || 'internal',
+        externalUrl: control.externalUrl || '',
+        expression: control.expression || '',
+        ...(control.secretToken && { secretToken: control.secretToken }),
+      }));
+
       const { data } = await this.$apollo.mutate({
         mutation: updateRequirementMutation,
         variables: {
@@ -382,8 +402,8 @@ export default {
             params: {
               name: requirement.name,
               description: requirement.description,
-              controlExpression: requirement.controlExpression,
             },
+            controls,
           },
         },
         update: (cache, result) => this.updateRequirementCacheOnUpdate(cache, result),
@@ -452,6 +472,23 @@ export default {
         try {
           if (requirement?.id) {
             await this.updateRequirement(requirement);
+            if (index !== null) {
+              const updatedRequirement = {
+                ...requirement,
+                complianceRequirementsControls: {
+                  nodes:
+                    requirement.stagedControls?.map((control) => ({
+                      id: control.id,
+                      name: control.name,
+                      controlType: control.controlType,
+                      expression: control.expression,
+                      __typename: 'ComplianceRequirementControl',
+                    })) || [],
+                  __typename: 'ComplianceRequirementControlConnection',
+                },
+              };
+              this.requirements.splice(index, 1, updatedRequirement);
+            }
           }
         } catch (error) {
           this.setError(error, error);
@@ -460,6 +497,10 @@ export default {
     },
     async handleDeleteRequirement(index) {
       const requirementToDelete = this.requirements[index];
+      if (!requirementToDelete) {
+        return;
+      }
+
       if (this.isNewFramework) {
         this.requirements.splice(index, 1);
         this.showUndoDeleteRequirementToast(requirementToDelete, index);

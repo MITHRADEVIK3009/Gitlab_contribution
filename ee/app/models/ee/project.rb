@@ -217,6 +217,8 @@ module EE
 
       has_many :project_control_compliance_statuses,
         class_name: 'ComplianceManagement::ComplianceFramework::ProjectControlComplianceStatus'
+      has_many :project_requirement_compliance_statuses,
+        class_name: 'ComplianceManagement::ComplianceFramework::ProjectRequirementComplianceStatus'
 
       # WIP v2 approval rules as part of https://gitlab.com/groups/gitlab-org/-/epics/12955
       has_many :v2_approval_rules_projects, class_name: 'MergeRequests::ApprovalRulesProject', inverse_of: :project
@@ -405,6 +407,13 @@ module EE
            .where(index_statuses: { project_id: nil })
       }
 
+      scope :with_existing_dora_records, ->(from, to) do
+        condition = Dora::DailyMetrics.in_range_of(from, to)
+                                      .where(::Project.arel_table[:id].eq(Dora::DailyMetrics.arel_table[:project_id]))
+
+        where(condition.arel.exists)
+      end
+
       scope :with_dora_scores_for_date, ->(date) do
         joins(:dora_performance_scores).where(dora_performance_scores: { date: date })
       end
@@ -555,6 +564,12 @@ module EE
         return false unless group
 
         root_ancestor.custom_roles_enabled?
+      end
+
+      def project_epics_enabled?
+        return group.project_epics_enabled? if group
+
+        ::Feature.enabled?(:project_work_item_epics, self, type: :beta)
       end
     end
 
@@ -862,8 +877,7 @@ module EE
       triggered = super
 
       if group && feature_available?(:group_webhooks)
-        if ::Feature.enabled?(:extended_expiry_webhook_execution_setting, self.namespace) &&
-            scope == :resource_access_token_hooks &&
+        if scope == :resource_access_token_hooks &&
             data[:interval] != :seven_days
           triggered.add_hooks(group_webhooks_including_extended_token_expiry)
         else

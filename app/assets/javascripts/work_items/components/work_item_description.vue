@@ -1,5 +1,6 @@
 <script>
 import { GlAlert, GlButton, GlForm, GlFormGroup, GlFormTextarea } from '@gitlab/ui';
+import { generateDescriptionAction } from 'ee_else_ce/ai/editor_actions/generate_description';
 import { helpPagePath } from '~/helpers/help_page_helper';
 import * as Sentry from '~/sentry/sentry_browser_wrapper';
 import { TYPENAME_GROUP } from '~/graphql_shared/constants';
@@ -44,6 +45,13 @@ export default {
     WorkItemDescriptionTemplateListbox,
   },
   mixins: [Tracking.mixin(), glFeatureFlagMixin()],
+  provide: {
+    editorAiActions() {
+      return window.gon?.licensed_features?.generateDescription
+        ? [generateDescriptionAction()]
+        : [];
+    },
+  },
   inject: ['isGroup'],
   props: {
     description: {
@@ -105,12 +113,17 @@ export default {
       required: false,
       default: false,
     },
+    truncationEnabled: {
+      type: Boolean,
+      required: false,
+      default: true,
+    },
   },
   markdownDocsPath: helpPagePath('user/markdown'),
   data() {
     return {
       workItem: {},
-      disableTruncation: false,
+      wasEdited: false,
       isEditing: this.editMode,
       isSubmitting: false,
       isSubmittingWithKeydown: false,
@@ -239,6 +252,12 @@ export default {
         ? `/groups/${this.fullPath}/-/uploads`
         : `/${this.fullPath}/uploads`;
     },
+    enableTruncation() {
+      /* truncationEnabled uses the local storage based setting,
+         wasEdited is a localized override for when user actions on this work item
+         should result in a full description shown. */
+      return this.truncationEnabled && !this.wasEdited;
+    },
   },
   watch: {
     updateInProgress(newValue) {
@@ -314,7 +333,10 @@ export default {
       result() {
         const isDirty = this.descriptionText !== this.workItemDescription?.description;
         const isUnchangedTemplate = this.descriptionText === this.appliedTemplate;
-        const hasContent = this.descriptionText !== '';
+        const hasContent = this.descriptionText.trim() !== '';
+        if (this.descriptionTemplate === this.descriptionText) {
+          return;
+        }
         if (!isUnchangedTemplate && (isDirty || hasContent)) {
           this.showTemplateApplyWarning = true;
         } else {
@@ -335,7 +357,7 @@ export default {
     },
     async startEditing() {
       this.isEditing = true;
-      this.disableTruncation = true;
+      this.wasEdited = true;
 
       this.descriptionText = this.createFlow
         ? this.workItemDescription?.description
@@ -393,7 +415,7 @@ export default {
       updateDraft(this.autosaveKey, this.descriptionText);
     },
     handleDescriptionTextUpdated(newText) {
-      this.disableTruncation = true;
+      this.wasEdited = true;
       this.descriptionText = newText;
       this.$emit('updateDraft', this.descriptionText);
       this.updateWorkItem();
@@ -571,7 +593,7 @@ export default {
       :work-item-id="workItemId"
       :work-item-type="workItemType"
       :can-edit="canEdit"
-      :disable-truncation="disableTruncation"
+      :enable-truncation="enableTruncation"
       :is-group="isGroup"
       :is-updating="isSubmitting"
       :without-heading-anchors="withoutHeadingAnchors"

@@ -13,6 +13,16 @@
   :idempotent: true
   :tags: []
   :queue_namespace: :activity_pub
+- :name: authorized_project_update:authorized_project_update_enqueue_group_members_refresh_authorized_projects
+  :worker_name: AuthorizedProjectUpdate::EnqueueGroupMembersRefreshAuthorizedProjectsWorker
+  :feature_category: :permissions
+  :has_external_dependencies: false
+  :urgency: :low
+  :resource_boundary: :unknown
+  :weight: 1
+  :idempotent: true
+  :tags: []
+  :queue_namespace: :authorized_project_update
 - :name: authorized_project_update:authorized_project_update_project_recalculate
   :worker_name: AuthorizedProjectUpdate::ProjectRecalculateWorker
   :feature_category: :permissions
@@ -229,16 +239,6 @@
 - :name: cronjob:analytics_usage_trends_count_job_trigger
   :worker_name: Analytics::UsageTrends::CountJobTriggerWorker
   :feature_category: :devops_reports
-  :has_external_dependencies: false
-  :urgency: :low
-  :resource_boundary: :unknown
-  :weight: 1
-  :idempotent: true
-  :tags: []
-  :queue_namespace: :cronjob
-- :name: cronjob:anti_abuse_banned_user_project_deletion_cron
-  :worker_name: AntiAbuse::BannedUserProjectDeletionCronWorker
-  :feature_category: :instance_resiliency
   :has_external_dependencies: false
   :urgency: :low
   :resource_boundary: :unknown
@@ -1228,17 +1228,6 @@
   :tags:
   - :cronjob_child
   :queue_namespace: :dependency_proxy_blob
-- :name: dependency_proxy_blob:virtual_registries_packages_destroy_orphan_cached_responses
-  :worker_name: VirtualRegistries::Packages::DestroyOrphanCachedResponsesWorker
-  :feature_category: :virtual_registry
-  :has_external_dependencies: false
-  :urgency: :low
-  :resource_boundary: :unknown
-  :weight: 1
-  :idempotent: true
-  :tags:
-  - :cronjob_child
-  :queue_namespace: :dependency_proxy_blob
 - :name: dependency_proxy_manifest:dependency_proxy_cleanup_manifest
   :worker_name: DependencyProxy::CleanupManifestWorker
   :feature_category: :virtual_registry
@@ -2134,6 +2123,16 @@
   :tags:
   - :cronjob_child
   :queue_namespace: :package_cleanup
+- :name: package_repositories:packages_conan_process_package_file
+  :worker_name: Packages::Conan::ProcessPackageFileWorker
+  :feature_category: :package_registry
+  :has_external_dependencies: false
+  :urgency: :low
+  :resource_boundary: :unknown
+  :weight: 1
+  :idempotent: true
+  :tags: []
+  :queue_namespace: :package_repositories
 - :name: package_repositories:packages_debian_generate_distribution
   :worker_name: Packages::Debian::GenerateDistributionWorker
   :feature_category: :package_registry
@@ -2775,17 +2774,6 @@
   :weight: 1
   :idempotent: true
   :tags: []
-  :queue_namespace:
-- :name: anti_abuse_banned_user_project_deletion
-  :worker_name: AntiAbuse::BannedUserProjectDeletionWorker
-  :feature_category: :instance_resiliency
-  :has_external_dependencies: false
-  :urgency: :low
-  :resource_boundary: :unknown
-  :weight: 1
-  :idempotent: true
-  :tags:
-  - :cronjob_child
   :queue_namespace:
 - :name: anti_abuse_spam_abuse_events
   :worker_name: AntiAbuse::SpamAbuseEventsWorker

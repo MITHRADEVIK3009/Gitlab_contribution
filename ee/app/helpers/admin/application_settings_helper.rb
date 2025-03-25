@@ -7,28 +7,10 @@ module Admin
     delegate :duo_availability,
       :instance_level_ai_beta_features_enabled,
       :enabled_expanded_logging,
-      to: :'Gitlab::CurrentSettings.current_application_settings'
-
-    def ai_powered_testing_agreement
-      safe_format(
-        s_('AIPoweredSM|By enabling this feature, you agree to the %{link_start}GitLab Testing Agreement%{link_end}.'),
-        tag_pair_for_link(gitlab_testing_agreement_url))
-    end
-
-    def ai_powered_description
-      safe_format(
-        s_('AIPoweredSM|Enable %{link_start}AI-powered features%{link_end} for this instance.'),
-        tag_pair_for_link(ai_powered_docs_url))
-    end
-
-    def direct_connections_description
-      safe_format(
-        s_('AIPoweredSM|Disable %{link_start}direct connections%{link_end} for this instance.'),
-        tag_pair_for_link(direct_connections_docs_url))
-    end
+      to: :current_application_settings
 
     def admin_display_duo_addon_settings?
-      CloudConnector::AvailableServices.find_by_name(:code_suggestions)&.purchased?
+      GitlabSubscriptions::AddOnPurchase.for_self_managed.for_duo_pro_or_duo_enterprise.active.any?
     end
 
     def admin_duo_home_app_data
@@ -36,6 +18,7 @@ module Admin
       {
         duo_seat_utilization_path: admin_gitlab_duo_seat_utilization_index_path,
         duo_configuration_path: admin_gitlab_duo_configuration_index_path,
+        duo_configurable: admin_display_duo_addon_settings?.to_s,
         add_duo_pro_seats_url: add_duo_pro_seats_url(subscription_name),
         subscription_name: subscription_name,
         is_bulk_add_on_assignment_enabled: 'true',
@@ -96,6 +79,13 @@ module Admin
     end
 
     private
+
+    def current_application_settings
+      # clear cached settings so that duo_availability shows up correctly
+      Gitlab::CurrentSettings.expire_current_application_settings
+
+      Gitlab::CurrentSettings.current_application_settings
+    end
 
     # rubocop:disable Gitlab/DocumentationLinks/HardcodedUrl
     # We want to link SaaS docs for flexibility for every URL related to Code Suggestions on Self Managed.

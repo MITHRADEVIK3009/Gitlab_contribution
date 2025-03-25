@@ -58,6 +58,7 @@ module EE
 
     class_methods do
       extend ::Gitlab::Utils::Override
+      include ::Gitlab::Utils::StrongMemoize
 
       def with_api_entity_associations
         super.preload(:sync_object)
@@ -74,6 +75,14 @@ module EE
 
         keyset_order.apply_cursor_conditions(non_epic_children.includes(:parent_link)).reorder(keyset_order)
       end
+
+      override :available_features_for_issue_types
+      def available_features_for_issue_types
+        super.tap do |available_features|
+          available_features[:move_and_clone] += %w[epic]
+        end
+      end
+      strong_memoize_attr :available_features_for_issue_types
     end
 
     def average_progress_of_children
@@ -86,16 +95,12 @@ module EE
 
     override :skip_metrics?
     def skip_metrics?
-      super || epic_work_item?
+      super || group_epic_work_item?
     end
 
     override :use_elasticsearch?
     def use_elasticsearch?
       namespace.use_elasticsearch?
-    end
-
-    def epic_work_item?
-      work_item_type.epic?
     end
 
     def es_parent
@@ -123,6 +128,21 @@ module EE
           end
         end
       end
+    end
+
+    override :supports_parent?
+    def supports_parent?
+      return false if work_item_type.issue? && !licensed_feature_available?(:epics)
+      return false if work_item_type.epic? && !licensed_feature_available?(:subepics)
+
+      hierarchy_supports_parent?
+    end
+
+    override :custom_notification_target_name
+    def custom_notification_target_name
+      return 'epic' if work_item_type.epic?
+
+      super
     end
 
     private

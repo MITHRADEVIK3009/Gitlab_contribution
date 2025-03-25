@@ -29,6 +29,14 @@ module ComplianceManagement
         class_name: 'ComplianceManagement::ComplianceFramework::ComplianceRequirementsControl'
       has_many :project_control_compliance_statuses,
         class_name: 'ComplianceManagement::ComplianceFramework::ProjectControlComplianceStatus'
+      has_many :project_requirement_compliance_statuses,
+        class_name: 'ComplianceManagement::ComplianceFramework::ProjectRequirementComplianceStatus'
+
+      def delete_compliance_requirements_controls
+        ComplianceManagement::ComplianceFramework::ComplianceRequirementsControl
+          .where(compliance_requirement: self)
+          .delete_all
+      end
 
       private
 

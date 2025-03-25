@@ -1428,7 +1428,7 @@ RSpec.describe Issues::UpdateService, :mailer, feature_category: :team_planning 
       end
     end
 
-    context 'move issue to another project' do
+    context 'move issue to another project or group' do
       shared_examples 'move issue to another project' do
         let_it_be(:target_project) { create(:project) }
 
@@ -1442,9 +1442,10 @@ RSpec.describe Issues::UpdateService, :mailer, feature_category: :team_planning 
               expect(service).to receive(:execute).and_call_original
             end
 
-            new_issue = update_issue(target_project: target_project)
+            new_issue = update_issue(target_container: target_project)
 
             expect(new_issue.project).to eq(target_project)
+            expect(new_issue.title).to eq(issue.title)
           end
         end
       end
@@ -1468,44 +1469,104 @@ RSpec.describe Issues::UpdateService, :mailer, feature_category: :team_planning 
           end
         end
       end
-    end
 
-    context 'clone an issue' do
-      context 'valid project' do
-        let(:target_project) { create(:project) }
+      context 'when target container is a group' do
+        context 'without access to the group' do
+          let_it_be(:target_container) { create(:group) }
 
-        before do
-          target_project.add_maintainer(user)
-        end
+          it 'does not call any clone service' do
+            expect(WorkItems::DataSync::MoveService).not_to receive(:new)
+            expect(Issues::MoveService).not_to receive(:new)
 
-        it 'calls the move service with the proper issue and project' do
-          clone_stub = instance_double(Issues::CloneService)
-          allow(Issues::CloneService).to receive(:new).and_return(clone_stub)
-          allow(clone_stub).to receive(:execute).with(issue, target_project, with_notes: nil).and_return(issue)
-
-          expect(clone_stub).to receive(:execute).with(issue, target_project, with_notes: nil)
-
-          update_issue(target_clone_project: target_project)
+            update_issue(target_container: target_container)
+          end
         end
       end
     end
 
-    context 'clone an issue with notes' do
-      context 'valid project' do
-        let(:target_project) { create(:project) }
+    context 'clone an issue' do
+      shared_examples 'clone an issue' do
+        context 'clone' do
+          let_it_be(:target_project) { create(:project) }
 
+          before do
+            target_project.add_maintainer(user)
+          end
+
+          it 'calls the move service with the proper issue and project' do
+            expect_next_instance_of(clone_service_class) do |service|
+              expect(service).to receive(:execute).and_call_original
+            end
+
+            new_issue = update_issue(target_clone_container: target_project)
+
+            expect(new_issue.project).to eq(target_project)
+            expect(new_issue.title).to eq(issue.title)
+          end
+
+          context 'clone an issue with notes' do
+            it 'calls the move service with the proper issue and project' do
+              expect_next_instance_of(clone_service_class) do |service|
+                expect(service).to receive(:execute).and_call_original
+              end
+
+              new_issue = update_issue(target_clone_container: target_project, clone_with_notes: true)
+
+              expect(new_issue.project).to eq(target_project)
+              expect(new_issue.title).to eq(issue.title)
+              expect(new_issue.notes.count).to eq(issue.notes.count)
+            end
+          end
+        end
+      end
+
+      context 'with work_item_move_and_clone disabled' do
         before do
-          target_project.add_maintainer(user)
+          stub_feature_flags(work_item_move_and_clone: false)
         end
 
-        it 'calls the move service with the proper issue and project' do
-          clone_stub = instance_double(Issues::CloneService)
-          allow(Issues::CloneService).to receive(:new).and_return(clone_stub)
-          allow(clone_stub).to receive(:execute).with(issue, target_project, with_notes: true).and_return(issue)
+        it_behaves_like 'clone an issue' do
+          let(:clone_service_class) { Issues::CloneService }
+        end
+      end
 
-          expect(clone_stub).to receive(:execute).with(issue, target_project, with_notes: true)
+      context 'with work_item_move_and_clone enabled' do
+        before do
+          stub_feature_flags(work_item_move_and_clone: true)
+        end
 
-          update_issue(target_clone_project: target_project, clone_with_notes: true)
+        it_behaves_like 'clone an issue' do
+          let(:clone_service_class) { ::WorkItems::DataSync::CloneService }
+        end
+      end
+
+      context 'when target container is a group' do
+        context 'without access to the group' do
+          let_it_be(:target_container) { create(:group) }
+
+          it 'does not call any clone service' do
+            expect(WorkItems::DataSync::CloneService).not_to receive(:new)
+            expect(Issues::CloneService).not_to receive(:new)
+
+            update_issue(target_clone_container: target_container, clone_with_notes: true)
+          end
+        end
+
+        context 'when user has access to the group' do
+          let_it_be(:target_container) { group }
+
+          context 'with work_item_move_and_clone disabled' do
+            before do
+              stub_feature_flags(work_item_move_and_clone: false)
+            end
+
+            it 'does not call any clone service' do
+              expect(WorkItems::DataSync::CloneService).not_to receive(:new)
+              expect(Issues::CloneService).not_to receive(:new)
+
+              update_issue(target_clone_container: target_container, clone_with_notes: true)
+            end
+          end
         end
       end
     end

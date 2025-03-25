@@ -73,19 +73,19 @@ FactoryBot.define do
         # This is because successful convergence of actual & desired states may span more than 1 reconciliation cycle
         workspace.update!(
           desired_state_updated_at: 2.seconds.ago,
+          actual_state_updated_at: 3.seconds.ago,
           responded_to_agent_at: 1.second.ago
         )
       else
         unless evaluator.without_workspace_variables
-          workspace_variables = RemoteDevelopment::WorkspaceOperations::Create::WorkspaceVariables.variables(
+          workspace_variables = RemoteDevelopment::WorkspaceOperations::Create::WorkspaceVariablesBuilder.build(
             name: workspace.name,
             dns_zone: workspace.workspaces_agent_config.dns_zone,
             personal_access_token_value: workspace.personal_access_token.token,
             user_name: workspace.user.name,
             user_email: workspace.user.email,
             workspace_id: workspace.id,
-            vscode_extension_marketplace:
-              WebIde::Settings::DefaultSettings.default_settings.fetch(:vscode_extension_marketplace).first,
+            vscode_extension_marketplace: ::WebIde::ExtensionMarketplacePreset.open_vsx.values,
             variables: []
           )
 
@@ -96,12 +96,14 @@ FactoryBot.define do
 
         if workspace.desired_state == workspace.actual_state
           # The most recent activity was a poll that reconciled the desired and actual state.
-          desired_state_updated_at = 2.seconds.ago
+          desired_state_updated_at = 3.seconds.ago
+          actual_state_updated_at = 2.seconds.ago
           responded_to_agent_at = 1.second.ago
         else
           # The most recent activity was a user action which updated the desired state to be different
           # than the actual state.
           desired_state_updated_at = 1.second.ago
+          actual_state_updated_at = 3.seconds.ago
           responded_to_agent_at = 2.seconds.ago
         end
 
@@ -109,10 +111,11 @@ FactoryBot.define do
           # NOTE: created_at and updated_at are not currently used in any logic, but we set them to be
           #       before desired_state_updated_at or responded_to_agent_at to ensure the record represents
           #       a realistic condition.
-          created_at: 3.seconds.ago,
-          updated_at: 3.seconds.ago,
+          created_at: 4.seconds.ago,
+          updated_at: 4.seconds.ago,
 
           desired_state_updated_at: desired_state_updated_at,
+          actual_state_updated_at: actual_state_updated_at,
           responded_to_agent_at: responded_to_agent_at
         )
       end

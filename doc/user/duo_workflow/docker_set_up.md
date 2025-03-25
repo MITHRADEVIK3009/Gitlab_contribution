@@ -2,24 +2,28 @@
 stage: AI-powered
 group: Duo Workflow
 info: To determine the technical writer assigned to the Stage/Group associated with this page, see https://handbook.gitlab.com/handbook/product/ux/technical-writing/#assignments
-title: Set up GitLab Duo Workflow
+title: Set up Docker for GitLab Duo Workflow (optional)
 ---
 
 {{< details >}}
 
 - Tier: Ultimate
 - Offering: GitLab.com
-- Status: Experiment
+- Status: Private beta
 
 {{< /details >}}
 
 {{< alert type="warning" >}}
 
-This feature is considered [experimental](../../policy/development_stages_support.md) and is not intended for customer usage outside of initial design partners. We expect major changes to this feature.
+This feature is [a private beta](../../policy/development_stages_support.md) and is not intended for customer usage outside of initial design partners. We expect major changes to this feature.
 
 {{< /alert >}}
 
 Use the following guide to set up GitLab Duo Workflow with Docker.
+
+This is not the preferred method to run Workflow.
+If you have VS Code and at least version 5.16.0 of the GitLab Workflow extension for VS Code,
+you can use Workflow. For more information, see [the prerequisites](_index.md#prerequisites).
 
 ## Install Docker and set the socket file path
 
@@ -60,12 +64,13 @@ that get installed with the script.
 
 1. Install a Docker container engine, such as [Rancher Desktop](https://docs.rancherdesktop.io/getting-started/installation/).
 1. Set the Docker socket path and Docker settings in VS Code:
-   1. Open VS Code, then open its settings:
+   1. Open VS Code, then open the [Command Palette](https://code.visualstudio.com/docs/getstarted/userinterface#_command-palette):
       - On macOS: <kbd>Cmd</kbd> + <kbd>,</kbd>
       - On Windows and Linux: <kbd>Ctrl</kbd> + <kbd>,</kbd>
-   1. In the upper-right corner, select the **Open Settings (JSON)** icon.
-   1. Add the Docker socket path setting `gitlab.duoWorkflow.dockerSocket`, according to your container manager, and save your settings file.
-   Some examples for common container managers on macOS, where you would replace `<your_user>` with your user's home folder:
+   1. In the open Command Palette search for `settings.json`.
+   1. Add a line to `settings.json` that defines the Docker socket path setting `gitlab.duoWorkflow.dockerSocket`,
+      according to your container manager, and save your settings file. Some examples for common container
+      managers on macOS, where you would replace `<your_user>` with your user's home folder:
 
       - Rancher Desktop:
 

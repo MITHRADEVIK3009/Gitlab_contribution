@@ -2,26 +2,24 @@
 
 module AmazonQ
   class QuickActionsController < ApplicationController
-    before_action :set_note_and_merge_request
+    before_action :set_note_and_noteable
     before_action :authorize_amazon_q_action
+
+    feature_category :duo_chat
 
     def create
       execute_amazon_q_command(permitted_params[:command])
     end
 
-    def fix
-      execute_amazon_q_command('fix')
-    end
-
     private
 
-    def set_note_and_merge_request
+    def set_note_and_noteable
       @note = Note.find(permitted_params[:note_id])
-      @merge_request = @note.noteable
+      @noteable = @note.noteable
     end
 
     def authorize_amazon_q_action
-      return if Ability.allowed?(current_user, :trigger_amazon_q, @merge_request)
+      return if Ability.allowed?(current_user, :trigger_amazon_q, @noteable)
 
       render json: { error: 'Unauthorized' }, status: :unauthorized
     end
@@ -29,7 +27,7 @@ module AmazonQ
     def validate_command(command)
       ::Ai::AmazonQValidateCommandSourceService.new(
         command: command,
-        source: @merge_request
+        source: @noteable
       ).validate
     rescue Ai::AmazonQValidateCommandSourceService::UnsupportedCommandError => error
       render json: { error: error.message }, status: :unprocessable_entity
@@ -41,7 +39,7 @@ module AmazonQ
       Ai::AmazonQ::AmazonQTriggerService.new(
         user: current_user,
         command: command,
-        source: @merge_request,
+        source: @noteable,
         note: @note,
         input: "",
         discussion_id: @note.discussion_id

@@ -8,6 +8,10 @@ import ClipboardButton from '~/vue_shared/components/clipboard_button.vue';
 import createMockApollo from 'helpers/mock_apollo_helper';
 import waitForPromises from 'helpers/wait_for_promises';
 import { mountExtended, extendedWrapper } from 'helpers/vue_test_utils_helper';
+import {
+  removeAuditEventsStreamingDestination,
+  removeLegacyAuditEventsStreamingDestination,
+} from 'ee/audit_events/graphql/cache_update';
 import getNamespaceFiltersQuery from 'ee/audit_events/graphql/queries/get_namespace_filters.query.graphql';
 import externalAuditEventDestinationCreate from 'ee/audit_events/graphql/mutations/create_external_destination.mutation.graphql';
 import externalAuditEventDestinationUpdate from 'ee/audit_events/graphql/mutations/update_external_destination.mutation.graphql';
@@ -40,6 +44,7 @@ import {
   destinationHeaderUpdateMutationPopulator,
   destinationHeaderDeleteMutationPopulator,
   groupPath,
+  mockConsolidatedAPIExternalDestinations,
   mockExternalDestinations,
   mockInstanceExternalDestinations,
   mockExternalDestinationHeader,
@@ -69,6 +74,8 @@ import {
 } from '../../mock_data';
 
 jest.mock('~/alert');
+jest.mock('ee/audit_events/graphql/cache_update');
+
 Vue.use(VueApollo);
 
 describe('StreamDestinationEditor', () => {
@@ -81,6 +88,7 @@ describe('StreamDestinationEditor', () => {
   const createComponent = ({
     mountFn = mountExtended,
     props = {},
+    provide = {},
     apolloHandlers = [
       [
         externalAuditEventDestinationCreate,
@@ -98,6 +106,7 @@ describe('StreamDestinationEditor', () => {
         groupPath: groupPathProvide,
         maxHeaders,
         auditEventDefinitions: mockAuditEventDefinitions,
+        ...provide,
       },
       propsData: {
         ...props,
@@ -144,6 +153,8 @@ describe('StreamDestinationEditor', () => {
     extendedWrapper(findHeadersRows().at(trIdx)).findByTestId('header-name-input');
   const findHeaderValueInput = (trIdx) =>
     extendedWrapper(findHeadersRows().at(trIdx)).findByTestId('header-value-input');
+  const findHeaderActiveInput = (trIdx) =>
+    extendedWrapper(findHeadersRows().at(trIdx)).findByTestId('header-active-input');
 
   const setHeaderNameInput = (trIdx, name) => findHeaderNameInput(trIdx).setValue(name);
   const setHeaderValueInput = (trIdx, value) => findHeaderValueInput(trIdx).setValue(value);
@@ -173,6 +184,63 @@ describe('StreamDestinationEditor', () => {
 
   afterEach(() => {
     createAlert.mockClear();
+  });
+
+  describe('when useConsolidatedAuditEventStreamDestApi is enabled', () => {
+    const item = mockConsolidatedAPIExternalDestinations[0];
+
+    beforeEach(() => {
+      createComponent({
+        props: { item },
+        provide: {
+          glFeatures: { useConsolidatedAuditEventStreamDestApi: true },
+        },
+      });
+    });
+
+    it('renders the destination correctly', () => {
+      expect(findWarningMessage().exists()).toBe(false);
+      expect(findDestinationName().element.value).toBe('HTTP Destination 1');
+      expect(findDestinationUrl().element.value).toBe('http://destination1.local');
+      expect(findDestinationUrl().attributes('disabled')).toBeDefined();
+      expect(findVerificationToken().props('value')).toBe('id5hzCbERzSkQ82tAs16tH5Y');
+      expect(findClipboardButton().props('text')).toBe('id5hzCbERzSkQ82tAs16tH5Y');
+      expect(findHeaderNameInput(0).element.value).toBe('key1');
+      expect(findHeaderValueInput(0).element.value).toBe('test');
+      expect(findHeaderActiveInput(0).element.value).toBe('true');
+      expect(findFilters().props()).toStrictEqual({
+        value: ['user_created'],
+      });
+      expect(findNamespaceFilters().props()).toMatchObject({
+        value: mockNamespaceFilter('myGroup/project1'),
+      });
+      expect(findDeleteModal().props('item')).toBe(item);
+    });
+
+    describe('when there is an error on adding a destination header', () => {
+      it('should call removeAuditEventsStreamingDestination', async () => {
+        createComponent({
+          apolloHandlers: [
+            [
+              externalAuditEventDestinationCreate,
+              jest.fn().mockResolvedValue(destinationCreateMutationPopulator()),
+            ],
+            [
+              externalAuditEventDestinationHeaderCreate,
+              jest.fn().mockResolvedValue(destinationHeaderCreateMutationPopulator(['error'])),
+            ],
+            [deleteExternalDestination, defaultDeleteSpy],
+          ],
+          provide: {
+            glFeatures: { useConsolidatedAuditEventStreamDestApi: true },
+          },
+        });
+
+        await submitFormWithHeaders();
+
+        expect(removeAuditEventsStreamingDestination).toHaveBeenCalled();
+      });
+    });
   });
 
   describe('Group StreamDestinationEditor', () => {
@@ -354,6 +422,26 @@ describe('StreamDestinationEditor', () => {
         expect(wrapper.emitted('added')).toBeUndefined();
       });
 
+      it('should call removeLegacyAuditEventsStreamingDestination when server returns error while adding headers', async () => {
+        createComponent({
+          apolloHandlers: [
+            [
+              externalAuditEventDestinationCreate,
+              jest.fn().mockResolvedValue(destinationCreateMutationPopulator()),
+            ],
+            [
+              externalAuditEventDestinationHeaderCreate,
+              jest.fn().mockResolvedValue(destinationHeaderCreateMutationPopulator(['error'])),
+            ],
+            [deleteExternalDestination, defaultDeleteSpy],
+          ],
+        });
+
+        await submitFormWithHeaders();
+
+        expect(removeLegacyAuditEventsStreamingDestination).toHaveBeenCalled();
+      });
+
       it('should not emit add destination event and reports error when network error occurs while adding headers', async () => {
         const sentryError = new Error('Network error');
         const sentryCaptureExceptionSpy = jest.spyOn(Sentry, 'captureException');
@@ -518,7 +606,6 @@ describe('StreamDestinationEditor', () => {
         });
 
         it('renders the delete modal', () => {
-          expect(findDeleteModal().exists()).toBe(true);
           expect(findDeleteModal().props('item')).toBe(item);
         });
 

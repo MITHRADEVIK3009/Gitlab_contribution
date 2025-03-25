@@ -1,11 +1,9 @@
 import { withVuexStore } from 'storybook_addons/vuex_store';
 import {
   defaultStageConfig,
-  defaultGroupLabels,
   formEvents,
   selectedValueStream,
   selectedValueStreamStages,
-  formSubmissionErrors as createValueStreamErrors,
 } from './stories_constants';
 import ValueStreamForm from './value_stream_form.vue';
 
@@ -27,12 +25,8 @@ const createStoryWithState = ({ state = {} } = {}) => {
       state: {
         defaultStageConfig,
         formEvents,
-        defaultGroupLabels,
         isLoading: false,
         ...state,
-      },
-      actions: {
-        fetchGroupLabels: () => true,
       },
     }),
   });
@@ -71,19 +65,6 @@ export const EditValueStreamWithHiddenStages = {
     state: {
       selectedValueStream,
       stages: selectedValueStreamStages({ addCustomStage: true, hideStages: true }),
-    },
-  }),
-  args: {
-    isEditing: true,
-  },
-};
-
-export const WithFormSubmissionErrors = {
-  render: createStoryWithState({
-    state: {
-      selectedValueStream,
-      stages: selectedValueStreamStages({ addCustomStage: true }),
-      createValueStreamErrors,
     },
   }),
   args: {

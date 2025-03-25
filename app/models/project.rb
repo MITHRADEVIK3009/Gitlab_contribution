@@ -427,6 +427,7 @@ class Project < ApplicationRecord
 
   has_many :container_registry_protection_rules, class_name: 'ContainerRegistry::Protection::Rule', inverse_of: :project
   has_many :container_registry_protection_tag_rules, class_name: 'ContainerRegistry::Protection::TagRule', inverse_of: :project
+
   # Container repositories need to remove data from the container registry,
   # which is not managed by the DB. Hence we're still using dependent: :destroy
   # here.
@@ -841,8 +842,8 @@ class Project < ApplicationRecord
 
   scope :with_topic, ->(topic) { where(id: topic.project_topics.select(:project_id)) }
 
-  scope :with_topic_by_name, ->(topic_name) do
-    topic = Projects::Topic.find_by_name(topic_name)
+  scope :with_topic_by_name_and_organization_id, ->(topic_name, organization_ids) do
+    topic = Projects::Topic.find_by_name_and_organization_id(topic_name, organization_ids)
 
     topic ? with_topic(topic) : none
   end
@@ -2012,7 +2013,6 @@ class Project < ApplicationRecord
     # seven_days interval but we have a setting to allow webhook execution
     # for thirty_days and sixty_days interval too.
     if hooks_scope == :resource_access_token_hooks &&
-        ::Feature.enabled?(:extended_expiry_webhook_execution_setting, self.namespace) &&
         data[:interval] != :seven_days &&
         !self.extended_prat_expiry_webhooks_execute?
 
@@ -2289,11 +2289,20 @@ class Project < ApplicationRecord
   end
 
   def public_pages?
-    !!project_feature&.public_pages?
+    !private_pages?
   end
 
   def private_pages?
-    !!project_feature&.private_pages?
+    return false unless Gitlab.config.pages.access_control
+
+    pages_access_control_forced_by_ancestor? ||
+      !!project_feature&.private_pages?
+  end
+
+  def pages_access_control_forced_by_ancestor?
+    return true if ::Gitlab::Pages.access_control_is_forced?
+
+    namespace.pages_access_control_forced_by_self_or_ancestor?
   end
 
   def operations_enabled?
@@ -2647,7 +2656,9 @@ class Project < ApplicationRecord
     Gitlab::Ci::Variables::Collection.new.tap do |variables|
       break unless pages_enabled?
 
-      variables.append(key: 'CI_PAGES_DOMAIN', value: Gitlab.config.pages.host)
+      variables
+        .append(key: 'CI_PAGES_DOMAIN', value: Gitlab.config.pages.host)
+        .append(key: 'CI_PAGES_HOSTNAME', value: pages_hostname)
     end
   end
 
@@ -2954,7 +2965,6 @@ class Project < ApplicationRecord
     return {} unless !forked? && git_objects_poolable?
 
     {
-      repository_storage: repository_storage,
       pool_repository: pool_repository || create_new_pool_repository
     }
   end
@@ -3313,6 +3323,11 @@ class Project < ApplicationRecord
     group&.work_items_alpha_feature_flag_enabled? || Feature.enabled?(:work_items_alpha)
   end
 
+  def work_item_status_feature_available?
+    (group&.work_item_status_feature_available? || Feature.enabled?(:work_item_status_feature_flag, type: :wip)) &&
+      licensed_feature_available?(:work_item_status)
+  end
+
   def glql_integration_feature_flag_enabled?
     group&.glql_integration_feature_flag_enabled? || Feature.enabled?(:glql_integration, self)
   end
@@ -3463,7 +3478,7 @@ class Project < ApplicationRecord
   end
 
   def uploads_sharding_key
-    { namespace_id: namespace_id }
+    { project_id: id }
   end
 
   def pages_url_builder(options = nil)
@@ -3471,6 +3486,18 @@ class Project < ApplicationRecord
       Gitlab::Pages::UrlBuilder.new(self, options)
     end
   end
+
+  def has_container_registry_protected_tag_rules?(action:, access_level:)
+    strong_memoize_with(:has_container_registry_protected_tag_rules, action, access_level) do
+      container_registry_protection_tag_rules.for_actions_and_access([action], access_level).exists?
+    end
+  end
+
+  def job_token_policies_enabled?
+    Feature.enabled?(:add_policies_to_ci_job_token, self) ||
+      namespace.root_ancestor.namespace_settings&.job_token_policies_enabled?
+  end
+  strong_memoize_attr :job_token_policies_enabled?
 
   private
 

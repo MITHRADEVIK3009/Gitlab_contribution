@@ -736,6 +736,40 @@ RSpec.describe QuickActions::InterpretService, feature_category: :team_planning 
       end
     end
 
+    context 'set_parent command' do
+      context 'on an issue' do
+        let_it_be(:issue) { create(:issue, project: project) }
+
+        context 'when epics are enabled' do
+          before do
+            stub_licensed_features(epics: true)
+          end
+
+          it 'allows the /set_parent command' do
+            expect(service.available_commands(issue)).to include(a_hash_including(name: :set_parent))
+          end
+        end
+
+        context 'when epics are disabled' do
+          before do
+            stub_licensed_features(epics: false)
+          end
+
+          it 'does not allow the /set_parent command' do
+            expect(service.available_commands(issue)).not_to include(a_hash_including(name: :set_parent))
+          end
+        end
+      end
+
+      context 'on a work_item' do
+        let_it_be(:work_item) { create(:work_item, :task, project: project) }
+
+        it 'allows the /set_parent command' do
+          expect(service.available_commands(work_item)).to include(a_hash_including(name: :set_parent))
+        end
+      end
+    end
+
     context 'epic command' do
       let_it_be_with_reload(:epic) { create(:epic, group: group) }
       let_it_be_with_reload(:private_epic) { create(:epic, group: create(:group, :private)) }
@@ -1545,6 +1579,29 @@ RSpec.describe QuickActions::InterpretService, feature_category: :team_planning 
       end
     end
 
+    describe 'milestone command' do
+      context 'on group-level work items' do
+        let_it_be(:group_milestone) { create(:milestone, group: group, title: 'Group Milestone') }
+        let_it_be(:group_work_item) { create(:work_item, :epic, :group_level, namespace: group) }
+        let_it_be(:group_service) { described_class.new(container: group, current_user: developer) }
+
+        before do
+          group.add_developer(developer)
+          stub_licensed_features(epics: true)
+        end
+
+        it 'includes the milestone command in available commands for group level work items' do
+          expect(group_service.available_commands(group_work_item)).to include(a_hash_including(name: :milestone))
+        end
+
+        it 'updates the milestone on a group level work item' do
+          _, updates, _ = group_service.execute("/milestone %\"#{group_milestone.title}\"", group_work_item)
+
+          expect(updates).to eq(milestone_id: group_milestone.id)
+        end
+      end
+    end
+
     describe 'unassign command' do
       let(:content) { '/unassign' }
       let(:issue) { create(:issue, project: project, assignees: [user, user2]) }
@@ -1903,6 +1960,118 @@ RSpec.describe QuickActions::InterpretService, feature_category: :team_planning 
           let(:content) { "/duplicate #{Gitlab::UrlBuilder.build(duplicate_item)}" }
           let(:issuable) { canonical_item }
         end
+      end
+    end
+  end
+
+  describe 'clone issue command' do
+    let(:content) { "/clone #{group.full_path}" }
+    let(:group_service) { described_class.new(container: group, current_user: current_user) }
+    let_it_be(:work_item) { create(:work_item, :epic_with_legacy_epic, :group_level, namespace: group) }
+
+    before do
+      group.add_maintainer(current_user)
+      stub_licensed_features(epics: true)
+    end
+
+    context "when work item type is an epic" do
+      it "/clone is available" do
+        _, explanations = group_service.explain(content, work_item)
+
+        expected_string = "Clones this item, without comments, to #{group.full_path}."
+        expect(explanations).to match_array([_(expected_string)])
+      end
+
+      it "recognizes the clone action when move and clone commands are supported" do
+        expect(service.available_commands(work_item).pluck(:name)).to include(:clone)
+      end
+
+      it "does not recognize the clone action when move and clone commands are not supported" do
+        allow(work_item).to receive(:supports_move_and_clone?).and_return(false)
+        expect(service.available_commands(work_item).pluck(:name)).not_to include(:clone)
+      end
+
+      it 'returns the clone item message' do
+        _, _, message = service.execute("/clone #{group.full_path}", work_item)
+        translated_string = _("Cloned this item to %{group_full_path}.")
+        formatted_message = format(translated_string, group_full_path: group.full_path.to_s)
+
+        expect(message).to  eq(formatted_message)
+      end
+
+      it 'returns clone item failure message when the referenced group is not found' do
+        _, _, message = service.execute('/clone invalid', work_item)
+
+        expect(message).to eq(_("Unable to clone. Target project or group doesn't exist or doesn't support this item type."))
+      end
+
+      it 'returns clone item failure message when the path provided is to a project' do
+        _, _, message = service.execute("/clone #{project.full_path}", work_item)
+
+        expect(message).to eq(_("Unable to clone. Target project or group doesn't exist or doesn't support this item type."))
+      end
+
+      it 'returns clone item failure message when the referenced group not authorized' do
+        _, _, message = service.execute("/clone #{create(:group).full_path}", work_item)
+
+        expect(message).to eq(_("Unable to clone. Insufficient permissions."))
+      end
+    end
+  end
+
+  describe '/move issue command' do
+    let(:target_group) { create(:group) }
+    let(:content) { "/move #{target_group.full_path}" }
+    let(:group_service) { described_class.new(container: group, current_user: current_user) }
+    let_it_be(:work_item) { create(:work_item, :epic_with_legacy_epic, :group_level, namespace: group) }
+
+    before do
+      group.add_maintainer(current_user)
+      target_group.add_maintainer(current_user)
+      stub_licensed_features(epics: true)
+    end
+
+    context "when work item type is epic" do
+      it "/move is available" do
+        _, explanations = group_service.explain(content, work_item)
+
+        expected_string = "Moves this item to #{target_group.full_path}."
+        expect(explanations).to match_array([_(expected_string)])
+      end
+
+      it 'recognizes the move action when move and clone is supported' do
+        expect(service.available_commands(work_item).pluck(:name)).to include(:move)
+      end
+
+      it "does not recognize the move action when move and clone commands are not supported" do
+        allow(work_item).to receive(:supports_move_and_clone?).and_return(false)
+        expect(service.available_commands(work_item).pluck(:name)).not_to include(:move)
+      end
+
+      it "returns the move item message" do
+        _, _, message = service.execute(content, work_item)
+        translated_string = _("Moved this item to %{group_full_path}.")
+        formatted_message = format(translated_string, group_full_path: target_group.full_path.to_s)
+
+        expect(message).to  eq(formatted_message)
+      end
+
+      it "returns move item failure message when target group is not found" do
+        _, _, message = service.execute('/move invalid', work_item)
+
+        expect(message).to eq(_("Unable to move. Target project or group doesn't exist or doesn't support this item type."))
+      end
+
+      it "returns move item failure message when the path provided is to a project" do
+        _, _, message = service.execute("/move #{project.full_path}", work_item)
+
+        expect(message).to eq(_("Unable to move. Target project or group doesn't exist or doesn't support this item type."))
+      end
+
+      it 'returns move item failure message when the referenced group not authorized' do
+        _, _, message = service.execute("/move #{create(:group).full_path}", work_item)
+
+        expect(message).to eq(_("Unable to move. Insufficient permissions."))
       end
     end
   end

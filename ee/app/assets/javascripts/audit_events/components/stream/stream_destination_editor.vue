@@ -14,6 +14,7 @@ import {
 import { isEqual } from 'lodash';
 import { GlTooltipDirective as GlTooltip } from '@gitlab/ui/dist/directives/tooltip';
 import * as Sentry from '~/sentry/sentry_browser_wrapper';
+import glFeatureFlagMixin from '~/vue_shared/mixins/gl_feature_flags_mixin';
 import { createAlert } from '~/alert';
 import ClipboardButton from '~/vue_shared/components/clipboard_button.vue';
 import externalAuditEventDestinationCreate from '../../graphql/mutations/create_external_destination.mutation.graphql';
@@ -44,6 +45,7 @@ import {
 import {
   addAuditEventsStreamingDestination,
   removeAuditEventsStreamingDestination,
+  removeLegacyAuditEventsStreamingDestination,
   addAuditEventStreamingHeader,
   removeAuditEventStreamingHeader,
   updateEventTypeFilters,
@@ -83,6 +85,7 @@ export default {
   directives: {
     GlTooltip,
   },
+  mixins: [glFeatureFlagMixin()],
   inject: ['groupPath', 'maxHeaders'],
   props: {
     item: {
@@ -139,10 +142,7 @@ export default {
       );
     },
     isEditing() {
-      return (
-        Boolean(this.item?.destinationUrl) ||
-        (this.item?.name !== this.destinationName && Boolean(this.item?.destinationUrl))
-      );
+      return Boolean(this.item?.destinationUrl || this.item?.config?.url);
     },
     addButtonName() {
       return this.isEditing
@@ -229,10 +229,13 @@ export default {
   },
   mounted() {
     this.headers = mapItemHeadersToFormData(this.item);
-    this.destinationUrl = this.item.destinationUrl;
+    this.destinationUrl = this.item.destinationUrl || this.item?.config?.url;
     this.destinationName = this.item.name;
     this.filters = this.item.eventTypeFilters || [];
-    this.namespaceFilter.namespace = this.item?.namespaceFilter?.namespace?.fullPath || '';
+    this.namespaceFilter.namespace =
+      this.item?.namespaceFilter?.namespace?.fullPath ||
+      this.item?.namespaceFilters?.at(0)?.namespace?.fullPath ||
+      '';
     if (
       this.item?.namespaceFilter?.namespace?.id.includes('gid://gitlab/Namespaces::GroupNamespace')
     ) {
@@ -408,6 +411,9 @@ export default {
     },
     async deleteCreatedDestination(destinationId) {
       const { groupPath: fullPath, isInstance } = this;
+      const removeFn = this.glFeatures.useConsolidatedAuditEventStreamDestApi
+        ? removeAuditEventsStreamingDestination
+        : removeLegacyAuditEventsStreamingDestination;
       return this.$apollo.mutate({
         mutation: this.destinationVariables.destinationDestroyMutation,
         variables: {
@@ -421,7 +427,7 @@ export default {
             return;
           }
 
-          removeAuditEventsStreamingDestination({
+          removeFn({
             store: cache,
             fullPath,
             destinationId,
@@ -556,7 +562,6 @@ export default {
 
       this.errors = [];
       this.loading = true;
-
       try {
         const errors = [];
         const { errors: destinationErrors = [], externalAuditEventDestination } =
@@ -815,11 +820,14 @@ export default {
       >
         <gl-form-input-group
           readonly
-          :value="item.verificationToken"
+          :value="item.verificationToken || item.secretToken"
           data-testid="verification-token"
         >
           <template #append>
-            <clipboard-button :text="item.verificationToken" :title="__('Copy to clipboard')" />
+            <clipboard-button
+              :text="item.verificationToken || item.secretToken"
+              :title="__('Copy to clipboard')"
+            />
           </template>
         </gl-form-input-group>
       </gl-form-group>
@@ -831,6 +839,7 @@ export default {
             <gl-form-checkbox
               class="gl-mt-3"
               :checked="active"
+              data-testid="header-active-input"
               @input="handleHeaderActiveInput(index, $event)"
             >
               {{ $options.i18n.TABLE_COLUMN_ACTIVE_LABEL }}

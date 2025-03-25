@@ -5,6 +5,8 @@ module Security
     class UpdateApprovalsService
       include Gitlab::Utils::StrongMemoize
       include VulnerabilityStatesHelper
+      include ::Security::ScanResultPolicies::PolicyLogger
+      include ::Security::ScanResultPolicies::RelatedPipelines
 
       attr_reader :pipeline, :merge_request, :approval_rules
 
@@ -15,10 +17,10 @@ module Security
       end
 
       def execute
-        pipeline_complete = pipeline.complete_or_manual?
-
-        return unless pipeline_complete
-        return unless pipeline.can_store_security_reports?
+        unless pipeline_with_security_reports_exists?
+          log_update_approval_rule('No security reports found for the pipeline', **validation_context)
+          return
+        end
 
         approval_rules_with_newly_detected_states = filter_newly_detected_rules(:scan_finding, approval_rules)
         return if approval_rules_with_newly_detected_states.empty?
@@ -33,14 +35,29 @@ module Security
 
       private
 
+      def pipeline_with_security_reports_exists?
+        if ::Feature.disabled?(:use_related_pipelines_for_policy_evaluation, project)
+          return pipeline.complete_or_manual? && pipeline.can_store_security_reports?
+        end
+
+        # First check if our pipeline has reports before looking up related pipelines
+        return true if pipeline.can_store_security_reports?
+
+        related_pipeline_with_security_reports_exists?
+      end
+
+      def related_pipeline_with_security_reports_exists?
+        related_pipelines(pipeline).with_reports(::Ci::JobArtifact.security_reports).exists?
+      end
+
       def validation_context
-        { pipeline_ids: related_pipeline_ids, target_pipeline_ids: related_target_pipeline_ids }
+        { pipeline_ids: related_source_pipeline_ids, target_pipeline_ids: related_target_pipeline_ids }
       end
 
       delegate :project, to: :pipeline
 
       def evaluate_rules(approval_rules)
-        log_update_approval_rule('Evaluating MR approval rules from scan result policies', **validation_context)
+        log_update_approval_rule('Evaluating scan_finding rules from approval policies', **validation_context)
 
         approval_rules.each do |merge_request_approval_rule|
           approval_rule = merge_request_approval_rule.try(:source_rule) || merge_request_approval_rule
@@ -80,13 +97,8 @@ module Security
       end
 
       def log_update_approval_rule(message, **attributes)
-        default_attributes = {
-          event: 'update_approvals',
-          merge_request_id: merge_request.id,
-          merge_request_iid: merge_request.iid,
-          project_path: project.full_path
-        }
-        Gitlab::AppJsonLogger.info(message: message, **default_attributes.merge(attributes))
+        log_policy_evaluation('update_approvals', message,
+          project: project, merge_request_id: merge_request.id, merge_request_iid: merge_request.iid, **attributes)
       end
 
       def violates_approval_rule?(approval_rule)
@@ -106,7 +118,7 @@ module Security
       end
 
       def pipeline_security_scan_types
-        security_scan_types(related_pipeline_ids)
+        security_scan_types(related_source_pipeline_ids)
       end
       strong_memoize_attr :pipeline_security_scan_types
 
@@ -116,7 +128,7 @@ module Security
       strong_memoize_attr :target_pipeline_security_scan_types
 
       def target_pipeline
-        merge_request.latest_scan_finding_comparison_pipeline
+        target_pipeline_for_merge_request(merge_request, :scan_finding)
       end
       strong_memoize_attr :target_pipeline
 
@@ -160,11 +172,7 @@ module Security
 
       def evaluation
         @evaluation ||= Security::SecurityOrchestrationPolicies::PolicyRuleEvaluationService
-          .new(merge_request, approval_rules, :scan_finding)
-      end
-
-      def related_pipeline_sources
-        Enums::Ci::Pipeline.ci_and_security_orchestration_sources.values
+          .new(merge_request, approval_rules)
       end
 
       def security_scan_types(pipeline_ids)
@@ -172,26 +180,21 @@ module Security
       end
 
       def related_target_pipeline_ids
-        return [] unless target_pipeline
-
-        Security::RelatedPipelinesFinder.new(target_pipeline, {
-          sources: related_pipeline_sources,
-          ref: merge_request.target_branch
-        }).execute
+        related_target_pipeline_ids_for_merge_request(merge_request, :scan_finding)
       end
       strong_memoize_attr :related_target_pipeline_ids
 
-      def related_pipeline_ids
-        Security::RelatedPipelinesFinder.new(pipeline, { sources: related_pipeline_sources }).execute
+      def related_source_pipeline_ids
+        related_pipeline_ids(pipeline)
       end
-      strong_memoize_attr :related_pipeline_ids
+      strong_memoize_attr :related_source_pipeline_ids
 
       def target_pipeline_findings_uuids(approval_rule)
         findings_uuids(target_pipeline, approval_rule, related_target_pipeline_ids)
       end
 
       def pipeline_findings_uuids(approval_rule)
-        findings_uuids(pipeline, approval_rule, related_pipeline_ids, true)
+        findings_uuids(pipeline, approval_rule, related_source_pipeline_ids, true)
       end
 
       def findings_uuids(pipeline, approval_rule, pipeline_ids, check_dismissed = false)

@@ -16,12 +16,6 @@ title: Repository size
 The size of a Git repository can significantly impact performance and storage costs.
 It can differ slightly from one instance to another due to compression, housekeeping, and other factors.
 
-This page explains:
-
-- [How repository size is calculated](#size-calculation).
-- [Size and storage limits](#size-and-storage-limits).
-- [Methods to reduce repository size](#methods-to-reduce-repository-size).
-
 ## Size calculation
 
 The **Project overview** page shows the size of all files in the repository, including repository files,
@@ -172,7 +166,9 @@ To remove blobs from your repository:
 1. Select **Yes, remove blobs**.
 1. On the left sidebar, select **Settings > General**.
 1. Expand the section labeled **Advanced**.
-1. Select **Run housekeeping**.
+1. Select **Run housekeeping**. Wait at least 30 minutes for the operation to complete.
+1. In the same **Settings > General > Advanced** section, select **Prune unreachable objects**.
+   This operation takes approximately 5-10 minutes to complete.
 
 #### Get a list of object IDs
 

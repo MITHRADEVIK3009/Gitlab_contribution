@@ -209,6 +209,8 @@ class Member < ApplicationRecord
   end
 
   scope :with_source_id, ->(source_id) { where(source_id: source_id) }
+  scope :with_source, ->(source) { where(source: source) }
+  scope :with_source_type, ->(source_type) { where(source_type: source_type) }
   scope :including_source, -> { includes(:source) }
   scope :including_user, -> { includes(:user) }
 
@@ -657,7 +659,12 @@ class Member < ApplicationRecord
   end
 
   def send_request
-    notification_service.new_access_request(self)
+    if notifiable?(:subscription)
+      source.access_request_approvers_to_be_notified.each do |recipient|
+        Members::AccessRequestedMailer.with(member: self, recipient: recipient.user).email.deliver_later
+      end
+    end
+
     todo_service.create_member_access_request_todos(self)
   end
 

@@ -62,12 +62,17 @@ export default {
           ? data?.project?.projectMembers?.nodes
           : data?.workspace?.users?.nodes;
 
-        const users = (nodes || []).map(({ user }) => createUserObject(user));
+        const users = (nodes || [])
+          .filter(({ user }) => user)
+          .map(({ user }) => createUserObject(user));
         const accumulatedUsers = [...this.users, ...users];
 
         return uniqBy(accumulatedUsers, 'id');
       },
       debounce: DEFAULT_DEBOUNCE_AND_THROTTLE_MS,
+      error() {
+        this.$emit('error');
+      },
     },
   },
   data() {

@@ -145,6 +145,27 @@ export const memberRoles = [
   },
 ];
 
+export const adminRoles = [
+  {
+    id: 'gid://gitlab/MemberRole/3',
+    name: 'Admin role 1',
+    description: 'Admin role 1 description',
+    usersCount: 0,
+    editPath: 'role/path/3/edit',
+    detailsPath: 'role/path/3',
+    __typename: 'AdminMemberRole',
+  },
+  {
+    id: 'gid://gitlab/MemberRole/4',
+    name: 'Admin role 2',
+    description: 'Admin role 2 description',
+    usersCount: 0,
+    editPath: 'role/path/4/edit',
+    detailsPath: 'role/path/4',
+    __typename: 'AdminMemberRole',
+  },
+];
+
 export const groupRolesResponse = {
   data: {
     group: {
@@ -159,6 +180,7 @@ export const instanceRolesResponse = {
   data: {
     standardRoles: { nodes: standardRoles },
     memberRoles: { nodes: memberRoles },
+    adminMemberRoles: { nodes: adminRoles },
   },
 };
 
@@ -168,9 +190,11 @@ export const mockMemberRole = {
   description: 'Custom role description',
   createdAt: '2024-08-04T12:20:43Z',
   editPath: 'role/path/1/edit',
+  detailsPath: 'role/path/1',
   usersCount: 0,
   baseAccessLevel: { stringValue: 'DEVELOPER', humanAccess: 'Developer' },
   enabledPermissions: { nodes: [{ value: 'A' }, { value: 'B' }] },
+  dependentSecurityPolicies: [],
   __typename: 'MemberRole',
 };
 

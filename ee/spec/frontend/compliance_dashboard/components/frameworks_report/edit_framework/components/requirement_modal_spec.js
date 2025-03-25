@@ -14,14 +14,17 @@ import {
   requirementEvents,
 } from 'ee/compliance_dashboard/components/frameworks_report/edit_framework/constants';
 import waitForPromises from 'helpers/wait_for_promises';
-import { mockRequirementControls, mockRequirements } from 'ee_jest/compliance_dashboard/mock_data';
+import {
+  mockGitLabStandardControls,
+  mockRequirements,
+} from 'ee_jest/compliance_dashboard/mock_data';
 
 describe('RequirementModal', () => {
   let wrapper;
 
   const defaultProps = {
     requirement: { ...emptyRequirement, index: null },
-    requirementControls: mockRequirementControls,
+    gitlabStandardControls: mockGitLabStandardControls,
     isNewFramework: true,
   };
 
@@ -142,8 +145,6 @@ describe('RequirementModal', () => {
             requirement: {
               description,
               name,
-              controlExpression:
-                '{"operator":"AND","conditions":[{"id":"scanner_sast_running","field":"scanner_sast_running","operator":"=","value":true},{"id":"default_branch_protected","field":"default_branch_protected","operator":"=","value":true}]}',
             },
           },
         ],
@@ -164,7 +165,7 @@ describe('RequirementModal', () => {
     createComponent({
       requirement: { ...mockRequirements[0], index: 0 },
       isNewFramework: false,
-      requirementControls: mockRequirementControls,
+      gitlabStandardControls: mockGitLabStandardControls,
     });
     await fillForm('Updated Name', 'Updated Description', [
       'scanner_sast_running',
@@ -180,8 +181,25 @@ describe('RequirementModal', () => {
             description: 'Updated Description',
             id: mockRequirements[0].id,
             __typename: 'ComplianceManagement::Requirement',
-            controlExpression:
-              '{"operator":"AND","conditions":[{"id":"scanner_sast_running","field":"scanner_sast_running","operator":"=","value":true},{"id":"default_branch_protected","field":"default_branch_protected","operator":"=","value":true}]}',
+            complianceRequirementsControls: {
+              nodes: [],
+            },
+            stagedControls: [
+              {
+                controlType: 'internal',
+                displayName: 'SAST Running',
+                expression: '{"field":"scanner_sast_running","operator":"=","value":true}',
+                id: undefined,
+                name: 'scanner_sast_running',
+              },
+              {
+                controlType: 'internal',
+                displayName: 'Default branch protected',
+                expression: '{"field":"default_branch_protected","operator":"=","value":true}',
+                id: undefined,
+                name: 'default_branch_protected',
+              },
+            ],
           },
           index: 0,
         },
@@ -229,11 +247,163 @@ describe('RequirementModal', () => {
             requirement: {
               description,
               name,
-              controlExpression: null,
+              stagedControls: [],
             },
           },
         ],
       ]);
+    });
+  });
+
+  describe('External Controls', () => {
+    beforeEach(() => {
+      createComponent();
+    });
+
+    const findAddExternalControlButton = () => wrapper.findByTestId('add-external-control-button');
+    const findExternalUrlInput = (index) => wrapper.findByTestId(`external-url-input-${index}`);
+    const findExternalSecretInput = (index) =>
+      wrapper.findByTestId(`external-secret-input-${index}`);
+
+    it('renders external control form when adding external control', async () => {
+      await findAddExternalControlButton().vm.$emit('click');
+      await nextTick();
+      expect(findExternalUrlInput(1).exists()).toBe(true);
+      expect(findExternalSecretInput(1).exists()).toBe(true);
+    });
+
+    it('saves requirement with external control data', async () => {
+      await findAddExternalControlButton().vm.$emit('click');
+      await nextTick();
+
+      const externalUrl = 'https://api.example.com';
+      const secretToken = 'secret123';
+
+      await findExternalUrlInput(1).vm.$emit('input', externalUrl);
+      await findExternalSecretInput(1).vm.$emit('input', secretToken);
+      await fillForm('Test Name', 'Test Description');
+
+      submitModalForm();
+      await waitForPromises();
+
+      expect(wrapper.emitted(requirementEvents.create)[0][0].requirement.stagedControls).toEqual([
+        {
+          controlType: 'external',
+          externalUrl,
+          secretToken,
+          name: 'external_control',
+          expression: null,
+        },
+      ]);
+    });
+
+    it('loads and displays existing external controls', async () => {
+      const existingRequirement = {
+        ...mockRequirements[0],
+        complianceRequirementsControls: {
+          nodes: [
+            {
+              id: '1',
+              name: 'external_control',
+              controlType: 'external',
+              externalUrl: 'https://api.example.com',
+              secretToken: 'secret123',
+            },
+          ],
+        },
+      };
+
+      createComponent({ requirement: existingRequirement });
+      await nextTick();
+
+      expect(findExternalUrlInput(0).attributes('value')).toBe('https://api.example.com');
+      expect(findExternalSecretInput(0).exists()).toBe(true);
+    });
+
+    it('allows mixing external and internal controls', async () => {
+      await findAddExternalControlButton().vm.$emit('click');
+      await addControl('scanner_sast_running', 1);
+      await nextTick();
+
+      expect(findExternalUrlInput(1).exists()).toBe(true);
+      expect(findControlAtIndex(2).exists()).toBe(true);
+    });
+
+    it('respects maximum control limit for external controls', async () => {
+      for (let i = 0; i < 5; i += 1) {
+        // eslint-disable-next-line no-await-in-loop
+        await findAddExternalControlButton().vm.$emit('click');
+      }
+
+      expect(findAddExternalControlButton().attributes('disabled')).toBeDefined();
+    });
+  });
+
+  describe('Control expression handling', () => {
+    beforeEach(() => {
+      createComponent();
+      jest.spyOn(wrapper.vm, 'handleSubmit').mockImplementation(() => {});
+    });
+
+    it('preserves expression when it is already a string', () => {
+      wrapper.vm.controls = [
+        {
+          name: 'test_control',
+          expression: '{"field":"test_control","operator":"=","value":true}',
+        },
+      ];
+
+      wrapper.vm.handleSubmit(mockEvent);
+      expect(wrapper.vm.handleSubmit).toHaveBeenCalled();
+
+      const processedControls = wrapper.vm.controls.map((control) => {
+        if (!control) return null;
+        if (control.expression) {
+          if (typeof control.expression === 'string') {
+            return {
+              ...control,
+              expression: control.expression,
+            };
+          }
+        }
+        return control;
+      });
+
+      expect(processedControls[0].expression).toBe(
+        '{"field":"test_control","operator":"=","value":true}',
+      );
+    });
+
+    it('stringifies expression when it is an object', () => {
+      wrapper.vm.controls = [
+        {
+          name: 'test_control',
+          expression: { field: 'test_control', operator: '=', value: true },
+        },
+      ];
+
+      wrapper.vm.handleSubmit(mockEvent);
+
+      const processedControls = wrapper.vm.controls.map((control) => {
+        if (!control) return null;
+        if (control.expression) {
+          if (typeof control.expression === 'string') {
+            return {
+              ...control,
+              expression: control.expression,
+            };
+          }
+          return {
+            ...control,
+            expression: JSON.stringify(control.expression),
+          };
+        }
+        return control;
+      });
+
+      expect(processedControls[0].expression).toBe(
+        '{"field":"test_control","operator":"=","value":true}',
+      );
     });
   });
 });

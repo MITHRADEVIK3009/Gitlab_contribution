@@ -21,18 +21,6 @@ RSpec.describe Admin::ApplicationSettingsHelper, feature_category: :ai_abstracti
   end
 
   describe 'AI-Powered features settings for Self-Managed instances' do
-    describe '#ai_powered_description' do
-      subject { helper.ai_powered_description }
-
-      it { is_expected.to include 'https://docs.gitlab.com/ee/user/ai_features.html' }
-    end
-
-    describe '#ai_powered_testing_agreement' do
-      subject { helper.ai_powered_testing_agreement }
-
-      it { is_expected.to include 'https://about.gitlab.com/handbook/legal/testing-agreement/' }
-    end
-
     describe '#admin_ai_general_settings_helper_data' do
       subject(:admin_ai_general_settings_helper_data) { helper.admin_ai_general_settings_helper_data }
 
@@ -131,40 +119,24 @@ RSpec.describe Admin::ApplicationSettingsHelper, feature_category: :ai_abstracti
   describe '#admin_display_duo_addon_settings?' do
     subject(:display_duo_pro_settings) { helper.admin_display_duo_addon_settings? }
 
-    let(:code_suggestions_service) { double('CodeSuggestionsService') } # rubocop:disable RSpec/VerifiedDoubles -- Stubbed to test purchases call
+    let(:duo_addon_purchased) { false }
 
     before do
-      allow(CloudConnector::AvailableServices)
-        .to receive(:find_by_name)
-        .with(:code_suggestions)
-        .and_return(code_suggestions_service)
+      allow(GitlabSubscriptions::AddOnPurchase)
+        .to receive_message_chain(:for_self_managed, :for_duo_pro_or_duo_enterprise, :active, :any?)
+        .and_return(duo_addon_purchased)
     end
 
-    context 'when code suggestions service is available and purchased' do
-      before do
-        allow(code_suggestions_service).to receive(:purchased?).and_return(true)
-      end
+    context 'when a self-managed duo_pro or duo_enterprise purchase exists' do
+      let(:duo_addon_purchased) { true }
 
       it { is_expected.to be true }
     end
 
-    context 'when code suggestions service is available but not purchased' do
-      before do
-        allow(code_suggestions_service).to receive(:purchased?).and_return(false)
-      end
+    context 'when no self-managed duo_pro or duo_enterprise purchase exists' do
+      let(:duo_addon_purchased) { false }
 
       it { is_expected.to be false }
-    end
-
-    context 'when code suggestions service is not available' do
-      before do
-        allow(CloudConnector::AvailableServices)
-          .to receive(:find_by_name)
-          .with(:code_suggestions)
-          .and_return(nil)
-      end
-
-      it { is_expected.to be_nil }
     end
   end
 
@@ -201,6 +173,7 @@ RSpec.describe Admin::ApplicationSettingsHelper, feature_category: :ai_abstracti
       expect(helper.admin_duo_home_app_data).to eq({
         duo_seat_utilization_path: '/admin/gitlab_duo/seat_utilization',
         duo_configuration_path: '/admin/gitlab_duo/configuration',
+        duo_configurable: 'false',
         add_duo_pro_seats_url: 'https://customers.staging.gitlab.com/gitlab/subscriptions/A-S00613274/duo_pro_seats',
         subscription_name: 'Test Subscription Name',
         is_bulk_add_on_assignment_enabled: 'true',
@@ -217,26 +190,24 @@ RSpec.describe Admin::ApplicationSettingsHelper, feature_category: :ai_abstracti
     end
 
     context 'when the instance has a Duo purchase' do
-      let(:duo_start_date) { Date.current - 1.month }
-      let(:duo_end_date) { Date.current + 11.months }
-      let(:duo_purchase) do
-        build(
+      let_it_be(:duo_start_date) { Date.current - 1.month }
+      let_it_be(:duo_end_date) { Date.current + 11.months }
+      let_it_be(:duo_purchase) do
+        create( # rubocop:disable RSpec/FactoryBot/AvoidCreate -- A persisted record is needed for querying
           :gitlab_subscription_add_on_purchase, :self_managed, :duo_enterprise,
           started_at: duo_start_date,
           expires_on: duo_end_date
         )
       end
 
-      before do
-        allow(GitlabSubscriptions::AddOnPurchase).to receive_message_chain(
-          :for_self_managed, :for_duo_pro_or_duo_enterprise, :last
-        ).and_return(duo_purchase)
-      end
-
       it 'includes the correct values' do
         result = helper.admin_duo_home_app_data
 
-        expect(result).to include(duo_add_on_start_date: duo_start_date, duo_add_on_end_date: duo_end_date)
+        expect(result).to include(
+          duo_add_on_start_date: duo_start_date,
+          duo_add_on_end_date: duo_end_date,
+          duo_configurable: 'true'
+        )
       end
     end
 

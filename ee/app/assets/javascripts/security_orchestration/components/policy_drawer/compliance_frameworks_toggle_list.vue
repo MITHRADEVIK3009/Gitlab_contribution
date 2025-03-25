@@ -1,5 +1,6 @@
 <script>
-import { GlLabel } from '@gitlab/ui';
+import { uniqueId } from 'lodash';
+import { GlLabel, GlPopover } from '@gitlab/ui';
 import { sprintf, __ } from '~/locale';
 import {
   COMPLIANCE_FRAMEWORKS_DESCRIPTION,
@@ -11,6 +12,7 @@ export default {
   name: 'ComplianceFrameworksToggleList',
   components: {
     GlLabel,
+    GlPopover,
   },
   props: {
     complianceFrameworks: {
@@ -45,9 +47,15 @@ export default {
       return Math.max(difference, 0);
     },
     complianceFrameworksFormatted() {
-      return this.sanitizedLabelsTo === 0
-        ? this.complianceFrameworks
-        : this.complianceFrameworks.slice(0, this.sanitizedLabelsTo);
+      const sanatizedFrameworks =
+        this.sanitizedLabelsTo === 0
+          ? this.complianceFrameworks
+          : this.complianceFrameworks.slice(0, this.sanitizedLabelsTo);
+
+      return sanatizedFrameworks.map((framework) => ({
+        ...framework,
+        id: uniqueId(framework.id),
+      }));
     },
     sanitizedLabelsTo() {
       return Number.isNaN(this.labelsToShow) ? 0 : Math.ceil(this.labelsToShow);
@@ -91,13 +99,10 @@ export default {
     </p>
 
     <div class="gl-flex gl-flex-wrap gl-gap-3">
-      <gl-label
-        v-for="item in complianceFrameworksFormatted"
-        :key="item.id"
-        :background-color="item.color"
-        :description="item.description"
-        :title="item.name"
-      />
+      <div v-for="item in complianceFrameworksFormatted" :key="item.id">
+        <gl-label :id="item.id" :background-color="item.color" :title="item.name" />
+        <gl-popover :title="item.name" :target="item.id">{{ item.description }}</gl-popover>
+      </div>
     </div>
 
     <p v-if="hasHiddenLabels" data-testid="hidden-labels-text" class="gl-m-0 gl-mt-3">

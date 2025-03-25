@@ -8,7 +8,7 @@ title: GitLab Duo add-on seat management with LDAP
 {{< details >}}
 
 - Tier: Premium, Ultimate
-- Offering: GitLab Self-Managed, GitLab Dedicated
+- Offering: GitLab Self-Managed
 
 {{< /details >}}
 
@@ -67,7 +67,7 @@ The following example is a `gitlab.rb` configuration for Linux package installat
 ```ruby
 gitlab_rails['ldap_servers'] = {
   'main' => {
-    # ... other LDAP settings ...
+    # Additional LDAP settings removed for readability
     'duo_add_on_groups' => ['duo_users', 'admins'],
   }
 }

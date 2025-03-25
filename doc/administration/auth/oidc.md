@@ -156,7 +156,7 @@ The OpenID Connect provider provides you with a client's details and secret for 
      but you can override these icons by specifying this parameter. GitLab accepts both
      local paths and absolute URLs.
      GitLab includes icons for most major social login platforms,
-     but you can override these icons by specifying an external URL or 
+     but you can override these icons by specifying an external URL or
      an absolute or relative path to your own icon file.
      - For local absolute paths, configure the provider settings as `icon: <path>/<to>/<your-icon>`.
        - Store the icon file in `/opt/gitlab/embedded/service/gitlab-rails/public/<path>/<to>/<your-icon>`.
@@ -833,7 +833,7 @@ Example configuration for self-compiled installations (file path: `config/gitlab
       label: 'Casdoor', # optional label for login button, defaults to "Openid Connect"
       args: {
         name: 'openid_connect',
-        scope: ['openid','profile','email'],
+        scope: ['openid', 'profile', 'email'],
         response_type: 'code',
         issuer: 'https://<CASDOOR_HOSTNAME>',
         discovery: true,
@@ -919,7 +919,7 @@ For self-compiled installations:
       args: {
         name: 'openid_connect',
         strategy_class: "OmniAuth::Strategies::OpenIDConnect",
-        scope: ['openid','profile','email'],
+        scope: ['openid', 'profile', 'email'],
         response_type: 'code',
         issuer: '<your_oidc_url>',
         discovery: true,
@@ -940,7 +940,7 @@ For self-compiled installations:
       args: {
         name: 'openid_connect_2fa',
         strategy_class: "OmniAuth::Strategies::OpenIDConnect",
-        scope: ['openid','profile','email'],
+        scope: ['openid', 'profile', 'email'],
         response_type: 'code',
         issuer: '<your_oidc_url>',
         discovery: true,

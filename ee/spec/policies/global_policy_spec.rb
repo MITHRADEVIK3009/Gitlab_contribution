@@ -7,7 +7,7 @@ RSpec.describe GlobalPolicy, feature_category: :shared do
   using RSpec::Parameterized::TableSyntax
 
   let_it_be(:admin) { create(:admin) }
-  let_it_be(:current_user) { create(:user) }
+  let_it_be_with_reload(:current_user) { create(:user) }
   let_it_be(:user) { create(:user) }
   let_it_be(:security_policy_bot) { create(:user, :security_policy_bot) }
 
@@ -688,11 +688,7 @@ RSpec.describe GlobalPolicy, feature_category: :shared do
 
       with_them do
         before do
-          duo_chat_service_data = instance_double(CloudConnector::SelfSigned::AvailableServiceData)
-          allow(CloudConnector::AvailableServices).to receive(:find_by_name).with(:duo_chat).and_return(
-            duo_chat_service_data
-          )
-          allow(duo_chat_service_data).to receive(:allowed_for?).with(current_user).and_return(duo_pro_seat_assigned)
+          allow(current_user).to receive(:allowed_to_use?).and_return(duo_pro_seat_assigned)
         end
 
         it { is_expected.to duo_chat_enabled_for_user }
@@ -711,11 +707,7 @@ RSpec.describe GlobalPolicy, feature_category: :shared do
         before do
           allow(::Gitlab).to receive(:org_or_com?).and_return(false)
           stub_ee_application_setting(lock_duo_features_enabled: lock_duo_features_enabled)
-          duo_chat_service_data = instance_double(CloudConnector::SelfSigned::AvailableServiceData)
-          allow(CloudConnector::AvailableServices).to receive(:find_by_name).with(:duo_chat).and_return(
-            duo_chat_service_data
-          )
-          allow(duo_chat_service_data).to receive(:allowed_for?).with(current_user).and_return(duo_pro_seat_assigned)
+          allow(current_user).to receive(:allowed_to_use?).and_return(duo_pro_seat_assigned)
         end
 
         it { is_expected.to duo_chat_enabled_for_user }
@@ -738,12 +730,9 @@ RSpec.describe GlobalPolicy, feature_category: :shared do
             :self_hosted?).and_return(self_hosted)
 
           self_hosted_service_data = instance_double(CloudConnector::SelfSigned::AvailableServiceData)
-          duo_chat_service_data = instance_double(CloudConnector::SelfSigned::AvailableServiceData)
           allow(CloudConnector::AvailableServices).to receive(:find_by_name).with(:self_hosted_models)
                                                                             .and_return(self_hosted_service_data)
-          allow(CloudConnector::AvailableServices).to receive(:find_by_name).with(:duo_chat)
-                                                                            .and_return(duo_chat_service_data)
-          allow(duo_chat_service_data).to receive(:allowed_for?).with(current_user).and_return(allowed_to_use)
+          allow(current_user).to receive(:allowed_to_use?).and_return(allowed_to_use)
           allow(self_hosted_service_data).to receive(:allowed_for?).with(current_user).and_return(allowed_to_use)
           allow(self_hosted_service_data).to receive(:free_access?).and_return(free)
         end
@@ -770,8 +759,11 @@ RSpec.describe GlobalPolicy, feature_category: :shared do
           stub_licensed_features(ai_chat: true, amazon_q: true)
           stub_feature_flags(amazon_q_chat_and_code_suggestions: ff_enabled)
 
-          allow(current_user).to receive(:allowed_to_use?).with(:duo_chat, service_name: :amazon_q_integration,
-            licensed_feature: :amazon_q).and_return(allowed_to_use)
+          allow(current_user).to receive(:allowed_to_use).with(:duo_chat, service_name: nil,
+            licensed_feature: :ai_features).and_return(::Ai::UserAuthorizable::Response.new(allowed?: false))
+
+          allow(current_user).to receive(:allowed_to_use).with(:duo_chat, service_name: :amazon_q_integration,
+            licensed_feature: :amazon_q).and_return(::Ai::UserAuthorizable::Response.new(allowed?: allowed_to_use))
         end
 
         it { is_expected.to duo_chat_enabled_for_user }
@@ -912,7 +904,7 @@ RSpec.describe GlobalPolicy, feature_category: :shared do
     end
   end
 
-  context 'custom permissions' do
+  context 'custom permissions', :enable_admin_mode do
     where(:custom_ability, :enabled_permissions) do
       :read_admin_cicd         | %i[read_admin_cicd]
       :read_admin_dashboard    | %i[read_admin_dashboard access_admin_area]

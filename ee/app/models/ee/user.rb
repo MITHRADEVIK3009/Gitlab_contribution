@@ -136,8 +136,8 @@ module EE
       has_many :assigned_add_ons, class_name: 'GitlabSubscriptions::UserAddOnAssignment', inverse_of: :user, dependent: :destroy
       # rubocop:enable Cop/ActiveRecordDependent -- legacy usage
 
-      has_many :created_remote_development_namespace_cluster_agent_mappings,
-        class_name: 'RemoteDevelopment::RemoteDevelopmentNamespaceClusterAgentMapping',
+      has_many :created_namespace_cluster_agent_mappings,
+        class_name: 'RemoteDevelopment::NamespaceClusterAgentMapping',
         inverse_of: :user
 
       has_many :created_organization_cluster_agent_mappings,
@@ -150,6 +150,7 @@ module EE
       has_one :pipl_user, class_name: 'ComplianceManagement::PiplUser'
 
       has_many :user_member_roles, class_name: 'Users::UserMemberRole'
+      has_many :user_group_member_roles, inverse_of: :user, class_name: 'Authz::UserGroupMemberRole'
 
       has_many :ai_conversation_threads, class_name: 'Ai::Conversation::Thread', foreign_key: :user_id
       has_many :ai_conversation_messages, class_name: 'Ai::Conversation::Message', through: :ai_conversation_threads, source: :messages
@@ -616,6 +617,14 @@ module EE
       bot? && gitlab_com_member?
     end
 
+    override :can_access_admin_area?
+    def can_access_admin_area?
+      return true if super
+
+      has_admin_custom_permissions?
+    end
+    strong_memoize_attr :can_access_admin_area?
+
     def security_dashboard
       InstanceSecurityDashboard.new(self)
     end
@@ -819,6 +828,7 @@ module EE
     end
 
     def associate_with_enterprise_group
+      # see callback reasoning: https://gitlab.com/gitlab-org/gitlab/-/merge_requests/130735#note_1556734817
       run_after_commit do
         ::Groups::EnterpriseUsers::AssociateWorker.perform_async(id)
       end
@@ -869,6 +879,10 @@ module EE
         target: self,
         message: 'User access unlocked'
       )
+    end
+
+    def has_admin_custom_permissions?
+      Authz::Admin.new(self).available_permissions_for_user.present?
     end
   end
 end

@@ -61,12 +61,21 @@ module Gitlab
             internal: false
           },
           generate_commit_message: {
-            service_class: ::Gitlab::Llm::Completions::GenerateCommitMessage,
-            aigw_service_class: ::Gitlab::Llm::AiGateway::Completions::GenerateCommitMessage,
+            service_class: ::Gitlab::Llm::AiGateway::Completions::GenerateCommitMessage,
             prompt_class: ::Gitlab::Llm::Templates::GenerateCommitMessage,
             feature_category: :code_review_workflow,
             execute_method: ::Llm::GenerateCommitMessageService,
             maturity: :ga,
+            self_managed: true,
+            internal: false
+          },
+          description_composer: {
+            service_class: ::Gitlab::Llm::Anthropic::Completions::DescriptionComposer,
+            aigw_service_class: nil,
+            prompt_class: ::Gitlab::Llm::Anthropic::Templates::DescriptionComposer,
+            feature_category: :code_review_workflow,
+            execute_method: ::Llm::DescriptionComposerService,
+            maturity: :experimental,
             self_managed: true,
             internal: false
           },
@@ -85,7 +94,7 @@ module Gitlab
             prompt_class: ::Gitlab::Llm::Templates::SummarizeNewMergeRequest,
             feature_category: :code_review_workflow,
             execute_method: ::Llm::SummarizeNewMergeRequestService,
-            maturity: :experimental,
+            maturity: :beta,
             self_managed: false,
             internal: false
           },
@@ -112,7 +121,7 @@ module Gitlab
             prompt_class: ::Gitlab::Llm::Templates::ReviewMergeRequest,
             feature_category: :code_review_workflow,
             execute_method: ::Llm::ReviewMergeRequestService,
-            maturity: :experimental,
+            maturity: :beta,
             self_managed: true,
             internal: true
           },

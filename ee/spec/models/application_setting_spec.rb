@@ -148,6 +148,27 @@ RSpec.describe ApplicationSetting, feature_category: :shared, type: :model do
       end
     end
 
+    describe 'identity_verification_settings' do
+      %i[
+        soft_phone_verification_transactions_daily_limit
+        hard_phone_verification_transactions_daily_limit
+        unverified_account_group_creation_limit
+      ].each do |field|
+        it_behaves_like 'validates jsonb integer field', field, :identity_verification_settings
+      end
+
+      %i[
+        phone_verification_enabled
+        ci_requires_identity_verification_on_free_plan
+        telesign_intelligence_enabled
+        credit_card_verification_enabled
+        arkose_labs_enabled
+        arkose_labs_data_exchange_enabled
+      ].each do |field|
+        it_behaves_like 'validates jsonb boolean field', field, :identity_verification_settings
+      end
+    end
+
     describe 'future_subscriptions', feature_category: :subscription_management do
       it { is_expected.to allow_value([{}]).for(:future_subscriptions) }
       it { is_expected.not_to allow_value({}).for(:future_subscriptions) }
@@ -1636,6 +1657,30 @@ RSpec.describe ApplicationSetting, feature_category: :shared, type: :model do
 
     context 'when personal access tokens are enabled' do
       it { is_expected.to be false }
+    end
+  end
+
+  describe 'ClickHouseForAnalyticsEnabledEvent publishing' do
+    it 'publishes the event when use_clickhouse_for_analytics is changed to enabled', :freeze_time do
+      setting.update!(use_clickhouse_for_analytics: false)
+      expect do
+        setting.update!(use_clickhouse_for_analytics: true)
+      end.to publish_event(::Analytics::ClickHouseForAnalyticsEnabledEvent)
+                     .with(enabled_at: Time.current.iso8601)
+    end
+
+    it 'does not publish the event when use_clickhouse_for_analytics is changed to disabled' do
+      setting.update!(use_clickhouse_for_analytics: true)
+      expect do
+        setting.update!(use_clickhouse_for_analytics: false)
+      end.not_to publish_event(::Analytics::ClickHouseForAnalyticsEnabledEvent)
+    end
+
+    it 'does not publish the event when use_clickhouse_for_analytics is not changed' do
+      setting.update!(use_clickhouse_for_analytics: true)
+      expect do
+        setting.update!(use_clickhouse_for_analytics: true)
+      end.not_to publish_event(::Analytics::ClickHouseForAnalyticsEnabledEvent)
     end
   end
 end

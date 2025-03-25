@@ -25,13 +25,31 @@ To access your To-Do List:
 
 On the left sidebar, at the top, select **To-Do List** ({{< icon name="task-done" >}}).
 
-### Search the To-Do List
+### Filter the To-Do List
 
-You can search your To-Do List by `to do` and `done`.
+To filter your To-Do List:
 
-You can filter to-do items per project, author, type, and action.
-Also, you can sort them by [**Label priority**](project/labels.md#set-label-priority),
-**Last created**, and **Oldest created**.
+1. Above the list, put your cursor in the text box.
+1. Select from one of the predefined filters.
+1. Press <kbd>Enter</kbd>.
+
+### Sort the To-Do List
+
+To sort the To-Do List:
+
+1. On the **To Do** tab, in the upper-right corner, select from the options:
+
+   - **Recommended** sorts by the combination of created date and previously snoozed dates, with previously snoozed items at the top.
+   - **Updated** sorts by the date the item was most recently updated.
+   - **Label priority** sorts [by priorities you've set](project/labels.md#set-label-priority).
+
+1. Optional. Select the sort direction.
+
+{{< alert type="note" >}}
+
+On the **Snoozed** and **Done** tabs, **Recommended** sorts items by their creation date only.
+
+{{< /alert >}}
 
 ## Actions that create to-do items
 
@@ -125,7 +143,7 @@ If you marked a to-do item as done by mistake, you can re-add it from the **Done
 
 1. On the left sidebar, at the top, select **To-Do List** ({{< icon name="task-done" >}}).
 1. At the top, select **Done**.
-1. [Find the to-do item](#search-the-to-do-list) you want to re-add.
+1. [Find the to-do item](#filter-the-to-do-list) you want to re-add.
 1. Next to this to-do item, select **Re-add this to-do item** {{< icon name="redo" >}}.
 
 The to-do item is now visible in the **To Do** tab of the To-Do List.
@@ -167,13 +185,34 @@ There are two ways to do this:
 - In the To-Do List, to the right of the to-do item, select **Mark as done** ({{< icon name="check" >}}).
 - In the upper-right corner of the resource (for example, issue or merge request), select **Mark as done** ({{< icon name="todo-done" >}}).
 
-### Mark all to-do items as done
+### Bulk edit to-do items
 
-You can mark all your to-do items as done at the same time.
+{{< history >}}
 
-In the To-Do List, in the upper-right corner, select **Mark all as done**.
+- [Introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/16564) in GitLab 17.10.
+
+{{< /history >}}
+
+You can bulk edit your to-do items:
+
+- On the **To Do** tab: Mark to-do items as done or snooze them.
+- On the **Snoozed** tab: Mark to-do items as done or remove them.
+- On the **Done** tab: Restore to-do items.
+
+To bulk edit to-do items:
+
+1. In your To-Do List:
+   - To select individual items, to the left of each item you want to edit, select the checkbox.
+   - To select all items on the page, in the upper-left corner, select the **Select all** checkbox.
+1. In the upper-right corner, select the desired action.
 
 ## Snooze to-do items
+
+{{< history >}}
+
+- [Introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/17712) in GitLab 17.10.
+
+{{< /history >}}
 
 You can snooze to-do items to temporarily hide them from your main To-Do List. This allows you to focus on more urgent tasks and return to snoozed items later.
 
@@ -191,6 +230,12 @@ Snoozed to-do items are removed from your main To-Do List and appear in a separa
 When the snooze period ends, the to-do item automatically returns to your main To-Do List. It appears with an indicator showing when it was originally created.
 
 ## View snoozed to-do items
+
+{{< history >}}
+
+- [Introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/17712) in GitLab 17.10.
+
+{{< /history >}}
 
 To view or manage your snoozed to-do items:
 

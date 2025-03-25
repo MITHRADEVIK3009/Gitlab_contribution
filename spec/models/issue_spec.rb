@@ -17,94 +17,6 @@ RSpec.describe Issue, feature_category: :team_planning do
     Users::Internal.support_bot_id
   end
 
-  # TODO: Remove when issues.work_item_type_id cleanup is complete
-  # https://gitlab.com/gitlab-org/gitlab/-/issues/519796
-  describe 'database triggers' do
-    let_it_be(:type1) { create(:work_item_type, :non_default).tap { |type| type.update!(id: -type.id) } }
-    let_it_be(:type2) { create(:work_item_type, :non_default).tap { |type| type.update!(id: -type.id) } }
-
-    context 'when creating an issue' do
-      let(:basic_issue_attributes) do
-        { project_id: reusable_project.id, namespace_id: reusable_project.project_namespace_id }
-      end
-
-      let(:issue) do
-        id = ApplicationRecord.legacy_bulk_insert( # rubocop:disable Gitlab/BulkInsert -- Necessary for raw insert in test
-          described_class.table_name,
-          [basic_issue_attributes.merge(type_attributes)],
-          return_ids: true
-        ).first
-        described_class.find(id)
-      end
-
-      context 'when only work_item_type_id is provided' do
-        let(:type_attributes) { { work_item_type_id: type1.id } }
-
-        it 'sets correct_work_item_type_id with the correct value' do
-          expect(issue.work_item_type_id).to eq(type1.id)
-          expect(issue.correct_work_item_type_id).to eq(type1.correct_id)
-        end
-      end
-
-      context 'when only correct_work_item_type_id is provided' do
-        let(:type_attributes) { { correct_work_item_type_id: type1.correct_id } }
-
-        it 'sets correct_work_item_type_id with the correct value' do
-          expect(issue.work_item_type_id).to eq(type1.id)
-          expect(issue.correct_work_item_type_id).to eq(type1.correct_id)
-        end
-      end
-
-      context 'when both work_item_type_id and correct_work_item_type_id are provided' do
-        let(:type_attributes) { { work_item_type_id: type1.id, correct_work_item_type_id: type2.correct_id } }
-
-        it 'does not overwrite any of the provided values' do
-          expect(issue.attributes['work_item_type_id']).to eq(type1.id)
-          expect(issue.correct_work_item_type_id).to eq(type2.correct_id)
-        end
-      end
-    end
-
-    context 'when updating an issue' do
-      let_it_be_with_reload(:issue) do
-        create(:issue, project: reusable_project, work_item_type: create(:work_item_type, :non_default))
-      end
-
-      context 'when only work_item_type_id is update' do
-        it 'updates correct_work_item_type_id with the correct value' do
-          expect do
-            issue.update_columns(work_item_type_id: type1.id)
-            issue.reload
-          end.to change { issue.work_item_type_id }.to(type1.id).and(
-            change { issue.correct_work_item_type_id }.to(type1.correct_id)
-          )
-        end
-      end
-
-      context 'when only correct_work_item_type_id is update' do
-        it 'updates work_item_type_id with the correct value' do
-          expect do
-            issue.update_columns(correct_work_item_type_id: type1.correct_id)
-            issue.reload
-          end.to change { issue.work_item_type_id }.to(type1.id).and(
-            change { issue.correct_work_item_type_id }.to(type1.correct_id)
-          )
-        end
-      end
-
-      context 'when both work_item_type_id correct_work_item_type_id are updated' do
-        it 'updates both columns with the specified value, no overwrites by the trigger' do
-          expect do
-            issue.update_columns(work_item_type_id: type1.id, correct_work_item_type_id: type2.correct_id)
-            issue.reload
-          end.to change { issue.attributes['work_item_type_id'] }.to(type1.id).and(
-            change { issue.correct_work_item_type_id }.to(type2.correct_id)
-          )
-        end
-      end
-    end
-  end
-
   describe "Associations" do
     it { is_expected.to belong_to(:milestone) }
     it { is_expected.to belong_to(:project) }
@@ -562,32 +474,6 @@ RSpec.describe Issue, feature_category: :team_planning do
         expect(described_class.with_issue_type(%w[issue incident]))
           .to contain_exactly(issue, incident)
       end
-
-      it 'joins the work_item_types table for filtering with issues.work_item_type_id column' do
-        expect do
-          described_class.with_issue_type([:issue, :incident]).to_a
-        end.to make_queries_matching(
-          %r{
-            INNER\sJOIN\s"work_item_types"\sON\s"work_item_types"\."id"\s=\s"issues"\."work_item_type_id"
-            \sWHERE\s"work_item_types"\."base_type"\sIN\s\(0,\s1\)
-          }x
-        )
-      end
-    end
-
-    context 'when a single issue_type is provided' do
-      it 'uses an optimized query for a single work item type using issues.work_item_type_id column' do
-        expect do
-          described_class.with_issue_type([:incident]).to_a
-        end.to make_queries_matching(
-          %r{
-            WHERE\s\("issues"\."work_item_type_id"\s=
-            \s\(SELECT\s"work_item_types"\."id"\sFROM\s"work_item_types"
-            \sWHERE\s"work_item_types"\."base_type"\s=\s1
-            \sLIMIT\s1\)\)
-          }x
-        )
-      end
     end
 
     context 'when no types are provided' do
@@ -610,17 +496,6 @@ RSpec.describe Issue, feature_category: :team_planning do
     it 'returns issues without the given issue types' do
       expect(described_class.without_issue_type(%w[issue incident]))
         .to contain_exactly(task)
-    end
-
-    it 'uses the work_item_types table and issues.work_item_type_id for filtering' do
-      expect do
-        described_class.without_issue_type(:issue).to_a
-      end.to make_queries_matching(
-        %r{
-          INNER\sJOIN\s"work_item_types"\sON\s"work_item_types"\."id"\s=\s"issues"\."work_item_type_id"
-          \sWHERE\s"work_item_types"\."base_type"\s!=\s0
-        }x
-      )
     end
   end
 

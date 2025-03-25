@@ -2,6 +2,8 @@
 import { GlButton, GlTooltipDirective } from '@gitlab/ui';
 import { computed } from 'vue';
 import { __ } from '~/locale';
+import { logError } from '~/lib/logger';
+import * as Sentry from '~/sentry/sentry_browser_wrapper';
 import { createAlert } from '~/alert';
 import getRefMixin from '~/repository/mixins/get_ref';
 import glFeatureFlagMixin from '~/vue_shared/mixins/gl_feature_flags_mixin';
@@ -21,10 +23,18 @@ import { sanitize } from '~/lib/dompurify';
 import { InternalEvents } from '~/tracking';
 import { FIND_FILE_BUTTON_CLICK } from '~/tracking/constants';
 import { updateElementsVisibility } from '~/repository/utils/dom';
+import {
+  showSingleFileEditorForkSuggestion,
+  showWebIdeForkSuggestion,
+} from '~/repository/utils/fork_suggestion_utils';
+import { showBlameButton, isUsingLfs } from '~/repository/utils/storage_info_utils';
 import blobControlsQuery from '~/repository/queries/blob_controls.query.graphql';
+import userGitpodInfo from '~/repository/queries/user_gitpod_info.query.graphql';
+import applicationInfoQuery from '~/blob/queries/application_info.query.graphql';
 import { getRefType } from '~/repository/utils/ref_type';
-import { TEXT_FILE_TYPE, DEFAULT_BLOB_INFO } from '../../constants';
-import OverflowMenu from './blob_overflow_menu.vue';
+import OpenMrBadge from '~/repository/components/header_area/open_mr_badge.vue';
+import OverflowMenu from 'ee_else_ce/repository/components/header_area/blob_overflow_menu.vue';
+import { TEXT_FILE_TYPE, EMPTY_FILE, DEFAULT_BLOB_INFO } from '../../constants';
 
 export default {
   i18n: {
@@ -36,8 +46,10 @@ export default {
   },
   buttonClassList: 'sm:gl-w-auto gl-w-full sm:gl-mt-0 gl-mt-3',
   components: {
+    OpenMrBadge,
     GlButton,
     OverflowMenu,
+    WebIdeLink: () => import('ee_else_ce/vue_shared/components/web_ide_link.vue'),
   },
   directives: {
     GlTooltip: GlTooltipDirective,
@@ -57,8 +69,35 @@ export default {
       skip() {
         return !this.filePath;
       },
-      error() {
+      error(error) {
         createAlert({ message: this.$options.i18n.errorMessage });
+        logError(
+          `Failed to fetch blob controls. See exception details for more information.`,
+          error,
+        );
+        Sentry.captureException(error);
+      },
+    },
+    currentUser: {
+      query: userGitpodInfo,
+      error(error) {
+        createAlert({ message: this.$options.i18n.errorMessage });
+        logError(
+          `Failed to fetch current user. See exception details for more information.`,
+          error,
+        );
+        Sentry.captureException(error);
+      },
+    },
+    gitpodEnabled: {
+      query: applicationInfoQuery,
+      error(error) {
+        createAlert({ message: this.$options.i18n.errorMessage });
+        logError(
+          `Failed to fetch application info. See exception details for more information.`,
+          error,
+        );
+        Sentry.captureException(error);
       },
     },
   },
@@ -72,6 +111,10 @@ export default {
   props: {
     projectPath: {
       type: String,
+      required: true,
+    },
+    projectIdAsNumber: {
+      type: Number,
       required: true,
     },
     refType: {
@@ -88,6 +131,8 @@ export default {
   data() {
     return {
       project: {},
+      currentUser: {},
+      gitpodEnabled: false,
     };
   },
   computed: {
@@ -103,23 +148,21 @@ export default {
     blobInfo() {
       return this.project?.repository?.blobs?.nodes[0] || {};
     },
-    storageInfo() {
-      const { storedExternally, externalStorage } = this.blobInfo;
-      return {
-        isExternallyStored: storedExternally,
-        storageType: externalStorage,
-        isLfs: storedExternally && externalStorage === 'lfs',
-      };
+    userPermissions() {
+      return this.project?.userPermissions || DEFAULT_BLOB_INFO.userPermissions;
     },
     showBlameButton() {
-      const { isExternallyStored, isLfs } = this.storageInfo;
-      return !isExternallyStored && !isLfs;
+      return showBlameButton(this.blobInfo);
     },
     isUsingLfs() {
-      return this.storageInfo.isLfs;
+      return isUsingLfs(this.blobInfo);
     },
     isBinaryFileType() {
-      return this.isBinary || this.blobInfo.simpleViewer?.fileType !== TEXT_FILE_TYPE;
+      return (
+        this.isBinary ||
+        (this.blobInfo.simpleViewer?.fileType !== TEXT_FILE_TYPE &&
+          this.blobInfo.simpleViewer?.fileType !== EMPTY_FILE)
+      );
     },
     rawPath() {
       return this.blobInfo.externalStorageUrl || this.blobInfo.rawPath;
@@ -150,6 +193,23 @@ export default {
 
       const description = this.$options.i18n.permalinkTooltip;
       return this.formatTooltipWithShortcut(description, this.shortcuts.permalink);
+    },
+    showWebIdeLink() {
+      return !this.blobInfo.archived && this.blobInfo.editBlobPath;
+    },
+    shouldShowSingleFileEditorForkSuggestion() {
+      return showSingleFileEditorForkSuggestion(
+        this.userPermissions,
+        this.isUsingLfs,
+        this.blobInfo.canModifyBlob,
+      );
+    },
+    shouldShowWebIdeForkSuggestion() {
+      return showWebIdeForkSuggestion(
+        this.userPermissions,
+        this.isUsingLfs,
+        this.blobInfo.canModifyBlobWithWebIde,
+      );
     },
   },
   watch: {
@@ -192,11 +252,19 @@ export default {
 </script>
 <template>
   <div v-if="showBlobControls" class="gl-flex gl-flex-wrap gl-items-center gl-gap-3">
+    <open-mr-badge
+      v-if="glFeatures.filterBlobPath"
+      :project-path="projectPath"
+      :blob-path="filePath"
+    />
     <gl-button
       v-gl-tooltip.html="findFileTooltip"
       :aria-keyshortcuts="findFileShortcutKey"
       data-testid="find"
-      :class="$options.buttonClassList"
+      :class="[
+        $options.buttonClassList,
+        { 'gl-hidden sm:gl-inline-flex': glFeatures.blobOverflowMenu },
+      ]"
       @click="handleFindFile"
     >
       {{ $options.i18n.findFile }}
@@ -205,7 +273,10 @@ export default {
       v-if="showBlameButton"
       data-testid="blame"
       :href="blobInfo.blamePath"
-      :class="$options.buttonClassList"
+      :class="[
+        $options.buttonClassList,
+        { 'gl-hidden sm:gl-inline-flex': glFeatures.blobOverflowMenu },
+      ]"
       class="js-blob-blame-link"
     >
       {{ $options.i18n.blame }}
@@ -223,10 +294,32 @@ export default {
       {{ $options.i18n.permalink }}
     </gl-button>
 
+    <web-ide-link
+      v-if="glFeatures.blobOverflowMenu && showWebIdeLink"
+      :show-edit-button="!isBinaryFileType"
+      class="!gl-ml-auto gl-mr-0"
+      :edit-url="blobInfo.editBlobPath"
+      :web-ide-url="blobInfo.ideEditPath"
+      :needs-to-fork="shouldShowSingleFileEditorForkSuggestion"
+      :needs-to-fork-with-web-ide="shouldShowWebIdeForkSuggestion"
+      :show-pipeline-editor-button="Boolean(blobInfo.pipelineEditorPath)"
+      :pipeline-editor-url="blobInfo.pipelineEditorPath"
+      :gitpod-url="blobInfo.gitpodBlobUrl"
+      :is-gitpod-enabled-for-instance="gitpodEnabled"
+      :is-gitpod-enabled-for-user="currentUser && currentUser.gitpodEnabled"
+      :project-path="projectPath"
+      :project-id="projectIdAsNumber"
+      :user-preferences-gitpod-path="currentUser && currentUser.preferencesGitpodPath"
+      :user-profile-enable-gitpod-path="currentUser && currentUser.profileEnableGitpodPath"
+      is-blob
+      disable-fork-modal
+      v-on="$listeners"
+    />
+
     <overflow-menu
       v-if="!isLoadingRepositoryBlob && glFeatures.blobOverflowMenu"
       :project-path="projectPath"
-      :is-binary="isBinaryFileType"
+      :is-binary-file-type="isBinaryFileType"
       :override-copy="true"
       :is-empty-repository="project.repository.empty"
       :is-using-lfs="isUsingLfs"

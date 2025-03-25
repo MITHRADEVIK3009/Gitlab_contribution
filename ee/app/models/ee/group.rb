@@ -28,7 +28,7 @@ module EE
       self.reactive_cache_refresh_interval = 10.minutes
       self.reactive_cache_lifetime = 1.hour
 
-      add_authentication_token_field :saml_discovery_token, unique: false, token_generator: -> { Devise.friendly_token(8) } # rubocop:disable Gitlab/TokenWithoutPrefix -- wontfix; not used for authentication
+      add_authentication_token_field :saml_discovery_token, insecure: true, unique: false, token_generator: -> { Devise.friendly_token(8) } # rubocop:disable Gitlab/TokenWithoutPrefix -- wontfix; not used for authentication
 
       has_many :epics
       has_many :epic_boards, class_name: 'Boards::EpicBoard', inverse_of: :group
@@ -118,8 +118,6 @@ module EE
       delegate :enable_auto_assign_gitlab_duo_pro_seats, :enable_auto_assign_gitlab_duo_pro_seats=, :enable_auto_assign_gitlab_duo_pro_seats_human_readable, :enable_auto_assign_gitlab_duo_pro_seats_human_readable=, to: :namespace_settings, allow_nil: true
 
       delegate :extended_grat_expiry_webhooks_execute, :extended_grat_expiry_webhooks_execute=, to: :namespace_settings
-      delegate :require_dpop_for_manage_api_endpoints, :require_dpop_for_manage_api_endpoints=, to: :namespace_settings
-      delegate :require_dpop_for_manage_api_endpoints?, to: :namespace_settings
 
       # Use +checked_file_template_project+ instead, which implements important
       # visibility checks
@@ -324,6 +322,10 @@ module EE
           feature_name: :review_merge_request,
           user: user
         ).allowed?
+    end
+
+    def project_epics_enabled?
+      feature_flag_enabled_for_self_or_ancestor?(:project_work_item_epics, type: :beta)
     end
 
     class_methods do
@@ -825,8 +827,7 @@ module EE
       # seven_days interval but we have a setting to allow webhook execution
       # for thirty_days and sixty_days_plus interval too.
       is_extended_expiry_webhook = hooks_scope == :resource_access_token_hooks &&
-        data[:interval] != :seven_days &&
-        ::Feature.enabled?(:extended_expiry_webhook_execution_setting, self)
+        data[:interval] != :seven_days
 
       group_hooks = if is_extended_expiry_webhook
                       GroupHook.where(group_id: groups_for_extended_webhook_execution_on_token_expiry)
@@ -1119,8 +1120,6 @@ module EE
     end
 
     def groups_for_extended_webhook_execution_on_token_expiry
-      return Group.none unless ::Feature.enabled?(:extended_expiry_webhook_execution_setting, self)
-
       self_and_ancestors
         .joins(:namespace_settings)
         .where(namespace_settings: { extended_grat_expiry_webhooks_execute: true })

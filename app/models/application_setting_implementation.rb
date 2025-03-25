@@ -44,6 +44,8 @@ module ApplicationSettingImplementation
         allow_possible_spam: false,
         asset_proxy_enabled: false,
         authorized_keys_enabled: true, # TODO default to false if the instance is configured to use AuthorizedKeysCommand
+        autocomplete_users_limit: 300,
+        autocomplete_users_unauthenticated_limit: 100,
         ci_max_total_yaml_size_bytes: 314572800, # max_yaml_size_bytes * ci_max_includes = 2.megabyte * 150
         commit_email_hostname: default_commit_email_hostname,
         container_expiration_policies_enable_historic_entries: false,
@@ -152,7 +154,6 @@ module ApplicationSettingImplementation
         instance_token_prefix: 'gl',
         plantuml_enabled: false,
         plantuml_url: nil,
-        product_usage_data_enabled: true, # TODO : this setting should come from instance instalation, see https://gitlab.com/gitlab-org/omnibus-gitlab/-/issues/8897
         diagramsnet_enabled: true,
         diagramsnet_url: 'https://embed.diagrams.net',
         polling_interval_multiplier: 1,
@@ -309,6 +310,7 @@ module ApplicationSettingImplementation
         users_api_limit_gpg_keys: 120,
         users_api_limit_gpg_key: 120,
         nuget_skip_metadata_url_validation: false,
+        helm_max_packages_count: 1000,
         ai_action_api_rate_limit: 160,
         code_suggestions_api_rate_limit: 60,
         require_personal_access_token_expiry: true,
@@ -317,7 +319,7 @@ module ApplicationSettingImplementation
         seat_control: 0,
         show_migrate_from_jenkins_banner: true,
         ropc_without_client_credentials: true,
-        vscode_extension_marketplace: {}
+        vscode_extension_marketplace_enabled: false
       }.tap do |hsh|
         hsh.merge!(non_production_defaults) unless Rails.env.production?
       end
@@ -583,6 +585,10 @@ module ApplicationSettingImplementation
 
   def allow_signup?
     signup_enabled? && password_authentication_enabled_for_web?
+  end
+
+  def product_usage_data_enabled?
+    true
   end
 
   def password_authentication_enabled?

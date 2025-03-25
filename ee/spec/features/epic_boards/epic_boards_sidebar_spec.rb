@@ -327,7 +327,7 @@ RSpec.describe 'Epic boards sidebar', :js, feature_category: :portfolio_manageme
         wait_for_requests
       end
 
-      it_behaves_like 'work items rolled up dates in drawer'
+      it_behaves_like 'work items due dates in drawer'
     end
 
     context 'confidentiality' do
@@ -366,7 +366,7 @@ RSpec.describe 'Epic boards sidebar', :js, feature_category: :portfolio_manageme
           find('button').click
 
           within_testid('notifications-toggle-form') do
-            subscription_button = find_by_testid('toggle-wrapper').find('button')
+            subscription_button = find_by_testid('notifications-toggle').find('button')
 
             subscription_button.click
 

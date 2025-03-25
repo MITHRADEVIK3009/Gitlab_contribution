@@ -14,8 +14,9 @@ module Vulnerabilities
       end
 
       def execute
-        vulnerability_archive.archived_records.new(
+        Vulnerabilities::ArchivedRecord.new(
           project: project,
+          archive: vulnerability_archive,
           vulnerability_identifier: vulnerability.id,
           data: archive_data,
           created_at: now,
@@ -41,6 +42,7 @@ module Vulnerabilities
           description: finding.description,
           cve_value: vulnerability.cve_value,
           cwe_value: vulnerability.cwe_value,
+          other_identifiers: vulnerability.other_identifier_values,
           created_at: vulnerability.created_at.to_s,
           location: vulnerability.location,
           resolved_on_default_branch: vulnerability.resolved_on_default_branch,

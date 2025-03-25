@@ -253,6 +253,68 @@ RSpec.describe API::GroupServiceAccounts, :aggregate_failures, feature_category:
     end
   end
 
+  RSpec.shared_examples "service account user update" do
+    context 'when the group exists' do
+      let(:group_id) { group.id }
+
+      it 'updates the service account user' do
+        perform_request
+
+        expect(response).to have_gitlab_http_status(:ok)
+        expect(json_response.keys).to match_array(%w[id name username email])
+        expect(json_response['name']).to eq(params[:name])
+        expect(json_response['username']).to eq(params[:username])
+      end
+
+      context 'when user with the username already exists' do
+        let(:existing_user) { create(:user, username: 'existing_user') }
+        let(:params) { { username: existing_user.username } }
+
+        it 'returns error' do
+          perform_request
+
+          expect(response).to have_gitlab_http_status(:bad_request)
+          expect(json_response['message']).to include('Username has already been taken')
+        end
+      end
+
+      it "returns 404 for non-existing user" do
+        patch api("/groups/#{group_id}/service_accounts/#{non_existing_record_id}", user), params: params
+
+        expect(response).to have_gitlab_http_status(:not_found)
+        expect(json_response['message']).to eq('404 User Not Found')
+      end
+
+      it "returns a 400 for invalid user ID" do
+        patch api("/groups/#{group_id}/service_accounts/ASDF", user), params: params
+
+        expect(response).to have_gitlab_http_status(:bad_request)
+      end
+
+      context 'when target user is not a service account' do
+        let(:regular_user) { create(:user, provisioned_by_group: group) }
+
+        it 'returns bad request error' do
+          patch api("/groups/#{group_id}/service_accounts/#{regular_user.id}", user), params: params
+
+          expect(response).to have_gitlab_http_status(:bad_request)
+          expect(json_response['message']).to include('User is not of type Service Account')
+        end
+      end
+    end
+
+    context 'when the group does not exist' do
+      let(:group_id) { non_existing_record_id }
+
+      it "returns error" do
+        perform_request
+
+        expect(response).to have_gitlab_http_status(:not_found)
+        expect(json_response['message']).to include('404 Group Not Found')
+      end
+    end
+  end
+
   describe "POST /groups/:id/service_accounts" do
     subject(:perform_request) { post api("/groups/#{group_id}/service_accounts", user), params: params }
 
@@ -272,7 +334,7 @@ RSpec.describe API::GroupServiceAccounts, :aggregate_failures, feature_category:
         it_behaves_like "service account user creation"
       end
 
-      context 'when current user is an owner' do
+      context 'when current user is a group owner' do
         let_it_be(:user) { create(:user) }
 
         before do
@@ -451,6 +513,79 @@ RSpec.describe API::GroupServiceAccounts, :aggregate_failures, feature_category:
     end
   end
 
+  describe "PATCH /groups/:id/service_accounts/:user_id" do
+    let(:group_id) { group.id }
+    let(:params) { { name: 'Updated Name', username: 'updated_username' } }
+
+    subject(:perform_request) do
+      patch api("/groups/#{group_id}/service_accounts/#{service_account_user.id}", user), params: params
+    end
+
+    context 'when feature is licensed' do
+      before do
+        stub_licensed_features(service_accounts: true)
+      end
+
+      context 'when current user is an admin' do
+        let(:user) { create(:admin) }
+
+        context 'when admin mode is not enabled' do
+          it "returns forbidden error" do
+            perform_request
+
+            expect(response).to have_gitlab_http_status(:forbidden)
+          end
+        end
+
+        context 'when admin mode is enabled', :enable_admin_mode do
+          it_behaves_like "service account user update"
+        end
+      end
+
+      context 'when current user is a group owner' do
+        before do
+          group.add_owner(user)
+        end
+
+        it_behaves_like "service account user update"
+
+        context 'when saas', :saas do
+          it_behaves_like "service account user update"
+        end
+      end
+
+      context 'when current user is not a group owner' do
+        before do
+          group.add_maintainer(user)
+        end
+
+        it "returns forbidden error" do
+          perform_request
+
+          expect(response).to have_gitlab_http_status(:forbidden)
+        end
+      end
+    end
+
+    context 'when feature is not licensed' do
+      before do
+        stub_licensed_features(service_accounts: false)
+      end
+
+      context 'when current user is an admin' do
+        let(:current_user) { admin }
+
+        context 'when admin mode is enabled', :enable_admin_mode do
+          it "returns forbidden error" do
+            perform_request
+
+            expect(response).to have_gitlab_http_status(:forbidden)
+          end
+        end
+      end
+    end
+  end
+
   describe "DELETE /groups/:id/service_accounts/:user_id" do
     let(:issue) { create(:issue, author: service_account_user) }
     let(:group_id) { group.id }
@@ -501,9 +636,10 @@ RSpec.describe API::GroupServiceAccounts, :aggregate_failures, feature_category:
 
   describe "POST /groups/:id/service_accounts/:user_id/personal_access_tokens" do
     let(:name) { 'new pat' }
+    let(:description) { 'description' }
     let(:expires_at) { 3.days.from_now.to_date.to_s }
     let(:scopes) { %w[api read_user] }
-    let(:params) { { name: name, scopes: scopes, expires_at: expires_at } }
+    let(:params) { { name: name, description: description, expires_at: expires_at, scopes: scopes } }
 
     subject(:perform_request) do
       post(
@@ -519,7 +655,7 @@ RSpec.describe API::GroupServiceAccounts, :aggregate_failures, feature_category:
         stub_licensed_features(service_accounts: true)
       end
 
-      context 'when user is an owner' do
+      context 'when user is a group owner' do
         before do
           group.add_owner(user)
         end
@@ -530,6 +666,7 @@ RSpec.describe API::GroupServiceAccounts, :aggregate_failures, feature_category:
 
             expect(response).to have_gitlab_http_status(:created)
             expect(json_response['name']).to eq(name)
+            expect(json_response['description']).to eq(description)
             expect(json_response['scopes']).to eq(scopes)
             expect(json_response['expires_at']).to eq(expires_at)
             expect(json_response['id']).to be_present
@@ -560,7 +697,7 @@ RSpec.describe API::GroupServiceAccounts, :aggregate_failures, feature_category:
             end
           end
 
-          context 'when target user does not belong to group' do
+          context 'when service account does not belong to the group' do
             before do
               service_account_user.provisioned_by_group_id = nil
               service_account_user.save!
@@ -573,7 +710,7 @@ RSpec.describe API::GroupServiceAccounts, :aggregate_failures, feature_category:
             end
           end
 
-          context 'when target user is not service accounts' do
+          context 'when target user is not a service account' do
             let(:regular_user) { create(:user) }
 
             before do
@@ -602,7 +739,7 @@ RSpec.describe API::GroupServiceAccounts, :aggregate_failures, feature_category:
         end
       end
 
-      context 'when user is not an owner' do
+      context 'when user is not a group owner' do
         before do
           group.add_maintainer(user)
         end
@@ -639,11 +776,173 @@ RSpec.describe API::GroupServiceAccounts, :aggregate_failures, feature_category:
     end
   end
 
-  describe 'POST /personal_access_tokens/:token_id/rotate' do
+  describe 'DELETE /groups/:id/service_accounts/:user_id/personal_access_tokens/:token_id' do
+    let(:group_id) { group.id }
+    let(:user_id) { service_account_user.id }
     let(:token) { create(:personal_access_token, user: service_account_user) }
+    let(:token_id) { token.id }
+
+    let(:path) do
+      "/groups/#{group_id}/service_accounts/#{user_id}/personal_access_tokens/#{token_id}"
+    end
+
+    subject(:perform_request) do
+      delete(api(path, user))
+    end
+
+    context 'when the feature is licensed' do
+      before do
+        stub_licensed_features(service_accounts: true)
+      end
+
+      context 'when the user is an admin', :enable_admin_mode do
+        let_it_be(:user) { create(:admin) }
+
+        context 'when the group and token exist' do
+          it 'revokes the token' do
+            perform_request
+
+            expect(response).to have_gitlab_http_status(:no_content)
+            expect(token.reload.revoked?).to be_truthy
+          end
+        end
+      end
+
+      context 'when user is a group owner' do
+        before do
+          group.add_owner(user)
+        end
+
+        context 'when the group exists' do
+          context 'when the token exists and belongs to the service account user' do
+            # TODO: Test momentarily disabled until we give permissions to group owners to revoke tokens.
+            # See https://gitlab.com/gitlab-org/gitlab/-/merge_requests/184287#note_2406933302
+            it 'revokes the token', skip: 'group owner has currently insufficient permissions' do
+              perform_request
+
+              expect(response).to have_gitlab_http_status(:no_content)
+              expect(token.reload.revoked?).to be_truthy
+            end
+          end
+
+          context 'when revocation service fails' do
+            let(:error_message) { 'error message' }
+
+            before do
+              allow_next_instance_of(::PersonalAccessTokens::RevokeService) do |service|
+                allow(service).to receive(:execute).and_return(
+                  ServiceResponse.error(message: error_message)
+                )
+              end
+            end
+
+            it 'returns error message' do
+              perform_request
+
+              expect(response).to have_gitlab_http_status(:bad_request)
+              expect(json_response['message']).to eq('400 Bad request - error message')
+            end
+          end
+
+          context 'when token does not exist' do
+            let(:token_id) { non_existing_record_id }
+
+            it 'returns not found' do
+              perform_request
+
+              expect(response).to have_gitlab_http_status(:not_found)
+            end
+          end
+
+          context 'when token does not belong to service account user' do
+            before do
+              token.user = create(:user)
+              token.save!
+            end
+
+            it 'returns not found' do
+              perform_request
+
+              expect(response).to have_gitlab_http_status(:not_found)
+              expect(json_response['message']).to eq("404 Personal Access Token Not Found")
+            end
+          end
+
+          context 'when service account does not belong to the group' do
+            before do
+              service_account_user.provisioned_by_group_id = nil
+              service_account_user.save!
+            end
+
+            it 'returns error' do
+              perform_request
+
+              expect(response).to have_gitlab_http_status(:not_found)
+              expect(json_response['message']).to eq('404 User Not Found')
+            end
+          end
+
+          context 'when target user is not a service account' do
+            let(:regular_user) { create(:user) }
+            let(:user_id) { regular_user.id }
+
+            before do
+              regular_user.provisioned_by_group_id = group.id
+              regular_user.save!
+              token.user = regular_user
+              token.save!
+            end
+
+            it 'returns bad request error' do
+              perform_request
+
+              expect(response).to have_gitlab_http_status(:bad_request)
+            end
+          end
+        end
+
+        context 'when group does not exist' do
+          let(:group_id) { non_existing_record_id }
+
+          it 'returns error' do
+            perform_request
+
+            expect(response).to have_gitlab_http_status(:not_found)
+          end
+        end
+      end
+
+      context 'when user is not a group owner' do
+        it 'throws error' do
+          perform_request
+
+          expect(response).to have_gitlab_http_status(:forbidden)
+        end
+      end
+    end
+
+    context 'when the feature is not licensed' do
+      before do
+        stub_licensed_features(service_accounts: false)
+        group.add_owner(user)
+      end
+
+      it 'returns error' do
+        perform_request
+
+        expect(response).to have_gitlab_http_status(:forbidden)
+      end
+    end
+  end
+
+  describe 'POST /groups/:id/service_accounts/:user_id/personal_access_tokens/:token_id/rotate' do
+    let(:group_id) { group.id }
+    let(:user_id) { service_account_user.id }
+    let(:token) { create(:personal_access_token, user: service_account_user) }
+    let(:token_id) { token.id }
     let(:params) { nil }
     let(:path) do
-      "/groups/#{group_id}/service_accounts/#{service_account_user.id}/personal_access_tokens/#{token.id}/rotate"
+      "/groups/#{group_id}/service_accounts/#{user_id}/personal_access_tokens/#{token_id}/rotate"
     end
 
     subject(:perform_request) do
@@ -651,13 +950,26 @@ RSpec.describe API::GroupServiceAccounts, :aggregate_failures, feature_category:
     end
 
     context 'when the feature is licensed' do
-      let(:group_id) { group.id }
-
       before do
         stub_licensed_features(service_accounts: true)
       end
 
-      context 'when user is an owner' do
+      context 'when the user is an admin', :enable_admin_mode do
+        let_it_be(:user) { create(:admin) }
+
+        context 'when the group and token exist' do
+          it 'revokes the token' do
+            perform_request
+
+            expect(response).to have_gitlab_http_status(:ok)
+            expect(token.reload.revoked?).to be_truthy
+            expect(json_response['token']).not_to eq(token.token)
+            expect(json_response['expires_at']).to eq((Date.today + 1.week).to_s)
+          end
+        end
+      end
+
+      context 'when user is a group owner' do
         before do
           group.add_owner(user)
         end
@@ -667,6 +979,7 @@ RSpec.describe API::GroupServiceAccounts, :aggregate_failures, feature_category:
             perform_request
 
             expect(response).to have_gitlab_http_status(:ok)
+            expect(token.reload.revoked?).to be_truthy
             expect(json_response['token']).not_to eq(token.token)
             expect(json_response['expires_at']).to eq((Date.today + 1.week).to_s)
           end
@@ -679,37 +992,27 @@ RSpec.describe API::GroupServiceAccounts, :aggregate_failures, feature_category:
               perform_request
 
               expect(response).to have_gitlab_http_status(:ok)
+              expect(token.reload.revoked?).to be_truthy
               expect(json_response['token']).not_to eq(token.token)
               expect(json_response['expires_at']).to eq(expiry_date.to_s)
             end
           end
 
           context 'when service raises an error' do
-            let(:error_message) { 'boom!' }
-
-            before do
-              allow_next_instance_of(PersonalAccessTokens::RotateService) do |service|
-                allow(service).to receive(:execute).and_return(ServiceResponse.error(message: error_message))
-              end
-            end
-
             it 'returns error message' do
+              token.revoke!
               perform_request
 
               expect(response).to have_gitlab_http_status(:bad_request)
-              expect(json_response['message']).to eq("400 Bad request - #{error_message}")
+              expect(json_response['message']).to eq("400 Bad request - Token already revoked")
             end
           end
 
           context 'when token does not exist' do
-            let(:invalid_path) do
-              # rubocop:disable Layout/LineLength
-              "/groups/#{group_id}/service_accounts/#{service_account_user.id}/personal_access_tokens/#{non_existing_record_id}/rotate"
-              # rubocop:enable Layout/LineLength
-            end
+            let(:token_id) { non_existing_record_id }
 
             it 'returns not found' do
-              post api(invalid_path, user)
+              perform_request
 
               expect(response).to have_gitlab_http_status(:not_found)
             end
@@ -728,7 +1031,7 @@ RSpec.describe API::GroupServiceAccounts, :aggregate_failures, feature_category:
             end
           end
 
-          context 'when target user does not belong to group' do
+          context 'when service account does not belong to the group' do
             before do
               service_account_user.provisioned_by_group_id = nil
               service_account_user.save!
@@ -741,8 +1044,9 @@ RSpec.describe API::GroupServiceAccounts, :aggregate_failures, feature_category:
             end
           end
 
-          context 'when target user is not service accounts' do
+          context 'when target user is not a service account' do
             let(:regular_user) { create(:user) }
+            let(:user_id) { regular_user.id }
 
             before do
               regular_user.provisioned_by_group_id = group.id
@@ -752,10 +1056,7 @@ RSpec.describe API::GroupServiceAccounts, :aggregate_failures, feature_category:
             end
 
             it 'returns bad request error' do
-              post api(
-                "/groups/#{group_id}/service_accounts/#{regular_user.id}/personal_access_tokens/#{token.id}/rotate",
-                user
-              )
+              perform_request
 
               expect(response).to have_gitlab_http_status(:bad_request)
             end
@@ -765,7 +1066,7 @@ RSpec.describe API::GroupServiceAccounts, :aggregate_failures, feature_category:
         context 'when group does not exist' do
           let(:group_id) { non_existing_record_id }
 
-          it "returns error" do
+          it 'returns error' do
             perform_request
 
             expect(response).to have_gitlab_http_status(:not_found)
@@ -773,7 +1074,7 @@ RSpec.describe API::GroupServiceAccounts, :aggregate_failures, feature_category:
         end
       end
 
-      context 'when user is not an owner' do
+      context 'when user is not a group owner' do
         it 'throws error' do
           perform_request
 

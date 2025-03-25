@@ -76,6 +76,14 @@ module EE
           resolver: ::Resolvers::Projects::ComplianceStandards::ProjectAdherenceResolver,
           authorize: :read_compliance_adherence_report
 
+        field :compliance_control_status,
+          ::Types::ComplianceManagement::ComplianceFramework::ProjectControlStatusType.connection_type,
+          null: true,
+          description: 'Compliance control statuses for a project.',
+          resolver: ::Resolvers::ComplianceManagement::ComplianceFramework::ProjectControlStatusResolver,
+          authorize: :read_compliance_adherence_report,
+          experiment: { milestone: '17.11' }
+
         field :security_dashboard_path, GraphQL::Types::String,
           description: "Path to project's security dashboard.",
           null: true
@@ -388,6 +396,14 @@ module EE
           description: 'Find software dependencies by name.',
           resolver: ::Resolvers::Sbom::ComponentResolver,
           experiment: { milestone: '17.9' }
+
+        field :component_versions,
+          ::Types::Sbom::ComponentVersionType.connection_type,
+          null: false,
+          authorize: :read_dependency,
+          description: 'Find software dependency versions by component.',
+          resolver: ::Resolvers::Sbom::ComponentVersionResolver,
+          experiment: { milestone: '17.10' }
 
         field :merge_requests_disable_committers_approval, GraphQL::Types::Boolean,
           null: false,

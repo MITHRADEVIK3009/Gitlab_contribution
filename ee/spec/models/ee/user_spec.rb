@@ -91,6 +91,7 @@ RSpec.describe User, feature_category: :system_access do
     it { is_expected.to have_many(:user_member_roles) }
     it { is_expected.to have_many(:group_scim_identities).class_name('GroupScimIdentity') }
     it { is_expected.to have_many(:instance_scim_identities).class_name('ScimIdentity') }
+    it { is_expected.to have_many(:user_group_member_roles).class_name('Authz::UserGroupMemberRole') }
   end
 
   describe 'nested attributes' do
@@ -903,18 +904,20 @@ RSpec.describe User, feature_category: :system_access do
   end
 
   describe '#forget_me!' do
-    subject { create(:user, remember_created_at: Time.current) }
+    subject { create(:user) }
 
-    it 'clears remember_created_at' do
+    it 'calls save on the user' do
+      expect(subject).to receive(:save)
+
       subject.forget_me!
-
-      expect(subject.reload.remember_created_at).to be_nil
     end
 
-    it 'does not clear remember_created_at when in a GitLab read-only instance' do
+    it 'does not call save when in a GitLab read-only instance' do
       allow(Gitlab::Database).to receive(:read_only?) { true }
 
-      expect { subject.forget_me! }.not_to change(subject, :remember_created_at)
+      expect(subject).not_to receive(:save)
+
+      subject.forget_me!
     end
   end
 
@@ -2190,6 +2193,25 @@ RSpec.describe User, feature_category: :system_access do
         end
 
         it { is_expected.to eq(true) }
+      end
+    end
+  end
+
+  describe '#can_access_admin_area?' do
+    let_it_be_with_refind(:user) { create(:user) }
+
+    context 'for user without admin custom permissions' do
+      it 'returns false' do
+        expect(user.can_access_admin_area?).to be_falsey
+      end
+    end
+
+    context 'for user with admin custom permissions' do
+      let_it_be(:admin_role) { create(:member_role, :admin) }
+      let_it_be(:user_member_role) { create(:user_member_role, member_role: admin_role, user: user) }
+
+      it 'returns true' do
+        expect(user.can_access_admin_area?).to be_truthy
       end
     end
   end

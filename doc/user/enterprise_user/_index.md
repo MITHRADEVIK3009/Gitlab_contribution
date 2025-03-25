@@ -49,6 +49,31 @@ If a group's verified domains are removed:
 
 If the organization moves its verified domains to another paid group, its enterprise users are [automatically claimed](#automatic-claims-of-enterprise-users) as enterprise users of that group.
 
+### Identifying unclaimed users
+
+If a user is not automatically claimed as an Enterprise User, their existing access will not be revoked.
+A group with domain verification enabled can have both claimed and unclaimed users as members.
+
+The only difference between a member claimed as an Enterprise User and one that isn't is that a Group Owner cannot [manage unclaimed users](#manage-enterprise-users-in-a-namespace).
+
+### Identifying group members that have not been claimed as Enterprise users
+
+Groups that enable domain verification can have both claimed and unclaimed users as members.
+Unclaimed users retain their existing access, but are not managed by group Owners.
+
+See [Manage enterprise users in a namespace](#manage-enterprise-users-in-a-namespace).
+
+You can discover any unclaimed users in your group by accessing and analyzing your list of billable
+users at: `https://gitlab.com/groups/<group_id>/-/usage_quotas#seats-quota-tab`.
+
+From this list, unclaimed users one of the following:
+
+- No visible email address.
+- An email address that does not match your verified domain.
+
+To claim these users, they must update their primary email address to match the verified domain.
+These users are automatically claimed when the next scheduled claim worker runs.
+
 ## Enterprise user restrictions
 
 ### Primary email change
@@ -220,9 +245,11 @@ To disable 2FA:
 {{< history >}}
 
 - [Introduced](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/161819) as a [beta](../../policy/development_stages_support.md#beta) in GitLab 17.0 [with flags](../../administration/feature_flags.md) named `web_ide_oauth` and `web_ide_extensions_marketplace`. Disabled by default.
-- Feature flag `web_ide_oauth` [enabled on GitLab.com, GitLab Self-Managed, and GitLab Dedicated](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/163181) in GitLab 17.4.
-- Feature flag `web_ide_extensions_marketplace` [enabled on GitLab.com](https://gitlab.com/gitlab-org/gitlab/-/issues/459028) in GitLab 17.4.
-- Feature flag `web_ide_oauth` [removed](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/167464) in GitLab 17.5.
+- `web_ide_oauth` [enabled on GitLab.com, GitLab Self-Managed, and GitLab Dedicated](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/163181) in GitLab 17.4.
+- `web_ide_extensions_marketplace` [enabled on GitLab.com](https://gitlab.com/gitlab-org/gitlab/-/issues/459028) in GitLab 17.4.
+- `web_ide_oauth` [removed](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/167464) in GitLab 17.5.
+- [Introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/508996) the `vscode_extension_marketplace_settings` [feature flag](../../administration/feature_flags.md) in GitLab 17.10. Disabled by default.
+- `web_ide_extensions_marketplace` and `vscode_extension_marketplace_settings` [enabled on GitLab Self-Managed](https://gitlab.com/gitlab-org/gitlab/-/issues/459028) in GitLab 17.11.
 
 {{< /history >}}
 
@@ -232,6 +259,11 @@ The availability of this feature is controlled by a feature flag.
 For more information, see the history.
 
 {{< /alert >}}
+
+Prerequisites:
+
+- In the **Admin** area, a GitLab administrator must
+  [enable the extension marketplace](../../administration/settings/vscode_extension_marketplace.md).
 
 If you have the Owner role for a top-level group, you can enable the
 [extension marketplace](../project/web_ide/_index.md#extension-marketplace) for enterprise users.

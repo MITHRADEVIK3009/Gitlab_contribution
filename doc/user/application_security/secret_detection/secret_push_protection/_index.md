@@ -66,12 +66,12 @@ Secret push protection scans [files or commits](#coverage) for specific patterns
 matches a specific type of secret. To confirm which secrets are detected by secret push protection,
 see [Detected secrets](../detected_secrets.md). Only high-confidence patterns were chosen for secret
 push protection, to minimize the delay when pushing your commits and minimize the number of false
-alerts. You can [exclude](../exclusions.md) selected secrets from detection by secret push
-protection.
+alerts. For example, personal access tokens that use a custom prefix are not detected by secret push protection.
+You can [exclude](../exclusions.md) selected secrets from detection by secret push protection.
 
 ## Enable secret push protection
 
-On GitLab Dedicated and Self-managed instances, you must:
+On GitLab Dedicated and GitLab Self-Managed instances, you must:
 
 1. [Allow secret push protection on the entire instance](#allow-the-use-of-secret-push-protection-in-your-gitlab-instance).
 1. [Enable secret push protection per project](#enable-secret-push-protection-in-a-project).
@@ -80,7 +80,7 @@ On GitLab.com, you must enable secret push protection per project.
 
 ### Allow the use of secret push protection in your GitLab instance
 
-On GitLab Dedicated and Self-managed instances, you must allow secret push protection before you can enable it in a project.
+On GitLab Dedicated and GitLab Self-Managed instances, you must allow secret push protection before you can enable it in a project.
 
 Prerequisites:
 
@@ -100,7 +100,7 @@ Secret push protection is allowed on the instance. To use this feature, you must
 Prerequisites:
 
 - You must have at least the Maintainer role for the project.
-- On GitLab Dedicated and Self-managed, you must allow secret push protection on the instance.
+- On GitLab Dedicated and GitLab Self-Managed, you must allow secret push protection on the instance.
 
 To enable secret push protection in a project:
 
@@ -139,6 +139,7 @@ Secret push protection does not check a file in a commit when:
 
 - [Introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/469161) in GitLab 17.5 [with a flag](../../../../administration/feature_flags.md) named `spp_scan_diffs`. Disabled by default.
 - [Enabled on GitLab.com](https://gitlab.com/gitlab-org/gitlab/-/issues/480092) in GitLab 17.6.
+- [Added](https://gitlab.com/gitlab-org/gitlab/-/issues/491282) support for Web IDE pushes in GitLab 17.10 [with a flag](../../../../administration/feature_flags.md) named `secret_checks_for_web_requests`. Disabled by default.
 
 {{< /history >}}
 
@@ -154,9 +155,8 @@ cause a [push to be blocked unexpectedly](#push-blocked-unexpectedly) even thoug
 contain a secret. To instead have only the changes (diff) scanned for secrets when pushing by using
 the Git CLI client, enable diff scanning.
 
-Changes committed by using the Web IDE still result in the entire file being scanned due to a
-technical limitation. Support for improvements is proposed in
-[issue 491282](https://gitlab.com/gitlab-org/gitlab/-/issues/491282).
+To enable diff-only scanning for Web IDE pushes, enable the `secret_checks_for_web_requests`
+and `spp_scan_diffs` feature flags.
 
 ## Resolve a blocked push
 

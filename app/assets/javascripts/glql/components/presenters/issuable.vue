@@ -4,6 +4,7 @@ import initIssuablePopovers from 'ee_else_ce/issuable/popover';
 import { extractGroupOrProject } from '../../utils/common';
 
 const types = {
+  WorkItem: 'issue',
   Issue: 'issue',
   Epic: 'epic',
   MergeRequest: 'merge_request',
@@ -46,6 +47,7 @@ export default {
 <template>
   <gl-link
     ref="reference"
+    class="gl-text-strong"
     :class="`gfm gfm-${type}`"
     :data-original="`${data.reference}+`"
     :data-reference-type="type"

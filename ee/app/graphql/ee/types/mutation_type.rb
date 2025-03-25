@@ -59,6 +59,7 @@ module EE
         mount_mutation ::Mutations::MemberRoles::Create, experiment: { milestone: '16.5' }
         mount_mutation ::Mutations::MemberRoles::Admin::Create, experiment: { milestone: '17.7' }
         mount_mutation ::Mutations::MemberRoles::Admin::Update, experiment: { milestone: '17.10' }
+        mount_mutation ::Mutations::MemberRoles::Admin::Delete, experiment: { milestone: '17.10' }
         mount_mutation ::Mutations::MemberRoles::Delete, experiment: { milestone: '16.7' }
         mount_mutation ::Mutations::RequirementsManagement::CreateRequirement
         mount_mutation ::Mutations::RequirementsManagement::ExportRequirements
@@ -166,6 +167,12 @@ module EE
         mount_mutation ::Mutations::RemoteDevelopment::WorkspaceOperations::Update
         mount_mutation ::Mutations::RemoteDevelopment::NamespaceClusterAgentMappingOperations::Create
         mount_mutation ::Mutations::RemoteDevelopment::NamespaceClusterAgentMappingOperations::Delete
+        mount_mutation ::Mutations::RemoteDevelopment::OrganizationClusterAgentMappingOperations::Create, experiment: {
+          milestone: '17.11'
+        }
+        mount_mutation ::Mutations::RemoteDevelopment::OrganizationClusterAgentMappingOperations::Delete, experiment: {
+          milestone: '17.11'
+        }
         mount_mutation ::Mutations::AuditEvents::Streaming::Headers::Destroy
         mount_mutation ::Mutations::AuditEvents::Streaming::Headers::Create
         mount_mutation ::Mutations::AuditEvents::Streaming::Headers::Update

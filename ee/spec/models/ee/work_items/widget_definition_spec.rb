@@ -15,7 +15,7 @@ RSpec.describe WorkItems::WidgetDefinition, feature_category: :team_planning do
         ::WorkItems::Widgets::Assignees,
         ::WorkItems::Widgets::Weight,
         ::WorkItems::Widgets::StartAndDueDate,
-        ::WorkItems::Widgets::Status,
+        ::WorkItems::Widgets::VerificationStatus,
         ::WorkItems::Widgets::HealthStatus,
         ::WorkItems::Widgets::Milestone,
         ::WorkItems::Widgets::Notes,
@@ -33,9 +33,10 @@ RSpec.describe WorkItems::WidgetDefinition, feature_category: :team_planning do
         ::WorkItems::Widgets::Development,
         ::WorkItems::Widgets::CrmContacts,
         ::WorkItems::Widgets::EmailParticipants,
-        ::WorkItems::Widgets::CustomStatus,
+        ::WorkItems::Widgets::Status,
         ::WorkItems::Widgets::CustomFields,
-        ::WorkItems::Widgets::ErrorTracking
+        ::WorkItems::Widgets::ErrorTracking,
+        ::WorkItems::Widgets::Vulnerabilities
       )
     end
 

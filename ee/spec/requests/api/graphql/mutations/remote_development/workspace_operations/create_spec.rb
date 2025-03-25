@@ -91,10 +91,7 @@ RSpec.describe 'Creating a workspace', feature_category: :workspaces do
         params: params,
         vscode_extension_marketplace_metadata: { enabled: true },
         vscode_extension_marketplace: { some_setting: "some-value" }
-      },
-      auth_ability: :create_workspace,
-      auth_subject: workspace_project,
-      current_user: current_user
+      }
     }
   end
 
@@ -131,7 +128,7 @@ RSpec.describe 'Creating a workspace', feature_category: :workspaces do
   context 'when workspace project and agent project ARE mapped' do
     before_all do
       create(
-        :remote_development_namespace_cluster_agent_mapping,
+        :namespace_cluster_agent_mapping,
         user: user,
         agent: agent,
         namespace: workspace_ancestor_namespace

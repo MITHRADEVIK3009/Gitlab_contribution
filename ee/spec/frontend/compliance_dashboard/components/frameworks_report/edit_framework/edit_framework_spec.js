@@ -66,10 +66,23 @@ describe('Edit Framework Form', () => {
     {
       name: 'SOC2',
       description: 'Controls for SOC2',
+      complianceRequirementsControls: {
+        nodes: [],
+      },
     },
     {
       name: 'GitLab',
       description: 'Controls used by GitLab',
+      complianceRequirementsControls: {
+        nodes: [],
+      },
+    },
+    {
+      name: 'External',
+      description: 'Requirement with external control',
+      complianceRequirementsControls: {
+        nodes: [],
+      },
     },
   ];
 
@@ -440,10 +453,38 @@ describe('Edit Framework Form', () => {
         data: {
           createComplianceRequirement: {
             requirement: {
-              id: 'gid://gitlab/ComplianceManagement::Requirement/1',
-              name: 'SOC2',
-              description: 'Controls for SOC2',
+              id: 'gid://gitlab/ComplianceManagement::Requirement/2',
+              name: 'GitLab',
+              description: 'Controls used by GitLab',
               __typename: 'ComplianceManagement::Requirement',
+              complianceRequirementsControls: {
+                nodes: [
+                  {
+                    id: 'gid://gitlab/ComplianceManagement::Control/1',
+                    name: 'minimum_approvals_required',
+                    controlType: 'internal',
+                    expression: {
+                      __typename: 'IntegerExpression',
+                      field: 'minimum_approvals_required',
+                      operator: '=',
+                      value: 1,
+                    },
+                    externalUrl: null,
+                  },
+                  {
+                    id: 'gid://gitlab/ComplianceManagement::Control/2',
+                    name: 'scanner_sast_running',
+                    controlType: 'internal',
+                    expression: {
+                      __typename: 'BooleanExpression',
+                      field: 'scanner_sast_running',
+                      operator: '=',
+                      value: true,
+                    },
+                    externalUrl: null,
+                  },
+                ],
+              },
             },
             errors: [],
           },
@@ -498,8 +539,8 @@ describe('Edit Framework Form', () => {
               params: {
                 name: requirement.name,
                 description: requirement.description,
-                controlExpression: requirement.controlExpression,
               },
+              controls: [],
             },
           }),
         );
@@ -540,6 +581,7 @@ describe('Edit Framework Form', () => {
                 name: requirement.name,
                 description: requirement.description,
               },
+              controls: [],
             },
           }),
         );
@@ -625,6 +667,9 @@ describe('Edit Framework Form', () => {
         id: 'gid://gitlab/ComplianceManagement::Requirement/1',
         name: 'SOC2 Updated',
         description: 'Updated Controls for SOC2',
+        complianceRequirementsControls: {
+          nodes: [],
+        },
       };
 
       requirementsSection.vm.$emit(requirementEvents.update, { requirement: updatedRequirement });
@@ -639,6 +684,7 @@ describe('Edit Framework Form', () => {
               name: updatedRequirement.name,
               description: updatedRequirement.description,
             },
+            controls: [],
           },
         }),
       );
@@ -686,6 +732,193 @@ describe('Edit Framework Form', () => {
 
       expect(Sentry.captureException).toHaveBeenCalled();
     });
+
+    it('preserves staged controls when editing a requirement multiple times', async () => {
+      const initialRequirement = {
+        id: 'gid://gitlab/ComplianceManagement::Requirement/1',
+        name: 'SOC2',
+        description: 'Controls for SOC2',
+        complianceRequirementsControls: {
+          nodes: [
+            {
+              id: 'gid://gitlab/ComplianceManagement::Control/1',
+              name: 'minimum_approvals_required',
+              controlType: 'internal',
+              expression: {
+                __typename: 'IntegerExpression',
+                field: 'minimum_approvals_required',
+                operator: '=',
+                value: 1,
+              },
+              externalUrl: null,
+            },
+          ],
+        },
+      };
+
+      updateRequirementMutationMock = jest.fn().mockResolvedValue({
+        data: {
+          updateComplianceRequirement: {
+            requirement: {
+              id: 'gid://gitlab/ComplianceManagement::Requirement/1',
+              name: 'SOC2 Updated',
+              description: 'Updated Controls for SOC2',
+              __typename: 'ComplianceManagement::Requirement',
+              complianceRequirementsControls: {
+                nodes: [
+                  {
+                    id: 'gid://gitlab/ComplianceManagement::Control/1',
+                    name: 'minimum_approvals_required',
+                    controlType: 'internal',
+                    expression: {
+                      __typename: 'IntegerExpression',
+                      field: 'minimum_approvals_required',
+                      operator: '=',
+                      value: 1,
+                    },
+                    externalUrl: null,
+                  },
+                  {
+                    id: 'gid://gitlab/ComplianceManagement::Control/2',
+                    name: 'scanner_sast_running',
+                    controlType: 'internal',
+                    expression: {
+                      __typename: 'BooleanExpression',
+                      field: 'scanner_sast_running',
+                      operator: '=',
+                      value: true,
+                    },
+                    externalUrl: null,
+                  },
+                ],
+                __typename: 'ComplianceRequirementControlConnection',
+              },
+            },
+            errors: [],
+          },
+        },
+      });
+
+      const mockFrameworkResponse = createComplianceFrameworksReportResponse();
+      mockFrameworkResponse.data.namespace.complianceFrameworks.nodes[0].complianceRequirements = {
+        nodes: [initialRequirement],
+      };
+
+      wrapper = createComponent(mountExtended, {
+        requestHandlers: [
+          [getComplianceFrameworkQuery, () => mockFrameworkResponse],
+          [updateRequirementMutation, updateRequirementMutationMock],
+        ],
+        routeParams: { id: '1' },
+        provide: {
+          adherenceV2Enabled: true,
+        },
+      });
+
+      await waitForPromises();
+
+      const requirementsSection = wrapper.findComponent(RequirementsSection);
+
+      const firstUpdateRequirement = {
+        ...initialRequirement,
+        name: 'SOC2 Updated',
+        description: 'Updated Controls for SOC2',
+        stagedControls: [
+          {
+            id: 'gid://gitlab/ComplianceManagement::Control/1',
+            name: 'minimum_approvals_required',
+            controlType: 'internal',
+            expression: {
+              __typename: 'IntegerExpression',
+              field: 'minimum_approvals_required',
+              operator: '=',
+              value: 1,
+            },
+            externalUrl: null,
+          },
+          {
+            id: 'gid://gitlab/ComplianceManagement::Control/2',
+            name: 'scanner_sast_running',
+            controlType: 'internal',
+            expression: {
+              __typename: 'BooleanExpression',
+              field: 'scanner_sast_running',
+              operator: '=',
+              value: true,
+            },
+            externalUrl: null,
+          },
+        ],
+      };
+
+      requirementsSection.vm.$emit(requirementEvents.update, {
+        requirement: firstUpdateRequirement,
+        index: 0,
+      });
+
+      await waitForPromises();
+
+      expect(updateRequirementMutationMock).toHaveBeenCalledWith(
+        expect.objectContaining({
+          input: {
+            id: firstUpdateRequirement.id,
+            params: {
+              name: firstUpdateRequirement.name,
+              description: firstUpdateRequirement.description,
+            },
+            controls: expect.arrayContaining([
+              expect.objectContaining({
+                name: 'minimum_approvals_required',
+                controlType: 'internal',
+              }),
+              expect.objectContaining({
+                name: 'scanner_sast_running',
+                controlType: 'internal',
+              }),
+            ]),
+          },
+        }),
+      );
+
+      expect(wrapper.vm.requirements[0].complianceRequirementsControls.nodes).toHaveLength(2);
+
+      const secondUpdateRequirement = {
+        ...wrapper.vm.requirements[0],
+        name: 'SOC2 Updated Again',
+        description: 'Twice Updated Controls for SOC2',
+      };
+
+      updateRequirementMutationMock.mockClear();
+
+      requirementsSection.vm.$emit(requirementEvents.update, {
+        requirement: secondUpdateRequirement,
+        index: 0,
+      });
+
+      await waitForPromises();
+
+      expect(updateRequirementMutationMock).toHaveBeenCalledWith(
+        expect.objectContaining({
+          input: {
+            id: secondUpdateRequirement.id,
+            params: {
+              name: secondUpdateRequirement.name,
+              description: secondUpdateRequirement.description,
+            },
+            controls: expect.arrayContaining([
+              expect.objectContaining({
+                name: 'minimum_approvals_required',
+                controlType: 'internal',
+              }),
+              expect.objectContaining({
+                name: 'scanner_sast_running',
+                controlType: 'internal',
+              }),
+            ]),
+          },
+        }),
+      );
+    });
   });
 
   describe('Deleting requirements', () => {
@@ -701,6 +934,34 @@ describe('Edit Framework Form', () => {
               name: 'GitLab',
               description: 'Controls used by GitLab',
               __typename: 'ComplianceManagement::Requirement',
+              complianceRequirementsControls: {
+                nodes: [
+                  {
+                    id: 'gid://gitlab/ComplianceManagement::Control/1',
+                    name: 'minimum_approvals_required',
+                    controlType: 'internal',
+                    expression: {
+                      __typename: 'IntegerExpression',
+                      field: 'minimum_approvals_required',
+                      operator: '=',
+                      value: 1,
+                    },
+                    externalUrl: null,
+                  },
+                  {
+                    id: 'gid://gitlab/ComplianceManagement::Control/2',
+                    name: 'scanner_sast_running',
+                    controlType: 'internal',
+                    expression: {
+                      __typename: 'BooleanExpression',
+                      field: 'scanner_sast_running',
+                      operator: '=',
+                      value: true,
+                    },
+                    externalUrl: null,
+                  },
+                ],
+              },
             },
             errors: [],
           },
@@ -744,7 +1005,10 @@ describe('Edit Framework Form', () => {
 
         await nextTick();
 
-        expect(requirementsSection.props('requirements')).toEqual([requirementsData[0]]);
+        expect(requirementsSection.props('requirements')).toEqual([
+          requirementsData[0],
+          requirementsData[2],
+        ]);
 
         clickToastAction();
 
@@ -779,7 +1043,6 @@ describe('Edit Framework Form', () => {
 
       it('deletes and undoes delete of a requirement', async () => {
         const requirementsSection = wrapper.findComponent(RequirementsSection);
-
         requirementsSection.vm.$emit(requirementEvents.delete, 1);
 
         await waitForPromises();
@@ -790,7 +1053,10 @@ describe('Edit Framework Form', () => {
           }),
         );
 
-        expect(requirementsSection.props('requirements')).toEqual([mockRequirements[0]]);
+        expect(requirementsSection.props('requirements')).toEqual([
+          mockRequirements[0],
+          mockRequirements[2],
+        ]);
 
         expect(showToastMock).toHaveBeenCalledTimes(1);
 
@@ -806,6 +1072,30 @@ describe('Edit Framework Form', () => {
                 name: mockRequirements[1].name,
                 description: mockRequirements[1].description,
               },
+              controls: [
+                {
+                  controlType: 'internal',
+                  expression: {
+                    __typename: 'IntegerExpression',
+                    field: 'minimum_approvals_required',
+                    operator: '=',
+                    value: 1,
+                  },
+                  externalUrl: '',
+                  name: 'minimum_approvals_required',
+                },
+                {
+                  controlType: 'internal',
+                  expression: {
+                    __typename: 'BooleanExpression',
+                    field: 'scanner_sast_running',
+                    operator: '=',
+                    value: true,
+                  },
+                  externalUrl: '',
+                  name: 'scanner_sast_running',
+                },
+              ],
             },
           }),
         );
@@ -966,7 +1256,7 @@ describe('Edit Framework Form', () => {
       expect(findRequirementsSection().exists()).toBe(true);
     });
 
-    it('render requiremnts section if editing framework', async () => {
+    it('render requirements section if editing framework', async () => {
       wrapper = createComponent(shallowMountExtended);
       await waitForPromises();
       expect(wrapper.findComponent(RequirementsSection).exists()).toBe(true);
@@ -1037,6 +1327,175 @@ describe('Edit Framework Form', () => {
 
       const submitButton = wrapper.findByTestId('submit-btn');
       expect(submitButton.props('disabled')).toBe(false);
+    });
+  });
+
+  describe('Creating requirements with external controls', () => {
+    let createRequirementMutationMock;
+    const mockFrameworkId = 'gid://gitlab/ComplianceManagement::Framework/1';
+
+    beforeEach(() => {
+      createRequirementMutationMock = jest.fn().mockResolvedValue({
+        data: {
+          createComplianceRequirement: {
+            requirement: {
+              id: 'gid://gitlab/ComplianceManagement::Requirement/2',
+              name: 'External Control Test',
+              description: 'Test external controls',
+              __typename: 'ComplianceManagement::Requirement',
+              complianceRequirementsControls: {
+                nodes: [
+                  {
+                    id: 'gid://gitlab/ComplianceManagement::Control/3',
+                    name: 'external_control',
+                    controlType: 'external',
+                    externalUrl: 'https://example.com/control',
+                    expression: null,
+                  },
+                ],
+              },
+            },
+            errors: [],
+          },
+        },
+      });
+    });
+
+    it('creates requirement with external control', async () => {
+      const stubHandlers = [
+        [getComplianceFrameworkQuery, createComplianceFrameworksReportResponse],
+        [createRequirementMutation, createRequirementMutationMock],
+      ];
+
+      wrapper = createComponent(mountExtended, {
+        requestHandlers: stubHandlers,
+        routeParams: { id: '1' },
+        provide: {
+          adherenceV2Enabled: true,
+        },
+      });
+      await waitForPromises();
+
+      const requirementsSection = wrapper.findComponent(RequirementsSection);
+      const externalRequirement = {
+        name: 'External Control Test',
+        description: 'Test external controls',
+        stagedControls: [
+          {
+            name: 'external_control',
+            controlType: 'external',
+            externalUrl: 'https://example.com/control',
+          },
+        ],
+      };
+
+      requirementsSection.vm.$emit(requirementEvents.create, { requirement: externalRequirement });
+      await waitForPromises();
+
+      expect(createRequirementMutationMock).toHaveBeenCalledWith(
+        expect.objectContaining({
+          input: {
+            complianceFrameworkId: mockFrameworkId,
+            params: {
+              name: externalRequirement.name,
+              description: externalRequirement.description,
+            },
+            controls: [
+              {
+                name: 'external_control',
+                controlType: 'external',
+                externalUrl: 'https://example.com/control',
+                expression: '',
+              },
+            ],
+          },
+        }),
+      );
+    });
+  });
+
+  describe('Updating requirements with external controls', () => {
+    let updateRequirementMutationMock;
+
+    beforeEach(() => {
+      updateRequirementMutationMock = jest.fn().mockResolvedValue({
+        data: {
+          updateComplianceRequirement: {
+            requirement: {
+              id: 'gid://gitlab/ComplianceManagement::Requirement/1',
+              name: 'Updated External Control',
+              description: 'Updated external control test',
+              __typename: 'ComplianceManagement::Requirement',
+              complianceRequirementsControls: {
+                nodes: [
+                  {
+                    id: 'gid://gitlab/ComplianceManagement::Control/3',
+                    name: 'updated_external_control',
+                    controlType: 'external',
+                    externalUrl: 'https://example.com/updated-control',
+                    expression: null,
+                  },
+                ],
+              },
+            },
+            errors: [],
+          },
+        },
+      });
+    });
+
+    it('updates requirement with modified external control', async () => {
+      const stubHandlers = [
+        [getComplianceFrameworkQuery, createComplianceFrameworksReportResponse],
+        [updateRequirementMutation, updateRequirementMutationMock],
+      ];
+
+      wrapper = createComponent(mountExtended, {
+        requestHandlers: stubHandlers,
+        routeParams: { id: '1' },
+        provide: {
+          adherenceV2Enabled: true,
+        },
+      });
+
+      await waitForPromises();
+
+      const requirementsSection = wrapper.findComponent(RequirementsSection);
+      const updatedRequirement = {
+        id: 'gid://gitlab/ComplianceManagement::Requirement/1',
+        name: 'Updated External Control',
+        description: 'Updated external control test',
+        stagedControls: [
+          {
+            name: 'updated_external_control',
+            controlType: 'external',
+            externalUrl: 'https://example.com/updated-control',
+          },
+        ],
+      };
+
+      requirementsSection.vm.$emit(requirementEvents.update, { requirement: updatedRequirement });
+      await waitForPromises();
+
+      expect(updateRequirementMutationMock).toHaveBeenCalledWith(
+        expect.objectContaining({
+          input: {
+            id: updatedRequirement.id,
+            params: {
+              name: updatedRequirement.name,
+              description: updatedRequirement.description,
+            },
+            controls: [
+              {
+                name: 'updated_external_control',
+                controlType: 'external',
+                externalUrl: 'https://example.com/updated-control',
+                expression: '',
+              },
+            ],
+          },
+        }),
+      );
     });
   });
 });

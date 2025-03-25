@@ -159,6 +159,19 @@ class MigrationName < Elastic::Migration
 end
 ```
 
+You can test this migration with the `'migration backfills fields'` shared examples.
+
+```ruby
+describe 'migration', :elastic_delete_by_query, :sidekiq_inline do
+  include_examples 'migration backfills fields' do
+    let(:expected_throttle_delay) { 1.minute }
+    let(:expected_batch_size) { 9000 }
+    let(:objects) { create_list(:issues, 3) }
+    let(:expected_fields) { schema_version: '25_09' }
+  end
+end
+```
+
 #### `Search::Elastic::MigrationUpdateMappingsHelper`
 
 Updates a mapping in an index by calling `put_mapping` with the mapping specified.
@@ -262,7 +275,7 @@ When marking a skippable migration as obsolete, you must keep the `skip_if` cond
 You can test this migration with the `'a deprecated Advanced Search migration'`
 shared examples. Follow the [process for marking migrations as obsolete](#process-for-marking-migrations-as-obsolete).
 
-#### `Elastic::MigrationCreateIndex`
+#### `Search::Elastic::MigrationCreateIndexHelper`
 
 Creates a new index.
 
@@ -279,7 +292,7 @@ You must perform a follow-up migration to populate the index in the same milesto
 
 ```ruby
 class MigrationName < Elastic::Migration
-  include Elastic::MigrationCreateIndex
+  include ::Search::Elastic::MigrationCreateIndexHelper
 
   retry_on_failure
 
@@ -289,6 +302,57 @@ class MigrationName < Elastic::Migration
 
   def target_class
     Epic
+  end
+end
+```
+
+You can test this migration with the `'migration creates a new index'` shared examples.
+
+```ruby
+it_behaves_like 'migration creates a new index', 20240501134252, WorkItem
+```
+
+#### `Search::Elastic::MigrationReindexTaskHelper`
+
+Creates a reindex task which creates a new index and copies data over to the new index.
+
+Requires:
+
+- The `targets` method.
+
+```ruby
+class MigrationName < Elastic::Migration
+  include ::Search::Elastic::MigrationReindexTaskHelper
+
+  def targets
+    %w[MergeRequest]
+  end
+end
+```
+
+You can test this migration with the following specs.
+
+```ruby
+let(:migration) { described_class.new(version) }
+let(:task) { Search::Elastic::ReindexingTask.last }
+let(:targets) { %w[MergeRequest] }
+
+it 'does not have migration options set', :aggregate_failures do
+  expect(migration).not_to be_batched
+  expect(migration).not_to be_retry_on_failure
+end
+
+describe '#migrate', :aggregate_failures do
+  it 'creates reindexing task with correct target and options' do
+    expect { migration.migrate }.to change { Search::Elastic::ReindexingTask.count }.by(1)
+    expect(task.targets).to eq(targets)
+    expect(task.options).to eq('skip_pending_migrations_check' => true)
+  end
+end
+
+describe '#completed?' do
+  it 'always returns true' do
+    expect(migration.completed?).to be(true)
   end
 end
 ```
@@ -317,6 +381,16 @@ class MigrationName < Elastic::Migration
   DOCUMENT_TYPE = WorkItem
   NEW_SCHEMA_VERSION = 24_46
   UPDATE_BATCH_SIZE = 100
+end
+```
+
+You can test this migration with the `'migration reindex based on schema_version'` shared examples.
+
+```ruby
+include_examples 'migration reindex based on schema_version' do
+  let(:expected_throttle_delay) { 1.minute }
+  let(:expected_batch_size) { 9_000 }
+  let(:objects) { create_list(:project, 3) }
 end
 ```
 
@@ -350,6 +424,16 @@ class MigrationName < Elastic::Migration
 end
 ```
 
+You can test this migration with the `'migration deletes documents based on schema version'` shared examples.
+
+```ruby
+include_examples 'migration deletes documents based on schema version' do
+  let(:objects) { create_list(:issue, 3) }
+  let(:expected_throttle_delay) { 1.minute }
+  let(:expected_batch_size) { 20000 }
+end
+```
+
 #### `Search::Elastic::MigrationDatabaseBackfillHelper`
 
 Reindexes all documents in the database to the elastic search index respecting the `limited_indexing` setting.
@@ -373,13 +457,13 @@ class MigrationName < Elastic::Migration
 end
 ```
 
-#### `Elastic::MigrationHelper`
+#### `Search::Elastic::MigrationHelper`
 
 Contains methods you can use when a migration doesn't fit the previous examples.
 
 ```ruby
 class MigrationName < Elastic::Migration
-  include Elastic::MigrationHelper
+  include ::Search::Elastic::MigrationHelper
 
   def migrate
   ...

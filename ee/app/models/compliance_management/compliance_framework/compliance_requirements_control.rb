@@ -29,6 +29,16 @@ module ComplianceManagement
         merge_request_prevent_committers_approval: 3,
         project_visibility_not_internal: 4,
         default_branch_protected: 5,
+        auth_sso_enabled: 6,
+        scanner_secret_detection_running: 7,
+        scanner_dep_scanning_running: 8,
+        scanner_container_scanning_running: 9,
+        scanner_license_compliance_running: 10,
+        scanner_dast_running: 11,
+        scanner_api_security_running: 12,
+        scanner_fuzz_testing_running: 13,
+        scanner_code_quality_running: 14,
+        scanner_iac_running: 15,
         external_control: 10000
       }
 
@@ -44,8 +54,11 @@ module ComplianceManagement
       validate :validate_internal_expression, if: :internal?
       validate :controls_count_per_requirement
 
-      validates :external_url, presence: true, addressable_url: true,
-        uniqueness: { scope: :compliance_requirement_id }, if: :external?
+      validates :external_url, presence: true,
+        # needs to evaluate .com? at runtime for specs to be able to differentiate - there must be a better way
+        addressable_url: { allow_localhost: ->(record) { !record.saas? } },
+        uniqueness: { scope: :compliance_requirement_id },
+        if: :external?
       validates :name, uniqueness: { scope: :compliance_requirement_id }, if: :internal?
       validates :secret_token, presence: true, if: :external?
 
@@ -55,6 +68,10 @@ module ComplianceManagement
         errors.add(:expression, _('should be a valid json object.'))
 
         nil
+      end
+
+      def saas?
+        ::Gitlab::Saas.feature_available? :gitlab_com_subscriptions
       end
 
       private

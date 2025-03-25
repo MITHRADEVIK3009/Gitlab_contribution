@@ -1,6 +1,5 @@
 <script>
 import { GlButton, GlTooltipDirective } from '@gitlab/ui';
-import { computed } from 'vue';
 import { __ } from '~/locale';
 import Shortcuts from '~/behaviors/shortcuts/shortcuts';
 import { shouldDisableShortcuts } from '~/behaviors/shortcuts/shortcuts_toggle';
@@ -69,11 +68,11 @@ export default {
     'isReadmeView',
     'isFork',
     'needsToFork',
-    'gitpodEnabled',
+    'isGitpodEnabledForUser',
     'isBlob',
     'showEditButton',
     'showWebIdeButton',
-    'showGitpodButton',
+    'isGitpodEnabledForInstance',
     'showPipelineEditorUrl',
     'webIdeUrl',
     'editUrl',
@@ -88,10 +87,11 @@ export default {
     'downloadLinks',
     'downloadArtifacts',
     'isBinary',
+    'rootRef',
   ],
   provide() {
     return {
-      currentRef: computed(() => this.currentRef ?? this.blobInfo.ref),
+      currentRef: this.currentRef,
     };
   },
   props: {
@@ -285,11 +285,11 @@ export default {
           :project-path="projectPath"
           :is-fork="isFork"
           :needs-to-fork="needsToFork"
-          :gitpod-enabled="gitpodEnabled"
+          :is-gitpod-enabled-for-user="isGitpodEnabledForUser"
           :is-blob="isBlob"
           :show-edit-button="showEditButton"
           :show-web-ide-button="showWebIdeButton"
-          :show-gitpod-button="showGitpodButton"
+          :is-gitpod-enabled-for-instance="isGitpodEnabledForInstance"
           :show-pipeline-editor-url="showPipelineEditorUrl"
           :web-ide-url="webIDEUrl"
           :edit-url="editUrl"
@@ -334,7 +334,7 @@ export default {
               :current-path="currentPath"
               :directory-download-links="downloadLinks"
               :show-web-ide-button="showWebIdeButton"
-              :show-gitpod-button="showGitpodButton"
+              :show-gitpod-button="isGitpodEnabledForInstance"
             />
             <repository-overflow-menu v-if="comparePath" />
           </div>
@@ -370,7 +370,12 @@ export default {
       </div>
 
       <!-- Blob controls -->
-      <blob-controls :project-path="projectPath" :ref-type="getRefType" :is-binary="isBinary" />
+      <blob-controls
+        :project-path="projectPath"
+        :project-id-as-number="projectIdAsNumber"
+        :ref-type="getRefType"
+        :is-binary="isBinary"
+      />
     </div>
   </section>
 </template>

@@ -178,6 +178,7 @@ module Ci
     validates :project, presence: true
 
     after_create :keep_around_commits, unless: :importing?
+    after_commit :trigger_pipeline_status_change_subscription, if: :saved_change_to_status?
     after_commit :track_ci_pipeline_created_event, on: :create, if: :internal_pipeline?
     after_find :observe_age_in_minutes, unless: :importing?
 
@@ -607,6 +608,10 @@ module Ci
       :ci_pipelines
     end
 
+    def trigger_pipeline_status_change_subscription
+      GraphqlTriggers.ci_pipeline_status_updated(self)
+    end
+
     def uses_needs?
       processables.where(scheduling_type: :dag).any?
     end
@@ -761,7 +766,7 @@ module Ci
     end
 
     def coverage
-      coverage_array = latest_statuses.map(&:coverage).compact
+      coverage_array = latest_statuses.filter_map(&:coverage)
       coverage_array.sum / coverage_array.size if coverage_array.size >= 1
     end
 

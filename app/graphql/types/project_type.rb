@@ -805,6 +805,10 @@ module Types
       connection: true,
       description: "List of the project's Pages Deployments."
 
+    field :pages_domains, [Types::PagesDomain],
+      null: true,
+      description: "List of the project's Pages Domains."
+
     field :pages_force_https, GraphQL::Types::Boolean,
       null: false,
       description: "Project's Pages site redirects unsecured connections to HTTPS."

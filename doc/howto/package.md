@@ -1,4 +1,6 @@
-# Package managers
+---
+title: Package managers
+---
 
 Set up GDK for specific package managers and package manager configurations.
 

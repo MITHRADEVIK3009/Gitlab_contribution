@@ -1,4 +1,6 @@
-# Troubleshooting Vite
+---
+title: Troubleshooting Vite
+---
 
 The following are possible solutions to problems you might encounter with
 [Vite](https://vitejs.dev/) and GDK.

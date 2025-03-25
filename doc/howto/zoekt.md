@@ -1,4 +1,6 @@
-# Zoekt
+---
+title: Zoekt
+---
 
 GitLab Enterprise Edition has a [Zoekt](https://github.com/sourcegraph/zoekt)
 integration, which you can enable in your development environment.

@@ -1,4 +1,6 @@
-# Dependency Proxy
+---
+title: Dependency Proxy
+---
 
 This document describes how to enable the [dependency proxy](https://docs.gitlab.com/ee/user/packages/dependency_proxy/)
 in your GDK environment.

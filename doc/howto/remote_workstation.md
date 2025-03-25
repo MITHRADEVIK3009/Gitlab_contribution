@@ -1,4 +1,6 @@
-# Use VS Code Remote with a GDK workstation
+---
+title: Use VS Code Remote with a GDK workstation
+---
 
 This is an advanced GDK installation that uses a minimal remote image for
 development.

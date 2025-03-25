@@ -1,4 +1,6 @@
-# Migrate to `mise` for dependency management
+---
+title: Migrate to `mise` for dependency management
+---
 
 > [!important]
 > **Update (February 26, 2025):** We've extended the migration due date from March 1st to April 1st to give everyone more time to transition.

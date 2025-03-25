@@ -1,4 +1,6 @@
-# How to set up MailRoom and Service Desk
+---
+title: How to set up MailRoom and Service Desk
+---
 
 You can watch [a recorded video walkthrough](https://www.youtube.com/watch?v=SdqBOK43MlI) that uses this guide.
 

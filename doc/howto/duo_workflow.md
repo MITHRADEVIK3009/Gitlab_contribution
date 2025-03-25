@@ -1,4 +1,6 @@
-# Duo Workflow
+---
+title: Duo Workflow
+---
 
 ## Prerequisites
 

@@ -1,4 +1,6 @@
-# GitLab Geo
+---
+title: GitLab Geo
+---
 
 This document instructs you to set up GitLab Geo using GDK.
 
@@ -22,7 +24,7 @@ The installation script:
 - Clones the GDK project into a new `gdk2` directory in the current working directory.
 - Runs `./support/geo-add-secondary` (see below for a description of this script).
 
-1. Follow the [dependency installation instructions](../index.md#install-prerequisites).
+1. Follow the [dependency installation instructions](../_index.md#install-prerequisites).
 
 1. Set the `GITLAB_LICENSE_KEY` environment variable in your shell, with the text of a GitLab Premium or Ultimate license key.
 

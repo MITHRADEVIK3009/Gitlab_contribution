@@ -1,4 +1,6 @@
-# Use Caddy to make GDK publicly accessibly
+---
+title: Use Caddy to make GDK publicly accessibly
+---
 
 You might sometimes need to allow GDK to be publicly accessible. For example:
 

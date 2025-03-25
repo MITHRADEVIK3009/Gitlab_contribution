@@ -1,4 +1,6 @@
-# Simulate slow or broken repository storage
+---
+title: Simulate slow or broken repository storage
+---
 
 ## Simulating Broken Storage Devices
 

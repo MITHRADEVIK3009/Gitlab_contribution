@@ -1,4 +1,6 @@
-# Announcements
+---
+title: Announcements
+---
 
 If you make notable changes to GDK, you can add an announcement that is 
 displayed in a user's console after a `gdk install` or `gdk update` is 

@@ -1,4 +1,6 @@
-# Evaluating AI Models with ELI5
+---
+title: Evaluating AI Models with ELI5
+---
 
 The `gdk evaluate` command allows you to evaluate AI models using the ELI5 project.
 

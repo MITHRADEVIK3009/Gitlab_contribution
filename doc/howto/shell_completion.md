@@ -1,4 +1,6 @@
-# Shell completion
+---
+title: Shell completion
+---
 
 To enable tab completion for the `gdk` command in Bash, add the following to your `~/.bash_profile`:
 

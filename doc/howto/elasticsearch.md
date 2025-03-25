@@ -1,4 +1,6 @@
-# Elasticsearch
+---
+title: Elasticsearch
+---
 
 GitLab Enterprise Edition has Elasticsearch integration. In this
 document we explain how to set this up in your development

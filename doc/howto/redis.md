@@ -1,4 +1,6 @@
-# Redis
+---
+title: Redis
+---
 
 Redis is the in-memory store used by the GitLab application. It can be run in
 standalone, sentinel, and cluster mode.

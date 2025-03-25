@@ -1,4 +1,6 @@
-# NFS
+---
+title: NFS
+---
 
 If you want to experiment with how GitLab behaves over NFS you can use a setup
 where your development machine is simultaneously an NFS client and server, with

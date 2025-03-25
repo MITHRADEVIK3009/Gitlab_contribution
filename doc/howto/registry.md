@@ -1,4 +1,6 @@
-# Container Registry
+---
+title: Container Registry
+---
 
 Depending on your needs, you can set up Container Registry locally in the following ways:
 

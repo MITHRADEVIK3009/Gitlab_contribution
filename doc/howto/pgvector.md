@@ -1,4 +1,6 @@
-# pgvector
+---
+title: pgvector
+---
 
 GitLab Enterprise Edition has an optional embedding database that uses the
 pgvector PostgreSQL extension. You can enable building and installing this

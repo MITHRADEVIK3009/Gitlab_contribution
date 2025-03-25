@@ -1,4 +1,6 @@
-# Build GDK-in-a-box
+---
+title: Build GDK-in-a-box
+---
 
 This documentation is the manual process for creating the GDK-in-a-box virtual machines.
 

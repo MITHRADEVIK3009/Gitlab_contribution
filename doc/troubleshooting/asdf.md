@@ -1,4 +1,6 @@
-# Troubleshooting asdf
+---
+title: Troubleshooting asdf
+---
 
 The following are possible solutions to problems you might encounter with [`asdf`](https://asdf-vm.com) and GDK.
 

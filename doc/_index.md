@@ -1,4 +1,6 @@
-# Install and configure GDK
+---
+title: Install and configure GDK
+---
 
 [[_TOC_]]
 
@@ -225,7 +227,7 @@ During the `gdk install` process, you may encounter some dependency-related
 errors. If these errors occur:
 
 - Run `gdk doctor`, which can detect problems and offer possible solutions.
-- Refer to the [troubleshooting page](troubleshooting/index.md).
+- Refer to the [troubleshooting page](troubleshooting/_index.md).
 - [Open an issue in the GDK tracker](https://gitlab.com/gitlab-org/gitlab-development-kit/issues).
 - Run [`gdk pristine`](gdk_commands.md#gdk-pristine) to reinstall dependencies, remove temporary files, and clear caches.
 
@@ -274,7 +276,7 @@ After successful installation, see:
 - [GDK commands](gdk_commands.md).
 - [GDK configuration](configuration.md).
 
-After installation, [learn how to use GDK](howto/index.md) to enable other features.
+After installation, [learn how to use GDK](howto/_index.md) to enable other features.
 
 ## Update GDK
 
@@ -291,7 +293,7 @@ first try the following troubleshooting options:
 - For dependency issues like Ruby gems or Yarn modules,
   run [`gdk pristine`](gdk_commands.md#gdk-pristine).
 
-For other issues, refer to the [GDK troubleshooting](troubleshooting/index.md) page.
+For other issues, refer to the [GDK troubleshooting](troubleshooting/_index.md) page.
 
 If your problem is not resolved, create a new GDK installation:
 

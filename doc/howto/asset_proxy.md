@@ -1,4 +1,6 @@
-# Asset Proxy / Camo Server
+---
+title: Asset Proxy / Camo Server
+---
 
 GitLab can be configured to use an [asset proxy server](https://docs.gitlab.com/ee/security/asset_proxy).
 

@@ -1,4 +1,6 @@
-# GitLab Observability Backend
+---
+title: GitLab Observability Backend
+---
 
 Configure the GitLab Observability Backend (GOB) to run locally in GDK. This is required to ingest and query
 observability signals metrics, logs, and traces. Using GOB in GDK will help you get up to speed quickly when developing these features.

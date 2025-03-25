@@ -1,4 +1,6 @@
-# Debugging with Pry
+---
+title: Debugging with Pry
+---
 
 [Pry](https://pryrepl.org/) allows you to set breakpoints in Ruby code
 for interactive debugging. Just drop in the magic word `binding.pry` into your

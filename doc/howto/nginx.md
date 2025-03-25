@@ -1,4 +1,6 @@
-# NGINX
+---
+title: NGINX
+---
 
 Installing and configuring NGINX allows you to enable HTTPS (with SSL/TLS), HTTP/2 as
 well as greater flexibility around HTTP routing.

@@ -1,4 +1,6 @@
-# GDK commands
+---
+title: GDK commands
+---
 
 The `gdk` command has many sub-commands to perform common tasks.
 

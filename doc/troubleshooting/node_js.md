@@ -1,4 +1,6 @@
-# Troubleshooting Node.js
+---
+title: Troubleshooting Node.js
+---
 
 The following are possible solutions to problems you might encounter with Node.js and GDK.
 

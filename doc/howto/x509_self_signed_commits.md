@@ -1,4 +1,6 @@
-# Using self-signed X.509 certificates for signed commits
+---
+title: Using self-signed X.509 certificates for signed commits
+---
 
 GitLab supports the use of [signed commits using X.509 certificates](https://docs.gitlab.com/ee/user/project/repository/signed_commits/x509.html).
 This tutorial creates a commit with a self signed X.509 certificate which is verified by the GDK. When complete the commit is displayed as verified on the commits page:

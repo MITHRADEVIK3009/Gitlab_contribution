@@ -1,4 +1,6 @@
-# Kerberos
+---
+title: Kerberos
+---
 
 In order to test the [Kerberos integration](https://docs.gitlab.com/ee/integration/kerberos.html)
 using GDK, set up a local Kerberos server.

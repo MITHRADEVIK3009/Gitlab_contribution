@@ -1,4 +1,6 @@
-# Email
+---
+title: Email
+---
 
 ## Sending notification emails via SMTP
 

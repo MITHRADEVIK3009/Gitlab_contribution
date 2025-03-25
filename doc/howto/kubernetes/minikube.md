@@ -1,4 +1,6 @@
-# Install GDK on minikube
+---
+title: Install GDK on minikube
+---
 
 GDK can be deployed to minikube / Kubernetes.
 

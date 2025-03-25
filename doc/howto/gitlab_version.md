@@ -1,4 +1,6 @@
-# GitLab version
+---
+title: GitLab version
+---
 
 Use the GDK to run a previous version of GitLab.
 

@@ -1,4 +1,6 @@
-# Google Oauth2 (GKE Cluster Integration, OAuth2 Login, etc)
+---
+title: Google Oauth2 (GKE Cluster Integration, OAuth2 Login, etc)
+---
 
 ## GCP Setup
 

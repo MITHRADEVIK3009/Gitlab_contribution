@@ -1,4 +1,6 @@
-# SAML
+---
+title: SAML
+---
 
 You can run a test SAML identity provider using the [`jamedjo/test-saml-idp`](https://hub.docker.com/r/jamedjo/test-saml-idp/)
 Docker image, both to test instance-wide SAML and the multi-tenant Group SAML used on GitLab.com.
@@ -10,7 +12,7 @@ Docker image, both to test instance-wide SAML and the multi-tenant Group SAML us
 To use Group SAML with GDK, you must:
 
 - Set up [HTTPS](nginx.md) for GitLab.
-- Have a [Premium or Ultimate](../index.md#use-gitlab-enterprise-features) subscription tier.
+- Have a [Premium or Ultimate](../_index.md#use-gitlab-enterprise-features) subscription tier.
 
 You also need to enable Group SAML in your `gdk.yml`:
 

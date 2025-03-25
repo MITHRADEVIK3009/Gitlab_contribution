@@ -1,4 +1,6 @@
-# Preview GitLab changes
+---
+title: Preview GitLab changes
+---
 
 GDK is a common way to do GitLab development. It provides all the necessary structure to run GitLab
 locally with code changes to preview the result. This provides:
@@ -28,7 +30,7 @@ To prepare GDK for previewing GDK changes:
 1. Go to your local GitLab in your web browser and sign in (by default, [`http://localhost:3000`](http://localhost:3000)).
    Verify that GitLab runs properly.
 1. Verify the current behavior of the feature affected by the changes. For Enterprise Edition
-   features, you may need to [perform additional tasks](../index.md#use-gitlab-enterprise-features).
+   features, you may need to [perform additional tasks](../_index.md#use-gitlab-enterprise-features).
 
 ## Make changes to GitLab
 

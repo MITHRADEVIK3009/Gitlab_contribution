@@ -1,4 +1,6 @@
-# Docker Registry replication
+---
+title: Docker Registry replication
+---
 
 ## How it works
 

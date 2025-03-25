@@ -1,4 +1,6 @@
-# Gitaly and Praefect
+---
+title: Gitaly and Praefect
+---
 
 GitLab uses [Gitaly](https://docs.gitlab.com/ee/administration/gitaly/index.html) to abstract all
 Git calls. To work on local changes to `gitaly`, please refer to the

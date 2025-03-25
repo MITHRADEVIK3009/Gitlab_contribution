@@ -1,4 +1,6 @@
-# Contributing to GitLab Development Kit
+---
+title: Contributing to GitLab Development Kit
+---
 
 This document describes how to contribute code to GitLab Development Kit (GDK).
 

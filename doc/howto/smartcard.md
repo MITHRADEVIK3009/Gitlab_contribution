@@ -1,4 +1,6 @@
-# Smart Cards
+---
+title: Smart Cards
+---
 
 Configuring smart cards allows logging into your local GitLab tenant using [an X.509 certificate](https://learn.microsoft.com/en-us/azure/iot-hub/reference-x509-certificates) stored on [a smart card device such as a YubiKey](https://www.yubico.com/resources/glossary/smart-card/), or using a certificate from your operating system or browser certificate store.
 

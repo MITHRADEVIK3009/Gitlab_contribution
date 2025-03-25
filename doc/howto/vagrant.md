@@ -1,7 +1,9 @@
-# GitLab development with Vagrant
+---
+title: GitLab development with Vagrant
+---
 
 In this file we explain different methods of setting up a Vagrant
-virtual machine to do GitLab development in. Please see the [instructions](../index.md) on how to
+virtual machine to do GitLab development in. Please see the [instructions](../_index.md) on how to
 install GDK after you have set up your Vagrant machine.
 
 This method of installation is [not officially supported](../../README.md#installation)
@@ -40,7 +42,7 @@ To avoid usage of slow VirtualBox shared folders we use NFS here.
    up, and installs all the prerequisites.
 1. Run `vagrant ssh` to SSH into the box.
 1. Run `cd /vagrant`.
-1. [Use GDK to install GitLab](../index.md#use-gdk-to-install-gitlab).
+1. [Use GDK to install GitLab](../_index.md#use-gdk-to-install-gitlab).
 
 ### Vagrant with Docker
 
@@ -60,7 +62,7 @@ OSes like Windows/macOS, you have to run the entire Docker hypervisor in a VM
 1. Run `vagrant up --provider=docker --provision` in this directory. Vagrant builds a
    Docker image and starts the container.
 1. Run `vagrant ssh` to SSH into the container.
-1. Continue setup at [Installation](../index.md).
+1. Continue setup at [Installation](../_index.md).
 
 ### Vagrant development details
 
@@ -68,7 +70,7 @@ OSes like Windows/macOS, you have to run the entire Docker hypervisor in a VM
   (from an elevated command prompt if on Windows).
 - When using Docker, vagrant can ask you about password. The default password
   is `tcuser`(You may be asked to type-in the password several times, but for different operations thus you need to key in the same password: `tcuser`).
-- Follow the general [GDK setup documentation](../index.md) but running the
+- Follow the general [GDK setup documentation](../_index.md) but running the
   commands in the `vagrant ssh` session.
 - Files in the `gitlab`, `go-gitlab-shell` and `gitlab-runner` folders are synced between the
   host OS & guest OS so can be edited on either the host (under this folder) or
@@ -96,4 +98,4 @@ OSes like Windows/macOS, you have to run the entire Docker hypervisor in a VM
 
 ## Next step
 
-After installation [learn how to use GDK](index.md).
+After installation [learn how to use GDK](_index.md).

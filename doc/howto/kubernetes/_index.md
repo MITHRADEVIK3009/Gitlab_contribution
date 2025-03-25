@@ -1,4 +1,6 @@
-# Use GDK with a GKE cluster
+---
+title: Use GDK with a GKE cluster
+---
 
 This document describes connecting GDK to a Kubernetes cluster created on
 [Google Kubernetes Engine](https://cloud.google.com/kubernetes-engine).

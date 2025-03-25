@@ -1,4 +1,6 @@
-# Object Storage (LFS, Artifacts, etc)
+---
+title: Object Storage (LFS, Artifacts, etc)
+---
 
 GitLab has Object Storage integration.
 In this document we explain how to set this up in your development

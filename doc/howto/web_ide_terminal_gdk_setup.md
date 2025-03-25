@@ -1,4 +1,6 @@
-# Web IDE Terminal
+---
+title: Web IDE Terminal
+---
 
 [Web IDE terminal](https://docs.gitlab.com/ee/user/project/web_ide/index.html#interactive-web-terminals-for-the-web-ide)
 can be tested using the GDK.
@@ -7,7 +9,7 @@ can be tested using the GDK.
 
 To run Web IDE terminals on GDK, the following are required:
 
-- [GDK up and running](../index.md).
+- [GDK up and running](../_index.md).
 - CI/CD enabled on a local project. To check this:
   1. Navigate to the project's **Settings > General**.
   1. Expand **Visibility, project features, permissions**.

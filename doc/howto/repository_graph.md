@@ -1,4 +1,6 @@
-# Repository graph
+---
+title: Repository graph
+---
 
 The repository graph uses the [Raphael](https://dmitrybaranovskiy.github.io/raphael/) JavaScript library to render an SVG graph based on the passed-in data.
 

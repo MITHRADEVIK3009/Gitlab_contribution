@@ -1,4 +1,6 @@
-# Configure Siphon to run in GDK
+---
+title: Configure Siphon to run in GDK
+---
 
 You can configure Siphon to run in GDK. **Siphon is not yet ready for production use.**
 

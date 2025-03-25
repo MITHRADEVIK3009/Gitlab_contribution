@@ -1,4 +1,6 @@
-# `asdf`
+---
+title: asdf
+---
 
 [`asdf`](https://asdf-vm.com/) is a command line tool for installing and updating software such as Ruby, PostgreSQL, Node.js and many others.
 

@@ -1,4 +1,6 @@
-# Accessing Prometheus via external services
+---
+title: Accessing Prometheus via external services
+---
 
 Prerequisites:
 

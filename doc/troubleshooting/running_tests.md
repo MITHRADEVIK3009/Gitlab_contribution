@@ -1,4 +1,6 @@
-# Troubleshooting running tests
+---
+title: Troubleshooting running tests
+---
 
 There may be times when running spinach feature tests or Ruby Capybara RSpec
 tests (tests that are located in the `spec/features` directory) fails.

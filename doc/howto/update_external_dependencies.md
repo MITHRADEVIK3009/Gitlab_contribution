@@ -1,4 +1,6 @@
-# Update external dependencies
+---
+title: Update external dependencies
+---
 
 As well as keeping GDK up to date, many of the underlying dependencies should also be regularly
 updated. For example, to list dependencies that are outdated for macOS with `brew`, run:

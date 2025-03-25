@@ -1,4 +1,6 @@
-# Start the Rails console
+---
+title: Start the Rails console
+---
 
 To start the Rails console in GDK:
 

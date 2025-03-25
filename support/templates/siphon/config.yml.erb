@@ -1,4 +1,4 @@
-application_identifier: "prod.cell1.main.1" # Environment.CellID.SchemaName.ID
+application_identifier: "gdkproducer" # Environment.CellID.SchemaName.ID
 max_column_size_in_bytes: 1048576 # 1 mb
 
 database:
@@ -10,6 +10,7 @@ database:
   advisory_lock_timeout_fuzziness_ms: 50
   lock_timeout_ms: 500
   lock_timeout_fuzziness_ms: 300
+  application_name: "siphon"
 
 replication:
   publication_name: "siphon_publication_main_db"

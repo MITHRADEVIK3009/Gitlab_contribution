@@ -1433,6 +1433,14 @@ To configure a custom duration for your ID tokens:
 
 {{< /history >}}
 
+{{< alert type="flag" >}}
+
+The availability of this feature is controlled by a feature flag.
+For more information, see the history.
+This feature is available for testing, but not ready for production use.
+
+{{< /alert >}}
+
 In some cases, default authentication methods don't sufficiently protect critical resources or
 high-risk actions. Step-up authentication adds an extra authentication layer for privileged actions
 or sensitive operations, such as accessing the Admin area.
@@ -1443,6 +1451,8 @@ as two-factor authentication (2FA), biometric authentication, or one-time passwo
 
 The OIDC standard includes authentication context class references (`ACR`). The `ACR` concept
 helps configure and implement step-up authentication for different scenarios, such as Admin Mode.
+
+This feature is an [experiment](../../policy/development_stages_support.md) and subject to change without notice. This feature is not ready for production use. If you want to use this feature, you should test outside of production first.
 
 ### Enable step-up authentication for Admin Mode
 

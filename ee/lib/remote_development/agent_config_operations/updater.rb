@@ -116,6 +116,8 @@ module RemoteDevelopment
           workspaces_per_user_quota: values[:workspaces_per_user_quota],
           workspaces_quota: values[:workspaces_quota]
         })
+
+        agent_config_model.shared_namespace = values[:shared_namespace] if values[:shared_namespace].present?
       end
 
       private_class_method :update_or_initialize_workspaces_agent_config, :set_attributes_on_agent_config_model_instance

@@ -55,6 +55,9 @@ RSpec.describe ::RemoteDevelopment::AgentConfigOperations::Updater, feature_cate
   let(:labels) { {} }
   let(:image_pull_secrets) { [] }
 
+  let(:shared_namespace_present) { false }
+  let(:shared_namespace) { "" }
+
   let_it_be(:agent, refind: true) { create(:cluster_agent) }
 
   let(:dns_zone_in_config) { dns_zone }
@@ -91,6 +94,8 @@ RSpec.describe ::RemoteDevelopment::AgentConfigOperations::Updater, feature_cate
       remote_development_config['workspaces_quota'] = quota
       remote_development_config['workspaces_per_user_quota'] = quota
     end
+
+    remote_development_config['shared_namespace'] = shared_namespace if shared_namespace_present
 
     # noinspection RubyMismatchedArgumentType - RubyMine is misinterpreting types for Hash values
     remote_development_config['allow_privilege_escalation'] = allow_privilege_escalation if allow_privilege_escalation
@@ -215,6 +220,13 @@ RSpec.describe ::RemoteDevelopment::AgentConfigOperations::Updater, feature_cate
 
             it_behaves_like 'successful update'
           end
+        end
+
+        context 'when shared_namespace key is present in the config passed' do
+          let(:shared_namespace_present) { true }
+          let(:shared_namespace) { "explicit_value" }
+
+          it_behaves_like 'successful update'
         end
 
         context 'when gitlab_workspaces_proxy is present in the config passed' do

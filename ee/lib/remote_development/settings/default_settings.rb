@@ -43,7 +43,8 @@ module RemoteDevelopment
           ],
           use_kubernetes_user_namespaces: [false, :Boolean],
           workspaces_per_user_quota: [-1, Integer],
-          workspaces_quota: [-1, Integer]
+          workspaces_quota: [-1, Integer],
+          shared_namespace: [nil, String]
         }
       end
     end

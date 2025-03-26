@@ -187,10 +187,7 @@
     - <<: *if-merge-request
       changes: *gitpod-code-changes
 
-# This rule is for Golang upgrades using mise.
-# Since we don't have a Docker image with mise pre-installed yet, the job needs to install mise every time it runs.
-# To avoid slowing down merge request pipelines, we're running this job nightly instead.
-.rules:golang-upgrade-mise:
+.rules:postgres-upgrade:
   rules:
     - !reference [.rules:code-changes-verify, rules]
     - <<: *if-default-branch-schedule-nightly

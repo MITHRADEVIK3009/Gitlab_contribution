@@ -14,7 +14,6 @@ import NoteForm from './note_form.vue';
 export default {
   components: {
     NoteEditedText,
-    AmazonQFixButton: () => import('ee_component/merge_requests/components/amazon_q/amazon_q_fix_button.vue'),
     NoteAwardsList,
     NoteAttachment,
     NoteForm,

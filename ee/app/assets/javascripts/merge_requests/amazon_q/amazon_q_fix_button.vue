@@ -46,8 +46,6 @@ export default {
   },
   methods: {
     async onClick() {
-      console.log(this.note);
-
       this.loading = true;
       try {
         await axios.post(this.suggestFixPath, { note_id: this.note.id });

@@ -41,6 +41,7 @@ module GDK
     @pwd = Dir.pwd
     Dir.chdir(GDK.root)
 
+    set_pkg_config_path
     setup_rake
 
     Command.run(ARGV)
@@ -74,5 +75,22 @@ module GDK
     sh = Shellout.new(MAKE, targets, chdir: GDK.root, env: env)
     sh.stream
     sh
+  end
+
+  def self.set_pkg_config_path
+    # This is a temporary work around to facilitate the postgres 16 upgrade.
+    # See https://gitlab.com/gitlab-org/gitlab-development-kit/-/work_items/2522
+    return unless RUBY_PLATFORM.include?('darwin')
+
+    if File.executable?("/opt/homebrew/bin/brew")
+      brew_prefix = "/opt/homebrew"
+    elsif File.executable?("/usr/local/bin/brew")
+      brew_prefix = "/usr/local"
+    else
+      GDK::Output.error "ERROR: Homebrew is required but cannot be found."
+      exit(-1)
+    end
+
+    ENV["PKG_CONFIG_PATH"] = "#{brew_prefix}/opt/openssl/lib/pkgconfig:#{brew_prefix}/opt/icu4c/lib/pkgconfig"
   end
 end

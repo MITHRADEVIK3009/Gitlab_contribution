@@ -52,6 +52,7 @@ module RemoteDevelopment
     # AgentConfigOperations domain events
     AgentConfigUpdateSkippedBecauseNoConfigFileEntryFound = Class.new(Gitlab::Fp::Message)
     AgentConfigUpdateSuccessful = Class.new(Gitlab::Fp::Message)
+    AgentPrerequisitesSuccessful = Class.new(Gitlab::Fp::Message)
 
     # Workspace domain events
     WorkspaceCreateSuccessful = Class.new(Gitlab::Fp::Message)

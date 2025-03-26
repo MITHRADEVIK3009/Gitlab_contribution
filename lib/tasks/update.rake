@@ -8,9 +8,9 @@ spinner_task update: %w[
   update:gdk_bundle_install
   update:platform
   update:tool-versions
+  preflight-update-checks
   update:gitlab
   preflight-checks
-  preflight-update-checks
   update:subprojects
   update:make:unlock-dependency-installers
 ].freeze

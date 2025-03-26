@@ -50,6 +50,7 @@ GDK troubleshooting information is available for the following:
 - [Page loading issue due to ad blocker](#page-loading-issue-due-to-ad-blocker)
 - [Stopping and restarting the GDK](#stopping-and-restarting-the-gdk)
 - [Unable to sign in as root](#unable-to-log-in-as-root)
+- [Account verification needed](#account-verification-needed)
 
 If you can't solve your problem, or if you have a problem in another area, open an
 issue on the [GDK issue tracker](https://gitlab.com/gitlab-org/gitlab-development-kit/issues).
@@ -529,6 +530,23 @@ To find the user IDs for all current users, run:
 
 ```ruby
 User.all
+```
+
+## Account verification needed
+
+Sometimes, after resetting data, or on initial setup, you may see a message like this when logging in for the first time:
+
+```plaintext
+Before you can run pipelines, we need to verify your account.
+We won't ask you for this information again. It will never be used for marketing purposes.
+```
+
+This is often caused by having `GITLAB_SIMULATE_SAAS=1` in your `env.runit` file. You can set it to `0` if it's not needed and then restart your GDK. But if you do need it to be set, such as for running the GitLab AI Gateway, you can try this from the Rails console:
+
+```ruby
+  root = User.first
+  Users::CreditCardValidation.create!(user: root, credit_card_validated_at: Time.zone.now)
+  Users::PhoneNumberValidation.create!(user: root, validated_at: Time.zone.now, country: "US", phone_number: "17665554269")
 ```
 
 ## Orphaned `workerd` processes

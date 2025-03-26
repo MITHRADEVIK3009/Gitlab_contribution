@@ -19,7 +19,7 @@ module GDK
           GDK::Output.success('Successfully updated!')
           run_weekly_diagnostics
         else
-          GDK::Output.error('Failed to update.')
+          GDK::Output.error('Failed to update.', report_error: false)
           display_help_message
         end
 

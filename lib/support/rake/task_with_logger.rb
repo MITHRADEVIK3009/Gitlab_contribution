@@ -19,7 +19,7 @@ module Support
 
         def print!
           tail = @logger.tail.strip.split("\n").map { |l| "  #{l}" }.join("\n")
-          GDK::Output.error("Task \e[32m#{@task.name}\e[0m failed:\n\n#{tail}")
+          GDK::Output.error("Task \e[32m#{@task.name}\e[0m failed:\n\n#{tail}", @error)
           GDK::Output.puts
         end
       end

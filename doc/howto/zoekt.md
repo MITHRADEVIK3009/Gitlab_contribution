@@ -26,25 +26,20 @@ To enable the service and run it as part of `gdk start`:
 
 ### Configure Zoekt in development
 
-Zoekt must be enabled for each namespace you wish to index. Launch the Rails
-console with `gdk rails c`. Given the default ports for Zoekt in GDK and
-assuming your local instance has a namespace called `flightjs` (which is a GDK
-seed by default), run the following from the Rails console:
+In order to enable Zoekt for the entire instance:
 
-```ruby
-ApplicationSetting.current.update!(zoekt_indexing_enabled: true, zoekt_search_enabled: true, zoekt_auto_index_root_namespace: true, zoekt_indexing_paused: false)
-zoekt_node = ::Search::Zoekt::Node.online.last
-namespace = Namespace.find_by_full_path("flightjs") # Some namespace you want to enable
-enabled_namespace = Search::Zoekt::EnabledNamespace.find_or_create_by(namespace: namespace)
-```
+1. On the left sidebar, at the bottom, select **Admin**.
+1. Select **Settings > Search**.
+1. Expand **Exact code search configuration**.
+1. Select the **Enable indexing**,  **Enable searching**, and **Index root namespaces automatically** checkboxes.
+1. Select **Save changes**.
 
-You can monitor the indexing progress via `bin/rails gitlab:zoekt:info`. When you see that replicas and indices are ready, you can perform the searches.
+You can monitor the indexing progress via `bin/rails "gitlab:zoekt:info[10]"`. When you see that replicas and indices are ready, you can perform the searches.
 
-Now, if you create a new public project in the `flightjs` namespace or update
-any existing public project in this namespace, it is indexed in Zoekt. Code
-searches within this project are served by Zoekt.
+Now, if you create a new public project in any of the namespaces (for example, `flightjs`) or update
+any existing public project, it is indexed in Zoekt. Code searches within these projects are served by Zoekt.
 
-Group-level searches in `flightjs` are also served by Zoekt.
+Group-level searches are also served by Zoekt.
 
 ### Switch to a different version of Zoekt
 

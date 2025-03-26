@@ -112,3 +112,24 @@ geo-install:
     expire_in: 2 days
     when: always
   allow_failure: true
+
+cells:
+  extends: .verify-base-job
+  tags:
+    - saas-linux-large-amd64
+  script:
+    - run_timed_command "support/ci/verify-cells"
+  after_script:
+    - !reference [.verify-base-job, after_script]
+    - mkdir -p gdk_cells_log gitlab_cells_log
+    - mv /home/gdk/gdk/gitlab-cells/cell-2/gitlab/log/*.log gitlab_cells_log/
+    - mv /home/gdk/gdk/gitlab-cells/cell-2/log/ gdk_cells_log/
+  artifacts:
+    paths:
+      - gitlab_log/
+      - gdk_log/
+      - gitlab_cells_log/
+      - gdk_cells_log/
+      - $GITLAB_LAST_VERIFIED_SHA_PATH
+    expire_in: 2 days
+    when: always

@@ -1,9 +1,11 @@
+env = "development"
+
 <%- if config.gitlab.topology_service.enabled -%>
 [[cells]]
 id = <%= config.gitlab.cell.id %>
 address = "<%= config.nginx? ? config.nginx.__listen_address : config.workhorse.__listen_address %>"
 session_prefix = "<%= config.gitlab.rails.session_store.session_cookie_token_prefix %>"
-sequence_range = [1, <%= config.cells.global_sequence_range %>]
+sequence_range = [1, <%= config.cells.__global_sequence_range %>]
 <%- end -%>
 
 <%- cell_manager = CellManager.new -%>
@@ -13,7 +15,7 @@ sequence_range = [1, <%= config.cells.global_sequence_range %>]
 id = <%= instance.id %>
 address = "<%= cell_config.nginx? ? cell_config.nginx.__listen_address : cell_config.workhorse.__listen_address %>"
 session_prefix = "<%= cell_config.gitlab.rails.session_store.session_cookie_token_prefix %>"
-sequence_range = [<%= instance.sequence_range[0] %>, <%= instance.sequence_range[1] %>]
+sequence_range = [<%= instance.__sequence_range[0] %>, <%= instance.__sequence_range[1] %>]
 
 <%- end -%>
 [[serve]]

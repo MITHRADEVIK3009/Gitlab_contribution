@@ -656,14 +656,14 @@ module GDK
       # See https://gitlab.com/gitlab-org/gitlab-development-kit/-/issues/2309
       integer(:port_offset) { config.port_offset }
       integer(:instance_count) { 0 }
-      integer(:global_sequence_range) { CellManager::DEFAULT_SEQUENCE_RANGE }
+      integer(:__global_sequence_range) { CellManager::DEFAULT_SEQUENCE_RANGE }
 
       settings_array :instances, size: -> { config.cells.instance_count } do |i|
         integer(:id) { i + 1 + CellManager::LEGACY_CELL_ID }
-        array(:sequence_range) do
+        array(:__sequence_range) do
           [
-            1 + ((i + 1) * parent.parent.global_sequence_range),
-            (i + 2) * parent.parent.global_sequence_range
+            1 + ((i + 1) * parent.parent.__global_sequence_range),
+            (i + 2) * parent.parent.__global_sequence_range
           ]
         end
         string(:gitlab_repo) { "git@gitlab.com:gitlab-org/gitlab.git" }

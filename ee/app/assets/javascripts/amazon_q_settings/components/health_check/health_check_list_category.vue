@@ -24,10 +24,6 @@ export default {
       {{ category.description }}
     </p>
 
-    <health-check-list-probe
-      v-for="(probe, index) in category.probes"
-      :key="index"
-      :probe="probe"
-    />
+    <health-check-list-probe v-for="(probe, name) in category.probes" :key="name" :probe="probe" />
   </article>
 </template>

@@ -78,7 +78,7 @@ describe('ee/amazon_q_settings/components/app.vue', () => {
       .findAllComponents(GlFormGroup)
       .wrappers.find((x) => x.attributes('label') === label);
 
-  const findHealthCheckFormGroup = () => findFormGroup('HealthCheck');
+  const findHealthCheckFormGroup = () => findForm().find('[data-testid="health-check-form-group"]');
   const findSetupFormGroup = () => findFormGroup('Setup');
   const findDisconnectSuccess = () => wrapper.findComponent(DisconnectSuccessAlert);
   const findDisconnectWarning = () => wrapper.findComponent(DisconnectWarningModal);
@@ -138,7 +138,7 @@ describe('ee/amazon_q_settings/components/app.vue', () => {
     });
 
     it('does not render status', () => {
-      expect(findHealthCheckFormGroup()).toBeUndefined();
+      expect(findHealthCheckFormGroup().exists()).toBe(false);
     });
 
     it('does not render disconnect button', () => {

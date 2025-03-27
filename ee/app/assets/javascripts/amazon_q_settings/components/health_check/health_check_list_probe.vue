@@ -1,6 +1,6 @@
 <script>
 import { GlIcon } from '@gitlab/ui';
-import { HealthCheckStatus } from './constants';
+import { HealthCheckStatus } from '../../lib/constants';
 
 export default {
   name: 'HealthCheckListProbe',

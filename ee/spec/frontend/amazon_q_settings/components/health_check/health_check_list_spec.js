@@ -2,13 +2,13 @@ import { GlCollapse, GlLoadingIcon } from '@gitlab/ui';
 import Vue, { nextTick } from 'vue';
 import VueApollo from 'vue-apollo';
 
+import { fetchHealthCheck } from 'ee/amazon_q_settings/lib/mock_api';
 import { shallowMountExtended } from 'helpers/vue_test_utils_helper';
 import waitForPromises from 'helpers/wait_for_promises';
 import HealthCheckList from 'ee/amazon_q_settings/components/health_check/health_check_list.vue';
 import HealthCheckListCategory from 'ee/usage_quotas/code_suggestions/components/health_check_list_category.vue';
 import HealthCheckListLoader from 'ee/usage_quotas/code_suggestions/components/health_check_list_loader.vue';
-import { probesByCategory } from 'ee/amazon_q_settings/components/health_check/utils';
-import { fetchHealthCheck } from 'ee/amazon_q_settings/components/health_check/mock_api';
+import { probesByCategory } from 'ee/amazon_q_settings/lib/utils';
 
 import {
   MOCK_AMAZON_Q_ERROR_RESULT,
@@ -18,7 +18,7 @@ import {
 
 Vue.use(VueApollo);
 
-jest.mock('ee/amazon_q_settings/components/health_check/mock_api');
+jest.mock('ee/amazon_q_settings/lib/mock_api');
 
 describe('HealthCheckList', () => {
   let wrapper;
@@ -91,10 +91,10 @@ describe('HealthCheckList', () => {
     });
 
     describe.each`
-      description        | response                      | icon                     | title                                             | expandText
-      ${'success state'} | ${MOCK_AMAZON_Q_PASS_RESULT}  | ${'check-circle-filled'} | ${'No health problems detected'}                  | ${'Amazon Q should be operational.'}
-      ${'failure state'} | ${MOCK_AMAZON_Q_FAIL_RESULT}  | ${'error'}               | ${'Problems detected with setup'}                 | ${'Amazon Q is not operational. Resolve the issues and try again.'}
-      ${'error state'}   | ${MOCK_AMAZON_Q_ERROR_RESULT} | ${'warning'}             | ${'Problems detected while running health check'} | ${'Amazon Q is not operational. Try running the health check again.'}
+      description        | response                      | icon                     | title                                  | expandText
+      ${'success state'} | ${MOCK_AMAZON_Q_PASS_RESULT}  | ${'check-circle-filled'} | ${'Health check passed successfully.'} | ${'Amazon Q is operational.'}
+      ${'failure state'} | ${MOCK_AMAZON_Q_FAIL_RESULT}  | ${'error'}               | ${'Setup encountered issues.'}         | ${'Amazon Q is not operational. Please resolve the issues and try again.'}
+      ${'error state'}   | ${MOCK_AMAZON_Q_ERROR_RESULT} | ${'warning'}             | ${'Health check encountered issues.'}  | ${'Amazon Q is not operational. Please try running the health check again.'}
     `('$description', ({ response, icon, title, expandText }) => {
       beforeEach(async () => {
         createComponent({ response });
@@ -176,10 +176,10 @@ describe('HealthCheckList', () => {
     });
 
     describe.each`
-      description        | response                      | icon                     | title                                             | expandText        | footerText
-      ${'success state'} | ${MOCK_AMAZON_Q_PASS_RESULT}  | ${'check-circle-filled'} | ${'No health problems detected'}                  | ${'Hide results'} | ${'Amazon Q should be operational.'}
-      ${'error state'}   | ${MOCK_AMAZON_Q_ERROR_RESULT} | ${'warning'}             | ${'Problems detected while running health check'} | ${'Hide results'} | ${'Amazon Q is not operational. Try running the health check again.'}
-      ${'fail state'}    | ${MOCK_AMAZON_Q_FAIL_RESULT}  | ${'error'}               | ${'Problems detected with setup'}                 | ${'Hide results'} | ${'Amazon Q is not operational. Resolve the issues and try again.'}
+      description        | response                      | icon                     | title                                  | expandText        | footerText
+      ${'success state'} | ${MOCK_AMAZON_Q_PASS_RESULT}  | ${'check-circle-filled'} | ${'Health check passed successfully.'} | ${'Hide results'} | ${'Amazon Q is operational.'}
+      ${'error state'}   | ${MOCK_AMAZON_Q_ERROR_RESULT} | ${'warning'}             | ${'Health check encountered issues.'}  | ${'Hide results'} | ${'Amazon Q is not operational. Please try running the health check again.'}
+      ${'fail state'}    | ${MOCK_AMAZON_Q_FAIL_RESULT}  | ${'error'}               | ${'Setup encountered issues.'}         | ${'Hide results'} | ${'Amazon Q is not operational. Please resolve the issues and try again.'}
     `('$description', ({ response, icon, title, expandText, footerText }) => {
       beforeEach(async () => {
         createComponent({ response });
@@ -298,7 +298,7 @@ describe('HealthCheckList', () => {
     });
 
     it('when button clicked, API is called and loading state is set', async () => {
-      expect(findHealthCheckTitle().text()).toBe('No health problems detected');
+      expect(findHealthCheckTitle().text()).toBe('Health check passed successfully.');
       expect(fetchHealthCheck).not.toHaveBeenCalled();
 
       findRunHealthCheckButton().vm.$emit('click');

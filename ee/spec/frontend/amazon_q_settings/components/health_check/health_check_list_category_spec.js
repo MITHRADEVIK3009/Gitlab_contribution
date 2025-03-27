@@ -1,5 +1,5 @@
+import { probesByCategory } from 'ee/amazon_q_settings/lib/utils';
 import { shallowMountExtended } from 'helpers/vue_test_utils_helper';
-import { probesByCategory } from 'ee/amazon_q_settings/components/health_check/utils';
 import HealthCheckListCategory from 'ee/amazon_q_settings/components/health_check/health_check_list_category.vue';
 import HealthCheckListProbe from 'ee/amazon_q_settings/components/health_check/health_check_list_probe.vue';
 

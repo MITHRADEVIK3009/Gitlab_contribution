@@ -10,10 +10,11 @@ import {
 } from '@gitlab/ui';
 import { __, s__ } from '~/locale';
 import HealthCheckListLoader from '../../../usage_quotas/code_suggestions/components/health_check_list_loader.vue';
+import { probesByCategory, computeSuccessState } from '../../lib/utils';
+import { fetchHealthCheck } from '../../lib/mock_api';
+import { HealthCheckStatus } from '../../lib/constants';
+import { downloadBlob } from '../../../../../../../app/assets/javascripts/lib/utils/downloader';
 import HealthCheckListCategory from './health_check_list_category.vue';
-import { probesByCategory, computeSuccessState } from './utils';
-import { fetchHealthCheck } from './mock_api';
-import { HealthCheckStatus } from './constants';
 
 export default {
   name: 'HealthCheckList',
@@ -129,34 +130,26 @@ export default {
     downloadReport() {
       const cleanedProbes = this.probes.map(({ __typename, ...probe }) => probe);
       const reportData = JSON.stringify(cleanedProbes, null, 2);
-      const blob = new Blob([reportData], { type: 'application/json' });
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = 'amazon_q_health_check_report.json';
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-      URL.revokeObjectURL(url);
+      downloadBlob(reportData);
     },
   },
   i18n: {
-    healthCheckSucceeded: s__('AmazonQ|Amazon Q should be operational.'),
+    healthCheckSucceeded: s__('AmazonQ|Amazon Q is operational.'),
     healthCheckFailed: s__(
-      'AmazonQ|Amazon Q is not operational. Resolve the issues and try again.',
+      'AmazonQ|Amazon Q is not operational. Please resolve the issues and try again.',
     ),
     healthCheckError: s__(
-      'AmazonQ|Amazon Q is not operational. Try running the health check again. ',
+      'AmazonQ|Amazon Q is not operational. Please try running the health check again. ',
     ),
     loadingTests: s__('AmazonQ|Tests are running'),
     runHealthCheck: s__('AmazonQ|Run health check'),
     showResults: __('Show results'),
     hideResults: __('Hide results'),
     updating: s__('AmazonQ|Updating...'),
-    noHealthProblems: s__('AmazonQ|No health problems detected'),
-    problemsWithSetup: s__('AmazonQ|Problems detected with setup'),
-    errorsWithSetup: s__('AmazonQ|Problems detected while running health check'),
-    downloadReport: s__('AmazonQ|Download Report'),
+    noHealthProblems: s__('AmazonQ|Health check passed successfully.'),
+    problemsWithSetup: s__('AmazonQ|Setup encountered issues.'),
+    errorsWithSetup: s__('AmazonQ|Health check encountered issues.'),
+    downloadReport: s__('AmazonQ|Download report'),
   },
 };
 </script>
@@ -220,7 +213,7 @@ export default {
           <div v-else class="gl-font-monospace" data-testid="health-check-results">
             <health-check-list-category
               v-for="category in probesByCategory"
-              :key="category.title"
+              :key="category.key"
               :category="category"
             />
           </div>

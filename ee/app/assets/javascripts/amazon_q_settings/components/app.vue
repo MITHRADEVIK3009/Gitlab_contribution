@@ -264,7 +264,7 @@ export default {
 
 <template>
   <gl-form @submit.prevent="submit">
-    <gl-form-group v-if="ready" :label="s__('AmazonQ|HealthCheck')">
+    <gl-form-group v-if="ready" data-testid="health-check-form-group">
       <health-check-list />
     </gl-form-group>
     <gl-form-group v-else :label="s__('AmazonQ|Setup')">

@@ -1,7 +1,7 @@
 import { GlIcon } from '@gitlab/ui';
 import { shallowMountExtended } from 'helpers/vue_test_utils_helper';
 import HealthCheckListProbe from 'ee/amazon_q_settings/components/health_check/health_check_list_probe.vue';
-import { probesByCategory } from 'ee/amazon_q_settings/components/health_check/utils';
+import { probesByCategory } from 'ee/amazon_q_settings/lib/utils';
 
 import { MOCK_AMAZON_Q_PASS_RESULT } from './mock_data';
 

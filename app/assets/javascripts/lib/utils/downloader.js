@@ -18,3 +18,15 @@ export default ({ fileName, url, fileData }) => {
   anchor.href = href;
   anchor.click();
 };
+
+export const downloadBlob = (reportData) => {
+  const blob = new Blob([reportData], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = 'amazon_q_health_check_report.json';
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  URL.revokeObjectURL(url);
+};

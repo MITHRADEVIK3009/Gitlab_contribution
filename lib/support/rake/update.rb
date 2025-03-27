@@ -37,7 +37,7 @@ module Support
           make_task('gitlab-k8s-agent-update', enabled: config.gitlab_k8s_agent.enabled?),
           make_task('gitlab-pages-update', enabled: config.gitlab_pages.enabled?),
           make_task('gitlab-ui-update', enabled: config.gitlab_ui.enabled?),
-          make_task('gitlab-zoekt-indexer-update', enabled: config.zoekt.enabled?),
+          make_task('gitlab-zoekt-update', enabled: config.zoekt.enabled?),
           make_task('gitlab-ai-gateway-update', enabled: config.gitlab_ai_gateway.enabled?),
           make_task('grafana-update', enabled: config.grafana.enabled?),
           make_task('jaeger-update', enabled: config.tracer.jaeger.enabled?),

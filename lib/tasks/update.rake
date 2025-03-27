@@ -79,13 +79,12 @@ namespace :update do
     make:gitlab-pages-update
     make:gitlab-ui-update
     make:gitlab-workhorse-update
-    make:gitlab-zoekt-indexer-update
+    make:gitlab-zoekt-update
     make:gitlab-ai-gateway-update
     make:grafana-update
     make:jaeger-update
     make:object-storage-update
     make:pgvector-update
-    make:zoekt-update
     make:openbao-update
     make:gitlab-runner-update
     make:duo-workflow-service-update

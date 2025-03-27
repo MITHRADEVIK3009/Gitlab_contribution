@@ -36,14 +36,13 @@ namespace :reconfigure do
     gitlab-k8s-agent-setup
     gitlab-pages-setup
     gitlab-ui-setup
-    gitlab-zoekt-indexer-setup
+    gitlab-zoekt-setup
     grafana-setup
     object-storage-setup
     openldap-setup
     pgvector-setup
     prom-setup
     snowplow-micro-setup
-    zoekt-setup
     duo-workflow-service-setup
     duo-workflow-executor-setup
     postgresql-replica-setup

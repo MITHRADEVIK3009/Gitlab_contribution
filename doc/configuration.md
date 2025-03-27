@@ -30,7 +30,7 @@ GDK can be configured using [`gdk.yml`](#gdkyml) configuration file.
 
 ### `gdk.yml`
 
-You can override the GDK's default settings with a `gdk.yml` in the GDK root,
+You can override the GDK default settings with a `gdk.yml` in the GDK root,
 which is the only supported configuration method.
 
 To see available configuration settings, see [`gdk.example.yml`](../gdk.example.yml).
@@ -79,7 +79,8 @@ gdk:
   - 'gitaly/*.toml'
 ```
 
-> Note that `gdk.yml` is not managed by GDK and GDK never overwrites it.
+> [!note]
+> `gdk.yml` is not managed by GDK and GDK never overwrites it.
 
 #### Notable settings
 

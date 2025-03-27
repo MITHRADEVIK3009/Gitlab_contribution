@@ -1,3 +1,5 @@
+<!-- vale off -->
+
 # GitLab Development Kit (GDK)
 
 [![build status](https://gitlab.com/gitlab-org/gitlab-development-kit/badges/main/pipeline.svg)](https://gitlab.com/gitlab-org/gitlab-development-kit/pipelines)
@@ -86,8 +88,8 @@ you can configure `git` to rewrite the URLs to use SSH via the following configu
 git config --global url.'git@gitlab.com:'.insteadOf 'https://gitlab.com/'
 ```
 
-NOTE:
-This command configures `git` to use `SSH` for all GitLab.com URLs.
+> [!note]
+> This command configures `git` to use `SSH` for all GitLab.com URLs.
 
 ## FAQ
 

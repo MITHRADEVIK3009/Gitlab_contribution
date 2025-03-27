@@ -10,15 +10,18 @@ module GDK
       end
 
       def run(_ = [])
-        GDK::Output.puts("#{GDK::VERSION} (#{git_revision})")
+        GDK::Output.puts("#{GDK::VERSION} (#{version.current_commit.sha})")
+        GDK::Output.puts(version.diff_message)
 
         true
       end
 
       private
 
-      def git_revision
-        Shellout.new('git rev-parse --short HEAD', chdir: GDK.root).run
+      def version
+        @version ||= ::GDK::VersionChecker.new(
+          service_path: GDK.root
+        )
       end
     end
   end

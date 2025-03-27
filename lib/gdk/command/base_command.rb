@@ -76,26 +76,43 @@ module GDK
       end
 
       def ready_messages
-        services = GDK::Services
-                   .enabled
-                   .sort_by { |service| READY_MESSAGE_ORDER.index(service.class) || READY_MESSAGE_ORDER.size }
-        notices = services
-                  .filter_map(&:ready_message)
-                  .flat_map { |message| message.split("\n") }
-
-        if config.gitlab_k8s_agent?
-          notices << "GitLab Agent Server (KAS) available at #{config.gitlab_k8s_agent.__url_for_agentk}."
-          notices << "Kubernetes proxy (via KAS) available at #{config.gitlab_k8s_agent.__k8s_api_url}."
-        end
-
-        notices << "A container registry is available at #{config.registry.__listen}." if config.registry?
-
-        notices
+        enabled_services
+          .filter_map(&:ready_message)
+          .flat_map { |message| message.split("\n") }
+          .then { |notices| notices + k8s_notices }
+          .then { |notices| notices + registry_notice }
+          .then { |notices| notices + outdated_notice }
+          .compact
       end
 
       private
 
       attr_reader :out
+
+      def enabled_services
+        GDK::Services
+          .enabled
+          .sort_by { |service| READY_MESSAGE_ORDER.index(service.class) || READY_MESSAGE_ORDER.size }
+      end
+
+      def k8s_notices
+        return [] unless config.gitlab_k8s_agent?
+
+        [
+          "GitLab Agent Server (KAS) available at #{config.gitlab_k8s_agent.__url_for_agentk}.",
+          "Kubernetes proxy (via KAS) available at #{config.gitlab_k8s_agent.__k8s_api_url}."
+        ]
+      end
+
+      def registry_notice
+        return [] unless config.registry?
+
+        ["A container registry is available at #{config.registry.__listen}."]
+      end
+
+      def outdated_notice
+        [GDK::Diagnostic::Version.new.detail&.split("\n")].flatten
+      end
     end
   end
 end

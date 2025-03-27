@@ -48,7 +48,7 @@ duo_workflow:
   service_version: main
 elasticsearch:
   enabled: false
-  version: 8.11.4
+  version: 8.17.4
 env:
   RAILS_ENV: development
   CUSTOMER_PORTAL_URL: https://customers.staging.gitlab.com

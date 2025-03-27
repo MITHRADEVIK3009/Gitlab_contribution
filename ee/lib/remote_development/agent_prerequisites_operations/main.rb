@@ -14,23 +14,9 @@ module RemoteDevelopment
 
         result =
           initial_result
-            .map(::Fetcher.methods(:fetch))
-            .map(
-              # As the final step, return the response_payload content in a WorkspaceReconcileSuccessful message
-              ->(context) { AgentPrerequisitesSuccessful.new(context.fetch(:response_payload)) }
-            )
+            .map(Fetcher.methods(:fetch))
 
-        case result
-        in { ok: AgentPrerequisitesSuccessful => message }
-          # Type-check the payload before returning it
-          message.content => {
-            workspace_namespace_mode: String,
-            shared_namespace: String
-          }
-          { status: :success, payload: message.content }
-        else
-          raise Gitlab::Fp::UnmatchedResultError.new(result: result)
-        end
+        { status: :success, payload: result[:response_payload] }
       end
     end
   end

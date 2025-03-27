@@ -3,8 +3,6 @@
 module RemoteDevelopment
   module AgentPrerequisitesOperations
     class Fetcher
-      include Messages
-
       # @param [Hash] context
       # @return [Gitlab::Fp::Result]
       def self.fetch(context)
@@ -20,7 +18,7 @@ module RemoteDevelopment
                                      "shared"
                                    end
 
-        shared_namespace = workspace_agent_configs.shared_namespace
+        shared_namespace = workspace_agent_config.shared_namespace
         context.merge(
           response_payload: {
             workspace_namespace_mode: workspace_namespace_mode,

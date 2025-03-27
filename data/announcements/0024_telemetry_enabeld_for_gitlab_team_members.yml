@@ -1,0 +1,8 @@
+---
+header: Anonymous telemetry is now enabled for GitLab team members
+body: |
+  We've anonymized all usernames and enabled telemetry by default for GitLab team members. This helps us identify and fix GDK performance and stability issues by collecting basic error and usage information like platform and architecture.
+
+  This only affects GitLab team members, not the wider community.
+
+  For more details, see <https://gitlab.com/gitlab-org/gitlab-development-kit/-/issues/2529>.

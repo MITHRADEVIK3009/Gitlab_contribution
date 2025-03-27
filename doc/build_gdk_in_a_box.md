@@ -91,10 +91,14 @@ This documentation is the manual process for creating the GDK-in-a-box virtual m
       - Choose to install to `gitlab-development-kit` not `gdk`.
       - Use the GitLab community fork.
       - Use the `mise` tool version manager.
-      - Choose whether or not to send telemetry anonymously to GitLab.
+      - Decide if you want telemetry enabled or disabled.
    1. After bootstrapping, the install will error out.
    1. Change to the GDK directory: ```cd gitlab-development-kit```.
-   1. Install GDK: ```gdk install gitlab_repo="https://gitlab.com/gitlab-community/gitlab.git" telemetry_enabled="true"```.
+   1. Install GDK:
+      - If you want telemetry enabled:
+         ```gdk install gitlab_repo="https://gitlab.com/gitlab-community/gitlab.git" telemetry_enabled="true"```
+      - If you want telemetry disabled:
+         ```gdk install gitlab_repo="https://gitlab.com/gitlab-community/gitlab.git" telemetry_enabled="false"```
    1. Enable Vite:
 
       ```shell

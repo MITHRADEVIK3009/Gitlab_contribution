@@ -40,27 +40,27 @@ RSpec.describe GDK::Command::Install do
   describe 'telemetry' do
     let(:sh) { gdk_shellout_double(success?: true) }
 
-    context 'with telemetry_user set' do
-      let(:args) { %w[telemetry_user=alice] }
+    context 'with telemetry_enabled=true' do
+      let(:args) { %w[telemetry_enabled=true] }
 
-      it 'updates telemetry with passed name' do
-        expect(GDK::Telemetry).to receive(:update_settings).with('alice')
-
-        subject.run(args)
-      end
-    end
-
-    context 'with empty telemetry_user' do
-      let(:args) { %w[telemetry_user=] }
-
-      it 'updates telemetry with empty name' do
-        expect(GDK::Telemetry).to receive(:update_settings).with('')
+      it 'enables telemetry' do
+        expect(GDK::Telemetry).to receive(:update_settings).with('y')
 
         subject.run(args)
       end
     end
 
-    context 'without telemetry_user argument' do
+    context 'with telemetry_enabled=false' do
+      let(:args) { %w[telemetry_enabled=false] }
+
+      it 'disables telemetry' do
+        expect(GDK::Telemetry).to receive(:update_settings).with('n')
+
+        subject.run(args)
+      end
+    end
+
+    context 'without telemetry_enabled argument' do
       let(:args) { [] }
 
       it 'does not update telemetry settings' do

@@ -77,8 +77,8 @@ class SetupWorkspace
   end
 
   def configure_telemetry
-    username = GDK::Output.prompt(GDK::Telemetry::PROMPT_TEXT)
-    GDK::Telemetry.update_settings(username)
+    answer = GDK::Output.prompt(GDK::Telemetry::PROMPT_TEXT)
+    GDK::Telemetry.update_settings(answer)
   end
 
   def send_telemetry(success, duration)

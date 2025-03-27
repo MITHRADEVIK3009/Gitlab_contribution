@@ -20,16 +20,14 @@ RSpec.describe SetupWorkspace do
     stub_env('SERVICE_PORT_GDK', port)
     stub_env('GL_WORKSPACE_DOMAIN_TEMPLATE', '${PORT}.test.dev')
     allow(Socket).to receive_messages(gethostname: hostname, ip_address_list: [Addrinfo.ip(ip_address)])
-
-    allow(SecureRandom).to receive(:hex).and_return(username)
     allow(Process).to receive(:clock_gettime).and_return(0, duration)
 
+    allow(SecureRandom).to receive(:hex).and_return(username)
     allow(workspace).to receive_messages(execute_bootstrap: [success, duration], allow_sending_telemetry?: true)
-    stub_prompt(username, prompt_message)
 
-    allow(GDK.config).to receive(:bury!).with('telemetry.username', username)
-    allow(GDK.config).to receive(:bury!).with('telemetry.enabled', true)
-    allow(GDK.config).to receive(:save_yaml!)
+    stub_prompt('y', prompt_message)
+
+    allow(GDK::Telemetry).to receive(:update_settings)
     allow(GDK::Telemetry).to receive(:send_telemetry)
   end
 
@@ -75,8 +73,7 @@ RSpec.describe SetupWorkspace do
 
         context 'when telemetry is allowed' do
           it 'sends telemetry' do
-            expect(GDK.config).to receive(:bury!).with('telemetry.username', username)
-            expect(GDK.config).to receive(:bury!).with('telemetry.enabled', true)
+            expect(GDK::Telemetry).to receive(:update_settings).with('y')
             expect(workspace).to receive(:send_telemetry).with(success, duration)
 
             workspace.run
@@ -86,12 +83,12 @@ RSpec.describe SetupWorkspace do
         context 'when telemetry is not allowed' do
           before do
             allow(workspace).to receive(:allow_sending_telemetry?).and_return(false)
-            stub_prompt('.', prompt_message)
+            stub_prompt('n', prompt_message)
+            allow(GDK::Telemetry).to receive(:update_settings).with('n')
           end
 
           it 'does not send telemetry' do
-            expect(GDK.config).to receive(:bury!).with('telemetry.username', '')
-            expect(GDK.config).to receive(:bury!).with('telemetry.enabled', false)
+            expect(GDK::Telemetry).to receive(:update_settings).with('n')
             expect(workspace).not_to receive(:send_telemetry)
 
             workspace.run

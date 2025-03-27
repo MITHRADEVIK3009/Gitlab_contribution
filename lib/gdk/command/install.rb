@@ -6,15 +6,13 @@ module GDK
     #
     # This command accepts the following parameters:
     # - gitlab_repo=<url to repository> (defaults to: "https://gitlab.com/gitlab-org/gitlab")
-    # - telemetry_user=<string>
-    #   - if option is given, defaults to: "" which enables telemetry for randomized username
-    #   - if option is missing, does not update telemetry which is disabled by default
+    # - telemetry_enabled=<true|false> (defaults to: false)
     class Install < BaseCommand
       def run(args = [])
         args.each do |arg|
           case arg
-          when /^telemetry_user=(.*)/
-            GDK::Telemetry.update_settings(Regexp.last_match(1))
+          when /^telemetry_enabled=(true|false)$/
+            GDK::Telemetry.update_settings(Regexp.last_match(1) == 'true' ? 'y' : 'n')
           end
         end
 

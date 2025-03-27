@@ -13,13 +13,7 @@ namespace :gdk do
     task :anonymize_telemetry_username do
       next unless GDK.config.telemetry.enabled?
 
-      username = GDK.config.telemetry.username
-      anonymized = /\A\h{32}\z/.match?(username)
-
-      unless anonymized
-        GDK::Telemetry.update_settings('')
-        GDK::Output.info('Telemetry username has been anonymized.')
-      end
+      GDK::Telemetry.update_settings('y')
     end
   end
 end

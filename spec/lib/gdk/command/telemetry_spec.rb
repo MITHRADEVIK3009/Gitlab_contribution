@@ -7,18 +7,25 @@ RSpec.describe GDK::Command::Telemetry do
     stub_gdk_yaml({})
   end
 
-  it 'asks for a username and prints a message' do
-    expect($stdin).to receive(:gets).and_return('.')
-    expect(GDK::Telemetry).to receive(:update_settings).with('.')
+  context 'when user chooses to disable telemetry' do
+    it 'disables telemetry and inform the user' do
+      expect($stdin).to receive(:gets).and_return('n')
+      expect(GDK::Telemetry).to receive(:update_settings).with('n')
 
-    expect { run }.to output("#{GDK::Telemetry::PROMPT_TEXT}Error tracking and analytic data will not be collected.\n").to_stdout
+      expect do
+        run
+      end.to output("#{GDK::Telemetry::PROMPT_TEXT}Telemetry is disabled. No data will be collected.\n").to_stdout
+    end
   end
 
-  context 'when the user interrupts the prompt' do
-    it 'prints that the previous behavior is kept' do
+  context 'when user interrupts the prompt' do
+    it 'keeps the previous telemetry setting and inform the user' do
       expect($stdin).to receive(:gets).and_raise(Interrupt)
       expect(GDK::Telemetry).not_to receive(:update_settings)
-      expect { run }.to output("#{GDK::Telemetry::PROMPT_TEXT}\nKeeping previous behavior: Error tracking and analytic data will not be collected.\n").to_stdout
+
+      expect do
+        run
+      end.to output("#{GDK::Telemetry::PROMPT_TEXT}\nKeeping previous behavior: Telemetry is disabled. No data will be collected.\n").to_stdout
     end
   end
 end

@@ -107,7 +107,7 @@ gdk_install() {
     echo "Running 'gdk install' without mise or asdf.."
   fi
 
-  $install_prefix gdk install gitlab_repo="$GITLAB_REPO_URL" telemetry_user="$GITLAB_USERNAME"
+  $install_prefix gdk install gitlab_repo="$GITLAB_REPO_URL" telemetry_enabled="$ENABLE_TELEMETRY"
 }
 
 echo
@@ -140,20 +140,21 @@ if [ $# -eq 1 ]; then
     *)    echo "Invalid choice. Defaulting to ${DEFAULT_TOOL_VERSION_MANAGER}."; TOOL_VERSION_MANAGER=${DEFAULT_TOOL_VERSION_MANAGER} ;;
   esac
   echo
-  echo "To improve GDK, GitLab would like to collect basic error and usage data. Please choose one of the following options:"
+  echo "To improve GDK, GitLab would like to collect basic error and usage, including your platform and architecture."
   echo
-  echo "- To send data to GitLab, enter your GitLab username."
-  echo "- To send data to GitLab anonymously, leave blank."
-  echo "- To avoid sending data to GitLab, enter a period ('.')."
-  read -r GITLAB_USERNAME </dev/tty
-  echo
+  echo "Would you like to send telemetry anonymously to GitLab? [y/N]:"
+  read -r consent </dev/tty
+  case "$consent" in
+    [yY]) ENABLE_TELEMETRY="true" ;;
+    *)    ENABLE_TELEMETRY="false" ;;
+  esac
 else
   # Note: Passing arguments this way is meant for CI.
   # If you're running this manually, don't rely on the argument order as it may change.
   GDK_INSTALL_DIR="${2-gdk}"
   GDK_CLONE_BRANCH="${3-main}"
   TOOL_VERSION_MANAGER="${4-mise}"
-  GITLAB_USERNAME="${5-.}"
+  ENABLE_TELEMETRY="${5-false}"
 fi
 
 # Set defaults for any unset variables.

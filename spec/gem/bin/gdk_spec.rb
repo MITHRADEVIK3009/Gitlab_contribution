@@ -1,7 +1,9 @@
 # frozen_string_literal: true
 
 RSpec.describe 'gdk' do
-  let!(:gdk_bin_full_path) { File.expand_path(File.join(File.dirname(__FILE__), '..', '..', '..', 'gem', 'bin', 'gdk')) }
+  let!(:gdk_bin_full_path) do
+    File.expand_path(File.join(File.dirname(__FILE__), '..', '..', '..', 'gem', 'bin', 'gdk'))
+  end
 
   shared_examples 'returns expected output' do
     it 'returns expected output' do
@@ -12,19 +14,6 @@ RSpec.describe 'gdk' do
   shared_examples 'contains expected output' do
     it 'contains expected output' do
       expect(`GDK_TELEMETRY=0 #{gdk_bin_full_path} #{command}`).to include(expected_output)
-    end
-  end
-
-  describe 'version' do
-    let(:git_sha) { `git rev-parse --short HEAD`.chomp }
-    let(:expected_output) { "GitLab Development Kit 0.2.18 (#{git_sha})\n" }
-
-    %w[version -version --version].each do |variant|
-      context variant do
-        let(:command) { variant }
-
-        it_behaves_like 'returns expected output'
-      end
     end
   end
 

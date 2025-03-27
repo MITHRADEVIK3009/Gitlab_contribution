@@ -1,3 +1,5 @@
+// eslint-disable import/no-unresolved
+
 export default {
   app__assets__javascripts__abuse_reports__components__abuse_category_selector: () =>
     import('../../../../abuse_reports/components/abuse_category_selector.vue'),

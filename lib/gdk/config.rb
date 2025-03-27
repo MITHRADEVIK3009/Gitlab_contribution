@@ -709,7 +709,7 @@ module GDK
 
     settings :elasticsearch do
       bool(:enabled) { false }
-      string(:version) { '8.11.4' }
+      string(:version) { '8.17.4' }
       string(:__architecture) do
         case GDK::Machine.architecture
         when 'arm64'

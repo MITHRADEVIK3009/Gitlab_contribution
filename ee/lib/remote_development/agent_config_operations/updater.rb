@@ -76,7 +76,8 @@ module RemoteDevelopment
             :network_policy_enabled,
             :use_kubernetes_user_namespaces,
             :workspaces_per_user_quota,
-            :workspaces_quota
+            :workspaces_quota,
+            :shared_namespace
           ]
         )
         values = agent_config_settings.merge(normalized_config_from_file)
@@ -114,10 +115,9 @@ module RemoteDevelopment
           project_id: agent_model.project_id,
           use_kubernetes_user_namespaces: values[:use_kubernetes_user_namespaces],
           workspaces_per_user_quota: values[:workspaces_per_user_quota],
-          workspaces_quota: values[:workspaces_quota]
+          workspaces_quota: values[:workspaces_quota],
+          shared_namespace: values[:shared_namespace]
         })
-
-        agent_config_model.shared_namespace = values[:shared_namespace] if values[:shared_namespace].present?
       end
 
       private_class_method :update_or_initialize_workspaces_agent_config, :set_attributes_on_agent_config_model_instance

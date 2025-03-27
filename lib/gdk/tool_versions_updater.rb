@@ -3,6 +3,11 @@
 module GDK
   class ToolVersionsUpdater
     COMBINED_TOOL_VERSIONS_FILE = '.combined-tool-versions'
+    RUBY_PATCHES = {
+      '3.2.4' => 'https://gitlab.com/gitlab-org/gitlab-build-images/-/raw/d95e4efae87d5e3696f22d12a6c4e377a22f3c95/patches/ruby/3.2/thread-memory-allocations.patch',
+      '3.3.7' => 'https://gitlab.com/gitlab-org/gitlab-build-images/-/raw/e1be2ad5ff2a0bf0b27f86ef75b73824790b4b26/patches/ruby/3.3/thread-memory-allocations.patch',
+      '3.4.2' => 'https://gitlab.com/gitlab-org/gitlab-build-images/-/raw/d077c90c540ac99ae75c396b91dcfcb136281059/patches/ruby/3.4/thread-memory-allocations.patch'
+    }.freeze
 
     def self.enabled_services
       @enabled_services ||= (GDK::Services.enabled + GDK::Services.legacy.select(&:enabled?)).map(&:name)
@@ -12,8 +17,9 @@ module GDK
       return skip_message unless should_update?
 
       tool_versions = collect_tool_versions
+      configure_env(tool_versions)
       write_combined_file(tool_versions)
-      install_tools
+      install_tools(tool_versions)
     ensure
       cleanup
     end
@@ -120,10 +126,6 @@ module GDK
 
     def write_combined_file(tool_versions)
       combined_content = tool_versions.filter_map do |tool, versions|
-        # TODO: Skipping Ruby versions due to Bundler conflicts during installation.
-        # See https://gitlab.com/gitlab-org/gitlab-development-kit/-/issues/2474 for more details.
-        next nil if tool == 'ruby'
-
         "#{tool} #{versions.join(' ')}"
       end.join("\n").concat("\n")
 
@@ -131,30 +133,89 @@ module GDK
       GDK::Output.debug("Combined tool versions content:\n#{combined_content}")
     end
 
-    def build_install_command(combined_file_path)
-      env_vars = {}
+    def configure_env(tool_versions)
+      rust_version = tool_versions['rust']&.first
 
       if GDK.config.mise.enabled?
-        env_vars['MISE_OVERRIDE_TOOL_VERSIONS_FILENAMES'] = combined_file_path
-        command = 'mise install -y'
+        ENV['MISE_OVERRIDE_TOOL_VERSIONS_FILENAMES'] = COMBINED_TOOL_VERSIONS_FILE
+        ENV['MISE_RUST_VERSION'] = rust_version if rust_version
       else
-        env_vars['ASDF_DEFAULT_TOOL_VERSIONS_FILENAME'] = combined_file_path
-        command = 'asdf install'
+        ENV['ASDF_DEFAULT_TOOL_VERSIONS_FILENAME'] = COMBINED_TOOL_VERSIONS_FILE
+        ENV['ASDF_RUST_VERSION'] = rust_version if rust_version
       end
 
-      [command, env_vars]
+      ENV['RUST_WITHOUT'] = 'rust-docs' if rust_version
     end
 
-    def install_tools
-      command, env_vars = build_install_command(COMBINED_TOOL_VERSIONS_FILE)
-      GDK::Shellout.new(command, env: env_vars, chdir: GDK.root).execute
+    def install_tools(tool_versions)
+      install_rust(tool_versions['rust'])
+
+      threads = []
+      threads << Thread.new { install_ruby(tool_versions['ruby']) }
+      threads << Thread.new { install_node(tool_versions['nodejs']) }
+
+      threads.each(&:join)
+
+      install_remaining_tools
+
       GDK::Output.success('Successfully updated tool versions!')
     rescue StandardError => e
       GDK::Output.error("Failed to update tool versions: #{e.message}")
     end
 
+    def install_rust(versions)
+      return unless versions&.any?
+
+      version = versions.first
+      run_install('rust', version)
+    end
+
+    def install_ruby(versions)
+      return unless versions&.any?
+
+      versions.each do |version|
+        ENV['MISC_RUBY_APPLY_PATCHES'] = RUBY_PATCHES[version] if RUBY_PATCHES[version]
+        run_install('ruby', version)
+      end
+
+      GDK::Shellout.new('asdf reshim ruby', chdir: GDK.root).execute unless GDK.config.asdf.opt_out?
+    end
+
+    def install_node(versions)
+      return unless versions&.any?
+
+      versions.each do |version|
+        run_install('nodejs', version)
+      end
+    end
+
+    def install_remaining_tools
+      run_install
+    end
+
+    def run_install(tool = nil, version = nil)
+      base_command = tool_version_manager == 'mise' ? 'mise install -y' : 'asdf install'
+      cmd = tool && version ? "#{base_command} #{tool} #{version}" : base_command
+
+      GDK::Shellout.new(cmd, chdir: GDK.root).execute
+    end
+
+    def tool_version_manager
+      GDK.config.mise.enabled? ? 'mise' : 'asdf'
+    end
+
     def cleanup
       FileUtils.rm_f(COMBINED_TOOL_VERSIONS_FILE)
+
+      if GDK.config.mise.enabled?
+        ENV.delete('MISE_OVERRIDE_TOOL_VERSIONS_FILENAMES')
+        ENV.delete('MISE_RUST_VERSION')
+      else
+        ENV.delete('ASDF_DEFAULT_TOOL_VERSIONS_FILENAME')
+        ENV.delete('ASDF_RUST_VERSION')
+      end
+
+      ENV.delete('RUST_WITHOUT')
     end
   end
 end

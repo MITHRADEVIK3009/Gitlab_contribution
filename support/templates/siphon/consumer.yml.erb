@@ -3,7 +3,6 @@ queueing:
   driver: "nats"
   url: "localhost:4222"
   stream_name: "siphon_stream_main_db"
-  snapshot_stream_name: "siphon_stream_table_snapshot_events"
 streams:
   <%- config.siphon.tables.each do |table| -%>
   - identifier: <%= table %>

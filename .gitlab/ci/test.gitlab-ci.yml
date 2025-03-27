@@ -5,7 +5,7 @@
   needs: []
 
 .ruby-job:
-  image: "ruby:${RUBY_VERSION}"
+  image: "${GITLAB_DEPENDENCY_PROXY}ruby:${RUBY_VERSION}"
   before_script:
     - gem install gitlab-sdk sentry-ruby zeitwerk tty-spinner
   parallel:

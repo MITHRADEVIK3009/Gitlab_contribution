@@ -5,7 +5,7 @@ yard:
   extends:
     - .deploy-job
     - .rules:deploy-pages
-  image: "ruby:${RUBY_VERSION}"
+  image: "${GITLAB_DEPENDENCY_PROXY}ruby:${RUBY_VERSION}"
   script:
     - bundle install
     - bundle exec yardoc

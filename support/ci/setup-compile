@@ -26,6 +26,7 @@ install_gitaly_deps() {
     asdf plugin add markdownlint-cli2 https://github.com/paulo-ferraz-oliveira/asdf-markdownlint-cli2.git
     asdf plugin add meson https://github.com/asdf-community/asdf-meson.git
     asdf plugin add ninja https://github.com/asdf-community/asdf-ninja.git
+    asdf plugin add vale https://github.com/pdemagny/asdf-vale.git
   elif [[ "$BUILD_OS" == "linux" ]]; then
     apt-get install -y libcurl4-openssl-dev libpcre2-dev libssl-dev libz-dev meson ninja-build
   fi

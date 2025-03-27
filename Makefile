@@ -111,7 +111,7 @@ gitlab-k8s-agent-setup \
 gitlab-pages-setup \
 gitlab-ui-setup \
 gitlab-workhorse-setup \
-gitlab-zoekt-indexer-setup \
+gitlab-zoekt-setup \
 gitlab-ai-gateway-setup \
 grafana-setup \
 object-storage-setup \
@@ -121,7 +121,6 @@ prom-setup \
 snowplow-micro-setup \
 siphon-setup \
 nats-setup \
-zoekt-setup \
 duo-workflow-service-setup \
 duo-workflow-executor-setup \
 postgresql-replica-setup \

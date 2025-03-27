@@ -519,7 +519,6 @@ repositories:
   openbao_internal: https://gitlab.com/gitlab-org/govern/secrets-management/openbao-internal.git
   registry: https://gitlab.com/gitlab-org/container-registry.git
   siphon: https://gitlab.com/gitlab-org/analytics-section/siphon.git
-  zoekt: https://github.com/sourcegraph/zoekt.git
 repositories_root: "/home/git/gdk/repositories"
 repository_storages: "/home/git/gdk/repository_storages"
 restrict_cpu_count: -1
@@ -616,7 +615,6 @@ zoekt:
   index_port_dev_2: 6081
   index_port_test: 6060
   indexer_version: main
-  version: 404b1ff8c8119ac7bba8e5b5481937eb9dd02d50
   web_port_dev_1: 6090
   web_port_dev_2: 6091
   web_port_test: 6070

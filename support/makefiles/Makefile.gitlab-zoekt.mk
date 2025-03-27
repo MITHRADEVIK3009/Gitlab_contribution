@@ -1,25 +1,25 @@
 gitlab_zoekt_indexer_dir = ${gitlab_development_root}/gitlab-zoekt-indexer
 
-.PHONY: gitlab-zoekt-indexer-setup
+.PHONY: gitlab-zoekt-setup
 ifeq ($(zoekt_enabled),true)
-gitlab-zoekt-indexer-setup: gitlab-zoekt-indexer/.git/pull gitlab-zoekt-indexer/bin/gitlab-zoekt-indexer
+gitlab-zoekt-setup: gitlab-zoekt-indexer/.git/pull gitlab-zoekt-indexer/bin/gitlab-zoekt
 else
-gitlab-zoekt-indexer-setup:
+gitlab-zoekt-setup:
 	@true
 endif
 
-.PHONY: gitlab-zoekt-indexer-update
+.PHONY: gitlab-zoekt-update
 ifeq ($(zoekt_enabled),true)
-gitlab-zoekt-indexer-update: gitlab-zoekt-indexer-update-timed
+gitlab-zoekt-update: gitlab-zoekt-update-timed
 else
-gitlab-zoekt-indexer-update:
+gitlab-zoekt-update:
 	@true
 endif
 
-.PHONY: gitlab-zoekt-indexer-update-run
-gitlab-zoekt-indexer-update-run: gitlab-zoekt-indexer/.git/pull gitlab-zoekt-indexer-clean-bin gitlab-zoekt-indexer/bin/gitlab-zoekt-indexer
+.PHONY: gitlab-zoekt-update-run
+gitlab-zoekt-run: gitlab-zoekt-indexer/.git/pull gitlab-zoekt-indexer-clean-bin gitlab-zoekt-indexer/bin/gitlab-zoekt-indexer
 
-gitlab-zoekt-indexer-asdf-install:
+gitlab-zoekt-asdf-install:
 ifeq ($(asdf_opt_out),false)
 	@echo
 	@echo "${DIVIDER}"
@@ -36,19 +36,19 @@ else
 	@true
 endif
 
-gitlab-zoekt-indexer-clean-bin:
+gitlab-zoekt-clean-bin:
 	$(Q)rm -rf gitlab-zoekt-indexer/bin/*
 
 gitlab-zoekt-indexer/.git:
 	$(Q)GIT_REVISION="${gitlab_zoekt_indexer_version}" support/component-git-clone ${git_params} ${gitlab_zoekt_indexer_repo} gitlab-zoekt-indexer
 
-.PHONY: gitlab-zoekt-indexer/bin/gitlab-zoekt-indexer
-gitlab-zoekt-indexer/bin/gitlab-zoekt-indexer: gitlab-zoekt-indexer-asdf-install
+.PHONY: gitlab-zoekt-indexer/bin/gitlab-zoekt
+gitlab-zoekt-indexer/bin/gitlab-zoekt: gitlab-zoekt-asdf-install
 	@echo
 	@echo "${DIVIDER}"
-	@echo "Building gitlab-org/gitlab-zoekt-indexer version ${gitlab_zoekt_indexer_version}"
+	@echo "Building gitlab-org/gitlab-zoekt version ${gitlab_zoekt_indexer_version}"
 	@echo "${DIVIDER}"
-	$(Q)support/asdf-exec gitlab-zoekt-indexer $(MAKE) build ${QQ}
+	$(Q)support/asdf-exec gitlab-zoekt-indexer $(MAKE) build_unified ${QQ}
 
 .PHONY: gitlab-zoekt-indexer/.git/pull
 gitlab-zoekt-indexer/.git/pull: gitlab-zoekt-indexer/.git

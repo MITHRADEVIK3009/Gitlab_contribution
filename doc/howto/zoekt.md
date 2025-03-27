@@ -9,20 +9,20 @@ integration, which you can enable in your development environment.
 
 ### Enable Zoekt in the GDK
 
-The default version of Zoekt is automatically downloaded into your GDK root under `/zoekt`.
-The default version of GitLab Zoekt Indexer is automatically downloaded into your GDK root under `/gitlab-zoekt-indexer`.
+The GitLab Zoekt component is automatically downloaded into your GDK root under `/gitlab-zoekt-indexer`.
 
 To enable the service and run it as part of `gdk start`:
 
 1. Run `gdk config set zoekt.enabled true`.
 1. Run `gdk reconfigure`.
-1. Run `gdk start` which now starts 6 Zoekt servers:
+1. Run `gdk start`.
+   This starts six Zoekt servers:
    - `gitlab-zoekt-indexer` for test.
    - `gitlab-zoekt-indexer-1` for development.
    - `gitlab-zoekt-indexer-2` for development.
-   - `zoekt-webserver` for test.
-   - `zoekt-webserver-1` for development.
-   - `zoekt-webserver-2` for development.
+   - `gitlab-zoekt-webserver` for test.
+   - `gitlab-zoekt-webserver-1` for development.
+   - `gitlab-zoekt-webserver-2` for development.
 
 ### Configure Zoekt in development
 
@@ -41,21 +41,7 @@ any existing public project, it is indexed in Zoekt. Code searches within these 
 
 Group-level searches are also served by Zoekt.
 
-### Switch to a different version of Zoekt
-
-The default Zoekt version is defined in [`lib/gdk/config.rb`](https://gitlab.com/gitlab-org/gitlab-development-kit/-/blob/main/lib/gdk/config.rb).
-
-You can change this by setting `repo` and/or `version`:
-
-```shell
-   gdk config set zoekt.repo https://github.com/MyFork/zoekt.git
-   gdk config set zoekt.version v1.2.3
-```
-
-Here, `repo` is any valid repository URL that can be cloned, and
-`version` is any valid ref that can be checked out.
-
-### Switch to a different version of GitLab Zoekt Indexer
+### Switch to a different version of GitLab Zoekt
 
 The default GitLab Zoekt Indexer version is defined in [`lib/gdk/config.rb`](https://gitlab.com/gitlab-org/gitlab-development-kit/-/blob/main/lib/gdk/config.rb).
 

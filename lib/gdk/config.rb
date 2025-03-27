@@ -130,7 +130,6 @@ module GDK
       string(:omnibus_gitlab) { 'https://gitlab.com/gitlab-org/omnibus-gitlab.git' }
       string(:openbao_internal) { 'https://gitlab.com/gitlab-org/govern/secrets-management/openbao-internal.git' }
       string(:registry) { 'https://gitlab.com/gitlab-org/container-registry.git' }
-      string(:zoekt) { 'https://github.com/sourcegraph/zoekt.git' }
       string(:gitlab_observability_backend) { 'git@gitlab.com:gitlab-org/opstrace/opstrace.git' }
       string(:siphon) { 'https://gitlab.com/gitlab-org/analytics-section/siphon.git' }
       string(:duo_workflow_service) { 'https://gitlab.com/gitlab-org/duo-workflow/duo-workflow-service.git' }
@@ -725,10 +724,9 @@ module GDK
     settings :zoekt do
       bool(:enabled) { false }
       bool(:auto_update) { true }
-      string(:version) { '404b1ff8c8119ac7bba8e5b5481937eb9dd02d50' }
-      port(:web_port_test, 'zoekt-webserver-test')
-      port(:web_port_dev_1, 'zoekt-webserver-development-1')
-      port(:web_port_dev_2, 'zoekt-webserver-development-2')
+      port(:web_port_test, 'gitlab-zoekt-webserver-test')
+      port(:web_port_dev_1, 'gitlab-zoekt-webserver-development-1')
+      port(:web_port_dev_2, 'gitlab-zoekt-webserver-development-2')
       port(:index_port_test, 'gitlab-zoekt-indexer-test')
       port(:index_port_dev_1, 'gitlab-zoekt-indexer-development-1')
       port(:index_port_dev_2, 'gitlab-zoekt-indexer-development-2')

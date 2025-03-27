@@ -51,12 +51,15 @@ module GitlabSubscriptions
             failed_member_approvals << member_approval
             Gitlab::AppLogger.error(message: "Failed to apply pending promotions: #{response[:message]}")
           else
-            member_approval.update!(status: :approved)
+            member_approval.update!(
+              status: :approved,
+              reviewed_by: current_user
+            )
             self.successful_promotion_count += 1
           end
         end
 
-        return error("Failed to apply promotions") if all_promotions_failed?
+        return error("Failed to apply promotions") if all_promotions_failed? && user_non_billable?
 
         approve_failed_member_approvals
         success_status = failed_member_approvals.present? ? :partial_success : :success
@@ -77,6 +80,10 @@ module GitlabSubscriptions
 
       def all_promotions_failed?
         successful_promotion_count == 0 && failed_member_approvals.present?
+      end
+
+      def user_non_billable?
+        ::User.non_billable_users_for_billable_management([user.id]).present?
       end
 
       def member_approval_params(member_approval, source)
@@ -101,7 +108,11 @@ module GitlabSubscriptions
 
       def deny_member_approvals
         pending_approvals.each_batch do |batch|
-          batch.update_all(updated_at: Time.current, status: :denied)
+          batch.update_all(
+            updated_at: Time.current,
+            status: :denied,
+            reviewed_by_id: current_user&.id
+          )
         end
 
         success
@@ -109,7 +120,10 @@ module GitlabSubscriptions
 
       def approve_failed_member_approvals
         failed_member_approvals.each do |member_approval|
-          member_approval.update!(status: :approved)
+          member_approval.update!(
+            status: :approved,
+            reviewed_by: current_user
+          )
         end
       end
 

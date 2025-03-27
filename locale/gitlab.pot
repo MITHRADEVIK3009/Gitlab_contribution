@@ -1412,6 +1412,9 @@ msgid_plural "%{strongStart}%{count}%{strongEnd} commits"
 msgstr[0] ""
 msgstr[1] ""
 
+msgid "%{strongStart}%{firstSelected}%{strongEnd} +%{length} more"
+msgstr ""
+
 msgid "%{strongStart}Merge reports (%{reportsCount}):%{strongEnd} %{summaryText}"
 msgstr ""
 
@@ -11982,9 +11985,6 @@ msgstr ""
 msgid "Change item type"
 msgstr ""
 
-msgid "Change item's parent to %{parent_ref}."
-msgstr ""
-
 msgid "Change label"
 msgstr ""
 
@@ -11992,9 +11992,6 @@ msgid "Change made by"
 msgstr ""
 
 msgid "Change milestone"
-msgstr ""
-
-msgid "Change parent"
 msgstr ""
 
 msgid "Change path"
@@ -12276,10 +12273,10 @@ msgstr ""
 msgid "Child issues and epics"
 msgstr ""
 
-msgid "Child item removed successfully"
+msgid "Child item removed successfully."
 msgstr ""
 
-msgid "Child items added successfully"
+msgid "Child items added successfully."
 msgstr ""
 
 msgid "Chinese language support using"
@@ -14425,6 +14422,9 @@ msgid_plural "CodeownersValidation|Contains %d syntax errors."
 msgstr[0] ""
 msgstr[1] ""
 
+msgid "CodeownersValidation|Contains owners which are not accessible within the project"
+msgstr ""
+
 msgid "CodeownersValidation|Contains owners without permission to approve merge requests"
 msgstr ""
 
@@ -15226,6 +15226,9 @@ msgid "ComplianceFrameworks|No frameworks found. Create a framework in top-level
 msgstr ""
 
 msgid "ComplianceFrameworks|No frameworks found. Create a framework in top-level group %{linkStart}namespace%{linkEnd} to assign it to a project."
+msgstr ""
+
+msgid "ComplianceFrameworks|Note: This report was truncated to adhere to filesize limits of %{size}."
 msgstr ""
 
 msgid "ComplianceFrameworks|Optional"
@@ -20206,9 +20209,6 @@ msgid "Dependencies|There was a problem fetching vulnerabilities."
 msgstr ""
 
 msgid "Dependencies|There was an error fetching the components for this %{namespaceType}. Please try again later."
-msgstr ""
-
-msgid "Dependencies|There was an error fetching the package managers for this group. Please try again later."
 msgstr ""
 
 msgid "Dependencies|There was an error fetching the projects for this group. Please try again later."
@@ -25207,6 +25207,9 @@ msgstr ""
 msgid "Feature disabled"
 msgstr ""
 
+msgid "Feature flag"
+msgstr ""
+
 msgid "Feature flag status"
 msgstr ""
 
@@ -26643,6 +26646,9 @@ msgid "Geo|There are no %{replicable} to show"
 msgstr ""
 
 msgid "Geo|There was an error deleting the Geo Site"
+msgstr ""
+
+msgid "Geo|There was an error fetching the %{replicableType}. The GraphQL API call to the secondary may have failed."
 msgstr ""
 
 msgid "Geo|There was an error fetching the Geo Settings"
@@ -35413,9 +35419,6 @@ msgstr ""
 msgid "Manual Variables"
 msgstr ""
 
-msgid "ManualOrdering|Couldn't save the order of the issues"
-msgstr ""
-
 msgid "ManualVariables|There are no manually-specified variables for this pipeline"
 msgstr ""
 
@@ -35716,7 +35719,7 @@ msgstr ""
 msgid "Maximum diff patch size (bytes)"
 msgstr ""
 
-msgid "Maximum duration of a session."
+msgid "Maximum duration of a session. Restart GitLab to apply changes."
 msgstr ""
 
 msgid "Maximum export size"
@@ -36022,6 +36025,9 @@ msgstr ""
 msgid "MemberRole|Could not update role."
 msgstr ""
 
+msgid "MemberRole|Create admin role"
+msgstr ""
+
 msgid "MemberRole|Create member role"
 msgstr ""
 
@@ -36065,6 +36071,9 @@ msgid "MemberRole|Direct users assigned"
 msgstr ""
 
 msgid "MemberRole|Dismiss Planner role promotion"
+msgstr ""
+
+msgid "MemberRole|Edit admin role"
 msgstr ""
 
 msgid "MemberRole|Edit member role"
@@ -42304,9 +42313,6 @@ msgstr ""
 msgid "PackageRegistry|published by %{author}"
 msgstr ""
 
-msgid "Packager"
-msgstr ""
-
 msgid "Packages"
 msgstr ""
 
@@ -42511,13 +42517,13 @@ msgstr ""
 msgid "Parent"
 msgstr ""
 
+msgid "Parent item removed successfully."
+msgstr ""
+
+msgid "Parent item set successfully."
+msgstr ""
+
 msgid "Parent pipeline"
-msgstr ""
-
-msgid "Parent removed successfully"
-msgstr ""
-
-msgid "Parent set successfully"
 msgstr ""
 
 msgid "Parse error: Expected `%{expected}`, but got `%{got}`."
@@ -44287,6 +44293,9 @@ msgid "Please enter a number greater than %{number} (from the project settings)"
 msgstr ""
 
 msgid "Please enter a valid URL format, ex: http://www.example.com/home"
+msgstr ""
+
+msgid "Please enter a valid file name."
 msgstr ""
 
 msgid "Please enter a valid hex (#RRGGBB or #RGB) color value"
@@ -48900,7 +48909,7 @@ msgstr ""
 msgid "Remove %{namespace}"
 msgstr ""
 
-msgid "Remove %{parent_ref} as this item's parent."
+msgid "Remove %{parent_ref} as this item's parent item."
 msgstr ""
 
 msgid "Remove Zoom meeting"
@@ -48951,10 +48960,10 @@ msgstr ""
 msgid "Remove change request"
 msgstr ""
 
-msgid "Remove child"
+msgid "Remove child epic from an epic"
 msgstr ""
 
-msgid "Remove child epic from an epic"
+msgid "Remove child item"
 msgstr ""
 
 msgid "Remove customer relation contacts"
@@ -49038,10 +49047,10 @@ msgstr ""
 msgid "Remove number"
 msgstr ""
 
-msgid "Remove parent"
+msgid "Remove parent epic from an epic"
 msgstr ""
 
-msgid "Remove parent epic from an epic"
+msgid "Remove parent item"
 msgstr ""
 
 msgid "Remove priority"
@@ -49051,9 +49060,6 @@ msgid "Remove reference"
 msgstr ""
 
 msgid "Remove reviewer"
-msgstr ""
-
-msgid "Remove runner"
 msgstr ""
 
 msgid "Remove search filter"
@@ -49913,9 +49919,6 @@ msgid "Response initiated"
 msgstr ""
 
 msgid "Response text"
-msgstr ""
-
-msgid "Restart GitLab to apply changes."
 msgstr ""
 
 msgid "Restart Terminal"
@@ -53024,6 +53027,9 @@ msgstr ""
 msgid "SecurityInventory|No projects found"
 msgstr ""
 
+msgid "SecurityInventory|Project vulnerabilities"
+msgstr ""
+
 msgid "SecurityInventory|SAST"
 msgstr ""
 
@@ -53308,6 +53314,9 @@ msgid "SecurityOrchestration|Custom roles"
 msgstr ""
 
 msgid "SecurityOrchestration|Custom scan experiment has ended in 17.3"
+msgstr ""
+
+msgid "SecurityOrchestration|Days of month"
 msgstr ""
 
 msgid "SecurityOrchestration|Default approval settings on this merge request have been overridden by policies based on their rules."
@@ -53778,6 +53787,9 @@ msgid "SecurityOrchestration|SecurityOrchestration|Scan execution policies with 
 msgstr ""
 
 msgid "SecurityOrchestration|Select a project to store your security policies in. %{linkStart}More information.%{linkEnd}"
+msgstr ""
+
+msgid "SecurityOrchestration|Select days"
 msgstr ""
 
 msgid "SecurityOrchestration|Select frameworks"
@@ -54299,9 +54311,6 @@ msgstr ""
 msgid "SecurityReports|Attach to new issue"
 msgstr ""
 
-msgid "SecurityReports|Auto-resolve vulnerabilities that are no longer detected"
-msgstr ""
-
 msgid "SecurityReports|CVSS v%{version}:"
 msgstr ""
 
@@ -54432,9 +54441,6 @@ msgid "SecurityReports|Failed updating vulnerabilities with the following IDs: %
 msgstr ""
 
 msgid "SecurityReports|GitLab Duo (AI)"
-msgstr ""
-
-msgid "SecurityReports|Go to policies"
 msgstr ""
 
 msgid "SecurityReports|Group your vulnerabilities by one of the provided categories. Leave feedback or suggestions in %{feedbackIssueStart}this issue%{feedbackIssueEnd}."
@@ -54668,9 +54674,6 @@ msgid "SecurityReports|This project is reaching the maximum number of vulnerabil
 msgstr ""
 
 msgid "SecurityReports|This selection is required."
-msgstr ""
-
-msgid "SecurityReports|To automatically resolve vulnerabilities when they are no longer detected by automated scanning, use the new auto-resolve option in your vulnerability management policies. From the %{boldStart}Policies%{boldEnd} page, configure a policy by applying the %{boldStart}Auto-resolve%{boldEnd} option and make sure the policy is linked to the appropriate projects. You can also configure the policy to auto-resolve only the vulnerabilities of a specific severity or from specific security scanners. See the %{linkStart}release post%{linkEnd} for details."
 msgstr ""
 
 msgid "SecurityReports|To widen your search, change or remove filters above"
@@ -55456,13 +55459,13 @@ msgstr ""
 msgid "Session ID"
 msgstr ""
 
-msgid "Session duration (minutes)"
-msgstr ""
-
 msgid "Session|There was a error loading the user verification challenge. Refresh to try again."
 msgstr ""
 
 msgid "Set %{epic_ref} as the parent epic."
+msgstr ""
+
+msgid "Set %{parent_ref} as this item's parent item."
 msgstr ""
 
 msgid "Set a default description template to be used for new issues. %{link_start}What are description templates?%{link_end}"
@@ -55499,6 +55502,9 @@ msgid "Set milestone"
 msgstr ""
 
 msgid "Set parent epic to an epic"
+msgstr ""
+
+msgid "Set parent item"
 msgstr ""
 
 msgid "Set per-user rate limits for imports and exports of projects and groups."
@@ -55732,10 +55738,25 @@ msgstr ""
 msgid "Settings|All direct and inherited members of the group or project"
 msgstr ""
 
+msgid "Settings|Expire from time of last session activity"
+msgstr ""
+
+msgid "Settings|Expire from time of session creation"
+msgstr ""
+
 msgid "Settings|Expiry notification emails about group and project access tokens within this group should be sent to:"
 msgstr ""
 
 msgid "Settings|Only direct members of the group or project"
+msgstr ""
+
+msgid "Settings|Session duration, in minutes. Restart GitLab to apply changes."
+msgstr ""
+
+msgid "Settings|Session settings"
+msgstr ""
+
+msgid "Settings|Session timeout duration"
 msgstr ""
 
 msgid "Settings|Unable to load the merge request options settings. Try reloading the page."
@@ -59883,9 +59904,6 @@ msgstr ""
 msgid "There was an error fetching stage total counts"
 msgstr ""
 
-msgid "There was an error fetching the %{replicableType}"
-msgstr ""
-
 msgid "There was an error fetching the cancelable jobs."
 msgstr ""
 
@@ -61702,6 +61720,9 @@ msgid "Todos|Until a specific time and date"
 msgstr ""
 
 msgid "Todos|Until later today"
+msgstr ""
+
+msgid "Todos|Until next week"
 msgstr ""
 
 msgid "Todos|Until tomorrow"
@@ -65083,6 +65104,9 @@ msgid "Violates security policy"
 msgstr ""
 
 msgid "Violation"
+msgstr ""
+
+msgid "VirtualRegistry|Virtual registries"
 msgstr ""
 
 msgid "Visibility"
@@ -69078,7 +69102,10 @@ msgstr ""
 msgid "Your namespace has used all the seats in your subscription and users can no longer be invited or added to the namespace."
 msgstr ""
 
-msgid "Your namespace storage is full. This merge request cannot be merged. To continue, %{link_start}manage your storage usage%{link_end}."
+msgid "Your namespace storage is full"
+msgstr ""
+
+msgid "Your namespace storage is full. This merge request cannot be merged."
 msgstr ""
 
 msgid "Your new %{accessTokenType}"
@@ -69983,6 +70010,11 @@ msgid_plural "days"
 msgstr[0] ""
 msgstr[1] ""
 
+msgid "day of the month"
+msgid_plural "days of the month"
+msgstr[0] ""
+msgstr[1] ""
+
 msgid "days"
 msgstr ""
 
@@ -70860,6 +70892,9 @@ msgid "mrWidget|To change this default message, edit the template for merge comm
 msgstr ""
 
 msgid "mrWidget|To change this default message, edit the template for squash commit messages. %{linkStart}Learn more%{linkEnd}."
+msgstr ""
+
+msgid "mrWidget|To continue, %{docLinkStart}manage your storage usage%{docLinkEnd}."
 msgstr ""
 
 msgid "mrWidget|View merge train details."

@@ -2,18 +2,24 @@
 
 namespace :gdk do
   migrations = %w[
-    migrate:anonymize_telemetry_username
+    migrate:update_telemetry_settings
   ]
 
   desc 'Run migration related to GDK setup'
   task migrate: migrations
 
   namespace :migrate do
-    desc 'Replaces telemetry username with an anonymous ID'
-    task :anonymize_telemetry_username do
-      next unless GDK.config.telemetry.enabled?
+    desc 'Update settings to turn on telemetry for GitLab team members and anonymize usernames for all users'
+    task :update_telemetry_settings do
+      telemetry_enabled = GDK.config.telemetry.enabled
+      is_team_member = GDK::Telemetry.team_member?
+      should_update = telemetry_enabled || is_team_member
 
-      GDK::Telemetry.update_settings('y')
+      if should_update
+        GDK::Output.info('Telemetry has been enabled for GitLab team members.') if !telemetry_enabled && is_team_member
+
+        GDK::Telemetry.update_settings('y')
+      end
     end
   end
 end

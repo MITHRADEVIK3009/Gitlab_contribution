@@ -20,6 +20,8 @@ AllCops:
     - 'charts-gitlab/**/*'
     - 'danger/**/*'
     - 'dev/**/*'
+    - 'duo-workflow-service/**/*'
+    - 'duo-workflow-executor/**/*'
     - 'elasticsearch/**/*'
     - 'gitaly/**/*'
     - 'gitlab-ai-gateway/**/*'
@@ -55,6 +57,7 @@ AllCops:
     - 'sv/**/*'
     - 'tmp/**/*'
     - 'vendor/**/*'
+    - 'zoekt/**/*'
 
 CodeReuse/ActiveRecord:
   Enabled: false

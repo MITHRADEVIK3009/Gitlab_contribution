@@ -57,66 +57,95 @@ RSpec.describe GDK do
     end
   end
 
-  describe '.set_pkg_config_path' do
+  describe '.set_icu4c_paths' do
     before do
       stub_const('RUBY_PLATFORM', platform)
       stub_env('PKG_CONFIG_PATH', nil)
+      stub_env('LDFLAGS', nil)
+      stub_env('CPPFLAGS', nil)
+      allow(described_class).to receive(:`).with('brew --prefix icu4c').and_return('')
+      allow(described_class).to receive(:`).with('brew --prefix openssl').and_return('')
     end
 
     context 'on non-darwin platforms' do
       let(:platform) { 'x86_64-linux' }
 
-      it 'does not set PKG_CONFIG_PATH' do
-        described_class.set_pkg_config_path
+      it 'does not set icu4c paths' do
+        described_class.set_icu4c_paths
 
         expect(ENV.fetch('PKG_CONFIG_PATH', nil)).to be_nil
+        expect(ENV.fetch('LDFLAGS', nil)).to be_nil
+        expect(ENV.fetch('CPPFLAGS', nil)).to be_nil
       end
     end
 
     context 'on darwin platforms' do
       let(:platform) { 'arm64-darwin' }
+      let(:icu4c_prefix) { '/opt/homebrew/opt/icu4c' }
+      let(:openssl_prefix) { '/opt/homebrew/opt/openssl' }
 
-      context 'when homebrew is in /opt/homebrew' do
+      context 'when homebrew is available' do
         before do
-          allow(File).to receive(:executable?).with('/opt/homebrew/bin/brew').and_return(true)
-          allow(File).to receive(:executable?).with('/usr/local/bin/brew').and_return(false)
+          allow(described_class).to receive(:system).with(/which brew/).and_return(true)
+          allow(described_class).to receive(:`).with('brew --prefix icu4c').and_return("#{icu4c_prefix}\n")
+          allow(described_class).to receive(:`).with('brew --prefix openssl').and_return("#{openssl_prefix}\n")
         end
 
-        it 'sets PKG_CONFIG_PATH with /opt/homebrew prefix' do
-          described_class.set_pkg_config_path
+        it 'sets PKG_CONFIG_PATH, LDFLAGS, and CPPFLAGS using brew prefix commands' do
+          described_class.set_icu4c_paths
 
-          expected_path = '/opt/homebrew/opt/openssl/lib/pkgconfig:/opt/homebrew/opt/icu4c/lib/pkgconfig'
-          expect(ENV.fetch('PKG_CONFIG_PATH', nil)).to eq(expected_path)
-        end
-      end
-
-      context 'when homebrew is in /usr/local' do
-        before do
-          allow(File).to receive(:executable?).with('/opt/homebrew/bin/brew').and_return(false)
-          allow(File).to receive(:executable?).with('/usr/local/bin/brew').and_return(true)
-        end
-
-        it 'sets PKG_CONFIG_PATH with /usr/local prefix' do
-          described_class.set_pkg_config_path
-
-          expected_path = '/usr/local/opt/openssl/lib/pkgconfig:/usr/local/opt/icu4c/lib/pkgconfig'
-          expect(ENV.fetch('PKG_CONFIG_PATH', nil)).to eq(expected_path)
+          expected_pkg_config_path = "#{openssl_prefix}/lib/pkgconfig:#{icu4c_prefix}/lib/pkgconfig"
+          expect(ENV.fetch('PKG_CONFIG_PATH', nil)).to eq(expected_pkg_config_path)
+          expect(ENV.fetch('LDFLAGS', nil)).to eq("-L#{icu4c_prefix}/lib")
+          expect(ENV.fetch('CPPFLAGS', nil)).to eq("-I#{icu4c_prefix}/include")
         end
       end
 
       context 'when homebrew is not found' do
         before do
-          allow(File).to receive(:executable?).with('/opt/homebrew/bin/brew').and_return(false)
-          allow(File).to receive(:executable?).with('/usr/local/bin/brew').and_return(false)
+          allow(described_class).to receive(:system).with(/which brew/).and_return(false)
           allow(GDK::Output).to receive(:error)
-
-          allow(described_class).to receive(:exit)
+          allow(described_class).to receive(:exit).and_throw(:exit)
         end
 
         it 'outputs an error and exits' do
-          described_class.set_pkg_config_path
+          expect { described_class.set_icu4c_paths }.to throw_symbol(:exit)
 
           expect(GDK::Output).to have_received(:error).with('ERROR: Homebrew is required but cannot be found.')
+          expect(described_class).to have_received(:exit).with(-1)
+        end
+      end
+
+      context 'when icu4c is not found' do
+        before do
+          allow(described_class).to receive(:system).with(/which brew/).and_return(true)
+          allow(described_class).to receive(:`).with('brew --prefix icu4c').and_return('')
+          allow(described_class).to receive(:`).with('brew --prefix openssl').and_return("#{openssl_prefix}\n")
+          allow(GDK::Output).to receive(:error)
+          allow(described_class).to receive(:exit).and_throw(:exit)
+        end
+
+        it 'outputs an error and exits' do
+          expect { described_class.set_icu4c_paths }.to throw_symbol(:exit)
+
+          expect(GDK::Output).to have_received(:error).with('ERROR: icu4c is required but cannot be found.')
+          expect(described_class).to have_received(:exit).with(-1)
+        end
+      end
+
+      context 'when openssl is not found' do
+        before do
+          allow(described_class).to receive(:system).with(/which brew/).and_return(true)
+          allow(described_class).to receive(:`).with('brew --prefix icu4c').and_return("#{icu4c_prefix}\n")
+          allow(described_class).to receive(:`).with('brew --prefix openssl').and_return('')
+          allow(GDK::Output).to receive(:error)
+          allow(described_class).to receive(:exit).and_throw(:exit)
+        end
+
+        it 'outputs an error and exits' do
+          expect { described_class.set_icu4c_paths }.to throw_symbol(:exit)
+
+          expect(GDK::Output).to have_received(:error).with('ERROR: openssl is required but cannot be found.')
           expect(described_class).to have_received(:exit).with(-1)
         end
       end

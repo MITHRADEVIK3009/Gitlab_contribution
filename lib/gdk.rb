@@ -41,7 +41,7 @@ module GDK
     @pwd = Dir.pwd
     Dir.chdir(GDK.root)
 
-    set_pkg_config_path
+    set_icu4c_paths
     setup_rake
 
     Command.run(ARGV)
@@ -77,20 +77,31 @@ module GDK
     sh
   end
 
-  def self.set_pkg_config_path
+  def self.set_icu4c_paths
     # This is a temporary work around to facilitate the postgres 16 upgrade.
     # See https://gitlab.com/gitlab-org/gitlab-development-kit/-/work_items/2522
     return unless RUBY_PLATFORM.include?('darwin')
 
-    if File.executable?("/opt/homebrew/bin/brew")
-      brew_prefix = "/opt/homebrew"
-    elsif File.executable?("/usr/local/bin/brew")
-      brew_prefix = "/usr/local"
-    else
+    unless system('which brew > /dev/null 2>&1')
       GDK::Output.error "ERROR: Homebrew is required but cannot be found."
       exit(-1)
     end
 
-    ENV["PKG_CONFIG_PATH"] = "#{brew_prefix}/opt/openssl/lib/pkgconfig:#{brew_prefix}/opt/icu4c/lib/pkgconfig"
+    icu4c_prefix = `brew --prefix icu4c`.strip
+    openssl_prefix = `brew --prefix openssl`.strip
+
+    if icu4c_prefix.empty?
+      GDK::Output.error "ERROR: icu4c is required but cannot be found."
+      exit(-1)
+    end
+
+    if openssl_prefix.empty?
+      GDK::Output.error "ERROR: openssl is required but cannot be found."
+      exit(-1)
+    end
+
+    ENV['PKG_CONFIG_PATH'] = [ENV.fetch('PKG_CONFIG_PATH', nil), "#{openssl_prefix}/lib/pkgconfig", "#{icu4c_prefix}/lib/pkgconfig"].compact.join(':')
+    ENV['LDFLAGS'] = [ENV.fetch('LDFLAGS', nil), "-L#{icu4c_prefix}/lib"].compact.join(' ')
+    ENV['CPPFLAGS'] = [ENV.fetch('CPPFLAGS', nil), "-I#{icu4c_prefix}/include"].compact.join(' ')
   end
 end

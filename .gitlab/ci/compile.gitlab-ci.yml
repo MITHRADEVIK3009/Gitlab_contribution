@@ -107,7 +107,7 @@ packages-cleanup:
   extends:
     - .rules:packages-cleanup
   stage: cleanup
-  image: ruby:${RUBY_VERSION}
+  image: ${GITLAB_DEPENDENCY_PROXY}ruby:${RUBY_VERSION}
   before_script:
     - gem install httparty --no-document --version 0.20.0
     - gem install gitlab --no-document --version 4.19.0

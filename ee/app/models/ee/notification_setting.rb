@@ -6,14 +6,14 @@ module EE
 
     EMAIL_EVENTS_MAPPING = {
       ::Group => [:new_epic,
-        :failed_pipeline_for_service_account,
-        :success_pipeline_for_service_account,
-        :fixed_pipeline_for_service_account],
+        :service_account_failed_pipeline,
+        :service_account_success_pipeline,
+        :service_account_fixed_pipeline],
       ::User => [:approver],
       ::Project => [:approver,
-        :failed_pipeline_for_service_account,
-        :success_pipeline_for_service_account,
-        :fixed_pipeline_for_service_account]
+        :service_account_failed_pipeline,
+        :service_account_success_pipeline,
+        :service_account_fixed_pipeline]
     }.freeze
     FULL_EMAIL_EVENTS = EMAIL_EVENTS_MAPPING.values.flatten.freeze
 

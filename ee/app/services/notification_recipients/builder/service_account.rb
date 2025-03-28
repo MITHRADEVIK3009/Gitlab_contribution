@@ -23,7 +23,7 @@ module NotificationRecipients # rubocop:disable Gitlab/BoundedContexts -- Existi
       def target; end
 
       def custom_action
-        @custom_action ||= :"#{pipeline_status}_pipeline_for_service_account"
+        @custom_action ||= :"service_account_#{pipeline_status}_pipeline"
       end
     end
   end

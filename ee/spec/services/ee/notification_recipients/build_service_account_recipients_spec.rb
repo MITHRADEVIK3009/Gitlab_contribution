@@ -32,9 +32,9 @@ RSpec.describe EE::NotificationRecipients::BuildService, feature_category: :team
         end
       end
 
-      context 'with failed_pipeline_for_service_account notification setting checked and pipeline failed' do
+      context 'with service_account_failed_pipeline notification setting checked and pipeline failed' do
         before do
-          notification_setting.update!(failed_pipeline_for_service_account: "true")
+          notification_setting.update!(service_account_failed_pipeline: "true")
           pipeline.drop!
         end
 

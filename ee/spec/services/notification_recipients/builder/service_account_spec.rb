@@ -33,9 +33,9 @@ RSpec.describe NotificationRecipients::Builder::ServiceAccount, feature_category
         end
       end
 
-      context 'with failed_pipeline_for_service_account notification setting checked and pipeline failed' do
+      context 'with service_account_failed_pipeline notification setting checked and pipeline failed' do
         before do
-          notification_setting.update!(failed_pipeline_for_service_account: "true")
+          notification_setting.update!(service_account_failed_pipeline: "true")
           pipeline.drop!
         end
 
@@ -44,9 +44,9 @@ RSpec.describe NotificationRecipients::Builder::ServiceAccount, feature_category
         end
       end
 
-      context 'with failed_pipeline_for_service_account notification setting checked and pipeline succeeded' do
+      context 'with service_account_failed_pipeline notification setting checked and pipeline succeeded' do
         before do
-          notification_setting.update!(failed_pipeline_for_service_account: "true")
+          notification_setting.update!(service_account_failed_pipeline: "true")
           pipeline.succeed!
         end
 
@@ -55,9 +55,9 @@ RSpec.describe NotificationRecipients::Builder::ServiceAccount, feature_category
         end
       end
 
-      context 'with success_pipeline_for_service_account notification setting checked and pipeline succeeded' do
+      context 'with service_account_success_pipeline notification setting checked and pipeline succeeded' do
         before do
-          notification_setting.update!(success_pipeline_for_service_account: "true")
+          notification_setting.update!(service_account_success_pipeline: "true")
           pipeline.succeed!
         end
 
@@ -66,11 +66,11 @@ RSpec.describe NotificationRecipients::Builder::ServiceAccount, feature_category
         end
       end
 
-      context 'with fixed_pipeline_for_service_account notification setting checked and pipeline fixed' do
+      context 'with service_account_fixed_pipeline notification setting checked and pipeline fixed' do
         let(:pipeline_status) { "fixed" }
 
         before do
-          notification_setting.update!(fixed_pipeline_for_service_account: "true")
+          notification_setting.update!(service_account_fixed_pipeline: "true")
         end
 
         it 'returns an array with the subscribed user' do

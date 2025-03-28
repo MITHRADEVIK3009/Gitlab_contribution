@@ -32,9 +32,9 @@ RSpec.describe NotificationSetting do
             :moved_project,
             :merge_when_pipeline_succeeds,
             :new_epic,
-            :failed_pipeline_for_service_account,
-            :success_pipeline_for_service_account,
-            :fixed_pipeline_for_service_account
+            :service_account_failed_pipeline,
+            :service_account_success_pipeline,
+            :service_account_fixed_pipeline
           ]
         )
       end
@@ -66,9 +66,9 @@ RSpec.describe NotificationSetting do
             :moved_project,
             :merge_when_pipeline_succeeds,
             :approver,
-            :failed_pipeline_for_service_account,
-            :success_pipeline_for_service_account,
-            :fixed_pipeline_for_service_account
+            :service_account_failed_pipeline,
+            :service_account_success_pipeline,
+            :service_account_fixed_pipeline
           ]
         )
       end
@@ -101,9 +101,9 @@ RSpec.describe NotificationSetting do
             :merge_when_pipeline_succeeds,
             :new_epic,
             :approver,
-            :failed_pipeline_for_service_account,
-            :success_pipeline_for_service_account,
-            :fixed_pipeline_for_service_account
+            :service_account_failed_pipeline,
+            :service_account_success_pipeline,
+            :service_account_fixed_pipeline
           ]
         )
       end

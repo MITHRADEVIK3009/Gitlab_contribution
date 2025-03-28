@@ -9,7 +9,7 @@ namespace :gdk do
   task migrate: migrations
 
   namespace :migrate do
-    desc 'Update telemetry settings by enabling for GitLab team members and anonymizing usernames for all users'
+    desc 'Update settings to turn on telemetry for GitLab team members and anonymize usernames for all users'
     task :update_telemetry_settings do
       telemetry_enabled = GDK.config.telemetry.enabled
       is_team_member = GDK::Telemetry.team_member?

@@ -8,11 +8,7 @@ import {
   GlAlert,
   GlButton,
   GlButtonGroup,
-  GlDropdown,
-  GlDropdownItem,
-  GlDropdownText,
-  GlTruncate,
-  GlSearchBoxByType,
+  GlCollapsibleListbox,
 } from '@gitlab/ui';
 import { debounce } from 'lodash';
 
@@ -75,11 +71,7 @@ export default {
     GlAlert,
     GlButton,
     GlButtonGroup,
-    GlDropdown,
-    GlDropdownItem,
-    GlDropdownText,
-    GlTruncate,
-    GlSearchBoxByType,
+    GlCollapsibleListbox,
   },
   apollo: {
     currentUserGroups: {
@@ -262,13 +254,16 @@ export default {
 
       this.$refs.search.focusInput();
     },
-    handleDropdownItemClick({ id, fullPath }) {
-      this.selectedGroup = {
-        id: getIdFromGraphQLId(id),
-        fullPath,
-      };
+    handleDropdownItemClick(selectedItemValue) {
+      const selectedGroup = this.currentUserGroups.find(group => group.id === selectedItemValue);
+      if (selectedGroup) {
+        this.selectedGroup = {
+          id: getIdFromGraphQLId(selectedGroup.id),
+          fullPath: selectedGroup.fullPath,
+        };
 
-      this.debouncedValidatePath();
+        this.debouncedValidatePath();
+      }
     },
   },
 };
@@ -276,38 +271,15 @@ export default {
 
 <template>
   <div>
-    <input
-      :id="fields.parentId.id"
-      type="hidden"
-      :name="fields.parentId.name"
-      :value="selectedGroup.id"
-    />
-    <gl-form-group
-      :label="inputLabels.name"
-      :description="$options.i18n.inputs.name.description"
-      :label-for="fields.name.id"
-      :invalid-feedback="$options.i18n.inputs.name.invalidFeedback"
-      :state="nameFeedbackState"
-    >
-      <gl-form-input
-        :id="fields.name.id"
-        v-model="name"
-        class="gl-field-error-ignore !gl-h-auto"
-        required
-        :name="fields.name.name"
-        :placeholder="$options.i18n.inputs.name.placeholder"
-        data-testid="group-name-field"
-        :width="$options.inputSize"
-        :state="nameFeedbackState"
-        @invalid="handleInvalidName"
-      />
+    <input :id="fields.parentId.id" type="hidden" :name="fields.parentId.name" :value="selectedGroup.id" />
+    <gl-form-group :label="inputLabels.name" :description="$options.i18n.inputs.name.description"
+      :label-for="fields.name.id" :invalid-feedback="$options.i18n.inputs.name.invalidFeedback"
+      :state="nameFeedbackState">
+      <gl-form-input :id="fields.name.id" v-model="name" class="gl-field-error-ignore !gl-h-auto" required
+        :name="fields.name.name" :placeholder="$options.i18n.inputs.name.placeholder" data-testid="group-name-field"
+        :width="$options.inputSize" :state="nameFeedbackState" @invalid="handleInvalidName" />
     </gl-form-group>
-    <gl-alert
-      class="gl-mb-5"
-      :dismissible="false"
-      variant="warning"
-      data-testid="dot-in-path-alert"
-    >
+    <gl-alert class="gl-mb-5" :dismissible="false" variant="warning" data-testid="dot-in-path-alert">
       {{ $options.i18n.inputs.name.warningForUsingDotInName }}
     </gl-alert>
 
@@ -320,40 +292,13 @@ export default {
               {{ basePath }}
             </gl-button>
 
-            <gl-dropdown
-              class="js-group-namespace-dropdown gl-grow"
-              toggle-class="!gl-rounded-tr-base !gl-rounded-br-base gl-w-20"
-              @shown="handleDropdownShown"
-            >
-              <template #button-text>
-                <gl-truncate
-                  v-if="selectedGroup.fullPath"
-                  :text="selectedGroup.fullPath"
-                  position="start"
-                  with-tooltip
-                />
-              </template>
+            <gl-collapsible-listbox :items="currentUserGroups.length ? currentUserGroups.map(group => ({
+              value: group.id,
+              text: group.fullPath
+            })) : []" :loading="$apollo.queries.currentUserGroups.loading" :toggle-text="selectedGroup.fullPath"
+              searchable search-placeholder="Search groups" no-results-text="No matches found"
+              @shown="handleDropdownShown" @select="handleDropdownItemClick" />
 
-              <gl-search-box-by-type
-                ref="search"
-                v-model.trim="search"
-                :is-loading="$apollo.queries.currentUserGroups.loading"
-              />
-
-              <template v-if="!$apollo.queries.currentUserGroups.loading">
-                <template v-if="currentUserGroups.length">
-                  <gl-dropdown-item
-                    v-for="group of currentUserGroups"
-                    :key="group.id"
-                    data-testid="select_group_dropdown_item"
-                    @click="handleDropdownItemClick(group)"
-                  >
-                    {{ group.fullPath }}
-                  </gl-dropdown-item>
-                </template>
-                <gl-dropdown-text v-else>{{ __('No matches found') }}</gl-dropdown-text>
-              </template>
-            </gl-dropdown>
           </gl-button-group>
 
           <div class="gl-self-center gl-pl-5">
@@ -362,61 +307,34 @@ export default {
         </div>
       </gl-form-group>
 
-      <gl-form-group
-        :class="newSubgroup && 'col-sm-6'"
-        :label="inputLabels.path"
-        :label-for="fields.path.id"
-        :description="pathDescription"
-        :state="pathFeedbackState"
-        :valid-feedback="$options.i18n.inputs.path.validFeedback"
-        :invalid-feedback="pathInvalidFeedback"
-      >
+      <gl-form-group :class="newSubgroup && 'col-sm-6'" :label="inputLabels.path" :label-for="fields.path.id"
+        :description="pathDescription" :state="pathFeedbackState"
+        :valid-feedback="$options.i18n.inputs.path.validFeedback" :invalid-feedback="pathInvalidFeedback">
         <gl-form-input-group>
           <template v-if="!newSubgroup" #prepend>
             <gl-input-group-text class="group-root-path">
               {{ basePath.concat(fields.parentFullPath.value) }}
             </gl-input-group-text>
           </template>
-          <gl-form-input
-            :id="fields.path.id"
-            class="gl-field-error-ignore !gl-h-auto"
-            :name="fields.path.name"
-            :value="computedPath"
-            :placeholder="$options.i18n.inputs.path.placeholder"
-            :maxlength="fields.path.maxLength"
-            :pattern="fields.path.pattern"
-            :state="pathFeedbackState"
-            :width="pathInputSize"
-            required
-            data-testid="group-path-field"
-            :data-bind-in="mattermostEnabled ? $options.mattermostDataBindName : null"
-            @input="handlePathInput"
-            @invalid="handleInvalidPath"
-          />
+          <gl-form-input :id="fields.path.id" class="gl-field-error-ignore !gl-h-auto" :name="fields.path.name"
+            :value="computedPath" :placeholder="$options.i18n.inputs.path.placeholder"
+            :maxlength="fields.path.maxLength" :pattern="fields.path.pattern" :state="pathFeedbackState"
+            :width="pathInputSize" required data-testid="group-path-field"
+            :data-bind-in="mattermostEnabled ? $options.mattermostDataBindName : null" @input="handlePathInput"
+            @invalid="handleInvalidPath" />
         </gl-form-input-group>
       </gl-form-group>
     </div>
 
     <template v-if="isEditingGroup">
-      <gl-alert
-        class="gl-mb-5"
-        :dismissible="false"
-        variant="warning"
-        data-testid="changing-url-alert"
-      >
+      <gl-alert class="gl-mb-5" :dismissible="false" variant="warning" data-testid="changing-url-alert">
         {{ $options.i18n.changingUrlWarningMessage }}
-        <gl-link :href="$options.changingGroupPathHelpPagePath"
-          >{{ $options.i18n.learnMore }}
+        <gl-link :href="$options.changingGroupPathHelpPagePath">{{ $options.i18n.learnMore }}
         </gl-link>
       </gl-alert>
       <gl-form-group :label="inputLabels.groupId" :label-for="fields.groupId.id">
-        <gl-form-input
-          :id="fields.groupId.id"
-          :value="fields.groupId.value"
-          :name="fields.groupId.name"
-          width="sm"
-          readonly
-        />
+        <gl-form-input :id="fields.groupId.id" :value="fields.groupId.value" :name="fields.groupId.name" width="sm"
+          readonly />
       </gl-form-group>
     </template>
   </div>

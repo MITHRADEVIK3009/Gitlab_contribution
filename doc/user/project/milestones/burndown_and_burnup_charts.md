@@ -12,9 +12,31 @@ title: Burndown and burnup charts
 
 {{< /details >}}
 
-[Burndown](#burndown-charts) and [burnup](#burnup-charts) charts show the progress of completing a milestone.
+[Burndown](#burndown-charts) and [burnup](#burnup-charts) charts help track project progress by, respectively, showing the total remaining issues (burndown) and the number of total against completed issues (burnup) over the course of a project [milestone](_index.md).
 
 ![burndown and burnup chart](img/burndown_and_burnup_charts_v15_3.png)
+
+### Similarities and differences
+
+Burndown and burnup charts share some general features. Both burndown and burnup charts show the total number of issues for each day of the current milestone. Both charts allow users to [toggle](#switch-between-number-of-issues-and-issue-weight) between the total number of issues or the total [weight](../issues/issue_weight.md) of issues for each day of the milestone.
+
+Differences between burndown and burnup charts are:
+
+1. Burnup charts contain a separate line representing completed issues over a milestone
+1. Burnup charts reflect the difference between an issue being moved to another milestone ("total issues" line remains unchanged) and an issue being closed ("total issues" line goes down)
+1. Burndown charts measure "total issues minus closed issues" for each day while burnup charts measure the total issues (open *and* closed) separately from the issues resolved for each day
+
+### Switch between number of issues and issue weight
+
+To switch between the two settings, select either **Issues** or **Issue weight** above the charts.
+
+When sorting by weight, make sure all your issues have a weight assigned, because issues with no weight don't show on the chart.
+
+### Use case
+
+Burndown and burnup charts are useful for tracking and analyzing the completion of
+a milestone. Therefore, their use cases are tied to the
+[use you are assigning your milestone to](_index.md). One general use case for burndown and burnup charts is to illustrate project progress. By visualizing the number of remaining open issues (burndown chart) and the proportion of completed out of total issues (burnup chart) over the course of the milestone, burndown and burnup charts provide a readily accessible means of tracking milestone progress.
 
 ## Burndown charts
 
@@ -43,30 +65,9 @@ To view a group's burndown chart:
 1. Select **Plan > Milestones**.
 1. Select a milestone from the list.
 
-### Use cases for burndown charts
-
-Burndown charts are generally used for tracking and analyzing the completion of
-a milestone. Therefore, their use cases are tied to the
-[use you are assigning your milestone to](_index.md).
-
-For example, suppose you lead a team of developers in a large company,
-and you follow this workflow:
-
-- Your company set the goal for the quarter to deliver 10 new features for your app
-  in the upcoming major release.
-- You create a milestone, and remind your team to assign that milestone to every new issue
-  and merge request that's part of the launch of your app.
-- Every week, you open the milestone, visualize the progress, identify the gaps,
-  and help your team to get their work done.
-- Every month, you check in with your supervisor, and show the progress of that milestone
-  from the burndown chart.
-- By the end of the quarter, your team successfully delivered 100% of that milestone, as
-  it was taken care of closely throughout the whole quarter.
-
 ### How burndown charts work
 
-A burndown chart is available for every project or group milestone that has been attributed a **start
-date** and a **due date**.
+A burndown chart is available for every project or group milestone that has been attributed a **start date** and a **due date**.
 
 {{< alert type="note" >}}
 
@@ -124,22 +125,9 @@ To view a group's burnup chart:
 
 ### How burnup charts work
 
-Burnup charts have separate lines for total work and completed work. The total line
-shows changes to the scope of a milestone. When an open issue is moved to another
-milestone, the "total issues" goes down but the "completed issues" stays the same.
-The completed work is a count of issues closed. When an issue is closed, the "total
-issues" remains the same and "completed issues" goes up.
+Burnup charts have separate lines for total work and completed work. The "total issues" line reflects changes to the scope of a milestone by measuring the number of issues assigned to that milestone. The "complete issues" line measures that milestone's number of closed issues.
 
-## Switch between number of issues and issue weight
-
-In both burndown or burnup charts you can view them
-either by the total number of issues
-or the total weight for each day of the milestone.
-
-To switch between the two settings, select either **Issues** or **Issue weight** above the charts.
-
-When sorting by weight, make sure all your issues
-have weight assigned, because issues with no weight don't show on the chart.
+When an open issue is moved to another milestone, the "total issues" line goes down but the "completed issues" line remains unchanged. This is because completed work is a measure of issues *closed*. When an issue is closed, the "total issues" line remains unchanged but the "completed issues" line goes up.
 
 ## Roll up weights
 

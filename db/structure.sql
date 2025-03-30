@@ -1841,6 +1841,22 @@ RETURN NEW;
 END
 $$;
 
+CREATE FUNCTION trigger_34499f501f29() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$
+BEGIN
+IF NEW."namespace_id" IS NULL THEN
+  SELECT "namespace_id"
+  INTO NEW."namespace_id"
+  FROM "notes_bulk_operations"
+  WHERE "notes_bulk_operations"."id" = NEW."bulk_operation_uuid";
+END IF;
+
+RETURN NEW;
+
+END
+$$;
+
 CREATE FUNCTION trigger_363d0fd35f2c() RETURNS trigger
     LANGUAGE plpgsql
     AS $$
@@ -10656,19 +10672,6 @@ CREATE SEQUENCE bulk_imports_id_seq
 
 ALTER SEQUENCE bulk_imports_id_seq OWNED BY bulk_imports.id;
 
-CREATE TABLE bulk_operations (
-    uuid uuid NOT NULL,
-    namespace_id bigint NOT NULL,
-    operation_type text NOT NULL,
-    target_resource text,
-    status smallint DEFAULT 0 NOT NULL,
-    user_id bigint,
-    created_at timestamp with time zone NOT NULL,
-    updated_at timestamp with time zone NOT NULL,
-    CONSTRAINT check_26955ae659 CHECK ((char_length(target_resource) <= 32)),
-    CONSTRAINT check_a7bb1c781e CHECK ((char_length(operation_type) <= 32))
-);
-
 CREATE TABLE catalog_resource_component_last_usages (
     id bigint NOT NULL,
     component_id bigint NOT NULL,
@@ -18202,6 +18205,16 @@ CREATE TABLE notes (
     namespace_id bigint,
     imported_from smallint DEFAULT 0 NOT NULL,
     CONSTRAINT check_1244cbd7d0 CHECK ((noteable_type IS NOT NULL))
+);
+
+CREATE TABLE notes_bulk_operations (
+    uuid uuid NOT NULL,
+    namespace_id bigint NOT NULL,
+    user_id bigint,
+    operation_type smallint DEFAULT 0 NOT NULL,
+    status smallint DEFAULT 0 NOT NULL,
+    created_at timestamp with time zone NOT NULL,
+    updated_at timestamp with time zone NOT NULL
 );
 
 CREATE SEQUENCE notes_id_seq
@@ -28814,9 +28827,6 @@ ALTER TABLE ONLY bulk_import_trackers
 ALTER TABLE ONLY bulk_imports
     ADD CONSTRAINT bulk_imports_pkey PRIMARY KEY (id);
 
-ALTER TABLE ONLY bulk_operations
-    ADD CONSTRAINT bulk_operations_pkey PRIMARY KEY (uuid);
-
 ALTER TABLE ONLY catalog_resource_component_last_usages
     ADD CONSTRAINT catalog_resource_component_last_usages_pkey PRIMARY KEY (id);
 
@@ -29947,6 +29957,9 @@ ALTER TABLE ONLY note_metadata
 
 ALTER TABLE ONLY note_uploads
     ADD CONSTRAINT note_uploads_pkey PRIMARY KEY (id, model_type);
+
+ALTER TABLE ONLY notes_bulk_operations
+    ADD CONSTRAINT notes_bulk_operations_pkey PRIMARY KEY (uuid);
 
 ALTER TABLE ONLY notes
     ADD CONSTRAINT notes_pkey PRIMARY KEY (id);
@@ -33760,12 +33773,6 @@ CREATE INDEX index_bulk_imports_on_updated_at_and_id_for_stale_status ON bulk_im
 
 CREATE INDEX index_bulk_imports_on_user_id ON bulk_imports USING btree (user_id);
 
-CREATE INDEX index_bulk_operations_on_namespace_id ON bulk_operations USING btree (namespace_id);
-
-CREATE INDEX index_bulk_operations_on_user_id ON bulk_operations USING btree (user_id);
-
-CREATE UNIQUE INDEX index_bulk_operations_on_uuid ON bulk_operations USING btree (uuid);
-
 CREATE INDEX index_ca_enabled_incomplete_aggregation_stages_on_last_run_at ON analytics_cycle_analytics_stage_aggregations USING btree (last_run_at NULLS FIRST) WHERE ((last_completed_at IS NULL) AND (enabled = true));
 
 CREATE INDEX index_catalog_resource_components_on_catalog_resource_id ON catalog_resource_components USING btree (catalog_resource_id);
@@ -35868,7 +35875,7 @@ CREATE INDEX index_non_sql_service_pings_on_organization_id ON non_sql_service_p
 
 CREATE UNIQUE INDEX index_non_sql_service_pings_on_recorded_at ON non_sql_service_pings USING btree (recorded_at);
 
-CREATE UNIQUE INDEX index_note_bulk_operations_on_bulk_operation_and_note ON note_bulk_operations USING btree (bulk_operation_uuid, note_id);
+CREATE INDEX index_note_bulk_operations_on_bulk_operation_uuid ON note_bulk_operations USING btree (bulk_operation_uuid);
 
 CREATE INDEX index_note_bulk_operations_on_namespace_id ON note_bulk_operations USING btree (namespace_id);
 
@@ -35877,6 +35884,12 @@ CREATE INDEX index_note_bulk_operations_on_note_id ON note_bulk_operations USING
 CREATE UNIQUE INDEX index_note_diff_files_on_diff_note_id ON note_diff_files USING btree (diff_note_id);
 
 CREATE INDEX index_note_metadata_on_note_id ON note_metadata USING btree (note_id);
+
+CREATE INDEX index_notes_bulk_operations_on_namespace_id ON notes_bulk_operations USING btree (namespace_id);
+
+CREATE INDEX index_notes_bulk_operations_on_user_id ON notes_bulk_operations USING btree (user_id);
+
+CREATE UNIQUE INDEX index_notes_bulk_operations_on_uuid ON notes_bulk_operations USING btree (uuid);
 
 CREATE INDEX index_notes_for_cherry_picked_merge_requests ON notes USING btree (project_id, commit_id) WHERE ((noteable_type)::text = 'MergeRequest'::text);
 
@@ -41048,6 +41061,8 @@ CREATE TRIGGER trigger_30209d0fba3e BEFORE INSERT OR UPDATE ON alert_management_
 
 CREATE TRIGGER trigger_309294c3b889 BEFORE INSERT OR UPDATE ON snippet_statistics FOR EACH ROW EXECUTE FUNCTION trigger_309294c3b889();
 
+CREATE TRIGGER trigger_34499f501f29 BEFORE INSERT OR UPDATE ON note_bulk_operations FOR EACH ROW EXECUTE FUNCTION trigger_34499f501f29();
+
 CREATE TRIGGER trigger_363d0fd35f2c BEFORE INSERT OR UPDATE ON packages_nuget_dependency_link_metadata FOR EACH ROW EXECUTE FUNCTION trigger_363d0fd35f2c();
 
 CREATE TRIGGER trigger_36cb404f9a02 BEFORE INSERT OR UPDATE ON bulk_import_failures FOR EACH ROW EXECUTE FUNCTION trigger_36cb404f9a02();
@@ -42124,7 +42139,7 @@ ALTER TABLE ONLY path_locks
     ADD CONSTRAINT fk_5265c98f24 FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY note_bulk_operations
-    ADD CONSTRAINT fk_53a31686aa FOREIGN KEY (note_id) REFERENCES notes(id) ON DELETE CASCADE NOT VALID;
+    ADD CONSTRAINT fk_53a31686aa FOREIGN KEY (note_id) REFERENCES notes(id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY agent_user_access_group_authorizations
     ADD CONSTRAINT fk_53fd98ccbf FOREIGN KEY (group_id) REFERENCES namespaces(id) ON DELETE CASCADE;
@@ -42488,9 +42503,6 @@ ALTER TABLE ONLY sprints
 
 ALTER TABLE ONLY alert_management_alert_metric_images
     ADD CONSTRAINT fk_80b75a6094 FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE;
-
-ALTER TABLE ONLY bulk_operations
-    ADD CONSTRAINT fk_814451613e FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL NOT VALID;
 
 ALTER TABLE ONLY work_item_weights_sources
     ADD CONSTRAINT fk_815ba3b395 FOREIGN KEY (namespace_id) REFERENCES namespaces(id) ON DELETE CASCADE;
@@ -42951,6 +42963,9 @@ ALTER TABLE ONLY compliance_management_frameworks
 ALTER TABLE ONLY ml_experiment_metadata
     ADD CONSTRAINT fk_b764e76c6c FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE;
 
+ALTER TABLE ONLY note_bulk_operations
+    ADD CONSTRAINT fk_b793a5450e FOREIGN KEY (namespace_id) REFERENCES namespaces(id) ON DELETE CASCADE;
+
 ALTER TABLE ONLY packages_conan_package_references
     ADD CONSTRAINT fk_b7c05e1b1c FOREIGN KEY (recipe_revision_id) REFERENCES packages_conan_recipe_revisions(id) ON DELETE CASCADE;
 
@@ -43045,7 +43060,7 @@ ALTER TABLE ONLY packages_build_infos
     ADD CONSTRAINT fk_c0bc6b19ff FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY note_bulk_operations
-    ADD CONSTRAINT fk_c0d1163d43 FOREIGN KEY (bulk_operation_uuid) REFERENCES bulk_operations(uuid) ON DELETE CASCADE NOT VALID;
+    ADD CONSTRAINT fk_c0d1163d43 FOREIGN KEY (bulk_operation_uuid) REFERENCES notes_bulk_operations(uuid) ON DELETE CASCADE;
 
 ALTER TABLE ONLY design_management_versions
     ADD CONSTRAINT fk_c1440b4896 FOREIGN KEY (author_id) REFERENCES users(id) ON DELETE SET NULL;
@@ -43305,6 +43320,9 @@ ALTER TABLE ONLY ml_candidate_metrics
 ALTER TABLE ONLY approval_merge_request_rules
     ADD CONSTRAINT fk_e33a9aaf67 FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE;
 
+ALTER TABLE ONLY notes_bulk_operations
+    ADD CONSTRAINT fk_e48314e6cb FOREIGN KEY (namespace_id) REFERENCES namespaces(id) ON DELETE CASCADE;
+
 ALTER TABLE ONLY packages_debian_project_component_files
     ADD CONSTRAINT fk_e4ff7d8a8b FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE;
 
@@ -43343,6 +43361,9 @@ ALTER TABLE ONLY fork_networks
 
 ALTER TABLE ONLY packages_conan_package_references
     ADD CONSTRAINT fk_e7b5f3afc7 FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY notes_bulk_operations
+    ADD CONSTRAINT fk_e7d4684523 FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL;
 
 ALTER TABLE ONLY error_tracking_error_events
     ADD CONSTRAINT fk_e84882273e FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE;
@@ -44781,9 +44802,6 @@ ALTER TABLE ONLY packages_rubygems_metadata
 ALTER TABLE ONLY packages_pypi_metadata
     ADD CONSTRAINT fk_rails_9698717cdd FOREIGN KEY (package_id) REFERENCES packages_packages(id) ON DELETE CASCADE;
 
-ALTER TABLE ONLY bulk_operations
-    ADD CONSTRAINT fk_rails_969edac542 FOREIGN KEY (namespace_id) REFERENCES namespaces(id) ON DELETE CASCADE;
-
 ALTER TABLE ONLY boards_epic_board_recent_visits
     ADD CONSTRAINT fk_rails_96c2c18642 FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE;
 
@@ -45020,9 +45038,6 @@ ALTER TABLE batched_background_migration_job_transition_logs
 
 ALTER TABLE ONLY approval_project_rules_protected_branches
     ADD CONSTRAINT fk_rails_b7567b031b FOREIGN KEY (protected_branch_id) REFERENCES protected_branches(id) ON DELETE CASCADE;
-
-ALTER TABLE ONLY note_bulk_operations
-    ADD CONSTRAINT fk_rails_b793a5450e FOREIGN KEY (namespace_id) REFERENCES namespaces(id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY abuse_trust_scores
     ADD CONSTRAINT fk_rails_b903079eb4 FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE;

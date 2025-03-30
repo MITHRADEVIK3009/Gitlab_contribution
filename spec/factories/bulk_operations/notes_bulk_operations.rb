@@ -1,17 +1,12 @@
 # frozen_string_literal: true
 
 FactoryBot.define do
-  factory :bulk_operation do
+  factory :notes_bulk_operation, class: 'BulkOperations::NotesBulkOperation' do
     user
     namespace
     uuid { SecureRandom.uuid }
     operation_type { 'create' }
-    target_resource { 'notes' }
     status { :pending }
-
-    trait :notes do
-      target_resource { 'notes' }
-    end
 
     trait :running do
       status { :running }

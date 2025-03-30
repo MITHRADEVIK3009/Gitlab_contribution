@@ -1,0 +1,11 @@
+---
+table_name: notes_bulk_operations
+classes:
+- BulkOperations::NotesBulkOperation
+feature_categories:
+- team_planning
+description: Stores information about bulk operation and its associations.
+milestone: '17.11'
+gitlab_schema: gitlab_main_cell
+sharding_key:
+  namespace_id: namespaces

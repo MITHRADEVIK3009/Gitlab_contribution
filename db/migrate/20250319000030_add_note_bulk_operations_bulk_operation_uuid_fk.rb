@@ -1,17 +1,15 @@
 # frozen_string_literal: true
 
-class AddForeignKeyToNoteBulkOperationsBulkOperation < Gitlab::Database::Migration[2.2]
-  milestone '17.10'
+class AddNoteBulkOperationsBulkOperationUuidFk < Gitlab::Database::Migration[2.2]
+  milestone '17.11'
   disable_ddl_transaction!
 
   def up
     add_concurrent_foreign_key :note_bulk_operations,
-      :bulk_operations,
+      :notes_bulk_operations,
       column: :bulk_operation_uuid,
       target_column: :uuid,
-      on_delete: :cascade,
-      reverse_lock_order: true,
-      validate: false
+      on_delete: :cascade
   end
 
   def down

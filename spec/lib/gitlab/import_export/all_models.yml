@@ -124,12 +124,13 @@ notes:
 note_metadata:
   - note
   - email_participant
-bulk_operations:
+notes_bulk_operations:
   - namespace
   - user
   - note_bulk_operations
   - notes
 note_bulk_operations:
+  - namespace
   - bulk_operation
   - note
 commit_notes:

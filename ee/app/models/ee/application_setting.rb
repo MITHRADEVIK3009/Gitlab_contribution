@@ -22,9 +22,6 @@ module EE
 
       belongs_to :file_template_project, class_name: "Project"
 
-      jsonb_accessor :clickhouse,
-        use_clickhouse_for_analytics: [:boolean, { default: false }]
-
       jsonb_accessor :search,
         global_search_code_enabled: [:boolean, { default: true }],
         global_search_commits_enabled: [:boolean, { default: true }],
@@ -71,8 +68,7 @@ module EE
         elasticsearch_indexed_file_size_limit_kb: [:integer, { default: 1024 }],
         elasticsearch_max_code_indexing_concurrency: [:integer, { default: 30 }]
 
-      validates :clickhouse, json_schema: { filename: "application_setting_clickhouse" }
-      validates :search, json_schema: { filename: 'application_setting_search' }
+      validates :search, json_schema: { filename: 'application_setting_ee_search' }
       validates :duo_workflow, json_schema: { filename: "application_setting_duo_workflow" }
       validates :integrations, json_schema: { filename: "application_setting_integrations" }
       validates :elasticsearch, json_schema: { filename: "application_setting_elasticsearch" }
@@ -620,6 +616,10 @@ module EE
         self.lock_duo_features_enabled = true
         self.instance_level_ai_beta_features_enabled = false
       end
+    end
+
+    def duo_never_on?
+      duo_availability == :never_on
     end
 
     def enabled_expanded_logging

@@ -114,14 +114,11 @@ export default {
     hasNewSplitView() {
       return this.glFeatures.securityPoliciesSplitView;
     },
-    hasSkipCiConfiguration() {
-      return this.glFeatures.securityPoliciesSkipCi;
-    },
     originalName() {
       return this.existingPolicy?.name;
     },
     strategy() {
-      return this.policy?.pipeline_config_strategy || '';
+      return this.policy?.pipeline_config_strategy || SCHEDULE;
     },
     content() {
       return this.policy?.content || {};
@@ -196,13 +193,12 @@ export default {
       this.updateYamlEditorValue(this.policy);
     },
     handleUpdateStrategy(value) {
-      this.handleUpdateProperty('pipeline_config_strategy', value);
-
       if (value === SCHEDULE) {
-        this.policy = { ...this.policy, schedules: [DEFAULT_SCHEDULE] };
+        const { pipeline_config_strategy, ...policy } = this.policy;
+        this.policy = { ...policy, schedules: [DEFAULT_SCHEDULE] };
       } else {
         const { schedules, ...policy } = this.policy;
-        this.policy = policy;
+        this.policy = { ...policy, pipeline_config_strategy: value };
       }
 
       this.updateYamlEditorValue(this.policy);
@@ -274,7 +270,7 @@ export default {
       </disabled-section>
     </template>
 
-    <template v-if="hasSkipCiConfiguration" #settings>
+    <template #settings>
       <disabled-section :disabled="false">
         <template #title>
           <h4>{{ $options.i18n.configurationTitle }}</h4>

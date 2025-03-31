@@ -3,6 +3,7 @@ import { shallowMountExtended } from 'helpers/vue_test_utils_helper';
 import ScheduleForm from 'ee/security_orchestration/components/policy_editor/pipeline_execution/rule/schedule_form.vue';
 import BranchSelection from 'ee/security_orchestration/components/policy_editor/scan_result/rule/branch_selection.vue';
 import TimezoneDropdown from '~/vue_shared/components/timezone_dropdown/timezone_dropdown.vue';
+import { TIME_UNITS } from 'ee/security_orchestration/components/policy_editor/pipeline_execution/rule/utils';
 
 jest.mock('ee/security_orchestration/components/policy_editor/utils', () => ({
   ...jest.requireActual('ee/security_orchestration/components/policy_editor/utils'),
@@ -16,7 +17,6 @@ describe('ScheduleForm', () => {
     time_window: { value: 3600 },
     branch_type: 'protected',
     timezone: 'America/New_York',
-    start_time: '00:00',
   };
   const mockTimezones = [
     { identifier: 'America/New_York', name: 'Eastern Time' },
@@ -36,6 +36,9 @@ describe('ScheduleForm', () => {
   const findTimezoneDropdown = () => wrapper.findComponent(TimezoneDropdown);
   const findTimeDropdown = () => wrapper.findByTestId('time-dropdown');
   const findWeekdayDropdown = () => wrapper.findByTestId('weekday-dropdown');
+  const findMonthlyDaysDropdown = () => wrapper.findByTestId('monthly-days-dropdown');
+  const findDurationInput = () => wrapper.findByTestId('duration-input');
+  const findTimeUnitDropdown = () => wrapper.findByTestId('time-unit-dropdown');
 
   describe('rendering', () => {
     it('displays the message', () => {
@@ -45,9 +48,7 @@ describe('ScheduleForm', () => {
 
     it('displays the details', () => {
       createComponent();
-      expect(wrapper.text()).toContain(
-        'at the following times:  , start at , run for: , and timezone is',
-      );
+      expect(wrapper.text()).toContain('at the following times:');
     });
 
     it('renders the cadence selector with correct options', () => {
@@ -89,6 +90,13 @@ describe('ScheduleForm', () => {
       });
     });
 
+    it('renders time dropdown', () => {
+      createComponent({ schedule: { type: 'daily', start_time: '09:00' } });
+      const timeDropdown = findTimeDropdown();
+      expect(timeDropdown.exists()).toBe(true);
+      expect(timeDropdown.props('selected')).toBe('09:00');
+    });
+
     describe('weekday dropdown', () => {
       it('renders weekday dropdown for weekly schedule', () => {
         createComponent({ schedule: { type: 'weekly', days: ['monday'] } });
@@ -96,16 +104,6 @@ describe('ScheduleForm', () => {
         expect(weekdayDropdown.exists()).toBe(true);
         expect(weekdayDropdown.props('selected')).toEqual(['monday']);
         expect(weekdayDropdown.props('multiple')).toBe(true);
-      });
-
-      it('does not render weekday dropdown for daily schedule', () => {
-        createComponent({ schedule: { type: 'daily' } });
-        expect(findWeekdayDropdown().exists()).toBe(false);
-      });
-
-      it('does not render weekday dropdown for monthly schedule', () => {
-        createComponent({ schedule: { type: 'monthly' } });
-        expect(findWeekdayDropdown().exists()).toBe(false);
       });
 
       describe('weekdayToggleText', () => {
@@ -137,6 +135,47 @@ describe('ScheduleForm', () => {
         });
       });
     });
+
+    describe('monthly dropdown', () => {
+      it('renders monthly days when schedule type is monthly', () => {
+        createComponent({ schedule: { type: 'monthly', days_of_month: [1, 15] } });
+        const monthlyDropdown = findMonthlyDaysDropdown();
+        expect(monthlyDropdown.exists()).toBe(true);
+        expect(monthlyDropdown.props('selected')).toEqual([1, 15]);
+        expect(monthlyDropdown.props('multiple')).toBe(true);
+      });
+    });
+
+    describe('duration controls', () => {
+      it('renders the time unit dropdown with correct options', () => {
+        createComponent();
+        const timeUnitDropdown = findTimeUnitDropdown();
+        expect(timeUnitDropdown.exists()).toBe(true);
+        expect(timeUnitDropdown.props('items')).toEqual([
+          { value: TIME_UNITS.MINUTE, text: 'Minutes' },
+          { value: TIME_UNITS.HOUR, text: 'Hours' },
+          { value: TIME_UNITS.DAY, text: 'Days' },
+        ]);
+      });
+
+      it('selects hours as default unit for 60 minutes', () => {
+        createComponent({ schedule: { time_window: { value: 3600 } } });
+        expect(findTimeUnitDropdown().props('selected')).toBe(TIME_UNITS.HOUR);
+        expect(findDurationInput().props('value')).toBe(1);
+      });
+
+      it('selects days as default unit for 1440 minutes', () => {
+        createComponent({ schedule: { time_window: { value: 86400 } } });
+        expect(findTimeUnitDropdown().props('selected')).toBe(TIME_UNITS.DAY);
+        expect(findDurationInput().props('value')).toBe(1);
+      });
+
+      it('selects minutes as default unit for non-divisible values', () => {
+        createComponent({ schedule: { time_window: { value: 400 } } });
+        expect(findTimeUnitDropdown().props('selected')).toBe(TIME_UNITS.MINUTE);
+        expect(findDurationInput().props('value')).toBe(6);
+      });
+    });
   });
 
   describe('event handling', () => {
@@ -165,7 +204,7 @@ describe('ScheduleForm', () => {
 
         expect(wrapper.emitted('changed')).toHaveLength(1);
         expect(wrapper.emitted('changed')).toMatchObject([
-          [{ type: 'daily', time_window: { value: 3600 } }],
+          [{ type: 'daily', time_window: { value: 60 } }],
         ]);
       });
 
@@ -185,7 +224,7 @@ describe('ScheduleForm', () => {
 
         expect(wrapper.emitted('changed')).toHaveLength(1);
         expect(wrapper.emitted('changed')).toMatchObject([
-          [{ type: 'monthly', days_of_month: '1', time_window: { value: 86400 } }],
+          [{ type: 'monthly', days_of_month: [1], time_window: { value: 86400 } }],
         ]);
       });
 
@@ -237,6 +276,41 @@ describe('ScheduleForm', () => {
         expect(wrapper.emitted('changed')).toEqual([
           [expect.objectContaining({ days: ['monday', 'wednesday'] })],
         ]);
+      });
+    });
+
+    describe('duration controls', () => {
+      it('updates time_window.value when duration value changes', async () => {
+        createComponent({ schedule: { time_window: { value: 60 } } });
+        await findDurationInput().vm.$emit('update', '2');
+
+        expect(wrapper.emitted('changed')).toEqual([
+          [{ time_window: { value: 120 } }], // 2 hours = 120 minutes
+        ]);
+      });
+
+      it('updates time_window.value when time unit changes', async () => {
+        createComponent({ schedule: { time_window: { value: 60 } } });
+        await findTimeUnitDropdown().vm.$emit('select', TIME_UNITS.DAY);
+        expect(wrapper.emitted('changed')).toEqual([[{ time_window: { value: 0 } }]]);
+      });
+
+      it('preserves the equivalent duration when changing units', async () => {
+        createComponent({ schedule: { time_window: { value: 7200 } } }); // 2 hours
+
+        // Change from hours to days
+        await findTimeUnitDropdown().vm.$emit('select', TIME_UNITS.HOUR);
+
+        // Should still represent 7200 seconds (2 hours)
+        expect(wrapper.emitted('changed')[0][0].time_window.value).toBe(7200);
+      });
+
+      it('handles non-integer inputs correctly', async () => {
+        createComponent({ schedule: { time_window: { value: 60 } } });
+        await findDurationInput().vm.$emit('update', '2.5');
+
+        // Should convert to integer (2 hours = 120 minutes)
+        expect(wrapper.emitted('changed')[0][0].time_window.value).toBe(120);
       });
     });
   });

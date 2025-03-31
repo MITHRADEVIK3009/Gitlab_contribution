@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
-if $LOADED_FEATURES.include?(File.expand_path('fast_spec_helper.rb', __dir__))
-  warn 'Detected fast_spec_helper is loaded first than spec_helper.'
+if defined?(FastSpecHelper)
+  warn 'Detected that fast_spec_helper was already loaded before spec_helper.'
   warn 'If running test files using both spec_helper and fast_spec_helper,'
   warn 'make sure spec_helper is loaded first, or run rspec with `-r spec_helper`.'
   abort 'Aborting...'
@@ -108,7 +108,8 @@ RSpec.configure do |config|
     # We fail early if we detect a PG::QueryCanceled error
     #
     # See https://gitlab.com/gitlab-org/gitlab/-/issues/402915
-    if example.exception && example.exception.message.include?('PG::QueryCanceled')
+    exception = example.exception
+    if exception && exception.message.include?('PG::QueryCanceled')
       ENV['RSPEC_BYPASS_SYSTEM_EXIT_PROTECTION'] = 'true'
 
       warn
@@ -124,6 +125,11 @@ RSpec.configure do |config|
       warn "********************************************************************************************"
       warn "********************************************************************************************"
       warn "********************************************************************************************"
+      warn
+      warn exception.message
+      warn Gitlab::ExceptionLogFormatter.find_sql(exception)
+      warn
+      warn exception.backtrace.join("\n")
       warn
 
       exit 3

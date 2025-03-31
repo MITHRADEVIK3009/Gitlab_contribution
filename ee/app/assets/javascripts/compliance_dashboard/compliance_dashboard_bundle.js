@@ -22,6 +22,7 @@ export default () => {
     mergeCommitsCsvExportPath,
     violationsCsvExportPath,
     projectFrameworksCsvExportPath,
+    complianceStatusReportExportPath,
     adherencesCsvExportPath,
     frameworksCsvExportPath,
     groupPath,
@@ -45,6 +46,7 @@ export default () => {
     featureProjectsReportEnabled,
     featureSecurityPoliciesEnabled,
     adherenceV2Enabled,
+    policyDisplayLimit,
     activeComplianceFrameworks,
   } = el.dataset;
 
@@ -97,6 +99,7 @@ export default () => {
       mergeCommitsCsvExportPath,
       violationsCsvExportPath,
       projectFrameworksCsvExportPath,
+      complianceStatusReportExportPath,
       adherencesCsvExportPath,
       frameworksCsvExportPath,
       pipelineExecutionPolicyPath,
@@ -104,6 +107,7 @@ export default () => {
       groupSecurityPoliciesPath,
       featureSecurityPoliciesEnabled: parseBoolean(featureSecurityPoliciesEnabled),
       adherenceV2Enabled: parseBoolean(adherenceV2Enabled),
+      policyDisplayLimit: Number(policyDisplayLimit),
       activeComplianceFrameworks: parseBoolean(activeComplianceFrameworks),
     },
 

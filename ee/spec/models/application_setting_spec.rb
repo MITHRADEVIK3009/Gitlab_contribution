@@ -21,7 +21,6 @@ RSpec.describe ApplicationSetting, feature_category: :shared, type: :model do
   describe 'default values' do
     it { expect(setting.receptive_cluster_agents_enabled).to be false }
     it { expect(setting.security_approval_policies_limit).to eq(5) }
-    it { expect(setting.use_clickhouse_for_analytics).to be false }
     it { expect(setting.zoekt_auto_delete_lost_nodes).to be true }
     it { expect(setting.zoekt_auto_index_root_namespace).to be false }
     it { expect(setting.zoekt_cpu_to_tasks_ratio).to eq(1.0) }
@@ -431,6 +430,23 @@ RSpec.describe ApplicationSetting, feature_category: :shared, type: :model do
 
           expect(setting.instance_level_ai_beta_features_enabled).to be false
         end
+      end
+    end
+
+    describe '#duo_never_on?' do
+      it 'returns true when duo_availability is "never_on"' do
+        setting.duo_availability = "never_on"
+        expect(setting.duo_never_on?).to be true
+      end
+
+      it 'returns false when duo_availability is "default_on"' do
+        setting.duo_availability = "default_on"
+        expect(setting.duo_never_on?).to be false
+      end
+
+      it 'returns false when duo_availability is "default_off"' do
+        setting.duo_availability = "default_off"
+        expect(setting.duo_never_on?).to be false
       end
     end
 

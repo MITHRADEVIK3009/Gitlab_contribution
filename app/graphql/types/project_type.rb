@@ -805,7 +805,7 @@ module Types
       connection: true,
       description: "List of the project's Pages Deployments."
 
-    field :pages_domains, [Types::PagesDomain],
+    field :pages_domains, [Types::Pages::PagesDomain],
       null: true,
       description: "List of the project's Pages Domains."
 

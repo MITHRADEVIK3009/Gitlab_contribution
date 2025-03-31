@@ -5,8 +5,8 @@ module Pages
     delegate { @subject.project }
 
     rule { can?(:update_pages) }.policy do
-      enable :read_pages_deployments
-      enable :update_pages_deployments
+      enable :read_pages_domains
+      enable :update_pages_domains
     end
   end
 end

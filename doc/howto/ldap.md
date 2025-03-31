@@ -232,7 +232,7 @@ If you want to disable anonymous binding and require authentication:
 
 If you have [set up smart card authentication on GDK](smartcard.md), you can enable smart card authentication against the LDAP server.
 
-1. In `<gdk-directory>/gitlab/config/gitlab.yml` under `production:` and `ldap:`, change the `smartcard:` key to either `optional` or `required`:
+1. In `<gdk-directory>/gitlab/config/gitlab.yml` under `production:` and `ldap:`, change the `smartcard_auth:` key to either `optional` or `required`:
 
    ```yaml
    ldap:
@@ -240,7 +240,7 @@ If you have [set up smart card authentication on GDK](smartcard.md), you can ena
      servers:
        main:
          # ...
-         smartcard: optional
+         smartcard_auth: optional
    ```
 
 1. Restart the `rails-web` process in GDK to load the new configuration:

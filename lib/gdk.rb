@@ -87,8 +87,8 @@ module GDK
       exit(-1)
     end
 
-    icu4c_prefix = `brew --prefix icu4c`.strip
-    openssl_prefix = `brew --prefix openssl`.strip
+    icu4c_prefix = `brew --prefix icu4c`.strip.split('@').first || ''
+    openssl_prefix = `brew --prefix openssl`.strip.split('@').first || ''
 
     if icu4c_prefix.empty?
       GDK::Output.error "ERROR: icu4c is required but cannot be found."

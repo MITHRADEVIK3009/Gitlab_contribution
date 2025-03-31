@@ -17,11 +17,13 @@ if [[ "${OSTYPE}" == "darwin"* ]]; then
   HOMEBREW_BUNDLE_FILE=""
   OPENSSL_PREFIX="${BREW_PREFIX}/opt/openssl"
   READLINE_PREFIX="${BREW_PREFIX}/opt/readline"
+  ICU4C_PREFIX="${BREW_PREFIX}/opt/icu4c"
 
   # Workaround for https://bugs.ruby-lang.org/issues/19005
   export DLDFLAGS="-Wl,-undefined,dynamic_lookup"
   export LDFLAGS="-L${OPENSSL_PREFIX}/lib"
   export CPPFLAGS="-I${OPENSSL_PREFIX}/include"
+  export PKG_CONFIG_PATH="${OPENSSL_PREFIX}/lib/pkgconfig:${ICU4C_PREFIX}/lib/pkgconfig"
   export RUBY_CONFIGURE_OPTS="--with-openssl-dir=${OPENSSL_PREFIX} --with-readline-dir=${READLINE_PREFIX}"
 
   if [[ "${CPU_TYPE}" == "arm64" && "${GDK_MACOS_ARM64_NATIVE}" == "true" ]]; then

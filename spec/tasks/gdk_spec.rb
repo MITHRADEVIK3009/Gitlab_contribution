@@ -46,7 +46,7 @@ RSpec.describe 'rake gdk:migrate:update_telemetry_settings' do
 
       it 'enables telemetry' do
         expect(GDK::Telemetry).to receive(:update_settings).with('y')
-        expect(GDK::Output).to receive(:info).with('Telemetry has been enabled for GitLab team members.')
+        expect(GDK::Output).to receive(:info).with('Telemetry has been automatically enabled for you as a GitLab team member.')
 
         task.invoke
       end

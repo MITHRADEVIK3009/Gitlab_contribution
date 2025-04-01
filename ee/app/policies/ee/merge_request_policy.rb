@@ -45,6 +45,14 @@ module EE
         can?(:reporter_access, @subject.target_project)
       end
 
+      condition(:target_project_internal) do
+        @subject.target_project&.internal?
+      end
+
+      condition(:user_allowed_to_read_target_project_merge_requests) do
+        can?(:read_merge_request, @subject.target_project)
+      end
+
       with_scope :subject
       condition(:custom_roles_allowed) do
         subject&.project&.custom_roles_enabled?
@@ -64,12 +72,9 @@ module EE
           ::Gitlab::Llm::FeatureAuthorizer.new(
             container: @subject.project,
             feature_name: :summarize_review,
-            user: @user
+            user: @user,
+            licensed_feature: :summarize_review
           ).allowed?
-      end
-
-      condition(:user_allowed_to_use_summarize_review) do
-        @user.allowed_to_use?(:summarize_review, licensed_feature: :summarize_review)
       end
 
       def read_only?
@@ -94,6 +99,13 @@ module EE
         enable :read_external_status_check_response
       end
 
+      rule do
+        external_status_checks_enabled &
+          target_project_internal &
+          ~external_user &
+          user_allowed_to_read_target_project_merge_requests
+      end.enable :read_external_status_check_response
+
       rule { external_status_checks_enabled & target_project_developer }.policy do
         enable :provide_status_check_response
         enable :retry_failed_status_checks
@@ -115,9 +127,7 @@ module EE
       end.enable :access_generate_commit_message
 
       rule do
-        summarize_review_enabled &
-          user_allowed_to_use_summarize_review &
-          can?(:read_merge_request)
+        summarize_review_enabled & can?(:read_merge_request)
       end.enable :access_summarize_review
     end
 

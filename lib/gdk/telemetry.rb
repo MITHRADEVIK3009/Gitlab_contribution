@@ -83,6 +83,13 @@ module GDK
       host = ENV.fetch('GITLAB_SDK_HOST', ANALYTICS_BASE_URL)
 
       SnowplowTracker::LOGGER.level = Logger::WARN
+      SnowplowTracker::LOGGER.extend LoggerWithoutBacktrace
+
+      at_exit do
+        # Flush all pending events synchronously before exit.
+        GDK::Telemetry.flush_events
+      end
+
       @client = GitlabSDK::Client.new(app_id: app_id, host: host, buffer_size: 10)
     end
 
@@ -171,10 +178,14 @@ module GDK
 
       GDK.config.save_yaml! if changes_made
     end
-  end
-end
 
-at_exit do
-  # Flush all pending events synchronously before exit.
-  GDK::Telemetry.flush_events
+    # To reduce noise skip long backtraces for all system call errors like "connection refused".
+    module LoggerWithoutBacktrace
+      def warn(message)
+        message.set_backtrace([]) if message.is_a?(SystemCallError)
+
+        super
+      end
+    end
+  end
 end

@@ -332,4 +332,47 @@ RSpec.describe GDK::Telemetry, :with_telemetry do
     end
   end
 end
+
+RSpec.describe GDK::Telemetry::LoggerWithoutBacktrace do
+  describe '.warn' do
+    subject(:warn) { SnowplowTracker::LOGGER.warn(arg) }
+
+    before do
+      GDK::Telemetry.client
+    end
+
+    context 'with string' do
+      let(:arg) { 'some failure' }
+
+      it 'shows plain string' do
+        expect_warning(/#{arg}\n\z/)
+      end
+    end
+
+    context 'with exception' do
+      let(:arg) { exception }
+      let(:message) { 'some failure' }
+      let(:backtrace) { [__FILE__] }
+
+      before do
+        exception.set_backtrace(backtrace)
+      end
+
+      [Errno::ECONNREFUSED, Errno::ECONNABORTED].each do |exception_klass|
+        context "and #{exception_klass}" do
+          let(:exception) { exception_klass.new(message) }
+
+          it 'removes backtrace' do
+            expect_warning(/#{message} \(#{exception_klass}\)\n\n\z/)
+          end
+        end
+      end
+    end
+
+    def expect_warning(expected)
+      expect { warn }.to output(expected).to_stderr_from_any_process
+    end
+  end
+end
+
 # rubocop:enable RSpec/ExpectInHook

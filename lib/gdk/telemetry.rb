@@ -38,23 +38,14 @@ module GDK
     end
 
     def self.send_telemetry(success, command, duration:)
-      payload = {
-        duration: duration,
-        environment: environment,
-        platform: GDK::Machine.platform,
-        architecture: GDK::Machine.architecture,
-        version_manager: version_manager,
-        team_member: team_member?,
-        enabled_services: enabled_services,
-        session_id: session_id,
-        cpu_count: Etc.nprocessors
-      }
-
       # This is tightly coupled to GDK commands and returns false when the system call exits with a non-zero status.
       status = success ? 'Finish' : 'Failed'
 
       client.identify(GDK.config.telemetry.username)
-      client.track("#{status} #{command} #{ARGV}", payload)
+      client.track("#{status} #{command} #{ARGV}", payload.merge(
+        duration: duration,
+        session_id: session_id
+      ))
     end
 
     def self.flush_events(async: false)
@@ -121,7 +112,17 @@ module GDK
       exception.set_backtrace(exception.backtrace.drop(1)) if exception.backtrace
 
       init_sentry
-      Sentry.capture_exception(exception, extra: {
+      Sentry.capture_exception(exception, extra: payload)
+    end
+
+    def self.telemetry_enabled?
+      return false if ENV['GDK_TELEMETRY'] == '0'
+
+      GDK.config.telemetry.enabled
+    end
+
+    def self.payload
+      {
         environment: environment,
         platform: GDK::Machine.platform,
         architecture: GDK::Machine.architecture,
@@ -129,13 +130,7 @@ module GDK
         team_member: team_member?,
         enabled_services: enabled_services,
         cpu_count: Etc.nprocessors
-      })
-    end
-
-    def self.telemetry_enabled?
-      return false if ENV['GDK_TELEMETRY'] == '0'
-
-      GDK.config.telemetry.enabled
+      }
     end
 
     # Returns true if the user has configured a @gitlab.com email for git.

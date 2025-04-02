@@ -161,7 +161,7 @@ module API
             success Entities::PersonalAccessToken
             failure [
               { code: 401, message: '401 Unauthorized' },
-              { code: 404, message: '404 Personal access token(s) Not Found' }
+              { code: 404, message: '404 User Not Found' }
             ]
           end
 
@@ -174,8 +174,6 @@ module API
             validate_service_account_user
 
             service_account_pats = ::PersonalAccessTokensFinder.new(finder_params(user), user).execute
-
-            next not_found!('Personal access token(s)') if service_account_pats.empty?
 
             present paginate_with_strategies(service_account_pats), with: Entities::PersonalAccessToken
           end

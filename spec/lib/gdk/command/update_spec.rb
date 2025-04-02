@@ -23,6 +23,8 @@ RSpec.describe GDK::Command::Update do
     allow_gdk_shellout_command('asdf').and_return(
       gdk_shellout_double(success?: true, readlines: [])
     )
+    allow(GDK.config).to receive(:__cache_dir).and_return(Pathname.new('/fake/cache'))
+    allow(FileUtils).to receive(:mkdir_p)
     allow(File).to receive(:exist?).and_return(false)
     allow(File).to receive(:write)
   end
@@ -168,41 +170,6 @@ RSpec.describe GDK::Command::Update do
         expect(GDK::Output).to receive(:error).with('The `gdk` is no longer available after `gdk update`. This is unexpected, please report this in https://gitlab.com/gitlab-org/gitlab-development-kit/-/issues/2388.')
 
         subject.run
-      end
-    end
-
-    context 'when running diagnostics' do
-      let(:last_check_time) { '2025-01-01' }
-      let(:current_time) { '2025-01-02' }
-
-      context 'when check is due' do
-        before do
-          allow(File).to receive(:exist?).and_return(false)
-          allow(Time).to receive(:now).and_return(Time.parse(current_time))
-        end
-
-        it 'displays diagnostic messages' do
-          expect(subject).to receive(:update!).and_return(true)
-          expect(GDK::Output).to receive(:warn).with('Upcoming change notice - Action required:')
-          expect(GDK::Output).to receive(:info).with('We will send you a reminder in a week to help you prepare for this change.')
-
-          subject.run
-        end
-      end
-
-      context 'when check is not due' do
-        before do
-          allow(File).to receive_messages(exist?: true, read: last_check_time)
-          allow(Time).to receive_messages(parse: Time.parse(last_check_time), now: Time.parse(current_time))
-        end
-
-        it 'does not display diagnostic messagesk' do
-          expect(subject).to receive(:update!).and_return(true)
-          expect(GDK::Output).not_to receive(:warn).with('Upcoming change notice - Action required:')
-          expect(GDK::Output).not_to receive(:info).with('We will send you a reminder in a week to help you prepare for this change.')
-
-          subject.run
-        end
       end
     end
   end

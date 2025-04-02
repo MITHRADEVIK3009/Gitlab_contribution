@@ -17,6 +17,7 @@ module GDK
 
       Would you like to send telemetry anonymously to GitLab? [y/n]:
     TEXT
+    FLUSH_TIMEOUT_SECONDS = 3
 
     def self.with_telemetry(command)
       return yield unless telemetry_enabled?
@@ -52,7 +53,13 @@ module GDK
     end
 
     def self.flush_events(async: false)
-      client.flush_events(async: async)
+      Timeout.timeout(FLUSH_TIMEOUT_SECONDS) do
+        client.flush_events(async: async)
+      end
+    rescue Timeout::Error
+      GDK::Output.warn(
+        "Could not flush telemetry events within #{FLUSH_TIMEOUT_SECONDS} seconds. Is #{telemetry_host} blocked or unreachable?"
+      )
     end
 
     def self.environment
@@ -76,7 +83,7 @@ module GDK
       default_app_id = ENV['CI'] ? CI_ANALYTICS_APP_ID : ANALYTICS_APP_ID
 
       app_id = ENV.fetch('GITLAB_SDK_APP_ID', default_app_id)
-      host = ENV.fetch('GITLAB_SDK_HOST', ANALYTICS_BASE_URL)
+      host = telemetry_host
 
       SnowplowTracker::LOGGER.level = Logger::WARN
       SnowplowTracker::LOGGER.extend LoggerWithoutBacktrace
@@ -87,6 +94,10 @@ module GDK
       end
 
       @client = GitlabSDK::Client.new(app_id: app_id, host: host, buffer_size: 10)
+    end
+
+    def self.telemetry_host
+      ENV.fetch('GITLAB_SDK_HOST', ANALYTICS_BASE_URL)
     end
 
     def self.init_sentry

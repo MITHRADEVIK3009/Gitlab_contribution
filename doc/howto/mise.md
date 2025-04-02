@@ -3,14 +3,27 @@ title: Migrate to `mise` for dependency management
 ---
 
 > [!important]
-> **Update (February 26, 2025):** We've extended the migration due date from March 1st to April 1st to give everyone more time to transition.
->
-> Starting **April 1st**, `mise` becomes the default tool version manager for GDK. To avoid any disruptions, please migrate
-> from `asdf` to `mise` as soon as possible.
+> As of **April 1st**, `mise` is default tool version manager for GDK. If
+> you are still using `asdf`, please migrate to `mise` as soon as
+> possible to avoid any disruptions to your workflow.
 
-GDK now supports `mise` as an alternative to `asdf` for managing dependencies. **Note:** You can use either one, but please avoid using both at the same time.
+`mise` is the tool version manager used by GDK. It manages dependencies,
+such as Ruby or Go, automatically for you. For every project, it reads a
+`.tool-versions` (or `mise.toml`) file to download, install, and provide
+these dependencies.
 
-To migrate to `mise`, please follow these steps from your GDK directory:
+For example, if you run `bundle exec`, `mise` detects that project's Ruby
+version based on the `.tool-versions` file and executes `bundle` in the
+context of it. This ensures that different projects can use different
+dependency versions without affecting your entire system or other
+projects.
+
+**Note:** `mise` is not compatible with `asdf` and vice versa. Do not use
+both at the same time.
+
+## How to migrate
+
+To migrate to `mise`, follow these steps from your GDK directory:
 
 1. Run the migration command:
 
@@ -18,12 +31,12 @@ To migrate to `mise`, please follow these steps from your GDK directory:
    bundle exec rake mise:migrate
    ```
 
-   This Rake task will automatically:
+   This Rake task automatically:
 
-   - Opt out of `asdf`
-   - Enable `mise` support
-   - Install the new local hooks and dependencies
-   - Re-bootstrap GDK
+   - Opts out of `asdf`
+   - Enables `mise` support
+   - Installs the new local hooks and dependencies
+   - Re-bootstraps GDK
 
 1. Reconfigure and update GDK.
 

@@ -134,6 +134,18 @@ RSpec.describe Runit do
       end
     end
 
+    describe '.sv_shellout' do
+      it 'returns a shellout with the sv command' do
+        expect(described_class).to receive(:start_runsvdir).and_return(nil)
+        expect(described_class).to receive(:ensure_services_are_supervised)
+
+        sh = described_class.sv_shellout('status', ['redis'])
+        expect(sh).to be_instance_of(GDK::Shellout)
+        expect(sh.args).to eq(%w[sv -w 20 status /tmp/random-dir123/gdk/services/redis])
+        expect(sh.opts).to eq(chdir: GDK.root)
+      end
+    end
+
     describe '.sv' do
       shared_examples 'send sv command' do |shellarg|
         subject(:sv) { described_class.sv(command, services, **args) }

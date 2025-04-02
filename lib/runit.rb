@@ -148,17 +148,23 @@ module Runit
     !Process.kill('HUP', pid).nil?
   end
 
-  def self.sv(cmd, services, quiet: false)
+  def self.sv_shellout(cmd, services)
     start_runsvdir
     expanded_services = expand_services(services)
     ensure_services_are_supervised(expanded_services)
 
     expanded_services = expanded_services.filter { |es| !es.to_s.include?('redis-cluster') } unless GDK.config.redis_cluster.enabled?
-    return true if expanded_services.empty? # silent skip assuming successful
+    return nil if expanded_services.empty? # silent skip assuming successful
 
     command = ['sv', '-w', GDK.config.gdk.runit_wait_secs.to_s, cmd, *expanded_services.map(&:to_s)]
 
-    sh = GDK::Shellout.new(command, chdir: GDK.root)
+    GDK::Shellout.new(command, chdir: GDK.root)
+  end
+
+  def self.sv(cmd, services, quiet: false)
+    sh = sv_shellout(cmd, services)
+    return true if sh.nil?
+
     quiet ? sh.run : sh.stream
     sh.success?
   end

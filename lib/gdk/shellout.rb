@@ -82,14 +82,17 @@ module GDK
       raise StreamCommandFailedError, e
     end
 
-    def readlines(limit = -1)
+    def readlines(limit = -1, &block)
       @stdout_str = ''
       @stderr_str = ''
       lines = []
 
       Open3.popen2(env, *args, opts) do |_stdin, stdout, thread|
         stdout.each_line do |line|
-          lines << line.chomp if limit == -1 || lines.count < limit
+          if limit == -1 || lines.count < limit
+            lines << line.chomp
+            yield line if block
+          end
         end
 
         thread.join

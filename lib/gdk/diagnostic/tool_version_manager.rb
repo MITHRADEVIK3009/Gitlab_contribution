@@ -11,7 +11,7 @@ module GDK
         using_mise? || using_custom_manager?
       end
 
-      def detail
+      def detail(context = nil)
         return if success?
 
         messages = []
@@ -21,24 +21,25 @@ module GDK
         MESSAGE
 
         messages << <<~MESSAGE
-          Starting April 1st, 2025, mise will replace asdf as the supported tool version manager for GDK.
+          We're dropping support for asdf in GDK.
 
-          The main benefit of mise is better performance, and it removes the manual setup we had to do
-          with asdf, like installing dependencies in the right order when they depend on each other.
-          There's no need to install plugins separately as mise takes care of everything.
+          You can still use asdf if you need to, for example outside of GDK. But it's no longer supported in GDK and won't be maintained going forward.
 
-          You are currently using asdf. To migrate to mise, run:
-
-          1. Go to your GDK directory:
-            cd "#{GDK.config.gdk_root}"
-
-          2. Run the migration task:
-            bundle exec rake mise:migrate
-
-          If you run into any issues during migration, please let us know in this issue: https://gitlab.com/gitlab-org/gitlab-development-kit/-/issues/2360.
+          Mise provides better supply chain security while running faster and avoiding the dependency installation problems that we had to manually fix with asdf.
         MESSAGE
 
+        unless context == :update
+          messages << <<~MESSAGE
+            To migrate, run:
+              gdk update
+          MESSAGE
+        end
+
         messages.join("\n")
+      end
+
+      def correct!
+        GDK::Execute::Rake.new('mise:migrate').execute_in_gdk
       end
 
       private

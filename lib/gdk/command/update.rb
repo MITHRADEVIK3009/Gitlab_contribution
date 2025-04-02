@@ -94,12 +94,12 @@ module GDK
       end
 
       def run_weekly_diagnostics
-        cache_path = config.__cache_dir.join('.gdk_last_diagnostics_run')
+        return unless GDK::ReminderHelper.should_run_reminder?('diagnostics')
 
-        last_run = File.exist?(cache_path) ? Time.parse(File.read(cache_path)) : nil
-        return if last_run && (Time.now - last_run) < WEEK_IN_SECONDS
+        # Empty for now. Add diagnostic checks here as needed.
+        diagnostics = []
 
-        [GDK::Diagnostic::ToolVersionManager.new].each do |diagnostic|
+        diagnostics.each do |diagnostic|
           next if diagnostic.success?
 
           GDK::Output.puts
@@ -110,7 +110,7 @@ module GDK
           GDK::Output.info('We will send you a reminder in a week to help you prepare for this change.')
         end
 
-        File.write(cache_path, Time.now)
+        GDK::ReminderHelper.update_reminder_timestamp!('diagnostics')
       end
     end
   end

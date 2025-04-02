@@ -6,7 +6,10 @@ RSpec.describe 'rake gdk:migrate' do
   end
 
   it 'invokes its dependencies' do
-    expect(task.prerequisites).to eq(%w[migrate:update_telemetry_settings])
+    expect(task.prerequisites).to eq(%w[
+      migrate:update_telemetry_settings
+      migrate:mise
+    ])
   end
 end
 

@@ -111,7 +111,12 @@ class AsdfToMise
   end
 
   def run_command(command, error_message)
-    Bundler.with_unbundled_env do
+    if GDK::Dependencies.bundler_loaded?
+      Bundler.with_unbundled_env do
+        sh = GDK::Shellout.new(command.split, chdir: GDK.config.gdk_root).execute
+        raise StandardError, error_message unless sh.success?
+      end
+    else
       sh = GDK::Shellout.new(command.split, chdir: GDK.config.gdk_root).execute
       raise StandardError, error_message unless sh.success?
     end

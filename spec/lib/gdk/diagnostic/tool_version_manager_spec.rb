@@ -65,21 +65,14 @@ RSpec.describe GDK::Diagnostic::ToolVersionManager do
 
       it 'returns a message' do
         expected = <<~MESSAGE
-          Starting April 1st, 2025, mise will replace asdf as the supported tool version manager for GDK.
+          We're dropping support for asdf in GDK.
 
-          The main benefit of mise is better performance, and it removes the manual setup we had to do
-          with asdf, like installing dependencies in the right order when they depend on each other.
-          There's no need to install plugins separately as mise takes care of everything.
+          You can still use asdf if you need to, for example outside of GDK. But it's no longer supported in GDK and won't be maintained going forward.
 
-          You are currently using asdf. To migrate to mise, run:
+          Mise provides better supply chain security while running faster and avoiding the dependency installation problems that we had to manually fix with asdf.
 
-          1. Go to your GDK directory:
-            cd "#{GDK.config.gdk_root}"
-
-          2. Run the migration task:
-            bundle exec rake mise:migrate
-
-          If you run into any issues during migration, please let us know in this issue: https://gitlab.com/gitlab-org/gitlab-development-kit/-/issues/2360.
+          To migrate, run:
+            gdk update
         MESSAGE
 
         expect(subject.detail).to eq(expected)
@@ -93,7 +86,7 @@ RSpec.describe GDK::Diagnostic::ToolVersionManager do
             ERROR: Your installed version of asdf (`#{asdf_version}`) has a bug that makes it incompatible with GDK.
             Please downgrade to `v0.15.0` or switch to `mise`.
 
-            Starting April 1st, 2025, mise will replace asdf as the supported tool version manager for GDK.
+            We're dropping support for asdf in GDK.
           ERROR
         end
       end

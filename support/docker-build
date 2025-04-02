@@ -42,6 +42,7 @@ cd "$DIR" || { echo "Failed to change directory to $DIR"; exit 1; }
 
 docker build \
   --progress=plain \
+  --build-arg CI="$CI" \
   --build-arg git_remote_origin_url="$REPO_URL" \
   --build-arg git_checkout_branch="$COMMIT" \
   --tag "$IMAGE" .

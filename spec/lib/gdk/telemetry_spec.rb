@@ -108,11 +108,12 @@ RSpec.describe GDK::Telemetry, :with_telemetry do
   end
 
   describe '.client' do
-    before do
-      described_class.instance_variable_set(:@client, nil)
+    let(:mocked_client) { instance_double(GitlabSDK::Client) }
+    let(:ci) { false }
 
-      stub_env('GITLAB_SDK_APP_ID', 'app_id')
-      stub_env('GITLAB_SDK_HOST', 'https://collector')
+    before do
+      stub_env('CI', ci ? '1' : nil)
+      described_class.instance_variable_set(:@client, nil)
 
       allow(GitlabSDK::Client).to receive_messages(new: mocked_client)
     end
@@ -121,13 +122,29 @@ RSpec.describe GDK::Telemetry, :with_telemetry do
       described_class.instance_variable_set(:@client, nil)
     end
 
-    let(:mocked_client) { instance_double(GitlabSDK::Client) }
-
-    it 'initializes the gitlab sdk client with the correct configuration' do
+    it 'initializes the gitlab sdk client with the production configuration' do
       expect(SnowplowTracker::LOGGER).to receive(:level=).with(Logger::WARN)
-      expect(GitlabSDK::Client).to receive(:new).with(app_id: 'app_id', host: 'https://collector', buffer_size: 10).and_return(mocked_client)
+      expect(GitlabSDK::Client).to receive(:new).with(
+        app_id: described_class::ANALYTICS_APP_ID,
+        host: described_class::ANALYTICS_BASE_URL,
+        buffer_size: 10
+      ).and_return(mocked_client)
 
       described_class.client
+    end
+
+    context 'when in CI' do
+      let(:ci) { true }
+
+      it 'initializes the gitlab sdk client with the CI configuration' do
+        expect(GitlabSDK::Client).to receive(:new).with(
+          app_id: described_class::CI_ANALYTICS_APP_ID,
+          host: described_class::ANALYTICS_BASE_URL,
+          buffer_size: 10
+        ).and_return(mocked_client)
+
+        described_class.client
+      end
     end
 
     context 'when client is already initialized' do

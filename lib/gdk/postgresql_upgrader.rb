@@ -10,7 +10,7 @@ module GDK
   class PostgresqlUpgrader
     extend Forwardable
 
-    POSTGRESQL_VERSIONS = %w[14 13 12 11 10 9.6].freeze
+    POSTGRESQL_VERSIONS = %w[16 14 13 12 11 10 9.6].freeze
 
     def_delegators :postgresql, :current_data_dir, :current_version, :upgrade_needed?
 

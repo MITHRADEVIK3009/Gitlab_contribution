@@ -22,6 +22,7 @@ RSpec.describe Group, feature_category: :groups_and_projects do
     it { is_expected.to have_many(:allowed_email_domains) }
     it { is_expected.to have_many(:compliance_management_frameworks) }
     it { is_expected.to have_one(:google_cloud_platform_workload_identity_federation_integration) }
+    it { is_expected.to have_one(:amazon_q_integration) }
     it { is_expected.to have_one(:group_wiki_repository) }
     it { is_expected.to belong_to(:push_rule).inverse_of(:group) }
     it { is_expected.to have_many(:saml_group_links) }
@@ -3216,21 +3217,6 @@ RSpec.describe Group, feature_category: :groups_and_projects do
 
         it_behaves_like 'returns false'
       end
-    end
-  end
-
-  describe '#permanent_deletion_date' do
-    let(:group) { create(:group) }
-    let(:date) { 2.days.from_now }
-
-    before do
-      stub_application_setting(deletion_adjourned_period: 5)
-    end
-
-    it 'returns the sum of the date passed as argument and the deletion_adjourned_period set in application setting' do
-      expected_date = date + 5.days
-
-      expect(group.permanent_deletion_date(date)).to eq(expected_date)
     end
   end
 

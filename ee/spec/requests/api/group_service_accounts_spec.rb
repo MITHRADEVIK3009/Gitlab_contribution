@@ -3,11 +3,16 @@
 require 'spec_helper'
 
 RSpec.describe API::GroupServiceAccounts, :aggregate_failures, feature_category: :user_management do
+  include Auth::DpopTokenHelper
+
   let_it_be(:organization) { create(:organization) }
   let_it_be(:user) { create(:user) }
+  let_it_be(:personal_access_token) { create(:personal_access_token, user: user) }
+  let(:current_user) { create(:user) }
   let(:group) { create(:group, organization: organization) }
   let(:subgroup) { create(:group, :private, parent: group) }
-  let(:service_account_user) { create(:user, :service_account) }
+
+  let_it_be(:service_account_user) { create(:user, :service_account) }
 
   before do
     stub_application_setting_enum('email_confirmation_setting', 'hard')
@@ -408,11 +413,10 @@ RSpec.describe API::GroupServiceAccounts, :aggregate_failures, feature_category:
     end
 
     context 'when request is correct' do
-      let(:service_account_user2) { create(:user, :service_account) }
+      let(:service_account_user2) { create(:user, :service_account, provisioned_by_group: group) }
       let(:regular_user) { create(:user) }
 
       before do
-        service_account_user2.provisioned_by_group_id = group.id
         regular_user.provisioned_by_group_id = group.id
 
         regular_user.save!
@@ -634,6 +638,148 @@ RSpec.describe API::GroupServiceAccounts, :aggregate_failures, feature_category:
     end
   end
 
+  describe "GET /groups/:id/service_accounts/:user_id/personal_access_tokens" do
+    let(:group_id) { group.id }
+    let(:target_user_id) { service_account_user.id }
+    let(:path) { "/groups/#{group_id}/service_accounts/#{target_user_id}/personal_access_tokens" }
+    let(:params) { nil }
+
+    subject(:perform_request) { get(api(path, user), params: params) }
+
+    context 'when the feature is licensed' do
+      before do
+        stub_licensed_features(service_accounts: true)
+      end
+
+      context 'when the user is a top-level-group owner' do
+        before do
+          group.add_owner(user)
+        end
+
+        context 'when the service_account is provisioned_by the group' do
+          let_it_be(:current_user) { user }
+          let_it_be(:active_token1) { create(:personal_access_token, user: service_account_user) }
+          let_it_be(:active_token2) { create(:personal_access_token, user: service_account_user) }
+          let_it_be(:expired_token1) do
+            create(:personal_access_token, user: service_account_user, expires_at: 1.year.ago)
+          end
+
+          let_it_be(:expired_token2) do
+            create(:personal_access_token, user: service_account_user, expires_at: 1.year.ago)
+          end
+
+          let_it_be(:revoked_token1) { create(:personal_access_token, user: service_account_user, revoked: true) }
+          let_it_be(:revoked_token2) { create(:personal_access_token, user: service_account_user, revoked: true) }
+
+          let_it_be(:created_2_days_ago_token) do
+            create(:personal_access_token, user: service_account_user, created_at: 2.days.ago)
+          end
+
+          let_it_be(:named_token) { create(:personal_access_token, user: service_account_user, name: 'test_1') }
+          let_it_be(:last_used_2_days_ago_token) do
+            create(:personal_access_token, user: service_account_user, last_used_at: 2.days.ago)
+          end
+
+          let_it_be(:last_used_2_months_ago_token) do
+            create(:personal_access_token, user: service_account_user, last_used_at: 2.months.ago)
+          end
+
+          let_it_be(:created_at_asc) do
+            [
+              created_2_days_ago_token,
+              active_token1,
+              active_token2,
+              expired_token1,
+              expired_token2,
+              revoked_token1,
+              revoked_token2,
+              named_token,
+              last_used_2_days_ago_token,
+              last_used_2_months_ago_token
+            ]
+          end
+
+          it_behaves_like 'an access token GET API with access token params'
+        end
+
+        context 'when the service_account is not provisioned_by the group' do
+          before do
+            service_account_user.provisioned_by_group_id = nil
+            service_account_user.save!
+          end
+
+          it 'returns error' do
+            perform_request
+
+            expect(response).to have_gitlab_http_status(:not_found)
+          end
+        end
+
+        context 'when the target_user (service_account) is not a service account' do
+          let(:regular_user) { create(:user) }
+
+          before do
+            regular_user.provisioned_by_group_id = group.id
+            regular_user.save!
+          end
+
+          it 'returns bad request error' do
+            get api(
+              "/groups/#{group_id}/service_accounts/#{regular_user.id}/personal_access_tokens", user
+            ), params: params
+
+            expect(response).to have_gitlab_http_status(:bad_request)
+          end
+        end
+      end
+
+      context 'when group does not exist' do
+        let(:group_id) { non_existing_record_id }
+
+        it "returns error" do
+          perform_request
+
+          expect(response).to have_gitlab_http_status(:not_found)
+        end
+      end
+
+      context 'when user is not a top-level-group owner' do
+        before do
+          group.add_maintainer(user)
+        end
+
+        it 'returns error' do
+          perform_request
+
+          expect(response).to have_gitlab_http_status(:forbidden)
+        end
+      end
+
+      context 'without authentication' do
+        it 'returns error' do
+          perform_request
+
+          expect(response).to have_gitlab_http_status(:forbidden)
+        end
+      end
+    end
+
+    context 'when feature is not licensed' do
+      let(:group_id) { group.id }
+
+      before do
+        stub_licensed_features(service_accounts: false)
+        group.add_owner(user)
+      end
+
+      it 'returns error' do
+        perform_request
+
+        expect(response).to have_gitlab_http_status(:forbidden)
+      end
+    end
+  end
+
   describe "POST /groups/:id/service_accounts/:user_id/personal_access_tokens" do
     let(:name) { 'new pat' }
     let(:description) { 'description' }
@@ -777,17 +923,33 @@ RSpec.describe API::GroupServiceAccounts, :aggregate_failures, feature_category:
   end
 
   describe 'DELETE /groups/:id/service_accounts/:user_id/personal_access_tokens/:token_id' do
+    let(:group) { create(:group, organization: organization) }
+    let(:service_account_user) { create(:user, :service_account, provisioned_by_group: group) }
+    let(:admin) { create(:admin) }
+
+    let(:token) { create(:personal_access_token, user: service_account_user) }
     let(:group_id) { group.id }
     let(:user_id) { service_account_user.id }
-    let(:token) { create(:personal_access_token, user: service_account_user) }
     let(:token_id) { token.id }
+    let(:request_path) { "/groups/#{group_id}/service_accounts/#{user_id}/personal_access_tokens/#{token_id}" }
 
-    let(:path) do
-      "/groups/#{group_id}/service_accounts/#{user_id}/personal_access_tokens/#{token_id}"
+    subject(:revoke_token) { delete(api(request_path, current_user)) }
+
+    shared_examples 'successful token revocation' do
+      it 'revokes the token' do
+        revoke_token
+
+        expect(response).to have_gitlab_http_status(:no_content)
+        expect(token.reload.revoked?).to be_truthy
+      end
     end
 
-    subject(:perform_request) do
-      delete(api(path, user))
+    shared_examples 'token deletion unauthorized' do
+      it 'returns a forbidden response' do
+        revoke_token
+
+        expect(response).to have_gitlab_http_status(:forbidden)
+      end
     end
 
     context 'when the feature is licensed' do
@@ -795,128 +957,131 @@ RSpec.describe API::GroupServiceAccounts, :aggregate_failures, feature_category:
         stub_licensed_features(service_accounts: true)
       end
 
-      context 'when the user is an admin', :enable_admin_mode do
-        let_it_be(:user) { create(:admin) }
+      context 'when the requesting user is an admin' do
+        let(:current_user) { admin }
 
-        context 'when the group and token exist' do
-          it 'revokes the token' do
-            perform_request
+        context 'when admin mode is enabled', :enable_admin_mode do
+          it_behaves_like 'successful token revocation'
+        end
 
-            expect(response).to have_gitlab_http_status(:no_content)
-            expect(token.reload.revoked?).to be_truthy
-          end
+        context 'when admin mode is not enabled' do
+          it_behaves_like 'token deletion unauthorized'
         end
       end
 
-      context 'when user is a group owner' do
+      context 'when the requesting user is a group owner' do
         before do
-          group.add_owner(user)
+          group.add_owner(current_user)
         end
 
-        context 'when the group exists' do
-          context 'when the token exists and belongs to the service account user' do
-            # TODO: Test momentarily disabled until we give permissions to group owners to revoke tokens.
-            # See https://gitlab.com/gitlab-org/gitlab/-/merge_requests/184287#note_2406933302
-            it 'revokes the token', skip: 'group owner has currently insufficient permissions' do
-              perform_request
+        context 'when all parameters are valid' do
+          it_behaves_like 'successful token revocation'
+        end
 
-              expect(response).to have_gitlab_http_status(:no_content)
-              expect(token.reload.revoked?).to be_truthy
+        context 'when the revocation service fails' do
+          let(:error_message) { 'error message' }
+
+          before do
+            allow_next_instance_of(::PersonalAccessTokens::RevokeService) do |service|
+              allow(service).to receive(:execute).and_return(
+                ServiceResponse.error(message: error_message)
+              )
             end
           end
 
-          context 'when revocation service fails' do
-            let(:error_message) { 'error message' }
+          it 'returns the error message' do
+            revoke_token
 
-            before do
-              allow_next_instance_of(::PersonalAccessTokens::RevokeService) do |service|
-                allow(service).to receive(:execute).and_return(
-                  ServiceResponse.error(message: error_message)
-                )
-              end
-            end
-
-            it 'returns error message' do
-              perform_request
-
-              expect(response).to have_gitlab_http_status(:bad_request)
-              expect(json_response['message']).to eq('400 Bad request - error message')
-            end
+            expect(response).to have_gitlab_http_status(:bad_request)
+            expect(json_response['message']).to eq('400 Bad request - error message')
           end
+        end
 
-          context 'when token does not exist' do
+        context 'when parameters are invalid' do
+          context 'when the token does not exist' do
             let(:token_id) { non_existing_record_id }
 
             it 'returns not found' do
-              perform_request
+              revoke_token
 
               expect(response).to have_gitlab_http_status(:not_found)
             end
           end
 
-          context 'when token does not belong to service account user' do
-            before do
-              token.user = create(:user)
-              token.save!
-            end
+          context 'when the token does not belong to the service account user' do
+            let(:other_user) { create(:user) }
+            let(:token) { create(:personal_access_token, user: other_user) }
 
             it 'returns not found' do
-              perform_request
+              revoke_token
 
               expect(response).to have_gitlab_http_status(:not_found)
               expect(json_response['message']).to eq("404 Personal Access Token Not Found")
             end
           end
 
-          context 'when service account does not belong to the group' do
+          context 'when the service account does not belong to the group' do
+            let(:other_group) { create(:group) }
+            let_it_be(:service_account_user) { create(:user, :service_account) }
+
             before do
-              service_account_user.provisioned_by_group_id = nil
+              service_account_user.provisioned_by_group_id = other_group.id
               service_account_user.save!
             end
 
-            it 'returns error' do
-              perform_request
+            it 'returns not found' do
+              revoke_token
 
               expect(response).to have_gitlab_http_status(:not_found)
               expect(json_response['message']).to eq('404 User Not Found')
             end
           end
 
+          context 'when the group does not exist' do
+            let(:group_id) { non_existing_record_id }
+
+            it 'returns not found' do
+              revoke_token
+
+              expect(response).to have_gitlab_http_status(:not_found)
+            end
+          end
+
           context 'when target user is not a service account' do
             let(:regular_user) { create(:user) }
             let(:user_id) { regular_user.id }
+            let(:token) { create(:personal_access_token, user: regular_user) }
 
             before do
-              regular_user.provisioned_by_group_id = group.id
-              regular_user.save!
-              token.user = regular_user
-              token.save!
+              regular_user.update!(provisioned_by_group_id: group.id)
             end
 
             it 'returns bad request error' do
-              perform_request
+              revoke_token
 
               expect(response).to have_gitlab_http_status(:bad_request)
             end
           end
         end
-
-        context 'when group does not exist' do
-          let(:group_id) { non_existing_record_id }
-
-          it 'returns error' do
-            perform_request
-
-            expect(response).to have_gitlab_http_status(:not_found)
-          end
-        end
       end
 
-      context 'when user is not a group owner' do
-        it 'throws error' do
-          perform_request
+      context 'when the requesting user does not have sufficient permissions' do
+        context 'when user is not a group owner' do
+          before do
+            group.add_maintainer(current_user)
+          end
 
-          expect(response).to have_gitlab_http_status(:forbidden)
+          it_behaves_like 'token deletion unauthorized'
+        end
+
+        context 'without authentication' do
+          let(:current_user) { nil }
+
+          it 'returns unauthorized' do
+            revoke_token
+
+            expect(response).to have_gitlab_http_status(:unauthorized)
+          end
         end
       end
     end
@@ -924,11 +1089,11 @@ RSpec.describe API::GroupServiceAccounts, :aggregate_failures, feature_category:
     context 'when the feature is not licensed' do
       before do
         stub_licensed_features(service_accounts: false)
-        group.add_owner(user)
+        group.add_owner(current_user)
       end
 
-      it 'returns error' do
-        perform_request
+      it 'returns forbidden' do
+        revoke_token
 
         expect(response).to have_gitlab_http_status(:forbidden)
       end
@@ -964,7 +1129,7 @@ RSpec.describe API::GroupServiceAccounts, :aggregate_failures, feature_category:
             expect(response).to have_gitlab_http_status(:ok)
             expect(token.reload.revoked?).to be_truthy
             expect(json_response['token']).not_to eq(token.token)
-            expect(json_response['expires_at']).to eq((Date.today + 1.week).to_s)
+            expect(json_response['expires_at']).to eq((Time.zone.now.to_date + 1.week).to_s)
           end
         end
       end
@@ -981,7 +1146,7 @@ RSpec.describe API::GroupServiceAccounts, :aggregate_failures, feature_category:
             expect(response).to have_gitlab_http_status(:ok)
             expect(token.reload.revoked?).to be_truthy
             expect(json_response['token']).not_to eq(token.token)
-            expect(json_response['expires_at']).to eq((Date.today + 1.week).to_s)
+            expect(json_response['expires_at']).to eq((Time.zone.now.to_date + 1.week).to_s)
           end
 
           context 'when expiry is defined' do

@@ -2,15 +2,20 @@
 title: asdf
 ---
 
+> [!important]
+> As of **April 1st, 2025**, `asdf` has been replaced by
+> [`mise`](https://gitlab.com/gitlab-org/gitlab-development-kit/-/issues/1683)
+> as the default tool version manager in GDK. Support for `asdf` is now minimal.
+>
+> You should [migrate to `mise`](howto/mise.md) as soon as possible.
+>
+> On **July 31st, 2025**, support for `asdf` in GDK will be removed entirely.
+
 [`asdf`](https://asdf-vm.com/) is a command line tool for installing and updating software such as Ruby, PostgreSQL, Node.js and many others.
 
 `asdf` defers the management of installing and updating software to [plugins](https://github.com/asdf-vm/asdf-plugins).
 
 The [GDK `.tool-versions` file](../.tool-versions) contains the specifics plugins and versions GDK requires.
-
-> [!important]
-> `asdf` will have reduced support and [`mise` will be the new default tool version manager](https://gitlab.com/gitlab-org/gitlab-development-kit/-/issues/1683). You should
-> [migrate to `mise`](howto/mise.md) as soon as possible.
 
 ## `asdf` benefits
 

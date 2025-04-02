@@ -47,7 +47,7 @@ const translations = {
     'DeployTokens|Allows read and write access to the package registry.',
   ),
   projectWritePackageRegistryHelp: s__(
-    'DeployTokens|Allows read, write and delete access to the package registry.',
+    'DeployTokens|Allows read and write access to the package registry.',
   ),
   createTokenFailedAlert: s__('DeployTokens|Failed to create a new deployment token'),
 };

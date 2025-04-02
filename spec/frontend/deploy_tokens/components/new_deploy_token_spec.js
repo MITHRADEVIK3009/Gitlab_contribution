@@ -296,7 +296,7 @@ describe('New Deploy Token', () => {
 
       it('should show the correct help text', () => {
         expect(findWriteRegistryScopeCheckbox().text()).toContain(
-          'Allows read, write and delete access to the package registry.',
+          'Allows read and write access to the package registry.',
         );
       });
     });

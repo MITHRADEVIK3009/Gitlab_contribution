@@ -205,7 +205,7 @@ RSpec.describe Gitlab::Auth::Ldap::User do
       end
 
       it "has user avatar set as synced" do
-        expect(ldap_user.gl_user.user_synced_attributes_metadata.image_synced).to be_truthy
+        expect(ldap_user.gl_user.user_synced_attributes_metadata.avatar_synced).to be_truthy
       end
 
       it "has user avatar set as read-only" do

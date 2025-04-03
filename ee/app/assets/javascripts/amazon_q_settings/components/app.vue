@@ -23,6 +23,7 @@ import HelpPageLink from '~/vue_shared/components/help_page_link/help_page_link.
 import ClipboardButton from '~/vue_shared/components/clipboard_button.vue';
 import { awsIamRoleArnRegex } from '~/lib/utils/regexp';
 import { AVAILABILITY_OPTIONS as AVAILABILITY_OPTIONS_VALUES } from 'ee/ai/settings/constants';
+import HealthCheckList from 'ee/usage_quotas/code_suggestions/components/health_check_list.vue';
 import DisconnectSuccessAlert from './disconnect_success_alert.vue';
 import DisconnectWarningModal from './disconnect_warning_modal.vue';
 
@@ -65,6 +66,7 @@ export default {
     GlFormRadio,
     GlFormCheckbox,
     GlSprintf,
+    HealthCheckList,
     HelpPageLink,
   },
   directives: {
@@ -265,6 +267,7 @@ export default {
   <gl-form @submit.prevent="submit">
     <gl-form-group v-if="ready" :label="s__('AmazonQ|Status')">
       {{ $options.I18N_READY }}
+      <health-check-list />
     </gl-form-group>
     <gl-form-group v-else :label="s__('AmazonQ|Setup')">
       <ol class="gl-mb-0 gl-list-inside gl-pl-0">

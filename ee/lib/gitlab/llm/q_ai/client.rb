@@ -58,6 +58,44 @@ module Gitlab
           end
         end
 
+        def test_auth_app_connection(role_arn: ::Ai::Setting.instance.amazon_q_role_arn)
+          payload = {
+            role_arn: role_arn
+          }
+          test_errors = []
+
+          response = Gitlab::HTTP.post(
+            url(path: "/v1/amazon_q/oauth/application/verify"),
+            body: payload.to_json,
+            headers: request_headers
+          )
+          pp "amazon_q: response code #{response.code}"
+          pp "amazon_q: raw response body #{response.body}"
+
+          if response.code == 200
+            parsed_response_body = ::Gitlab::Json.parse(response.body)
+            pp "amazon_q: parsed_response_body=#{parsed_response_body}"
+            parsed_response = parsed_response_body['detail']
+            # loop through the response and check for errors
+            parsed_response.each do |key, value|
+              if value.is_a?(Hash) && value['status'] == 'FAILED'
+                error_message = value['message'] || "Check failed without specific message"
+                test_errors << "#{key}: #{error_message}"
+              end
+            end
+          else
+            response_message = ::Gitlab::Json.parse(response.body)["detail"] || 'Unknown error'
+            test_errors << "AI Gateway returned code #{response.code}: #{response_message}"
+          end
+
+          pp "amazon_q: errors #{test_errors}"
+          test_errors
+        rescue StandardError => err
+          # Add standard output message
+          Gitlab::ErrorTracking.track_exception(err)
+          err.message
+        end
+
         private
 
         attr_reader :user

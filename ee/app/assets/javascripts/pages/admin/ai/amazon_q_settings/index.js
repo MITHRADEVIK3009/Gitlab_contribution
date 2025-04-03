@@ -5,4 +5,7 @@ import { initSimpleApp } from '~/helpers/init_simple_app_helper';
 
 Vue.use(PortalVue);
 
-initSimpleApp('#js-amazon-q-settings', SettingsApp);
+initSimpleApp('#js-amazon-q-settings', SettingsApp, {
+    withApolloProvider: true,
+    name: 'SettingsApp',
+  });

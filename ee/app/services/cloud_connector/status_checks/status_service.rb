@@ -33,6 +33,8 @@ module CloudConnector
           ::Gitlab::Ai::SelfHosted::AiGateway.probes(@user)
         elsif ::Gitlab::Utils.to_boolean(ENV['CLOUD_CONNECTOR_SELF_SIGN_TOKENS'])
           development_probes
+        # elsif ::Feature.enabled?(:amazon_q_chat_and_code_suggestions, :instance) && ::Ai::AmazonQ.connected?
+        #   default_probes + amazon_q_probes
         else
           default_probes
         end
@@ -54,6 +56,12 @@ module CloudConnector
         [
           CloudConnector::StatusChecks::Probes::HostProbe.new(::Gitlab::AiGateway.self_hosted_url),
           CloudConnector::StatusChecks::Probes::EndToEndProbe.new(@user)
+        ]
+      end
+
+      def amazon_q_probes
+        [
+          CloudConnector::StatusChecks::Probes::AmazonQ::EndToEndProbe.new(@user)
         ]
       end
     end

@@ -11,7 +11,8 @@ module GDK
 
       def run(_ = [])
         GDK::Output.puts("#{GDK::VERSION} (#{version.current_commit.sha})")
-        GDK::Output.puts(version.diff_message)
+        diff_message = version.diff_message
+        GDK::Output.puts(diff_message) if diff_message
 
         true
       end

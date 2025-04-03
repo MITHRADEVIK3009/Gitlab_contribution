@@ -105,6 +105,6 @@ module GDK
     ENV['CPPFLAGS'] = [ENV.fetch('CPPFLAGS', nil), "-I#{icu4c_prefix}/include"].compact.join(' ')
 
     is_atleast_15_4 = Gem::Version.new(`sw_vers --productVersion`.chomp) >= Gem::Version.new('15.4')
-    ENV['CGO_CFLAGS'] = [ENV.fetch('CGO_CFLAGS', nil), "-DHAVE_STRCHRNUL"].compact.join(' ') if is_atleast_15_4
+    ENV['BUNDLE_BUILD__PG_QUERY'] = [ENV.fetch('BUNDLE_BUILD__PG_QUERY', nil), "--with-cflags=-DHAVE_STRCHRNUL"].compact.join(' ') if is_atleast_15_4
   end
 end

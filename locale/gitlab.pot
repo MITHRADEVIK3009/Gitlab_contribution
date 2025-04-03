@@ -6391,9 +6391,6 @@ msgstr ""
 msgid "AmazonQ|Create an identity provider for this GitLab instance within AWS using the following values. %{helpStart}Learn more%{helpEnd}."
 msgstr ""
 
-msgid "AmazonQ|Create fixes for review findings"
-msgstr ""
-
 msgid "AmazonQ|Create unit tests for selected lines of code in Java or Python files"
 msgstr ""
 
@@ -6440,9 +6437,6 @@ msgid "AmazonQ|I'm creating unit tests for the selected lines of code. I'll upda
 msgstr ""
 
 msgid "AmazonQ|I'm creating unit tests for this merge request. I'll update this comment when I'm done."
-msgstr ""
-
-msgid "AmazonQ|I'm generating a fix for this review finding. I'll update this comment when I'm done."
 msgstr ""
 
 msgid "AmazonQ|I'm generating code for this issue. I'll update this comment and open a merge request when I'm done."
@@ -6548,9 +6542,6 @@ msgid "AmazonQ|Within your AWS account, create an IAM role for Amazon Q and the 
 msgstr ""
 
 msgid "AmazonQ|dev"
-msgstr ""
-
-msgid "AmazonQ|fix"
 msgstr ""
 
 msgid "AmazonQ|review"

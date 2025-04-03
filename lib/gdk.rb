@@ -103,5 +103,8 @@ module GDK
     ENV['PKG_CONFIG_PATH'] = [ENV.fetch('PKG_CONFIG_PATH', nil), "#{openssl_prefix}/lib/pkgconfig", "#{icu4c_prefix}/lib/pkgconfig"].compact.join(':')
     ENV['LDFLAGS'] = [ENV.fetch('LDFLAGS', nil), "-L#{icu4c_prefix}/lib"].compact.join(' ')
     ENV['CPPFLAGS'] = [ENV.fetch('CPPFLAGS', nil), "-I#{icu4c_prefix}/include"].compact.join(' ')
+
+    is_atleast_15_4 = Gem::Version.new(`sw_vers --productVersion`.chomp) >= Gem::Version.new('15.4')
+    ENV['CGO_CFLAGS'] = [ENV.fetch('CGO_CFLAGS', nil), "-DHAVE_STRCHRNUL"].compact.join(' ') if is_atleast_15_4
   end
 end

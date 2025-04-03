@@ -63,8 +63,10 @@ RSpec.describe GDK do
       stub_env('PKG_CONFIG_PATH', nil)
       stub_env('LDFLAGS', nil)
       stub_env('CPPFLAGS', nil)
+      stub_env('CGO_CFLAGS', nil)
       allow(described_class).to receive(:`).with('brew --prefix icu4c').and_return('')
       allow(described_class).to receive(:`).with('brew --prefix openssl').and_return('')
+      allow(described_class).to receive(:`).with('sw_vers --productVersion').and_return('15.3.2')
     end
 
     context 'on non-darwin platforms' do

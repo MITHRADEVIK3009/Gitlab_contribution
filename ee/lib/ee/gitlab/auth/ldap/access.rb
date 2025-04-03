@@ -89,10 +89,11 @@ module EE
           end
           # rubocop: enable CodeReuse/ActiveRecord
 
-          # Update user attributes (name and email) if they changed in LDAP
+          # Update user attributes (name, email and image) if they changed in LDAP
           def update_user_attributes
             ldap_email = ldap_user.try(:email)&.last.to_s.downcase
             ldap_name = ldap_user.try(:name)
+            ldap_user_image = ldap_user.try(:image)
 
             return if ldap_email.blank? && ldap_name.blank?
 
@@ -103,6 +104,7 @@ module EE
 
             ::Users::UpdateService.new(user, attrs).execute do |user|
               user.skip_reconfirmation!
+              user.avatar_from_ldap_photo(ldap_user_image) if user.avatar.nil? && ldap_user_image.present?
             end
           end
 

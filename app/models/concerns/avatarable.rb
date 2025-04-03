@@ -104,6 +104,29 @@ module Avatarable
     avatar_mounter.blank_uploader.store_dirs.map { |store, path| File.join(path, identifier) }
   end
 
+  def avatar_from_ldap_photo(jpeg_photo_data)
+    return false if jpeg_photo_data.blank?
+
+    # Validate file size before processing
+    if jpeg_photo_data.bytesize > MAXIMUM_FILE_SIZE
+      errors.add(:avatar, "LDAP photo exceeds maximum file size of #{MAXIMUM_FILE_SIZE / 1024} KB")
+      return false
+    end
+
+    # Ensure we have an avatar uploader instance
+    self.avatar = nil if self.avatar.blank?
+
+    # Use the uploader to store the LDAP photo data
+    if avatar.store_ldap_photo(jpeg_photo_data)
+      avatar.create_upload if avatar.upload.nil?
+
+      true
+    else
+      errors.add(:avatar, "Failed to process LDAP photo")
+      false
+    end
+  end
+
   private
 
   def retrieve_upload_from_batch(identifier)

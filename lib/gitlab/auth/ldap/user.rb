@@ -46,11 +46,6 @@ module Gitlab
           @auth_hash = Gitlab::Auth::Ldap::AuthHash.new(auth_hash)
         end
 
-        def update_profile
-          metadata = super
-          metadata.set_attribute_synced(:image, true)
-        end
-
         def protocol_name
           'LDAP'
         end

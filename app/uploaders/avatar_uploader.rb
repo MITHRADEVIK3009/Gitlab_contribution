@@ -35,6 +35,32 @@ class AvatarUploader < GitlabUploader
     MIME_ALLOWLIST
   end
 
+  def store_ldap_photo(jpeg_photo_data)
+    return false if jpeg_photo_data.blank?
+
+    # Create a sanitized file from the binary data
+    sanitized_file = CarrierWave::SanitizedFile.new(
+      tempfile: StringIO.new(jpeg_photo_data),
+      filename: "ldap_avatar_#{SecureRandom.uuid}.jpg",
+      content_type: 'image/jpeg'
+    )
+
+    # Check if we have an existing file (file is a method from CarrierWave::Uploader::Base)
+    # that returns the currently mounted file in this uploader instance
+    if file.present?
+      # If a file already exists, use the replace method which preserves metadata
+      replace_file_without_saving!(sanitized_file)
+    else
+      # Otherwise use the normal store method for a new file
+      store!(sanitized_file)
+    end
+
+    true
+  rescue StandardError => e
+    GitLab::AppLogger.error("Failed to store LDAP photo: #{e.message}")
+    false
+  end
+
   private
 
   def dynamic_segment

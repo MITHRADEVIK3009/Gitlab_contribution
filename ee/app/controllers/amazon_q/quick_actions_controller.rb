@@ -5,8 +5,6 @@ module AmazonQ
     before_action :set_note_and_noteable
     before_action :authorize_amazon_q_action
 
-    feature_category :duo_chat
-
     def create
       execute_amazon_q_command(permitted_params[:command])
     end

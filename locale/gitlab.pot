@@ -8910,6 +8910,12 @@ msgstr ""
 msgid "Authentication via WebAuthn device failed."
 msgstr ""
 
+msgid "Authentication with Amazon Q endpoint of AI Gateway failed: %{error}"
+msgstr ""
+
+msgid "Authentication with Amazon Q endpoint of AI Gateway succeeded."
+msgstr ""
+
 msgid "Authentication with the AI gateway services failed: %{error}"
 msgstr ""
 

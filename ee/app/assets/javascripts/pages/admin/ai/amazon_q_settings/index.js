@@ -8,4 +8,4 @@ Vue.use(PortalVue);
 initSimpleApp('#js-amazon-q-settings', SettingsApp, {
     withApolloProvider: true,
     name: 'SettingsApp',
-  });
+});

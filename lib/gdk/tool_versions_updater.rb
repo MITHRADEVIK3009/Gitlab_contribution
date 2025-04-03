@@ -119,6 +119,10 @@ module GDK
     end
 
     def write_combined_file(tool_versions)
+      # Temporarily exclude PG 16 on macOS due to `strchrnul` compile error.
+      # See https://gitlab.com/gitlab-org/gitlab-development-kit/-/issues/2556 for more details.
+      tool_versions['postgres'].reject! { |v| v.start_with?('16') } if GDK::Machine.macos? && tool_versions['postgres']
+
       combined_content = tool_versions.filter_map do |tool, versions|
         # TODO: Skipping Ruby versions due to Bundler conflicts during installation.
         # See https://gitlab.com/gitlab-org/gitlab-development-kit/-/issues/2474 for more details.

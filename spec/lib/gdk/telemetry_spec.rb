@@ -159,6 +159,35 @@ RSpec.describe GDK::Telemetry, :with_telemetry do
     end
   end
 
+  describe '.flush_events' do
+    let(:mocked_client) { instance_double(GitlabSDK::Client) }
+
+    before do
+      described_class.instance_variable_set(:@client, nil)
+      allow(described_class).to receive(:client).and_return(mocked_client)
+      allow(mocked_client).to receive(:flush_events)
+    end
+
+    after do
+      described_class.instance_variable_set(:@client, nil)
+    end
+
+    context 'when telemetry endpoint is not reachable' do
+      let(:telemetry_host) { 'example.com' }
+
+      before do
+        allow(Timeout).to receive(:timeout).and_raise(Timeout::Error)
+        allow(described_class).to receive(:telemetry_host).and_return(telemetry_host)
+      end
+
+      it 'shows a warning message' do
+        expect(GDK::Output).to receive(:warn).with("Could not flush telemetry events within #{GDK::Telemetry::FLUSH_TIMEOUT_SECONDS} seconds. Is #{telemetry_host} blocked or unreachable?")
+
+        described_class.flush_events
+      end
+    end
+  end
+
   describe '.init_sentry' do
     let(:config) { instance_double(Sentry::Configuration) }
 

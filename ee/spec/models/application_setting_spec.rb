@@ -29,6 +29,7 @@ RSpec.describe ApplicationSetting, feature_category: :shared, type: :model do
     it { expect(setting.zoekt_indexing_paused).to be false }
     it { expect(setting.zoekt_search_enabled).to be false }
     it { expect(setting.scan_execution_policies_action_limit).to be(10) }
+    it { expect(setting.scan_execution_policies_schedule_limit).to be(0) }
     it { expect(setting.allow_all_integrations).to be true }
     it { expect(setting.allowed_integrations).to eq([]) }
     it { expect(setting.seat_control).to eq(0) }
@@ -54,6 +55,7 @@ RSpec.describe ApplicationSetting, feature_category: :shared, type: :model do
     it { expect(setting.global_search_wiki_enabled).to be(true) }
     it { expect(setting.global_search_block_anonymous_searches_enabled).to be(false) }
     it { expect(setting.global_search_limited_indexing_enabled).to be(false) }
+    it { expect(setting.virtual_registries_endpoints_api_limit).to eq(1000) }
   end
 
   describe 'validations' do
@@ -146,6 +148,20 @@ RSpec.describe ApplicationSetting, feature_category: :shared, type: :model do
                          .only_integer
                          .is_greater_than_or_equal_to(5)
                          .is_less_than_or_equal_to(::Security::ScanResultPolicy::POLICIES_LIMIT)
+      end
+
+      it 'validates scan_execution_policies_action_limit' do
+        is_expected.to validate_numericality_of(:scan_execution_policies_action_limit)
+                         .only_integer
+                         .is_greater_than_or_equal_to(0)
+                         .is_less_than_or_equal_to(20)
+      end
+
+      it 'validates scan_execution_policies_schedule_limit' do
+        is_expected.to validate_numericality_of(:scan_execution_policies_schedule_limit)
+                         .only_integer
+                         .is_greater_than_or_equal_to(0)
+                         .is_less_than_or_equal_to(20)
       end
     end
 
@@ -886,6 +902,19 @@ RSpec.describe ApplicationSetting, feature_category: :shared, type: :model do
           setting.allowed_integrations = ['asana']
           expect(setting).to be_valid
         end
+      end
+    end
+
+    context 'for non-null integer attributes starting from 0' do
+      where(:attribute) do
+        %i[
+          virtual_registries_endpoints_api_limit
+        ]
+      end
+
+      with_them do
+        it { is_expected.to validate_numericality_of(attribute).only_integer.is_greater_than_or_equal_to(0) }
+        it { is_expected.not_to allow_value(nil).for(attribute) }
       end
     end
   end

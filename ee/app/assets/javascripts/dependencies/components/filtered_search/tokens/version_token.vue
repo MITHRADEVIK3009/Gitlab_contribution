@@ -70,14 +70,14 @@ export default {
     },
   },
   computed: {
-    ...mapState('allDependencies', ['componentIds']),
+    ...mapState(['componentIds']),
     tokenValue() {
       return {
         ...this.value,
         // when the token is active (dropdown is open), we set the value to null to prevent an UX issue
         // in which only the last selected item is being displayed.
         // more information: https://gitlab.com/gitlab-org/gitlab-ui/-/issues/2381
-        data: this.active ? null : this.selectedVersionIds,
+        data: this.active ? '' : this.selectedVersionIds,
       };
     },
     queryVariables() {

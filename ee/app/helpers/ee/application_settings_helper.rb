@@ -83,6 +83,7 @@ module EE
         *::Search::Zoekt::Settings.all_settings.keys,
         :duo_workflow_oauth_application_id,
         :scan_execution_policies_action_limit,
+        :scan_execution_policies_schedule_limit,
         :secret_detection_service_auth_token,
         :secret_detection_service_url,
         :fetch_observability_alerts_from_cloud,
@@ -156,6 +157,7 @@ module EE
           allow_top_level_group_owners_to_create_service_accounts
           secret_detection_service_auth_token
           secret_detection_service_url
+          virtual_registries_endpoints_api_limit
         ]
     end
 

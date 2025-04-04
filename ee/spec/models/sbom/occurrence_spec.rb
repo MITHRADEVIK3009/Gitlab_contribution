@@ -417,20 +417,8 @@ RSpec.describe Sbom::Occurrence, type: :model, feature_category: :dependency_man
     end
 
     with_them do
-      context "when the feature flag 'filter_unknown_licenses_by_spdx_identifier' is disabled" do
-        before do
-          stub_feature_flags(filter_unknown_licenses_by_spdx_identifier: false)
-        end
-
-        let_it_be(:occurrence_5) { create(:sbom_occurrence) }
-
-        it "returns the expected occurrences" do
-          expect(described_class.by_licenses(input)).to match_array(expected)
-        end
-      end
-
       it "returns the expected occurrences" do
-        expect(described_class.by_licenses(input, empty_licenses_as_unknown: false)).to match_array(expected)
+        expect(described_class.by_licenses(input)).to match_array(expected)
       end
     end
   end
@@ -452,20 +440,8 @@ RSpec.describe Sbom::Occurrence, type: :model, feature_category: :dependency_man
     end
 
     with_them do
-      context "when the feature flag 'filter_unknown_licenses_by_spdx_identifier' is disabled" do
-        before do
-          stub_feature_flags(filter_unknown_licenses_by_spdx_identifier: false)
-        end
-
-        let_it_be(:occurrence_5) { create(:sbom_occurrence) }
-
-        it "returns the expected occurrences" do
-          expect(described_class.by_primary_license(input)).to match_array(expected)
-        end
-      end
-
       it "returns the expected occurrences" do
-        expect(described_class.by_primary_license(input, empty_licenses_as_unknown: false)).to match_array(expected)
+        expect(described_class.by_primary_license(input)).to match_array(expected)
       end
     end
   end
@@ -802,7 +778,8 @@ RSpec.describe Sbom::Occurrence, type: :model, feature_category: :dependency_man
             blob_path: "/#{occurrence.project.full_path}/-/blob/#{occurrence.commit_sha}/#{occurrence.input_file_path}",
             path: occurrence.input_file_path,
             top_level: false,
-            ancestors: []
+            ancestors: [],
+            dependency_paths: []
           }
         )
       end
@@ -840,7 +817,8 @@ RSpec.describe Sbom::Occurrence, type: :model, feature_category: :dependency_man
                          "#{occurrence.input_file_path}",
               path: occurrence.input_file_path,
               top_level: false,
-              ancestors: []
+              ancestors: [],
+              dependency_paths: []
             }
           )
         end
@@ -855,7 +833,8 @@ RSpec.describe Sbom::Occurrence, type: :model, feature_category: :dependency_man
               blob_path: nil,
               path: nil,
               top_level: false,
-              ancestors: []
+              ancestors: [],
+              dependency_paths: []
             }
           )
         end

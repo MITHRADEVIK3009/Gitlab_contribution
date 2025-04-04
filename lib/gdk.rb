@@ -104,7 +104,7 @@ module GDK
     ENV['LDFLAGS'] = [ENV.fetch('LDFLAGS', nil), "-L#{icu4c_prefix}/lib"].compact.join(' ')
     ENV['CPPFLAGS'] = [ENV.fetch('CPPFLAGS', nil), "-I#{icu4c_prefix}/include"].compact.join(' ')
 
-    is_atleast_15_4 = Gem::Version.new(`sw_vers --productVersion`.chomp) >= Gem::Version.new('15.4')
-    ENV['BUNDLE_BUILD__PG_QUERY'] = [ENV.fetch('BUNDLE_BUILD__PG_QUERY', nil), "--with-cflags=-DHAVE_STRCHRNUL"].compact.join(' ') if is_atleast_15_4
+    is_atleast_15_3 = Gem::Version.new(`sw_vers --productVersion`.chomp) >= Gem::Version.new('15.3')
+    ENV['BUNDLE_BUILD__PG_QUERY'] = [ENV.fetch('BUNDLE_BUILD__PG_QUERY', nil), "--with-cflags=-DHAVE_STRCHRNUL"].compact.join(' ') if is_atleast_15_3
   end
 end

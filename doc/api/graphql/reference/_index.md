@@ -41747,7 +41747,6 @@ Status of a merge train's car.
 | <a id="carstatusskip_merged"></a>`SKIP_MERGED` | Car's status: skip_merged. |
 | <a id="carstatusstale"></a>`STALE` | Car's status: stale. |
 
-<<<<<<< HEAD
 ### `CertificateSource`
 
 Source from which a certificate originates.
@@ -41757,19 +41756,6 @@ Source from which a certificate originates.
 | <a id="certificatesourcegitlab_provided"></a>`GITLAB_PROVIDED` | Certificate is provided by GitLab. |
 | <a id="certificatesourceuser_provided"></a>`USER_PROVIDED` | Certificate is provided by the user. |
 
-### `CiCatalogResourceComponentInputType`
-
-Available input types.
-
-| Value | Description |
-| ----- | ----------- |
-| <a id="cicatalogresourcecomponentinputtypearray"></a>`ARRAY` | Array input. |
-| <a id="cicatalogresourcecomponentinputtypeboolean"></a>`BOOLEAN` | Boolean input. |
-| <a id="cicatalogresourcecomponentinputtypenumber"></a>`NUMBER` | Number input. |
-| <a id="cicatalogresourcecomponentinputtypestring"></a>`STRING` | String input. |
-
-=======
->>>>>>> e9d38bc37821db24415b456d9c4b095078c95d45
 ### `CiCatalogResourceScope`
 
 Values for scoping catalog resources.

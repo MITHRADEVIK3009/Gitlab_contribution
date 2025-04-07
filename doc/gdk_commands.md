@@ -277,7 +277,7 @@ gdk pristine
 
 ## Cleanup
 
-Over time, your GDK may contain large log files in addition to asdf-installed
+Over time, your GDK may contain large log files in addition to mise-installed
 software that's no longer required. To cleanup your GDK, run:
 
 ```shell
@@ -293,9 +293,9 @@ run:
 GDK_CLEANUP_CONFIRM=true gdk cleanup
 ```
 
-The `gdk cleanup` command may remove asdf software that you are using
+The `gdk cleanup` command may remove mise software that you are using
 for other projects outside of the GDK. To avoid removing
-asdf-installed software, run `gdk cleanup` with the `GDK_CLEANUP_SOFTWARE` variable:
+mise-installed software, run `gdk cleanup` with the `GDK_CLEANUP_SOFTWARE` variable:
 
 ```shell
 GDK_CLEANUP_SOFTWARE=false gdk cleanup

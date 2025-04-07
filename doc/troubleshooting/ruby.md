@@ -8,15 +8,15 @@ The following are possible solutions to problems you might encounter with Ruby a
 
 If you receive an error that the `gdk` command can't be found, it's often because of either:
 
-- An environment issue. The Ruby environment that GDK was installed with is no longer available. For most people, this is because `asdf` is no longer
-  properly configured. To check if your Ruby is currently managed by `asdf`, run:
+- An environment issue. The Ruby environment that GDK was installed with is no longer available. For most people, this is because `mise` is no longer
+  properly configured. To check if your Ruby is managed by `mise`, run:
 
   ```shell
   which ruby
   ```
 
-  For most people, this command returns `/Users/<name>/.asdf/shims/ruby`. If this command returns something else and you haven't set up your own
-  Ruby environment, follow the [Install `asdf`](https://asdf-vm.com/guide/getting-started.html#_3-install-asdf) instructions to reconfigure `asdf`.
+  For most people, this command returns `/Users/<name>/.local/share/mise/shims/ruby`. If this command returns something else and you haven't set up your own
+  Ruby environment, follow the [Install `mise`](https://mise.jdx.dev/installing-mise.html) instructions to reconfigure `mise`.
 
 - A missing gem issue. The Ruby environment is correctly configured but the `gitlab-development-kit` gem is no longer installed. To restore the
   `gitlab-development-kit` gem that provides the `gdk` command, run:

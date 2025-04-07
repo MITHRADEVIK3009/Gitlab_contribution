@@ -50,7 +50,7 @@ In these instructions, we assume you [set up `registry.test`](local_network.md).
 1. Locate the Docker daemon configuration file and set the `insecure-registries` directive to point to the local registry `registry.test:5100`:
    - For Rancher Desktop, see [modify Docker daemon configuration in Rancher Desktop VM](https://github.com/rancher-sandbox/rancher-desktop/discussions/1477).
    - For Colima, see [How to customize Docker config e.g. add insecure registries?](https://github.com/abiosoft/colima/blob/main/docs/FAQ.md#how-to-customize-docker-config-eg-add-insecure-registries).
-   - For general information, see the [Docker documentation](https://docs.docker.com/registry/insecure/#deploy-a-plain-http-registry).
+   - For general information, see the [CNCF documentation](https://distribution.github.io/distribution/about/insecure/#deploy-a-plain-http-registry).
 1. Restart the Docker engine.
 1. Run `gdk reconfigure`.
 1. Run `gdk restart`.
@@ -65,7 +65,7 @@ This section is relevant if you set `self_signed: true` in your `gdk.yml`.
 
 Since the registry is self-signed, Docker treats it as *insecure*. The certificate must be in your
 GDK root, called `registry_host.crt`, and must be copied as `ca.crt` to the
-[appropriate Docker configuration location](https://docs.docker.com/registry/insecure/#use-self-signed-certificates).
+[appropriate configuration location](https://distribution.github.io/distribution/about/insecure/#use-self-signed-certificates).
 
 If you are using Docker Desktop for Mac, GDK includes the shorthand:
 
@@ -704,7 +704,7 @@ To import existing repositories into the new metadata database registry:
    ```
 
 1. Run the following commands:
-   
+
    ```shell
    gdk reconfigure
    gdk import-registry-data

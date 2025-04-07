@@ -84,7 +84,7 @@ RSpec.describe Packages::Nuget::ExtractionWorker, type: :worker, feature_categor
           package_name_pattern: package_name_pattern,
           minimum_access_level_for_push: minimum_access_level_for_push
         )
-        package.update!(creator: user)
+        package.update!(creator: package_creator)
       end
 
       shared_examples 'protected package' do
@@ -101,16 +101,19 @@ RSpec.describe Packages::Nuget::ExtractionWorker, type: :worker, feature_categor
         end
       end
 
-      where(:package_name_pattern, :minimum_access_level_for_push, :user, :shared_examples_name) do
+      where(:package_name_pattern, :minimum_access_level_for_push, :package_creator, :shared_examples_name) do
         ref(:package_name)               | :maintainer | ref(:project_developer)  | 'protected package'
         ref(:package_name)               | :maintainer | ref(:project_maintainer) | 'updates package and package file'
+        ref(:package_name)               | :maintainer | nil                      | 'protected package'
         ref(:package_name)               | :owner      | ref(:project_maintainer) | 'protected package'
         ref(:package_name)               | :owner      | ref(:project_owner)      | 'updates package and package file'
         ref(:package_name)               | :admin      | ref(:project_owner)      | 'protected package'
         ref(:package_name)               | :admin      | ref(:instance_admin)     | 'updates package and package file'
+        ref(:package_name)               | :admin      | nil                      | 'protected package'
 
         lazy { "Other.#{package_name}" } | :maintainer | ref(:project_owner)      | 'updates package and package file'
         lazy { "Other.#{package_name}" } | :admin      | ref(:project_owner)      | 'updates package and package file'
+        lazy { "Other.#{package_name}" } | :admin      | nil                      | 'updates package and package file'
       end
 
       with_them do

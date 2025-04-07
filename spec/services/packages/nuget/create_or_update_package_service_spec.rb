@@ -182,6 +182,7 @@ RSpec.describe Packages::Nuget::CreateOrUpdatePackageService, feature_category: 
       let_it_be(:project_maintainer) { create(:user, maintainer_of: project) }
       let_it_be(:project_owner) { project.owner }
       let_it_be(:instance_admin) { create(:admin) }
+      let_it_be(:deploy_token) { create(:deploy_token, :project, projects: [project], write_package_registry: true) }
 
       before do
         package_protection_rule.update!(
@@ -215,22 +216,42 @@ RSpec.describe Packages::Nuget::CreateOrUpdatePackageService, feature_category: 
         end
       end
 
+      shared_examples 'protected package from deploy token' do
+        let(:service) { described_class.new(project, deploy_token, params) }
+        let(:user) { nil }
+
+        it_behaves_like 'protected package'
+      end
+
+      shared_examples 'valid package from deploy token' do
+        let(:service) { described_class.new(project, deploy_token, params) }
+        let(:user) { nil }
+
+        it_behaves_like 'valid package'
+      end
+
+      # rubocop:disable Layout/LineLength -- Avoid formatting to keep one-line table syntax
       where(:package_name_pattern, :minimum_access_level_for_push, :user, :shared_examples_name) do
         ref(:package_name)               | :maintainer | ref(:project_developer)  | 'protected package'
         ref(:package_name)               | :maintainer | ref(:project_maintainer) | 'valid package'
         ref(:package_name)               | :maintainer | ref(:project_owner)      | 'valid package'
         ref(:package_name)               | :maintainer | ref(:instance_admin)     | 'valid package'
+        ref(:package_name)               | :maintainer | ref(:deploy_token)       | 'protected package from deploy token'
 
         ref(:package_name)               | :owner      | ref(:project_maintainer) | 'protected package'
         ref(:package_name)               | :owner      | ref(:project_owner)      | 'valid package'
         ref(:package_name)               | :owner      | ref(:instance_admin)     | 'valid package'
+        ref(:package_name)               | :owner      | ref(:deploy_token)       | 'protected package from deploy token'
 
         ref(:package_name)               | :admin      | ref(:project_owner)      | 'protected package'
         ref(:package_name)               | :admin      | ref(:instance_admin)     | 'valid package'
+        ref(:package_name)               | :admin      | ref(:deploy_token)       | 'protected package from deploy token'
 
         lazy { "Other.#{package_name}" } | :maintainer | ref(:project_owner)      | 'valid package'
         lazy { "Other.#{package_name}" } | :admin      | ref(:project_owner)      | 'valid package'
+        lazy { "Other.#{package_name}" } | :admin      | ref(:deploy_token)       | 'valid package from deploy token'
       end
+      # rubocop:enable Layout/LineLength
 
       with_them do
         it_behaves_like params[:shared_examples_name]

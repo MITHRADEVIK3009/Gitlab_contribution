@@ -60,7 +60,8 @@ module Gitlab
 
         def test_auth_app_connection(role_arn: ::Ai::Setting.instance.amazon_q_role_arn)
           payload = {
-            role_arn: role_arn
+            role_arn: role_arn,
+            code: create_auth_grant_new
           }
           test_errors = []
 
@@ -78,9 +79,10 @@ module Gitlab
             parsed_response = parsed_response_body['detail']
             # loop through the response and check for errors
             parsed_response.each do |key, value|
+              pp "amazon_q: key=#{key}, value=#{value}"
               if value.is_a?(Hash) && value['status'] == 'FAILED'
                 error_message = value['message'] || "Check failed without specific message"
-                test_errors << "#{key}: #{error_message}"
+                test_errors << { key => error_message }
               end
             end
           else

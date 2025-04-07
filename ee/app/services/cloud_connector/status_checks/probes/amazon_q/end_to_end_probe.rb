@@ -11,6 +11,12 @@ module CloudConnector
           validate :check_user_exists
           validate :validate_auth_app
 
+          ERROR_MESSAGES = {
+            'GITLAB_INSTANCE_REACHABILITY' => -> { _('GitLab instance is unreachable from Amazon Q') },
+            'GITLAB_CREDENTIAL_VALIDITY' => -> { _('GitLab instance authentication failed') },
+            'DEFAULT' => -> { _('Amazon Q connectivity check failed') }
+          }.freeze
+
           def initialize(user)
             @user = user
           end
@@ -36,15 +42,22 @@ module CloudConnector
             return if error_list.empty?
 
             error_list.each do |error|
-              pp "amazon_q: error=#{error}"
-              errors.add(:base, failure_text(error))
+              if error.is_a?(Hash)
+                error.each_pair do |key, value|
+                  errors.add(:base, failure_text(key, value))
+                end
+              else
+                errors.add(:base, failure_text('DEFAULT', error))
+              end
             end
+
             pp "amazon_q: errors=#{errors}"
             errors
           end
 
-          def failure_text(error)
-            format(_('Authentication with Amazon Q endpoint of AI Gateway failed: %{error}'), error: error)
+          def failure_text(error_key, error)
+            message = ERROR_MESSAGES[error_key]&.call || ERROR_MESSAGES['DEFAULT'].call
+            format('%{message}. Error: %{error}', message: message, error: error)
           end
         end
       end

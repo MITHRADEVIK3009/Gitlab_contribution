@@ -251,10 +251,10 @@ To configure GDK and KAS:
    ```
 
 1. Perform steps required to [run KAS from within GDK](#run-kas-from-within-gdk).
-1. Configure the `kubectl` plugin for `asdf`:
+1. Configure the `kubectl` plugin for `mise`:
 
    ```shell
-   asdf list kubectl | sort -n | head -n 1 | xargs -I{} asdf global kubectl {}
+   mise list kubectl | sort -n | head -n 1 | xargs -I{} mise use -g kubectl@{}
    ```
 
 1. Fetch the CA certificate that GOB (GitLab Observability Backend) uses:
@@ -274,10 +274,10 @@ To configure GDK and KAS:
      <...>
    ```
 
-1. Uninstall the `asdf` installation of Go to avoid issues:
+1. Uninstall the `mise` installation of Go to avoid issues:
 
    ```shell
-   asdf uninstall golang 1.19.3
+   mise uninstall golang 1.19.3
    ```
 
    Sign out and sign back in to the `dev` account in order for changes to take effect.

@@ -94,7 +94,7 @@ If you do not have access, complete the [GCP access request template](https://gi
 Prerequisites:
 
 - Install the [`gcloud` CLI](https://cloud.google.com/sdk/docs/install).
-- Optional. If you use [`asdf`](https://asdf-vm.com/) for runtime version
+- Optional. If you use [`mise`](mise.md) for runtime version
   management, install `gcloud` with the [`asdf gcloud` plugin](https://github.com/jthegedus/asdf-gcloud).
 
 To create a sandbox Google Cloud project:
@@ -178,8 +178,8 @@ that installs dependencies defined in the AI Gateway [tool version file](https:/
 The currently activated Python version 3.XX.X is not supported by the project (~3.10.0).
 ```
 
-To resolve this issue, you should install the following dependency versions with `asdf`:
+To resolve this issue, you should install the following dependency versions with `mise`:
 
 ```shell
-asdf install python 3.10.14
+mise install python 3.10.14
 ```

@@ -42,8 +42,8 @@ Building `pgvector` can fail with a `fatal error: 'stdio.h' file not found` erro
 ```plaintext
 clang: warning: no such sysroot directory: '/Library/Developer/CommandLineTools/SDKs/MacOSX13.0.sdk' [-Wmissing-sysroot]
 In file included from src/ivfbuild.c:1:
-In file included from /Users/myuser/.asdf/installs/postgres/13.9/include/server/postgres.h:46:
-/Users/myuser/.asdf/installs/postgres/13.9/include/server/c.h:59:10: fatal error: 'stdio.h' file not found
+In file included from /Users/myuser/.local/share/mise/installs/postgres/14.9/include/server/postgres.h:46:
+/Users/myuser/.local/share/mise/installs/postgres/14.9/include/server/c.h:59:10: fatal error: 'stdio.h' file not found
 #include <stdio.h>
          ^~~~~~~~~
 1 error generated.
@@ -59,8 +59,8 @@ To fix this, you should uninstall and reinstall PostgreSQL using the
 following commands:
 
 ```shell
-asdf uninstall postgres <version>
-asdf install postgres <version>
+mise uninstall postgres <version>
+mise install postgres <version>
 ```
 
 See [the PostgreSQL troubleshooting guide](../troubleshooting/postgresql.md#fix-a-build-error-with-pgvector-extension-due-to-xcode-sdk-path-changes-on-macos) for more details.

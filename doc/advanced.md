@@ -150,7 +150,7 @@ for details and instructions about how to apply this change.
 ### Arch and Manjaro Linux
 
 The following are instructions for Arch and Manjaro users that don't want
-[GDK to manage their dependencies with `asdf`](_index.md#install-dependencies).
+[GDK to manage their dependencies with `mise`](_index.md#install-dependencies).
 These steps should also work for other
 [Arch-based distribution](https://wiki.archlinux.org/index.php/Arch-based_distributions) that use systemd.
 
@@ -171,7 +171,7 @@ To install dependencies for Arch Linux:
 The Arch Linux core repository no longer contains the `runit` package. You must
 install [`runit-systemd`](https://aur.archlinux.org/packages/runit-systemd/) from the Arch User Repository (AUR).
 
-If you're installing dependencies with [`asdf`](_index.md#install-dependencies), `runit-systemd` is
+If you're installing dependencies with [`mise`](_index.md#install-dependencies), `runit-systemd` is
 installed as part of the `make bootstrap` command.
 
 You can use an [AUR package helper](https://wiki.archlinux.org/index.php/AUR_helpers):
@@ -197,7 +197,7 @@ You can use an [AUR package helper](https://wiki.archlinux.org/index.php/AUR_hel
 ### Fedora
 
 > [!note]
-> These instructions don't account for using `asdf` for managing some dependencies.
+> These instructions don't account for using `mise` for managing some dependencies.
 
 We assume you are using Fedora >= 31.
 
@@ -249,7 +249,7 @@ before continuing.
 ### CentOS
 
 > [!note]
-> These instructions don't account for using `asdf` for managing some dependencies.
+> These instructions don't account for using `mise` for managing some dependencies.
 
 We assume you are using CentOS >= 8.
 
@@ -278,7 +278,7 @@ Follow [runit install instruction](#runit) to install it manually.
 ### Red Hat Enterprise Linux
 
 > [!note]
-> These instructions don't account for using `asdf` for managing some dependencies, and
+> These instructions don't account for using `mise` for managing some dependencies, and
 > were tested on RHEL 8.3.
 
 To install dependencies for RHEL:
@@ -313,7 +313,7 @@ Follow [runit install instruction](#runit) to install it manually.
 ### OpenSUSE
 
 > [!note]
-> These instructions don't account for using `asdf` for managing some dependencies.
+> These instructions don't account for using `mise` for managing some dependencies.
 
 This was tested on `openSUSE Tumbleweed (20200628)`.
 
@@ -430,7 +430,7 @@ sudo xbps-install ruby ruby-devel minio icu icu-libs icu-devel \
 This platform is not officially supported, but it is supported by wider community members.
 
 The following are instructions for Gentoo users who don't want
-[GDK to manage their dependencies with `asdf`](_index.md#install-dependencies).
+[GDK to manage their dependencies with `mise`](_index.md#install-dependencies).
 
 Install the required packages:
 
@@ -500,7 +500,7 @@ You can set up GDK on Windows by using the Windows Subsystem for Linux (version 
 
 Once WSL is set up, you can follow the same instructions for your Linux system. See [supported platforms](../README.md#supported-platforms).
 
-The prerequisites for WSL, and the use of `asdf` to manage dependencies, are the same as for any other Linux installation.
+The prerequisites for WSL, and the use of `mise` to manage dependencies, are the same as for any other Linux installation.
 
 **Setting up the Windows Subsystem for Linux:**
 
@@ -569,27 +569,19 @@ Increase the allocation to WSL to meet the minimum requirements. See [Supported 
 
 Some functions (and specs) require a special Ruby installed with additional [patches](https://gitlab.com/gitlab-org/gitlab-build-images/-/tree/master/patches/ruby).
 These patches are already applied when running on GitLab CI/CD or when using GitLab Compose Kit,
-but since GitLab Development Kit uses `asdf` they must be manually enabled.
+but since GitLab Development Kit uses `mise` they must be manually enabled.
 
 To recompile Ruby with adding additional patches do the following:
 
 ```shell
-asdf uninstall ruby
+mise uninstall ruby
 
-# Compile Ruby 2.7.5
+# Compile Ruby 3.3.7
 export RUBY_APPLY_PATCHES="$(cat <<EOF
-https://gitlab.com/gitlab-org/gitlab-build-images/-/raw/master/patches/ruby/2.7/debug-segfault.patch
-https://gitlab.com/gitlab-org/gitlab-build-images/-/raw/master/patches/ruby/2.7/thread-memory-allocations.patch
+https://gitlab.com/gitlab-org/gitlab-build-images/-/raw/master/patches/ruby/3.3/thread-memory-allocations.patch
 EOF
 )"
-asdf install ruby 2.7.5
-
-# Compile Ruby 3.0.4
-export RUBY_APPLY_PATCHES="$(cat <<EOF
-https://gitlab.com/gitlab-org/gitlab-build-images/-/raw/master/patches/ruby/3.0/thread-memory-allocations.patch
-EOF
-)"
-asdf install ruby 3.0.4
+mise install ruby 3.3.7
 ```
 
 You can later verify that patches were properly applied:

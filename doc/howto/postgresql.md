@@ -116,10 +116,10 @@ version:
    brew install postgresql@12
    ```
 
-   If you are using [`asdf`](https://github.com/asdf-vm/asdf), the GDK [.tool-versions](https://gitlab.com/gitlab-org/gitlab-development-kit/-/blob/main/.tool-versions) file includes required PostgreSQL versions and can be installed by running:
+   If you are using [`mise`](mise.md), the GDK [.tool-versions](https://gitlab.com/gitlab-org/gitlab-development-kit/-/blob/main/.tool-versions) file includes required PostgreSQL versions, which can be installed by running:
 
    ```shell
-   asdf install
+   mise install
    ```
 
 1. Initialize a new data folder with the new version of PostgreSQL by running `make`:
@@ -176,7 +176,7 @@ gdk psql-geo --help
 
 ### Error while installing PostgreSQL 16: ICU library not found
 
-You might encounter this error after running `asdf install postgres 16.2`:
+You might encounter this error after running `mise install postgres 16.2`:
 
 ```plaintext
 checking whether to build with ICU support... yes

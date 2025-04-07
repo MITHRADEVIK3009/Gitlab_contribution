@@ -330,8 +330,8 @@ To fix this error, perform the following steps in your terminal:
    This error occurs because the `isysroot` parameter in `pg_config` is pointing to the wrong path. To fix this, you should uninstall and reinstall PostgreSQL using the following commands:
 
    ```shell
-   asdf uninstall postgresql <version>
-   asdf install postgresql <version>
+   mise uninstall postgres <version>
+   mise install postgres <version>
    ```
 
 1. Once the reinstallation is complete, run `make install` again.

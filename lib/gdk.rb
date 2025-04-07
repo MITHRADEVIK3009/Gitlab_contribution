@@ -41,7 +41,7 @@ module GDK
     @pwd = Dir.pwd
     Dir.chdir(GDK.root)
 
-    set_icu4c_paths
+    set_mac_env_vars
     setup_rake
 
     Command.run(ARGV)
@@ -77,9 +77,12 @@ module GDK
     sh
   end
 
-  def self.set_icu4c_paths
-    # This is a temporary work around to facilitate the postgres 16 upgrade.
-    # See https://gitlab.com/gitlab-org/gitlab-development-kit/-/work_items/2522
+  def self.set_mac_env_vars
+    # This is a temporary work around to facilitate issues with icu4c & strchnul errors in macOS 15.4 update
+    # See:
+    # https://gitlab.com/gitlab-org/gitlab-development-kit/-/work_items/2522
+    # https://gitlab.com/gitlab-org/gitlab-development-kit/-/work_items/2556
+    # https://gitlab.com/gitlab-org/gitlab-development-kit/-/issues/2558
     return unless RUBY_PLATFORM.include?('darwin')
 
     unless system('which brew > /dev/null 2>&1')
@@ -100,11 +103,13 @@ module GDK
       exit(-1)
     end
 
+    macos_version = `sw_vers --productVersion`.chomp
+    is_atleast_15_3 = Gem::Version.new(macos_version) >= Gem::Version.new('15.3')
+
     ENV['PKG_CONFIG_PATH'] = [ENV.fetch('PKG_CONFIG_PATH', nil), "#{openssl_prefix}/lib/pkgconfig", "#{icu4c_prefix}/lib/pkgconfig"].compact.join(':')
     ENV['LDFLAGS'] = [ENV.fetch('LDFLAGS', nil), "-L#{icu4c_prefix}/lib"].compact.join(' ')
     ENV['CPPFLAGS'] = [ENV.fetch('CPPFLAGS', nil), "-I#{icu4c_prefix}/include"].compact.join(' ')
-
-    is_atleast_15_3 = Gem::Version.new(`sw_vers --productVersion`.chomp) >= Gem::Version.new('15.3')
     ENV['BUNDLE_BUILD__PG_QUERY'] = [ENV.fetch('BUNDLE_BUILD__PG_QUERY', nil), "--with-cflags=-DHAVE_STRCHRNUL"].compact.join(' ') if is_atleast_15_3
+    ENV['MACOSX_DEPLOYMENT_TARGET'] = macos_version
   end
 end

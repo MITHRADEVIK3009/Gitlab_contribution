@@ -57,13 +57,14 @@ RSpec.describe GDK do
     end
   end
 
-  describe '.set_icu4c_paths' do
+  describe '.set_mac_env_vars' do
     before do
       stub_const('RUBY_PLATFORM', platform)
       stub_env('PKG_CONFIG_PATH', nil)
       stub_env('LDFLAGS', nil)
       stub_env('CPPFLAGS', nil)
       stub_env('BUNDLE_BUILD__PG_QUERY', nil)
+      stub_env('MACOSX_DEPLOYMENT_TARGET', nil)
       allow(described_class).to receive(:`).with('brew --prefix icu4c').and_return('')
       allow(described_class).to receive(:`).with('brew --prefix openssl').and_return('')
       allow(described_class).to receive(:`).with('sw_vers --productVersion').and_return('15.3.2')
@@ -73,7 +74,7 @@ RSpec.describe GDK do
       let(:platform) { 'x86_64-linux' }
 
       it 'does not set icu4c paths' do
-        described_class.set_icu4c_paths
+        described_class.set_mac_env_vars
 
         expect(ENV.fetch('PKG_CONFIG_PATH', nil)).to be_nil
         expect(ENV.fetch('LDFLAGS', nil)).to be_nil
@@ -93,13 +94,15 @@ RSpec.describe GDK do
           allow(described_class).to receive(:`).with('brew --prefix openssl').and_return("#{openssl_prefix}\n")
         end
 
-        it 'sets PKG_CONFIG_PATH, LDFLAGS, and CPPFLAGS using brew prefix commands' do
-          described_class.set_icu4c_paths
+        it 'sets successfully sets all required environment variables' do
+          described_class.set_mac_env_vars
 
           expected_pkg_config_path = "#{openssl_prefix}/lib/pkgconfig:#{icu4c_prefix}/lib/pkgconfig"
           expect(ENV.fetch('PKG_CONFIG_PATH', nil)).to eq(expected_pkg_config_path)
           expect(ENV.fetch('LDFLAGS', nil)).to eq("-L#{icu4c_prefix}/lib")
           expect(ENV.fetch('CPPFLAGS', nil)).to eq("-I#{icu4c_prefix}/include")
+          expect(ENV.fetch('BUNDLE_BUILD__PG_QUERY', nil)).to eq('--with-cflags=-DHAVE_STRCHRNUL')
+          expect(ENV.fetch('MACOSX_DEPLOYMENT_TARGET', nil)).to eq('15.3.2')
         end
       end
 
@@ -111,7 +114,7 @@ RSpec.describe GDK do
         end
 
         it 'outputs an error and exits' do
-          expect { described_class.set_icu4c_paths }.to throw_symbol(:exit)
+          expect { described_class.set_mac_env_vars }.to throw_symbol(:exit)
 
           expect(GDK::Output).to have_received(:error).with('ERROR: Homebrew is required but cannot be found.')
           expect(described_class).to have_received(:exit).with(-1)
@@ -128,7 +131,7 @@ RSpec.describe GDK do
         end
 
         it 'outputs an error and exits' do
-          expect { described_class.set_icu4c_paths }.to throw_symbol(:exit)
+          expect { described_class.set_mac_env_vars }.to throw_symbol(:exit)
 
           expect(GDK::Output).to have_received(:error).with('ERROR: icu4c is required but cannot be found.')
           expect(described_class).to have_received(:exit).with(-1)
@@ -145,7 +148,7 @@ RSpec.describe GDK do
         end
 
         it 'outputs an error and exits' do
-          expect { described_class.set_icu4c_paths }.to throw_symbol(:exit)
+          expect { described_class.set_mac_env_vars }.to throw_symbol(:exit)
 
           expect(GDK::Output).to have_received(:error).with('ERROR: openssl is required but cannot be found.')
           expect(described_class).to have_received(:exit).with(-1)

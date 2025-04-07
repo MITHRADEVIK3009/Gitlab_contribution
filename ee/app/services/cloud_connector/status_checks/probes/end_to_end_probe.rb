@@ -9,7 +9,6 @@ module CloudConnector
 
         validate :check_user_exists
         validate :validate_code_completion_availability
-        validate :validate_auth_app
 
         def initialize(user)
           @user = user
@@ -33,21 +32,6 @@ module CloudConnector
 
           error = ::Gitlab::Llm::AiGateway::CodeSuggestionsClient.new(user).test_completion
           errors.add(:base, failure_text(error)) if error.present?
-        end
-
-        def validate_auth_app
-          return unless user
-
-          error_list = ::Gitlab::Llm::QAi::Client.new(user).test_auth_app_connection
-          pp "amazon_q: error_list=#{error_list}"
-          return if error_list.empty?
-
-          error_list.each do |error|
-            pp "amazon_q: error=#{error}"
-            errors.add(:base, failure_text(error))
-          end
-          pp "amazon_q: errors=#{errors}"
-          errors
         end
 
         def failure_text(error)

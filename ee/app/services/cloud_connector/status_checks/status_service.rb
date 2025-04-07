@@ -17,7 +17,7 @@ module CloudConnector
       end
 
       def execute
-        probe_results = probes.map(&:execute)
+        probe_results = probes.flat_map(&:execute)
         success = probe_results.all?(&:success?)
         payload = { probe_results: probe_results }
 

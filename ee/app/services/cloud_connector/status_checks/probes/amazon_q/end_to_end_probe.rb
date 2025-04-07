@@ -8,51 +8,51 @@ module CloudConnector
         class EndToEndProbe < BaseProbe
           extend ::Gitlab::Utils::Override
 
-          validate :check_user_exists
-          validate :validate_auth_app
-
-          ERROR_MESSAGES = {
-            'GITLAB_INSTANCE_REACHABILITY' => -> { _('GitLab instance is unreachable from Amazon Q') },
-            'GITLAB_CREDENTIAL_VALIDITY' => -> { _('GitLab instance authentication failed') },
-            'DEFAULT' => -> { _('Amazon Q connectivity check failed') }
+          MESSAGE_PREFIX = "Authentication with Amazon Q"
+          STATUS_MESSAGES = {
+            "GITLAB_INSTANCE_REACHABILITY" => "Checking if GitLab instance is reachable by Amazon Q",
+            "GITLAB_CREDENTIAL_VALIDITY" => "Checking if GitLab credentials are valid"
           }.freeze
+
+          validate :check_user_exists
 
           def initialize(user)
             @user = user
+          end
+
+          def execute
+            return failure(failure_message) unless valid?
+
+            verify_oauth_app_probe_results
           end
 
           private
 
           attr_reader :user
 
-          override :success_message
-          def success_message
-            _('Authentication with Amazon Q endpoint of AI Gateway succeeded.')
-          end
-
           def check_user_exists
             errors.add(:base, 'User not provided') unless user
           end
 
-          def validate_auth_app
+          def verify_oauth_app_probe_results
             return unless user
 
-            error_list = ::Gitlab::Llm::QAi::Client.new(user).test_auth_app_connection
-            pp "amazon_q: error_list=#{error_list}"
-            return if error_list.empty?
+            response = ::Gitlab::Llm::QAi::Client.new(user).test_auth_app_connection
+            details = response.parsed_response['detail']
 
-            error_list.each do |error|
-              if error.is_a?(Hash)
-                error.each_pair do |key, value|
-                  errors.add(:base, failure_text(key, value))
-                end
-              else
-                errors.add(:base, failure_text('DEFAULT', error))
+            return [create_result(false, "#{MESSAGE_PREFIX}: #{details || 'Unknown Error'}")] unless response.success?
+
+            details.filter_map do |check_code, results|
+              message = STATUS_MESSAGES[check_code]
+              next if message.blank?
+
+              case results['status']
+              when 'PASSED'
+                create_result(true, message)
+              when 'FAILED'
+                create_result(false, "#{message}: #{results['message']}")
               end
             end
-
-            pp "amazon_q: errors=#{errors}"
-            errors
           end
 
           def failure_text(error_key, error)

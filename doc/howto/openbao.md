@@ -4,53 +4,109 @@ title: OpenBao
 
 OpenBao is backward compatible with Vault and can replace Vault without changing the existing setup. To avoid conflicts, disable Vault when enabling OpenBao.
 
-## Important: Binary Location
+## Important: Set up binary location
 
 GDK builds OpenBao from [an internal build system](https://gitlab.com/gitlab-org/govern/secrets-management/openbao-internal), which includes custom patches. The binary is located at `openbao/bin/bao` in your GDK directory.
 
-To use the OpenBao CLI commands in steps below, you can either:
+To use the OpenBao CLI commands:
 
-1. Add the binary to your PATH:
+1. Add the `BAO_ADDR` variable and binary to your PATH:
 
    ```shell
-   # Add this to your .bashrc, .zshrc, or equivalent
+   # Add this to your .bashrc, .zshrc, or equivalent. Then run `source ~/.bashrc`.
+   export BAO_ADDR='http://gdk.test:8200'
    export PATH="/path/to/your/gdk/openbao/bin:$PATH"
    ```
 
-1. Or use the full path for each command:
+## Configure OpenBao for GDK
+
+To configure [OpenBao](https://openbao.org) to run locally in GDK:
+
+1. Enable openbao.
 
    ```shell
-   ./openbao/bin/bao status
+   gdk config set openbao.enabled true && gdk reconfigure
    ```
 
-## Setup Instructions
+1. Create a configuration file.
 
-You can configure the [OpenBao](https://openbao.org) to run locally in GDK.
+   ```shell
+   rake openbao/config.hcl
+   ```
 
-To configure:
+1. Run openbao and unseal the vault.
 
-1. Set the `BAO_ADDR` variable in your environment
+   ```shell
+   gdk start openbao && gdk bao configure
+   ```
 
-```shell
-   export BAO_ADDR='http://gdk.test:8200'
-```
+   This command provides the following information:
 
-1. Run `gdk config set openbao.enabled true`.
-1. Run `gdk reconfigure`.
-1. Run `rake openbao/config.hcl` to create a configuration file
-1. Run `rake openbao/proxy_config.hcl` to create a proxy configuration file
-1. Run `gdk start openbao`.
-1. Run `gdk start openbao-proxy`.
-1. Run `gdk bao configure` to unseal the vault
+   ```shell
+   => "✅ OpenBao has been unsealed successfully"
+   => "The root token is: s.xxxxxxxxxxxxxxx"
+   ```
+   
+   Save the root token, which you need for login.
 
-```shell
-=> "✅ OpenBao has been unsealed successfully"
-=> "The root token is: s.xxxxxxxxxxxxxxx"
-```
+1. Run `bao login` with the root token from above.
 
-1. Run `bao login` with root token from above (`gdk config get openbao.root_token`)
-1. Run `bao auth enable approle`
-1. Run `bao write auth/approle/role/project_secret_engines_manager token_policies=manage_projects_secret_engines`
-1. Run `bao read -field=role_id auth/approle/role/project_secret_engines_manager/role-id > openbao/roleid`
-1. Run `bao write -field=wrapping_token -f -wrap-ttl=1h auth/approle/role/project_secret_engines_manager/secret-id > openbao/secretid`
-1. Run OpenBaoProxy with `gdk start openbao-proxy`
+   ```shell
+   bao login <root_token>
+   ```
+
+   You can also fetch the root token with the following command: `gdk config get openbao.root_token`.
+
+1. Enable JWT authentication.
+
+   ```shell
+   bao auth enable -path=gitlab_rails_jwt jwt
+   ```
+
+1. Configure the JWT authentication with my GDK GitLab OIDC discovery URL and the expected issuer:
+
+   ```shell
+   bao write auth/gitlab_rails_jwt/config \
+      oidc_discovery_url="http://gdk.test:3000" \
+      bound_issuer="http://gdk.test:3000"
+   ```
+
+1. Create a policy that grants the necessary permissions.
+
+   ```shell
+   bao policy write secrets_manager - <<EOF
+   path "*" {
+   capabilities = ["create", "read", "update", "delete", "list", "sudo"]
+   }
+   EOF
+   ```
+
+1. Create a JWT role `app` that validates tokens and assigns the appropriate policy.
+
+   ```shell
+   bao write auth/gitlab_rails_jwt/role/app \
+      role_type=jwt \
+      bound_audiences=openbao \
+      user_claim=user_id \
+      token_policies=secrets_manager
+   ```
+
+## Develop Secrets Manager features with OpenBao
+
+1. Run openbao and unseal the vault.
+
+   ```shell
+   gdk start openbao && gdk bao configure
+   ```
+
+1. Enable the feature flags.
+
+   ```shell
+   Feature.enable(:secrets_manager)
+   Feature.enable(:ci_tanukey_ui)
+   ```
+
+1. In GitLab, on the left sidebar, select **Search or go to** and find your project.
+1. Select **Settings > General**.
+1. Expand **Visibility, project features, permissions**.
+1. Turn on the **Secrets Manager** toggle, and wait for the Secrets Manager to be provisioned.

@@ -15,11 +15,9 @@ import {
 import Tracking from '~/tracking';
 import {
   TODO_TARGET_TYPE_ISSUE,
-  TODO_TARGET_TYPE_WORK_ITEM,
   TODO_TARGET_TYPE_MERGE_REQUEST,
   TODO_TARGET_TYPE_DESIGN,
   TODO_TARGET_TYPE_ALERT,
-  TODO_TARGET_TYPE_EPIC,
   TODO_TARGET_TYPE_SSH_KEY,
   TODO_TARGET_TYPE_WIKI_PAGE,
   TODO_ACTION_TYPE_ASSIGNED,
@@ -68,11 +66,6 @@ export const TARGET_TYPES = [
     title: s__('Todos|Issue'),
   },
   {
-    id: 'WorkItem',
-    value: TODO_TARGET_TYPE_WORK_ITEM,
-    title: s__('Todos|Work item'),
-  },
-  {
     id: 'MergeRequest',
     value: TODO_TARGET_TYPE_MERGE_REQUEST,
     title: s__('Todos|Merge request'),
@@ -86,12 +79,6 @@ export const TARGET_TYPES = [
     id: 'AlertManagement::Alert',
     value: TODO_TARGET_TYPE_ALERT,
     title: s__('Todos|Alert'),
-  },
-  {
-    // eslint-disable-next-line @gitlab/require-i18n-strings
-    id: 'Epic',
-    value: TODO_TARGET_TYPE_EPIC,
-    title: s__('Todos|Epic'),
   },
   {
     // eslint-disable-next-line @gitlab/require-i18n-strings

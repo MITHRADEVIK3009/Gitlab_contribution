@@ -52,6 +52,7 @@ module EE
         elasticsearch_indexing: [:boolean, { default: false }],
         elasticsearch_username: [:string],
         elasticsearch_aws_region: [:string, { default: 'us-east-1' }],
+        elasticsearch_aws_role_arn: [:string],
         elasticsearch_aws_access_key: [:string],
         elasticsearch_limit_indexing: [:boolean, { default: false }],
         elasticsearch_pause_indexing: [:boolean, { default: false }],
@@ -73,6 +74,8 @@ module EE
       validates :duo_workflow, json_schema: { filename: "application_setting_duo_workflow" }
       validates :integrations, json_schema: { filename: "application_setting_integrations" }
       validates :elasticsearch, json_schema: { filename: "application_setting_elasticsearch" }
+
+      jsonb_accessor :rate_limits, rate_limits_definition
 
       jsonb_accessor :identity_verification_settings,
         soft_phone_verification_transactions_daily_limit: [::Gitlab::Database::Type::JsonbInteger.new,
@@ -207,6 +210,7 @@ module EE
         :repository_size_limit,
         :elasticsearch_indexed_field_length_limit,
         :elasticsearch_client_request_timeout,
+        :virtual_registries_endpoints_api_limit,
         numericality: { only_integer: true, greater_than_or_equal_to: 0 }
 
       validates :dashboard_limit_enabled, inclusion: { in: [true, false], message: 'must be a boolean value' }
@@ -367,6 +371,13 @@ module EE
           search_min_docs_before_rollover: 50
         )
       end
+
+      override :rate_limits_definition
+      def rate_limits_definition
+        super.merge(
+          virtual_registries_endpoints_api_limit: [:integer, { default: 1000 }]
+        )
+      end
     end
 
     def allowed_integrations_raw=(value)
@@ -519,6 +530,7 @@ module EE
         aws_access_key: elasticsearch_aws_access_key,
         aws_secret_access_key: elasticsearch_aws_secret_access_key,
         aws_region: elasticsearch_aws_region,
+        aws_role_arn: elasticsearch_aws_role_arn,
         max_bulk_size_bytes: elasticsearch_max_bulk_size_mb.megabytes,
         max_bulk_concurrency: elasticsearch_max_bulk_concurrency,
         client_request_timeout: (client_request_timeout if client_request_timeout > 0)

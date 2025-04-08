@@ -8,6 +8,7 @@ title: GitLab Duo with Amazon Q
 {{< details >}}
 
 - Tier: Ultimate
+- Add-on: GitLab Duo with Amazon Q
 - Offering: GitLab Self-Managed
 - Status: Preview/Beta
 
@@ -22,7 +23,7 @@ title: GitLab Duo with Amazon Q
 
 {{< alert type="note" >}}
 
-If you have a Duo Pro or Duo Enterprise add-on, this feature is not available.
+If you have a GitLab Duo Pro or Duo Enterprise add-on, this feature is not available.
 
 {{< /alert >}}
 

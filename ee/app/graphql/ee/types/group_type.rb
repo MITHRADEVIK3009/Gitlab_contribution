@@ -4,6 +4,7 @@ module EE
   module Types
     module GroupType
       extend ActiveSupport::Concern
+      include ::NamespacesHelper
 
       prepended do
         field :epics_enabled, GraphQL::Types::Boolean,
@@ -157,13 +158,6 @@ module EE
           null: false,
           description: 'Indicates whether to regularly prune stale group runners. Defaults to false.',
           method: :allow_stale_runner_pruning?
-
-        field :cluster_agents,
-          ::Types::Clusters::AgentType.connection_type,
-          extras: [:lookahead],
-          null: true,
-          description: 'Cluster agents associated with projects in the group and its subgroups.',
-          resolver: ::Resolvers::Clusters::AgentsResolver
 
         field :enforce_free_user_cap,
           ::GraphQL::Types::Boolean,
@@ -393,7 +387,7 @@ module EE
         def permanent_deletion_date
           return unless group.adjourned_deletion?
 
-          group.permanent_deletion_date(Time.now.utc).strftime('%F')
+          permanent_deletion_date_formatted(Date.current)
         end
       end
     end

@@ -1035,6 +1035,10 @@ class Group < Namespace
     ].compact.min
   end
 
+  def work_item_move_and_clone_flag_enabled?
+    feature_flag_enabled_for_self_or_ancestor?(:work_item_move_and_clone, type: :wip)
+  end
+
   def work_items_feature_flag_enabled?
     feature_flag_enabled_for_self_or_ancestor?(:work_items)
   end
@@ -1165,6 +1169,10 @@ class Group < Namespace
 
   def delete_organizations
     CustomerRelations::Organization.where(group_id: id).delete_all
+  end
+
+  def cluster_agents
+    ::Clusters::Agent.for_projects(all_projects)
   end
 
   private

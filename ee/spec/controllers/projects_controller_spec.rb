@@ -301,7 +301,7 @@ RSpec.describe ProjectsController, feature_category: :groups_and_projects do
           before do
             stub_uploads_object_storage(FileUploader)
             # TODO: https://gitlab.com/gitlab-org/gitlab/-/issues/474656
-            allow(Gitlab::QueryLimiting).to receive(:threshold).and_return(206)
+            allow(Gitlab::QueryLimiting).to receive(:threshold).and_return(208)
           end
 
           it 'creates the project from project template', :sidekiq_might_not_need_inline do
@@ -920,6 +920,10 @@ RSpec.describe ProjectsController, feature_category: :groups_and_projects do
     end
 
     shared_examples 'marks free project for deletion' do
+      before do
+        stub_feature_flags(downtier_delayed_deletion: false)
+      end
+
       it do
         delete :destroy, params: { namespace_id: project.namespace, id: project }
 

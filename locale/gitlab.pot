@@ -6433,9 +6433,6 @@ msgstr ""
 msgid "AmazonQ|Create fixes for review findings"
 msgstr ""
 
-msgid "AmazonQ|Create unit tests for selected lines of code in Java or Python files"
-msgstr ""
-
 msgid "AmazonQ|Create unit tests for this merge request"
 msgstr ""
 

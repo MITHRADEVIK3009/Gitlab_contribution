@@ -60,7 +60,7 @@ export const Q_MERGE_REQUEST_DIFF_SUB_COMMANDS = {
   test: {
     header: s__('AmazonQ|test'),
     description: s__(
-      'AmazonQ|Create unit tests for selected lines of code in Java or Python files',
+      'AmazonQ|Create unit tests for this merge request',
     ),
   },
 };

@@ -136,6 +136,8 @@ integration:cells:
     - gdk cells up
     - gdk reconfigure
   rules:
+    - if: '$CI_MERGE_REQUEST_LABELS =~ /pipeline::expedited/'
+      when: never
     - if: $CI_PIPELINE_SOURCE == "merge_request_event"
       changes:
         - .gitlab/ci/integration.gitlab-ci.yml

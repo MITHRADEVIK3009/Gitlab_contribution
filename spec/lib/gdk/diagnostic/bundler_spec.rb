@@ -4,6 +4,13 @@ RSpec.describe GDK::Diagnostic::Bundler do
   include ShelloutHelper
 
   let(:gitlab_dir) { Pathname.new('/home/git/gdk/gitlab') }
+  let(:force_ruby_platform) { false }
+
+  before do
+    settings = instance_double(Bundler::Settings)
+    allow(settings).to receive(:[]).with(:force_ruby_platform).and_return(force_ruby_platform)
+    allow(Bundler::Settings).to receive(:new).and_return(settings)
+  end
 
   describe '#success?' do
     context "when gitlab doesn't have BUNDLE_PATH configured" do
@@ -11,6 +18,15 @@ RSpec.describe GDK::Diagnostic::Bundler do
         expect_bundle_path_not_set(gitlab_dir)
 
         expect(subject).to be_success
+      end
+    end
+
+    context 'when force_ruby_platform is true' do
+      let(:force_ruby_platform) { true }
+
+      it 'returns false' do
+        expect_bundle_path_not_set(gitlab_dir)
+        expect(subject).not_to be_success
       end
     end
   end
@@ -21,6 +37,15 @@ RSpec.describe GDK::Diagnostic::Bundler do
         expect_bundle_path_not_set(gitlab_dir)
 
         expect(subject.detail).to be_nil
+      end
+    end
+
+    context 'when force_ruby_platform is true' do
+      let(:force_ruby_platform) { true }
+
+      it 'returns a message' do
+        expect_bundle_path_not_set(gitlab_dir)
+        expect(subject.detail).to include('The force_ruby_platform setting is enabled')
       end
     end
   end

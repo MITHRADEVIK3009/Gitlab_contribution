@@ -6,7 +6,7 @@ module GDK
       TITLE = 'Bundler'
 
       def success?
-        gitlab_bundle_config.bundle_path_not_set?
+        gitlab_bundle_config.bundle_path_not_set? && !force_ruby_platform?
       end
 
       def detail
@@ -14,10 +14,25 @@ module GDK
 
         output = []
         output << gitlab_bundle_config.warning_detail
+        output << <<~WARNING if force_ruby_platform?
+          The force_ruby_platform setting is enabled, which forces compilation of Ruby gems and can cause problems.
+
+          Disable it by running `cd #{config.gdk_root.join('gitlab')} && bundle config force_ruby_platform false`.
+        WARNING
         output.compact.join("\n")
       end
 
       private
+
+      def force_ruby_platform?
+        gitlab_bundle_settings[:force_ruby_platform]
+      end
+
+      def gitlab_bundle_settings
+        require 'bundler'
+
+        @gitlab_settings ||= ::Bundler::Settings.new(config.gdk_root.join('gitlab', '.bundle'))
+      end
 
       class BundleConfig
         def initialize(path)

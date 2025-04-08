@@ -2879,6 +2879,9 @@ msgstr ""
 msgid "Access Token"
 msgstr ""
 
+msgid "Access Tokens"
+msgstr ""
+
 msgid "Access credentials are valid."
 msgstr ""
 

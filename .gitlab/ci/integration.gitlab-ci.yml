@@ -150,11 +150,14 @@ integration:performance:
     - .integration-base-job
     - .rules:code-changes-mr-only
   tags: [saas-linux-large-amd64]
+  variables:
+    HYPERFINE_VERSION: v1.19.0
+    HYPERFINE_PACKAGE_NAME: hyperfine_1.19.0_amd64.deb
   before_script:
     - !reference [.integration-base-job, before_script]
-    - wget https://github.com/sharkdp/hyperfine/releases/download/v1.19.0/hyperfine_1.19.0_amd64.deb
-    - sudo dpkg -i hyperfine_1.19.0_amd64.deb
-    - rm hyperfine_1.19.0_amd64.deb
+    - wget https://github.com/sharkdp/hyperfine/releases/download/${HYPERFINE_VERSION}/${HYPERFINE_PACKAGE_NAME}
+    - sudo dpkg -i ${HYPERFINE_PACKAGE_NAME}
+    - rm ${HYPERFINE_PACKAGE_NAME}
   script:
     - support/ci/performance
   parallel:

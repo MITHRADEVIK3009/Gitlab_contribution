@@ -11,6 +11,13 @@ module ComplianceManagement
     idempotent!
     urgency :low
 
+    def self.schedule_compliance_evaluation(framework_id, project_ids)
+      perform_in(
+        ComplianceManagement::ComplianceFramework::ProjectSettings::PROJECT_EVALUATOR_WORKER_DELAY,
+        framework_id, project_ids
+      )
+    end
+
     def perform(framework_id, project_ids)
       return unless Feature.enabled?(:evaluate_compliance_controls, :instance)
 
@@ -18,13 +25,15 @@ module ComplianceManagement
       return unless framework
 
       internal_controls = internal_controls_for(framework)
-      projects = ::Project.id_in(project_ids)
-
+      projects = ::Project.id_in(project_ids & framework.project_ids)
       evaluation_results = []
 
       projects.each do |project|
+        approval_settings = framework.approval_settings_from_security_policies(project)
+
         internal_controls.each do |control|
-          status = ::ComplianceManagement::ComplianceRequirements::ExpressionEvaluator.new(control, project).evaluate
+          status = ::ComplianceManagement::ComplianceRequirements::ExpressionEvaluator.new(control,
+            project, approval_settings).evaluate
           evaluation_results << {
             project: project,
             control: control,

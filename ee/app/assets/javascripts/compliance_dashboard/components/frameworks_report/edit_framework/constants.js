@@ -4,6 +4,7 @@ import { DOCS_URL_IN_EE_DIR } from 'jh_else_ce/lib/utils/url_utility';
 
 export const maxNameLength = 255;
 export const maxControlsNumber = 5;
+export const maxRequirementsNumber = 50;
 export const requirementsDocsUrl = `${DOCS_URL_IN_EE_DIR}/user/compliance/compliance_center/compliance_standards_adherence_dashboard.html`;
 
 export const requirementEvents = Object.freeze({
@@ -77,7 +78,7 @@ export const i18n = {
   descriptionInputLabel: s__('ComplianceFrameworks|Description'),
   descriptionInputInvalid: s__('ComplianceFrameworks|Description is required'),
   pipelineConfigurationInputLabel: s__(
-    'ComplianceFrameworks|Compliance pipeline configuration (optional)',
+    'ComplianceFrameworks|Compliance pipeline configuration (deprecated)',
   ),
   pipelineConfigurationInputDescription: s__(
     'ComplianceFrameworks|Required format: %{codeStart}path/file.y[a]ml@group-name/project-name%{codeEnd}. %{linkStart}See some examples%{linkEnd}.',
@@ -144,4 +145,5 @@ continue to take precedence over the new pipeline execution policy.`),
   requirementDeleteError: s__(
     'ComplianceFrameworks|An error occurred while deleting the requirement.',
   ),
+  fetchProjectsError: s__('ComplianceFrameworks|Error loading projects.'),
 };

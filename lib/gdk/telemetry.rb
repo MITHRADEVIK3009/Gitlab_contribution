@@ -46,10 +46,7 @@ module GDK
       status = success ? 'Finish' : 'Failed'
 
       client.identify(GDK.config.telemetry.username)
-      client.track("#{status} #{command} #{ARGV}", payload.merge(
-        duration: duration,
-        session_id: session_id
-      ))
+      client.track("#{status} #{command} #{ARGV}", payload.merge(duration: duration))
     end
 
     def self.flush_events(async: false)
@@ -135,7 +132,12 @@ module GDK
       exception.set_backtrace(exception.backtrace.drop(1)) if exception.backtrace
 
       init_sentry
-      Sentry.capture_exception(exception, extra: payload)
+
+      Sentry.configure_scope do |scope|
+        scope.set_context('gdk', payload)
+      end
+
+      Sentry.capture_exception(exception)
     end
 
     def self.telemetry_enabled?
@@ -146,6 +148,7 @@ module GDK
 
     def self.payload
       {
+        session_id: session_id,
         environment: environment,
         platform: GDK::Machine.platform,
         architecture: GDK::Machine.architecture,

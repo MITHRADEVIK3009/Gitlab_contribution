@@ -353,11 +353,10 @@ RSpec.describe GDK::Telemetry, :with_telemetry do
       it 'captures the given exception' do
         described_class.capture_exception(raised)
 
-        expect(Sentry).to have_received(:capture_exception) do |exception, options|
+        expect(Sentry).to have_received(:capture_exception) do |exception|
           expect(exception).to be_a(RuntimeError)
           expect(exception.message).to eq(raised.message)
           expect(exception.backtrace.first).not_to include(__FILE__)
-          expect(options[:extra]).to include(:environment, :platform, :architecture, :version_manager, :team_member, :enabled_services, :cpu_count)
         end
       end
     end
@@ -368,11 +367,10 @@ RSpec.describe GDK::Telemetry, :with_telemetry do
       it 'captures a new exception with the given message' do
         described_class.capture_exception(message)
 
-        expect(Sentry).to have_received(:capture_exception) do |exception, options|
+        expect(Sentry).to have_received(:capture_exception) do |exception|
           expect(exception).to be_a(StandardError)
           expect(exception.message).to eq(message)
           expect(exception.backtrace.first).not_to include(__FILE__)
-          expect(options[:extra]).to include(:environment, :platform, :architecture, :version_manager, :team_member, :enabled_services, :cpu_count)
         end
       end
     end

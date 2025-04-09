@@ -6421,13 +6421,16 @@ msgstr ""
 msgid "AmazonQ|Configure GitLab Duo with Amazon Q"
 msgstr ""
 
+msgid "AmazonQ|Copy the IAM role's ARN from the Amazon Q Developer Console and enter it in the text input field."
+msgstr ""
+
+msgid "AmazonQ|Copy the Instance ID, Provider URL, and Audience values required to create an IAM role in the Amazon Q Developer Console."
+msgstr ""
+
 msgid "AmazonQ|Copy to clipboard"
 msgstr ""
 
 msgid "AmazonQ|Create a merge request to incorporate Amazon Q suggestions"
-msgstr ""
-
-msgid "AmazonQ|Create an identity provider for this GitLab instance within AWS using the following values. %{helpStart}Learn more%{helpEnd}."
 msgstr ""
 
 msgid "AmazonQ|Create fixes for review findings"
@@ -6443,9 +6446,6 @@ msgid "AmazonQ|Delete the IAM identity provider created for AI gateway."
 msgstr ""
 
 msgid "AmazonQ|Delete the IAM role."
-msgstr ""
-
-msgid "AmazonQ|Enter the IAM role's ARN."
 msgstr ""
 
 msgid "AmazonQ|Features are available. However, any group, subgroup, or project can turn them off."
@@ -6467,6 +6467,9 @@ msgid "AmazonQ|GitLab Duo with Amazon Q has been successfully disconnected"
 msgstr ""
 
 msgid "AmazonQ|GitLab Duo with Amazon Q is ready to go! 🎉"
+msgstr ""
+
+msgid "AmazonQ|Go to Amazon Q Developer console."
 msgstr ""
 
 msgid "AmazonQ|Have Amazon Q review code in merge requests automatically"
@@ -6511,6 +6514,9 @@ msgstr ""
 msgid "AmazonQ|Instance ID"
 msgstr ""
 
+msgid "AmazonQ|Navigate to the GitLab settings in the Amazon Q Developer console and enter the copied values."
+msgstr ""
+
 msgid "AmazonQ|Off by default"
 msgstr ""
 
@@ -6518,9 +6524,6 @@ msgid "AmazonQ|On by default"
 msgstr ""
 
 msgid "AmazonQ|Provider URL"
-msgstr ""
-
-msgid "AmazonQ|Provider type"
 msgstr ""
 
 msgid "AmazonQ|Remove"
@@ -6584,9 +6587,6 @@ msgid "AmazonQ|View configuration setup"
 msgstr ""
 
 msgid "AmazonQ|When you save, Amazon Q will be turned off for all subgroups, and projects, even if they have previously enabled it.%{br}This will also remove the Amazon Q service account from these groups and projects."
-msgstr ""
-
-msgid "AmazonQ|Within your AWS account, create an IAM role for Amazon Q and the relevant identity provider. %{helpStart}Learn how to create an IAM role%{helpEnd}."
 msgstr ""
 
 msgid "AmazonQ|dev"

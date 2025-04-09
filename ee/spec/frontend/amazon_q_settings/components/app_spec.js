@@ -17,7 +17,6 @@ import axios from '~/lib/utils/axios_utils';
 import DisconnectSuccessAlert from 'ee/amazon_q_settings/components/disconnect_success_alert.vue';
 import DisconnectWarningModal from 'ee/amazon_q_settings/components/disconnect_warning_modal.vue';
 import App from 'ee/amazon_q_settings/components/app.vue';
-import HelpPageLink from '~/vue_shared/components/help_page_link/help_page_link.vue';
 import { createAndSubmitForm } from '~/lib/utils/create_and_submit_form';
 import ClipboardButton from '~/vue_shared/components/clipboard_button.vue';
 import { stubComponent } from 'helpers/stub_component';
@@ -162,53 +161,40 @@ describe('ee/amazon_q_settings/components/app.vue', () => {
 
       it('renders step 1', () => {
         const idpStepText = listItem(0).text();
-        const idpStepHelpPageLink = listItem(0).findComponent(HelpPageLink);
 
         expect(idpStepText).toBe(
-          'Create an identity provider for this GitLab instance within AWS using the following values. Learn more.',
+          'Copy the Instance ID, Provider URL, and Audience values required to create an IAM role in the Amazon Q Developer Console.',
         );
-        expect(idpStepHelpPageLink.props()).toEqual({
-          anchor: 'create-an-iam-identity-provider',
-          href: 'user/duo_amazon_q/setup.md',
-        });
-        expect(idpStepHelpPageLink.text()).toEqual('Learn more');
       });
 
-      it('renders identity provider details with clipboard buttons', () => {
+      it('renders the required values with clipboard buttons', () => {
         const idpFormFields = listItem(0).findAllComponents(GlFormInputGroup).wrappers;
         const idpClipboardButtons = listItem(0).findAllComponents(ClipboardButton).wrappers;
 
         expect(idpFormFields[0].props('value')).toEqual('instance-uid');
         expect(idpClipboardButtons[0].props('text')).toEqual('instance-uid');
 
-        expect(idpFormFields[1].props('value')).toEqual('OpenID Connect');
-        expect(idpClipboardButtons[1].props('text')).toEqual('OpenID Connect');
+        expect(idpFormFields[1].props('value')).toEqual('https://provider.url');
+        expect(idpClipboardButtons[1].props('text')).toEqual('https://provider.url');
 
-        expect(idpFormFields[2].props('value')).toEqual('https://provider.url');
-        expect(idpClipboardButtons[2].props('text')).toEqual('https://provider.url');
-
-        expect(idpFormFields[3].props('value')).toEqual('audience');
-        expect(idpClipboardButtons[3].props('text')).toEqual('audience');
+        expect(idpFormFields[2].props('value')).toEqual('audience');
+        expect(idpClipboardButtons[2].props('text')).toEqual('audience');
       });
 
       it('renders step 2', () => {
         const iamStepText = listItem(1).text();
-        const iamStepHelpPageLink = listItem(1).findComponent(HelpPageLink);
 
         expect(iamStepText).toBe(
-          'Within your AWS account, create an IAM role for Amazon Q and the relevant identity provider. Learn how to create an IAM role.',
+          'Navigate to the GitLab settings in the Amazon Q Developer console and enter the copied values. \n          Go to Amazon Q Developer console.',
         );
-        expect(iamStepHelpPageLink.props()).toEqual({
-          anchor: 'create-an-iam-role',
-          href: 'user/duo_amazon_q/setup.md',
-        });
-        expect(iamStepHelpPageLink.text()).toEqual('Learn how to create an IAM role');
       });
 
       it('renders step 3', () => {
         const arnStepText = listItem(2).text();
 
-        expect(arnStepText).toEqual("Enter the IAM role's ARN.");
+        expect(arnStepText).toEqual(
+          "Copy the IAM role's ARN from the Amazon Q Developer Console and enter it in the text input field.",
+        );
       });
     });
 

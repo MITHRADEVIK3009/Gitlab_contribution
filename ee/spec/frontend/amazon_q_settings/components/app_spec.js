@@ -10,6 +10,7 @@ import {
   GlFormRadio,
   GlSprintf,
   GlFormCheckbox,
+  GlLink,
 } from '@gitlab/ui';
 import MockAdapter from 'axios-mock-adapter';
 import { shallowMountExtended } from 'helpers/vue_test_utils_helper';
@@ -79,10 +80,12 @@ describe('ee/amazon_q_settings/components/app.vue', () => {
 
   const findStatusFormGroup = () => findFormGroup('Status');
   const findSetupFormGroup = () => findFormGroup('Setup');
+  const findIdProivderFormGroup = () => findFormGroup('Instance ID');
+  const findProviderUrlFormGroup = () => findFormGroup('Provider URL');
+  const findAudienceFormGroup = () => findFormGroup('Audience');
   const findDisconnectSuccess = () => wrapper.findComponent(DisconnectSuccessAlert);
   const findDisconnectWarning = () => wrapper.findComponent(DisconnectWarningModal);
-  const listItems = () => findSetupFormGroup().findAll('ol li').wrappers;
-  const listItem = (at) => listItems()[at];
+  const linkInSetup = () => findSetupFormGroup().findComponent(GlLink);
 
   // arn helpers -----
   const findArnFormGroup = () => findFormGroup("IAM role's ARN");
@@ -155,45 +158,24 @@ describe('ee/amazon_q_settings/components/app.vue', () => {
     describe('setup', () => {
       it('renders setup', () => {
         expect(findSetupFormGroup().exists()).toBe(true);
-
-        expect(listItems()).toHaveLength(3);
-      });
-
-      it('renders step 1', () => {
-        const idpStepText = listItem(0).text();
-
-        expect(idpStepText).toBe(
-          'Copy the Instance ID, Provider URL, and Audience values required to create an IAM role in the Amazon Q Developer Console.',
-        );
+        expect(linkInSetup().exists()).toBe(true);
+        expect(linkInSetup().text()).toContain('Amazon Q Developer console');
       });
 
       it('renders the required values with clipboard buttons', () => {
-        const idpFormFields = listItem(0).findAllComponents(GlFormInputGroup).wrappers;
-        const idpClipboardButtons = listItem(0).findAllComponents(ClipboardButton).wrappers;
-
-        expect(idpFormFields[0].props('value')).toEqual('instance-uid');
-        expect(idpClipboardButtons[0].props('text')).toEqual('instance-uid');
-
-        expect(idpFormFields[1].props('value')).toEqual('https://provider.url');
-        expect(idpClipboardButtons[1].props('text')).toEqual('https://provider.url');
-
-        expect(idpFormFields[2].props('value')).toEqual('audience');
-        expect(idpClipboardButtons[2].props('text')).toEqual('audience');
-      });
-
-      it('renders step 2', () => {
-        const iamStepText = listItem(1).text();
-
-        expect(iamStepText).toBe(
-          'Navigate to the GitLab settings in the Amazon Q Developer console and enter the copied values. \n          Go to Amazon Q Developer console.',
+        expect(findIdProivderFormGroup().attributes('label')).toContain('Instance ID');
+        expect(findIdProivderFormGroup().findComponent(ClipboardButton).props('text')).toContain(
+          'instance-uid',
         );
-      });
 
-      it('renders step 3', () => {
-        const arnStepText = listItem(2).text();
+        expect(findProviderUrlFormGroup().attributes('label')).toContain('Provider URL');
+        expect(findProviderUrlFormGroup().findComponent(ClipboardButton).props('text')).toContain(
+          'https://provider.url',
+        );
 
-        expect(arnStepText).toEqual(
-          "Copy the IAM role's ARN from the Amazon Q Developer Console and enter it in the text input field.",
+        expect(findAudienceFormGroup().attributes('label')).toContain('Audience');
+        expect(findAudienceFormGroup().findComponent(ClipboardButton).props('text')).toContain(
+          'audience',
         );
       });
     });

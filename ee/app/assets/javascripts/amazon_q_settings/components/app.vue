@@ -230,9 +230,8 @@ export default {
   },
   AVAILABILITY_OPTIONS,
   I18N_READY: s__('AmazonQ|GitLab Duo with Amazon Q is ready to go! 🎉'),
-  I18N_STEP_COPY_VALUES: s__(
-    'AmazonQ|Copy the Instance ID, Provider URL, and Audience values required to create an IAM role in the Amazon Q Developer Console.',
-  ),
+  I18N_STEP_COPY_VALUES: s__('AmazonQ|Use these values to populate the'),
+  I18N_OR: s__('AmazonQ| or %{helpStart}complete setup manually. %{helpEnd}'),
   I18N_STEP_Q_CONSOLE: s__(
     'AmazonQ|Navigate to the GitLab settings in the Amazon Q Developer console and enter the copied values.',
   ),
@@ -253,7 +252,7 @@ export default {
     'AmazonQ|Have Amazon Q review code in merge requests automatically',
   ),
   I18N_COPY: s__('AmazonQ|Copy to clipboard'),
-  I18N_GO_TO_Q_CONSOLE: s__('AmazonQ|Go to Amazon Q Developer console.'),
+  I18N_GO_TO_Q_CONSOLE: s__('AmazonQ|Amazon Q Developer console'),
   INPUT_PLACEHOLDER_ARN: 'arn:aws:iam::account-id:role/role-name',
   HELP_PAGE_IAM_ROLE: helpPagePath('user/duo_amazon_q/setup.md', {
     anchor: 'create-an-iam-role',
@@ -267,53 +266,41 @@ export default {
       {{ $options.I18N_READY }}
     </gl-form-group>
     <gl-form-group v-else :label="s__('AmazonQ|Setup')">
-      <ol class="gl-mb-0 gl-list-inside gl-pl-0">
-        <li>
-          <gl-sprintf :message="$options.I18N_STEP_COPY_VALUES">
-            <template #help="{ content }">
-              <help-page-link
-                href="user/duo_amazon_q/setup.md"
-                anchor="create-an-iam-identity-provider"
-                target="_blank"
-                rel="noopener noreferrer"
-                >{{ content }}</help-page-link
-              >
-            </template>
-          </gl-sprintf>
-          <div class="gl-mt-3">
-            <gl-form-group
-              v-for="field in identityProviderFields"
-              :key="field.label"
-              :label="field.label"
-            >
-              <gl-form-input-group readonly :value="field.value">
-                <template #append>
-                  <clipboard-button :text="field.value" :title="$options.I18N_COPY" />
-                </template>
-              </gl-form-input-group>
-            </gl-form-group>
-          </div>
-        </li>
-        <li>
-          <gl-sprintf :message="$options.I18N_STEP_Q_CONSOLE" />
-          <gl-link
-            :show-external-icon="true"
-            :href="amazonQhref"
+      <gl-sprintf :message="$options.I18N_STEP_COPY_VALUES" />
+      <gl-link
+        :show-external-icon="true"
+        :href="amazonQhref"
+        target="_blank"
+        variant="inline"
+        rel="noopener noreferrer"
+      >
+        {{ $options.I18N_GO_TO_Q_CONSOLE }}
+      </gl-link>
+      <gl-sprintf :message="$options.I18N_OR">
+        <template #help="{ content }">
+          <help-page-link
+            href="user/duo_amazon_q/setup.md"
+            anchor="set-up-gitlab-duo-with-amazon-q"
             target="_blank"
-            variant="inline"
             rel="noopener noreferrer"
+            >{{ content }}</help-page-link
           >
-            {{ $options.I18N_GO_TO_Q_CONSOLE }}
-          </gl-link>
-        </li>
-        <li>
-          {{
-            s__(
-              "AmazonQ|Copy the IAM role's ARN from the Amazon Q Developer Console and enter it in the text input field.",
-            )
-          }}
-        </li>
-      </ol>
+        </template></gl-sprintf
+      >
+
+      <div class="gl-mt-3">
+        <gl-form-group
+          v-for="field in identityProviderFields"
+          :key="field.label"
+          :label="field.label"
+        >
+          <gl-form-input-group readonly :value="field.value">
+            <template #append>
+              <clipboard-button :text="field.value" :title="$options.I18N_COPY" />
+            </template>
+          </gl-form-input-group>
+        </gl-form-group>
+      </div>
     </gl-form-group>
     <gl-form-group
       :label="$options.I18N_IAM_ROLE_ARN_LABEL"

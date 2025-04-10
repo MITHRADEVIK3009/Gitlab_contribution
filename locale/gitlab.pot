@@ -6364,6 +6364,9 @@ msgstr ""
 msgid "Amazon Q"
 msgstr ""
 
+msgid "AmazonQ| or %{helpStart}complete setup manually. %{helpEnd}"
+msgstr ""
+
 msgid "AmazonQ|Active cloud connector token not found."
 msgstr ""
 
@@ -6374,6 +6377,9 @@ msgid "AmazonQ|Amazon Q"
 msgstr ""
 
 msgid "AmazonQ|Amazon Q Configuration"
+msgstr ""
+
+msgid "AmazonQ|Amazon Q Developer console"
 msgstr ""
 
 msgid "AmazonQ|Amazon Q Settings have been saved."
@@ -6421,12 +6427,6 @@ msgstr ""
 msgid "AmazonQ|Configure GitLab Duo with Amazon Q"
 msgstr ""
 
-msgid "AmazonQ|Copy the IAM role's ARN from the Amazon Q Developer Console and enter it in the text input field."
-msgstr ""
-
-msgid "AmazonQ|Copy the Instance ID, Provider URL, and Audience values required to create an IAM role in the Amazon Q Developer Console."
-msgstr ""
-
 msgid "AmazonQ|Copy to clipboard"
 msgstr ""
 
@@ -6467,9 +6467,6 @@ msgid "AmazonQ|GitLab Duo with Amazon Q has been successfully disconnected"
 msgstr ""
 
 msgid "AmazonQ|GitLab Duo with Amazon Q is ready to go! 🎉"
-msgstr ""
-
-msgid "AmazonQ|Go to Amazon Q Developer console."
 msgstr ""
 
 msgid "AmazonQ|Have Amazon Q review code in merge requests automatically"
@@ -6581,6 +6578,9 @@ msgid "AmazonQ|Use GitLab Duo with Amazon Q to create and review merge requests 
 msgstr ""
 
 msgid "AmazonQ|Use GitLab Duo with Amazon Q to create and review merge requests and upgrade Java.%{br}GitLab Duo with Amazon Q is separate from GitLab Duo Pro and Enterprise. %{help_link_start}Learn more%{help_link_end}."
+msgstr ""
+
+msgid "AmazonQ|Use these values to populate the"
 msgstr ""
 
 msgid "AmazonQ|View configuration setup"

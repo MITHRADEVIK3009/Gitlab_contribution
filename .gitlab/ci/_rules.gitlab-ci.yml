@@ -97,6 +97,8 @@
 .ruby-version-changes: &ruby-version-changes
   - ".ruby-version"
   - ".tool-versions"
+.gitlab-gdk-in-a-box-code-changes: &gitlab-gdk-in-a-box-code-changes
+  - "support/gdk-in-a-box/container/**/*"
 
 #########
 # Rules #
@@ -151,6 +153,12 @@
     - <<: *if-merge-request
       when: never
     - changes: *code-changes
+
+.rules:gitlab-gdk-in-a-box-code-changes:
+  rules:
+    - <<: *if-release-image
+    - <<: *if-merge-request
+      changes: *gitlab-gdk-in-a-box-code-changes
 
 .rules:deploy-image:
   rules:

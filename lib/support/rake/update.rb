@@ -6,7 +6,14 @@ module Support
   module Rake
     class Update
       CORE_TARGETS = %w[
-        gitlab-setup
+        gitlab/.git
+        gitlab-config
+        gitlab-asdf-install
+        .gitlab-bundle
+        .gitlab-gdk-gem
+        .gitlab-lefthook
+        .gitlab-yarn
+        .gitlab-translations
         postgresql
         gitlab/doc/api/graphql/reference/gitlab_schema.json
         preflight-checks

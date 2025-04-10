@@ -86,18 +86,6 @@ module RemoteDevelopment
               annotations: workspace_inventory_annotations
             )
 
-            secrets_inventory_name = "#{workspace.name}-secrets-inventory"
-            secrets_inventory_annotations =
-              common_annotations.merge("config.k8s.io/owning-inventory": secrets_inventory_name)
-
-            append_inventory_config_map(
-              desired_config: desired_config,
-              name: secrets_inventory_name,
-              labels: labels,
-              agent_annotations: agent_annotations,
-              namespace: workspace.namespace
-            )
-
             # NOTE: We will perform append_secret here in order to complete
             #       https://gitlab.com/gitlab-org/gitlab/-/merge_requests/182392
 
@@ -110,6 +98,18 @@ module RemoteDevelopment
               labels: labels,
               annotations: workspace_inventory_annotations,
               max_resources_per_workspace: max_resources_per_workspace
+            )
+
+            secrets_inventory_name = "#{workspace.name}-secrets-inventory"
+            secrets_inventory_annotations =
+              common_annotations.merge("config.k8s.io/owning-inventory": secrets_inventory_name)
+
+            append_inventory_config_map(
+              desired_config: desired_config,
+              name: secrets_inventory_name,
+              labels: labels,
+              agent_annotations: agent_annotations,
+              namespace: workspace.namespace
             )
 
             append_secret(

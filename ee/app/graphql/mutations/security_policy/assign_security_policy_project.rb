@@ -4,8 +4,8 @@ module Mutations
   module SecurityPolicy
     class AssignSecurityPolicyProject < BaseMutation
       graphql_name 'SecurityPolicyProjectAssign'
-      description 'Assigns the specified project(`security_policy_project_id`) as security policy project '\
-      'for the given project(`full_path`). If the project already has a security policy project, '\
+      description 'Assigns the specified project(`security_policy_project_id`) as security policy project ' \
+      'for the given project(`full_path`). If the project already has a security policy project, ' \
       'this reassigns the project\'s security policy project with the given `security_policy_project_id`'
 
       include FindsProjectOrGroupForSecurityPolicies

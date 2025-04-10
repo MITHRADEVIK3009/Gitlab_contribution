@@ -12,12 +12,10 @@ module VerifiesWithEmail
   end
 
   def verify_with_email
-    user = find_user || find_verification_user
-    return unless user
+    return unless user = find_user || find_verification_user
     return unless user.active?
 
-    token = verification_params[:verification_token].presence
-    if session[:verification_user_id] && token
+    if session[:verification_user_id] && token = verification_params[:verification_token].presence
       # The verification token is submitted, verify it
       verify_token(user, token)
     elsif require_email_verification_enabled?(user)
@@ -31,8 +29,7 @@ module VerifiesWithEmail
   end
 
   def resend_verification_code
-    user = find_verification_user
-    return unless user
+    return unless user = find_verification_user
 
     if send_rate_limited?(user)
       message = format(
@@ -54,8 +51,7 @@ module VerifiesWithEmail
   end
 
   def update_email
-    user = find_verification_user
-    return unless user
+    return unless user = find_verification_user
 
     log_verification(user, :email_update_requested)
     result = Users::EmailVerification::UpdateEmailService.new(user: user).execute(email: email_params[:email])

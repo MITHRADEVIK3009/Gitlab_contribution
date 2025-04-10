@@ -58,3 +58,30 @@ build-gitlab-remote-workspace-image:
     - .rules:gitlab-remote-code-changes
   script:
     - ./support/docker-build ./support/gitlab-remote-development "$GITLAB_REMOTE_WORKSPACE_IMAGE:$CI_COMMIT_REF_SLUG"
+
+build-gdk-in-a-box-image:
+  extends:
+    - .build-job
+    - .rules:gitlab-gdk-in-a-box-code-changes
+  script:
+    - ./support/docker-build ./support/gdk-in-a-box/container "$GITLAB_GDK_IN_A_BOX_IMAGE:$CI_COMMIT_REF_SLUG-$PLATFORM"
+  tags:
+    - saas-linux-large-$PLATFORM
+  parallel:
+    matrix:
+      - PLATFORM: [amd64, arm64]
+
+build-gdk-in-a-box-single-image:
+  extends:
+    - .build-job
+    - .rules:gitlab-gdk-in-a-box-code-changes
+  needs:
+    - build-gdk-in-a-box-image
+  variables:
+    DOCKER_IMAGE_NAME: $GITLAB_GDK_IN_A_BOX_IMAGE:$CI_COMMIT_REF_SLUG
+  script:
+    - ./support/gdk-in-a-box/container/create-manifest.sh $DOCKER_IMAGE_NAME
+    - |
+      if [[ "$CI_COMMIT_BRANCH" == "$CI_DEFAULT_BRANCH" ]]; then
+        ./support/gdk-in-a-box/container/create-manifest.sh "$GITLAB_GDK_IN_A_BOX_IMAGE:latest"
+      fi

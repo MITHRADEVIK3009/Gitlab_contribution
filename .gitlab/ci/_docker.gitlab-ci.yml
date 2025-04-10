@@ -1,7 +1,9 @@
 .docker:build-docker-in-docker:
   image: ${GITLAB_DEPENDENCY_PROXY}docker:${DOCKER_VERSION}
   services:
-    - docker:${DOCKER_VERSION}-dind
+    - name: docker:${DOCKER_VERSION}-dind
+      # https://gitlab.com/gitlab-org/gitlab/-/issues/473739
+      command: ["--ipv6=false", "--mtu=1400"]
   variables:
     DOCKER_VERSION: "27.5.0"
     DOCKER_HOST: tcp://docker:2375

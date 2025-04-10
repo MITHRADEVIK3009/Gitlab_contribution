@@ -163,8 +163,15 @@ module GDK
     #
     # This should only be used for telemetry and NEVER for authentication.
     def self.team_member?
-      Shellout.new(%w[git config --get user.email], chdir: GDK.config.gdk_root)
+      return @team_member if defined?(@team_member)
+
+      @team_member = Shellout.new(%w[git config --get user.email], chdir: GDK.config.gdk_root)
               .run.include?('@gitlab.com')
+
+      return @team_member if @team_member || !GDK::Machine.macos?
+
+      @team_member = Shellout.new(%w[profiles status -type enrollment], chdir: GDK.config.gdk_root)
+        .execute(display_output: false, display_error: false).read_stdout.include?('gitlab.jamfcloud.com')
     end
 
     def self.enabled_services

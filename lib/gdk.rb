@@ -38,6 +38,8 @@ module GDK
   # Do not remove because we need to support that use case where a new GDK binary
   # calls older GDK code.
   def self.main
+    preload_team_member_info
+
     @pwd = Dir.pwd
     Dir.chdir(GDK.root)
 
@@ -111,5 +113,10 @@ module GDK
     ENV['CPPFLAGS'] = [ENV.fetch('CPPFLAGS', nil), "-I#{icu4c_prefix}/include"].compact.join(' ')
     ENV['BUNDLE_BUILD__PG_QUERY'] = [ENV.fetch('BUNDLE_BUILD__PG_QUERY', nil), "--with-cflags=-DHAVE_STRCHRNUL"].compact.join(' ') if is_atleast_15_3
     ENV['MACOSX_DEPLOYMENT_TARGET'] = macos_version
+  end
+
+  # Speeds up telemetry by memoizing team_member? async at GDK startup
+  def self.preload_team_member_info
+    Thread.new { GDK::Telemetry.team_member? }
   end
 end

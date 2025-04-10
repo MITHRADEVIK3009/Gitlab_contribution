@@ -10,10 +10,14 @@ RSpec.describe GDK::Telemetry, :with_telemetry do
   include ShelloutHelper
 
   let(:git_email) { 'cool-contributor@gmail.com' }
+  let(:profile_output) { '' }
 
   before do
     sh = gdk_shellout_double(run: git_email)
     allow_gdk_shellout_command(%w[git config --get user.email], chdir: GDK.config.gdk_root).and_return(sh)
+    sh = gdk_shellout_double(read_stdout: profile_output)
+    allow(sh).to receive(:execute).and_return(sh)
+    allow_gdk_shellout_command(%w[profiles status -type enrollment], chdir: GDK.config.gdk_root).and_return(sh)
   end
 
   describe '.with_telemetry' do
@@ -220,10 +224,30 @@ RSpec.describe GDK::Telemetry, :with_telemetry do
   end
 
   describe '.team_member?' do
+    after do
+      described_class.remove_instance_variable(:@team_member)
+    end
+
     it { expect(described_class.team_member?).to be(false) }
 
     context 'when using an @gitlab.com email in Git' do
       let(:git_email) { 'tanuki@gitlab.com' }
+
+      it { expect(described_class.team_member?).to be(true) }
+    end
+
+    context 'when macos is enrolled in GitLab jamf' do
+      let(:profile_output) do
+        <<~JAMF
+          Enrolled via DEP: Yes
+          MDM enrollment: Yes (User Approved)
+          MDM server: https://gitlab.jamfcloud.com/mdm/ServerURL
+        JAMF
+      end
+
+      before do
+        allow(GDK::Machine).to receive(:macos?).and_return(true)
+      end
 
       it { expect(described_class.team_member?).to be(true) }
     end

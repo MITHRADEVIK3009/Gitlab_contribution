@@ -12,6 +12,7 @@ RSpec.describe GDK do
 
   describe '.main' do
     it 'calls setup_rake and delegates ARGV to Command.run' do
+      expect(described_class).to receive(:preload_team_member_info)
       expect(described_class).to receive(:setup_rake)
 
       args = ['args']
@@ -32,6 +33,7 @@ RSpec.describe GDK do
 
     context 'while executing GDK.main' do
       it 'returns the user\'s working directory' do
+        allow(described_class).to receive(:preload_team_member_info)
         allow(described_class).to receive(:setup_rake)
         allow(Dir).to receive(:chdir)
 

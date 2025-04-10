@@ -8,7 +8,7 @@ module Resolvers
       type Types::SecurityOrchestration::ScanExecutionPolicyType, null: true
 
       argument :action_scan_types, [::Types::Security::ReportTypeEnum],
-        description: "Filters policies by the action scan type. "\
+        description: "Filters policies by the action scan type. " \
                    "Only these scan types are supported: #{::Security::ScanExecutionPolicy::SCAN_TYPES.map { |type| "`#{type}`" }.join(', ')}.",
         required: false
 

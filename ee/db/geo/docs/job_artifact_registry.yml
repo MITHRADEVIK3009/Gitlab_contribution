@@ -7,4 +7,5 @@ feature_categories:
 - geo_replication
 classes:
 - Geo::JobArtifactRegistry
+- MigrateJobArtifactRegistry::JobArtifactRegistry
 gitlab_schema: gitlab_geo

@@ -68,37 +68,6 @@ CREATE SEQUENCE container_repository_registry_id_seq
 
 ALTER SEQUENCE container_repository_registry_id_seq OWNED BY container_repository_registry.id;
 
-CREATE TABLE dependency_proxy_manifest_registry (
-    id bigint NOT NULL,
-    dependency_proxy_manifest_id bigint NOT NULL,
-    created_at timestamp with time zone NOT NULL,
-    last_synced_at timestamp with time zone,
-    retry_at timestamp with time zone,
-    verified_at timestamp with time zone,
-    verification_started_at timestamp with time zone,
-    verification_retry_at timestamp with time zone,
-    state smallint DEFAULT 0 NOT NULL,
-    verification_state smallint DEFAULT 0 NOT NULL,
-    retry_count smallint DEFAULT 0 NOT NULL,
-    verification_retry_count smallint DEFAULT 0 NOT NULL,
-    checksum_mismatch boolean DEFAULT false NOT NULL,
-    verification_checksum bytea,
-    verification_checksum_mismatched bytea,
-    verification_failure text,
-    last_sync_failure text,
-    CONSTRAINT check_925e921a2c CHECK ((char_length(last_sync_failure) <= 255)),
-    CONSTRAINT check_a0ddec148d CHECK ((char_length(verification_failure) <= 255))
-);
-
-CREATE SEQUENCE dependency_proxy_manifest_registry_id_seq
-    START WITH 1
-    INCREMENT BY 1
-    NO MINVALUE
-    NO MAXVALUE
-    CACHE 1;
-
-ALTER SEQUENCE dependency_proxy_manifest_registry_id_seq OWNED BY dependency_proxy_manifest_registry.id;
-
 CREATE TABLE dependency_proxy_blob_registry (
     id bigint NOT NULL,
     dependency_proxy_blob_id bigint NOT NULL,
@@ -129,6 +98,37 @@ CREATE SEQUENCE dependency_proxy_blob_registry_id_seq
     CACHE 1;
 
 ALTER SEQUENCE dependency_proxy_blob_registry_id_seq OWNED BY dependency_proxy_blob_registry.id;
+
+CREATE TABLE dependency_proxy_manifest_registry (
+    id bigint NOT NULL,
+    dependency_proxy_manifest_id bigint NOT NULL,
+    created_at timestamp with time zone NOT NULL,
+    last_synced_at timestamp with time zone,
+    retry_at timestamp with time zone,
+    verified_at timestamp with time zone,
+    verification_started_at timestamp with time zone,
+    verification_retry_at timestamp with time zone,
+    state smallint DEFAULT 0 NOT NULL,
+    verification_state smallint DEFAULT 0 NOT NULL,
+    retry_count smallint DEFAULT 0 NOT NULL,
+    verification_retry_count smallint DEFAULT 0 NOT NULL,
+    checksum_mismatch boolean DEFAULT false NOT NULL,
+    verification_checksum bytea,
+    verification_checksum_mismatched bytea,
+    verification_failure text,
+    last_sync_failure text,
+    CONSTRAINT check_925e921a2c CHECK ((char_length(last_sync_failure) <= 255)),
+    CONSTRAINT check_a0ddec148d CHECK ((char_length(verification_failure) <= 255))
+);
+
+CREATE SEQUENCE dependency_proxy_manifest_registry_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+ALTER SEQUENCE dependency_proxy_manifest_registry_id_seq OWNED BY dependency_proxy_manifest_registry.id;
 
 CREATE TABLE design_management_repository_registry (
     id bigint NOT NULL,

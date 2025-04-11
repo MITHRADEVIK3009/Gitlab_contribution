@@ -121,7 +121,6 @@ Lint/SymbolConversion:
     - 'spec/support/shared_examples/lib/gitlab/usage_data_counters/a_redis_counter_shared_examples.rb'
     - 'spec/support/shared_examples/metrics/active_record_subscriber_shared_examples.rb'
     - 'spec/support/shared_examples/models/concerns/cascading_namespace_setting_shared_examples.rb'
-    - 'spec/support/shared_examples/models/concerns/cascading_project_setting_shared_examples.rb'
     - 'spec/support/shared_examples/models/concerns/counter_attribute_shared_examples.rb'
     - 'spec/support/shared_examples/models/concerns/featurable_shared_examples.rb'
     - 'spec/support/shared_examples/models/concerns/signature_type_shared_examples.rb'

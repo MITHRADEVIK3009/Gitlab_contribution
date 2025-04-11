@@ -87,7 +87,7 @@ module GDK
     # https://gitlab.com/gitlab-org/gitlab-development-kit/-/issues/2558
     return unless RUBY_PLATFORM.include?('darwin')
 
-    unless system('which brew > /dev/null 2>&1')
+    unless Utils.executable_exist?('brew')
       GDK::Output.error "ERROR: Homebrew is required but cannot be found."
       exit(-1)
     end

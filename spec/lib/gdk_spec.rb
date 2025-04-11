@@ -1,6 +1,10 @@
 # frozen_string_literal: true
 
 RSpec.describe GDK do
+  before do
+    allow(Utils).to receive(:executable_exist?).with('brew').and_return(true)
+  end
+
   describe '.config' do
     it 'returns memoized config' do
       stub_gdk_yaml({})
@@ -91,7 +95,7 @@ RSpec.describe GDK do
 
       context 'when homebrew is available' do
         before do
-          allow(described_class).to receive(:system).with(/which brew/).and_return(true)
+          allow(Utils).to receive(:executable_exist?).with('brew').and_return(true)
           allow(described_class).to receive(:`).with('brew --prefix icu4c').and_return("#{icu4c_prefix}\n")
           allow(described_class).to receive(:`).with('brew --prefix openssl').and_return("#{openssl_prefix}\n")
         end
@@ -110,7 +114,7 @@ RSpec.describe GDK do
 
       context 'when homebrew is not found' do
         before do
-          allow(described_class).to receive(:system).with(/which brew/).and_return(false)
+          allow(Utils).to receive(:executable_exist?).with('brew').and_return(false)
           allow(GDK::Output).to receive(:error)
           allow(described_class).to receive(:exit).and_throw(:exit)
         end
@@ -125,7 +129,7 @@ RSpec.describe GDK do
 
       context 'when icu4c is not found' do
         before do
-          allow(described_class).to receive(:system).with(/which brew/).and_return(true)
+          allow(Utils).to receive(:executable_exist?).with('brew').and_return(true)
           allow(described_class).to receive(:`).with('brew --prefix icu4c').and_return('')
           allow(described_class).to receive(:`).with('brew --prefix openssl').and_return("#{openssl_prefix}\n")
           allow(GDK::Output).to receive(:error)
@@ -142,7 +146,7 @@ RSpec.describe GDK do
 
       context 'when openssl is not found' do
         before do
-          allow(described_class).to receive(:system).with(/which brew/).and_return(true)
+          allow(Utils).to receive(:executable_exist?).with('brew').and_return(true)
           allow(described_class).to receive(:`).with('brew --prefix icu4c').and_return("#{icu4c_prefix}\n")
           allow(described_class).to receive(:`).with('brew --prefix openssl').and_return('')
           allow(GDK::Output).to receive(:error)

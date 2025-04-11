@@ -486,6 +486,30 @@ For updates and details about this deprecation, follow [this epic](https://gitla
 
 <div class="deprecation breaking-change" data-milestone="19.0">
 
+### Make the `gitlab-runner-helper-images` Linux OS package an optional dependency of `gitlab-runner`
+
+<div class="deprecation-notes">
+
+- Announced in GitLab <span class="milestone">17.9</span>
+- Removal in GitLab <span class="milestone">19.0</span> ([breaking change](https://docs.gitlab.com/update/terminology/#breaking-change))
+- To discuss this change or learn more, see the [deprecation issue](https://gitlab.com/gitlab-org/gitlab/-/issues/517765).
+
+</div>
+
+Currently the `gitlab-runner` OS package depends on the `gitlab-runner-helper-images` package. The
+`gitlab-runner-helper-images` package provides an exported archive of the `gitlab-runner-helper` Docker images for
+several OS architectures. The archive is ~500MB, but is required by only some users. The required dependency means
+users are forced to install the latter package even if they do not need the exported runner helper images it
+provides.
+
+In GitLab 18.0 this dependency will become optional, and users that need the exported helper images will have to
+explicitly install them. This means that in very specific cases, CI jobs can fail when attempting to pull the helper
+Docker image.
+
+</div>
+
+<div class="deprecation breaking-change" data-milestone="19.0">
+
 ### Pipeline execution policies `inject_ci` strategy replaced by `inject_policy`
 
 <div class="deprecation-notes">
@@ -1292,28 +1316,6 @@ You can set this variable in your project, group, or policy now to prevent Advan
 
 </div>
 
-<div class="deprecation " data-milestone="18.0">
-
-### GitLab Runner support for Alpine versions
-
-<div class="deprecation-notes">
-
-- Announced in GitLab <span class="milestone">17.7</span>
-- Removal in GitLab <span class="milestone">18.0</span>
-- To discuss this change or learn more, see the [deprecation issue](https://gitlab.com/gitlab-org/gitlab-runner/-/issues/38369).
-
-</div>
-
-GitLab Runner versions 17.7 and later support only a single Alpine version (`latest`) instead of specific versions.
-Alpine versions 3.18 and 3.19 will be supported to the stated EOL date. In contrast, Ubuntu 20.04, as an LTS release,
-will be supported to its EOL date, at which point we will move to the most recent LTS release.
-
-When you upgrade an Alpine container, make sure your container image uses
-[a supported named version](https://docs.gitlab.com/runner/install/support-policy/),
-`latest` (for GitLab Runner images), or `alpine-latest` (for GitLab Runner helper images).
-
-</div>
-
 <div class="deprecation breaking-change" data-milestone="18.0">
 
 ### GitLab chart use of NGINX controller image v1.3.1
@@ -1568,30 +1570,6 @@ for more information.
 
 <div class="deprecation breaking-change" data-milestone="18.0">
 
-### Make the `gitlab-runner-helper-images` Linux OS package an optional dependency of `gitlab-runner`
-
-<div class="deprecation-notes">
-
-- Announced in GitLab <span class="milestone">17.9</span>
-- Removal in GitLab <span class="milestone">18.0</span> ([breaking change](https://docs.gitlab.com/update/terminology/#breaking-change))
-- To discuss this change or learn more, see the [deprecation issue](https://gitlab.com/gitlab-org/gitlab/-/issues/517765).
-
-</div>
-
-Currently the `gitlab-runner` OS package depends on the `gitlab-runner-helper-images` package. The
-`gitlab-runner-helper-images` package provides an exported archive of the `gitlab-runner-helper` Docker images for
-several OS architectures. The archive is ~500MB, but is required by only some users. The required dependency means
-users are forced to install the latter package even if they do not need the exported runner helper images it
-provides.
-
-In GitLab 18.0 this dependency will become optional, and users that need the exported helper images will have to
-explicitly install them. This means that in very specific cases, CI jobs can fail when attempting to pull the helper
-Docker image.
-
-</div>
-
-<div class="deprecation breaking-change" data-milestone="18.0">
-
 ### New data retention limits for vulnerabilities on GitLab.com
 
 <div class="deprecation-notes">
@@ -1735,7 +1713,7 @@ to ensure the correct locations are being used to mirror the required scanner im
 </div>
 
 The REST API endpoint `pre_receive_secret_detection_enabled` is deprecated in favor of `secret_push_protection_enabled`. We are renaming some API fields to reflect the name change of the feature `pre_receive_secret_detection` to `secret_push_protection`.
-To avoid breaking workflows that use the old name, you should stop using the `pre_receive_secret_detection_enabled` endpoint before GitLab 18.0. Instead, use the new `secret_push_protection_enabled` endpoint.
+Following [new guidance](https://docs.gitlab.com/development/api_styleguide/#what-to-do-instead-of-a-breaking-change), we will adapt the schema to support both `pre_receive_secret_detection_enabled` and `secret_push_protection_enabled`. We will still [remove](https://gitlab.com/gitlab-org/gitlab/-/issues/512996) the old `pre_receive_secret_detection_enabled` column, but customers will be able to use either parameter, with both pointing to the new `secret_push_protection_enabled` column.
 
 </div>
 
@@ -1869,10 +1847,7 @@ In 18.0 we are removing the `duoProAssignedUsersCount` GraphQL field. Users may 
 </div>
 
 The `setPreReceiveSecretDetection` GraphQL mutation has been renamed to `setSecretPushProtection`. We are also renaming some fields in the mutation's response to reflect the name change of the feature `pre_receive_secret_detection` to `secret_push_protection`.
-To avoid breaking workflows that use the old name, before GitLab 18.0 you should:
-
-- Stop using the old mutation name `setPreReceiveSecretDetection`. Instead, use the name `setSecretPushProtection`.
-- Change any references to the field `pre_receive_secret_detection_enabled` to `secret_push_protection_enabled`.
+Following [new guidance](https://docs.gitlab.com/development/api_styleguide/#what-to-do-instead-of-a-breaking-change), we're adapting the schema to support both `setPreReceiveSecretDetection` and `setSecretPushProtection`. You can use either parameter because they both point to the `secret_push_protection_enabled` column. In GitLab 18.0, we will [remove](https://gitlab.com/gitlab-org/gitlab/-/issues/514414) the old `setPreReceiveSecretDetection` column.
 
 </div>
 
@@ -1964,26 +1939,6 @@ The namespace GraphQL field `add_on_purchase` will be deprecated in GitLab 17.5 
 
 <div class="deprecation breaking-change" data-milestone="18.0">
 
-### Runner `active` GraphQL fields replaced by `paused`
-
-<div class="deprecation-notes">
-
-- Announced in GitLab <span class="milestone">14.8</span>
-- Removal in GitLab <span class="milestone">18.0</span> ([breaking change](https://docs.gitlab.com/update/terminology/#breaking-change))
-- To discuss this change or learn more, see the [deprecation issue](https://gitlab.com/gitlab-org/gitlab/-/issues/351109).
-
-</div>
-
-Occurrences of the `active` identifier in the GitLab GraphQL API endpoints will be renamed to `paused` in GitLab 18.0:
-
-- The `CiRunner` property.
-- The `RunnerUpdateInput` input type for the `runnerUpdate` mutation.
-- The `runners`, `Group.runners`, and `Project.runners` queries.
-
-</div>
-
-<div class="deprecation breaking-change" data-milestone="18.0">
-
 ### SAST jobs no longer use global cache settings
 
 <div class="deprecation-notes">
@@ -2022,7 +1977,7 @@ If you need to use the cache when scanning a project, you can restore the previo
 
 </div>
 
-From GitLab 18.0, the secret detection analyzer will no longer use the root user by default. You shouldn't experience any impact as a result of this change. However, you might experience issues if you use `before_script` or `after_script` to make changes to the image. GitLab doesn't support this use of `before_script` and `after_script`.
+This planned change to the secret detection analyzer is cancelled. You can still use the root user by default.
 
 </div>
 
@@ -2298,23 +2253,6 @@ To prepare for this change:
 </div>
 
 With the [upcoming default behavior change to the CI/CD job token](https://docs.gitlab.com/update/deprecations/#default-cicd-job-token-ci_job_token-scope-changed) in GitLab 18.0, we are also deprecating the associated `ciJobTokenScopeAddProject` GraphQL mutation as the associated feature will be no longer be available.
-
-</div>
-
-<div class="deprecation breaking-change" data-milestone="18.0">
-
-### `ciMinutesUsed` GraphQL field renamed to `ciDuration`
-
-<div class="deprecation-notes">
-
-- Announced in GitLab <span class="milestone">17.5</span>
-- Removal in GitLab <span class="milestone">18.0</span> ([breaking change](https://docs.gitlab.com/update/terminology/#breaking-change))
-- To discuss this change or learn more, see the [deprecation issue](https://gitlab.com/gitlab-org/gitlab/-/issues/497364).
-
-</div>
-
-The `ciDuration` field of the `CiRunnerUsage` and `CiRunnerUsageByProject` types replaces the former `ciMinutesUsed` field.
-Update all references to `ciMinutesUsed` from these types to `ciDuration`.
 
 </div>
 

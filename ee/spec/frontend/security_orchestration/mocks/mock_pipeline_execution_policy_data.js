@@ -90,6 +90,60 @@ schedules:
 type: pipeline_execution_schedule_policy
 `;
 
+export const mockSchedulePipelineExecutionWithTypeManifest = `name: ''
+description: ''
+enabled: true
+schedules:
+  - branch_type: "protected"
+    start_time: "00:00"
+    time_window:
+      distribution: "random"
+      value: 3600
+    timezone: "America/New_York"
+    type: "daily"
+content:
+   include:
+     - project: gitlab-policies/js6
+       ref: main
+       file: pipeline_execution_jobs.yml
+type: pipeline_execution_schedule_policy
+`;
+
+export const mockInvalidStrategyPipelineExecutionPolicy = `type: pipeline_execution_policy
+name: ''
+description: ''
+enabled: true
+pipeline_config_strategy: invalid
+content:
+  include:
+    - project: ''
+skip_ci:
+  allowed: false
+`;
+
+export const mockInvalidContentPipelineExecutionPolicy = `type: pipeline_execution_policy
+name: ''
+description: ''
+enabled: true
+pipeline_config_strategy: invalid
+content:
+  include_invalid:
+    - project: ''
+skip_ci:
+  allowed: false
+`;
+
+export const mockNoStrategyPipelineExecutionPolicy = `type: pipeline_execution_policy
+name: ''
+description: ''
+enabled: true
+content:
+  include:
+    - project: ''
+skip_ci:
+  allowed: false
+`;
+
 export const mockWithScopePipelineExecutionObject = {
   ...mockPipelineExecutionObject,
   policy_scope: { projects: { excluding: [] } },
@@ -249,6 +303,12 @@ export const mockGroupPipelineExecutionPolicy = {
       name: 'parent-group-name',
     },
   },
+};
+
+export const mockSchedulePipelineExecutionPolicy = {
+  ...mockProjectPipelineExecutionPolicy,
+  yaml: mockSchedulePipelineExecutionWithTypeManifest,
+  __typename: 'PipelineExecutionSchedulePolicy',
 };
 
 export const mockPipelineExecutionPoliciesResponse = [

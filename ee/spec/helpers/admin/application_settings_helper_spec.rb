@@ -9,6 +9,8 @@ RSpec.describe Admin::ApplicationSettingsHelper, feature_category: :ai_abstracti
   let(:instance_level_ai_beta_features_enabled) { false }
   let(:disabled_direct_code_suggestions) { false }
   let(:enabled_expanded_logging) { true }
+  let(:duo_chat_expiration_column) { 'created_at' }
+  let(:duo_chat_expiration_days) { 25 }
   let(:code_suggestions_service) { instance_double(CloudConnector::AvailableServices) }
 
   before do
@@ -16,6 +18,8 @@ RSpec.describe Admin::ApplicationSettingsHelper, feature_category: :ai_abstracti
     stub_ee_application_setting(instance_level_ai_beta_features_enabled: instance_level_ai_beta_features_enabled)
     stub_ee_application_setting(enabled_expanded_logging: enabled_expanded_logging)
     stub_ee_application_setting(disabled_direct_code_suggestions: disabled_direct_code_suggestions)
+    stub_ee_application_setting(duo_chat_expiration_column: duo_chat_expiration_column)
+    stub_ee_application_setting(duo_chat_expiration_days: duo_chat_expiration_days)
     allow(CloudConnector::AvailableServices)
       .to receive(:find_by_name).with(:code_suggestions).and_return(code_suggestions_service)
   end
@@ -54,6 +58,7 @@ RSpec.describe Admin::ApplicationSettingsHelper, feature_category: :ai_abstracti
       let(:service) { double('CodeSuggestionsService') } # rubocop:disable RSpec/VerifiedDoubles -- Stubbed to test purchases call
       let(:enterprise_service) { double('EnterpriseService') } # rubocop:disable RSpec/VerifiedDoubles -- Stubbed to test purchases call
       let(:ai_gateway_url) { "http://0.0.0.0:5052" }
+      let(:duo_workflow_service_account) { nil }
 
       subject { helper.ai_settings_helper_data }
 
@@ -79,7 +84,9 @@ RSpec.describe Admin::ApplicationSettingsHelper, feature_category: :ai_abstracti
             toggle_beta_models_path: admin_ai_duo_self_hosted_toggle_beta_models_path,
             duo_pro_visible: expected_duo_pro_visible_value,
             can_manage_self_hosted_models: can_manage_self_hosted_models.to_s,
-            ai_gateway_url: ai_gateway_url
+            ai_gateway_url: ai_gateway_url,
+            duo_chat_expiration_column: duo_chat_expiration_column,
+            duo_chat_expiration_days: duo_chat_expiration_days.to_s
           }
         end
 
@@ -89,6 +96,8 @@ RSpec.describe Admin::ApplicationSettingsHelper, feature_category: :ai_abstracti
           allow(::GitlabSubscriptions::AddOnPurchase).to receive_message_chain(:for_duo_enterprise, :active,
             :exists?).and_return(true)
           allow(::Ai::Setting).to receive_message_chain(:instance, :ai_gateway_url).and_return(ai_gateway_url)
+          allow(::Ai::Setting).to receive_message_chain(:instance, :enabled_instance_verbose_ai_logs)
+            .and_return(enabled_expanded_logging)
 
           if purchased.nil?
             allow(CloudConnector::AvailableServices)
@@ -146,6 +155,8 @@ RSpec.describe Admin::ApplicationSettingsHelper, feature_category: :ai_abstracti
     let(:license) { build(:gitlab_license, starts_at: starts_at, expires_at: expires_at) }
     let(:subscription_name) { 'Test Subscription Name' }
     let(:amazon_q_available) { false }
+    let(:duo_workflow_enabled) { false }
+    let(:duo_workflow_service_account) { nil }
 
     before do
       allow(License).to receive(:current).and_return(license)
@@ -162,13 +173,15 @@ RSpec.describe Admin::ApplicationSettingsHelper, feature_category: :ai_abstracti
         duo_pro_bulk_user_assignment_available?: true,
         duo_availability: 'default_off',
         instance_level_ai_beta_features_enabled: true,
-        experiments_settings_allowed?: true
+        experiments_settings_allowed?: true,
+        duo_workflow_service_account: duo_workflow_service_account
       )
 
       allow(helper).to receive(:add_duo_pro_seats_url).with(subscription_name).and_return('https://customers.staging.gitlab.com/gitlab/subscriptions/A-S00613274/duo_pro_seats')
       allow(Gitlab::CurrentSettings).to receive_message_chain(:current,
         :disabled_direct_code_suggestions).and_return(false)
       allow(::Ai::TestingTermsAcceptance).to receive(:has_accepted?).and_return(true)
+      allow(::Ai::DuoWorkflow).to receive(:available?).and_return(duo_workflow_enabled)
     end
 
     it 'returns a hash with all required keys and correct values' do
@@ -185,6 +198,8 @@ RSpec.describe Admin::ApplicationSettingsHelper, feature_category: :ai_abstracti
         experiment_features_enabled: 'true',
         beta_self_hosted_models_enabled: 'true',
         are_experiment_settings_allowed: 'true',
+        duo_workflow_enabled: 'false',
+        duo_workflow_service_account: nil,
         duo_add_on_start_date: nil,
         duo_add_on_end_date: nil
       })
@@ -245,6 +260,32 @@ RSpec.describe Admin::ApplicationSettingsHelper, feature_category: :ai_abstracti
             amazon_q_configuration_path: '/admin/application_settings/integrations/amazon_q/edit'
           )
         end
+      end
+    end
+
+    context 'when duo workflow service account user exists' do
+      let(:duo_workflow_enabled) { true }
+      let(:service_account) { build_stubbed(:user, id: 123, username: 'duo_service', name: 'Duo Service') }
+      let(:user_data) { { id: 123, username: 'duo_service', name: 'Duo Service', avatar_url: 'avatar.png' } }
+      let(:ai_setting) { instance_double(Ai::Setting) }
+
+      before do
+        allow(helper).to receive(:duo_workflow_service_account).and_call_original
+        allow(license).to receive(:feature_available?).and_return(false)
+
+        allow(Ai::Setting).to receive(:instance).and_return(ai_setting)
+        allow(ai_setting).to receive(:duo_workflow_service_account_user).and_return(service_account)
+
+        allow(service_account).to receive(:slice).with(:id, :username, :name, :avatar_url).and_return(user_data)
+      end
+
+      it 'includes the sliced and JSON-converted service account data' do
+        result = helper.admin_duo_home_app_data
+
+        expect(result[:duo_workflow_enabled]).to eq('true')
+        expect(result[:duo_workflow_service_account]).to eq(
+          '{"id":123,"username":"duo_service","name":"Duo Service","avatar_url":"avatar.png"}'
+        )
       end
     end
   end

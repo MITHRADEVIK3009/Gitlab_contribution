@@ -1,5 +1,5 @@
 import { __, s__ } from '~/locale';
-import { CRITICAL, HIGH, MEDIUM, LOW, INFO, UNKNOWN } from 'ee/vulnerabilities/constants';
+import { CRITICAL, HIGH, MEDIUM, LOW } from 'ee/vulnerabilities/constants';
 
 const SAST_LABEL = s__('SecurityInventory|SAST');
 const DAST_LABEL = s__('SecurityInventory|DAST');
@@ -42,7 +42,6 @@ export const SCANNERS = [
 ];
 
 export const SEVERITY_SEGMENTS = [CRITICAL, HIGH, MEDIUM, LOW];
-export const OTHER_SEVERITIES = [INFO, UNKNOWN];
 
 export const SEVERITY_BACKGROUND_COLORS = {
   [CRITICAL]: 'gl-bg-red-800',
@@ -51,4 +50,7 @@ export const SEVERITY_BACKGROUND_COLORS = {
   [LOW]: 'gl-bg-orange-300',
 };
 
-export const VULNERABILITY_REPORT_LINK_LOCATION = '/-/security/vulnerability_report';
+export const VULNERABILITY_REPORT_PATHS = {
+  PROJECT: '/-/security/vulnerability_report',
+  GROUP: '/-/security/vulnerabilities',
+};

@@ -121,12 +121,14 @@ export default {
         if (
           this.multithreadedView === 'chat' &&
           this.aiConversationThreads.length > 0 &&
-          !isFromButton
+          !isFromButton &&
+          (!this.forceNewChat || this.activeThread)
         ) {
           const activeThreadId =
             this.activeThread || this.selectLatestThread(this.aiConversationThreads).id;
           await this.onThreadSelected({ id: activeThreadId });
         }
+        this.forceNewChat = false;
       },
       error(err) {
         this.onError(err);
@@ -142,10 +144,8 @@ export default {
           url: typeof window !== 'undefined' && window.location ? window.location.href : '',
         };
       },
-      result({ data }) {
-        if (data?.aiSlashCommands) {
-          this.aiSlashCommands = this.enhanceSlashCommands(data.aiSlashCommands);
-        }
+      update(data) {
+        return data?.aiSlashCommands || [];
       },
       error(err) {
         this.onError(err);
@@ -173,6 +173,7 @@ export default {
       activeThread: undefined,
       multithreadedView: DUO_CHAT_VIEWS.CHAT,
       aiConversationThreads: [],
+      forceNewChat: false,
     };
   },
   computed: {
@@ -219,6 +220,20 @@ export default {
             const { question, variables, fromButton } = this.duoChatGlobalState.commands[0];
             this.onSendChatPrompt(question, variables, fromButton);
           });
+        }
+      },
+    },
+    'duoChatGlobalState.isShown': {
+      handler(newVal, oldVal) {
+        if (newVal === true && oldVal === false) {
+          const isFromButton =
+            this.hasCommands && Boolean(this.duoChatGlobalState.commands[0].fromButton);
+
+          if (!isFromButton) {
+            this.forceNewChat = true;
+            this.onNewChat();
+            this.multithreadedView = DUO_CHAT_VIEWS.CHAT;
+          }
         }
       },
     },
@@ -468,28 +483,6 @@ export default {
       return threads.reduce((latest, thread) => {
         return !latest || thread.updatedAt > latest.updatedAt ? thread : latest;
       });
-    },
-    enhanceSlashCommands(commands) {
-      if (this.glFeatures.duoChatMultiThread) {
-        const newCommand = {
-          description: this.$options.i18n.newSlashCommandDescription,
-          name: '/new',
-          shouldSubmit: true,
-        };
-
-        // Filter out reset and clear commands in multi-thread mode
-        // add new command to the list
-        // this is a temporary fix hack until: https://gitlab.com/gitlab-org/gitlab/-/issues/523865
-        // is resolved.
-        return [
-          ...commands.filter(
-            (command) =>
-              ![GENIE_CHAT_RESET_MESSAGE, GENIE_CHAT_CLEAR_MESSAGE].includes(command.name),
-          ),
-          newCommand,
-        ];
-      }
-      return commands;
     },
   },
 };

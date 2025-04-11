@@ -5,25 +5,15 @@ module Mutations
     class SetPagesForceHttps < Base
       graphql_name 'SetPagesForceHttps'
 
-      argument :id,
-        ::Types::GlobalIDType[::Project],
-        required: true,
-        description: "Indicates the id of the project."
-
       argument :value,
         GraphQL::Types::Boolean,
         required: true,
         description: "Indicates if user want to enforce https for their pages."
 
-      field :project,
-        ::Types::ProjectType,
-        null: false,
-        description: "All information of the project."
-
       authorize :admin_project
 
-      def resolve(id:, value:)
-        project = authorized_find!(id: id)
+      def resolve(project_path:, value:)
+        project = authorized_find!(project_path)
 
         project.set_pages_force_https(value)
 

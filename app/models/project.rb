@@ -2387,11 +2387,11 @@ class Project < ApplicationRecord
   end
 
   def set_pages_force_https(value)
-    project.update!(pages_https_only: value)
+    update_columns(pages_https_only: value)
   end
 
   def set_pages_use_unique_domain(value)
-    project.update!(pages_use_unique_domain: value)
+    update_colums(pages_use_unique_domain: value)
   end
 
   def after_import

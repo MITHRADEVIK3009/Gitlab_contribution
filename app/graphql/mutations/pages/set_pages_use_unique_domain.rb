@@ -5,25 +5,15 @@ module Mutations
     class SetPagesUseUniqueDomain < Base
       graphql_name 'SetPagesUseUniqueDomain'
 
-      argument :id,
-        ::Types::GlobalIDType[::Project],
-        required: true,
-        description: "Indicates the id of the project."
-
       argument :value,
         GraphQL::Types::Boolean,
         required: true,
         description: "Indicates if user want to use unique subdomain for their pages."
 
-      field :project,
-        ::Types::ProjectType,
-        null: true,
-        description: "All information of the project."
-
       authorize :admin_project
 
-      def resolve(id:, value:)
-        project = authorized_find!(id)
+      def resolve(project_path:, value:)
+        project = authorized_find!(project_path)
 
         project.set_pages_use_unique_domain(value)
 

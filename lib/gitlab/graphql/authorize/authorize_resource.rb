@@ -51,7 +51,6 @@ module Gitlab
 
         def authorized_find!(*args, **kwargs)
           object = Graphql::Lazy.force(find_object(*args, **kwargs))
-          raise "Object not found" unless object
 
           authorize!(object)
 

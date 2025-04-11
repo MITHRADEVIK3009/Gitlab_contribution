@@ -5442,7 +5442,7 @@ RSpec.describe Project, factory_default: :keep, feature_category: :groups_and_pr
     let(:user) { create(:user) }
     let(:feature) { MergeRequest }
 
-    subject { described_class.with_feature_available_for_user(describe, user) }
+    subject { described_class.with_feature_available_for_user(:feature_name, user) }
 
     shared_examples 'feature disabled' do
       let(:project) { create(:project, :public, :merge_requests_disabled) }

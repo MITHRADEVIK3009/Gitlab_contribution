@@ -25,15 +25,14 @@ docker manifest create "$MANIFEST_NAME" \
 echo "Pushing manifest..."
 docker manifest push "$MANIFEST_NAME"
 
-# check to see if DOCKER_IMAGE_NAME contains 'latest'
-# if it doesn't - then create a manifest with ${MANIFEST_NAME}-${CI_COMMIT_SHORT_SHA}
+# Create latest tag if we are on the default branch
+if [[ "$CI_COMMIT_BRANCH" == "$CI_DEFAULT_BRANCH" ]]; then
+  echo "On default branch - creating latest tag..."
+  IMAGE_BASE=$(echo $DOCKER_IMAGE_NAME | cut -d':' -f1)
+  docker manifest create "$CI_REGISTRY_IMAGE/$IMAGE_BASE:latest" \
+    --amend "$MANIFEST_NAME-arm64" \
+    --amend "$MANIFEST_NAME-amd64"
 
-if [[ ! "$DOCKER_IMAGE_NAME" =~ "latest" ]]; then
-  echo "Creating additional manifest with commit SHA..."
-  docker manifest create "${MANIFEST_NAME}-${CI_COMMIT_SHORT_SHA}" \
-    --amend "${MANIFEST_NAME}-arm64" \
-    --amend "${MANIFEST_NAME}-amd64"
-
-  echo "Pushing additional manifest..."
-  docker manifest push "${MANIFEST_NAME}-${CI_COMMIT_SHORT_SHA}"
+  echo "Pushing latest manifest..."
+  docker manifest push "$CI_REGISTRY_IMAGE/$IMAGE_BASE:latest"
 fi

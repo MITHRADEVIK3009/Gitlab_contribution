@@ -103,5 +103,17 @@ RSpec.describe ::Gitlab::Seeders::Ci::Runner::RunnerFleetSeeder, feature_categor
         expect { seed }.to raise_error(RuntimeError)
       end
     end
+
+    context 'when feature flag allow_organization_creation is disabled' do
+      before do
+        stub_feature_flags(allow_organization_creation: false)
+        create(:organization, id: ::Organizations::Organization::DEFAULT_ORGANIZATION_ID)
+      end
+
+      it 'uses the default organization ID' do
+        expect(::Organizations::Organization).not_to receive(:default_organization)
+        expect { seed }.not_to raise_error
+      end
+    end
   end
 end

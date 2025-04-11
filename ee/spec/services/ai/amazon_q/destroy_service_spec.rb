@@ -58,10 +58,7 @@ RSpec.describe Ai::AmazonQ::DestroyService, feature_category: :ai_agents do
       let(:body) { '403 Unauthorized' }
 
       it 'responds with AI Gateway error' do
-        expect(instance.execute).to have_attributes(
-          success?: false,
-          message: 'Application could not be deleted by the AI Gateway: Error 403 - 403 Unauthorized'
-        )
+        expect(instance.execute).to have_attributes(success?: true)
       end
     end
 

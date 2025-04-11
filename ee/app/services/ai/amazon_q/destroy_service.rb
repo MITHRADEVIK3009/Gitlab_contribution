@@ -36,7 +36,7 @@ module Ai
       attr_reader :user
 
       def destroy_oauth_application!
-        return unless delete_amazon_q_onboarding.success?
+        delete_amazon_q_onboarding
 
         oauth_application = Doorkeeper::Application.find_by_id(ai_settings.amazon_q_oauth_application_id)
         oauth_application&.destroy!
@@ -50,16 +50,7 @@ module Ai
         client = ::Gitlab::Llm::QAi::Client.new(user)
         # Currently the AI Gateway API call is idempotent; it will remove the existing
         # application if it already exists.
-        response = client.perform_delete_auth_application(
-          ai_settings.amazon_q_role_arn
-        )
-
-        unless response.success?
-          ai_settings.errors.add(:application,
-            "could not be deleted by the AI Gateway: Error #{response.code} - #{response.body}")
-        end
-
-        response
+        client.perform_delete_auth_application(ai_settings.amazon_q_role_arn)
       end
 
       def destroy_integration

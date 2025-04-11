@@ -17,6 +17,7 @@ stages:
   VERIFY_IMAGE_MAIN: "${CI_REGISTRY_IMAGE}/${TOOL_VERSION_MANAGER}-bootstrapped-gdk-installed:main"
   VERIFY_IMAGE: "${CI_REGISTRY_IMAGE}/${TOOL_VERSION_MANAGER}-bootstrapped-gdk-installed:${CI_COMMIT_REF_SLUG}"
   INTEGRATION_IMAGE: "${CI_REGISTRY_IMAGE}/${TOOL_VERSION_MANAGER}-ci-integration:${CI_COMMIT_REF_SLUG}"
+  DOCS_LINT_IMAGE: "registry.gitlab.com/gitlab-org/technical-writing/docs-gitlab-com/lint-markdown:alpine-3.21-vale-3.11.2-markdownlint2-0.17.2-lychee-0.18.1"
   GITLAB_CI_CACHE_DIR: .gitlab-ci-cache
   GITLAB_CI_CACHE_FULL_DIR: $CI_PROJECT_DIR/$GITLAB_CI_CACHE_DIR
   GITLAB_CI_CACHE_FULL_GO_DIR: $GITLAB_CI_CACHE_FULL_DIR/go

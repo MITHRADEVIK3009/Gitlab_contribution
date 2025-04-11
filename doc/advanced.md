@@ -100,7 +100,7 @@ LTS release (16.04, 18.04, 20.04, 22.04) or higher, and Debian:
 1. Install PostgreSQL.
    1. Check the required _major_ versions of PostgreSQL in the [`.tool-versions`](../.tool-versions) file.
       - Installation methods for PostgreSQL are typically limited to the latest _major_ version. When you select the version of PostgreSQL to install, you should only select the _major_ version. For example, if the [`.tool-versions`](../.tool-versions) file lists PostgreSQL version 13.6, install the latest version of PostgreSQL 13.
-   1. Install the selected _major_ version of PostgreSQL via its official repository - [Debian](https://www.postgresql.org/download/linux/debian/), [Ubuntu](https://www.postgresql.org/download/linux/ubuntu/).
+   1. Install the selected _major_ version of PostgreSQL by using its official repository - [Debian](https://www.postgresql.org/download/linux/debian/), [Ubuntu](https://www.postgresql.org/download/linux/ubuntu/).
 
 1. Install MinIO.
 

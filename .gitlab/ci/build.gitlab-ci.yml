@@ -81,7 +81,3 @@ build-gdk-in-a-box-single-image:
     DOCKER_IMAGE_NAME: $GITLAB_GDK_IN_A_BOX_IMAGE:$CI_COMMIT_REF_SLUG
   script:
     - ./support/gdk-in-a-box/container/create-manifest.sh $DOCKER_IMAGE_NAME
-    - |
-      if [[ "$CI_COMMIT_BRANCH" == "$CI_DEFAULT_BRANCH" ]]; then
-        ./support/gdk-in-a-box/container/create-manifest.sh "$GITLAB_GDK_IN_A_BOX_IMAGE:latest"
-      fi

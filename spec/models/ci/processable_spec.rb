@@ -593,6 +593,36 @@ RSpec.describe Ci::Processable, feature_category: :continuous_integration do
       end
     end
 
+    context 'when job is manual with variables in the confirmation message' do
+      subject do
+        build(:ci_build, :manual, options: {
+          manual_confirmation: 'Variable $VAR_NAME is used in this message'
+        })
+      end
+
+      it 'expands variables in the confirmation message' do
+        allow(subject).to receive(:variables).and_return(
+          Gitlab::Ci::Variables::Collection.new([
+            { key: 'VAR_NAME', value: 'test_value', public: true }
+          ])
+        )
+
+        expect(subject.manual_confirmation_message).to eq('Variable test_value is used in this message')
+      end
+
+      it 'returns the original message when variables method is not available' do
+        allow(subject).to receive(:respond_to?).with(:variables).and_return(false)
+
+        expect(subject.manual_confirmation_message).to eq('Variable $VAR_NAME is used in this message')
+      end
+
+      it 'returns the original message when variables are empty' do
+        allow(subject).to receive(:variables).and_return(nil)
+
+        expect(subject.manual_confirmation_message).to eq('Variable $VAR_NAME is used in this message')
+      end
+    end
+
     context 'when job is not manual' do
       subject { build(:ci_build) }
 

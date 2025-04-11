@@ -264,7 +264,16 @@ module Ci
     end
 
     def manual_confirmation_message
-      options[:manual_confirmation] if manual_job?
+      return unless manual_job?
+
+      message = options[:manual_confirmation]
+      return unless message
+
+      if respond_to?(:variables) && variables.present?
+        ::ExpandVariables.expand_existing(message, -> { variables.sort_and_expand_all })
+      else
+        message
+      end
     end
 
     def trigger_short_token

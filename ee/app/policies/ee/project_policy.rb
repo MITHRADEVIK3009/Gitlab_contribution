@@ -253,8 +253,8 @@ module EE
 
       MemberRole.all_customizable_admin_permission_keys.each do |ability|
         desc "Admin custom role that enables #{ability.to_s.tr('_', ' ')}"
-        condition(:"custom_role_enables_#{ability}") do
-          admin_custom_role_ability(@user).allowed?(ability)
+        condition(:"admin_custom_role_enables_#{ability}", scope: :user) do
+          ::Authz::CustomAbility.new(@user).allowed?(ability)
         end
       end
 
@@ -263,17 +263,16 @@ module EE
         @subject.can_suggest_reviewers?
       end
 
-      with_scope :subject
       condition(:summarize_new_merge_request_enabled) do
         ::Feature.enabled?(:add_ai_summary_for_new_mr, subject) &&
           ::Gitlab::Llm::FeatureAuthorizer.new(
             container: subject,
             feature_name: :summarize_new_merge_request,
-            user: @user
+            user: @user,
+            licensed_feature: :summarize_new_merge_request
           ).allowed?
       end
 
-      with_scope :subject
       condition(:generate_description_enabled) do
         ::Gitlab::Llm::FeatureAuthorizer.new(
           container: subject,
@@ -282,7 +281,6 @@ module EE
         ).allowed?
       end
 
-      with_scope :subject
       condition(:summarize_notes_allowed) do
         next false unless @user
 
@@ -355,8 +353,12 @@ module EE
         enable :read_runner
       end
 
-      rule { custom_role_enables_read_admin_dashboard }.policy do
+      rule { admin_custom_role_enables_read_admin_dashboard }.policy do
         enable :read_member_access_request
+      end
+
+      rule { admin_custom_role_enables_read_admin_cicd }.policy do
+        enable :read_project_metadata
       end
 
       condition(:ci_cancellation_maintainers_only, scope: :subject) do
@@ -1055,7 +1057,7 @@ module EE
 
       rule do
         summarize_new_merge_request_enabled & can?(:create_merge_request_in)
-      end.enable :summarize_new_merge_request
+      end.enable :access_summarize_new_merge_request
 
       rule do
         generate_description_enabled & can?(:create_issue)
@@ -1192,6 +1194,21 @@ module EE
       end.enable :access_ai_review_mr
 
       rule { duo_workflow_token & ~duo_features_enabled }.prevent_all
+
+      condition(:description_composer_enabled) do
+        subject.project_setting.duo_features_enabled? &&
+          ::Feature.enabled?(:mr_description_composer, @user) &&
+          ::Gitlab::Llm::FeatureAuthorizer.new(
+            container: @subject,
+            feature_name: :description_composer,
+            user: @user,
+            licensed_feature: :description_composer
+          ).allowed?
+      end
+
+      rule do
+        description_composer_enabled & can?(:read_merge_request)
+      end.enable :access_description_composer
     end
 
     override :lookup_access_level!
@@ -1231,12 +1248,6 @@ module EE
     def custom_role_ability(user, subject)
       strong_memoize_with(:custom_role_ability, user, subject) do
         ::Authz::CustomAbility.new(user, subject)
-      end
-    end
-
-    def admin_custom_role_ability(user)
-      strong_memoize_with(:custom_role_ability, user) do
-        ::Authz::CustomAbility.new(user)
       end
     end
   end

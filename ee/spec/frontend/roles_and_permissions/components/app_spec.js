@@ -1,4 +1,10 @@
-import { GlButton, GlLink, GlSprintf } from '@gitlab/ui';
+import {
+  GlButton,
+  GlLink,
+  GlSprintf,
+  GlDisclosureDropdown,
+  GlDisclosureDropdownItem,
+} from '@gitlab/ui';
 import Vue, { nextTick } from 'vue';
 import VueApollo from 'vue-apollo';
 import { shallowMountExtended } from 'helpers/vue_test_utils_helper';
@@ -10,6 +16,8 @@ import RolesApp from 'ee/roles_and_permissions/components/app.vue';
 import RolesTable from 'ee/roles_and_permissions/components/roles_table.vue';
 import DeleteRoleModal from 'ee/roles_and_permissions/components/delete_role_modal.vue';
 import RolesExport from 'ee/roles_and_permissions/components/roles_export.vue';
+import PageHeading from '~/vue_shared/components/page_heading.vue';
+import CrudComponent from '~/vue_shared/components/crud_component.vue';
 import { createAlert } from '~/alert';
 import {
   standardRoles,
@@ -49,7 +57,13 @@ describe('Roles app', () => {
         glAbilities: { exportGroupMemberships },
       },
       propsData: { groupFullPath, newRolePath },
-      stubs: { GlSprintf },
+      stubs: {
+        GlSprintf,
+        PageHeading,
+        CrudComponent,
+        GlDisclosureDropdown,
+        GlDisclosureDropdownItem,
+      },
       mocks: { $toast: { show: mockToastShow } },
     });
 
@@ -60,6 +74,8 @@ describe('Roles app', () => {
   const findRoleCounts = () => wrapper.findByTestId('role-counts');
   const findDeleteModal = () => wrapper.findComponent(DeleteRoleModal);
   const findRolesExport = () => wrapper.findComponent(RolesExport);
+  const findDisclosureDropdown = () => wrapper.findComponent(GlDisclosureDropdown);
+  const findNewRoleButton = () => wrapper.findComponent(GlButton);
 
   describe('common behavior', () => {
     beforeEach(() => {
@@ -67,20 +83,20 @@ describe('Roles app', () => {
     });
 
     it('shows the title', () => {
-      expect(wrapper.find('h2').text()).toBe('Roles and permissions');
+      expect(wrapper.findByTestId('page-heading').text()).toBe('Roles and permissions');
     });
 
     it('shows the New role button', () => {
       const button = wrapper.findComponent(GlButton);
 
       expect(button.text()).toBe('New role');
-      expect(button.props('variant')).toBe('confirm');
+      expect(button.props('size')).toBe('small');
       expect(button.attributes('href')).toBe('new/role/path');
     });
 
     describe('sub-title', () => {
       it('shows the sub-title', () => {
-        expect(wrapper.find('p').text()).toBe(
+        expect(wrapper.findByTestId('page-heading-description').text()).toBe(
           'Manage which actions users can take with roles and permissions.',
         );
       });
@@ -109,10 +125,46 @@ describe('Roles app', () => {
     });
   });
 
+  describe('new role button', () => {
+    it('shows split dropdown button when admin roles can be created', () => {
+      createComponent({ groupFullPath: '' });
+
+      expect(findDisclosureDropdown().props()).toMatchObject({
+        toggleText: 'New role',
+        placement: 'bottom-end',
+        fluidWidth: true,
+        items: [
+          {
+            text: 'Member role',
+            href: 'new/role/path',
+            description: 'Create a role to manage member permissions for groups and projects.',
+          },
+          {
+            text: 'Admin role',
+            href: 'new/role/path?admin',
+            description: 'Create a role to manage permissions in the Admin area.',
+          },
+        ],
+      });
+    });
+
+    it.each`
+      phrase                                  | options
+      ${'for SaaS'}                           | ${{ groupFullPath: 'group' }}
+      ${'when admin roles cannot be created'} | ${{ customAdminRoles: false }}
+    `('shows new role button $phrase', ({ options }) => {
+      createComponent(options);
+
+      expect(findDisclosureDropdown().exists()).toBe(false);
+      expect(findNewRoleButton().text()).toBe('New role');
+      expect(findNewRoleButton().attributes('href')).toBe('new/role/path');
+    });
+  });
+
   describe.each`
     type          | groupFullPath   | queryHandler                        | expectedQueryData
     ${'group'}    | ${'test-group'} | ${groupRolesSuccessQueryHandler}    | ${{ fullPath: 'test-group' }}
-    ${'instance'} | ${null}         | ${instanceRolesSuccessQueryHandler} | ${{}}
+    ${'instance'} | ${''}           | ${instanceRolesSuccessQueryHandler} | ${{}}
   `('for $type-level roles', ({ groupFullPath, queryHandler, expectedQueryData }) => {
     beforeEach(() => createComponent({ groupFullPath }));
 
@@ -137,7 +189,7 @@ describe('Roles app', () => {
   });
 
   describe('for Self-Managed', () => {
-    beforeEach(() => createComponent({ groupFullPath: null }));
+    beforeEach(() => createComponent({ groupFullPath: '' }));
 
     it('shows role counts', () => {
       expect(findRoleCounts().text()).toBe('6 Default 2 Custom 2 Admin');

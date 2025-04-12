@@ -5,17 +5,47 @@ FactoryBot.define do
     class: 'ComplianceManagement::ComplianceFramework::ComplianceRequirementsControl' do
     compliance_requirement
     namespace_id { compliance_requirement.namespace_id }
-    name { 'minimum_approvals_required_2' }
     control_type { 'internal' }
-    expression do
-      {
-        operator: "=",
-        field: "minimum_approvals_required",
-        value: 2
-      }.to_json
+
+    # Default to scanner_sast_running
+    name { 'scanner_sast_running' }
+    expression { { operator: '=', field: 'scanner_sast_running', value: true }.to_json }
+
+    trait :minimum_approvals_required_2 do
+      name { 'minimum_approvals_required_2' }
+      expression do
+        {
+          operator: ">=",
+          field: "minimum_approvals_required",
+          value: 2
+        }.to_json
+      end
     end
 
-    trait "external" do
+    trait :project_visibility_not_internal do
+      name { 'project_visibility_not_internal' }
+      expression do
+        {
+          operator: "=",
+          field: "project_visibility_not_internal",
+          value: true
+        }.to_json
+      end
+    end
+
+    trait :default_branch_protected do
+      name { 'default_branch_protected' }
+      expression do
+        {
+          operator: "=",
+          field: "default_branch_protected",
+          value: true
+        }.to_json
+      end
+    end
+
+    trait :external do
+      name { 'external_control' }
       external_url { FFaker::Internet.unique.http_url }
       control_type { 'external' }
       secret_token { 'token' }

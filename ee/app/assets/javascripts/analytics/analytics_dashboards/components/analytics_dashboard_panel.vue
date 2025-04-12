@@ -18,6 +18,8 @@ export default {
     GlLink,
     GlSprintf,
     GlButton,
+    AreaChart: () =>
+      import('ee/analytics/analytics_dashboards/components/visualizations/area_chart.vue'),
     LineChart: () =>
       import('ee/analytics/analytics_dashboards/components/visualizations/line_chart.vue'),
     ColumnChart: () =>
@@ -162,7 +164,7 @@ export default {
       });
     },
     visualizationOptions() {
-      return merge(this.visualization.options, this.visualizationOptionOverrides);
+      return merge({}, this.visualization.options, this.visualizationOptionOverrides);
     },
     aggregatedQueryOverrides() {
       return {

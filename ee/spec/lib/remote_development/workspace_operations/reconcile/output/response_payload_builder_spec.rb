@@ -5,6 +5,7 @@ require "fast_spec_helper"
 RSpec.describe RemoteDevelopment::WorkspaceOperations::Reconcile::Output::ResponsePayloadBuilder, feature_category: :workspaces do
   include_context 'with remote development shared fixtures'
 
+  let(:update_types) { RemoteDevelopment::WorkspaceOperations::Reconcile::UpdateTypes }
   let(:logger) { instance_double(Logger) }
   let(:desired_state) { RemoteDevelopment::WorkspaceOperations::States::RUNNING }
   let(:actual_state) { RemoteDevelopment::WorkspaceOperations::States::STOPPED }
@@ -69,8 +70,10 @@ RSpec.describe RemoteDevelopment::WorkspaceOperations::Reconcile::Output::Respon
     ]
   end
 
+  let(:expected_generated_config_to_apply) { generated_config_to_apply }
+
   let(:expected_returned_workspace_rails_infos) do
-    config_to_apply_yaml_stream = generated_config_to_apply&.map do |resource|
+    config_to_apply_yaml_stream = expected_generated_config_to_apply&.map do |resource|
       YAML.dump(resource.deep_stringify_keys)
     end&.join
 
@@ -111,8 +114,14 @@ RSpec.describe RemoteDevelopment::WorkspaceOperations::Reconcile::Output::Respon
 
   before do
     allow(workspace)
-      .to receive(:desired_state_updated_more_recently_than_last_response_to_agent?)
-            .and_return(desired_state_updated_more_recently_than_last_response_to_agent)
+      .to receive_messages(
+        desired_state_updated_more_recently_than_last_response_to_agent?:
+          desired_state_updated_more_recently_than_last_response_to_agent,
+        actual_state_updated_more_recently_than_last_response_to_agent?:
+          actual_state_updated_more_recently_than_last_response_to_agent,
+        desired_state_terminated_and_actual_state_not_terminated?:
+          desired_state_terminated_and_actual_state_not_terminated
+      )
   end
 
   context "when workspace.desired_config_generator_version is current version" do
@@ -126,6 +135,8 @@ RSpec.describe RemoteDevelopment::WorkspaceOperations::Reconcile::Output::Respon
 
     context "when update_type is FULL" do
       let(:desired_state_updated_more_recently_than_last_response_to_agent) { false }
+      let(:actual_state_updated_more_recently_than_last_response_to_agent) { false }
+      let(:desired_state_terminated_and_actual_state_not_terminated) { false }
       let(:update_type) { RemoteDevelopment::WorkspaceOperations::Reconcile::UpdateTypes::FULL }
       let(:expected_include_all_resources) { true }
 
@@ -137,18 +148,32 @@ RSpec.describe RemoteDevelopment::WorkspaceOperations::Reconcile::Output::Respon
         let(:generated_config_to_apply) do
           [
             {
-              a: 1
+              a: {
+                z: 1,
+                a: 1
+              }
             },
             {
               b: 2
-            },
-            {
-              c: 3
             }
           ]
         end
 
-        it "includes all resources" do
+        let(:expected_generated_config_to_apply) do
+          [
+            {
+              a: {
+                a: 1,
+                z: 1
+              }
+            },
+            {
+              b: 2
+            }
+          ]
+        end
+
+        it "includes all resources with hashes deep sorted" do
           expect(returned_value).to eq(expected_returned_value)
           returned_value[:response_payload][:workspace_rails_infos].first[:config_to_apply]
           returned_value => {
@@ -161,7 +186,7 @@ RSpec.describe RemoteDevelopment::WorkspaceOperations::Reconcile::Output::Respon
             }
           }
           loaded_multiple_docs = YAML.load_stream(config_to_apply_yaml_stream)
-          expect(loaded_multiple_docs.size).to eq(3)
+          expect(loaded_multiple_docs.size).to eq(expected_generated_config_to_apply.size)
         end
       end
     end
@@ -169,53 +194,34 @@ RSpec.describe RemoteDevelopment::WorkspaceOperations::Reconcile::Output::Respon
     context "when update_type is PARTIAL" do
       let(:update_type) { RemoteDevelopment::WorkspaceOperations::Reconcile::UpdateTypes::PARTIAL }
 
-      context 'when force_include_all_resources is true' do
-        let(:force_include_all_resources) { true }
-        let(:expected_include_all_resources) { true }
+      using RSpec::Parameterized::TableSyntax
 
-        context "when workspace.desired_state_updated_more_recently_than_last_response_to_agent == true" do
-          let(:desired_state_updated_more_recently_than_last_response_to_agent) { true }
-
-          it "includes config_to_apply with all resources included" do
-            expect(returned_value).to eq(expected_returned_value)
-          end
-        end
-
-        context "when workspace.desired_state_updated_more_recently_than_last_response_to_agent == false" do
-          let(:desired_state_updated_more_recently_than_last_response_to_agent) { false }
-
-          it "includes config_to_apply with all resources included" do
-            expect(returned_value).to eq(expected_returned_value)
-          end
-        end
+      where(
+        :force_include_all_resources,
+        :desired_state_updated_more_recently_than_last_response_to_agent,
+        :actual_state_updated_more_recently_than_last_response_to_agent,
+        :desired_state_terminated_and_actual_state_not_terminated,
+        :expected_include_all_resources,
+        :expected_workspace_resources_included_type,
+        :expect_config_to_apply_to_be_included
+      ) do
+        # @formatter:off - Turn off RubyMine autoformatting
+        true  | true  | false | false | true  | described_class::ALL_RESOURCES_INCLUDED     | true
+        true  | false | false | false | true  | described_class::ALL_RESOURCES_INCLUDED     | true
+        false | true  | false | false | false | described_class::PARTIAL_RESOURCES_INCLUDED | true
+        false | false | false | false | false | described_class::NO_RESOURCES_INCLUDED      | false
+        false | false | false | true  | false | described_class::PARTIAL_RESOURCES_INCLUDED | true
+        true  | true  | true  | false | true  | described_class::ALL_RESOURCES_INCLUDED     | true
+        true  | false | true  | false | true  | described_class::ALL_RESOURCES_INCLUDED     | true
+        false | true  | true  | false | true  | described_class::ALL_RESOURCES_INCLUDED     | true
+        false | false | true  | false | true  | described_class::ALL_RESOURCES_INCLUDED     | true
+        # @formatter:on
       end
 
-      context 'when force_include_all_resources is false' do
-        let(:force_include_all_resources) { false }
-        let(:expected_include_all_resources) { false }
+      with_them do
+        let(:generated_config_to_apply) { nil } unless params[:expect_config_to_apply_to_be_included]
 
-        context "when workspace.desired_state_updated_more_recently_than_last_response_to_agent == true" do
-          let(:desired_state_updated_more_recently_than_last_response_to_agent) { true }
-          let(:expected_workspace_resources_included_type) do
-            described_class::PARTIAL_RESOURCES_INCLUDED
-          end
-
-          it "includes config_to_apply without all resources included" do
-            expect(returned_value).to eq(expected_returned_value)
-          end
-        end
-
-        context "when workspace.desired_state_updated_more_recently_than_last_response_to_agent == false" do
-          let(:desired_state_updated_more_recently_than_last_response_to_agent) { false }
-          let(:generated_config_to_apply) { nil }
-          let(:expected_workspace_resources_included_type) do
-            described_class::NO_RESOURCES_INCLUDED
-          end
-
-          it "does not includes config_to_apply and returns it as an empty string" do
-            expect(returned_value).to eq(expected_returned_value)
-          end
-        end
+        it { expect(returned_value).to eq(expected_returned_value) }
       end
     end
   end
@@ -224,8 +230,10 @@ RSpec.describe RemoteDevelopment::WorkspaceOperations::Reconcile::Output::Respon
     let(:previous_desired_config_generator_version) { 2 }
 
     let(:desired_config_generator_version) { previous_desired_config_generator_version }
-    let(:update_type) { RemoteDevelopment::WorkspaceOperations::Reconcile::UpdateTypes::FULL }
+    let(:update_type) { update_types::FULL }
     let(:desired_state_updated_more_recently_than_last_response_to_agent) { false }
+    let(:actual_state_updated_more_recently_than_last_response_to_agent) { false }
+    let(:desired_state_terminated_and_actual_state_not_terminated) { false }
     let(:expected_include_all_resources) { true }
 
     before do

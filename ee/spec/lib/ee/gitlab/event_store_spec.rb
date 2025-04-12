@@ -59,6 +59,7 @@ RSpec.describe Gitlab::EventStore, feature_category: :shared do
         Sbom::VulnerabilitiesCreatedEvent,
         Sbom::SbomIngestedEvent,
         Search::Zoekt::AdjustIndicesReservedStorageBytesEvent,
+        Search::Zoekt::ForceUpdateOverprovisionedIndexEvent,
         Search::Zoekt::IndexMarkedAsReadyEvent,
         Search::Zoekt::IndexMarkedAsToDeleteEvent,
         Search::Zoekt::IndexMarkPendingEvictionEvent,
@@ -80,7 +81,8 @@ RSpec.describe Gitlab::EventStore, feature_category: :shared do
         ::Members::MembershipModifiedByAdminEvent,
         Repositories::ProtectedBranchCreatedEvent,
         Repositories::ProtectedBranchDestroyedEvent,
-        Vulnerabilities::BulkDismissedEvent
+        Vulnerabilities::BulkDismissedEvent,
+        ::Analytics::ClickHouseForAnalyticsEnabledEvent
       ])
     end
   end

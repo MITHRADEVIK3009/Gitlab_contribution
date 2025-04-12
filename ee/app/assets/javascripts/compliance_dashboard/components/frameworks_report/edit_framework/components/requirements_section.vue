@@ -6,11 +6,14 @@ import {
   GlDisclosureDropdown,
   GlDisclosureDropdownItem,
   GlBadge,
+  GlTooltip,
 } from '@gitlab/ui';
 
-import { s__, __ } from '~/locale';
+import { s__, __, sprintf } from '~/locale';
 import { createAlert } from '~/alert';
-import { emptyRequirement, requirementEvents } from '../constants';
+import { emptyRequirement, requirementEvents, maxRequirementsNumber } from '../constants';
+import { EXTERNAL_CONTROL_LABEL } from '../../../../constants';
+import { getControls } from '../../../../utils';
 
 import complianceRequirementControlsQuery from '../../../../graphql/compliance_requirement_controls.query.graphql';
 import EditSection from './edit_section.vue';
@@ -27,6 +30,7 @@ export default {
     GlDisclosureDropdown,
     GlDisclosureDropdownItem,
     GlBadge,
+    GlTooltip,
   },
   props: {
     requirements: {
@@ -64,12 +68,25 @@ export default {
   computed: {
     requirementsWithControls() {
       return this.requirements.map((requirement) => {
-        const controls = this.getControls(requirement.complianceRequirementsControls?.nodes || []);
+        const controls = this.getControls(
+          requirement.stagedControls || requirement.complianceRequirementsControls?.nodes || [],
+        );
         return {
           ...requirement,
           controls,
         };
       });
+    },
+    addingRequirementsDisabled() {
+      return this.requirements.length >= maxRequirementsNumber;
+    },
+    disabledAddRequirementBtnText() {
+      return sprintf(
+        s__(
+          'ComplianceFrameworks|You can create a maximum of %{maxRequirementsNumber} requirements',
+        ),
+        { maxRequirementsNumber },
+      );
     },
   },
   methods: {
@@ -88,30 +105,7 @@ export default {
       this.requirementToEdit = null;
     },
     getControls(requirementControlNodes) {
-      if (!requirementControlNodes?.length) {
-        return [];
-      }
-      try {
-        return requirementControlNodes
-          .map((control) => {
-            if (!['internal', 'external'].includes(control.controlType)) {
-              return null;
-            }
-            const matchingGitLabControl = this.complianceRequirementControls.find(
-              (gitLabControl) => gitLabControl.id === control.name,
-            );
-            return {
-              ...control,
-              displayValue:
-                control.controlType === 'external'
-                  ? `${this.$options.i18n.externalCheck} ${control.externalUrl}`
-                  : matchingGitLabControl?.name,
-            };
-          })
-          .filter(Boolean);
-      } catch (error) {
-        return [];
-      }
+      return getControls(requirementControlNodes, this.complianceRequirementControls);
     },
   },
   tableFields: [
@@ -119,26 +113,26 @@ export default {
       key: 'name',
       label: s__('ComplianceFrameworks|Requirement name'),
       thClass: 'gl-w-1 !gl-border-t-0',
-      tdClass: '!gl-bg-white',
+      tdClass: '!gl-bg-default',
     },
     {
       key: 'description',
       label: s__('ComplianceFrameworks|Description'),
       thClass: 'gl-w-1 !gl-border-t-0',
-      tdClass: '!gl-bg-white',
+      tdClass: '!gl-bg-default',
     },
     {
       key: 'controls',
       label: s__('ComplianceFrameworks|Controls'),
       thClass: 'gl-w-1 !gl-border-t-0',
-      tdClass: '!gl-bg-white',
+      tdClass: '!gl-bg-default',
     },
     {
       key: 'action',
       thAlignRight: true,
       label: s__('ComplianceFrameworks|Action'),
       thClass: 'gl-w-1 !gl-border-t-0 gl-w-1/10',
-      tdClass: '!gl-text-right !gl-bg-white',
+      tdClass: '!gl-text-right !gl-bg-default',
     },
   ],
   i18n: {
@@ -149,11 +143,10 @@ export default {
     actionEdit: __('Edit'),
     actionDelete: __('Delete'),
     newRequirement: s__('ComplianceFrameworks|New requirement'),
-    externalCheck: s__('ComplianceFrameworks|Send via:'),
-    external: s__('ComplianceFrameworks|External'),
   },
   emptyRequirement,
   requirementEvents,
+  EXTERNAL_CONTROL_LABEL,
 };
 </script>
 <template>
@@ -186,7 +179,7 @@ export default {
           <li v-for="control in item.controls" :key="control.id">
             {{ control.displayValue }}
             <gl-badge v-if="control.controlType === 'external'">
-              {{ $options.i18n.external }}
+              {{ $options.EXTERNAL_CONTROL_LABEL }}
             </gl-badge>
           </li>
         </ul>
@@ -225,15 +218,25 @@ export default {
         <gl-loading-icon size="lg" />
       </template>
     </gl-table>
-    <gl-button
-      variant="link"
-      class="gl-ml-5"
-      data-testid="add-requirement-button"
-      @click="showRequirementModal($options.emptyRequirement)"
-    >
-      {{ $options.i18n.newRequirement }}
-    </gl-button>
-
+    <gl-tooltip
+      v-if="addingRequirementsDisabled"
+      placement="right"
+      :target="() => $refs.addRequirementBtn"
+      :title="disabledAddRequirementBtnText"
+    />
+    <div ref="addRequirementBtn" class="gl-inline-block">
+      <gl-button
+        variant="confirm"
+        category="secondary"
+        size="small"
+        class="gl-ml-5"
+        data-testid="add-requirement-button"
+        :disabled="addingRequirementsDisabled"
+        @click="showRequirementModal($options.emptyRequirement)"
+      >
+        {{ $options.i18n.newRequirement }}
+      </gl-button>
+    </div>
     <requirement-modal
       v-if="requirementToEdit"
       ref="requirementModal"

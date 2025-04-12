@@ -1,6 +1,6 @@
 import Vue, { nextTick } from 'vue';
 import VueApollo from 'vue-apollo';
-import { GlEmptyState } from '@gitlab/ui';
+import { GlEmptyState, GlToggle } from '@gitlab/ui';
 import { uniqueId } from 'lodash';
 import EditorComponent from 'ee/security_orchestration/components/policy_editor/scan_execution/editor_component.vue';
 import RuleSection from 'ee/security_orchestration/components/policy_editor/scan_execution/rule/rule_section.vue';
@@ -102,6 +102,9 @@ describe('EditorComponent', () => {
         scanPolicyDocumentationPath,
         ...provide,
       },
+      stubs: {
+        SkipCiSelector,
+      },
     });
   };
 
@@ -151,7 +154,7 @@ describe('EditorComponent', () => {
         factory({ provide: { namespaceType } });
 
         expect(findPolicyEditorLayout().props('policy')).toEqual(manifest);
-        expect(findSkipCiSelector().exists()).toBe(false);
+        expect(findSkipCiSelector().exists()).toBe(true);
       });
     });
 
@@ -249,6 +252,10 @@ enabled: true`;
         );
         await findPolicyEditorLayout().vm.$emit('remove-property', 'policy_scope');
         expect(findPolicyEditorLayout().props('policy').policy_scope).toBe(undefined);
+
+        expect(findSkipCiSelector().findComponent(GlToggle).props('value')).toBe(
+          !DEFAULT_SKIP_SI_CONFIGURATION.allowed,
+        );
       });
     });
   });
@@ -705,14 +712,15 @@ enabled: true`;
   });
 
   describe('skip ci configuration', () => {
+    const skipCi = {
+      allowed: false,
+      allowlist: {
+        users: [{ id: 1 }, { id: 2 }],
+      },
+    };
+
     it('renders skip ci configuration', () => {
-      factory({
-        provide: {
-          glFeatures: {
-            securityPoliciesSkipCi: true,
-          },
-        },
-      });
+      factory();
 
       expect(findSkipCiSelector().exists()).toBe(true);
       expect(findSkipCiSelector().props('skipCiConfiguration')).toEqual(
@@ -721,25 +729,28 @@ enabled: true`;
     });
 
     it('renders existing skip ci configuration', () => {
-      const skipCi = {
-        allowed: false,
-        allowlist: {
-          users: [{ id: 1 }, { id: 2 }],
-        },
-      };
-
       factoryWithExistingPolicy({
         policy: {
           skip_ci: skipCi,
         },
-        provide: {
-          glFeatures: {
-            securityPoliciesSkipCi: true,
-          },
+      });
+
+      expect(findSkipCiSelector().props('skipCiConfiguration')).toEqual(skipCi);
+    });
+
+    it('renders existing default skip ci configuration when it is removed from yaml', async () => {
+      factoryWithExistingPolicy({
+        policy: {
+          skip_ci: skipCi,
         },
       });
 
       expect(findSkipCiSelector().props('skipCiConfiguration')).toEqual(skipCi);
+      await findPolicyEditorLayout().vm.$emit('update-yaml', mockDastScanExecutionManifest);
+
+      expect(findSkipCiSelector().findComponent(GlToggle).props('value')).toBe(
+        !DEFAULT_SKIP_SI_CONFIGURATION.allowed,
+      );
     });
   });
 
@@ -774,6 +785,8 @@ rules:
       - '*'
 actions:
   - scan: secret_detection
+skip_ci:
+  allowed: true
 type: scan_execution_policy
 `,
           },

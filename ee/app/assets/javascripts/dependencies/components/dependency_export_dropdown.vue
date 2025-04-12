@@ -12,6 +12,7 @@ import {
   EXPORT_FORMAT_CSV,
   EXPORT_FORMAT_DEPENDENCY_LIST,
   EXPORT_FORMAT_JSON_ARRAY,
+  EXPORT_FORMAT_CYCLONEDX_1_6_JSON,
   NAMESPACE_GROUP,
   NAMESPACE_ORGANIZATION,
   NAMESPACE_PROJECT,
@@ -40,6 +41,12 @@ const exportFormats = [
     testid: 'csv-item',
     available: availableForContainers([NAMESPACE_PROJECT, NAMESPACE_GROUP, NAMESPACE_ORGANIZATION]),
   },
+  {
+    type: EXPORT_FORMAT_CYCLONEDX_1_6_JSON,
+    buttonText: s__('Dependencies|Export as CycloneDX (JSON)'),
+    testid: 'cyclonedx-1-6-item',
+    available: availableForContainers([NAMESPACE_PROJECT]),
+  },
 ];
 
 export default {
@@ -61,12 +68,7 @@ export default {
     },
   },
   computed: {
-    ...mapState(['currentList']),
-    ...mapState({
-      fetchingInProgress(state) {
-        return state[this.currentList].fetchingInProgress;
-      },
-    }),
+    ...mapState(['fetchingInProgress']),
     availableFormats() {
       return exportFormats.filter((format) => format.available(this));
     },
@@ -83,7 +85,7 @@ export default {
   methods: {
     ...mapActions({
       createExport(dispatch, type) {
-        return dispatch(`${this.currentList}/fetchExport`, { export_type: type });
+        return dispatch('fetchExport', { export_type: type });
       },
     }),
   },

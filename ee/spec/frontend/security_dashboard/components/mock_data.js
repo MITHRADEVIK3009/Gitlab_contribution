@@ -150,6 +150,7 @@ export const containerScanningForRegistryVulnerability = {
   scanner: {
     id: 'scanner-1',
     vendor: 'GitLab',
+    name: 'Gemnasium',
   },
   issueLinks: {
     nodes: [
@@ -222,6 +223,7 @@ export const generateVulnerabilities = () => [
     scanner: {
       id: 'scanner-1',
       vendor: 'GitLab',
+      name: 'Gemnasium',
     },
     issueLinks: {
       nodes: [
@@ -252,6 +254,11 @@ export const generateVulnerabilities = () => [
     aiResolutionAvailable: false,
     aiResolutionEnabled: false,
     hasRemediations: true,
+    archivalInformation: {
+      aboutToBeArchived: true,
+      expectedToBeArchivedOn: '2025-03-01',
+    },
+    reachability: 'UNKNOWN',
     __typename: 'Vulnerability',
   },
   {
@@ -283,12 +290,17 @@ export const generateVulnerabilities = () => [
       id: 'project-2',
       nameWithNamespace: 'Administrator / Vulnerability reports',
     },
-    scanner: { id: 'scanner-2', vendor: 'GitLab' },
+    scanner: { id: 'scanner-2', vendor: 'GitLab', name: 'GitLeaks' },
     vulnerabilityPath: '#',
     userNotesCount: 0,
     aiResolutionAvailable: false,
     aiResolutionEnabled: false,
     hasRemediations: true,
+    archivalInformation: {
+      aboutToBeArchived: false,
+      expectedToBeArchivedOn: '2026-03-01',
+    },
+    reachability: 'UNKNOWN',
     __typename: 'Vulnerability',
   },
   {
@@ -315,12 +327,18 @@ export const generateVulnerabilities = () => [
     scanner: {
       id: 'scanner-3',
       vendor: 'My Custom Scanner',
+      name: 'GitLeaks',
     },
     vulnerabilityPath: 'path',
     userNotesCount: 2,
     aiResolutionAvailable: false,
     aiResolutionEnabled: false,
     hasRemediations: true,
+    archivalInformation: {
+      aboutToBeArchived: false,
+      expectedToBeArchivedOn: '2026-03-04',
+    },
+    reachability: 'UNKNOWN',
     __typename: 'Vulnerability',
   },
   {
@@ -344,12 +362,17 @@ export const generateVulnerabilities = () => [
       id: 'project-4',
       nameWithNamespace: 'Mixed Vulnerabilities / Rails App',
     },
-    scanner: { id: 'scanner-3', vendor: '' },
+    scanner: { id: 'scanner-3', vendor: '', name: 'GitLeaks' },
     vulnerabilityPath: 'path',
     userNotesCount: 3,
     aiResolutionAvailable: false,
     aiResolutionEnabled: false,
     hasRemediations: true,
+    archivalInformation: {
+      aboutToBeArchived: false,
+      expectedToBeArchivedOn: '2026-03-07',
+    },
+    reachability: 'UNKNOWN',
     __typename: 'Vulnerability',
   },
   {
@@ -371,12 +394,17 @@ export const generateVulnerabilities = () => [
       id: 'project-5',
       nameWithNamespace: 'Administrator / Security reports',
     },
-    scanner: { id: 'scanner-4', vendor: 'GitLab' },
+    scanner: { id: 'scanner-4', vendor: 'GitLab', name: 'GitLeaks' },
     vulnerabilityPath: 'path',
     userNotesCount: 4,
     aiResolutionAvailable: false,
     aiResolutionEnabled: false,
     hasRemediations: true,
+    archivalInformation: {
+      aboutToBeArchived: false,
+      expectedToBeArchivedOn: '2026-03-10',
+    },
+    reachability: 'UNKNOWN',
     __typename: 'Vulnerability',
   },
   {
@@ -400,12 +428,17 @@ export const generateVulnerabilities = () => [
       id: 'project-6',
       nameWithNamespace: 'Administrator / Security reports',
     },
-    scanner: { id: 'scanner-5', vendor: 'GitLab' },
+    scanner: { id: 'scanner-5', vendor: 'GitLab', name: 'GitLeaks' },
     vulnerabilityPath: 'path',
     userNotesCount: 5,
     aiResolutionAvailable: false,
     aiResolutionEnabled: false,
     hasRemediations: true,
+    archivalInformation: {
+      aboutToBeArchived: false,
+      expectedToBeArchivedOn: '2026-03-20',
+    },
+    reachability: 'UNKNOWN',
     __typename: 'Vulnerability',
   },
   {
@@ -430,12 +463,17 @@ export const generateVulnerabilities = () => [
       id: 'project-6',
       nameWithNamespace: 'Administrator / Security reports',
     },
-    scanner: { id: 'scanner-5', vendor: 'GitLab' },
+    scanner: { id: 'scanner-5', vendor: 'GitLab', name: 'GitLeaks' },
     vulnerabilityPath: 'path',
     userNotesCount: 5,
     aiResolutionAvailable: false,
     aiResolutionEnabled: false,
     hasRemediations: true,
+    archivalInformation: {
+      aboutToBeArchived: false,
+      expectedToBeArchivedOn: '2026-03-30',
+    },
+    reachability: 'UNKNOWN',
     __typename: 'Vulnerability',
   },
 ];
@@ -462,6 +500,7 @@ export const generateFindings = () => [
     scanner: {
       id: 'scanner-1',
       vendor: 'GitLab',
+      name: 'GitLeaks',
     },
     state: 'DETECTED',
     dismissalReason: null,

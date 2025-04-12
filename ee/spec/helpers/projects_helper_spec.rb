@@ -386,7 +386,8 @@ RSpec.describe ProjectsHelper, feature_category: :shared do
           can_admin_vulnerability: 'true',
           new_vulnerability_path: end_with('/security/vulnerabilities/new'),
           dismissal_descriptions: dismissal_descriptions_json,
-          hide_third_party_offers: 'false'
+          hide_third_party_offers: 'false',
+          show_retention_alert: 'false'
         }
       end
 
@@ -422,6 +423,7 @@ RSpec.describe ProjectsHelper, feature_category: :shared do
           new_vulnerability_path: end_with('/security/vulnerabilities/new'),
           dismissal_descriptions: dismissal_descriptions_json,
           hide_third_party_offers: 'false',
+          show_retention_alert: 'false',
           vulnerability_quota: {
             critical: 'true',
             exceeded: 'false',
@@ -548,7 +550,7 @@ RSpec.describe ProjectsHelper, feature_category: :shared do
       let(:enabled) { true }
 
       specify do
-        deletion_date = helper.permanent_deletion_date_formatted(project, Time.now.utc)
+        deletion_date = helper.permanent_deletion_date_formatted(Date.current)
 
         expect(message).to eq "Deleting a project places it into a read-only state until #{deletion_date}, " \
           "at which point the project will be permanently deleted. Are you ABSOLUTELY sure?"
@@ -562,48 +564,6 @@ RSpec.describe ProjectsHelper, feature_category: :shared do
         expect(message).to eq "You are going to delete #{project.full_name}. Deleted projects CANNOT be " \
           "restored! Are you ABSOLUTELY sure?"
       end
-    end
-  end
-
-  describe '#delete_delayed_message' do
-    subject(:message) { helper.delete_delayed_message(project) }
-
-    before do
-      allow(project).to receive(:feature_available?)
-        .with(:adjourned_deletion_for_projects_and_groups).and_return(feature_available)
-    end
-
-    context 'when project has delayed deletion feature' do
-      let(:feature_available) { true }
-
-      specify do
-        deletion_adjourned_period = ::Gitlab::CurrentSettings.deletion_adjourned_period
-        deletion_date = helper.permanent_deletion_date_formatted(project, Time.now.utc)
-
-        expect(message).to eq "This action will place this project, " \
-          "including all its resources, in a pending deletion state for #{deletion_adjourned_period} days, " \
-          "and delete it permanently on <strong>#{deletion_date}</strong>."
-      end
-    end
-
-    context 'when project does not have delayed deletion feature' do
-      let(:feature_available) { false }
-
-      specify do
-        expect(message).to eq "This action will permanently delete this project, including all its resources."
-      end
-    end
-  end
-
-  describe '#scheduled_for_deletion?' do
-    context 'when project is NOT scheduled for deletion' do
-      it { expect(helper.scheduled_for_deletion?(project)).to be false }
-    end
-
-    context 'when project is scheduled for deletion' do
-      let_it_be(:archived_project) { create(:project, :archived, marked_for_deletion_at: 10.minutes.ago) }
-
-      it { expect(helper.scheduled_for_deletion?(archived_project)).to be true }
     end
   end
 
@@ -670,14 +630,21 @@ RSpec.describe ProjectsHelper, feature_category: :shared do
     it { is_expected.to include(expected_data) }
 
     context "if AmazonQ is connected" do
-      where(connected: [true, false])
+      let_it_be(:integration) { create(:amazon_q_integration, instance: false, project: project) }
+
+      where(
+        connected: [true, false],
+        auto_review_enabled: [true, false]
+      )
       with_them do
         before do
           allow(::Ai::AmazonQ).to receive(:connected?).and_return(connected)
+          integration.update!(auto_review_enabled: auto_review_enabled)
         end
 
         it 'sets amazonQAvailable to the correct value' do
           expect(data[:amazonQAvailable]).to eq(connected)
+          expect(data[:amazonQAutoReviewEnabled]).to eq(auto_review_enabled)
         end
       end
     end
@@ -725,14 +692,36 @@ RSpec.describe ProjectsHelper, feature_category: :shared do
     end
 
     describe 'Secret Manager settings' do
-      it { is_expected.to include(canManageSecretManager: true) }
+      it { is_expected.to include(canManageSecretManager: false) }
 
-      context 'if returns false for canManageSecretManager when FF secrets_manager is disabled' do
+      context 'when ci_tanukey_ui feature flag is disabled' do
         before do
-          stub_feature_flags(secrets_manager: false)
+          stub_feature_flags(ci_tanukey_ui: false)
         end
 
         it { is_expected.to include(canManageSecretManager: false) }
+      end
+
+      context 'when ci_tanukey_ui feature flag is enabled' do
+        before do
+          stub_feature_flags(ci_tanukey_ui: true)
+        end
+
+        context 'when the user has admin_project_secrets_manager permission' do
+          before do
+            allow(helper).to receive(:can?).with(user, :admin_project_secrets_manager, project).and_return(true)
+          end
+
+          it { is_expected.to include(canManageSecretManager: true) }
+        end
+
+        context 'when the user does not have admin_project_secrets_manager permission' do
+          before do
+            allow(helper).to receive(:can?).with(user, :admin_project_secrets_manager, project).and_return(false)
+          end
+
+          it { is_expected.to include(canManageSecretManager: false) }
+        end
       end
     end
   end
@@ -1093,93 +1082,6 @@ RSpec.describe ProjectsHelper, feature_category: :shared do
       subject { helper.compliance_framework_data_attributes(project) }
 
       it { is_expected.to eq(expected) }
-    end
-  end
-
-  describe '#delete_immediately_message' do
-    subject(:message) { helper.delete_immediately_message(project) }
-
-    before do
-      allow(project).to receive(:adjourned_deletion?).and_return(allowed)
-    end
-
-    describe 'when adjourned deletion is not available' do
-      let(:allowed) { false }
-
-      it 'returns correct message' do
-        expect(message).to eq "This action will permanently delete this project, including all its resources."
-      end
-    end
-
-    describe 'when adjourned deletion is available' do
-      let(:allowed) { true }
-
-      it 'returns correct message' do
-        deletion_date = helper.permanent_deletion_date_formatted(project, Time.now.utc)
-
-        expect(message).to eq "This project is scheduled for deletion on <strong>#{deletion_date}</strong>. " \
-          "This action will permanently delete this project, including all its resources, " \
-          "<strong>immediately</strong>. This action cannot be undone."
-      end
-    end
-  end
-
-  describe '#project_delete_delayed_button_data', time_travel_to: '2025-02-02' do
-    let(:base_button_data) do
-      {
-        restore_help_path: help_page_path('user/project/working_with_projects.md', anchor: 'restore-a-project'),
-        delayed_deletion_date: '2025-02-09',
-        form_path: project_path(project),
-        confirm_phrase: project.path_with_namespace,
-        name_with_namespace: project.name_with_namespace,
-        is_fork: 'false',
-        is_security_policy_project: "false",
-        issues_count: '0',
-        merge_requests_count: '0',
-        forks_count: '0',
-        stars_count: '0'
-      }
-    end
-
-    before do
-      stub_application_setting(deletion_adjourned_period: 7)
-    end
-
-    describe 'with default button text' do
-      subject(:data) { helper.project_delete_delayed_button_data(project) }
-
-      it 'returns expected hash' do
-        expect(data).to match(base_button_data.merge(button_text: 'Delete project'))
-      end
-    end
-
-    describe 'with custom button text' do
-      subject(:data) { helper.project_delete_delayed_button_data(project, 'Delete project immediately') }
-
-      it 'returns expected hash' do
-        expect(data).to match(base_button_data.merge(button_text: 'Delete project immediately'))
-      end
-    end
-
-    describe 'when it is a security policy project' do
-      subject(:data) { helper.project_delete_delayed_button_data(project, is_security_policy_project: true) }
-
-      it 'returns expected hash' do
-        expect(data).to match({
-          button_text: 'Delete project',
-          restore_help_path: help_page_path('user/project/working_with_projects.md', anchor: 'restore-a-project'),
-          delayed_deletion_date: '2025-02-09',
-          form_path: project_path(project),
-          confirm_phrase: project.path_with_namespace,
-          name_with_namespace: project.name_with_namespace,
-          is_fork: 'false',
-          is_security_policy_project: "true",
-          issues_count: '0',
-          merge_requests_count: '0',
-          forks_count: '0',
-          stars_count: '0'
-        })
-      end
     end
   end
 

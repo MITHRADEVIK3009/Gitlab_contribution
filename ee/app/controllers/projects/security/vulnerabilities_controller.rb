@@ -13,6 +13,7 @@ module Projects
       before_action do
         push_frontend_feature_flag(:vulnerability_report_type_scanner_filter, project)
         push_frontend_feature_flag(:vulnerability_severity_override, project)
+        push_frontend_feature_flag(:validity_checks, project)
       end
 
       alias_method :vulnerable, :project
@@ -24,7 +25,7 @@ module Projects
       def show
         push_frontend_ability(ability: :explain_vulnerability_with_ai, resource: vulnerability, user: current_user)
         push_frontend_ability(ability: :resolve_vulnerability_with_ai, resource: vulnerability, user: current_user)
-        push_frontend_feature_flag(:dependency_paths, project.group)
+        push_frontend_feature_flag(:dependency_paths, project)
 
         pipeline = vulnerability.finding.first_finding_pipeline
         @pipeline = pipeline if can?(current_user, :read_pipeline, pipeline)

@@ -5,6 +5,7 @@ module GitlabSubscriptions
     class MemberApproval < ApplicationRecord
       include Presentable
       include EachBatch
+      include AfterCommitQueue
 
       self.table_name = 'member_approvals'
 
@@ -58,6 +59,14 @@ module GitlabSubscriptions
             raise
           end
         end
+      end
+
+      def hook_attrs
+        {
+          new_access_level: new_access_level,
+          old_access_level: old_access_level,
+          existing_member_id: member_id
+        }
       end
 
       private

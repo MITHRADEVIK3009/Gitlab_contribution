@@ -149,7 +149,6 @@ module EE
           email_additional_text: :email_additional_text,
           custom_file_templates: :file_template_project_id,
           default_project_deletion_protection: :default_project_deletion_protection,
-          adjourned_deletion_for_projects_and_groups: :deletion_adjourned_period,
           required_ci_templates: :required_instance_ci_template,
           disable_name_update_for_users: :updating_name_disabled_for_users,
           package_forwarding: [:npm_package_requests_forwarding,
@@ -162,8 +161,13 @@ module EE
           group_ip_restriction: :globally_allowed_ips,
           service_accounts: [:service_access_tokens_expiration_enforced,
             :allow_top_level_group_owners_to_create_service_accounts],
+          security_orchestration_policies: [
+            :scan_execution_policies_action_limit,
+            :pipeline_execution_policies_per_configuration_limit
+          ],
           disable_personal_access_tokens: :disable_personal_access_tokens,
-          integrations_allow_list: :allowed_integrations_raw
+          integrations_allow_list: :allowed_integrations_raw,
+          packages_virtual_registry: :virtual_registries_endpoints_api_limit
         }.each do |license_feature, attribute_names|
           attrs += Array.wrap(attribute_names) if License.feature_available?(license_feature)
         end

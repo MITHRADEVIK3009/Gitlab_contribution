@@ -1,8 +1,11 @@
 # frozen_string_literal: true
 
 # NOTE: These fixtures act somewhat as a "Golden Master" source of truth, so we do not use the constant values from
-#       RemoteDevelopment::WorkspaceOperations::Create::Constants, but instead hardcode the corresponding values here.
+#       RemoteDevelopment::.*Constants, but instead hardcode the corresponding values here.
+#       However, some values that change frequently, such as WORKSPACE_TOOLS_IMAGE, may directly use the constants.
 RSpec.shared_context 'with remote development shared fixtures' do
+  include RemoteDevelopment::FixtureFileHelpers
+
   # rubocop:todo Metrics/ParameterLists, Metrics/CyclomaticComplexity, Metrics/PerceivedComplexity -- Cleanup as part of https://gitlab.com/gitlab-org/gitlab/-/issues/421687
 
   # @param [RemoteDevelopment::Workspace] workspace
@@ -11,9 +14,11 @@ RSpec.shared_context 'with remote development shared fixtures' do
   # @param [Boolean] workspace_exists
   # @param [Hash] workspace_variables_environment
   # @param [Hash] workspace_variables_file
+  # @param [Hash] workspace_variables_additional_data
   # @param [String] resource_version
   # @param [String] dns_zone
   # @param [Hash] error_details
+  # @return [Hash]
   def create_workspace_agent_info_hash(
     workspace:,
     # NOTE: previous_actual_state is the actual state of the workspace IMMEDIATELY prior to the current state. We don't
@@ -24,6 +29,7 @@ RSpec.shared_context 'with remote development shared fixtures' do
     workspace_exists:,
     workspace_variables_environment: nil,
     workspace_variables_file: nil,
+    workspace_variables_additional_data: nil,
     resource_version: '1',
     dns_zone: 'workspaces.localdev.me',
     error_details: nil
@@ -284,6 +290,7 @@ RSpec.shared_context 'with remote development shared fixtures' do
       workspace: workspace,
       workspace_variables_environment: workspace_variables_environment,
       workspace_variables_file: workspace_variables_file,
+      workspace_variables_additional_data: workspace_variables_additional_data,
       started: started,
       include_inventory: false,
       include_network_policy: false,
@@ -300,7 +307,7 @@ RSpec.shared_context 'with remote development shared fixtures' do
     info
   end
 
-  # rubocop:enable Metrics/ParameterLists, Metrics/CyclomaticComplexity, Metrics/PerceivedComplexity
+  # rubocop:enable Metrics/ParameterLists, Metrics/PerceivedComplexity
 
   # @param [RemoteDevelopment::Workspace] workspace
   # @param [Hash] args
@@ -325,8 +332,10 @@ RSpec.shared_context 'with remote development shared fixtures' do
 
   # @param [RemoteDevelopment::Workspace] workspace
   # @param [Boolean] started
+  # @param [Boolean] desired_state_is_terminated
   # @param [Hash] workspace_variables_environment
   # @param [Hash] workspace_variables_file
+  # @param [Hash] workspace_variables_additional_data
   # @param [Boolean] include_inventory
   # @param [Boolean] include_network_policy
   # @param [Boolean] include_all_resources
@@ -347,8 +356,10 @@ RSpec.shared_context 'with remote development shared fixtures' do
   def create_config_to_apply_v3(
     workspace:,
     started:,
+    desired_state_is_terminated: false,
     workspace_variables_environment: nil,
     workspace_variables_file: nil,
+    workspace_variables_additional_data: nil,
     include_inventory: true,
     include_network_policy: true,
     include_all_resources: false,
@@ -374,38 +385,34 @@ RSpec.shared_context 'with remote development shared fixtures' do
     max_resources_per_workspace_sha256 = Digest::SHA256.hexdigest(
       max_resources_per_workspace.sort.to_h.to_s
     )
-    extra_annotations = {
-      "config.k8s.io/owning-inventory": "#{workspace.name}-workspace-inventory",
+    common_annotations = agent_annotations.merge({
       "workspaces.gitlab.com/host-template": host_template_annotation.to_s,
       "workspaces.gitlab.com/id": workspace.id.to_s,
       "workspaces.gitlab.com/max-resources-per-workspace-sha256":
         max_resources_per_workspace_sha256
-    }
-    annotations = agent_annotations.merge(extra_annotations)
-    extra_labels = {
+    })
+    workspace_inventory_annotations = common_annotations.merge(
+      { "config.k8s.io/owning-inventory": "#{workspace.name}-workspace-inventory" }
+    )
+    labels = agent_labels.merge({
       "agent.gitlab.com/id": workspace.agent.id.to_s
-    }
-    labels = agent_labels.merge(extra_labels)
-    extra_secrets_annotations = {
-      "config.k8s.io/owning-inventory": "#{workspace.name}-secrets-inventory",
-      "workspaces.gitlab.com/host-template": host_template_annotation.to_s,
-      "workspaces.gitlab.com/id": workspace.id.to_s,
-      "workspaces.gitlab.com/max-resources-per-workspace-sha256":
-        max_resources_per_workspace_sha256
-    }
-    secrets_annotations = agent_annotations.merge(extra_secrets_annotations)
+    })
+    secrets_inventory_annotations = common_annotations.merge(
+      { "config.k8s.io/owning-inventory": "#{workspace.name}-secrets-inventory" }
+    )
 
-    workspace_inventory = workspace_inventory(
+    workspace_inventory_config_map = workspace_inventory_config_map(
       workspace_name: workspace.name,
       workspace_namespace: workspace.namespace,
-      agent_id: workspace.agent.id
+      agent_id: workspace.agent.id,
+      annotations: common_annotations
     )
 
     workspace_deployment = workspace_deployment(
       workspace_name: workspace.name,
       workspace_namespace: workspace.namespace,
       labels: labels,
-      annotations: annotations,
+      annotations: workspace_inventory_annotations,
       spec_replicas: spec_replicas,
       default_resources_per_workspace_container: default_resources_per_workspace_container,
       allow_privilege_escalation: allow_privilege_escalation,
@@ -417,48 +424,52 @@ RSpec.shared_context 'with remote development shared fixtures' do
       workspace_name: workspace.name,
       workspace_namespace: workspace.namespace,
       labels: labels,
-      annotations: annotations
+      annotations: workspace_inventory_annotations
     )
 
     workspace_pvc = workspace_pvc(
       workspace_name: workspace.name,
       workspace_namespace: workspace.namespace,
       labels: labels,
-      annotations: annotations
+      annotations: workspace_inventory_annotations
     )
 
     workspace_network_policy = workspace_network_policy(
       workspace_name: workspace.name,
       workspace_namespace: workspace.namespace,
       labels: labels,
-      annotations: annotations,
+      annotations: workspace_inventory_annotations,
       egress_ip_rules: egress_ip_rules
     )
 
-    workspace_secrets_inventory = workspace_secrets_inventory(
+    secrets_inventory_config_map = secrets_inventory_config_map(
       workspace_name: workspace.name,
       workspace_namespace: workspace.namespace,
-      agent_id: workspace.agent.id
+      agent_id: workspace.agent.id,
+      annotations: common_annotations
     )
 
-    workspace_secret_environment = workspace_secret_environment(
+    secret_environment = secret_environment(
       workspace_name: workspace.name,
       workspace_namespace: workspace.namespace,
       labels: labels,
-      annotations: secrets_annotations,
+      annotations: secrets_inventory_annotations,
       workspace_variables_environment: workspace_variables_environment || get_workspace_variables_environment(
         workspace_variables: workspace.workspace_variables
       )
     )
 
-    workspace_secret_file = workspace_secret_file(
+    workspace_reconciled_actual_state_file_name =
+      RemoteDevelopment::WorkspaceOperations::Reconcile::ReconcileConstants::WORKSPACE_RECONCILED_ACTUAL_STATE_FILE_NAME
+    secret_file = secret_file(
       workspace_name: workspace.name,
       workspace_namespace: workspace.namespace,
       labels: labels,
-      annotations: secrets_annotations,
-      workspace_variables_file: workspace_variables_file || get_workspace_variables_file(
-        workspace_variables: workspace.workspace_variables
-      )
+      annotations: secrets_inventory_annotations,
+      workspace_variables_file: workspace_variables_file ||
+        get_workspace_variables_file(workspace_variables: workspace.workspace_variables),
+      additional_data: workspace_variables_additional_data ||
+        { "#{workspace_reconciled_actual_state_file_name}": workspace.actual_state }
     )
 
     if max_resources_per_workspace.present?
@@ -466,7 +477,7 @@ RSpec.shared_context 'with remote development shared fixtures' do
         workspace_name: workspace.name,
         workspace_namespace: workspace.namespace,
         labels: labels,
-        annotations: annotations,
+        annotations: workspace_inventory_annotations,
         max_resources_per_workspace: max_resources_per_workspace
       )
     end
@@ -476,11 +487,17 @@ RSpec.shared_context 'with remote development shared fixtures' do
       namespace: workspace.namespace,
       image_pull_secrets: image_pull_secrets,
       labels: labels,
-      annotations: annotations
+      annotations: workspace_inventory_annotations
     )
 
     resources = []
-    resources << workspace_inventory if include_inventory
+    resources << workspace_inventory_config_map if include_inventory
+
+    if desired_state_is_terminated
+      resources << secrets_inventory_config_map if include_inventory
+      return resources
+    end
+
     resources << workspace_deployment
     resources << workspace_service
     resources << workspace_pvc
@@ -488,36 +505,37 @@ RSpec.shared_context 'with remote development shared fixtures' do
     unless core_resources_only
       resources << workspace_service_account
       resources << workspace_network_policy if include_network_policy
-      resources << workspace_secrets_inventory if include_inventory
 
       if include_all_resources
+        resources << secrets_inventory_config_map if include_inventory
         resources << workspace_resource_quota unless max_resources_per_workspace.blank?
-        resources << workspace_secret_environment
-        resources << workspace_secret_file
+        resources << secret_environment
+        resources << secret_file
       end
     end
 
     normalize_resources(namespace_path, project_name, resources)
   end
 
-  # rubocop:enable Metrics/ParameterLists, Metrics/AbcSize
+  # rubocop:enable Metrics/ParameterLists, Metrics/CyclomaticComplexity, Metrics/AbcSize
 
   # @param [String] workspace_name
   # @param [String] workspace_namespace
   # @param [Integer] agent_id
+  # @param [Hash] annotations
   # @return [Hash]
-  def workspace_inventory(workspace_name:, workspace_namespace:, agent_id:)
+  def workspace_inventory_config_map(workspace_name:, workspace_namespace:, agent_id:, annotations:)
     {
-      kind: "ConfigMap",
       apiVersion: "v1",
+      kind: "ConfigMap",
       metadata: {
-        name: "#{workspace_name}-workspace-inventory",
-        namespace: workspace_namespace.to_s,
-        annotations: {},
+        annotations: annotations,
         labels: {
-          "cli-utils.sigs.k8s.io/inventory-id": "#{workspace_name}-workspace-inventory",
-          "agent.gitlab.com/id": agent_id.to_s
-        }
+          "agent.gitlab.com/id": agent_id.to_s,
+          "cli-utils.sigs.k8s.io/inventory-id": "#{workspace_name}-workspace-inventory"
+        },
+        name: "#{workspace_name}-workspace-inventory",
+        namespace: workspace_namespace.to_s
       }
     }
   end
@@ -553,6 +571,9 @@ RSpec.shared_context 'with remote development shared fixtures' do
       'runAsUser' => RemoteDevelopment::WorkspaceOperations::Reconcile::ReconcileConstants::RUN_AS_USER
     }
 
+    project_cloner_script_content = RemoteDevelopment::Files::PROJECTS_CLONER_COMPONENT_INSERTER_CONTAINER_ARGS.dup
+    format_project_cloner_script!(project_cloner_script_content)
+
     deployment = {
       apiVersion: "apps/v1",
       kind: "Deployment",
@@ -584,18 +605,7 @@ RSpec.shared_context 'with remote development shared fixtures' do
             runtimeClassName: default_runtime_class,
             containers: [
               {
-                args: [
-                  <<~"SH"
-                    sshd_path=$(which sshd)
-                    if [ -x "$sshd_path" ]; then
-                      echo "Starting sshd on port ${GL_SSH_PORT}"
-                      $sshd_path -D -p "${GL_SSH_PORT}" &
-                    else
-                      echo "'sshd' not found in path. Not starting SSH server."
-                    fi
-                    "${GL_TOOLS_DIR}/init_tools.sh"
-                  SH
-                ],
+                args: [RemoteDevelopment::Files::MAIN_COMPONENT_UPDATER_CONTAINER_ARGS],
                 command: %w[/bin/sh -c],
                 env: [
                   {
@@ -703,33 +713,7 @@ RSpec.shared_context 'with remote development shared fixtures' do
             ],
             initContainers: [
               {
-                args: [
-                  <<~'SHELL'
-                    if [ -f "/projects/.gl_project_cloning_successful" ];
-                    then
-                      echo "Project cloning was already successful";
-                      exit 0;
-                    fi
-                    if [ -d "/projects/test-project" ];
-                    then
-                      echo "Removing unsuccessfully cloned project directory";
-                      rm -rf "/projects/test-project";
-                    fi
-                    echo "Cloning project";
-                    git clone --branch "master" "http://localhost/test-group/test-project.git" "/projects/test-project";
-                    exit_code=$?
-                    if [ "${exit_code}" -eq 0 ];
-                    then
-                      echo "Project cloning successful";
-                      touch "/projects/.gl_project_cloning_successful";
-                      echo "Updated file to indicate successful project cloning";
-                      exit 0;
-                    else
-                      echo "Project cloning failed with exit code: ${exit_code}";
-                      exit "${exit_code}";
-                    fi
-                  SHELL
-                ],
+                args: [project_cloner_script_content],
                 command: %w[/bin/sh -c],
                 env: [
                   {
@@ -788,7 +772,7 @@ RSpec.shared_context 'with remote development shared fixtures' do
                     value: "/projects"
                   }
                 ],
-                image: "registry.gitlab.com/gitlab-org/workspaces/gitlab-workspaces-tools:7.0.0",
+                image: RemoteDevelopment::WorkspaceOperations::WorkspaceOperationsConstants::WORKSPACE_TOOLS_IMAGE,
                 imagePullPolicy: "Always",
                 name: "gl-tools-injector-gl-tools-injector-command-2",
                 resources: {
@@ -1083,23 +1067,20 @@ RSpec.shared_context 'with remote development shared fixtures' do
   # @param [String] workspace_name
   # @param [String] workspace_namespace
   # @param [Integer] agent_id
+  # @param [Hash] annotations
   # @return [Hash]
-  def workspace_secrets_inventory(
-    workspace_name:,
-    workspace_namespace:,
-    agent_id:
-  )
+  def secrets_inventory_config_map(workspace_name:, workspace_namespace:, agent_id:, annotations:)
     {
-      kind: "ConfigMap",
       apiVersion: "v1",
+      kind: "ConfigMap",
       metadata: {
-        name: "#{workspace_name}-secrets-inventory",
-        namespace: workspace_namespace.to_s,
-        annotations: {},
+        annotations: annotations,
         labels: {
-          "cli-utils.sigs.k8s.io/inventory-id": "#{workspace_name}-secrets-inventory",
-          "agent.gitlab.com/id": agent_id.to_s
-        }
+          "agent.gitlab.com/id": agent_id.to_s,
+          "cli-utils.sigs.k8s.io/inventory-id": "#{workspace_name}-secrets-inventory"
+        },
+        name: "#{workspace_name}-secrets-inventory",
+        namespace: workspace_namespace.to_s
       }
     }
   end
@@ -1110,7 +1091,7 @@ RSpec.shared_context 'with remote development shared fixtures' do
   # @param [Hash] annotations
   # @param [Hash] workspace_variables_environment
   # @return [Hash]
-  def workspace_secret_environment(
+  def secret_environment(
     workspace_name:,
     workspace_namespace:,
     labels:,
@@ -1136,14 +1117,18 @@ RSpec.shared_context 'with remote development shared fixtures' do
   # @param [Hash] labels
   # @param [Hash] annotations
   # @param [Hash] workspace_variables_file
+  # @param [Hash] additional_data
   # @return [Hash]
-  def workspace_secret_file(
+  def secret_file(
     workspace_name:,
     workspace_namespace:,
     labels:,
     annotations:,
-    workspace_variables_file:
+    workspace_variables_file:,
+    additional_data:
   )
+    data = workspace_variables_file.merge(additional_data)
+
     {
       kind: "Secret",
       apiVersion: "v1",
@@ -1153,7 +1138,7 @@ RSpec.shared_context 'with remote development shared fixtures' do
         labels: labels,
         annotations: annotations
       },
-      data: workspace_variables_file.transform_values { |v| Base64.strict_encode64(v).to_s }
+      data: data.transform_values { |v| Base64.strict_encode64(v).to_s }
     }
   end
 
@@ -1231,12 +1216,12 @@ RSpec.shared_context 'with remote development shared fixtures' do
 
   # @return [String]
   def example_default_devfile_yaml
-    read_devfile_yaml('example.default_devfile.yaml')
+    read_devfile_yaml('example.default_devfile.yaml.erb')
   end
 
   # @return [String]
   def example_devfile_yaml
-    read_devfile_yaml('example.devfile.yaml')
+    read_devfile_yaml('example.devfile.yaml.erb')
   end
 
   # @return [Hash]
@@ -1246,7 +1231,7 @@ RSpec.shared_context 'with remote development shared fixtures' do
 
   # @return [String]
   def example_flattened_devfile_yaml
-    read_devfile_yaml("example.flattened-devfile.yaml")
+    read_devfile_yaml("example.flattened-devfile.yaml.erb")
   end
 
   # @return [Hash]
@@ -1258,7 +1243,11 @@ RSpec.shared_context 'with remote development shared fixtures' do
   # @param [String] namespace_path
   # @return [String]
   def example_processed_devfile_yaml(project_name: "test-project", namespace_path: "test-group")
-    read_devfile_yaml("example.processed-devfile.yaml", project_name: project_name, namespace_path: namespace_path)
+    read_devfile_yaml(
+      "example.processed-devfile.yaml.erb",
+      project_name: project_name,
+      namespace_path: namespace_path
+    )
   end
 
   # @param [String] project_name
@@ -1268,24 +1257,5 @@ RSpec.shared_context 'with remote development shared fixtures' do
     yaml_safe_load_symbolized(
       example_processed_devfile_yaml(project_name: project_name, namespace_path: namespace_path)
     )
-  end
-
-  # @param [String] filename
-  # @param [String] project_name
-  # @param [String] namespace_path
-  # @return [String]
-  def read_devfile_yaml(filename, project_name: "test-project", namespace_path: "test-group")
-    devfile_contents = File.read(Rails.root.join('ee/spec/fixtures/remote_development', filename).to_s)
-    devfile_contents.gsub!('http://localhost/', root_url)
-    devfile_contents.gsub!('test-project', project_name)
-    devfile_contents.gsub!('test-group', namespace_path)
-    devfile_contents
-  end
-
-  # @return [String]
-  def root_url
-    # NOTE: Default to http://example.com/ if GitLab::Application is not defined. This allows this helper to be used
-    #       from ee/spec/remote_development/fast_spec_helper.rb
-    defined?(Gitlab::Application) ? Gitlab::Routing.url_helpers.root_url : 'https://example.com/'
   end
 end

@@ -14,7 +14,7 @@ import {
 
 Vue.use(Vuex);
 
-const [selectedValueStream] = valueStreams;
+const [valueStream] = valueStreams;
 const camelCustomStage = convertObjectPropsToCamelCase(rawCustomStage);
 const stages = [camelCustomStage];
 const initialData = { name: '', stages: [] };
@@ -27,14 +27,18 @@ describe('ValueStreamForm', () => {
       state: {
         defaultStageConfig,
         isLoading: false,
-        isFetchingGroupStagesAndEvents: false,
+        isFetchingGroupStages: false,
         ...state,
       },
     });
 
-  const createComponent = ({ props = {}, state = {} } = {}) => {
+  const createComponent = ({ props = {}, state = {}, provide = {} } = {}) => {
     wrapper = shallowMountExtended(ValueStreamForm, {
       store: fakeStore({ state }),
+      provide: {
+        valueStream: undefined,
+        ...provide,
+      },
       propsData: {
         defaultStageConfig,
         ...props,
@@ -67,14 +71,15 @@ describe('ValueStreamForm', () => {
     beforeEach(() => {
       createComponent({
         props: { isEditing: true },
-        state: { selectedValueStream, stages },
+        provide: { valueStream },
+        state: { stages },
       });
     });
 
     it('renders form content component correctly', () => {
       const populatedInitialData = {
-        id: selectedValueStream.id,
-        name: selectedValueStream.name,
+        id: valueStream.id,
+        name: valueStream.name,
         stages: [
           camelCustomStage,
           ...defaultStageConfig.map(({ custom, name }) => ({ custom, name, hidden: true })),
@@ -89,20 +94,17 @@ describe('ValueStreamForm', () => {
     });
   });
 
-  describe.each(['isLoading', 'isFetchingGroupStagesAndEvents'])(
-    'when %s',
-    (isFetchingResource) => {
-      beforeEach(() => {
-        createComponent({ state: { [isFetchingResource]: true } });
-      });
+  describe.each(['isLoading', 'isFetchingGroupStages'])('when %s', (isFetchingResource) => {
+    beforeEach(() => {
+      createComponent({ state: { [isFetchingResource]: true } });
+    });
 
-      it('renders loading icon', () => {
-        expect(findLoadingIcon().exists()).toBe(true);
-      });
+    it('renders loading icon', () => {
+      expect(findLoadingIcon().exists()).toBe(true);
+    });
 
-      it('does not render form content component', () => {
-        expect(findFormContent().exists()).toBe(false);
-      });
-    },
-  );
+    it('does not render form content component', () => {
+      expect(findFormContent().exists()).toBe(false);
+    });
+  });
 });

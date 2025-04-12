@@ -43,9 +43,16 @@ describe('AI Utils', () => {
 
     describe('commands', () => {
       const newCommand = { question: 'new', resourceId: '2', variables: { otherStuff: '' } };
+      let originalRequestIdleCallback;
+
+      beforeEach(() => {
+        originalRequestIdleCallback = window.requestIdleCallback;
+        window.requestIdleCallback = (callback) => callback();
+      });
 
       afterEach(() => {
         duoChatGlobalState.commands = [];
+        window.requestIdleCallback = originalRequestIdleCallback;
       });
 
       it.each`

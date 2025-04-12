@@ -158,13 +158,6 @@ module EE
           description: 'Indicates whether to regularly prune stale group runners. Defaults to false.',
           method: :allow_stale_runner_pruning?
 
-        field :cluster_agents,
-          ::Types::Clusters::AgentType.connection_type,
-          extras: [:lookahead],
-          null: true,
-          description: 'Cluster agents associated with projects in the group and its subgroups.',
-          resolver: ::Resolvers::Clusters::AgentsResolver
-
         field :enforce_free_user_cap,
           ::GraphQL::Types::Boolean,
           null: true,
@@ -310,22 +303,6 @@ module EE
           experiment: { milestone: '16.10' },
           description: 'Indicates if the GitLab Duo features enabled setting is enforced for all subgroups.'
 
-        field :marked_for_deletion_on, ::Types::TimeType,
-          null: true,
-          description: 'Date when group was scheduled to be deleted.',
-          experiment: { milestone: '16.11' }
-
-        field :is_adjourned_deletion_enabled, GraphQL::Types::Boolean,
-          null: false,
-          description: 'Indicates if delayed group deletion is enabled.',
-          method: :adjourned_deletion?,
-          experiment: { milestone: '16.11' }
-
-        field :permanent_deletion_date, GraphQL::Types::String,
-          null: true,
-          description: 'Date when group will be deleted if delayed group deletion is enabled.',
-          experiment: { milestone: '16.11' }
-
         field :pending_member_approvals,
           EE::Types::GitlabSubscriptions::MemberManagement::MemberApprovalType.connection_type,
           null: true,
@@ -360,10 +337,6 @@ module EE
           resolver: ::Resolvers::Issuables::CustomFieldResolver,
           experiment: { milestone: '17.6' }
 
-        field :allowed_statuses, ::Types::WorkItems::Widgets::StatusType.connection_type,
-          null: true, description: 'Allowed statuses for the group.',
-          experiment: { milestone: '17.8' }, resolver: ::Resolvers::WorkItems::Widgets::StatusResolver
-
         field :project_compliance_requirements_status,
           ::Types::ComplianceManagement::ComplianceFramework::ProjectRequirementStatusType.connection_type,
           null: true,
@@ -386,18 +359,6 @@ module EE
             provider: provider,
             cloud_project_id: cloud_project_id
           }
-        end
-
-        def marked_for_deletion_on
-          return unless group.adjourned_deletion?
-
-          group.marked_for_deletion_on
-        end
-
-        def permanent_deletion_date
-          return unless group.adjourned_deletion?
-
-          group.permanent_deletion_date(Time.now.utc).strftime('%F')
         end
       end
     end

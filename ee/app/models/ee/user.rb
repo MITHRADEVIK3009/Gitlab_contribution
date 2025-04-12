@@ -58,7 +58,7 @@ module EE
         :onboarding_status_glm_content, :onboarding_status_glm_content=,
         :onboarding_status_glm_source, :onboarding_status_glm_source=,
         :onboarding_status_joining_project, :onboarding_status_joining_project=,
-        :onboarding_status_role, :onboarding_status_role=,
+        :onboarding_status_role, :onboarding_status_role=, :onboarding_status_role_name,
         :enterprise_group, :enterprise_group=,
         :enterprise_group_id, :enterprise_group_id=, :enterprise_group_associated_at, :enterprise_group_associated_at=,
         to: :user_detail, allow_nil: true
@@ -148,6 +148,8 @@ module EE
       has_many :country_access_logs, class_name: 'Users::CountryAccessLog', inverse_of: :user
 
       has_one :pipl_user, class_name: 'ComplianceManagement::PiplUser'
+      has_one :user_admin_role, class_name: 'Authz::UserAdminRole'
+      has_one :admin_role, through: :user_admin_role
 
       has_many :user_member_roles, class_name: 'Users::UserMemberRole'
       has_many :user_group_member_roles, inverse_of: :user, class_name: 'Authz::UserGroupMemberRole'
@@ -158,13 +160,13 @@ module EE
       scope :auditors, -> { where('auditor IS true') }
       scope :managed_by, ->(group) { where(managing_group: group) }
 
-      scope :excluding_guests_and_optionally_requests, ->(include_requests = false) do
+      scope :excluding_guests_and_requests, -> do
         subquery = ::Member
           .select(1)
           .where(::Member.arel_table[:user_id].eq(::User.arel_table[:id]))
           .with_elevated_guests
 
-        subquery = subquery.non_request unless include_requests
+        subquery = subquery.non_request
 
         where('EXISTS (?)', subquery)
           .allow_cross_joins_across_databases(url: 'https://gitlab.com/gitlab-org/gitlab/-/issues/422405')
@@ -260,7 +262,7 @@ module EE
         scope = active.without_bots
 
         if License.current&.exclude_guests_from_active_count?
-          scope = scope.excluding_guests_and_optionally_requests
+          scope = scope.excluding_guests_and_requests
         end
 
         scope
@@ -271,9 +273,9 @@ module EE
         return ::User.none unless License.current&.exclude_guests_from_active_count?
 
         scope = active.without_bots
-        billable_user_ids_excluding_lte_guests = ::User.select(:id).where(id: user_ids)
-                                                       .excluding_guests_and_optionally_requests(true)
-        scope.where(id: user_ids).where.not(id: billable_user_ids_excluding_lte_guests)
+        billable_user_ids_excluding_lte_guests_and_requests = ::User.select(:id).where(id: user_ids)
+                                                       .excluding_guests_and_requests
+        scope.where(id: user_ids).where.not(id: billable_user_ids_excluding_lte_guests_and_requests)
       end
 
       def user_cap_reached?
@@ -700,6 +702,17 @@ module EE
     def contributed_epic_groups
       contributed_group_ids = ::Event.select(:group_id)
         .epic_contributions
+        .where(author_id: self)
+        .created_after(Time.current - 1.year)
+        .distinct
+        .reorder(nil)
+
+      ::Group.where(id: contributed_group_ids).not_aimed_for_deletion
+    end
+
+    def contributed_wiki_groups
+      contributed_group_ids = ::Event.select(:group_id)
+        .group_wiki_note_contributions
         .where(author_id: self)
         .created_after(Time.current - 1.year)
         .distinct

@@ -34,19 +34,16 @@ describe('Skip ci for scan execution policy', () => {
 
   describe('allow skip ci', () => {
     beforeEach(() => {
-      createWrapper({ glFeatures: { securityPoliciesSkipCi: true } });
+      createWrapper();
     });
 
-    // quarantine: https://gitlab.com/gitlab-org/gitlab/-/issues/523910
-    // eslint-disable-next-line jest/no-disabled-tests
-    it.skip('allows to skip ci configuration for scan execution', async () => {
+    it('allows to skip ci configuration for scan execution', async () => {
       const verifyRuleMode = () => {
         expect(findSkipCiSelector().exists()).toBe(true);
       };
 
       expect(findSkipCiSelector().props('skipCiConfiguration')).toEqual({
         allowed: true,
-        allowlist: { users: [] },
       });
 
       await findSkipCiSelectorToggle().vm.$emit('change', true);

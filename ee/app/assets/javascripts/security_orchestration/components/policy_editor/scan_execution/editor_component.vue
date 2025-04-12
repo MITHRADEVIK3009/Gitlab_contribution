@@ -11,7 +11,6 @@ import {
   extractPolicyContent,
 } from 'ee/security_orchestration/components/utils';
 import OverloadWarningModal from 'ee/security_orchestration/components/overload_warning_modal.vue';
-import { DEFAULT_SKIP_SI_CONFIGURATION } from 'ee/security_orchestration/components/constants';
 import {
   policyBodyToYaml,
   policyToYaml,
@@ -147,11 +146,6 @@ export default {
 
     const { policy, parsingError } = createPolicyObject(yamlEditorValue);
 
-    const hasSkipCi = 'skip_ci' in policy;
-    if (!hasSkipCi && this.glFeatures.securityPoliciesSkipCi) {
-      policy.skip_ci = DEFAULT_SKIP_SI_CONFIGURATION;
-    }
-
     return {
       parsingError,
       projectsCount: 0,
@@ -171,9 +165,6 @@ export default {
   computed: {
     hasNewSplitView() {
       return this.glFeatures.securityPoliciesSplitView;
-    },
-    hasSkipCiConfiguration() {
-      return this.glFeatures.securityPoliciesSkipCi;
     },
     actionSectionError() {
       return this.specificActionSectionError || this.$options.i18n.ACTION_SECTION_DISABLE_ERROR;
@@ -399,7 +390,7 @@ export default {
       </disabled-section>
     </template>
 
-    <template v-if="hasSkipCiConfiguration" #settings>
+    <template #settings>
       <disabled-section :disabled="false">
         <template #title>
           <h4>{{ $options.i18n.configurationTitle }}</h4>

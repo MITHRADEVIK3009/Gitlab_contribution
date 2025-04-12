@@ -8,13 +8,16 @@ module EE
       group = container.is_a?(Group) ? container : container.group
       adherence_report = can?(current_user, :read_compliance_adherence_report, container)
       violations_report = can?(current_user, :read_compliance_violations_report, container)
+      if ::Feature.enabled?(:enable_standards_adherence_dashboard_v2, group)
+        compliance_status_report_export_path =
+          group_security_compliance_dashboard_exports_compliance_status_report_path(group, format: :csv)
+      end
 
       if container.is_a?(Group)
         {
           feature_frameworks_report_enabled: true.to_s,
           feature_security_policies_enabled: can?(current_user, :read_security_orchestration_policies, group).to_s,
-          adherence_v2_enabled: ::Feature.enabled?(:enable_standards_adherence_dashboard_v2, group).to_s,
-
+          framework_import_url: import_group_security_compliance_frameworks_path(group),
           violations_csv_export_path: violations_report && group_security_compliance_violation_reports_path(
             group, format: :csv),
           project_frameworks_csv_export_path: group_security_compliance_project_framework_reports_path(group,
@@ -23,6 +26,7 @@ module EE
             group, format: :csv),
           frameworks_csv_export_path: group_security_compliance_framework_reports_path(group, format: :csv),
           merge_commits_csv_export_path: group_security_merge_commit_reports_path(group),
+          compliance_status_report_export_path: compliance_status_report_export_path,
           pipeline_configuration_full_path_enabled: can?(current_user, :admin_compliance_pipeline_configuration,
             group).to_s,
           pipeline_configuration_enabled: group.licensed_feature_available?(:compliance_pipeline_configuration).to_s,
@@ -64,10 +68,13 @@ module EE
 
         can_access_root_ancestor_compliance_center: can_access_root_ancestor_compliance_center.to_s,
         feature_adherence_report_enabled: adherence_report.to_s,
+        adherence_v2_enabled: ::Feature.enabled?(:enable_standards_adherence_dashboard_v2, group).to_s,
+
         feature_violations_report_enabled: violations_report.to_s,
         active_compliance_frameworks: group.active_compliance_frameworks?.to_s,
         feature_projects_report_enabled: true.to_s,
-        can_admin_compliance_frameworks: can_admin_compliance_frameworks.to_s
+        can_admin_compliance_frameworks: can_admin_compliance_frameworks.to_s,
+        policy_display_limit: 10
       }
     end
 

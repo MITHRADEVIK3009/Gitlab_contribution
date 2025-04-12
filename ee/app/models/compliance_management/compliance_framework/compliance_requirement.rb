@@ -16,7 +16,9 @@ module ComplianceManagement
       validates_presence_of :framework, :namespace_id, :name, :description
       validates :name, uniqueness: { scope: :framework_id }
       validate :requirements_count_per_framework
-      validates :name, :description, length: { maximum: 255 }
+      validates :name, length: { maximum: 255 }
+      validates :description, length: { maximum: 500 }
+      validate :framework_belongs_to_same_namespace
 
       has_many :security_policy_requirements,
         class_name: 'ComplianceManagement::ComplianceFramework::SecurityPolicyRequirement'
@@ -32,6 +34,16 @@ module ComplianceManagement
       has_many :project_requirement_compliance_statuses,
         class_name: 'ComplianceManagement::ComplianceFramework::ProjectRequirementComplianceStatus'
 
+      scope :for_framework, ->(framework_id) {
+        where(framework_id: framework_id)
+      }
+
+      def delete_compliance_requirements_controls
+        ComplianceManagement::ComplianceFramework::ComplianceRequirementsControl
+          .where(compliance_requirement: self)
+          .delete_all
+      end
+
       private
 
       def requirements_count_per_framework
@@ -41,6 +53,12 @@ module ComplianceManagement
 
         errors.add(:framework, format(_("cannot have more than %{count} requirements"),
           count: MAX_COMPLIANCE_REQUIREMENTS_PER_FRAMEWORK_COUNT))
+      end
+
+      def framework_belongs_to_same_namespace
+        return if namespace_id.nil? || framework.nil? || namespace_id == framework.namespace_id
+
+        errors.add(:namespace, "must be the same as the framework's namespace.")
       end
     end
   end

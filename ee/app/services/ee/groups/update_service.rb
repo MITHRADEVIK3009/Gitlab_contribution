@@ -37,8 +37,8 @@ module EE
         end
 
         update_cascading_settings
-        activate_pending_members
-        update_amazon_q_service_account!
+        handle_pending_members
+        update_amazon_q!
         publish_ai_settings_changed_event
       end
 
@@ -159,16 +159,28 @@ module EE
         end
       end
 
-      def activate_pending_members
+      def handle_pending_members
         settings = group.namespace_settings
 
-        if settings.previous_changes[:seat_control] == %w[user_cap off]
+        case settings.previous_changes[:seat_control]
+        when %w[user_cap off]
           ::Members::ActivateService.for_group(group).execute(current_user: current_user)
+        when %w[user_cap block_overages]
+          ::Members::DeletePendingMembersWorker.perform_async(group.id, current_user.id)
         end
       end
 
-      def update_amazon_q_service_account!
+      def update_amazon_q!
         return unless ::Ai::AmazonQ.connected?
+
+        integration_params = {
+          availability: params[:duo_availability], auto_review_enabled: params[:amazon_q_auto_review_enabled]
+        }.compact
+
+        if group.amazon_q_integration.update(integration_params)
+          PropagateIntegrationWorker.perform_async(group.amazon_q_integration.id)
+        end
+
         return unless params[:duo_availability] == 'never_on'
 
         ::Ai::AmazonQ::ServiceAccountMemberRemoveService.new(current_user, group).execute
@@ -188,6 +200,10 @@ module EE
         ::NamespaceSettings::AiRelatedSettingsChangedEvent::AI_RELATED_SETTINGS.any? do |setting|
           group.namespace_settings.saved_change_to_attribute?(setting)
         end
+      end
+
+      def non_assignable_group_params
+        super + [:amazon_q_auto_review_enabled]
       end
     end
   end

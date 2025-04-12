@@ -26,7 +26,13 @@ export const sendDuoChatCommand = ({ question, resourceId, variables = {} } = {}
     duoChatGlobalState.isShown = true;
   }
 
-  duoChatGlobalState.commands.push({ question, resourceId, variables });
+  window.requestIdleCallback(() => {
+    duoChatGlobalState.commands.push({
+      question,
+      resourceId,
+      variables,
+    });
+  });
 };
 
 export const clearDuoChatCommands = () => {

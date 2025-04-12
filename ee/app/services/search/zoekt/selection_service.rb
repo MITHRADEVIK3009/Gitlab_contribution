@@ -24,24 +24,19 @@ module Search
 
       private
 
-      def log_info(str)
-        logger&.info(str)
-      end
-
       def fetch_enabled_namespace_for_indexing(project_count_limit: 20_000)
         [].tap do |batch|
-          ::Search::Zoekt::EnabledNamespace.with_missing_indices.find_each do |ns|
+          ::Search::Zoekt::EnabledNamespace.with_missing_indices.with_rollout_allowed.find_each do |ns|
             next if ::Namespace.by_root_id(ns.root_namespace_id).project_namespaces.count > project_count_limit
 
             batch << ns
-
             break if batch.count >= max_batch_size
           end
         end
       end
 
       def fetch_available_nodes
-        ::Search::Zoekt::Node.with_positive_unclaimed_storage_bytes
+        ::Search::Zoekt::Node.with_positive_unclaimed_storage_bytes.online
       end
     end
   end

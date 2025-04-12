@@ -1,6 +1,5 @@
 <script>
 import { GlButton } from '@gitlab/ui';
-import { uniqueId } from 'lodash';
 
 export default {
   components: {
@@ -24,9 +23,6 @@ export default {
       required: true,
     },
   },
-  data() {
-    return { isAddingRule: false, modalId: uniqueId('add-protected-environment-modal') };
-  },
   computed: {
     rules() {
       return this.environment[this.ruleKey] || [];
@@ -43,7 +39,7 @@ export default {
   <div>
     <slot name="table"></slot>
 
-    <div v-if="!rules.length" data-testid="empty-state" class="gl-bg-white gl-p-5">
+    <div v-if="!rules.length" data-testid="empty-state" class="gl-bg-default gl-p-5">
       <slot name="empty-state"></slot>
     </div>
 

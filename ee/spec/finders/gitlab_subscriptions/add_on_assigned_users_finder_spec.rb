@@ -9,7 +9,7 @@ RSpec.describe GitlabSubscriptions::AddOnAssignedUsersFinder, feature_category: 
     let_it_be(:subgroup) { create(:group, parent: namespace) }
     let_it_be(:another_subgroup) { create(:group, parent: namespace) }
     let_it_be(:project) { create(:project, group: another_subgroup) }
-    let_it_be(:add_on) { create(:gitlab_subscription_add_on, :gitlab_duo_pro) }
+    let_it_be(:add_on) { create(:gitlab_subscription_add_on, :duo_pro) }
 
     subject(:assigned_users) { described_class.new(user, namespace, add_on_name: :code_suggestions).execute }
 
@@ -84,6 +84,17 @@ RSpec.describe GitlabSubscriptions::AddOnAssignedUsersFinder, feature_category: 
           it 'returns all project members with assigned seat' do
             expect(assigned_users)
               .to match_array([member_with_duo_pro, another_subgroup_member_with_duo_pro, project_member_with_duo_pro])
+          end
+        end
+
+        context 'with instance level add_on_purchase' do
+          let_it_be(:add_on_purchase) do
+            create(:gitlab_subscription_add_on_purchase, :active, :self_managed, add_on: add_on)
+          end
+
+          it 'returns all assigned users of given group' do
+            expect(assigned_users).to match_array([member_with_duo_pro, another_subgroup_member_with_duo_pro,
+              subgroup_member_with_duo_pro])
           end
         end
       end

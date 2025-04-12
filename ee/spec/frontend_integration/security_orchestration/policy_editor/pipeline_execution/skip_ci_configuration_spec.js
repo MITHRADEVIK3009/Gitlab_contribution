@@ -41,18 +41,18 @@ describe('Skip ci for pipeline execution policy', () => {
 
   describe('allow skip ci', () => {
     beforeEach(async () => {
-      createWrapper({ glFeatures: { securityPoliciesSkipCi: true } });
+      createWrapper();
       await waitForPromises();
     });
 
-    // quarantine: https://gitlab.com/gitlab-org/gitlab/-/issues/523910
-    // eslint-disable-next-line jest/no-disabled-tests
-    it.skip('allows to skip ci configuration for pipeline execution', async () => {
+    it('allows to skip ci configuration for pipeline execution', async () => {
       const verifyRuleMode = () => {
         expect(findSkipCiSelector().exists()).toBe(true);
       };
 
-      expect(findSkipCiSelector().props('skipCiConfiguration')).toEqual({});
+      expect(findSkipCiSelector().props('skipCiConfiguration')).toEqual({
+        allowed: false,
+      });
 
       await findSkipCiSelectorToggle().vm.$emit('change', false);
 

@@ -11,6 +11,7 @@ RSpec.describe GitlabSchema.types['Query'], feature_category: :shared do
       :add_on_purchases,
       :ai_messages,
       :ai_conversation_threads,
+      :ai_chat_context_presets,
       :blob_search,
       :ci_catalog_resources,
       :ci_catalog_resource,
@@ -57,12 +58,14 @@ RSpec.describe GitlabSchema.types['Query'], feature_category: :shared do
       :cloud_connector_status,
       :project_secrets_manager,
       :project_secrets,
+      :secret_permissions,
       :project_secret,
       :ai_feature_settings,
       :ai_slash_commands,
       :compliance_requirement_controls,
       :duo_settings,
-      :custom_field
+      :custom_field,
+      :ldap_admin_role_links
     ]
 
     all_expected_fields = expected_foss_fields + expected_ee_fields

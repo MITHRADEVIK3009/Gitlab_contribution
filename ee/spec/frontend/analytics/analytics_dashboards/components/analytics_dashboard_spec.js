@@ -206,6 +206,7 @@ describe('AnalyticsDashboard', () => {
         FilteredSearchFilter,
         RouterLink: true,
         RouterView: true,
+        ProjectsFilter,
         CustomizableDashboard: stubComponent(CustomizableDashboard, {
           methods: {
             ...stubMockMethods,
@@ -230,16 +231,18 @@ describe('AnalyticsDashboard', () => {
         isGroup: false,
         isProject: true,
         overviewCountsAggregationEnabled: true,
+        customizableDashboardsAvailable: true,
         ...provide,
       },
     });
   };
 
-  const setupDashboard = (dashboardResponse, slug = '') => {
+  const setupDashboard = (dashboardResponse, slug = '', provide = {}) => {
     mockDashboardResponse(dashboardResponse);
     mockAvailableVisualizationsResponse(TEST_VISUALIZATIONS_GRAPHQL_SUCCESS_RESPONSE);
     createWrapper({
       routeSlug: slug,
+      provide,
     });
 
     return waitForPromises();
@@ -579,20 +582,25 @@ describe('AnalyticsDashboard', () => {
 
   describe('editingEnabled', () => {
     describe.each`
-      userDefined | slug                             | editingEnabled
-      ${true}     | ${'some_dashboard'}              | ${true}
-      ${false}    | ${'some_dashboard'}              | ${false}
-      ${true}     | ${CUSTOM_VALUE_STREAM_DASHBOARD} | ${false}
-      ${false}    | ${CUSTOM_VALUE_STREAM_DASHBOARD} | ${false}
+      userDefined | slug                             | customizableDashboardsAvailable | editingEnabled
+      ${true}     | ${'some_dashboard'}              | ${true}                         | ${true}
+      ${false}    | ${'some_dashboard'}              | ${true}                         | ${false}
+      ${true}     | ${CUSTOM_VALUE_STREAM_DASHBOARD} | ${true}                         | ${false}
+      ${false}    | ${CUSTOM_VALUE_STREAM_DASHBOARD} | ${true}                         | ${false}
+      ${true}     | ${'some_dashboard'}              | ${false}                        | ${false}
+      ${false}    | ${'some_dashboard'}              | ${false}                        | ${false}
+      ${true}     | ${CUSTOM_VALUE_STREAM_DASHBOARD} | ${false}                        | ${false}
+      ${false}    | ${CUSTOM_VALUE_STREAM_DASHBOARD} | ${false}                        | ${false}
     `(
-      'when userDefined is $userDefined, slug is $slug',
-      ({ userDefined, slug, editingEnabled }) => {
+      'when userDefined is $userDefined, customizableDashboardsAvailable is $customizableDashboardsAvailable, slug is $slug',
+      ({ userDefined, slug, customizableDashboardsAvailable, editingEnabled }) => {
         beforeEach(async () => {
           setupDashboard(
             createDashboardGraphqlSuccessResponse(
               getGraphQLDashboardWithPanels({ userDefined, slug }),
             ),
             slug,
+            { customizableDashboardsAvailable },
           );
 
           await waitForPromises();
@@ -1001,10 +1009,7 @@ describe('AnalyticsDashboard', () => {
     });
 
     describe('projects  filter', () => {
-      // In Vue3 this is kebabbed, in Vue2 it is not :( https://gitlab.com/gitlab-org/gitlab/-/issues/509355
-      const findDropdownGroupNamespace = () =>
-        findProjectsFilter().attributes('group-namespace') ||
-        findProjectsFilter().attributes('groupnamespace');
+      const findDropdownGroupNamespace = () => findProjectsFilter().props('groupNamespace');
 
       describe('when dashboard is group-level', () => {
         beforeEach(async () => {
@@ -1016,20 +1021,36 @@ describe('AnalyticsDashboard', () => {
           expect(findDropdownGroupNamespace()).toBe(TEST_CUSTOM_DASHBOARDS_GROUP.fullPath);
         });
 
+        it('synchronizes the filters with the URL', () => {
+          expect(findUrlSync().props()).toMatchObject({
+            historyUpdateMethod: HISTORY_REPLACE_UPDATE_METHOD,
+            urlParamsUpdateStrategy: URL_SET_PARAMS_STRATEGY,
+            query: filtersToQueryParams(defaultFilters),
+          });
+        });
+
         describe('on project selection', () => {
+          const selectedProject = {
+            id: 'gid://test-project',
+            name: 'test-project',
+            fullPath: 'test/project',
+          };
+
           beforeEach(async () => {
-            await findProjectsFilter().vm.$emit('projectSelected', {
-              projectNamespace: 'test-project',
-              projectId: 123,
+            await findProjectsFilter().vm.$emit('projectSelected', selectedProject);
+          });
+
+          it('synchronizes the filters with the URL', () => {
+            expect(findUrlSync().props()).toMatchObject({
+              historyUpdateMethod: HISTORY_REPLACE_UPDATE_METHOD,
+              urlParamsUpdateStrategy: URL_SET_PARAMS_STRATEGY,
+              query: filtersToQueryParams({ projectFullPath: selectedProject.fullPath }),
             });
           });
 
           it('updates the slot filters', () => {
             expect(findAllPanels().at(0).props('filters')).toMatchObject({
-              project: {
-                projectNamespace: 'test-project',
-                projectId: 123,
-              },
+              projectFullPath: selectedProject.fullPath,
             });
           });
         });
@@ -1355,8 +1376,8 @@ describe('AnalyticsDashboard', () => {
       mockDashboardResponse(TEST_DASHBOARD_GRAPHQL_SUCCESS_RESPONSE);
     });
 
-    const setupWithConfirmation = async (confirmMock) => {
-      createWrapper({ stubMockMethods: { confirmDiscardIfChanged: confirmMock } });
+    const setupWithConfirmation = async (confirmMock, provide = {}) => {
+      createWrapper({ stubMockMethods: { confirmDiscardIfChanged: confirmMock }, provide });
 
       await waitForPromises();
 
@@ -1381,6 +1402,19 @@ describe('AnalyticsDashboard', () => {
 
       expect(confirmMock).toHaveBeenCalledTimes(1);
       expect(nextMock).not.toHaveBeenCalled();
+    });
+
+    describe('when customizableDashboardsAvailable is false', () => {
+      it.each([true, false])(
+        'routes to the next page when confirmed changes is %s',
+        async (confirmed) => {
+          const confirmMock = jest.fn().mockResolvedValue(confirmed);
+
+          await setupWithConfirmation(confirmMock, { customizableDashboardsAvailable: false });
+
+          expect(nextMock).toHaveBeenCalled();
+        },
+      );
     });
   });
 

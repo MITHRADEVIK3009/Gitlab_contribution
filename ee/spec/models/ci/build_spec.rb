@@ -1060,6 +1060,32 @@ RSpec.describe Ci::Build, :saas, feature_category: :continuous_integration do
     end
   end
 
+  describe '#secrets_integration' do
+    context 'when enable_secrets_provider_check_on_pre_assign_runner_checks feature flag is enabled' do
+      it 'instantiates ::Ci::Secrets::Integration only with variables of the build related to secrets integration' do
+        expect(job).not_to receive(:job_jwt_variables)
+        expect(job).not_to receive(:variables)
+        expect(job).to receive(:scoped_variables).and_call_original
+        expect(job).to receive(:job_variables).and_call_original
+
+        expect(job.secrets_integration).to be_a(::Ci::Secrets::Integration)
+      end
+    end
+
+    context 'when enable_secrets_provider_check_on_pre_assign_runner_checks feature flag is disabled' do
+      before do
+        stub_feature_flags(enable_secrets_provider_check_on_pre_assign_runner_checks: false)
+      end
+
+      it 'instantiates ::Ci::Secrets::Integration with all the variables of the build' do
+        expect(job).to receive(:job_jwt_variables).and_call_original
+        expect(job).to receive(:variables).and_call_original
+
+        expect(job.secrets_integration).to be_a(::Ci::Secrets::Integration)
+      end
+    end
+  end
+
   describe '#secrets_provider?' do
     it 'delegates to secrets_integration' do
       expect(job).to delegate_method(:secrets_provider?).to(:secrets_integration)
@@ -1152,6 +1178,7 @@ RSpec.describe Ci::Build, :saas, feature_category: :continuous_integration do
       true | { pages: { path_prefix: 'foo', expire_in: '1d' } } | { path_prefix: 'foo', expire_in: '1d' }
       true | { pages: { path_prefix: 'foo', expire_in: '1d', publish: '$CUSTOM_FOLDER' } } | { path_prefix: 'foo', expire_in: '1d', publish: 'custom_folder' }
       true | { pages: { path_prefix: 'foo', expire_in: '1d', publish: 'public' } } | { path_prefix: 'foo', expire_in: '1d', publish: 'public' }
+      true | { pages: { path_prefix: 'foo', expire_in: '$DURATION', publish: '$CUSTOM_FOLDER' } } | { path_prefix: 'foo', expire_in: '2d', publish: 'custom_folder' }
       true | { pages: { path_prefix: 'foo', expire_in: 'never' } } | { path_prefix: 'foo', expire_in: 'never' }
     end
 
@@ -1160,6 +1187,7 @@ RSpec.describe Ci::Build, :saas, feature_category: :continuous_integration do
         allow(job).to receive(:pages_generator?).and_return(pages_generator)
         allow(job).to receive(:options).and_return(options)
         create(:ci_job_variable, key: 'CUSTOM_FOLDER', value: 'custom_folder', job: job)
+        create(:ci_job_variable, key: 'DURATION', value: '2d', job: job)
       end
 
       subject(:pages_options) { job.pages }

@@ -6,7 +6,7 @@ RSpec.describe API::Projects, :aggregate_failures, feature_category: :groups_and
   include ExternalAuthorizationServiceHelpers
   include StubRequests
 
-  let(:user) { create(:user) }
+  let_it_be(:user) { create(:user) }
   let_it_be(:another_user) { create(:user) }
 
   let(:project) { create(:project, namespace: user.namespace) }
@@ -121,6 +121,28 @@ RSpec.describe API::Projects, :aggregate_failures, feature_category: :groups_and
             expect(json_response.map { |p| p['id'] }).not_to include(hidden.id)
           end
         end
+      end
+    end
+
+    context 'when custom roles are enabled' do
+      let_it_be(:admin) { create(:admin) }
+
+      before do
+        stub_licensed_features(custom_roles: true)
+      end
+
+      it 'avoids N+1 queries', :use_sql_query_cache do
+        create(:project, :public, namespace: create(:group))
+
+        control = ActiveRecord::QueryRecorder.new(skip_cached: false) do
+          get api('/projects', admin)
+        end
+
+        create_list(:project, 2, :public, namespace: create(:group))
+
+        expect do
+          get api('/projects', admin)
+        end.not_to exceed_all_query_limit(control)
       end
     end
   end
@@ -284,8 +306,13 @@ RSpec.describe API::Projects, :aggregate_failures, feature_category: :groups_and
     end
 
     context 'project soft-deletion' do
-      let(:project) do
-        create(:project, :public, archived: true, marked_for_deletion_at: 1.day.ago, deleting_user: user)
+      let_it_be(:group) { create(:group) }
+      let_it_be_with_reload(:project) do
+        create(:project, :public, archived: true, marked_for_deletion_at: 1.day.ago, group: group, deleting_user: user)
+      end
+
+      before do
+        stub_feature_flags(downtier_delayed_deletion: false)
       end
 
       describe 'marked_for_deletion_at attribute' do
@@ -330,8 +357,10 @@ RSpec.describe API::Projects, :aggregate_failures, feature_category: :groups_and
     context 'when using the marked_for_deletion_on filter' do
       let_it_be(:user) { create(:user) }
       let_it_be(:project) { create(:project, owners: user) }
+      let_it_be(:group) { create(:group, owners: user) }
+      # delayed deletion is not available for personal projects
       let_it_be(:marked_for_deletion_project) do
-        create(:project, marked_for_deletion_at: Date.parse('2024-01-01'), owners: user)
+        create(:project, marked_for_deletion_at: Date.parse('2024-01-01'), group: group)
       end
 
       before do
@@ -1984,9 +2013,13 @@ RSpec.describe API::Projects, :aggregate_failures, feature_category: :groups_and
   end
 
   describe 'POST /projects/:id/restore' do
+    let_it_be(:group) { create(:group, owners: user) }
+    let_it_be_with_reload(:project) { create(:project, group: group) }
+
     context 'feature is available' do
       before do
         stub_licensed_features(adjourned_deletion_for_projects_and_groups: true)
+        stub_feature_flags(downtier_delayed_deletion: false)
       end
 
       it 'restores project' do
@@ -2014,6 +2047,7 @@ RSpec.describe API::Projects, :aggregate_failures, feature_category: :groups_and
     context 'feature is not available' do
       before do
         stub_licensed_features(adjourned_deletion_for_projects_and_groups: false)
+        stub_feature_flags(downtier_delayed_deletion: false)
       end
 
       it 'returns error' do
@@ -2031,6 +2065,7 @@ RSpec.describe API::Projects, :aggregate_failures, feature_category: :groups_and
 
     before do
       group.add_member(user, Gitlab::Access::OWNER)
+      stub_feature_flags(downtier_delayed_deletion: false)
     end
 
     shared_examples 'deletes project immediately' do

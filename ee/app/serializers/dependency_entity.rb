@@ -20,6 +20,7 @@ class DependencyEntity < Grape::Entity
     expose :ancestors, using: AncestorEntity do |location|
       location[:ancestors].map(&:compact).reject(&:empty?)
     end
+    expose :dependency_paths, using: Sbom::DependencyPathEntity
   end
 
   class VulnerabilityEntity < Grape::Entity
@@ -58,9 +59,7 @@ class DependencyEntity < Grape::Entity
   expose :name, :packager, :version
   expose :location, using: LocationEntity, if: ->(_) { !group? }
   expose :vulnerabilities, using: VulnerabilityEntity, if: ->(_) { render_vulnerabilities? }
-  expose :licenses, using: LicenseEntity, if: ->(_) { can_read_licenses? } do |object|
-    object[:licenses].presence || [::Gitlab::LicenseScanning::PackageLicenses::UNKNOWN_LICENSE]
-  end
+  expose :licenses, using: LicenseEntity, if: ->(_) { can_read_licenses? }
   expose :occurrence_count, if: ->(_) { group? } do |object|
     object.respond_to?(:occurrence_count) ? object.occurrence_count : 1
   end

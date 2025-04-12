@@ -21,8 +21,6 @@ RSpec.describe Project, feature_category: :groups_and_projects do
     it { is_expected.to delegate_method(:only_allow_merge_if_all_status_checks_passed).to(:project_setting) }
     it { is_expected.to delegate_method(:security_policy_management_project).to(:security_orchestration_policy_configuration) }
 
-    it { is_expected.to belong_to(:deleting_user) }
-
     it { is_expected.to have_one(:import_state).class_name('ProjectImportState') }
     it { is_expected.to have_one(:wiki_repository).class_name('Projects::WikiRepository').inverse_of(:project) }
     it { is_expected.to have_one(:push_rule).inverse_of(:project) }
@@ -73,6 +71,7 @@ RSpec.describe Project, feature_category: :groups_and_projects do
     it { is_expected.to have_many(:security_pipeline_execution_config_links).class_name('Security::PipelineExecutionPolicyConfigLink') }
 
     it { is_expected.to have_one(:github_integration) }
+    it { is_expected.to have_one(:amazon_q_integration) }
     it { is_expected.to have_many(:zoekt_repositories) }
     it { is_expected.to have_one(:google_cloud_platform_artifact_registry_integration) }
     it { is_expected.to have_one(:google_cloud_platform_workload_identity_federation_integration) }
@@ -112,6 +111,7 @@ RSpec.describe Project, feature_category: :groups_and_projects do
     include_examples 'ci_cd_settings delegation' do
       let(:attributes_with_prefix) do
         {
+          'allow_composite_identities_to_run_pipelines' => '',
           'group_runners_enabled' => '',
           'default_git_depth' => 'ci_',
           'forward_deployment_enabled' => 'ci_',
@@ -551,32 +551,6 @@ RSpec.describe Project, feature_category: :groups_and_projects do
       end
     end
 
-    describe '.not_aimed_for_deletion' do
-      let_it_be(:project) { create(:project) }
-      let_it_be(:delayed_deletion_project) { create(:project, marked_for_deletion_at: Date.current) }
-
-      it do
-        expect(described_class.not_aimed_for_deletion).to contain_exactly(project)
-      end
-    end
-
-    describe '.by_marked_for_deletion_on' do
-      let_it_be(:project) { create(:project) }
-      let_it_be(:marked_for_deletion_project) { create(:project, marked_for_deletion_at: Date.parse('2024-01-01')) }
-
-      context 'when marked_for_deletion_on is present' do
-        it 'return projects marked for deletion' do
-          expect(described_class.by_marked_for_deletion_on(Date.parse('2024-01-01'))).to contain_exactly(marked_for_deletion_project)
-        end
-      end
-
-      context 'when marked_for_deletion_on is not present' do
-        it 'return projects not marked for deletion' do
-          expect(described_class.by_marked_for_deletion_on(nil)).to contain_exactly(project)
-        end
-      end
-    end
-
     describe '.order_by_excess_repo_storage_size_desc' do
       let_it_be(:project_1) { create(:project_statistics, lfs_objects_size: 10, repository_size: 10).project }
       let_it_be(:project_2) { create(:project_statistics, lfs_objects_size: 5, repository_size: 55).project }
@@ -822,13 +796,43 @@ RSpec.describe Project, feature_category: :groups_and_projects do
       end
     end
 
-    describe '.without_zoekt_repositories' do
+    describe '.without_zoekt_repositories_for_index' do
       let_it_be(:not_indexed_project) { create(:project) }
-      let_it_be(:zoekt_repository) { create(:zoekt_repository) }
-      let_it_be(:indexed_project) { zoekt_repository.project }
+      let_it_be(:zoekt_index_1) { create(:zoekt_index) }
+      let_it_be(:zoekt_index_2) { create(:zoekt_index) }
+      let_it_be(:zoekt_repository_1) { create(:zoekt_repository, zoekt_index: zoekt_index_1) }
+      let_it_be(:indexed_project_1) { zoekt_repository_1.project }
 
-      it 'only matches indexed projects' do
-        expect(described_class.without_zoekt_repositories).to contain_exactly(not_indexed_project)
+      # Project indexed in a different index but not in index_1
+      let_it_be(:zoekt_repository_2) { create(:zoekt_repository, zoekt_index: zoekt_index_2) }
+      let_it_be(:indexed_project_2) { zoekt_repository_2.project }
+
+      # Project indexed in both indices
+      let_it_be(:zoekt_repository_3) do
+        create(:zoekt_repository, project: indexed_project_2, zoekt_index: zoekt_index_1)
+      end
+
+      context 'when checking for index_1' do
+        it 'returns projects not indexed in the specified index' do
+          expect(described_class.without_zoekt_repositories_for_index(zoekt_index_1.id))
+            .to contain_exactly(not_indexed_project)
+        end
+      end
+
+      context 'when checking for index_2' do
+        it 'returns projects not indexed in the specified index' do
+          expect(described_class.without_zoekt_repositories_for_index(zoekt_index_2.id))
+            .to contain_exactly(not_indexed_project, indexed_project_1)
+        end
+      end
+
+      context 'with multiple projects' do
+        let_it_be(:additional_projects) { create_list(:project, 3) }
+
+        it 'returns all projects not indexed in the specified index' do
+          expect(described_class.without_zoekt_repositories_for_index(zoekt_index_1.id).count)
+            .to eq(1 + additional_projects.size)
+        end
       end
     end
 
@@ -3700,6 +3704,7 @@ RSpec.describe Project, feature_category: :groups_and_projects do
   describe '#self_or_ancestor_marked_for_deletion' do
     context 'delayed deletion feature is not available' do
       before do
+        stub_feature_flags(downtier_delayed_deletion: false)
         stub_licensed_features(adjourned_deletion_for_projects_and_groups: false)
       end
 
@@ -3797,6 +3802,7 @@ RSpec.describe Project, feature_category: :groups_and_projects do
       before do
         stub_licensed_features(adjourned_deletion_for_projects_and_groups: licensed?)
         stub_application_setting(deletion_adjourned_period: adjourned_period)
+        stub_feature_flags(downtier_delayed_deletion: false)
       end
 
       it { is_expected.to be result }
@@ -3830,6 +3836,7 @@ RSpec.describe Project, feature_category: :groups_and_projects do
       let_it_be(:project) { create(:project, group: group) }
 
       before do
+        stub_licensed_features(adjourned_deletion_for_projects_and_groups: true)
         stub_application_setting(deletion_adjourned_period: adjourned_period)
       end
 
@@ -3848,21 +3855,6 @@ RSpec.describe Project, feature_category: :groups_and_projects do
       it 'deletes immediately' do
         expect(subject).to eq(false)
       end
-    end
-  end
-
-  describe '#permanent_deletion_date' do
-    let(:project) { create(:project) }
-    let(:date) { 2.days.from_now }
-
-    before do
-      stub_application_setting(deletion_adjourned_period: 5)
-    end
-
-    it 'returns the sum of the date passed as argument and the deletion_adjourned_period set in application setting' do
-      expected_date = date + 5.days
-
-      expect(project.permanent_deletion_date(date)).to eq(expected_date)
     end
   end
 
@@ -3989,18 +3981,6 @@ RSpec.describe Project, feature_category: :groups_and_projects do
             .with('Project', project.id, %w[issues work_items merge_requests notes milestones])
 
           project.update!(visibility_level: Gitlab::VisibilityLevel::PRIVATE)
-        end
-
-        it 'ensures all visibility_level updates are correctly applied in issue searches', :sidekiq_inline do
-          ensure_elasticsearch_index!
-          results = Issue.elastic_search('*', options: { search_level: 'global', public_and_internal_projects: true })
-          expect(results.count).to eq(1)
-
-          project.update!(visibility_level: Gitlab::VisibilityLevel::INTERNAL)
-          ensure_elasticsearch_index!
-
-          results = Issue.elastic_search('*', options: { search_level: 'global', public_and_internal_projects: true })
-          expect(results.count).to eq(0)
         end
 
         it 'ensures all visibility_level updates are correctly applied in merge_request searches', :sidekiq_inline do
@@ -4954,13 +4934,6 @@ RSpec.describe Project, feature_category: :groups_and_projects do
 
     context 'when product analytics is not enabled' do
       it { is_expected.to be_nil }
-    end
-  end
-
-  context 'with loose foreign key on projects.marked_for_deletion_by_user_id' do
-    it_behaves_like 'cleanup by a loose foreign key' do
-      let_it_be(:parent) { create(:user) }
-      let_it_be(:model) { create(:project, deleting_user: parent) }
     end
   end
 

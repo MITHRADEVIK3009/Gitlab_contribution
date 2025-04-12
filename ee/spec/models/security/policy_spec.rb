@@ -456,6 +456,22 @@ RSpec.describe Security::Policy, feature_category: :security_policy_management d
         )
       end
     end
+
+    context 'when policy is a pipeline execution schedule policy' do
+      let_it_be(:policy) { create(:security_policy, :pipeline_execution_schedule_policy) }
+
+      it 'returns the correct hash structure' do
+        expect(policy_hash).to eq(
+          name: policy.name,
+          description: policy.description,
+          enabled: true,
+          policy_scope: {},
+          schedules: [{ start_time: "00:00", time_window: { distribution: "random", value: 4000 }, type: "daily" }],
+          metadata: {},
+          content: { include: [{ file: "compliance-pipeline.yml", project: "compliance-project" }] }
+        )
+      end
+    end
   end
 
   describe '#rules' do
@@ -1138,6 +1154,96 @@ RSpec.describe Security::Policy, feature_category: :security_policy_management d
         policy.enforced_scans = %w[secret_detection]
 
         expect(policy.metadata).to eq('enforced_scans' => %w[secret_detection], 'other' => 'property')
+      end
+    end
+  end
+
+  describe '#framework_ids_from_scope' do
+    let_it_be(:policy) { build(:security_policy) }
+
+    subject(:framework_ids) { policy.framework_ids_from_scope }
+
+    context 'when scope is empty' do
+      let_it_be(:policy) { build(:security_policy, scope: {}) }
+
+      it { is_expected.to be_empty }
+    end
+
+    context 'when scope has compliance frameworks' do
+      let_it_be(:policy) do
+        build(:security_policy, scope: {
+          compliance_frameworks: [
+            { id: 1 },
+            { id: 2 }
+          ]
+        })
+      end
+
+      it 'returns framework_ids' do
+        expect(framework_ids).to contain_exactly(1, 2)
+      end
+    end
+
+    context 'when scope has duplicatecompliance frameworks' do
+      let_it_be(:policy) do
+        build(:security_policy, scope: {
+          compliance_frameworks: [
+            { id: 1 },
+            { id: 2 },
+            { id: 1 }
+          ]
+        })
+      end
+
+      it 'returns unique framework_ids' do
+        expect(framework_ids).to contain_exactly(1, 2)
+      end
+    end
+
+    context 'when scope has no compliance frameworks' do
+      let_it_be(:policy) do
+        build(:security_policy, scope: {
+          projects: { including: [{ id: 1 }] }
+        })
+      end
+
+      it { is_expected.to be_empty }
+    end
+  end
+
+  describe '#upsert_rule' do
+    let_it_be(:policy) { create(:security_policy, :approval_policy) }
+    let_it_be(:policy_configuration) { policy.security_orchestration_policy_configuration }
+
+    let_it_be(:rule_index) { 0 }
+    let_it_be(:rule_hash) do
+      {
+        type: 'scan_finding',
+        branches: [],
+        scanners: %w[container_scanning],
+        vulnerabilities_allowed: 0,
+        severity_levels: %w[critical],
+        vulnerability_states: %w[detected]
+      }
+    end
+
+    subject(:upsert!) { policy.upsert_rule(rule_index, rule_hash) }
+
+    context 'when rule does not exist' do
+      it 'creates a new rule' do
+        expect { upsert! }.to change { Security::ApprovalPolicyRule.count }.by(1)
+        expect(upsert!).to have_attributes(security_policy_id: policy.id, rule_index: rule_index, type: 'scan_finding')
+      end
+    end
+
+    context 'when rule exists' do
+      let_it_be(:existing_rule) do
+        create(:approval_policy_rule, :scan_finding, security_policy: policy, rule_index: rule_index)
+      end
+
+      it 'updates the existing rule' do
+        expect { upsert! }.not_to change { Security::ApprovalPolicyRule.count }
+        expect(upsert!).to have_attributes(id: existing_rule.id, security_policy_id: policy.id, rule_index: rule_index)
       end
     end
   end

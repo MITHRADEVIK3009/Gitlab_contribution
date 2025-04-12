@@ -5,6 +5,7 @@ module EE
     module Pipeline
       extend ActiveSupport::Concern
       extend ::Gitlab::Utils::Override
+      include ::Gitlab::InternalEventsTracking
 
       prepended do
         include UsageStatistics
@@ -32,6 +33,7 @@ module EE
         end
 
         SBOM_REPORT_INGESTION_ERRORS_TTL = 15.days.to_i.freeze
+        LATEST_PIPELINES_LIMIT = 1000
 
         # This structure describes feature levels
         # to access the file types for given reports
@@ -54,6 +56,14 @@ module EE
           api_fuzzing: %i[api_fuzzing],
           cyclonedx: %i[dependency_scanning container_scanning]
         }.freeze
+
+        def self.latest_limited_pipeline_ids_per_source(pipelines, sha)
+          pipelines_for_sha = pipelines.complete_or_manual.for_sha(sha).order(id: :desc).limit(LATEST_PIPELINES_LIMIT)
+
+          from("(#{pipelines_for_sha.to_sql}) AS recent_pipelines")
+            .select('DISTINCT ON (source) id')
+            .order('source, id DESC')
+        end
 
         state_machine :status do
           before_transition any => ::Ci::Pipeline.completed_with_manual_statuses do |pipeline|
@@ -100,6 +110,18 @@ module EE
 
             pipeline.run_after_commit do
               ::Ci::TriggerDownstreamSubscriptionsWorker.perform_async(pipeline.id)
+            end
+          end
+
+          after_transition any => ::Ci::Pipeline.completed_statuses do |pipeline|
+            next unless pipeline.complete_and_has_reports?(::Ci::JobArtifact.repository_xray_reports)
+
+            pipeline.run_after_commit do
+              track_internal_event(
+                'ci_repository_xray_artifact_created',
+                project: pipeline.project,
+                user: pipeline.user
+              )
             end
           end
         end

@@ -19,9 +19,11 @@ export default () => {
   const {
     basePath,
     canAdminComplianceFrameworks,
+    frameworkImportUrl,
     mergeCommitsCsvExportPath,
     violationsCsvExportPath,
     projectFrameworksCsvExportPath,
+    complianceStatusReportExportPath,
     adherencesCsvExportPath,
     frameworksCsvExportPath,
     groupPath,
@@ -45,6 +47,7 @@ export default () => {
     featureProjectsReportEnabled,
     featureSecurityPoliciesEnabled,
     adherenceV2Enabled,
+    policyDisplayLimit,
     activeComplianceFrameworks,
   } = el.dataset;
 
@@ -97,13 +100,16 @@ export default () => {
       mergeCommitsCsvExportPath,
       violationsCsvExportPath,
       projectFrameworksCsvExportPath,
+      complianceStatusReportExportPath,
       adherencesCsvExportPath,
       frameworksCsvExportPath,
       pipelineExecutionPolicyPath,
       migratePipelineToPolicyPath,
       groupSecurityPoliciesPath,
+      frameworkImportUrl,
       featureSecurityPoliciesEnabled: parseBoolean(featureSecurityPoliciesEnabled),
       adherenceV2Enabled: parseBoolean(adherenceV2Enabled),
+      policyDisplayLimit: Number(policyDisplayLimit),
       activeComplianceFrameworks: parseBoolean(activeComplianceFrameworks),
     },
 

@@ -14,7 +14,9 @@ module Security
     validates :security_policy, :project, :cron, :cron_timezone, :time_window_seconds, presence: true
     validates :cron, cron: true
     validates :cron_timezone, cron_timezone: true
-    validates :time_window_seconds, numericality: { greater_than: 0, only_integer: true }
+    validates :time_window_seconds,
+      numericality: { greater_than_or_equal_to: 10.minutes.to_i, less_than_or_equal_to: 1.month.to_i,
+                      only_integer: true }
 
     validate :security_policy_is_pipeline_execution_schedule_policy
 
@@ -22,6 +24,7 @@ module Security
     scope :runnable_schedules, -> { where(next_run_at: ...Time.zone.now) }
     scope :ordered_by_next_run_at, -> { order(:next_run_at, :id) }
     scope :including_security_policy_and_project, -> { includes(:security_policy, :project) }
+    scope :for_policy, ->(policy) { where(security_policy: policy) }
 
     def schedule_next_run!
       set_next_run_at
@@ -30,6 +33,18 @@ module Security
 
     def ci_content
       security_policy.content["content"]
+    end
+
+    def next_run_in
+      time_now = Time.zone.now
+
+      (calculate_next_run_at(time_now) - time_now).to_i
+    end
+
+    def snoozed?
+      return false unless snoozed_until
+
+      snoozed_until.future?
     end
 
     private

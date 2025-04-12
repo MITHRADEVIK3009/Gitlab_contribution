@@ -5,12 +5,14 @@ module RemoteDevelopment
     module Reconcile
       module Output
         class DesiredConfigGenerator
+          include ReconcileConstants
           include States
 
           # @param [RemoteDevelopment::Workspace] workspace
           # @param [Boolean] include_all_resources
           # @param [RemoteDevelopment::Logger] logger
           # @return [Array<Hash>]
+          # rubocop:disable Metrics/AbcSize -- This is getting cleaned up in https://gitlab.com/gitlab-org/gitlab/-/merge_requests/185207
           def self.generate_desired_config(workspace:, include_all_resources:, logger:)
             # NOTE: update env_secret_name to "#{workspace.name}-environment". This is to ensure naming consistency.
             # Changing it now would require migration from old config version to a new one.
@@ -30,14 +32,42 @@ module RemoteDevelopment
               max_resources_per_workspace: max_resources_per_workspace
             )
 
+            labels = workspaces_agent_config.labels.merge({ "agent.gitlab.com/id": workspace.agent.id.to_s })
+
             workspace_inventory_name = "#{workspace.name}-workspace-inventory"
             workspace_inventory_annotations =
               common_annotations.merge("config.k8s.io/owning-inventory": workspace_inventory_name)
 
-            labels = workspaces_agent_config.labels.merge({ "agent.gitlab.com/id": workspace.agent.id.to_s })
+            secrets_inventory_name = "#{workspace.name}-secrets-inventory"
+            secrets_inventory_annotations =
+              common_annotations.merge("config.k8s.io/owning-inventory": secrets_inventory_name)
+
+            desired_config = []
+
+            append_inventory_config_map(
+              desired_config: desired_config,
+              name: workspace_inventory_name,
+              namespace: workspace.namespace,
+              labels: labels,
+              annotations: common_annotations
+            )
+
+            if workspace.desired_state == TERMINATED
+              append_inventory_config_map(
+                desired_config: desired_config,
+                name: secrets_inventory_name,
+                namespace: workspace.namespace,
+                labels: labels,
+                annotations: common_annotations
+              )
+
+              return desired_config
+            end
+
+            processed_devfile_yaml = workspace.processed_devfile
 
             resources_from_devfile_parser = DevfileParser.get_all(
-              processed_devfile: workspace.processed_devfile,
+              processed_devfile_yaml: processed_devfile_yaml,
               params: get_devfile_parser_params(
                 workspace: workspace,
                 workspaces_agent_config: workspaces_agent_config,
@@ -55,16 +85,6 @@ module RemoteDevelopment
             # agent. We should not continue on and try to add anything else to the resources, as this would result
             # in an invalid configuration being applied to the cluster.
             return [] if resources_from_devfile_parser.empty?
-
-            desired_config = []
-
-            append_inventory_config_map(
-              desired_config: desired_config,
-              name: workspace_inventory_name,
-              namespace: workspace.namespace,
-              labels: labels,
-              agent_annotations: agent_annotations
-            )
 
             desired_config.append(*resources_from_devfile_parser)
 
@@ -86,22 +106,15 @@ module RemoteDevelopment
               annotations: workspace_inventory_annotations
             )
 
-            secrets_inventory_name = "#{workspace.name}-secrets-inventory"
-            secrets_inventory_annotations =
-              common_annotations.merge("config.k8s.io/owning-inventory": secrets_inventory_name)
+            return desired_config unless include_all_resources
 
             append_inventory_config_map(
               desired_config: desired_config,
               name: secrets_inventory_name,
+              namespace: workspace.namespace,
               labels: labels,
-              agent_annotations: agent_annotations,
-              namespace: workspace.namespace
+              annotations: common_annotations
             )
-
-            # NOTE: We will perform append_secret here in order to complete
-            #       https://gitlab.com/gitlab-org/gitlab/-/merge_requests/182392
-
-            return desired_config unless include_all_resources
 
             append_resource_quota(
               desired_config: desired_config,
@@ -140,8 +153,15 @@ module RemoteDevelopment
               variables: workspace.workspace_variables.with_variable_type_file
             )
 
+            append_secret_data(
+              desired_config: desired_config,
+              secret_name: file_secret_name,
+              data: { File.basename(WORKSPACE_RECONCILED_ACTUAL_STATE_FILE_PATH).to_sym => workspace.actual_state }
+            )
+
             desired_config
           end
+          # rubocop:enable Metrics/AbcSize
 
           # @param [RemoteDevelopment::Workspace] workspace
           # @param [RemoteDevelopment::WorkspacesAgentConfig] workspaces_agent_config
@@ -195,14 +215,14 @@ module RemoteDevelopment
           # @param [String] name
           # @param [String] namespace
           # @param [Hash<String, String>] labels
-          # @param [Hash<String, String>] agent_annotations
+          # @param [Hash<String, String>] annotations
           # @return [void]
           def self.append_inventory_config_map(
             desired_config:,
             name:,
             namespace:,
             labels:,
-            agent_annotations:
+            annotations:
           )
             extra_labels = { "cli-utils.sigs.k8s.io/inventory-id": name }
 
@@ -213,7 +233,7 @@ module RemoteDevelopment
                 name: name,
                 namespace: namespace,
                 labels: labels.merge(extra_labels),
-                annotations: agent_annotations
+                annotations: annotations
               }
             }
 
@@ -329,10 +349,7 @@ module RemoteDevelopment
             gitlab_workspaces_proxy_namespace = workspaces_agent_config.gitlab_workspaces_proxy_namespace
             egress_ip_rules = workspaces_agent_config.network_policy_egress
 
-            policy_types = [
-              -"Ingress",
-              -"Egress"
-            ]
+            policy_types = %w[Ingress Egress]
 
             proxy_namespace_selector = {
               matchLabels: {

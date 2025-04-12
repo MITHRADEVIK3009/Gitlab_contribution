@@ -67,6 +67,8 @@ module EE
         mount_mutation ::Mutations::SecretsManagement::ProjectSecretsManagerInitialize
         mount_mutation ::Mutations::SecretsManagement::ProjectSecretCreate
         mount_mutation ::Mutations::SecretsManagement::ProjectSecretDelete
+        mount_mutation ::Mutations::SecretsManagement::Permissions::Update
+        mount_mutation ::Mutations::SecretsManagement::Permissions::Delete
         mount_mutation ::Mutations::Security::Finding::CreateIssue
         mount_mutation ::Mutations::Security::Finding::CreateMergeRequest
         mount_mutation ::Mutations::Security::Finding::CreateVulnerability, experiment: { milestone: '17.5' }
@@ -141,7 +143,8 @@ module EE
         mount_mutation ::Mutations::IncidentManagement::IssuableResourceLink::Create
         mount_mutation ::Mutations::IncidentManagement::IssuableResourceLink::Destroy
         mount_mutation ::Mutations::AppSec::Fuzzing::Coverage::Corpus::Create
-        mount_mutation ::Mutations::Projects::SetComplianceFramework
+        mount_mutation ::Mutations::Projects::SetComplianceFramework,
+          deprecated: { reason: 'Use mutation ProjectUpdateComplianceFrameworks instead of this', milestone: '17.11' }
         mount_mutation ::Mutations::Projects::ProjectSettingsUpdate, experiment: { milestone: '16.9' }
         mount_mutation ::Mutations::Projects::InitializeProductAnalytics
         mount_mutation ::Mutations::Projects::ProductAnalyticsProjectSettingsUpdate
@@ -167,6 +170,12 @@ module EE
         mount_mutation ::Mutations::RemoteDevelopment::WorkspaceOperations::Update
         mount_mutation ::Mutations::RemoteDevelopment::NamespaceClusterAgentMappingOperations::Create
         mount_mutation ::Mutations::RemoteDevelopment::NamespaceClusterAgentMappingOperations::Delete
+        mount_mutation ::Mutations::RemoteDevelopment::OrganizationClusterAgentMappingOperations::Create, experiment: {
+          milestone: '17.11'
+        }
+        mount_mutation ::Mutations::RemoteDevelopment::OrganizationClusterAgentMappingOperations::Delete, experiment: {
+          milestone: '17.11'
+        }
         mount_mutation ::Mutations::AuditEvents::Streaming::Headers::Destroy
         mount_mutation ::Mutations::AuditEvents::Streaming::Headers::Create
         mount_mutation ::Mutations::AuditEvents::Streaming::Headers::Update
@@ -283,6 +292,7 @@ module EE
           experiment: { milestone: '17.9' }
         mount_mutation ::Mutations::Ai::DuoSettings::Update, experiment: { milestone: '17.9' }
         mount_mutation ::Mutations::Ai::DeleteConversationThread, experiment: { milestone: '17.9' }
+        mount_mutation ::Mutations::Authz::LdapAdminRoleLinks::Create, experiment: { milestone: '17.11' }
 
         prepend(Types::DeprecatedMutations)
       end

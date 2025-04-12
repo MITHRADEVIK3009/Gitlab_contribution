@@ -9,85 +9,88 @@ module CodeSuggestions
         super(current_user: current_user, feature_setting_name: FEATURE_SETTING_NAME)
       end
 
+      # Returns model details for using direct connection in the IDE.
+      # Note: Claude Haiku cannot use direct connect so isn't used in this function
       def current_model
         # if self-hosted, the model details are provided by the client
         return {} if self_hosted?
 
-        return fireworks_qwen_2_5_model_details if use_fireworks_qwen_for_code_completions?
+        return fireworks_codestral_2501_model_details if use_fireworks_codestral_for_code_completions?
 
-        return codestral_2502_vertex_model_details if code_gecko_disabled? && !user_opted_in_to_qwen?
+        return vertex_codestral_2501_model_details if code_completion_opt_out_fireworks?
 
         # the default behavior is returning an empty hash
-        # AI Gateway will fall back to the code-gecko model if model details are not provided
+        # AI Gateway will fall back to a default model if model details are not provided
         {}
       end
 
       def saas_primary_model_class
         return if self_hosted?
 
-        return CodeSuggestions::Prompts::CodeCompletion::FireworksQwen if use_fireworks_qwen_for_code_completions?
-
-        if code_gecko_disabled? && !user_opted_in_to_qwen?
-          return CodeSuggestions::Prompts::CodeCompletion::CodestralVertex
+        if any_user_groups_claude_code_completion?
+          return CodeSuggestions::Prompts::CodeCompletion::Anthropic::ClaudeHaiku
         end
 
-        CodeSuggestions::Prompts::CodeCompletion::VertexAi
+        if use_fireworks_codestral_for_code_completions?
+          return CodeSuggestions::Prompts::CodeCompletion::FireworksCodestral
+        end
+
+        return CodeSuggestions::Prompts::CodeCompletion::VertexCodestral if code_completion_opt_out_fireworks?
+
+        CodeSuggestions::Prompts::CodeCompletion::Default
+      end
+
+      # We check :use_claude_code_completion by the top level group
+      def any_user_groups_claude_code_completion?
+        user_duo_groups.any? do |group|
+          Feature.enabled?(:use_claude_code_completion, group)
+        end
       end
 
       private
 
-      def fireworks_qwen_2_5_model_details
+      def fireworks_codestral_2501_model_details
         {
-          model_provider: CodeSuggestions::Prompts::CodeCompletion::FireworksQwen::MODEL_PROVIDER,
-          model_name: CodeSuggestions::Prompts::CodeCompletion::FireworksQwen::MODEL_NAME
+          model_provider: CodeSuggestions::Prompts::CodeCompletion::FireworksCodestral::MODEL_PROVIDER,
+          model_name: CodeSuggestions::Prompts::CodeCompletion::FireworksCodestral::MODEL_NAME
         }
       end
 
-      def codestral_2502_vertex_model_details
+      def vertex_codestral_2501_model_details
         {
-          model_provider: CodeSuggestions::Prompts::CodeCompletion::CodestralVertex::MODEL_PROVIDER,
-          model_name: CodeSuggestions::Prompts::CodeCompletion::CodestralVertex::MODEL_NAME
+          model_provider: CodeSuggestions::Prompts::CodeCompletion::VertexCodestral::MODEL_PROVIDER,
+          model_name: CodeSuggestions::Prompts::CodeCompletion::VertexCodestral::MODEL_NAME
         }
       end
 
-      # We introduced an ops FF to allow organizations to opt out of Fireworks/Qwen.
+      def use_fireworks_codestral_for_code_completions?
+        return false if Feature.disabled?(:use_fireworks_codestral_code_completion, current_user, type: :beta)
+
+        !code_completion_opt_out_fireworks?
+      end
+
+      # For :code_completion_opt_out_fireworks
       # On GitLab SaaS, Duo access is managed by top-level group,
       #   so we are checking the FF by the user's top-level group
       # On GitLab self-managed, Duo access is managed on an instance level;
       #   while we can check the FF on the instance level, we will follow
       #   FF development recommendations and check by the user actor
-      def use_fireworks_qwen_for_code_completions?
-        # check the beta FF against the current user and immediately return false if disabled
-        return false if Feature.disabled?(:fireworks_qwen_code_completion, current_user, type: :beta)
-
-        # if the beta FF is enabled, proceed to check the ops FF
-        user_opted_in_to_qwen?
-      end
-
-      # check if user's groups or instance has opted out of Fireworks/Qwen
-      def user_opted_in_to_qwen?
+      def code_completion_opt_out_fireworks?
         # on saas, check the user's groups
-        return all_user_groups_opted_in_to_fireworks_qwen? if Gitlab.org_or_com? # rubocop: disable Gitlab/AvoidGitlabInstanceChecks -- see comment above method definition
+        return any_user_groups_code_completion_opt_out_fireworks? if Gitlab.org_or_com? # rubocop: disable Gitlab/AvoidGitlabInstanceChecks -- see comment above method definition
 
         # on self-managed, check the ops FF against the entire instance
-        instance_opted_in_to_fireworks_qwen?
+        instance_code_completion_opt_out_fireworks?
       end
 
-      def code_gecko_disabled?
-        Feature.enabled?(:disable_code_gecko_default, current_user)
-      end
-
-      def all_user_groups_opted_in_to_fireworks_qwen?
-        # while this has potential to be expensive in terms of Feature Flag checking,
-        #   we are expecting that for most if not all users, only 1 group is providing them the Duo Access
-        #   so `user_duo_groups` should only return 1 group, and we are only checking the FF once
-        user_duo_groups.none? do |group|
-          Feature.enabled?(:code_completion_model_opt_out_from_fireworks_qwen, group, type: :ops)
+      def any_user_groups_code_completion_opt_out_fireworks?
+        user_duo_groups.any? do |group|
+          Feature.enabled?(:code_completion_opt_out_fireworks, group, type: :ops)
         end
       end
 
-      def instance_opted_in_to_fireworks_qwen?
-        Feature.disabled?(:code_completion_model_opt_out_from_fireworks_qwen, :instance, type: :ops)
+      def instance_code_completion_opt_out_fireworks?
+        Feature.enabled?(:code_completion_opt_out_fireworks, :instance, type: :ops)
       end
 
       # fetches all the top-level groups that give the user Duo Access

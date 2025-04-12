@@ -33,6 +33,7 @@ import {
   ADD_ON_PURCHASE_FETCH_ERROR_CODE,
 } from 'ee/usage_quotas/error_constants';
 import ErrorAlert from 'ee/vue_shared/components/error_alert/error_alert.vue';
+import DuoAmazonQInfoCard from 'ee/ai/settings/components/duo_amazon_q_info_card.vue';
 import CodeSuggestionsIntro from './code_suggestions_intro.vue';
 import CodeSuggestionsInfoCard from './code_suggestions_info_card.vue';
 import CodeSuggestionsStatisticsCard from './code_suggestions_usage_statistics_card.vue';
@@ -48,6 +49,7 @@ export default {
     CodeSuggestionsIntro,
     CodeSuggestionsStatisticsCard,
     CodeSuggestionsUsageLoader,
+    DuoAmazonQInfoCard,
     GlBadge,
     GlAlert,
     GlSprintf,
@@ -119,6 +121,13 @@ export default {
     usageValue() {
       return this.addOnPurchase?.assignedQuantity ?? 0;
     },
+    duoTier() {
+      return this.addOnPurchase?.name || DUO_PRO;
+    },
+    isDuoTierAmazonQ() {
+      // Currently, AmazonQ is available for self-managed customers only, so let's add an extra isSaaS check
+      return !this.isSaaS && this.duoTier === DUO_AMAZON_Q;
+    },
     hasCodeSuggestions() {
       return this.totalValue > 0 && this.usageValue >= 0;
     },
@@ -127,9 +136,6 @@ export default {
         this.$apollo.queries.addOnPurchase.loading ||
         this.$apollo.queries.currentSubscription.loading
       );
-    },
-    duoTier() {
-      return this.addOnPurchase?.name || DUO_PRO;
     },
     shouldForceHideTitle() {
       if (isBoolean(this.forceHideTitle)) {
@@ -295,7 +301,8 @@ export default {
         <slot name="health-check"></slot>
       </template>
 
-      <section v-if="hasCodeSuggestions">
+      <duo-amazon-q-info-card v-if="isDuoTierAmazonQ" />
+      <section v-else-if="hasCodeSuggestions">
         <slot name="duo-card" v-bind="{ totalValue, usageValue, duoTier }">
           <template v-if="isSaaS && !isStandalonePage && duoPagePath">
             <gl-alert

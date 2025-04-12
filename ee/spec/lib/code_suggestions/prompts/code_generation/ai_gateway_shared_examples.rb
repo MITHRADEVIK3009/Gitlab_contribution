@@ -53,7 +53,9 @@ RSpec.shared_examples 'code generation AI Gateway request params' do
     }
   end
 
-  subject { described_class.new(params, current_user) }
+  let(:feature_setting) { nil }
+
+  subject { described_class.new(params, current_user, feature_setting) }
 
   # rubocop:disable RSpec/MultipleMemoizedHelpers -- We need extra helpers to define tables
   describe '#request_params' do
@@ -142,7 +144,6 @@ RSpec.shared_examples 'code generation AI Gateway request params' do
 
         before do
           stub_feature_flags(incident_fail_over_generation_provider: false)
-          stub_feature_flags(code_generation_claude_3_7_sonnet: false)
         end
 
         it 'returns expected request params' do
@@ -150,18 +151,24 @@ RSpec.shared_examples 'code generation AI Gateway request params' do
         end
       end
 
-      context 'when using code_generation_claude_3_7_sonnet' do
-        let(:expected_saas) { true }
-        let(:expected_prompt_id) { "code_suggestions/generations" }
-        let(:expected_prompt_version) { "3.0.2-dev" }
-
-        before do
-          stub_feature_flags(code_generation_claude_3_7_sonnet: true)
-          stub_feature_flags(incident_fail_over_generation_provider: false)
+      context 'if feature setting is configured for a self-hosted model' do
+        let_it_be(:feature_setting) do
+          create(:ai_feature_setting, feature: :code_generations, provider: :self_hosted)
         end
 
         it 'returns expected request params' do
-          expect(subject.request_params).to eq(expected_request_params)
+          expect(subject.request_params).to eq(
+            {
+              **expected_request_params,
+              model_metadata: {
+                api_key: "token",
+                endpoint: "http://localhost:11434/v1",
+                identifier: "provider/some-model",
+                name: "mistral",
+                provider: :openai
+              }
+            }
+          )
         end
       end
 

@@ -5,6 +5,8 @@ module Gitlab
     module AiGateway
       module Completions
         class Base < Llm::Completions::Base
+          include Gitlab::Llm::Concerns::AiGatewayClientConcern
+
           DEFAULT_ERROR = 'An unexpected error has occurred.'
           RESPONSE_MODIFIER = ResponseModifiers::Base
 
@@ -19,19 +21,7 @@ module Gitlab
             ).execute
           end
 
-          # Subclasses must implement this method returning a Hash with all the needed input.
-          # An `ArgumentError` can be emitted to signal an error extracting data from the `prompt_message`
-          def inputs
-            raise NotImplementedError
-          end
-
           private
-
-          # Can be overridden by subclasses to specify the prompt template version.
-          # If not overridden or returns nil, no prompt_version will be sent in the request.
-          def prompt_version
-            nil
-          end
 
           # Can be overwritten by child classes to perform additional validations
           def valid?
@@ -44,7 +34,7 @@ module Gitlab
           end
 
           def request!
-            response = perform_ai_gateway_request!
+            response = perform_ai_gateway_request!(user: user, tracking_context: tracking_context)
 
             return if response&.body.blank?
             return Gitlab::Json.parse(response.body) if response&.success?
@@ -58,21 +48,12 @@ module Gitlab
             { 'detail' => DEFAULT_ERROR }
           end
 
-          def perform_ai_gateway_request!
-            feature_setting = ::Ai::FeatureSetting.find_by_feature(prompt_message.ai_action)
-
-            ::Gitlab::Llm::AiGateway::Client.new(user, service_name: service_name, tracking_context: tracking_context)
-              .complete_prompt(
-                base_url: feature_setting&.base_url || ::Gitlab::AiGateway.url,
-                prompt_name: prompt_message.ai_action,
-                inputs: inputs,
-                prompt_version: prompt_version,
-                model_metadata: ::Gitlab::Llm::AiGateway::ModelMetadata.new(feature_setting: feature_setting).to_params
-              )
-          end
-
           def service_name
             prompt_message.ai_action.to_sym
+          end
+
+          def prompt_name
+            prompt_message.ai_action
           end
         end
       end

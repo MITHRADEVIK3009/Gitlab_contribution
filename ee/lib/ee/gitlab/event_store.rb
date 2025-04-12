@@ -18,7 +18,7 @@ module EE
         # Only EE subscriptions should be declared in this module.
         override :configure!
         def configure!(store)
-          super(store)
+          super
 
           ###
           # Add EE only subscriptions here:
@@ -84,6 +84,7 @@ module EE
           subscribe_to_members_added_event(store)
           subscribe_to_users_activity_events(store)
           subscribe_to_merge_events(store)
+          subscribe_to_analytics_events(store)
         end
 
         override :subscribe_to_member_destroyed_events
@@ -99,6 +100,10 @@ module EE
 
           store.subscribe ::Security::SyncPolicyEventWorker, to: ::Repositories::ProtectedBranchCreatedEvent
           store.subscribe ::Security::SyncPolicyEventWorker, to: ::Repositories::ProtectedBranchDestroyedEvent
+          store.subscribe ::Security::ScanResultPolicies::CleanupMergeRequestViolationsWorker,
+            to: ::MergeRequests::ClosedEvent
+          store.subscribe ::Security::ScanResultPolicies::CleanupMergeRequestViolationsWorker,
+            to: ::MergeRequests::MergedEvent
         end
 
         def register_threat_insights_subscribers(store)
@@ -179,6 +184,9 @@ module EE
         end
 
         def subscribe_to_zoekt_events(store)
+          store.subscribe ::Search::Zoekt::ForceUpdateOverprovisionedIndexEventWorker,
+            to: ::Search::Zoekt::ForceUpdateOverprovisionedIndexEvent
+
           store.subscribe ::Search::Zoekt::IndexMarkAsPendingEvictionEventWorker,
             to: ::Search::Zoekt::IndexMarkPendingEvictionEvent
 
@@ -278,6 +286,16 @@ module EE
           store.subscribe ::Clusters::Agents::AutoFlow::MergeRequests::ReopenedEventWorker,
             to: ::MergeRequests::ReopenedEvent,
             if: ->(event) { ::Clusters::Agents::AutoFlow.merge_request_events_enabled?(event.data[:merge_request_id]) }
+        end
+
+        def subscribe_to_analytics_events(store)
+          store.subscribe ::Analytics::DuoChatEventsBackfillWorker,
+            to: ::Analytics::ClickHouseForAnalyticsEnabledEvent,
+            if: ->(_) { ::Feature.enabled?(:ai_events_backfill_to_ch, :instance) }
+
+          store.subscribe ::Analytics::CodeSuggestionsEventsBackfillWorker,
+            to: ::Analytics::ClickHouseForAnalyticsEnabledEvent,
+            if: ->(_) { ::Feature.enabled?(:ai_events_backfill_to_ch, :instance) }
         end
       end
     end

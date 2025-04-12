@@ -62,6 +62,7 @@ RSpec.describe User, feature_category: :system_access do
   describe 'associations' do
     subject { build(:user) }
 
+    it { is_expected.to have_one(:admin_role).class_name('Authz::AdminRole') }
     it { is_expected.to have_many(:vulnerability_feedback) }
     it { is_expected.to have_many(:path_locks).dependent(:destroy) }
     it { is_expected.to have_many(:users_security_dashboard_projects) }
@@ -256,7 +257,7 @@ RSpec.describe User, feature_category: :system_access do
       end
     end
 
-    describe '.excluding_guests_and_optionally_requests' do
+    describe '.excluding_guests_and_requests' do
       let!(:user_without_membership) { create(:user).id }
       let!(:project_guest_user)      { create(:project_member, :guest).user_id }
       let!(:project_reporter_user)   { create(:project_member, :reporter).user_id }
@@ -265,7 +266,7 @@ RSpec.describe User, feature_category: :system_access do
       let_it_be(:requested_user)     { create(:group_member, :reporter, :access_request).user_id }
 
       it 'exclude users with a Guest role in a Project/Group' do
-        user_ids = described_class.excluding_guests_and_optionally_requests.pluck(:id)
+        user_ids = described_class.excluding_guests_and_requests.pluck(:id)
 
         expect(user_ids).to include(project_reporter_user)
         expect(user_ids).to include(group_reporter_user)
@@ -274,13 +275,6 @@ RSpec.describe User, feature_category: :system_access do
         expect(user_ids).not_to include(project_guest_user)
         expect(user_ids).not_to include(group_guest_user)
         expect(user_ids).not_to include(requested_user)
-      end
-
-      context 'when include_requests is true' do
-        it 'excludes only guest users' do
-          user_ids = described_class.excluding_guests_and_optionally_requests(true).pluck(:id)
-          expect(user_ids).to include(requested_user, project_reporter_user, group_reporter_user)
-        end
       end
     end
 
@@ -1485,15 +1479,8 @@ RSpec.describe User, feature_category: :system_access do
       end
 
       context 'with requested members' do
-        it 'does not return > GUEST request membership users' do
-          user_ids << create(:group_member, :developer, :access_request).user_id
-          users = described_class.non_billable_users_for_billable_management(user_ids)
-
-          expect(users.pluck(:id)).to match_array(non_billable_user_ids)
-        end
-
-        it 'returns <= GUEST request membership users' do
-          requested_user_id = create(:group_member, :guest, :access_request).user_id
+        it 'considers requested user as non billable' do
+          requested_user_id = create(:group_member, :developer, :access_request).user_id
           user_ids << requested_user_id
           users = described_class.non_billable_users_for_billable_management(user_ids)
 
@@ -2150,7 +2137,7 @@ RSpec.describe User, feature_category: :system_access do
       end
 
       context 'when user is assigned to a duo pro seat on namespace' do
-        let(:subscription_purchase) { create(:gitlab_subscription_add_on_purchase, :gitlab_duo_pro, namespace: namespace) }
+        let(:subscription_purchase) { create(:gitlab_subscription_add_on_purchase, :duo_pro, namespace: namespace) }
 
         before do
           create(
@@ -2182,7 +2169,7 @@ RSpec.describe User, feature_category: :system_access do
       end
 
       context 'when user is assigned to a duo pro seat on instance' do
-        let(:subscription_purchase) { create(:gitlab_subscription_add_on_purchase, :gitlab_duo_pro, :self_managed) }
+        let(:subscription_purchase) { create(:gitlab_subscription_add_on_purchase, :duo_pro, :self_managed) }
 
         before do
           create(
@@ -3652,6 +3639,57 @@ RSpec.describe User, feature_category: :system_access do
     end
 
     it 'returns groups not aimed for deletion where epic events occured' do
+      expect(subject).to contain_exactly(group_with_events)
+    end
+  end
+
+  describe '#contributed_wiki_groups' do
+    subject { user.contributed_wiki_groups }
+
+    let_it_be(:user) { create(:user) }
+
+    let_it_be(:group_with_events) { create(:group) }
+    let_it_be(:group_without_events) { create(:group) }
+    let_it_be(:group_aimed_for_deletion) do
+      create(:group).tap { |group| create(:group_deletion_schedule, group: group, deleting_user: user) }
+    end
+
+    let_it_be(:wiki_page_meta) { create(:wiki_page_meta, :for_wiki_page, container: group_with_events) }
+    let_it_be(:note) { create(:note, author: user, project: nil, noteable: wiki_page_meta) }
+    let_it_be(:non_wiki_note) { create(:note, author: user, project: nil, noteable: create(:epic, group: group_with_events)) }
+
+    before do
+      [group_with_events, group_without_events, group_aimed_for_deletion].each { |group| group.add_maintainer(user) }
+
+      create(
+        :event,
+        group: group_with_events,
+        project: nil,
+        author: user,
+        target: note,
+        action: :commented
+      )
+
+      create(
+        :event,
+        group: group_aimed_for_deletion,
+        project: nil,
+        author: user,
+        target: note,
+        action: :commented
+      )
+
+      create(
+        :event,
+        group: group_without_events,
+        project: nil,
+        author: user,
+        target: non_wiki_note,
+        action: :commented
+      )
+    end
+
+    it 'returns groups not aimed for deletion where wiki events occured' do
       expect(subject).to contain_exactly(group_with_events)
     end
   end

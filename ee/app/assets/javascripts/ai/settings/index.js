@@ -32,11 +32,14 @@ export const initAiSettings = (id, component) => {
     betaSelfHostedModelsEnabled,
     toggleBetaModelsPath,
     amazonQAvailable,
+    amazonQAutoReviewEnabled,
     onGeneralSettingsPage,
     configurationSettingsPath,
     areExperimentSettingsAllowed,
     showRedirectBanner,
     enabledExpandedLogging,
+    duoChatExpirationDays,
+    duoChatExpirationColumn,
   } = el.dataset;
 
   let cascadingSettingsDataParsed;
@@ -65,10 +68,13 @@ export const initAiSettings = (id, component) => {
       enabledExpandedLogging: parseBoolean(enabledExpandedLogging),
       earlyAccessPath,
       amazonQAvailable: parseBoolean(amazonQAvailable),
+      amazonQAutoReviewEnabled: parseBoolean(amazonQAutoReviewEnabled),
       onGeneralSettingsPage: parseBoolean(onGeneralSettingsPage),
       configurationSettingsPath,
       areExperimentSettingsAllowed: parseBoolean(areExperimentSettingsAllowed),
       showRedirectBanner: parseBoolean(showRedirectBanner),
+      duoChatExpirationDays: parseInt(duoChatExpirationDays, 10),
+      duoChatExpirationColumn,
     },
     render: (createElement) =>
       createElement(component, {

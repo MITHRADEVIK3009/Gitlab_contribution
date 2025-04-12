@@ -34,6 +34,7 @@ RSpec.describe UserDetail, feature_category: :system_access do
 
   context 'with loose foreign key on user_details.provisioned_by_group_id' do
     it_behaves_like 'cleanup by a loose foreign key' do
+      let(:lfk_column) { :provisioned_by_group_id }
       let_it_be(:parent) { create(:group) }
       let_it_be(:model) { create(:user, provisioned_by_group: parent).user_detail }
     end
@@ -41,6 +42,7 @@ RSpec.describe UserDetail, feature_category: :system_access do
 
   context 'with loose foreign key on user_details.enterprise_group_id' do
     it_behaves_like 'cleanup by a loose foreign key' do
+      let(:lfk_column) { :enterprise_group_id }
       let_it_be(:parent) { create(:group) }
       let_it_be(:model) { create(:user, enterprise_group: parent).user_detail }
     end
@@ -72,12 +74,14 @@ RSpec.describe UserDetail, feature_category: :system_access do
       it 'correctly handles string values' do
         value = 'basics'
         user_detail.onboarding_status_registration_objective = value
+
         expect(user_detail.onboarding_status_registration_objective).to eq(value)
       end
 
       it 'correctly handles integer values' do
         value = 0
         user_detail.onboarding_status_registration_objective = value
+
         expect(user_detail.onboarding_status_registration_objective).to eq('basics')
       end
     end
@@ -86,13 +90,99 @@ RSpec.describe UserDetail, feature_category: :system_access do
       it 'returns nil for an invalid string value' do
         value = "something_invalid"
         user_detail.onboarding_status_registration_objective = value
+
         expect(user_detail.onboarding_status_registration_objective).to be_nil
       end
 
       it 'returns nil for an invalid integer value' do
         value = 100
         user_detail.onboarding_status_registration_objective = value
+
         expect(user_detail.onboarding_status_registration_objective).to be_nil
+      end
+    end
+  end
+
+  describe '#onboarding_status_role=' do
+    let(:user_detail) { build(:user_detail) }
+
+    context 'when given valid values' do
+      it 'correctly handles string values' do
+        value = '0'
+        user_detail.onboarding_status_role = value
+
+        expect(user_detail.onboarding_status_role).to eq(0)
+      end
+
+      it 'correctly handles integer values' do
+        value = 0
+        user_detail.onboarding_status_role = value
+
+        expect(user_detail.onboarding_status_role).to eq(0)
+      end
+    end
+
+    it 'passes nil to super when value is not present' do
+      value = ''
+      user_detail.onboarding_status_role = value
+
+      expect(user_detail.onboarding_status_role).to be_nil
+    end
+  end
+
+  describe '#onboarding_status_joining_project=' do
+    let(:user_detail) { build(:user_detail) }
+
+    context 'when given valid values' do
+      it 'correctly handles true' do
+        value = 'true'
+        user_detail.onboarding_status_joining_project = value
+
+        expect(user_detail.onboarding_status_joining_project).to be(true)
+      end
+
+      it 'correctly handles false' do
+        value = 'false'
+        user_detail.onboarding_status_joining_project = value
+
+        expect(user_detail.onboarding_status_joining_project).to be(false)
+      end
+    end
+
+    it 'is false when value is nil' do
+      user_detail.onboarding_status_joining_project = nil
+
+      expect(user_detail.onboarding_status_joining_project).to be(false)
+    end
+  end
+
+  context 'when reading onboarding_status_role' do
+    using RSpec::Parameterized::TableSyntax
+
+    let(:user_detail) { build(:user_detail, onboarding_status: { 'role' => onboarding_status_role_enum }) }
+
+    context 'with valid values' do
+      where(
+        onboarding_status_role_enum: described_class.onboarding_status_roles.values
+      )
+
+      with_them do
+        it 'returns the string corresponding to the enum value' do
+          expect(user_detail.onboarding_status_role_name)
+            .to eq(described_class.onboarding_status_roles.key(onboarding_status_role_enum))
+        end
+      end
+    end
+
+    context 'with invalid values' do
+      where(
+        onboarding_status_role_enum: [nil, 9]
+      )
+
+      with_them do
+        it 'returns nil' do
+          expect(user_detail.onboarding_status_role_name).to be_nil
+        end
       end
     end
   end

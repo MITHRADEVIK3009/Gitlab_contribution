@@ -6,7 +6,6 @@ import {
   BRANCH_EXCEPTIONS_KEY,
   SPECIFIC_BRANCHES,
 } from 'ee/security_orchestration/components/policy_editor/constants';
-import glFeatureFlagsMixin from '~/vue_shared/mixins/gl_feature_flags_mixin';
 import { SCAN_EXECUTION_RULES_LABELS, SCAN_EXECUTION_RULES_PIPELINE_KEY } from '../constants';
 import BranchExceptionSelector from '../../branch_exception_selector.vue';
 import BranchTypeSelector from './branch_type_selector.vue';
@@ -30,7 +29,6 @@ export default {
     GlCollapsibleListbox,
     GlSprintf,
   },
-  mixins: [glFeatureFlagsMixin()],
   inject: ['namespaceType'],
   props: {
     initRule: {
@@ -158,7 +156,7 @@ export default {
   <div
     class="security-policies-bg-subtle gl-relative gl-flex gl-gap-3 gl-rounded-base gl-p-5 gl-pr-0 gl-pt-0"
   >
-    <div class="gl-mt-5 gl-grow gl-bg-white gl-pb-5 gl-pl-5 gl-pt-5">
+    <div class="gl-mt-5 gl-grow gl-bg-default gl-pb-5 gl-pl-5 gl-pt-5">
       <div class="gl-flex gl-w-full gl-flex-wrap gl-items-center gl-gap-3">
         <gl-sprintf :message="message">
           <template #period>

@@ -9,15 +9,11 @@ module Types
 
         value 'CONAN',
           value: 'conan',
-          experiment: { milestone: '17.6' },
-          description: 'Packages of the Conan format. ' \
-            'Available only when feature flag `packages_protected_packages_conan` is enabled.'
+          description: 'Packages of the Conan format.'
 
         value 'MAVEN',
           value: 'maven',
-          experiment: { milestone: '17.9' },
-          description: 'Packages of the Maven format. ' \
-            'Available only when feature flag `packages_protected_packages_maven` is enabled.'
+          description: 'Packages of the Maven format.'
 
         value 'NPM',
           value: 'npm',

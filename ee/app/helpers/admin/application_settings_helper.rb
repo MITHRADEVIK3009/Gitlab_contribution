@@ -27,8 +27,10 @@ module Admin
         direct_code_suggestions_enabled: direct_code_suggestions_enabled?.to_s,
         experiment_features_enabled: instance_level_ai_beta_features_enabled.to_s,
         beta_self_hosted_models_enabled: ::Ai::TestingTermsAcceptance.has_accepted?.to_s,
-        are_experiment_settings_allowed: experiments_settings_allowed?.to_s
-      }.merge(duo_add_on_data)
+        are_experiment_settings_allowed: experiments_settings_allowed?.to_s,
+        duo_workflow_enabled: ::Ai::DuoWorkflow.available?.to_s,
+        duo_workflow_service_account: duo_workflow_service_account
+      }.merge(duo_add_on_data, duo_amazon_q_add_on_data)
     end
 
     def duo_add_on_data
@@ -55,6 +57,19 @@ module Admin
       }.merge(ai_settings_helper_data)
     end
 
+    def duo_amazon_q_add_on_data
+      return {} unless ::Ai::AmazonQ.feature_available?
+
+      ai_settings = ::Ai::Setting.instance
+      integration = ::Integrations::AmazonQ.for_instance.first
+
+      {
+        amazon_q_ready: ai_settings.amazon_q_ready.to_s,
+        amazon_q_auto_review_enabled: integration&.auto_review_enabled.present?.to_s,
+        amazon_q_configuration_path: edit_admin_application_settings_integration_path(:amazon_q)
+      }
+    end
+
     def ai_settings_helper_data
       code_suggestions_purchased = CloudConnector::AvailableServices.find_by_name(:code_suggestions)&.purchased?
       disabled_direct_code_suggestions = ::Gitlab::CurrentSettings.disabled_direct_code_suggestions
@@ -73,7 +88,9 @@ module Admin
         beta_self_hosted_models_enabled: beta_self_hosted_models_enabled.to_s,
         toggle_beta_models_path: admin_ai_duo_self_hosted_toggle_beta_models_path,
         can_manage_self_hosted_models: can_manage_self_hosted_models.to_s,
-        ai_gateway_url: ai_gateway_url
+        ai_gateway_url: ai_gateway_url,
+        duo_chat_expiration_column: current_application_settings.duo_chat_expiration_column,
+        duo_chat_expiration_days: current_application_settings.duo_chat_expiration_days.to_s
       }
     end
 
@@ -112,6 +129,13 @@ module Admin
 
     def direct_code_suggestions_enabled?
       !::Gitlab::CurrentSettings.disabled_direct_code_suggestions
+    end
+
+    def duo_workflow_service_account
+      service_account = ::Ai::Setting.instance.duo_workflow_service_account_user
+      return unless service_account
+
+      service_account.slice(:id, :username, :name, :avatar_url).to_json
     end
   end
 end

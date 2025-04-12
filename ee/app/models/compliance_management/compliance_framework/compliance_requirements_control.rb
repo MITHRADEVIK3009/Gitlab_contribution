@@ -22,16 +22,7 @@ module ComplianceManagement
       has_many :project_control_compliance_statuses,
         class_name: 'ComplianceManagement::ComplianceFramework::ProjectControlComplianceStatus'
 
-      enum name: {
-        scanner_sast_running: 0,
-        minimum_approvals_required_2: 1,
-        merge_request_prevent_author_approval: 2,
-        merge_request_prevent_committers_approval: 3,
-        project_visibility_not_internal: 4,
-        default_branch_protected: 5,
-        auth_sso_enabled: 6,
-        external_control: 10000
-      }
+      enum name: ComplianceManagement::ComplianceFramework::Controls::Registry.enum_definitions
 
       enum control_type: {
         internal: 0,
@@ -44,6 +35,7 @@ module ComplianceManagement
       validates :expression, length: { maximum: 255 }
       validate :validate_internal_expression, if: :internal?
       validate :controls_count_per_requirement
+      validate :validate_name_with_expression, if: :internal?
 
       validates :external_url, presence: true,
         # needs to evaluate .com? at runtime for specs to be able to differentiate - there must be a better way
@@ -52,6 +44,11 @@ module ComplianceManagement
         if: :external?
       validates :name, uniqueness: { scope: :compliance_requirement_id }, if: :internal?
       validates :secret_token, presence: true, if: :external?
+
+      scope :for_framework, ->(framework_id) {
+        joins(compliance_requirement: :framework)
+          .where(compliance_management_frameworks: { id: framework_id })
+      }
 
       def expression_as_hash(symbolize_names: false)
         ::Gitlab::Json.parse(expression, symbolize_names: symbolize_names)
@@ -89,6 +86,21 @@ module ComplianceManagement
         expression_schema_errors.each do |error|
           errors.add(:expression, JSONSchemer::Errors.pretty(error))
         end
+      end
+
+      def validate_name_with_expression
+        return if expression.blank? || name.blank?
+        return if errors[:expression].any?
+
+        hashed_expression = expression_as_hash(symbolize_names: true)
+        return if errors[:expression].any?
+
+        predefined_control = ComplianceManagement::ControlExpression.find(name.to_s)
+        return errors.add(:name, _("is not valid.")) unless predefined_control
+
+        return if predefined_control.matches_expression?(hashed_expression)
+
+        errors.add(:expression, _("does not match the name of the predefined control."))
       end
     end
   end

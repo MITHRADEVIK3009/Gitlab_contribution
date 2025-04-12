@@ -3,7 +3,7 @@
 require 'spec_helper'
 
 RSpec.describe WorkItems::Statuses::CurrentStatus, feature_category: :team_planning do
-  let_it_be(:work_item) { create(:work_item) }
+  let_it_be(:work_item) { create(:work_item, :task) }
 
   subject(:current_status) { build_stubbed(:work_item_current_status) }
 
@@ -45,6 +45,15 @@ RSpec.describe WorkItems::Statuses::CurrentStatus, feature_category: :team_plann
     it { is_expected.to validate_presence_of(:work_item_id) }
 
     describe '#validate_status_exists' do
+      shared_examples 'failing validation' do
+        it 'is not valid' do
+          expect(current_status).not_to be_valid
+          expect(current_status.errors[:system_defined_status]).to include(
+            "not provided or references non-existent system defined status"
+          )
+        end
+      end
+
       context 'when system_defined_status is present' do
         it { is_expected.to be_valid }
       end
@@ -52,10 +61,30 @@ RSpec.describe WorkItems::Statuses::CurrentStatus, feature_category: :team_plann
       context 'when system_defined_status is not present' do
         subject(:current_status) { build(:work_item_current_status, system_defined_status: nil) }
 
+        it_behaves_like 'failing validation'
+      end
+
+      context 'when system_defined_status_id references a non existing status' do
+        subject(:current_status) { build(:work_item_current_status, system_defined_status_id: 99) }
+
+        it_behaves_like 'failing validation'
+      end
+    end
+
+    describe '#validate_allowed_status' do
+      context 'when allowed system_defined_status is present' do
+        it { is_expected.to be_valid }
+      end
+
+      context 'when work item type does not have a lifecycle assigned' do
+        let_it_be(:work_item) { create(:work_item, :epic) }
+
+        subject(:current_status) { build_stubbed(:work_item_current_status, work_item: work_item) }
+
         it 'is not valid' do
           expect(current_status).not_to be_valid
           expect(current_status.errors[:system_defined_status]).to include(
-            "not provided or references non-existent system defined status"
+            "not allowed for this work item type"
           )
         end
       end
@@ -112,6 +141,56 @@ RSpec.describe WorkItems::Statuses::CurrentStatus, feature_category: :team_plann
 
     it 'sets namespace_id based on work item' do
       expect(current_status.reset.namespace_id).to eq(work_item.namespace_id)
+    end
+  end
+
+  describe '.for_work_items_with_statuses' do
+    let_it_be(:work_item_2) { create(:work_item) }
+    let_it_be(:work_item_3) { create(:work_item) }
+
+    let_it_be(:system_defined_status_1) { WorkItems::Statuses::SystemDefined::Status.find(1) }
+    let_it_be(:system_defined_status_2) { WorkItems::Statuses::SystemDefined::Status.find(2) }
+
+    let_it_be(:current_status_1) do
+      create(:work_item_current_status, work_item: work_item, system_defined_status: system_defined_status_1)
+    end
+
+    let_it_be(:current_status_2) do
+      create(:work_item_current_status, work_item: work_item_2, system_defined_status: system_defined_status_2)
+    end
+
+    context 'when all work items have statuses' do
+      let_it_be(:work_item_ids) { [work_item.id, work_item_2.id] }
+
+      it 'returns all current statuses for the requested work items' do
+        expect(described_class.for_work_items_with_statuses(work_item_ids)).to contain_exactly(current_status_1,
+          current_status_2)
+      end
+    end
+
+    context 'when work items have no statuses' do
+      let_it_be(:work_item_ids) { [work_item_3.id] }
+
+      it 'returns an empty array' do
+        expect(described_class.for_work_items_with_statuses(work_item_ids)).to eq([])
+      end
+    end
+
+    context 'with a mix of work items with and without statuses' do
+      let_it_be(:work_item_ids) { [work_item.id, work_item_2.id, work_item_3.id] }
+
+      it 'returns only the statuses that exist' do
+        expect(described_class.for_work_items_with_statuses(work_item_ids)).to contain_exactly(current_status_1,
+          current_status_2)
+      end
+    end
+
+    context 'when no work item IDs are provided' do
+      let_it_be(:work_item_ids) { [] }
+
+      it 'returns an empty array' do
+        expect(described_class.for_work_items_with_statuses(work_item_ids)).to eq([])
+      end
     end
   end
 

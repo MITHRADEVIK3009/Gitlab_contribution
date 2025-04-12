@@ -62,7 +62,7 @@ describe('DependenciesFilteredSearch', () => {
     });
 
     it('displays the correct placeholder', () => {
-      expect(findFilteredSearch().props('placeholder')).toBe('Search or filter dependencies...');
+      expect(findFilteredSearch().props('placeholder')).toBe('Search or filter dependencies…');
     });
 
     it('passes the token configuration', () => {
@@ -84,7 +84,7 @@ describe('DependenciesFilteredSearch', () => {
         const filterPayload = [{ type: 'license', value: { data: ['MIT'] } }];
         findFilteredSearch().vm.$emit('submit', filterPayload);
 
-        expect(store.dispatch).toHaveBeenCalledWith('allDependencies/fetchDependencies', {
+        expect(store.dispatch).toHaveBeenCalledWith('fetchDependencies', {
           page: 1,
         });
       });

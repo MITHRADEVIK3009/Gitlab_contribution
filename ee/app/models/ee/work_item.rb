@@ -5,6 +5,8 @@ module EE
     extend ActiveSupport::Concern
     extend ::Gitlab::Utils::Override
 
+    EE_COMMON_QUICK_ACTIONS_COMMANDS = [:q].freeze
+
     prepended do
       include FilterableByTestReports
 
@@ -54,10 +56,15 @@ module EE
 
         preloaded_data
       end
+
+      scope :glql_from_es_results, ->(results) do
+        id_in(results.map(&:id)).order(id: :desc)
+      end
     end
 
     class_methods do
       extend ::Gitlab::Utils::Override
+      include ::Gitlab::Utils::StrongMemoize
 
       def with_api_entity_associations
         super.preload(:sync_object)
@@ -74,6 +81,14 @@ module EE
 
         keyset_order.apply_cursor_conditions(non_epic_children.includes(:parent_link)).reorder(keyset_order)
       end
+
+      override :available_features_for_issue_types
+      def available_features_for_issue_types
+        super.tap do |available_features|
+          available_features[:move_and_clone] += %w[epic]
+        end
+      end
+      strong_memoize_attr :available_features_for_issue_types
     end
 
     def average_progress_of_children
@@ -91,15 +106,14 @@ module EE
 
     override :use_elasticsearch?
     def use_elasticsearch?
+      return project.use_elasticsearch? unless project.nil?
+
       namespace.use_elasticsearch?
     end
 
-    def es_parent
-      "group_#{namespace.root_ancestor.id}"
-    end
-
-    def elastic_reference
-      ::Search::Elastic::References::WorkItem.serialize(self)
+    override :supported_quick_action_commands
+    def supported_quick_action_commands
+      super + EE_COMMON_QUICK_ACTIONS_COMMANDS
     end
 
     def lazy_user_notes
@@ -127,6 +141,13 @@ module EE
       return false if work_item_type.epic? && !licensed_feature_available?(:subepics)
 
       hierarchy_supports_parent?
+    end
+
+    override :custom_notification_target_name
+    def custom_notification_target_name
+      return 'epic' if work_item_type.epic?
+
+      super
     end
 
     private

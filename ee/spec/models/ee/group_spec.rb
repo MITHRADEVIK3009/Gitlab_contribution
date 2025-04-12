@@ -21,8 +21,8 @@ RSpec.describe Group, feature_category: :groups_and_projects do
     it { is_expected.to have_many(:ip_restrictions) }
     it { is_expected.to have_many(:allowed_email_domains) }
     it { is_expected.to have_many(:compliance_management_frameworks) }
-    it { is_expected.to have_one(:deletion_schedule) }
     it { is_expected.to have_one(:google_cloud_platform_workload_identity_federation_integration) }
+    it { is_expected.to have_one(:amazon_q_integration) }
     it { is_expected.to have_one(:group_wiki_repository) }
     it { is_expected.to belong_to(:push_rule).inverse_of(:group) }
     it { is_expected.to have_many(:saml_group_links) }
@@ -97,57 +97,6 @@ RSpec.describe Group, feature_category: :groups_and_projects do
         create(:saml_provider, group: group)
 
         expect(relation.first.association(:saml_provider)).to be_loaded
-      end
-    end
-
-    describe '.aimed_for_deletion' do
-      let!(:date) { 10.days.ago }
-
-      subject(:relation) { described_class.aimed_for_deletion(date) }
-
-      it 'only includes groups that are marked for deletion on or before the specified date' do
-        group_not_marked_for_deletion = create(:group)
-
-        group_marked_for_deletion_after_specified_date = create(
-          :group_with_deletion_schedule,
-          marked_for_deletion_on: date + 2.days
-        )
-
-        group_marked_for_deletion_before_specified_date = create(
-          :group_with_deletion_schedule,
-          marked_for_deletion_on: date - 2.days
-        )
-
-        group_marked_for_deletion_on_specified_date = create(
-          :group_with_deletion_schedule,
-          marked_for_deletion_on: date
-        )
-
-        expect(relation).to include(
-          group_marked_for_deletion_before_specified_date,
-          group_marked_for_deletion_on_specified_date
-        )
-        expect(relation).not_to include(
-          group_marked_for_deletion_after_specified_date,
-          group_not_marked_for_deletion
-        )
-      end
-    end
-
-    describe '.by_marked_for_deletion_on' do
-      let_it_be(:group_marked_for_deletion) { create(:group_with_deletion_schedule, marked_for_deletion_on: Date.parse('2024-01-01')) }
-      let_it_be(:group_not_marked_for_deletion) { create(:group) }
-
-      context 'when marked_for_deletion_on is present' do
-        it 'returns groups marked for deletion on the specified date' do
-          expect(described_class.by_marked_for_deletion_on(Date.parse('2024-01-01'))).to contain_exactly(group_marked_for_deletion)
-        end
-      end
-
-      context 'when marked_for_deletion_on is not present' do
-        it 'does not return any groups marked for deletion' do
-          expect(described_class.by_marked_for_deletion_on(nil)).to be_empty
-        end
       end
     end
 
@@ -446,53 +395,57 @@ RSpec.describe Group, feature_category: :groups_and_projects do
       described_class.groups_user_can(groups, user, action, **params)
     end
 
-    shared_examples 'a filter for permissioned groups' do
-      context 'with epics enabled' do
+    shared_examples 'confidential group access permission' do
+      context 'when user is guest' do
         before do
-          stub_licensed_features(epics: true)
+          private_subgroup_1.add_guest(user)
         end
 
-        context 'when groups array is empty' do
-          let(:groups) { [] }
-
-          it 'does not use filter optimization' do
-            expect(described_class).not_to receive(:filter_groups_user_can)
-
-            expect(subject).to be_empty
-          end
-        end
-
-        it 'uses filter optmization to return groups with access' do
-          expect(described_class).not_to receive(:filter_groups_user_can)
-
-          expect(subject).to match_array(expected_groups)
-        end
-
-        context 'when same_root is false' do
-          let(:params) { { same_root: false } }
-
-          it 'does not use filter optimization' do
-            expect(described_class).not_to receive(:filter_groups_user_can)
-
-            expect(subject).to match_array(expected_groups)
-          end
+        it_behaves_like 'a filter for permissioned groups' do
+          let(:expected_groups) { [] }
         end
       end
 
-      context 'with epics disabled' do
+      context 'when user is planner' do
         before do
-          stub_licensed_features(epics: false)
+          private_subgroup_1.add_planner(user)
         end
 
-        it 'returns an empty list' do
-          expect(subject).to be_empty
+        it_behaves_like 'a filter for permissioned groups' do
+          let(:expected_groups) { [private_subgroup_1, private_subgroup_2] }
+        end
+      end
+
+      context 'when user is planner via shared group' do
+        let(:shared_group_access) { GroupMember::PLANNER }
+
+        before do
+          shared_with_group.add_planner(user)
+        end
+
+        it_behaves_like 'a filter for permissioned groups' do
+          let(:expected_groups) { [private_subgroup_1, private_subgroup_2] }
+        end
+      end
+
+      context 'when user is member of a project in the hierarchy' do
+        let_it_be(:private_subgroup_with_project) { create(:group, :private, parent: public_group) }
+        let_it_be(:project) { create(:project, group: private_subgroup_with_project) }
+
+        let(:user) { create(:user) }
+        let(:groups) { described_class.where(id: [private_subgroup_with_project, public_group.id, internal_subgroup.id, private_subgroup_1.id, private_subgroup_2.id]) }
+
+        before do
+          project.add_developer(user)
+        end
+
+        it_behaves_like 'a filter for permissioned groups' do
+          let(:expected_groups) { [] }
         end
       end
     end
 
-    context 'for :read_epic permission' do
-      let(:action) { :read_epic }
-
+    shared_examples 'non-confidential group access permission' do
       context 'when user has minimal access to group' do
         before do
           public_group.add_member(user, Gitlab::Access::MINIMAL_ACCESS)
@@ -561,56 +514,72 @@ RSpec.describe Group, feature_category: :groups_and_projects do
       end
     end
 
+    shared_examples 'a filter for permissioned groups' do
+      context 'with epics enabled' do
+        before do
+          stub_licensed_features(epics: true)
+        end
+
+        context 'when groups array is empty' do
+          let(:groups) { [] }
+
+          it 'does not use filter optimization' do
+            expect(described_class).not_to receive(:filter_groups_user_can)
+
+            expect(subject).to be_empty
+          end
+        end
+
+        it 'uses filter optmization to return groups with access' do
+          expect(described_class).not_to receive(:filter_groups_user_can)
+
+          expect(subject).to match_array(expected_groups)
+        end
+
+        context 'when same_root is false' do
+          let(:params) { { same_root: false } }
+
+          it 'does not use filter optimization' do
+            expect(described_class).not_to receive(:filter_groups_user_can)
+
+            expect(subject).to match_array(expected_groups)
+          end
+        end
+      end
+
+      context 'with epics disabled' do
+        before do
+          stub_licensed_features(epics: false)
+        end
+
+        it 'returns an empty list' do
+          expect(subject).to be_empty
+        end
+      end
+    end
+
+    context 'for :read_epic permission' do
+      let(:action) { :read_epic }
+
+      it_behaves_like 'non-confidential group access permission'
+    end
+
+    context 'for :read_work_item permission' do
+      let(:action) { :read_work_item }
+
+      it_behaves_like 'non-confidential group access permission'
+    end
+
     context 'for :read_confidential_epic permission' do
       let(:action) { :read_confidential_epic }
 
-      context 'when user is guest' do
-        before do
-          private_subgroup_1.add_guest(user)
-        end
+      it_behaves_like 'confidential group access permission'
+    end
 
-        it_behaves_like 'a filter for permissioned groups' do
-          let(:expected_groups) { [] }
-        end
-      end
+    context 'for :read_confidential_issues permission' do
+      let(:action) { :read_confidential_issues }
 
-      context 'when user is planner' do
-        before do
-          private_subgroup_1.add_planner(user)
-        end
-
-        it_behaves_like 'a filter for permissioned groups' do
-          let(:expected_groups) { [private_subgroup_1, private_subgroup_2] }
-        end
-      end
-
-      context 'when user is planner via shared group' do
-        let(:shared_group_access) { GroupMember::PLANNER }
-
-        before do
-          shared_with_group.add_planner(user)
-        end
-
-        it_behaves_like 'a filter for permissioned groups' do
-          let(:expected_groups) { [private_subgroup_1, private_subgroup_2] }
-        end
-      end
-
-      context 'when user is member of a project in the hierarchy' do
-        let_it_be(:private_subgroup_with_project) { create(:group, :private, parent: public_group) }
-        let_it_be(:project) { create(:project, group: private_subgroup_with_project) }
-
-        let(:user) { create(:user) }
-        let(:groups) { described_class.where(id: [private_subgroup_with_project, public_group.id, internal_subgroup.id, private_subgroup_1.id, private_subgroup_2.id]) }
-
-        before do
-          project.add_developer(user)
-        end
-
-        it_behaves_like 'a filter for permissioned groups' do
-          let(:expected_groups) { [] }
-        end
-      end
+      it_behaves_like 'confidential group access permission'
     end
 
     context 'when action is not allowed to use filtering optmization' do
@@ -3129,6 +3098,7 @@ RSpec.describe Group, feature_category: :groups_and_projects do
   describe '#self_or_ancestor_marked_for_deletion' do
     context 'delayed deletion feature is not available' do
       before do
+        stub_feature_flags(downtier_delayed_deletion: false)
         stub_licensed_features(adjourned_deletion_for_projects_and_groups: false)
         create(:group_deletion_schedule, group: group, marked_for_deletion_on: 1.day.ago)
       end
@@ -3206,6 +3176,7 @@ RSpec.describe Group, feature_category: :groups_and_projects do
 
     context 'delayed deletion feature is not available' do
       before do
+        stub_feature_flags(downtier_delayed_deletion: false)
         stub_licensed_features(adjourned_deletion_for_projects_and_groups: false)
       end
 
@@ -3256,6 +3227,7 @@ RSpec.describe Group, feature_category: :groups_and_projects do
     context 'delayed deletion feature is not available' do
       before do
         stub_licensed_features(adjourned_deletion_for_projects_and_groups: false)
+        stub_feature_flags(downtier_delayed_deletion: false)
       end
 
       context 'when delayed deletion period is set to more than 0' do
@@ -3265,21 +3237,6 @@ RSpec.describe Group, feature_category: :groups_and_projects do
 
         it_behaves_like 'returns false'
       end
-    end
-  end
-
-  describe '#permanent_deletion_date' do
-    let(:group) { create(:group) }
-    let(:date) { 2.days.from_now }
-
-    before do
-      stub_application_setting(deletion_adjourned_period: 5)
-    end
-
-    it 'returns the sum of the date passed as argument and the deletion_adjourned_period set in application setting' do
-      expected_date = date + 5.days
-
-      expect(group.permanent_deletion_date(date)).to eq(expected_date)
     end
   end
 
@@ -3635,24 +3592,6 @@ RSpec.describe Group, feature_category: :groups_and_projects do
     let_it_be(:container) { create(:group, :wiki_repo) }
 
     let(:repository) { container.wiki.repository }
-  end
-
-  describe '#cluster_agents' do
-    let_it_be(:other_group) { create(:group) }
-    let_it_be(:other_project) { create(:project, namespace: other_group) }
-
-    let_it_be(:root_group) { create(:group) }
-    let_it_be(:subgroup) { create(:group, parent: root_group) }
-    let_it_be(:project_in_group) { create(:project, namespace: root_group) }
-    let_it_be(:project_in_subgroup) { create(:project, namespace: subgroup) }
-
-    let_it_be(:cluster_agent_for_other_project) { create(:cluster_agent, project: other_project) }
-    let_it_be(:cluster_agent_for_project) { create(:cluster_agent, project: project_in_group) }
-    let_it_be(:cluster_agent_for_project_in_subgroup) { create(:cluster_agent, project: project_in_subgroup) }
-
-    subject { root_group.cluster_agents }
-
-    it { is_expected.to contain_exactly(cluster_agent_for_project, cluster_agent_for_project_in_subgroup) }
   end
 
   describe '#unique_project_download_limit_enabled?' do
@@ -4050,12 +3989,31 @@ RSpec.describe Group, feature_category: :groups_and_projects do
     end
   end
 
+  describe '#licensed_duo_nano_features_available?' do
+    subject { group.licensed_duo_nano_features_available? }
+
+    where(:code_suggestions, :ai_chat, :result) do
+      true  | true  | true
+      true  | false | true
+      false | true  | true
+      false | false | false
+    end
+
+    with_them do
+      before do
+        stub_licensed_features(code_suggestions: code_suggestions, ai_chat: ai_chat)
+      end
+
+      it { is_expected.to be(result) }
+    end
+  end
+
   describe '#code_suggestions_purchased?', :with_cloud_connector do
     let(:group) { create(:group) }
 
     context 'when code suggestions purchase exists' do
       let!(:active_addon) do
-        create(:gitlab_subscription_add_on_purchase, :gitlab_duo_pro, :active, namespace: group)
+        create(:gitlab_subscription_add_on_purchase, :duo_pro, :active, namespace: group)
       end
 
       it 'returns true' do
@@ -4065,7 +4023,7 @@ RSpec.describe Group, feature_category: :groups_and_projects do
 
     context 'when code suggestions purchase does not exists' do
       let!(:expired_addon) do
-        create(:gitlab_subscription_add_on_purchase, :gitlab_duo_pro, :expired, namespace: group)
+        create(:gitlab_subscription_add_on_purchase, :duo_pro, :expired, namespace: group)
       end
 
       it 'returns false' do
@@ -4562,5 +4520,11 @@ RSpec.describe Group, feature_category: :groups_and_projects do
 
       it { is_expected.to eq(false) }
     end
+  end
+
+  describe '#virtual_registry_policy_subject' do
+    subject { group.virtual_registry_policy_subject }
+
+    it { is_expected.to be_a(::VirtualRegistries::Packages::Policies::Group).and have_attributes(group:) }
   end
 end

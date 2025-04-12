@@ -2,11 +2,11 @@ import { GlButton } from '@gitlab/ui';
 import { shallowMountExtended } from 'helpers/vue_test_utils_helper';
 import DependencyExportDropdown from 'ee/dependencies/components/dependency_export_dropdown.vue';
 import createStore from 'ee/dependencies/store';
-import { DEPENDENCY_LIST_TYPES } from 'ee/dependencies/store/constants';
 import {
   EXPORT_FORMAT_CSV,
   EXPORT_FORMAT_DEPENDENCY_LIST,
   EXPORT_FORMAT_JSON_ARRAY,
+  EXPORT_FORMAT_CYCLONEDX_1_6_JSON,
   NAMESPACE_GROUP,
   NAMESPACE_ORGANIZATION,
   NAMESPACE_PROJECT,
@@ -15,8 +15,6 @@ import {
 describe('DependencyExportDropdown component', () => {
   let store;
   let wrapper;
-
-  const { namespace: allNamespace } = DEPENDENCY_LIST_TYPES.all;
 
   const factory = ({ provide, props } = {}) => {
     store = createStore();
@@ -44,6 +42,10 @@ describe('DependencyExportDropdown component', () => {
     testId: 'json-array-item',
     exportType: EXPORT_FORMAT_JSON_ARRAY,
   };
+  const cyclonedxItem = {
+    testId: 'cyclonedx-1-6-item',
+    exportType: EXPORT_FORMAT_CYCLONEDX_1_6_JSON,
+  };
 
   const itHasCorrectLoadingLogic = (selector) => {
     it('shows export icon in default state', () => {
@@ -54,7 +56,7 @@ describe('DependencyExportDropdown component', () => {
 
     describe('when request is pending', () => {
       beforeEach(() => {
-        store.state[allNamespace].fetchingInProgress = true;
+        store.state.fetchingInProgress = true;
       });
 
       it('shows loading spinner', () => {
@@ -77,7 +79,7 @@ describe('DependencyExportDropdown component', () => {
     it('dispatches export when item is clicked', () => {
       items.forEach((item) => {
         wrapper.findByTestId(item.testId).vm.$emit('action');
-        expect(store.dispatch).toHaveBeenCalledWith(`${allNamespace}/fetchExport`, {
+        expect(store.dispatch).toHaveBeenCalledWith('fetchExport', {
           export_type: item.exportType,
         });
       });
@@ -86,11 +88,13 @@ describe('DependencyExportDropdown component', () => {
 
   describe('when container is a project', () => {
     beforeEach(() => {
-      factory({ props: { container: NAMESPACE_PROJECT } });
+      factory({
+        props: { container: NAMESPACE_PROJECT },
+      });
     });
 
     itHasCorrectLoadingLogic(() => findDisclosure());
-    itShowsDisclosureWithItems([dependencyListItem, csvItem]);
+    itShowsDisclosureWithItems([dependencyListItem, csvItem, cyclonedxItem]);
   });
 
   describe('when container is a group', () => {
@@ -116,7 +120,7 @@ describe('DependencyExportDropdown component', () => {
 
       button.vm.$emit('click');
 
-      expect(store.dispatch).toHaveBeenCalledWith(`${allNamespace}/fetchExport`, {
+      expect(store.dispatch).toHaveBeenCalledWith('fetchExport', {
         export_type: EXPORT_FORMAT_CSV,
       });
     });

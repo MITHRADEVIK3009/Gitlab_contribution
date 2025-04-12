@@ -1,33 +1,53 @@
 <script>
-import { GlCollapsibleListbox, GlSprintf } from '@gitlab/ui';
-import { s__, __, sprintf } from '~/locale';
+import { GlCollapsibleListbox, GlSprintf, GlFormInput } from '@gitlab/ui';
+import { debounce } from 'lodash';
+import { n__, s__, __, sprintf } from '~/locale';
 import { getSelectedOptionsText } from '~/lib/utils/listbox_helpers';
+import { DEFAULT_DEBOUNCE_AND_THROTTLE_MS } from '~/lib/utils/constants';
 import BranchSelection from 'ee/security_orchestration/components/policy_editor/scan_result/rule/branch_selection.vue';
 import TimezoneDropdown from '~/vue_shared/components/timezone_dropdown/timezone_dropdown.vue';
 import { getHostname } from '../../utils';
+import { PROJECT_DEFAULT_BRANCH } from '../../constants';
 import {
   CADENCE_OPTIONS,
+  DEFAULT_TIME_PER_UNIT,
   HOUR_MINUTE_LIST,
+  MINIMUM_SECONDS_IN_MINUTES,
   WEEKDAY_OPTIONS,
-  isCadenceDaily,
+  TIME_UNIT_OPTIONS,
+  TIME_UNITS,
   isCadenceWeekly,
+  isCadenceMonthly,
   updateScheduleCadence,
+  getMonthlyDayOptions,
+  timeUnitToSeconds,
+  secondsToValue,
+  determineTimeUnit,
+  getValueWithinLimits,
 } from './utils';
 
 export default {
   name: 'ScheduleForm',
   CADENCE_OPTIONS,
   HOUR_MINUTE_LIST,
+  TIME_UNIT_OPTIONS,
   WEEKDAY_OPTIONS,
   i18n: {
     cadence: __('Cadence'),
+    cadenceDetail: s__('SecurityOrchestration|on every'),
     details: s__(
       'SecurityOrchestration|at the following times: %{cadenceSelector}, start at %{start}, run for: %{duration}, and timezone is %{timezoneSelector}',
     ),
+    duration: __('Duration'),
+    durationPlaceholder: __('Enter duration'),
     message: s__('SecurityOrchestration|Schedule to run for %{branchSelector}'),
+    monthly: __('Monthly'),
+    monthlyDaysLabel: s__('SecurityOrchestration|Days of month'),
+    monthlyDaysPlaceholder: s__('SecurityOrchestration|Select days'),
     time: __('Time'),
     timezoneLabel: s__('ScanExecutionPolicy|on %{hostname}'),
     timezonePlaceholder: s__('ScanExecutionPolicy|Select timezone'),
+    timeUnit: __('Time unit'),
     weekly: __('Weekly'),
     weekdayDropdownPlaceholder: __('Select a day'),
   },
@@ -36,6 +56,7 @@ export default {
     GlCollapsibleListbox,
     GlSprintf,
     TimezoneDropdown,
+    GlFormInput,
   },
   inject: ['timezones'],
   props: {
@@ -44,7 +65,17 @@ export default {
       required: true,
     },
   },
+  data() {
+    const seconds = this.schedule.time_window?.value || TIME_UNITS.HOUR;
+    return {
+      selectedTimeUnit: determineTimeUnit(seconds),
+    };
+  },
   computed: {
+    defaultBranch() {
+      // TODO remove this after enable dropdown with https://gitlab.com/gitlab-org/gitlab/-/issues/535547
+      return PROJECT_DEFAULT_BRANCH.text;
+    },
     branchInfo() {
       const { branch_type, branches, type } = this.schedule;
       return {
@@ -56,8 +87,31 @@ export default {
     cadence() {
       return this.schedule.type;
     },
-    showTimeDropdown() {
-      return isCadenceDaily(this.cadence);
+    durationValue() {
+      const seconds = this.schedule.time_window?.value || 0;
+      return (
+        Math.floor(secondsToValue(seconds, this.selectedTimeUnit)) || MINIMUM_SECONDS_IN_MINUTES
+      );
+    },
+    monthlyDaysMessage() {
+      return n__('day of the month', 'days of the month', this.selectedMonthlyDays.length);
+    },
+    monthlyDayOptions() {
+      return getMonthlyDayOptions();
+    },
+    monthlyDaysToggleText() {
+      return getSelectedOptionsText({
+        options: this.monthlyDayOptions,
+        selected: this.selectedMonthlyDays,
+        placeholder: this.$options.i18n.monthlyDaysPlaceholder,
+        maxOptionsShown: 2,
+      });
+    },
+    selectedMonthlyDays() {
+      return this.schedule.days_of_month || [];
+    },
+    showMonthlyDropdown() {
+      return isCadenceMonthly(this.cadence);
     },
     showWeekdayDropdown() {
       return isCadenceWeekly(this.cadence);
@@ -74,7 +128,19 @@ export default {
       });
     },
   },
+  created() {
+    this.handleUpdateDuration = debounce(
+      this.updateDurationValue,
+      DEFAULT_DEBOUNCE_AND_THROTTLE_MS,
+    );
+  },
+  destroyed() {
+    this.handleUpdateDuration.cancel();
+  },
   methods: {
+    handleMonthlyDaysInput(selectedDays) {
+      this.updatePolicy('days_of_month', selectedDays);
+    },
     updateBranchConfig({ branch_type, branches }) {
       const {
         branch_type: oldBranchType,
@@ -94,6 +160,21 @@ export default {
     updatePolicy(key, value) {
       this.$emit('changed', { ...this.schedule, [key]: value });
     },
+    updateDurationValue(value) {
+      if (value) {
+        const valueInSeconds = timeUnitToSeconds(parseInt(value, 10), this.selectedTimeUnit);
+        const seconds = getValueWithinLimits(valueInSeconds);
+        this.updateTimeWindow(seconds);
+      }
+    },
+    updateDurationUnit(unit) {
+      this.selectedTimeUnit = unit;
+      this.updateTimeWindow(DEFAULT_TIME_PER_UNIT[unit]);
+    },
+    updateTimeWindow(seconds) {
+      const timeWindow = { ...this.schedule.time_window, value: seconds };
+      this.updatePolicy('time_window', timeWindow);
+    },
   },
 };
 </script>
@@ -103,7 +184,9 @@ export default {
     <div class="gl-mb-3 gl-flex gl-flex-wrap gl-items-center gl-gap-3">
       <gl-sprintf :message="$options.i18n.message">
         <template #branchSelector>
+          <template v-if="defaultBranch">{{ defaultBranch }}</template>
           <branch-selection
+            v-else
             :init-rule="branchInfo"
             @changed="updateBranchConfig"
             @set-branch-type="updateBranchConfig"
@@ -120,34 +203,69 @@ export default {
             :selected="cadence"
             @select="updateCadence"
           />
+
+          <template v-if="showWeekdayDropdown">
+            {{ $options.i18n.cadenceDetail }}
+            <gl-collapsible-listbox
+              multiple
+              data-testid="weekday-dropdown"
+              :aria-label="$options.i18n.weekly"
+              :items="$options.WEEKDAY_OPTIONS"
+              :selected="schedule.days"
+              :toggle-text="weekdayToggleText"
+              @select="updatePolicy('days', $event)"
+            />
+          </template>
+
+          <template v-else-if="showMonthlyDropdown">
+            {{ $options.i18n.cadenceDetail }}
+            <div class="gl-flex gl-items-center">
+              <gl-collapsible-listbox
+                class="gl-mr-3"
+                multiple
+                data-testid="monthly-days-dropdown"
+                :aria-label="$options.i18n.monthlyDaysLabel"
+                :items="monthlyDayOptions"
+                :selected="selectedMonthlyDays"
+                :toggle-text="monthlyDaysToggleText"
+                @select="handleMonthlyDaysInput"
+              />
+              {{ monthlyDaysMessage }}
+            </div>
+          </template>
         </template>
 
         <template #start>
-          <div class="gl-display-inline-block">
-            <template v-if="showTimeDropdown">
-              <gl-collapsible-listbox
-                data-testid="time-dropdown"
-                :aria-label="$options.i18n.time"
-                :items="$options.HOUR_MINUTE_LIST"
-                :selected="schedule.start_time"
-                @select="updatePolicy('start_time', $event)"
-              />
-            </template>
-            <template v-else-if="showWeekdayDropdown">
-              <gl-collapsible-listbox
-                multiple
-                data-testid="weekday-dropdown"
-                :aria-label="$options.i18n.weekly"
-                :items="$options.WEEKDAY_OPTIONS"
-                :selected="schedule.days"
-                :toggle-text="weekdayToggleText"
-                @select="updatePolicy('days', $event)"
-              />
-            </template>
-          </div>
+          <gl-collapsible-listbox
+            data-testid="time-dropdown"
+            :aria-label="$options.i18n.time"
+            :items="$options.HOUR_MINUTE_LIST"
+            :selected="schedule.start_time"
+            @select="updatePolicy('start_time', $event)"
+          />
         </template>
 
-        <template #duration> </template>
+        <template #duration>
+          <div class="gl-flex gl-gap-3">
+            <gl-form-input
+              class="gl-inline-block gl-w-12"
+              data-testid="duration-input"
+              :aria-label="$options.i18n.duration"
+              :value="durationValue"
+              type="number"
+              :min="1"
+              :placeholder="$options.i18n.durationPlaceholder"
+              @update="handleUpdateDuration"
+            />
+            <gl-collapsible-listbox
+              data-testid="time-unit-dropdown"
+              :aria-label="$options.i18n.timeUnit"
+              :items="$options.TIME_UNIT_OPTIONS"
+              :selected="selectedTimeUnit"
+              @select="updateDurationUnit"
+            />
+          </div>
+        </template>
 
         <template #timezoneSelector>
           <timezone-dropdown

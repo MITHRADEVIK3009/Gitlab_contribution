@@ -4,17 +4,12 @@ require 'spec_helper'
 
 RSpec.describe ComplianceManagement::ComplianceFramework::ComplianceRequirementsControls::UpdateStatusService,
   feature_category: :compliance_management do
-  let_it_be(:project) { create(:project) }
-  let_it_be(:requirement) do
-    create(:compliance_requirement, framework: create(:compliance_framework))
-  end
-
+  let_it_be(:group) { create(:group) }
+  let_it_be(:project) { create(:project, namespace: group) }
+  let_it_be(:framework) { create(:compliance_framework, namespace: group) }
+  let_it_be(:requirement) { create(:compliance_requirement, namespace: group, framework: framework) }
   let_it_be(:control) do
-    create(:compliance_requirements_control,
-      compliance_requirement: requirement,
-      control_type: :external,
-      external_url: 'https://example.com',
-      secret_token: 'foo')
+    create(:compliance_requirements_control, :external, compliance_requirement: requirement, namespace: group)
   end
 
   let_it_be(:project_control_compliance_status) do
@@ -191,6 +186,35 @@ RSpec.describe ComplianceManagement::ComplianceFramework::ComplianceRequirements
                 property: control.control_type.to_s
               }
             )
+        end
+      end
+
+      context 'when the status is already the same as the requested status' do
+        before do
+          described_class.new(current_user: user, control: control, project: project, status_value: 'pass').execute
+        end
+
+        it 'does not audit when updating to the same status' do
+          service.execute
+
+          expect(::Gitlab::Audit::Auditor).not_to have_received(:audit).with(
+            name: 'compliance_control_status_pass',
+            scope: project,
+            target: project_control_compliance_status,
+            message: "Changed compliance control status from 'pass' to 'pass'",
+            author: user
+          )
+        end
+
+        it 'returns success' do
+          result = service.execute
+
+          expect(result.success?).to be true
+          expect(result.payload[:status]).to eq('pass')
+        end
+
+        it 'does not track any events' do
+          expect { service.execute }.not_to trigger_internal_events
         end
       end
     end

@@ -68,6 +68,42 @@ RSpec.describe Security::ScanResultPolicies::UpdateLicenseApprovalsService, feat
     end
   end
 
+  shared_examples 'saves a trimmed list of violated dependencies' do
+    it 'saves a trimmed list of violated dependencies' do
+      execute
+
+      expect(merge_request.scan_result_policy_violations.last.violation_data).to eq({
+        'context' => {
+          'pipeline_ids' => [pipeline.id],
+          'target_pipeline_ids' => [target_pipeline.id]
+        },
+        'violations' => {
+          'license_scanning' => {
+            'GNU' => dependencies.first(Security::ScanResultPolicyViolation::MAX_VIOLATIONS + 1)
+          }
+        }
+      })
+    end
+  end
+
+  shared_examples 'saves violation without pipeline id' do
+    it 'saves violation without pipeline id' do
+      execute
+
+      expect(merge_request.scan_result_policy_violations.last.violation_data).to eq({
+        'context' => {
+          'pipeline_ids' => [],
+          'target_pipeline_ids' => [target_pipeline.id]
+        },
+        'violations' => {
+          'license_scanning' => {
+            'GNU' => ['A']
+          }
+        }
+      })
+    end
+  end
+
   context 'when merge request is merged' do
     before do
       merge_request.update!(state: 'merged')
@@ -100,20 +136,21 @@ RSpec.describe Security::ScanResultPolicies::UpdateLicenseApprovalsService, feat
       end
     end
 
-    it 'saves a trimmed list of violated dependencies' do
-      execute
+    it_behaves_like 'saves a trimmed list of violated dependencies'
 
-      expect(merge_request.scan_result_policy_violations.last.violation_data).to eq({
-        'context' => {
-          'pipeline_ids' => [pipeline.id],
-          'target_pipeline_ids' => [target_pipeline.id]
-        },
-        'violations' => {
-          'license_scanning' => {
-            'GNU' => dependencies.first(Security::ScanResultPolicyViolation::MAX_VIOLATIONS + 1)
-          }
-        }
-      })
+    context 'when the licenses field is present' do
+      let(:licenses) { { denied: [{ name: 'MIT License' }] } }
+      let(:scan_result_policy_read) do
+        create(:scan_result_policy_read, project: project, license_states: license_states, licenses: licenses)
+      end
+
+      before do
+        allow_next_instance_of(Security::MergeRequestApprovalPolicies::DeniedLicensesChecker) do |checker|
+          allow(checker).to receive(:denied_licenses_with_dependencies).and_return({ 'GNU' => dependencies })
+        end
+      end
+
+      it_behaves_like 'saves a trimmed list of violated dependencies'
     end
   end
 
@@ -129,7 +166,7 @@ RSpec.describe Security::ScanResultPolicies::UpdateLicenseApprovalsService, feat
     end
 
     it_behaves_like 'requires approval'
-    it_behaves_like 'triggers policy bot comment', :license_scanning, true
+    it_behaves_like 'triggers policy bot comment', true
 
     it 'logs the violated rules' do
       expect(Gitlab::AppJsonLogger).to receive(:info).with(hash_including(
@@ -139,20 +176,50 @@ RSpec.describe Security::ScanResultPolicies::UpdateLicenseApprovalsService, feat
       execute
     end
 
-    it 'saves violation without pipeline id' do
-      execute
+    it_behaves_like 'saves violation without pipeline id'
 
-      expect(merge_request.scan_result_policy_violations.last.violation_data).to eq({
-        'context' => {
-          'pipeline_ids' => [],
-          'target_pipeline_ids' => [target_pipeline.id]
-        },
-        'violations' => {
-          'license_scanning' => {
-            'GNU' => ['A']
+    context 'when the licenses field is present' do
+      let(:licenses) { { denied: [{ name: 'MIT License' }] } }
+
+      context 'when the scan_result_policy_read has the license information' do
+        let(:scan_result_policy_read) do
+          create(:scan_result_policy_read, project: project, license_states: license_states, licenses: licenses)
+        end
+
+        before do
+          allow_next_instance_of(Security::MergeRequestApprovalPolicies::DeniedLicensesChecker,
+            project, anything, anything, scan_result_policy_read, nil) do |checker|
+            allow(checker).to receive(:denied_licenses_with_dependencies).and_return({ 'GNU' => ['A'] })
+          end
+        end
+
+        it_behaves_like 'saves violation without pipeline id'
+      end
+
+      context 'when the approval_policy_rule has the license information' do
+        let(:approval_policy_rule_content) do
+          {
+            type: 'license_finding',
+            branches: [],
+            license_states: license_states,
+            licenses: licenses
           }
-        }
-      })
+        end
+
+        let(:approval_policy_rule) do
+          create(:approval_policy_rule, :license_finding_with_allowed_licenses,
+            content: approval_policy_rule_content)
+        end
+
+        before do
+          allow_next_instance_of(Security::MergeRequestApprovalPolicies::DeniedLicensesChecker,
+            project, anything, anything, nil, approval_policy_rule) do |checker|
+            allow(checker).to receive(:denied_licenses_with_dependencies).and_return({ 'GNU' => ['A'] })
+          end
+        end
+
+        it_behaves_like 'saves violation without pipeline id'
+      end
     end
 
     context 'when there are no violations' do
@@ -163,7 +230,7 @@ RSpec.describe Security::ScanResultPolicies::UpdateLicenseApprovalsService, feat
       end
 
       it_behaves_like 'does not require approvals'
-      it_behaves_like 'triggers policy bot comment', :license_scanning, false
+      it_behaves_like 'triggers policy bot comment', false
       it_behaves_like 'merge request without scan result violations'
 
       it 'only logs evaluation' do
@@ -185,7 +252,7 @@ RSpec.describe Security::ScanResultPolicies::UpdateLicenseApprovalsService, feat
         end
 
         it_behaves_like 'does not require approvals'
-        it_behaves_like 'triggers policy bot comment', :license_scanning, true
+        it_behaves_like 'triggers policy bot comment', true
         it_behaves_like 'persists a violation as warning'
       end
     end
@@ -233,16 +300,7 @@ RSpec.describe Security::ScanResultPolicies::UpdateLicenseApprovalsService, feat
         end
 
         it_behaves_like 'requires approval'
-        it_behaves_like 'triggers policy bot comment', :license_scanning, true
-
-        context 'when feature flag "use_related_pipelines_for_policy_evaluation" is disabled' do
-          before do
-            stub_feature_flags(use_related_pipelines_for_policy_evaluation: false)
-          end
-
-          it_behaves_like 'requires approval'
-          it_behaves_like 'does not trigger policy bot comment'
-        end
+        it_behaves_like 'triggers policy bot comment', true
 
         context 'when there are no violations' do
           before do
@@ -252,16 +310,7 @@ RSpec.describe Security::ScanResultPolicies::UpdateLicenseApprovalsService, feat
           end
 
           it_behaves_like 'does not require approvals'
-          it_behaves_like 'triggers policy bot comment', :license_scanning, false
-
-          context 'when feature flag "use_related_pipelines_for_policy_evaluation" is disabled' do
-            before do
-              stub_feature_flags(use_related_pipelines_for_policy_evaluation: false)
-            end
-
-            it_behaves_like 'requires approval'
-            it_behaves_like 'does not trigger policy bot comment'
-          end
+          it_behaves_like 'triggers policy bot comment', false
         end
       end
     end
@@ -274,7 +323,7 @@ RSpec.describe Security::ScanResultPolicies::UpdateLicenseApprovalsService, feat
       end
 
       it_behaves_like 'does not require approvals'
-      it_behaves_like 'triggers policy bot comment', :license_scanning, false
+      it_behaves_like 'triggers policy bot comment', false
     end
 
     context 'when target branch pipeline is nil' do
@@ -307,7 +356,7 @@ RSpec.describe Security::ScanResultPolicies::UpdateLicenseApprovalsService, feat
         end
 
         it_behaves_like 'does not require approvals'
-        it_behaves_like 'triggers policy bot comment', :license_scanning, true
+        it_behaves_like 'triggers policy bot comment', true
         it_behaves_like 'persists a violation as warning'
       end
     end

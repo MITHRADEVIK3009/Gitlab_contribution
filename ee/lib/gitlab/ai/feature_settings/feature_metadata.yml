@@ -38,7 +38,7 @@ duo_chat:
     - llama3
 duo_chat_explain_code:
   title: Explain Code
-  release_state: BETA
+  release_state: GA
   main_feature: GitLab Duo Chat
   compatible_llms:
     - mistral
@@ -48,7 +48,7 @@ duo_chat_explain_code:
     - llama3
 duo_chat_write_tests:
   title: Write Test
-  release_state: BETA
+  release_state: GA
   main_feature: GitLab Duo Chat
   compatible_llms:
     - mistral
@@ -59,7 +59,7 @@ duo_chat_write_tests:
     - llama3
 duo_chat_refactor_code:
   title: Refactor Code
-  release_state: BETA
+  release_state: GA
   main_feature: GitLab Duo Chat
   compatible_llms:
     - mistral
@@ -70,7 +70,7 @@ duo_chat_refactor_code:
     - llama3
 duo_chat_fix_code:
   title: Fix Code
-  release_state: BETA
+  release_state: GA
   main_feature: GitLab Duo Chat
   compatible_llms:
     - mistral
@@ -83,6 +83,76 @@ duo_chat_troubleshoot_job:
   title: Troubleshoot Job
   release_state: BETA
   main_feature: GitLab Duo Chat
+  compatible_llms:
+    - mistral
+    - mixtral
+    - claude_3
+    - gpt
+    - llama3
+duo_chat_explain_vulnerability:
+  title: Explain Vulnerability
+  release_state: BETA
+  main_feature: GitLab Duo Chat
+  compatible_llms:
+    - mistral
+    - mixtral
+    - claude_3
+    - gpt
+    - llama3
+duo_chat_summarize_comments:
+  title: Summarize Comments
+  release_state: BETA
+  main_feature: GitLab Duo Chat
+  compatible_llms:
+    - mistral
+    - mixtral
+    - claude_3
+    - gpt
+    - llama3
+generate_commit_message:
+  title: Generate Commit Message
+  release_state: BETA
+  main_feature: Other GitLab Duo features
+  compatible_llms:
+    - mistral
+    - mixtral
+    - claude_3
+    - gpt
+    - llama3
+summarize_new_merge_request:
+  title: Summarize New Merge Request
+  release_state: BETA
+  main_feature: Other GitLab Duo features
+  compatible_llms:
+    - mistral
+    - mixtral
+    - claude_3
+    - gpt
+    - llama3
+resolve_vulnerability:
+  title: Resolve Vulnerability
+  release_state: BETA
+  main_feature: Other GitLab Duo features
+  compatible_llms:
+    - mistral
+    - mixtral
+    - claude_3
+    - gpt
+    - llama3
+summarize_review:
+  title: Summarize Review
+  release_state: EXPERIMENT
+  main_feature: Other GitLab Duo features
+  compatible_llms:
+    - mistral
+    - mixtral
+    - claude_3
+    - gpt
+    - llama3
+glab_ask_git_command:
+  title: GitLab Duo for CLI
+  release_state: BETA
+  main_feature: Other GitLab Duo features
   compatible_llms:
     - mistral
     - mixtral

@@ -14,3 +14,6 @@ options:
   yAxis:
     name: "Time from merge to deploy"
     type: value
+  includeLegendAvgMax: false
+  chartTooltip:
+    valueUnit: TIME_INTERVAL

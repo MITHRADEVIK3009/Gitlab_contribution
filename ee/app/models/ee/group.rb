@@ -21,7 +21,7 @@ module EE
       include Elastic::MaintainElasticsearchOnGroupUpdate
       include ProductAnalyticsHelpers
 
-      ALLOWED_ACTIONS_TO_USE_FILTERING_OPTIMIZATION = [:read_epic, :read_confidential_epic].freeze
+      ALLOWED_ACTIONS_TO_USE_FILTERING_OPTIMIZATION = [:read_epic, :read_confidential_epic, :read_work_item, :read_confidential_issues].freeze
       EPIC_BATCH_SIZE = 500
 
       self.reactive_cache_work_type = :no_dependency
@@ -48,6 +48,7 @@ module EE
       has_one :index_status, class_name: 'Elastic::GroupIndexStatus', foreign_key: :namespace_id, dependent: :destroy
       # rubocop:enable Cop/ActiveRecordDependent -- legacy usage
       has_one :google_cloud_platform_workload_identity_federation_integration, class_name: 'Integrations::GoogleCloudPlatform::WorkloadIdentityFederation'
+      has_one :amazon_q_integration, class_name: 'Integrations::AmazonQ'
       has_many :external_audit_event_destinations, class_name: "AuditEvents::ExternalAuditEventDestination", foreign_key: 'namespace_id'
       has_many :external_audit_event_streaming_destinations, class_name: "AuditEvents::Group::ExternalStreamingDestination", foreign_key: 'group_id'
       has_many :google_cloud_logging_configurations, class_name: "AuditEvents::GoogleCloudLoggingConfiguration",
@@ -79,8 +80,6 @@ module EE
       has_many :provisioned_users, through: :provisioned_user_details, source: :user
       has_one :group_merge_request_approval_setting, inverse_of: :group
 
-      has_one :deletion_schedule, class_name: 'GroupDeletionSchedule'
-
       has_one :group_wiki_repository
       has_many :repository_storage_moves, class_name: 'Groups::RepositoryStorageMove', inverse_of: :container
 
@@ -99,8 +98,6 @@ module EE
       # WIP v2 approval rules as part of https://gitlab.com/groups/gitlab-org/-/epics/12955
       has_many :v2_approval_rules_groups, class_name: 'MergeRequests::ApprovalRulesGroup', inverse_of: :group
       has_many :v2_approval_rules, through: :v2_approval_rules_groups, class_name: 'MergeRequests::ApprovalRule', source: :approval_rule
-
-      delegate :deleting_user, :marked_for_deletion_on, to: :deletion_schedule, allow_nil: true
 
       delegate :repository_read_only,
         :default_compliance_framework,
@@ -131,16 +128,6 @@ module EE
         numericality: { only_integer: true, greater_than: 0, less_than_or_equal_to: :max_auth_lifetime }
 
       validate :custom_project_templates_group_allowed, if: :custom_project_templates_group_id_changed?
-
-      scope :aimed_for_deletion, ->(date) { joins(:deletion_schedule).where('group_deletion_schedules.marked_for_deletion_on <= ?', date) }
-      scope :not_aimed_for_deletion, -> { where.missing(:deletion_schedule) }
-      scope :with_deletion_schedule, -> { preload(deletion_schedule: :deleting_user) }
-      scope :with_deletion_schedule_only, -> { preload(:deletion_schedule) }
-
-      scope :by_marked_for_deletion_on, ->(marked_for_deletion_on) do
-        joins(:deletion_schedule)
-          .where(group_deletion_schedules: { marked_for_deletion_on: marked_for_deletion_on })
-      end
 
       scope :with_saml_provider, -> { preload(:saml_provider) }
       scope :with_saml_group_links, -> { joins(:saml_group_links) }
@@ -300,6 +287,10 @@ module EE
       licensed_feature_available?(:ai_features) || licensed_feature_available?(:ai_chat)
     end
 
+    def licensed_duo_nano_features_available?
+      licensed_feature_available?(:code_suggestions) || licensed_feature_available?(:ai_chat)
+    end
+
     override :namespace_work_items_enabled?
     def namespace_work_items_enabled?
       super || work_item_epics_enabled?
@@ -349,6 +340,7 @@ module EE
 
       def can_use_epics_filtering_optimization?(groups, action)
         return false unless ALLOWED_ACTIONS_TO_USE_FILTERING_OPTIMIZATION.include?(action)
+
         return false unless groups.any?
 
         groups.first.use_traversal_ids?
@@ -379,11 +371,11 @@ module EE
 
       private
 
-      # Used when all groups that user is fetching epics for belongs to the same hierarchy.
+      # Used when all groups that user is fetching epics (or work item epics) for belongs to the same hierarchy.
       # It prevents doing one query to check user access for each group which causes
       # timeouts on big hierarchies.
       # Instead of iterating over all groups over policies we perform a union of queries
-      # to get all groups that users can read epics with:
+      # to get all groups that users can read epics / work item epics with:
       #
       #  1 fragment takes all groups via direct authorization
       #  1 fragment to take groups authorized by shares
@@ -398,7 +390,7 @@ module EE
         return ::Group.none unless top_level_group.feature_available?(:epics)
 
         access_level =
-          if action == :read_confidential_epic
+          if [:read_confidential_epic, :read_confidential_issues].include?(action)
             ::Gitlab::Access::PLANNER
           else
             ::Gitlab::Access::GUEST
@@ -409,7 +401,7 @@ module EE
           hierarchy_group_ids_authorized_by_share(user, groups, access_level)
         ]
 
-        if action == :read_epic
+        if [:read_epic, :read_work_item].include?(action)
           queries_for_union << hierarchy_groups_authorized_by_project_membership(user, top_level_group)
 
           # Gets public and internal groups
@@ -665,13 +657,16 @@ module EE
       ).any?
     end
 
+    override :marked_for_deletion?
     def marked_for_deletion?
-      marked_for_deletion_on.present? &&
-        feature_available?(:adjourned_deletion_for_projects_and_groups)
+      return super unless feature_available?(:adjourned_deletion_for_projects_and_groups)
+
+      marked_for_deletion_on.present?
     end
 
+    override :self_or_ancestor_marked_for_deletion
     def self_or_ancestor_marked_for_deletion
-      return unless feature_available?(:adjourned_deletion_for_projects_and_groups)
+      return super unless feature_available?(:adjourned_deletion_for_projects_and_groups)
 
       self_and_ancestors(hierarchy_order: :asc)
         .joins(:deletion_schedule).first
@@ -679,12 +674,9 @@ module EE
 
     override :adjourned_deletion?
     def adjourned_deletion?
-      feature_available?(:adjourned_deletion_for_projects_and_groups) &&
-        ::Gitlab::CurrentSettings.deletion_adjourned_period > 0
-    end
+      return super unless feature_available?(:adjourned_deletion_for_projects_and_groups)
 
-    def permanent_deletion_date(date)
-      ::Gitlab::CurrentSettings.deletion_adjourned_period.days.since(date)
+      ::Gitlab::CurrentSettings.deletion_adjourned_period > 0
     end
 
     def vulnerabilities
@@ -906,10 +898,6 @@ module EE
       ::Namespaces::FreeUserCap::Enforcement.new(self).enforce_cap?
     end
 
-    def cluster_agents
-      ::Clusters::Agent.for_projects(all_projects)
-    end
-
     # Members belonging directly to Group or its subgroups
     def billed_group_users(exclude_guests: false)
       members = billed_group_members(exclude_guests: exclude_guests)
@@ -1123,6 +1111,10 @@ module EE
       self_and_ancestors
         .joins(:namespace_settings)
         .where(namespace_settings: { extended_grat_expiry_webhooks_execute: true })
+    end
+
+    def virtual_registry_policy_subject
+      ::VirtualRegistries::Packages::Policies::Group.new(self)
     end
 
     private

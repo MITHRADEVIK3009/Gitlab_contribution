@@ -24,6 +24,8 @@ RSpec.describe EE::ApplicationSettingsHelper, feature_category: :shared do
         global_search_users_enabled
         global_search_issues_enabled
         global_search_merge_requests_enabled
+        global_search_block_anonymous_searches_enabled
+        global_search_limited_indexing_enabled
       ]
       expect(helper.visible_attributes).to include(*expected_fields)
     end
@@ -81,10 +83,13 @@ RSpec.describe EE::ApplicationSettingsHelper, feature_category: :shared do
   end
 
   describe '.possible_licensed_attributes' do
-    it 'contains secret_push_protection_enabled' do
-      expect(described_class.possible_licensed_attributes).to include(
-        :secret_push_protection_available
-      )
+    %i[
+      secret_push_protection_available
+      virtual_registries_endpoints_api_limit
+    ].each do |setting|
+      it "contains #{setting}" do
+        expect(described_class.possible_licensed_attributes).to include(setting)
+      end
     end
   end
 
@@ -182,20 +187,6 @@ RSpec.describe EE::ApplicationSettingsHelper, feature_category: :shared do
     end
   end
 
-  describe '.deletion_protection_data' do
-    let_it_be(:application_setting) { build(:application_setting) }
-
-    before do
-      application_setting.deletion_adjourned_period = 1
-
-      helper.instance_variable_set(:@application_setting, application_setting)
-    end
-
-    subject { helper.deletion_protection_data }
-
-    it { is_expected.to eq({ deletion_adjourned_period: 1 }) }
-  end
-
   describe '.git_abuse_rate_limit_data', feature_category: :insider_threat do
     let_it_be(:application_setting) { build(:application_setting) }
 
@@ -260,20 +251,22 @@ RSpec.describe EE::ApplicationSettingsHelper, feature_category: :shared do
       application_setting.global_search_commits_enabled = false
       application_setting.global_search_epics_enabled = true
       application_setting.global_search_wiki_enabled = true
+      application_setting.global_search_block_anonymous_searches_enabled = false
       helper.instance_variable_set(:@application_setting, application_setting)
     end
 
     it 'returns correctly checked checkboxes' do
       helper.gitlab_ui_form_for(application_setting, url: search_admin_application_settings_path) do |form|
         result = helper.global_search_settings_checkboxes(form)
-        expect(result[0]).to have_checked_field('Enable issues tab in global search results', with: 1)
-        expect(result[1]).not_to have_checked_field('Enable merge requests tab in global search results', with: 1)
-        expect(result[2]).to have_checked_field('Enable snippet tab in global search results', with: 1)
-        expect(result[3]).not_to have_checked_field('Enable users tab in global search results', with: 1)
-        expect(result[4]).to have_checked_field('Enable code tab in global search results', with: 1)
-        expect(result[5]).not_to have_checked_field('Enable commits tab in global search results', with: 1)
-        expect(result[6]).to have_checked_field('Enable epics tab in global search results', with: 1)
-        expect(result[7]).to have_checked_field('Enable wiki tab in global search results', with: 1)
+        expect(result[0]).not_to have_checked_field('Enable blocking of anonymous global search requests', with: 1)
+        expect(result[1]).to have_checked_field('Enable issues tab in global search results', with: 1)
+        expect(result[2]).not_to have_checked_field('Enable merge requests tab in global search results', with: 1)
+        expect(result[3]).to have_checked_field('Enable snippet tab in global search results', with: 1)
+        expect(result[4]).not_to have_checked_field('Enable users tab in global search results', with: 1)
+        expect(result[5]).to have_checked_field('Enable code tab in global search results', with: 1)
+        expect(result[6]).not_to have_checked_field('Enable commits tab in global search results', with: 1)
+        expect(result[7]).to have_checked_field('Enable epics tab in global search results', with: 1)
+        expect(result[8]).to have_checked_field('Enable wiki tab in global search results', with: 1)
       end
     end
   end

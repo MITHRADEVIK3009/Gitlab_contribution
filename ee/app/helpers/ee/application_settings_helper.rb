@@ -13,8 +13,11 @@ module EE
         :allow_group_owners_to_manage_ldap,
         :automatic_purchased_storage_allocation,
         :check_namespace_plan,
+        :duo_chat_expiration_column,
+        :duo_chat_expiration_days,
         :elasticsearch_aws_access_key,
         :elasticsearch_aws_region,
+        :elasticsearch_aws_role_arn,
         :elasticsearch_aws_secret_access_key,
         :elasticsearch_aws,
         :elasticsearch_client_request_timeout,
@@ -74,7 +77,6 @@ module EE
         :cube_api_key,
         :security_policy_global_group_approvers_enabled,
         :security_approval_policies_limit,
-        :use_clickhouse_for_analytics,
         :duo_features_enabled,
         :lock_duo_features_enabled,
         :duo_availability,
@@ -83,13 +85,16 @@ module EE
         *::Search::Zoekt::Settings.all_settings.keys,
         :duo_workflow_oauth_application_id,
         :scan_execution_policies_action_limit,
+        :scan_execution_policies_schedule_limit,
+        :pipeline_execution_policies_per_configuration_limit,
         :secret_detection_service_auth_token,
         :secret_detection_service_url,
         :fetch_observability_alerts_from_cloud,
         :global_search_code_enabled,
         :global_search_commits_enabled,
         :global_search_wiki_enabled,
-        :global_search_epics_enabled
+        :global_search_epics_enabled,
+        :global_search_limited_indexing_enabled
       ].tap do |settings|
         settings.concat(identity_verification_attributes)
         settings.concat(enable_promotion_management_attributes)
@@ -155,6 +160,7 @@ module EE
           allow_top_level_group_owners_to_create_service_accounts
           secret_detection_service_auth_token
           secret_detection_service_url
+          virtual_registries_endpoints_api_limit
         ]
     end
 
@@ -226,12 +232,6 @@ module EE
       form_data[:seat_control] = @application_setting[:seat_control].to_s if License.feature_available?(:seat_control)
 
       form_data
-    end
-
-    def deletion_protection_data
-      {
-        deletion_adjourned_period: @application_setting[:deletion_adjourned_period]
-      }
     end
 
     def git_abuse_rate_limit_data

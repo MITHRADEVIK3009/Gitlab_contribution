@@ -19,6 +19,11 @@ module Security
           schedules = policy.content.fetch("schedules")
 
           policy.transaction do
+            policy
+              .security_pipeline_execution_project_schedules
+              .for_project(project)
+              .delete_all
+
             policy.security_pipeline_execution_project_schedules.create!(attributes(schedules))
           end
 
@@ -39,7 +44,8 @@ module Security
               project_id: project.id,
               cron: interval.cron,
               cron_timezone: interval.time_zone,
-              time_window_seconds: interval.time_window
+              time_window_seconds: interval.time_window,
+              snoozed_until: interval.snoozed_until
             }
           end
         end

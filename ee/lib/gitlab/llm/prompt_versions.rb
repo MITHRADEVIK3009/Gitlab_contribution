@@ -45,6 +45,8 @@ module Gitlab
           "chat/explain_vulnerability/claude_3": "^1.0.0",
           "chat/explain_vulnerability/mistral": "^1.0.0",
           "chat/explain_vulnerability/mixtral": "^1.0.0",
+          "chat/explain_vulnerability/gpt": "^1.0.0",
+          "chat/explain_vulnerability/llama3": "^1.0.0",
           "chat/fix_code/amazon_q": "^1.0.0",
           "chat/fix_code/base": "^1.0.0",
           "chat/fix_code/claude_3": "^1.0.0",
@@ -86,6 +88,8 @@ module Gitlab
           "chat/troubleshoot_job/claude_3": "^1.0.0",
           "chat/troubleshoot_job/mistral": "^1.0.0",
           "chat/troubleshoot_job/mixtral": "^1.0.0",
+          "chat/troubleshoot_job/gpt": "^1.0.0",
+          "chat/troubleshoot_job/llama3": "^1.0.0",
           "chat/write_tests/amazon_q": "^1.0.0",
           "chat/write_tests/base": "^1.0.0",
           "chat/write_tests/claude_3": "^1.0.0",
@@ -115,6 +119,11 @@ module Gitlab
           "generate_description/base": "^1.0.0",
           "generate_description/claude_3": "^1.0.0",
           "glab_ask_git_command/base": "^1.0.0",
+          "glab_ask_git_command/claude_3": "^1.0.0",
+          "glab_ask_git_command/gpt": "^1.0.0",
+          "glab_ask_git_command/mistral": "^1.0.0",
+          "glab_ask_git_command/mixtral": "^1.0.0",
+          "glab_ask_git_command/llama3": "^1.0.0",
           "measure_comment_temperature/base": "^1.0.0",
           "model_configuration/check/claude_3": "^1.0.0",
           "model_configuration/check/codegemma": "^1.0.0",
@@ -127,14 +136,36 @@ module Gitlab
           "model_configuration/check/mistral_nemo": "^1.0.0",
           "model_configuration/check/mixtral": "^1.0.0",
           "resolve_vulnerability/base": "^1.0.0",
+          "resolve_vulnerability/amazon_q": "^1.0.0",
+          "resolve_vulnerability/claude_3": "^1.0.0",
+          "resolve_vulnerability/gpt": "^1.0.0",
+          "resolve_vulnerability/mistral": "^1.0.0",
+          "resolve_vulnerability/mixtral": "^1.0.0",
+          "resolve_vulnerability/llama3": "^1.0.0",
           "summarize_new_merge_request/base": "^2.0.0",
-          "summarize_review/base": "^2.0.0"
+          "summarize_new_merge_request/amazon_q": "^1.0.0",
+          "summarize_new_merge_request/claude_3": "^1.0.0",
+          "summarize_new_merge_request/mistral": "^1.0.0",
+          "summarize_new_merge_request/mixtral": "^1.0.0",
+          "summarize_new_merge_request/gpt": "^1.0.0",
+          "summarize_new_merge_request/llama3": "^1.0.0",
+          "summarize_review/base": "^2.0.0",
+          "summarize_review/amazon_q": "^1.0.0",
+          "summarize_review/claude_3": "^1.0.0",
+          "summarize_review/mistral": "^1.0.0",
+          "summarize_review/mixtral": "^1.0.0",
+          "summarize_review/gpt": "^1.0.0",
+          "summarize_review/llama3": "^1.0.0"
         }.freeze
 
-        def version_for_prompt(prompt_name)
-          return unless prompt_name
+        def version_for_prompt(prompt_name, model_family)
+          full_name = if model_family.nil?
+                        "#{prompt_name}/base"
+                      else
+                        "#{prompt_name}/#{model_family}"
+                      end
 
-          VERSIONS[prompt_name.to_sym] || "^1.0.0"
+          VERSIONS[full_name.to_sym] || "^1.0.0"
         end
       end
     end

@@ -3,17 +3,11 @@
 require 'spec_helper'
 
 RSpec.describe Projects::LearnGitlabHelper, feature_category: :onboarding do
-  using RSpec::Parameterized::TableSyntax
-
-  let_it_be(:user) { create(:user) }
-
-  before do
-    allow(helper).to receive(:current_user).and_return(user)
-  end
-
   describe '#learn_gitlab_data' do
+    let_it_be(:user) { create(:user) }
     let_it_be(:namespace) { create(:group) }
     let_it_be(:project) { build_stubbed(:project, namespace: namespace) }
+
     let(:onboarding_actions_data) { Gitlab::Json.parse(learn_gitlab_data[:actions]).deep_symbolize_keys }
     let(:onboarding_sections_data) { Gitlab::Json.parse(learn_gitlab_data[:sections], symbolize_names: true) }
     let(:onboarding_project_data) { Gitlab::Json.parse(learn_gitlab_data[:project]).deep_symbolize_keys }
@@ -21,6 +15,7 @@ RSpec.describe Projects::LearnGitlabHelper, feature_category: :onboarding do
     before do
       ::Onboarding::Progress.onboard(namespace)
       ::Onboarding::Progress.register(namespace, :user_added)
+      allow(helper).to receive(:current_user).and_return(user)
     end
 
     subject(:learn_gitlab_data) { helper.learn_gitlab_data(project) }
@@ -112,7 +107,7 @@ RSpec.describe Projects::LearnGitlabHelper, feature_category: :onboarding do
       expect(onboarding_actions_data).to match(result)
     end
 
-    context 'for trial- and subscription-related actions' do
+    context 'for trial and subscription-related actions' do
       let(:disabled_message) { s_('LearnGitlab|Contact your administrator to start a free Ultimate trial.') }
 
       context 'when namespace has free or no subscription' do
@@ -213,6 +208,62 @@ RSpec.describe Projects::LearnGitlabHelper, feature_category: :onboarding do
           expect(onboarding_actions_data).to include(result)
         end
       end
+    end
+
+    context 'for duo seat assignment' do
+      using RSpec::Parameterized::TableSyntax
+
+      let(:url) { group_settings_gitlab_duo_seat_utilization_index_path(namespace) }
+
+      where(:active_duo_addon?, :can_read_usage_quotas?, :result, :expected_url) do
+        true  | true  | true  | ref(:url)
+        true  | false | false | nil
+        false | true  | false | nil
+        false | false | false | nil
+      end
+
+      with_them do
+        before do
+          allow(GitlabSubscriptions::Duo)
+            .to receive(:any_active_add_on_purchase_for_namespace?).with(namespace).and_return(active_duo_addon?)
+          allow(helper).to receive(:can?).and_call_original
+          allow(helper)
+            .to receive(:can?).with(user, :read_usage_quotas, namespace).and_return(can_read_usage_quotas?)
+        end
+
+        subject(:onboarding_actions_data) do
+          Gitlab::Json.parse(helper.learn_gitlab_data(project)[:actions]).deep_symbolize_keys
+        end
+
+        it 'has expected results' do
+          expect(onboarding_actions_data.key?(:duo_seat_assigned)).to be(result)
+          expect(onboarding_actions_data.dig(:duo_seat_assigned, :url)).to eq(expected_url)
+        end
+      end
+    end
+  end
+
+  describe '#hide_unlimited_members_during_trial_alert' do
+    subject(:hide_unlimited_members_during_trial_alert?) do
+      helper.hide_unlimited_members_during_trial_alert?(onboarding_progress)
+    end
+
+    let(:onboarding_progress) { build(:onboarding_progress) }
+
+    context 'when onboarding_progress was created within a day' do
+      before do
+        onboarding_progress.created_at = 1.hour.ago
+      end
+
+      it { is_expected.to be true }
+    end
+
+    context 'when onboarding_progress was created more than a day ago' do
+      before do
+        onboarding_progress.created_at = 2.days.ago
+      end
+
+      it { is_expected.to be false }
     end
   end
 end

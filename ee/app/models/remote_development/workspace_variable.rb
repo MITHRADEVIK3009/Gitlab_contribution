@@ -11,6 +11,7 @@ module RemoteDevelopment
     validates :encrypted_value, presence: true
     validates :key,
       presence: true,
+      format: { with: /\A[a-zA-Z0-9\-_.]+\z/, message: 'must contain only alphanumeric characters, -, _ or .' },
       length: { maximum: 255 }
 
     scope :with_variable_type_environment, -> { where(variable_type: ENVIRONMENT_TYPE) }
@@ -23,7 +24,7 @@ module RemoteDevelopment
       where(user_provided: true)
     }
 
-    attr_encrypted :value,
+    attr_encrypted :value, # rubocop:disable Gitlab/Rails/AttrEncrypted -- https://gitlab.com/gitlab-org/gitlab/-/issues/525574
       mode: :per_attribute_iv,
       key: ::Settings.attr_encrypted_db_key_base_32,
       algorithm: 'aes-256-gcm',

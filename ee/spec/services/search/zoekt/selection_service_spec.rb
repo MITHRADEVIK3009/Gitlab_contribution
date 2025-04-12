@@ -19,6 +19,10 @@ RSpec.describe Search::Zoekt::SelectionService, feature_category: :global_search
     context 'with enabled namespaces selection' do
       let_it_be(:eligible_namespace) { create(:zoekt_enabled_namespace, namespace: ns_1) }
       let_it_be(:ineligible_namespace) { create(:zoekt_enabled_namespace, namespace: ns_2) }
+      let_it_be(:ns_3) { create(:group) }
+      let_it_be(:ineligible_namespace2) do
+        create(:zoekt_enabled_namespace, namespace: ns_3, metadata: { last_rollout_failed_at: Time.current.iso8601 })
+      end
 
       before do
         # For the eligible namespace, the project count will be low (default).
@@ -41,9 +45,32 @@ RSpec.describe Search::Zoekt::SelectionService, feature_category: :global_search
           .and_return(ineligible_namespace.namespace.root_ancestor)
       end
 
-      it 'includes only namespaces with a project count within the limit' do
+      it 'includes only namespaces which are never tried before, and with a project count within the limit' do
         expect(resource_pool.enabled_namespaces).to include(eligible_namespace)
-        expect(resource_pool.enabled_namespaces).not_to include(ineligible_namespace)
+        expect(resource_pool.enabled_namespaces).not_to include(ineligible_namespace, ineligible_namespace2)
+      end
+
+      it 'excludes namespaces with rollout blocked flag' do
+        # Verify that the with_rollout_allowed scope is being applied
+        expect(Search::Zoekt::EnabledNamespace).to receive(:with_rollout_allowed).and_call_original
+
+        # Verify that the namespace with last_rollout_failed_at is excluded
+        result = described_class.execute
+        expect(result.enabled_namespaces).not_to include(ineligible_namespace2)
+      end
+
+      context 'when testing specific scopes' do
+        it 'with_rollout_blocked scope finds namespaces with last_rollout_failed_at' do
+          namespaces = Search::Zoekt::EnabledNamespace.with_rollout_blocked
+          expect(namespaces).to include(ineligible_namespace2)
+          expect(namespaces).not_to include(eligible_namespace, ineligible_namespace)
+        end
+
+        it 'with_rollout_allowed scope finds namespaces without last_rollout_failed_at' do
+          namespaces = Search::Zoekt::EnabledNamespace.with_rollout_allowed
+          expect(namespaces).to include(eligible_namespace, ineligible_namespace)
+          expect(namespaces).not_to include(ineligible_namespace2)
+        end
       end
     end
 
@@ -63,15 +90,14 @@ RSpec.describe Search::Zoekt::SelectionService, feature_category: :global_search
     end
 
     context 'with available nodes selection' do
-      let_it_be(:eligible_node) { create(:zoekt_node, total_bytes: 100.gigabytes, used_bytes: 50.gigabytes) }
+      let_it_be(:eligible_node) { create(:zoekt_node, :enough_free_space) }
+      let_it_be(:offline_node) { create(:zoekt_node, :offline, :enough_free_space) }
       # Node with no unclaimed storage.
-      let_it_be(:ineligible_node) do
-        create(:zoekt_node, total_bytes: 100.gigabytes, used_bytes: 100.gigabytes)
-      end
+      let_it_be(:no_storage_node) { create(:zoekt_node, total_bytes: 100.gigabytes, used_bytes: 100.gigabytes) }
 
-      it 'returns only nodes with positive unclaimed storage bytes' do
+      it 'returns only online nodes with positive unclaimed storage bytes' do
         expect(resource_pool.nodes).to include(eligible_node)
-        expect(resource_pool.nodes).not_to include(ineligible_node)
+        expect(resource_pool.nodes).not_to include(no_storage_node, offline_node)
       end
     end
 
@@ -95,10 +121,7 @@ RSpec.describe Search::Zoekt::SelectionService, feature_category: :global_search
 
     context 'when no eligible nodes exist' do
       before do
-        # Stub the node scope to return an empty array.
-        allow(::Search::Zoekt::Node)
-          .to receive(:with_positive_unclaimed_storage_bytes)
-          .and_return([])
+        Search::Zoekt::Node.update_all(last_seen_at: (Search::Zoekt::Node::ONLINE_DURATION_THRESHOLD + 1.minute).ago)
       end
 
       it 'returns an empty array for nodes' do

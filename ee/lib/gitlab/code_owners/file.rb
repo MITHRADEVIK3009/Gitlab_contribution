@@ -15,7 +15,7 @@ module Gitlab
 
       def initialize(blob)
         @blob = blob
-        @errors = []
+        @errors = Errors.new
       end
 
       attr_reader :errors
@@ -65,20 +65,12 @@ module Gitlab
         matches = []
 
         parsed_data.each do |_, section_entries|
-          if codeowners_file_exclusions_enabled?
-            matching_patterns = section_entries.keys.reverse.select { |pattern| path_matches?(pattern, path) }
-            matching_entries = matching_patterns.map { |pattern| section_entries[pattern] }
+          matching_patterns = section_entries.keys.reverse.select { |pattern| path_matches?(pattern, path) }
+          matching_entries = matching_patterns.map { |pattern| section_entries[pattern] }
 
-            next if matching_entries.any?(&:exclusion?)
+          next if matching_entries.any?(&:exclusion?)
 
-            matches << matching_entries.first.dup if matching_entries.any?
-          else
-            matching_pattern = section_entries.keys.reverse.detect do |pattern|
-              path_matches?(pattern, path)
-            end
-
-            matches << section_entries[matching_pattern].dup if matching_pattern
-          end
+          matches << matching_entries.first.dup if matching_entries.any?
         end
 
         matches
@@ -86,16 +78,17 @@ module Gitlab
 
       def valid?
         parsed_data
-        validate_users
+
+        if project && Feature.enabled?(:accessible_code_owners_validation, project)
+          OwnerValidation::Process.new(project, self).execute
+        else
+          validate_users
+        end
 
         errors.none?
       end
 
       private
-
-      def codeowners_file_exclusions_enabled?
-        Feature.enabled?(:codeowners_file_exclusions, project)
-      end
 
       def project
         @blob&.repository&.project
@@ -110,7 +103,7 @@ module Gitlab
         entries = parsed_data.values.flat_map(&:values)
         validation_errors = UserPermissionCheck.new(project, entries, limit: MAX_REFERENCES).errors
         validation_errors.each do |e|
-          add_error(e[:error], e[:line_number])
+          errors.add(e[:error], e[:line_number])
         end
       end
 
@@ -131,23 +124,22 @@ module Gitlab
 
           next if skip?(line)
 
-          section_parser = SectionParser.new(line, parsed_sectional_data)
-          parsed_section = section_parser.execute
+          section_parser = SectionParser.new(line, parsed_sectional_data, line_number)
 
           # Report errors even if the section is successfully parsed
-          unless section_parser.valid?
-            section_parser.errors.each { |error| add_error(error, line_number) }
-          end
+          errors.merge(section_parser.errors) unless section_parser.valid?
 
-          # Detect section headers and consider next lines in the file as part ot the section.
-          if parsed_section
-            current_section = parsed_section
+          # If this line is a section header, set current_section to the parsed
+          # section.
+          #
+          # Unparsable section headers will be skipped. An error is added to
+          # aid the end user.
+          if section_parser.section_header?
+            current_section = section_parser.section
             parsed_sectional_data[current_section.name] ||= {}
-
-            next
+          elsif !section_parser.unparsable_section_header?
+            parse_entry(line, parsed_sectional_data, current_section, line_number)
           end
-
-          parse_entry(line, parsed_sectional_data, current_section, line_number)
         end
 
         parsed_sectional_data
@@ -172,7 +164,7 @@ module Gitlab
       def extract_entry_info(line)
         pattern, _separator, entry_owners = line.partition(/(?<!\\)\s+/)
 
-        is_exclusion_pattern = codeowners_file_exclusions_enabled? && pattern.start_with?('!')
+        is_exclusion_pattern = pattern.start_with?('!')
         pattern = pattern[1..] if is_exclusion_pattern
 
         [pattern, entry_owners, is_exclusion_pattern]
@@ -180,11 +172,11 @@ module Gitlab
 
       def validate_and_get_owners(entry_owners, section, line_number)
         if entry_owners.split.any? { |owner| invalid_owner?(owner) }
-          add_error(Error::MALFORMED_ENTRY_OWNER, line_number)
+          errors.add(:malformed_entry_owner, line_number)
         end
 
         owners = entry_owners.presence || section.default_owners
-        add_error(Error::MISSING_ENTRY_OWNER, line_number) if owners.blank?
+        errors.add(:missing_entry_owner, line_number) if owners.blank?
 
         owners
       end
@@ -218,10 +210,6 @@ module Gitlab
 
       def path_matches?(pattern, path)
         ::File.fnmatch?(pattern, path, FNMATCH_FLAGS)
-      end
-
-      def add_error(message, line_number)
-        errors << Error.new(message: message, line_number: line_number, path: path)
       end
     end
   end

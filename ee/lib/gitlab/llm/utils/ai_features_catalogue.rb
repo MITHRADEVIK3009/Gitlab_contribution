@@ -95,7 +95,7 @@ module Gitlab
             feature_category: :code_review_workflow,
             execute_method: ::Llm::SummarizeNewMergeRequestService,
             maturity: :beta,
-            self_managed: false,
+            self_managed: true,
             internal: false
           },
           generate_cube_query: {
@@ -180,6 +180,51 @@ module Gitlab
             maturity: :ga,
             self_managed: true,
             internal: true
+          },
+          ask_build: {
+            service_class: nil,
+            prompt_class: nil,
+            feature_category: :duo_chat,
+            execute_method: nil,
+            maturity: :ga,
+            self_managed: true,
+            internal: true
+          },
+          ask_issue: {
+            service_class: nil,
+            prompt_class: nil,
+            feature_category: :duo_chat,
+            execute_method: nil,
+            maturity: :ga,
+            self_managed: true,
+            internal: true
+          },
+          ask_epic: {
+            service_class: nil,
+            prompt_class: nil,
+            feature_category: :duo_chat,
+            execute_method: nil,
+            maturity: :ga,
+            self_managed: true,
+            internal: true
+          },
+          ask_merge_request: {
+            service_class: nil,
+            prompt_class: nil,
+            feature_category: :duo_chat,
+            execute_method: nil,
+            maturity: :ga,
+            self_managed: true,
+            internal: true
+          },
+          ask_commit: {
+            service_class: nil,
+            prompt_class: nil,
+            feature_category: :duo_chat,
+            execute_method: nil,
+            maturity: :ga,
+            self_managed: true,
+            internal: true
           }
         }.freeze
 
@@ -204,6 +249,7 @@ module Gitlab
         end
 
         def self.search_by_name(name)
+          return unless name
           return LIST[name] if LIST.key?(name)
 
           LIST.select { |_, v| v[:alternate_name] == name }.values.first

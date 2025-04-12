@@ -44,7 +44,6 @@ export default {
   },
   data() {
     return {
-      approvals: '0',
       deployers: [],
       approvers: [],
       disabled: false,
@@ -255,6 +254,7 @@ export default {
             :disabled="disabled"
             :items="deployers"
             show-users
+            inherited
             @select="updateDeployers"
           />
         </gl-form-group>

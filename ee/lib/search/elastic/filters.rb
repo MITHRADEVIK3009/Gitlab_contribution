@@ -7,7 +7,7 @@ module Search
 
       class << self
         include ::Elastic::Latest::QueryContext::Aware
-
+        include Search::Elastic::Concerns::FilterUtils
         def by_search_level_and_membership(query_hash:, options:)
           raise ArgumentError, 'search_level is required' unless options.key?(:search_level)
 
@@ -419,17 +419,11 @@ module Search
               end
             end
 
+            # There might be an option to not add confidentiality filter for project level search
             next query_hash if user&.can_read_all_resources?
 
             scoped_project_ids = scoped_project_ids(user, project_ids)
             authorized_project_ids = authorized_project_ids(user, scoped_project_ids)
-
-            # we can shortcut the filter if the user is authorized to see
-            # all the projects for which this query is scoped on
-            if !(scoped_project_ids == :any || scoped_project_ids.empty?) &&
-                (authorized_project_ids.to_set == scoped_project_ids.to_set)
-              next query_hash
-            end
 
             non_confidential_filter = {
               term: { confidential: { _name: context.name(:non_confidential), value: false } }
@@ -521,25 +515,13 @@ module Search
         # Caution: use this method with care.
         # Only use if `traversal_ids` is predetermined and on scopes that don't have visibility checks.
         # Prefer to use `by_search_level_and_membership` which takes care of visibility and membership.
-        def by_traversal_ids(query_hash:, traversal_ids:, options:)
-          return query_hash unless traversal_ids
+        def by_traversal_ids(query_hash:, options:)
+          return query_hash unless options[:traversal_ids]
 
-          traversal_ids_ancestry_filter(query_hash, traversal_ids, options)
+          traversal_ids_ancestry_filter(query_hash, options[:traversal_ids], options)
         end
 
         private
-
-        # This is a helper method that we are using to add filter conditions
-        # in this method we are skipping all blank hashes and we can use it for adding nested filter conditions.
-        # `path` is a sequence of key objects (Hash#dig syntax). The value by that path should be an array.
-        def add_filter(query_hash, *path)
-          filter_result = yield
-
-          return query_hash if filter_result.blank?
-
-          query_hash.dig(*path) << filter_result
-          query_hash
-        end
 
         def group_ids_user_has_min_access_as(access_level:, user:, group_ids:)
           finder_params = { min_access_level: access_level }
@@ -939,7 +921,7 @@ module Search
         end
 
         def traversal_ids_ancestry_filter(query_hash, namespace_ancestry, options)
-          return {} unless options[:current_user] || namespace_ancestry.blank?
+          return query_hash if namespace_ancestry.empty?
 
           context.name(:namespace) do
             add_filter(query_hash, :query, :bool, :filter) do

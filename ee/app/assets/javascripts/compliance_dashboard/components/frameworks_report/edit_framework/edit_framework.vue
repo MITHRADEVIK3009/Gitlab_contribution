@@ -88,7 +88,11 @@ export default {
           const { complianceRequirements, ...rest } = complianceFramework;
           this.formData = { ...rest };
           this.requirements = complianceRequirements?.nodes
-            ? [...complianceRequirements.nodes]
+            ? [...complianceRequirements.nodes].sort((a, b) => {
+                const idA = getIdFromGraphQLId(a.id);
+                const idB = getIdFromGraphQLId(b.id);
+                return Number(idA) - Number(idB);
+              })
             : [];
           this.originalName = complianceFramework.name;
           const policyBlob =
@@ -129,7 +133,7 @@ export default {
     isDefaultFramework() {
       return this.formData.default;
     },
-    hasLinkedPolicies() {
+    policiesCount() {
       const {
         scanResultPolicies,
         scanExecutionPolicies,
@@ -144,7 +148,10 @@ export default {
         vulnerabilityManagementPolicies,
       ];
 
-      return Boolean(policies.some((policy) => policy?.pageInfo.startCursor));
+      return policies.reduce((total, policy) => total + (policy?.nodes?.length || 0), 0);
+    },
+    hasLinkedPolicies() {
+      return this.policiesCount > 0;
     },
     queryVariables() {
       return {
@@ -318,13 +325,17 @@ export default {
       await Promise.all(createRequirementPromises);
     },
     async createRequirementAtIndex(requirement, frameworkId, index = null) {
-      const controls =
-        requirement.complianceRequirementsControls?.nodes?.map((control) => ({
-          id: control.id,
-          name: control.name,
-          controlType: control.controlType,
-          externalUrl: control.externalUrl,
-        })) || [];
+      const controls = (
+        requirement.stagedControls ||
+        requirement.complianceRequirementsControls?.nodes ||
+        []
+      ).map((control) => ({
+        name: control.name,
+        controlType: control.controlType || 'internal',
+        externalUrl: control.externalUrl || '',
+        expression: control.expression || '',
+        ...(control.secretToken && { secretToken: control.secretToken }),
+      }));
 
       const { data } = await this.$apollo.mutate({
         mutation: createRequirementMutation,
@@ -334,8 +345,8 @@ export default {
             params: {
               name: requirement.name,
               description: requirement.description,
-              complianceRequirementsControls: controls,
             },
+            controls,
           },
         },
         ...(this.isNewFramework
@@ -382,6 +393,14 @@ export default {
       });
     },
     async updateRequirement(requirement) {
+      const controls = (requirement.stagedControls || []).map((control) => ({
+        name: control.name,
+        controlType: control.controlType || 'internal',
+        externalUrl: control.externalUrl || '',
+        expression: control.expression || '',
+        ...(control.secretToken && { secretToken: control.secretToken }),
+      }));
+
       const { data } = await this.$apollo.mutate({
         mutation: updateRequirementMutation,
         variables: {
@@ -390,9 +409,8 @@ export default {
             params: {
               name: requirement.name,
               description: requirement.description,
-              complianceRequirementsControls:
-                requirement.complianceRequirementsControls?.nodes || [],
             },
+            controls,
           },
         },
         update: (cache, result) => this.updateRequirementCacheOnUpdate(cache, result),
@@ -461,6 +479,23 @@ export default {
         try {
           if (requirement?.id) {
             await this.updateRequirement(requirement);
+            if (index !== null) {
+              const updatedRequirement = {
+                ...requirement,
+                complianceRequirementsControls: {
+                  nodes:
+                    requirement.stagedControls?.map((control) => ({
+                      id: control.id,
+                      name: control.name,
+                      controlType: control.controlType,
+                      expression: control.expression,
+                      __typename: 'ComplianceRequirementControl',
+                    })) || [],
+                  __typename: 'ComplianceRequirementControlConnection',
+                },
+              };
+              this.requirements.splice(index, 1, updatedRequirement);
+            }
           }
         } catch (error) {
           this.setError(error, error);
@@ -572,6 +607,12 @@ export default {
     onDelete() {
       this.$refs.deleteModal.show();
     },
+    updateProjects({ addProjects, removeProjects }) {
+      this.formData.projects = {
+        addProjects,
+        removeProjects,
+      };
+    },
   },
   modalId: 'warn-when-using-pipeline-modal',
   i18n,
@@ -633,12 +674,17 @@ export default {
 
         <policies-section
           v-if="shouldRenderPolicySection"
+          :count="policiesCount"
           :is-expanded="isNewFramework"
           :full-path="groupPath"
           :graphql-id="graphqlId"
         />
 
-        <projects-section v-if="!isNewFramework" :compliance-framework="formData" />
+        <projects-section
+          :compliance-framework="formData"
+          :group-path="groupPath"
+          @update:projects="updateProjects"
+        />
 
         <div class="gl-flex gl-gap-3 gl-px-5 gl-pt-6">
           <gl-button

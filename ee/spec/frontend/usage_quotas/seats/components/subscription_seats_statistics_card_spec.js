@@ -56,6 +56,8 @@ describe('SubscriptionSeatsStatisticsCard', () => {
   const findSkeletonLoader = () => wrapper.findComponent(GlSkeletonLoader);
   const findUsageStatistics = () => wrapper.findComponent(UsageStatistics);
   const findUnlimitedSeatCountText = () => wrapper.findByText('You have unlimited seat count.');
+  const findLimitedSeatCountText = () =>
+    wrapper.findByText('Groups in the Free tier are limited to 5 seats');
   const findSeatsInfo = () => wrapper.findByTestId('seats-info');
 
   describe('when GraphQL data is loading', () => {
@@ -83,6 +85,7 @@ describe('SubscriptionSeatsStatisticsCard', () => {
 
     it('shows correct billing info', () => {
       expect(findUnlimitedSeatCountText().exists()).toBe(true);
+      expect(findLimitedSeatCountText().exists()).toBe(false);
     });
 
     it('shows correct seat info', () => {
@@ -103,24 +106,26 @@ describe('SubscriptionSeatsStatisticsCard', () => {
   describe('with a limited free plan', () => {
     beforeEach(() => {
       const provide = { hasLimitedFreePlan: true };
-      createWrapper({ provide });
+      const props = { hasFreePlan: true };
+      createWrapper({ props, provide });
       return waitForPromises();
     });
 
     it('passes the correct seats data', () => {
       expect(findUsageStatistics().props()).toMatchObject({
-        percentage: 60,
+        percentage: null,
         totalValue: '5',
         usageValue: '3',
       });
     });
 
-    it('has no billing info', () => {
+    it('shows correct billing info', () => {
       expect(findUnlimitedSeatCountText().exists()).toBe(false);
+      expect(findLimitedSeatCountText().exists()).toBe(true);
     });
 
     it('shows correct seat info', () => {
-      expect(findSeatsInfo().text()).toBe('Seats in use / Seats available');
+      expect(findSeatsInfo().text()).toBe('Free seats used');
     });
 
     it('renders the tooltip link', () => {
@@ -149,8 +154,9 @@ describe('SubscriptionSeatsStatisticsCard', () => {
       });
     });
 
-    it('has no billing info', () => {
+    it('shows correct billing info', () => {
       expect(findUnlimitedSeatCountText().exists()).toBe(false);
+      expect(findLimitedSeatCountText().exists()).toBe(true);
     });
 
     it('shows correct seat info', () => {
@@ -188,6 +194,7 @@ describe('SubscriptionSeatsStatisticsCard', () => {
 
     it('shows correct billing info', () => {
       expect(findUnlimitedSeatCountText().exists()).toBe(false);
+      expect(findLimitedSeatCountText().exists()).toBe(false);
     });
 
     it('shows correct seat info', () => {
@@ -219,8 +226,9 @@ describe('SubscriptionSeatsStatisticsCard', () => {
       });
     });
 
-    it('has no billing info', () => {
+    it('shows correct billing info', () => {
       expect(findUnlimitedSeatCountText().exists()).toBe(false);
+      expect(findLimitedSeatCountText().exists()).toBe(false);
     });
 
     it('shows correct seat info', () => {

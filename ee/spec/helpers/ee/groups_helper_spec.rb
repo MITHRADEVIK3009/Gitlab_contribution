@@ -68,106 +68,6 @@ RSpec.describe GroupsHelper, feature_category: :source_code_management do
     end
   end
 
-  describe '#permanent_deletion_date_formatted' do
-    let_it_be(:group) { create(:group) }
-    let(:date) { 2.days.from_now }
-
-    subject { helper.permanent_deletion_date_formatted(group, date) }
-
-    before do
-      stub_application_setting(deletion_adjourned_period: 5)
-    end
-
-    it 'returns the sum of the date passed as argument and the deletion_adjourned_period set in application setting' do
-      expected_date = date + 5.days
-
-      expect(subject).to eq(expected_date.strftime('%F'))
-    end
-  end
-
-  describe '#remove_group_message' do
-    let(:delayed_deletion_message) { "The contents of this group, its subgroups and projects will be permanently deleted after" }
-    let(:permanent_deletion_message) { ["You are about to delete the group #{group.name}", "After you delete a group, you <strong>cannot</strong> restore it or its components."] }
-
-    subject { helper.remove_group_message(group, false) }
-
-    shared_examples 'permanent deletion message' do
-      it 'returns the message related to permanent deletion' do
-        expect(subject).to include(*permanent_deletion_message)
-      end
-    end
-
-    shared_examples 'delayed deletion message' do
-      it 'returns the message related to delayed deletion' do
-        expect(subject).to include(delayed_deletion_message)
-      end
-    end
-
-    context 'delayed deletion feature is available' do
-      before do
-        stub_licensed_features(adjourned_deletion_for_projects_and_groups: true)
-      end
-
-      it_behaves_like 'delayed deletion message'
-
-      context 'group is already marked for deletion' do
-        before do
-          create(:group_deletion_schedule, group: group, marked_for_deletion_on: Date.current)
-        end
-
-        it_behaves_like 'permanent deletion message'
-      end
-
-      context 'when group delay deletion is enabled' do
-        before do
-          stub_application_setting(delayed_group_deletion: true)
-        end
-
-        it_behaves_like 'delayed deletion message'
-      end
-
-      context 'when group delay deletion is disabled' do
-        before do
-          stub_application_setting(delayed_group_deletion: false)
-        end
-
-        it_behaves_like 'delayed deletion message'
-      end
-
-      context 'when group delay deletion is enabled and adjourned deletion period is 0' do
-        before do
-          stub_application_setting(delayed_group_deletion: true)
-          stub_application_setting(deletion_adjourned_period: 0)
-        end
-
-        it_behaves_like 'permanent deletion message'
-      end
-
-      context "group has not been marked for deletion" do
-        let(:group) { build(:group) }
-
-        context "'permanently_remove' argument is set to 'true'" do
-          it "displays permanent deletion message" do
-            allow(group).to receive(:licensed_feature_available?).with(:adjourned_deletion_for_projects_and_groups).and_return(true)
-            allow(group).to receive(:marked_for_deletion?).and_return(false)
-            allow(group).to receive(:adjourned_deletion?).and_return(true)
-
-            expect(subject).to include(delayed_deletion_message)
-            expect(helper.remove_group_message(group, true)).to include(*permanent_deletion_message)
-          end
-        end
-      end
-    end
-
-    context 'delayed deletion feature is not available' do
-      before do
-        stub_licensed_features(adjourned_deletion_for_projects_and_groups: false)
-      end
-
-      it_behaves_like 'permanent deletion message'
-    end
-  end
-
   describe '#additional_removed_items' do
     let(:group) { build(:group) }
 
@@ -526,7 +426,7 @@ RSpec.describe GroupsHelper, feature_category: :source_code_management do
 
   describe '#active_duo_add_on_data' do
     context 'when an active duo add on is a trial' do
-      let(:trial_add_on) { create(:gitlab_subscription_add_on_purchase, :gitlab_duo_pro, :trial, namespace: group) }
+      let(:trial_add_on) { create(:gitlab_subscription_add_on_purchase, :duo_pro, :trial, namespace: group) }
 
       it 'returns the trial start date and end date' do
         trial_add_on
@@ -540,7 +440,7 @@ RSpec.describe GroupsHelper, feature_category: :source_code_management do
     end
 
     context 'when an active duo add on is not a trial' do
-      let(:add_on) { create(:gitlab_subscription_add_on_purchase, :gitlab_duo_pro, namespace: group) }
+      let(:add_on) { create(:gitlab_subscription_add_on_purchase, :duo_pro, namespace: group) }
 
       it 'returns the trial start date and end date' do
         add_on

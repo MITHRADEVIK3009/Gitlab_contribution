@@ -29,6 +29,35 @@ module EE
               @updates[:progress] = update_progress(frequency)
             end
           end
+
+          desc { s_("WorkItemStatus|Set status") }
+          explanation do |_, status_name|
+            format(s_("WorkItemStatus|Set status to %{status_name}."), status_name: status_name)
+          end
+          types WorkItem
+          params 'Name of the status'
+          condition do
+            quick_action_target.resource_parent&.root_ancestor&.work_item_status_feature_available? &&
+              current_user.can?(:"update_#{quick_action_target.to_ability_name}", quick_action_target)
+          end
+          parse_params do |status_name|
+            status = ::WorkItems::Statuses::SystemDefined::Status.find_by_work_item_and_name(
+              quick_action_target,
+              status_name
+            )
+            [status, status_name]
+          end
+          command :status do |status, status_name|
+            if status
+              @updates[:status] = status
+              @execution_message[:status] =
+                format(s_("WorkItemStatus|Status set to %{status_name}."), status_name: status.name)
+            else
+              @execution_message[:status] =
+                format(s_("WorkItemStatus|%{status_name} is not a valid status for this item."),
+                  { status_name: status_name })
+            end
+          end
         end
 
         private
@@ -102,26 +131,17 @@ module EE
         # Gitlab::QuickActions::Dsl implementation
         override :handle_set_epic
         def handle_set_epic(parent_param)
-          epic = extract_epic(parent_param) || extract_references(parent_param, :work_item).first&.sync_object
-          issue = quick_action_target
+          parent = extract_epic(parent_param)&.work_item || extract_references(parent_param, :work_item)&.first
+          child = quick_action_target
 
-          message =
-            if epic && current_user.can?(:read_epic, epic)
-              if issue&.epic == epic
-                format(_('Issue %{issue_reference} has already been added to epic %{epic_reference}.'),
-                  issue_reference: issue.to_reference, epic_reference: epic.to_reference)
-              elsif epic.confidential? && !issue.confidential?
-                _("Cannot assign a confidential epic to a non-confidential issue. Make the issue confidential and " \
-                  "try again")
-              else
-                @updates[:epic] = epic
-                _('Added an issue to an epic.')
-              end
-            else
-              _("This epic does not exist or you don't have sufficient permission.")
-            end
+          error = set_parent_validation_message(parent, child)
 
-          @execution_message[:set_parent] = message
+          @execution_message[:set_parent] = if error.nil?
+                                              @updates[:epic] = parent.sync_object
+                                              _('Added an issue to an epic.')
+                                            else
+                                              error
+                                            end
         end
         # rubocop:enable Gitlab/ModuleWithInstanceVariables
 

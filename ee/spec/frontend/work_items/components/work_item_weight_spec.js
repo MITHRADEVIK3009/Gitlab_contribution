@@ -8,9 +8,9 @@ import { shallowMountExtended } from 'helpers/vue_test_utils_helper';
 import waitForPromises from 'helpers/wait_for_promises';
 import { TRACKING_CATEGORY_SHOW } from '~/work_items/constants';
 import updateWorkItemMutation from '~/work_items/graphql/update_work_item.mutation.graphql';
-import { updateWorkItemMutationResponse } from 'jest/work_items/mock_data';
 import WorkItemSidebarWidget from '~/work_items/components/shared/work_item_sidebar_widget.vue';
 import { ENTER_KEY, ESC_KEY } from '~/lib/utils/keys';
+import { updateWorkItemMutationResponse } from '../mock_data';
 
 describe('WorkItemWeight component', () => {
   Vue.use(VueApollo);
@@ -163,9 +163,25 @@ describe('WorkItemWeight component', () => {
       });
       await nextTick();
 
-      findInput().vm.$emit('keydown', new KeyboardEvent('keydown', { key: ESC_KEY }));
+      findInput().vm.$emit('keydown', new KeyboardEvent('keydown', { key: ENTER_KEY }));
 
       expect(mutationSpy).not.toHaveBeenCalled();
+    });
+
+    it('resets the weight value when pressing Escape key', async () => {
+      createComponent({ canUpdate: true, isEditing: true, weight: 11 });
+      await nextTick();
+
+      findInput().vm.$emit('input', '22');
+      await nextTick();
+
+      expect(findInput().props('value')).toBe('22');
+
+      findInput().vm.$emit('keydown', new KeyboardEvent('keydown', { key: ESC_KEY }));
+      await nextTick();
+
+      expect(wrapper.text()).toContain('11');
+      expect(wrapper.text()).not.toContain('22');
     });
 
     it('emits an error when there is a GraphQL error', async () => {

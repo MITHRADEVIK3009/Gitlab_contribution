@@ -11,16 +11,17 @@ module Security
         @merge_request = merge_request
         @pipeline = pipeline
         @preexisting_states = preexisting_states
-        @approval_rules = merge_request
-                            .approval_rules
-                            .report_approver
-                            .license_scanning
-                            .with_scan_result_policy_read
-                            .including_scan_result_policy_read
       end
 
       def execute
         return if merge_request.merged?
+
+        approval_rules = merge_request
+                           .approval_rules
+                           .report_approver
+                           .license_scanning
+                           .with_scan_result_policy_read
+                           .including_scan_result_policy_read
         return if approval_rules.empty?
 
         if !preexisting_states && !scanner.results_available?
@@ -37,7 +38,7 @@ module Security
 
       private
 
-      attr_reader :merge_request, :pipeline, :preexisting_states, :approval_rules
+      attr_reader :merge_request, :pipeline, :preexisting_states
 
       delegate :project, to: :merge_request
 
@@ -69,7 +70,7 @@ module Security
       end
 
       def rule_violated?(rule)
-        denied_licenses_with_dependencies = violation_checker.execute(rule.scan_result_policy_read)
+        denied_licenses_with_dependencies = denied_licenses_with_dependency(rule)
 
         if denied_licenses_with_dependencies.present?
           return true, build_violation_data(denied_licenses_with_dependencies)
@@ -78,13 +79,24 @@ module Security
         [false, nil]
       end
 
-      def violation_checker
-        report = scanner.report
-        target_branch_report = ::Gitlab::LicenseScanning.scanner_for_pipeline(project, target_branch_pipeline).report
+      def denied_licenses_with_dependency(rule)
+        if Feature.enabled?(:exclude_license_packages, project) && licenses_with_package_exclusions?(rule)
+          denied_licenses_with_dependencies = Security::MergeRequestApprovalPolicies::DeniedLicensesChecker.new(
+            project, report, target_branch_report, rule.scan_result_policy_read,
+            rule.approval_policy_rule).denied_licenses_with_dependencies
+        else
+          denied_licenses_with_dependencies = violation_checker.execute(rule.scan_result_policy_read)
+        end
 
-        Security::ScanResultPolicies::LicenseViolationChecker.new(
-          project, report, target_branch_report
-        )
+        denied_licenses_with_dependencies
+      end
+
+      def licenses_with_package_exclusions?(rule)
+        rule.scan_result_policy_read.licenses.present? || rule&.approval_policy_rule&.licenses.present?
+      end
+
+      def violation_checker
+        Security::ScanResultPolicies::LicenseViolationChecker.new(project, report, target_branch_report)
       end
 
       def scanner
@@ -92,14 +104,20 @@ module Security
       end
       strong_memoize_attr :scanner
 
+      def report
+        scanner.report
+      end
+
+      def target_branch_report
+        ::Gitlab::LicenseScanning.scanner_for_pipeline(project, target_branch_pipeline).report
+      end
+
       def evaluation
-        @evaluation ||= Security::SecurityOrchestrationPolicies::PolicyRuleEvaluationService
-          .new(merge_request, approval_rules, :license_scanning)
+        @evaluation ||= Security::SecurityOrchestrationPolicies::PolicyRuleEvaluationService.new(merge_request)
       end
 
       def source_pipeline
-        return pipeline if pipeline.nil? || pipeline.has_sbom_reports? ||
-          ::Feature.disabled?(:use_related_pipelines_for_policy_evaluation, project)
+        return pipeline if pipeline.nil? || pipeline.has_sbom_reports?
 
         # We use dependency_scanning_reports instead of SBOM reports because
         # container scanning job also generates SBOM reports. We might pick a pipeline with CS job and not DS job.

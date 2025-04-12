@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 module QA
-  RSpec.describe 'Govern', :runner, product_group: :threat_insights do
+  RSpec.describe 'Govern', product_group: :security_insights do
     describe 'Security Dashboard in a Project' do
       let!(:project) do
         create(:project, :with_readme, name: 'project-with-secure', description: 'Project with Secure')
@@ -81,15 +81,19 @@ module QA
           vulnerability_details.click_create_issue_button
         end
 
-        Page::Project::Issue::New.perform do |new_page|
+        work_item_enabled = Page::Project::Issue::Show.perform(&:work_item_enabled?)
+        new_page_type = work_item_enabled ? Page::Project::WorkItem::New : Page::Project::Issue::New
+        show_page_type = work_item_enabled ? Page::Project::WorkItem::Show : Page::Project::Issue::Show
+
+        new_page_type.perform do |new_page|
           new_page.fill_description(edited_vulnerability_issue_description)
           new_page.select_label(label)
-          new_page.create_new_issue
+          work_item_enabled ? new_page.create_new_work_item : new_page.create_new_issue
         end
 
-        Page::Project::Issue::Show.perform do |issue|
+        show_page_type.perform do |issue|
           aggregate_failures "testing edited vulnerability issue" do
-            expect(issue).to have_title("Investigate vulnerability: #{vulnerability_name}")
+            expect(issue).to have_issue_title("Investigate vulnerability: #{vulnerability_name}")
             expect(issue).to have_text(edited_vulnerability_issue_description)
             expect(issue).to have_label(label.title)
           end

@@ -280,6 +280,12 @@ module EE
           description: 'View a specific project secret.',
           resolver: ::Resolvers::SecretsManagement::ProjectSecretViewResolver
 
+        field :secret_permissions, ::Types::SecretsManagement::Permissions::SecretPermissionType.connection_type,
+          null: true,
+          experiment: { milestone: '17.10' },
+          description: 'List secret permissions.',
+          resolver: ::Resolvers::SecretsManagement::Permissions::SecretPermissionsResolver
+
         field :ai_feature_settings,
           ::Types::Ai::FeatureSettings::FeatureSettingType.connection_type,
           null: true,
@@ -289,7 +295,12 @@ module EE
 
         field :ai_slash_commands, [::Types::Ai::SlashCommandType], null: true,
           resolver: ::Resolvers::Ai::SlashCommandsResolver,
-          description: 'Get available Duo Chat slash commands for the current user for a specific URL'
+          description: 'Get available GitLab Duo Chat slash commands for the current user for a specific URL'
+
+        field :ai_chat_context_presets, ::Types::Ai::Chat::ContextPresetsType, null: true,
+          resolver: ::Resolvers::Ai::Chat::ContextPresetsResolver,
+          calls_gitaly: true,
+          description: 'Get available GitLab Duo Chat context presets for the current user for a specific URL'
 
         field :compliance_requirement_controls, ::Types::ComplianceManagement::ComplianceRequirementControlType,
           null: true,
@@ -309,6 +320,12 @@ module EE
             'Available only when feature flag `custom_fields_feature` is enabled.',
           resolver: ::Resolvers::Issuables::CustomFieldResolver,
           experiment: { milestone: '17.10' }
+
+        field :ldap_admin_role_links,
+          ::Types::Authz::LdapAdminRoleLinkType.connection_type,
+          description: 'LDAP admin links. Available only for GitLab Self-Managed.',
+          resolver: ::Resolvers::Authz::LdapAdminRoleLinksResolver,
+          experiment: { milestone: '17.11' }
       end
 
       def vulnerability(id:)

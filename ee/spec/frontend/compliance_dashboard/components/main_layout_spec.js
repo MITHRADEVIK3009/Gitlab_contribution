@@ -22,6 +22,7 @@ describe('ComplianceReportsApp component', () => {
   const defaultInjects = {
     mergeCommitsCsvExportPath: '/csv',
     projectFrameworksCsvExportPath: '/project_frameworks_report.csv',
+    complianceStatusReportExportPath: '/project_requirement_statuses.csv',
     violationsCsvExportPath: '/compliance_violation_reports.csv',
     adherencesCsvExportPath: '/compliance_standards_adherences.csv',
     frameworksCsvExportPath: '/compliance_frameworks_report.csv',
@@ -169,7 +170,7 @@ describe('ComplianceReportsApp component', () => {
     it('passes the expected values to the header', () => {
       expect(findHeader().props('heading')).toBe('Compliance center');
       expect(findHeader().text()).toContain(
-        'Report and manage standards adherence, violations, and compliance frameworks for the group. Learn more.',
+        'Report and manage compliance status, violations, and compliance frameworks for the group. Learn more.',
       );
       expect(wrapper.findComponent(GlLink).attributes('href')).toBe(
         helpPagePath('user/compliance/compliance_center/_index.md'),
@@ -211,7 +212,7 @@ describe('ComplianceReportsApp component', () => {
     it('passes the expected values to the header', () => {
       expect(findHeader().props('heading')).toBe('Compliance center');
       expect(findHeader().text()).toContain(
-        'Report and manage standards adherence, violations, and compliance frameworks for the group. Learn more.',
+        'Report and manage compliance status, violations, and compliance frameworks for the group. Learn more.',
       );
       expect(wrapper.findComponent(GlLink).attributes('href')).toBe(
         helpPagePath('user/compliance/compliance_center/_index.md'),
@@ -270,6 +271,7 @@ describe('ComplianceReportsApp component', () => {
       {},
       {
         projectFrameworksCsvExportPath: null,
+        complianceStatusReportExportPath: null,
         mergeCommitsCsvExportPath: null,
         violationsCsvExportPath: null,
         adherencesCsvExportPath: null,

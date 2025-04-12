@@ -76,6 +76,11 @@ export default {
       required: false,
       default: null,
     },
+    chatTitle: {
+      type: String,
+      required: false,
+      default: null,
+    },
   },
   apollo: {
     // eslint-disable-next-line @gitlab/vue-no-undef-apollo-properties
@@ -107,17 +112,6 @@ export default {
       update(data) {
         return data?.aiConversationThreads?.nodes || [];
       },
-      async result() {
-        // Only auto-select if we don't have an active thread AND we're not in list view
-        if (
-          !this.activeThread &&
-          this.multithreadedView === 'chat' &&
-          this.aiConversationThreads.length > 0
-        ) {
-          const latestThread = this.selectLatestThread(this.aiConversationThreads);
-          await this.onThreadSelected({ id: latestThread.id });
-        }
-      },
       error(err) {
         this.onError(err);
       },
@@ -132,10 +126,8 @@ export default {
           url: typeof window !== 'undefined' && window.location ? window.location.href : '',
         };
       },
-      result({ data }) {
-        if (data?.aiSlashCommands) {
-          this.aiSlashCommands = this.enhanceSlashCommands(data.aiSlashCommands);
-        }
+      update(data) {
+        return data?.aiSlashCommands || [];
       },
       error(err) {
         this.onError(err);
@@ -149,7 +141,6 @@ export default {
       toolName: i18n.GITLAB_DUO,
       error: '',
       isResponseTracked: false,
-      isSubscriptionReady: false,
       cancelledRequestIds: [],
       completedRequestId: null,
       aiSlashCommands: [],
@@ -167,14 +158,6 @@ export default {
   },
   computed: {
     ...mapState(['loading', 'messages']),
-    isReadyForCommands() {
-      return (
-        duoChatGlobalState.isShown &&
-        this.hasCommands &&
-        !this.$apollo.loading &&
-        this.isSubscriptionReady
-      );
-    },
     computedResourceId() {
       if (this.hasCommands) {
         return this.duoChatGlobalState.commands[0].resourceId;
@@ -202,13 +185,24 @@ export default {
     },
   },
   watch: {
-    isReadyForCommands: {
-      handler(flag) {
-        if (flag) {
-          this.$nextTick(() => {
-            const { question, variables } = this.duoChatGlobalState.commands[0];
-            this.onSendChatPrompt(question, variables);
-          });
+    'duoChatGlobalState.isShown': {
+      handler(newVal) {
+        if (!newVal) {
+          // we reset chat when it gets closed, to avoid flickering the previously opened thread
+          // information when it's opened again
+          this.onNewChat();
+        }
+      },
+    },
+    'duoChatGlobalState.commands': {
+      handler(newVal) {
+        if (newVal.length) {
+          const { commands } = this.duoChatGlobalState;
+          if (commands.length) {
+            this.onNewChat();
+            const { question, variables, resourceId } = commands[0];
+            this.onSendChatPrompt(question, variables, resourceId);
+          }
         }
       },
     },
@@ -265,6 +259,7 @@ export default {
       }
     },
     onNewChat() {
+      clearDuoChatCommands();
       this.activeThread = undefined;
       this.setMessages([]);
       this.multithreadedView = DUO_CHAT_VIEWS.CHAT;
@@ -307,16 +302,20 @@ export default {
       performance.clearMeasures();
       this.isResponseTracked = true;
     },
-    onSendChatPrompt(question, variables = {}) {
+    onSendChatPrompt(question, variables = {}, resourceId = this.computedResourceId) {
       const CHAT_RESET_COMMANDS = [
         GENIE_CHAT_NEW_MESSAGE,
         GENIE_CHAT_RESET_MESSAGE,
         GENIE_CHAT_CLEAR_MESSAGE,
       ];
 
+      // Create a new thread if chat is reset
       if (this.glFeatures.duoChatMultiThread && CHAT_RESET_COMMANDS.includes(question)) {
         this.onNewChat();
-        return;
+
+        if (CHAT_RESET_COMMANDS.includes(question)) {
+          return;
+        }
       }
       performance.mark('prompt-sent');
       this.completedRequestId = null;
@@ -328,7 +327,7 @@ export default {
 
       const mutationVariables = {
         question,
-        resourceId: this.computedResourceId,
+        resourceId,
         clientSubscriptionId: this.clientSubscriptionId,
         projectId: this.projectId,
         threadId: this.glFeatures.duoChatMultiThread ? this.activeThread : null,
@@ -446,33 +445,6 @@ export default {
         })
         .catch(this.onError);
     },
-    selectLatestThread(threads) {
-      return threads.reduce((latest, thread) => {
-        return !latest || thread.updatedAt > latest.updatedAt ? thread : latest;
-      });
-    },
-    enhanceSlashCommands(commands) {
-      if (this.glFeatures.duoChatMultiThread) {
-        const newCommand = {
-          description: this.$options.i18n.newSlashCommandDescription,
-          name: '/new',
-          shouldSubmit: true,
-        };
-
-        // Filter out reset and clear commands in multi-thread mode
-        // add new command to the list
-        // this is a temporary fix hack until: https://gitlab.com/gitlab-org/gitlab/-/issues/523865
-        // is resolved.
-        return [
-          ...commands.filter(
-            (command) =>
-              ![GENIE_CHAT_RESET_MESSAGE, GENIE_CHAT_CLEAR_MESSAGE].includes(command.name),
-          ),
-          newCommand,
-        ];
-      }
-      return commands;
-    },
   },
 };
 </script>
@@ -490,7 +462,6 @@ export default {
         @message-stream="onMessageStreamReceived"
         @response-received="onResponseReceived"
         @error="onError"
-        @subscription-ready="isSubscriptionReady = true"
       />
 
       <duo-chat
@@ -500,7 +471,7 @@ export default {
         :active-thread-id="activeThread"
         :is-multithreaded="glFeatures.duoChatMultiThread"
         :slash-commands="aiSlashCommands"
-        :title="$options.i18n.gitlabChat"
+        :title="chatTitle"
         :dimensions="dimensions"
         :messages="messages"
         :error="error"

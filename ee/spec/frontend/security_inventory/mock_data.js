@@ -8,13 +8,14 @@ export const subgroupsAndProjects = {
       descendantGroups: {
         nodes: [
           {
+            __typename: 'Group',
             id: 'gid://gitlab/Group/211',
             name: 'Test Subgroup',
             descendantGroupsCount: 0,
             projectsCount: 1,
             path: 'test-subgroup',
             fullPath: 'flightjs/test-subgroup',
-            avatarUrl: null,
+            avatarUrl: '/avatar.png',
             webUrl: 'http://gdk.test:3000/groups/flightjs/test-subgroup',
             vulnerabilitySeveritiesCount: {
               critical: 10,
@@ -30,6 +31,7 @@ export const subgroupsAndProjects = {
       projects: {
         nodes: [
           {
+            __typename: 'Project',
             id: 'gid://gitlab/Project/19',
             name: 'security-reports-example',
             path: 'security-reports-example',
@@ -44,8 +46,13 @@ export const subgroupsAndProjects = {
               medium: 48,
               unknown: 7,
             },
+            securityScanners: {
+              enabled: ['SAST', 'SAST_ADVANCED'],
+              pipelineRun: ['SAST'],
+            },
           },
           {
+            __typename: 'Project',
             id: 'gid://gitlab/Project/7',
             name: 'Flight',
             path: 'Flight',
@@ -59,6 +66,10 @@ export const subgroupsAndProjects = {
               info: 0,
               medium: 0,
               unknown: 0,
+            },
+            securityScanners: {
+              enabled: ['SAST', 'SAST_ADVANCED'],
+              pipelineRun: [],
             },
           },
         ],

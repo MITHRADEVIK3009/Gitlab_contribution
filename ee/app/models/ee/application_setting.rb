@@ -22,14 +22,12 @@ module EE
 
       belongs_to :file_template_project, class_name: "Project"
 
-      jsonb_accessor :clickhouse,
-        use_clickhouse_for_analytics: [:boolean, { default: false }]
-
       jsonb_accessor :search,
         global_search_code_enabled: [:boolean, { default: true }],
         global_search_commits_enabled: [:boolean, { default: true }],
         global_search_epics_enabled: [:boolean, { default: true }],
-        global_search_wiki_enabled: [:boolean, { default: true }]
+        global_search_wiki_enabled: [:boolean, { default: true }],
+        global_search_limited_indexing_enabled: [:boolean, { default: false }]
 
       jsonb_accessor :zoekt_settings,
         zoekt_auto_delete_lost_nodes: [:boolean, { default: true }],
@@ -44,6 +42,16 @@ module EE
 
       jsonb_accessor :duo_workflow, duo_workflow_oauth_application_id: [:integer]
 
+      jsonb_accessor :duo_chat,
+        duo_chat_expiration_days: [:integer, { default: 30 }],
+        duo_chat_expiration_column: [:string, { default: 'last_updated_at' }]
+
+      validates :duo_chat, json_schema: { filename: "application_setting_duo_chat" }
+      validates :duo_chat_expiration_column, inclusion: {
+        in: Ai::Conversation::Thread::EXPIRATION_COLUMNS,
+        message: "must be one of: #{Ai::Conversation::Thread::EXPIRATION_COLUMNS.join(', ')}"
+      }
+
       jsonb_accessor :integrations,
         allow_all_integrations: [:boolean, { default: true }],
         allowed_integrations: [:string, { array: true, default: [] }]
@@ -54,6 +62,7 @@ module EE
         elasticsearch_indexing: [:boolean, { default: false }],
         elasticsearch_username: [:string],
         elasticsearch_aws_region: [:string, { default: 'us-east-1' }],
+        elasticsearch_aws_role_arn: [:string],
         elasticsearch_aws_access_key: [:string],
         elasticsearch_limit_indexing: [:boolean, { default: false }],
         elasticsearch_pause_indexing: [:boolean, { default: false }],
@@ -71,11 +80,12 @@ module EE
         elasticsearch_indexed_file_size_limit_kb: [:integer, { default: 1024 }],
         elasticsearch_max_code_indexing_concurrency: [:integer, { default: 30 }]
 
-      validates :clickhouse, json_schema: { filename: "application_setting_clickhouse" }
-      validates :search, json_schema: { filename: 'application_setting_search' }
+      validates :search, json_schema: { filename: 'application_setting_ee_search' }
       validates :duo_workflow, json_schema: { filename: "application_setting_duo_workflow" }
       validates :integrations, json_schema: { filename: "application_setting_integrations" }
       validates :elasticsearch, json_schema: { filename: "application_setting_elasticsearch" }
+
+      jsonb_accessor :rate_limits, rate_limits_definition
 
       jsonb_accessor :identity_verification_settings,
         soft_phone_verification_transactions_daily_limit: [::Gitlab::Database::Type::JsonbInteger.new,
@@ -95,8 +105,6 @@ module EE
 
       jsonb_accessor :cluster_agents,
         receptive_cluster_agents_enabled: [:boolean, { default: false }]
-
-      validates :cluster_agents, json_schema: { filename: 'application_setting_cluster_agents' }
 
       jsonb_accessor :user_seat_management,
         seat_control: [:integer, { default: SEAT_CONTROL_OFF }]
@@ -212,6 +220,7 @@ module EE
         :repository_size_limit,
         :elasticsearch_indexed_field_length_limit,
         :elasticsearch_client_request_timeout,
+        :virtual_registries_endpoints_api_limit,
         numericality: { only_integer: true, greater_than_or_equal_to: 0 }
 
       validates :dashboard_limit_enabled, inclusion: { in: [true, false], message: 'must be a boolean value' }
@@ -250,6 +259,15 @@ module EE
       validates :security_policies, json_schema: { filename: "application_setting_security_policies" }
 
       jsonb_accessor :security_policies, scan_execution_policies_action_limit: [:integer, { default: 10 }]
+      jsonb_accessor :security_policies, scan_execution_policies_schedule_limit: [:integer, { default: 0 }]
+      jsonb_accessor :security_policies, pipeline_execution_policies_per_configuration_limit: [:integer, { default: 5 }]
+
+      validates :scan_execution_policies_action_limit,
+        numericality: { only_integer: true, greater_than_or_equal_to: 0, less_than_or_equal_to: 20 }
+      validates :scan_execution_policies_schedule_limit,
+        numericality: { only_integer: true, greater_than_or_equal_to: 0, less_than_or_equal_to: 20 }
+      validates :pipeline_execution_policies_per_configuration_limit,
+        numericality: { only_integer: true, greater_than_or_equal_to: 0, less_than_or_equal_to: 20 }
 
       validates :product_analytics_data_collector_host,
         length: { maximum: 255 },
@@ -297,6 +315,7 @@ module EE
         inclusion: { in: [true, false], message: N_('must be a boolean value') }
 
       after_commit :update_personal_access_tokens_lifetime, if: :saved_change_to_max_personal_access_token_lifetime?
+      after_commit :trigger_clickhouse_for_analytics_enabled_event
     end
 
     class_methods do
@@ -369,6 +388,13 @@ module EE
           search_max_shard_size_gb: 1,
           search_max_docs_denominator: 100,
           search_min_docs_before_rollover: 50
+        )
+      end
+
+      override :rate_limits_definition
+      def rate_limits_definition
+        super.merge(
+          virtual_registries_endpoints_api_limit: [:integer, { default: 1000 }]
         )
       end
     end
@@ -479,7 +505,7 @@ module EE
       when Array
         scope.any? { |project| elasticsearch_indexes_project?(project) }
       else
-        ::Feature.enabled?(:advanced_global_search_for_limited_indexing, type: :ops)
+        ::Gitlab::CurrentSettings.global_search_limited_indexing_enabled?
       end
     end
 
@@ -523,6 +549,7 @@ module EE
         aws_access_key: elasticsearch_aws_access_key,
         aws_secret_access_key: elasticsearch_aws_secret_access_key,
         aws_region: elasticsearch_aws_region,
+        aws_role_arn: elasticsearch_aws_role_arn,
         max_bulk_size_bytes: elasticsearch_max_bulk_size_mb.megabytes,
         max_bulk_concurrency: elasticsearch_max_bulk_concurrency,
         client_request_timeout: (client_request_timeout if client_request_timeout > 0)
@@ -623,18 +650,16 @@ module EE
       end
     end
 
+    def duo_never_on?
+      duo_availability == :never_on
+    end
+
     def enabled_expanded_logging
-      ::Feature.enabled?(:expanded_ai_logging)
+      ::Ai::Setting.instance.enabled_instance_verbose_ai_logs
     end
 
     def enabled_expanded_logging=(value)
-      return if value == enabled_expanded_logging
-
-      if value
-        ::Feature.enable(:expanded_ai_logging)
-      else
-        ::Feature.disable(:expanded_ai_logging)
-      end
+      ::Ai::Setting.instance.update!(enabled_instance_verbose_ai_logs: value)
     end
 
     def seat_control_user_cap?
@@ -715,6 +740,14 @@ module EE
       return if unknown_integrations.blank?
 
       errors.add(:allowed_integrations, 'contains unknown integration names')
+    end
+
+    def trigger_clickhouse_for_analytics_enabled_event
+      return if !saved_change_to_use_clickhouse_for_analytics? || !use_clickhouse_for_analytics?
+
+      ::Gitlab::EventStore.publish(
+        ::Analytics::ClickHouseForAnalyticsEnabledEvent.new(data: { enabled_at: updated_at.iso8601 })
+      )
     end
   end
 end

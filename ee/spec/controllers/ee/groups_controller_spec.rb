@@ -5,12 +5,17 @@ require 'spec_helper'
 RSpec.describe GroupsController, :with_current_organization, feature_category: :groups_and_projects do
   include ExternalAuthorizationServiceHelpers
   using RSpec::Parameterized::TableSyntax
+  include NamespacesHelper
 
   let_it_be(:user) { create(:user, organizations: [current_organization]) }
   let_it_be(:group) { create(:group, :public, organization: current_organization) }
   let_it_be(:project) { create(:project, :public, namespace: group) }
   let_it_be(:subgroup) { create(:group, :private, parent: group) }
   let_it_be(:subgroup2) { create(:group, :private, parent: subgroup) }
+
+  before do
+    stub_feature_flags(downtier_delayed_deletion: false)
+  end
 
   describe 'GET #show' do
     render_views
@@ -183,12 +188,12 @@ RSpec.describe GroupsController, :with_current_organization, feature_category: :
         sign_in(user)
       end
 
-      context 'delayed deletion feature is available' do
+      context 'when delayed deletion feature is available' do
         before do
           stub_licensed_features(adjourned_deletion_for_projects_and_groups: true)
         end
 
-        context 'success' do
+        context 'when the restore succeeds' do
           it 'restores the group' do
             expect { subject }.to change { group.reload.marked_for_deletion? }.from(true).to(false)
           end
@@ -201,7 +206,7 @@ RSpec.describe GroupsController, :with_current_organization, feature_category: :
           end
         end
 
-        context 'failure' do
+        context 'when the restore fails' do
           before do
             allow(::Groups::RestoreService).to receive_message_chain(:new, :execute).and_return({ status: :error, message: 'error' })
           end
@@ -219,7 +224,7 @@ RSpec.describe GroupsController, :with_current_organization, feature_category: :
         end
       end
 
-      context 'delayed deletion feature is not available' do
+      context 'when delayed deletion feature is not available' do
         before do
           stub_licensed_features(adjourned_deletion_for_projects_and_groups: false)
         end
@@ -290,7 +295,11 @@ RSpec.describe GroupsController, :with_current_organization, feature_category: :
             it 'returns json with message' do
               subject
 
-              expect(json_response['message']).to eq("'#{group.name}' has been scheduled for deletion and will be deleted on #{permanent_deletion_date_formatted(group, group.marked_for_deletion_on)}.")
+              # FIXME: Replace `group.marked_for_deletion_on` with `group` after https://gitlab.com/gitlab-org/gitlab/-/work_items/527085
+              expect(json_response['message'])
+              .to eq(
+                "'#{group.name}' has been scheduled for deletion and will be deleted on " \
+                  "#{permanent_deletion_date_formatted(group.marked_for_deletion_on)}.")
             end
           end
         end

@@ -37,9 +37,6 @@ describe('DependenciesTable component', () => {
         DependencyLocationCount: false,
       },
       provide: {
-        glFeatures: {
-          dependencyPaths: true,
-        },
         ...basicAppProps,
         ...provide,
       },
@@ -439,8 +436,10 @@ describe('DependenciesTable component', () => {
   });
 
   describe('dependency paths', () => {
+    const dependencyPathsData = [{ path: [{ name: 'eslint', version: '9.17.0' }] }];
+
     describe('for project level when there is location data', () => {
-      const dependency = makeDependency();
+      const dependency = makeDependency({ location: { dependencyPaths: dependencyPathsData } });
 
       beforeEach(() => {
         createComponent({
@@ -451,70 +450,29 @@ describe('DependenciesTable component', () => {
         });
       });
 
-      it('displays the correct text for the dependency paths button', () => {
-        expect(findDependencyPathButtons().at(0).text()).toBe('View dependency paths');
-      });
+      it('passes the correct prop to the DependencyPathDrawer component when triggered', async () => {
+        const { name, version } = dependency;
 
-      it('passes the correct prop to the DependencyPathDrawer component when the drawer is shown', async () => {
-        expect(findDependencyPathDrawer().props('showDrawer')).toBe(false);
-
-        findDependencyPathButtons().at(0).vm.$emit('click');
+        findDependencyLocation().vm.$emit('click-dependency-path');
 
         await nextTick();
 
         expect(findDependencyPathDrawer().props()).toMatchObject({
           showDrawer: true,
-          dependency,
-        });
-      });
-
-      it('passes the correct prop to the DependencyPathDrawer component when the drawer is closed', async () => {
-        // First click to open drawer
-        findDependencyPathButtons().at(0).vm.$emit('click');
-        await nextTick();
-
-        expect(findDependencyPathDrawer().props('showDrawer')).toBe(true);
-
-        // Next, click to close drawer
-        findDependencyPathButtons().at(0).vm.$emit('click');
-        await nextTick();
-
-        expect(findDependencyPathDrawer().props('showDrawer')).toBe(false);
-        expect(findDependencyPathDrawer().props('dependency')).toStrictEqual({});
-      });
-
-      describe('when the feature flag "dependencyPaths" is disabled', () => {
-        it('does not display the dependency paths button', () => {
-          createComponent({
-            propsData: {
-              dependencies: [dependency],
-              isLoading: false,
-            },
-            provide: {
-              glFeatures: {
-                dependencyPaths: false,
-              },
-            },
-          });
-
-          expect(findDependencyPathButtons()).toHaveLength(0);
+          component: { name, version },
+          dependencyPaths: dependency.location.dependencyPaths,
         });
       });
     });
 
     describe('for group level when there is occurrenceCount data', () => {
-      const location = {
-        blob_path: '/blob_path/Gemfile.lock',
-        path: 'Gemfile.lock',
-      };
+      const dependency = makeDependency({
+        componentId: 1,
+        occurrenceCount: 2,
+        project: { full_path: 'full_path', name: 'name' },
+      });
 
       beforeEach(() => {
-        const dependency = makeDependency({
-          occurrenceCount: 2,
-          project: { full_path: 'full_path', name: 'name' },
-          location,
-        });
-
         createComponent({
           propsData: {
             dependencies: [dependency],
@@ -528,23 +486,21 @@ describe('DependenciesTable component', () => {
       });
 
       it('passes the correct prop to the DependencyPathDrawer component when triggered', async () => {
-        const project = {
-          name: 'emitted-project',
+        const { name, version } = dependency;
+        const emittedItem = {
+          location: { dependency_paths: dependencyPathsData },
+          project: { name: 'emitted-project' },
         };
 
-        findDependencyLocationCount().vm.$emit('click-dependency-path', {
-          location,
-          project,
-        });
+        findDependencyLocationCount().vm.$emit('click-dependency-path', emittedItem);
 
         await nextTick();
 
         expect(findDependencyPathDrawer().props()).toMatchObject({
           showDrawer: true,
-          dependency: {
-            project,
-            location,
-          },
+          component: { name, version },
+          project: emittedItem.project,
+          dependencyPaths: emittedItem.location.dependency_paths,
         });
       });
     });

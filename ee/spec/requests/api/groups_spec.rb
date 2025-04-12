@@ -281,7 +281,7 @@ RSpec.describe API::Groups, :with_current_organization, :aggregate_failures, fea
   describe 'PUT /groups/:id' do
     let_it_be(:admin_mode) { false }
 
-    subject { put api("/groups/#{group.id}", user, admin_mode: admin_mode), params: params }
+    subject(:update_group_request) { put api("/groups/#{group.id}", user, admin_mode: admin_mode), params: params }
 
     it_behaves_like 'PUT request permissions for admin mode' do
       let(:path) { "/groups/#{group.id}" }
@@ -598,6 +598,79 @@ RSpec.describe API::Groups, :with_current_organization, :aggregate_failures, fea
       end
     end
 
+    context 'duo_nano_features_enabled' do
+      let(:params) { { duo_nano_features_enabled: true } }
+
+      before do
+        stub_licensed_features(ai_features: true)
+      end
+
+      context 'authenticated as group owner' do
+        using RSpec::Parameterized::TableSyntax
+
+        where(:code_suggestions_enabled, :param_value, :result) do
+          false | false | nil
+          false | true  | nil
+          true  | false | false
+          true  | true  | true
+        end
+
+        with_them do
+          let(:params) { { duo_nano_features_enabled: param_value } }
+
+          before do
+            stub_licensed_features(code_suggestions: code_suggestions_enabled)
+          end
+
+          it 'updates the attribute and exposes the field as expected' do
+            update_group_request
+
+            expect(response).to have_gitlab_http_status(:ok)
+            expect(json_response['duo_nano_features_enabled']).to eq(result)
+          end
+        end
+
+        context 'when the group is not a top-level group namespace' do
+          let(:group) { create(:group, :nested) }
+
+          it 'doest not allow update and returns bad request' do
+            update_group_request
+
+            expect(response).to have_gitlab_http_status(:bad_request)
+            expect(json_response["message"].values.flatten.to_sentence).to match(/can only be set for root group namespace/)
+          end
+        end
+
+        context 'when updating already toggled value to nil' do
+          let(:params) { { duo_nano_features_enabled: nil } }
+
+          before do
+            group.namespace_settings.update!(duo_nano_features_enabled: true)
+          end
+
+          it 'doest not allow update and returns bad request' do
+            update_group_request
+
+            expect(response).to have_gitlab_http_status(:bad_request)
+            expect(json_response["message"].values.flatten.to_sentence).to match(/is not included in the list/)
+          end
+        end
+      end
+
+      context 'when the user does not have correct access level to group' do
+        before do
+          group.members.delete_all
+          group.add_maintainer(user)
+        end
+
+        it 'doest not allow update and returns forbidden status' do
+          update_group_request
+
+          expect(response).to have_gitlab_http_status(:forbidden)
+        end
+      end
+    end
+
     context 'duo_features_enabled' do
       using RSpec::Parameterized::TableSyntax
 
@@ -647,6 +720,20 @@ RSpec.describe API::Groups, :with_current_organization, :aggregate_failures, fea
           expect(json_response['prevent_sharing_groups_outside_hierarchy']).to eq(true)
           expect(group.reload.prevent_sharing_groups_outside_hierarchy).to eq(true)
         end
+      end
+    end
+
+    context 'amazon_q_auto_review_enabled' do
+      let_it_be(:integration) { create(:amazon_q_integration, instance: false, group: group) }
+
+      it 'updates auto_review_enabled field of Amazon Q integration' do
+        allow(::Ai::AmazonQ).to receive(:connected?).and_return(true)
+
+        expect do
+          put api("/groups/#{group.id}", user), params: { duo_availability: 'default_on', amazon_q_auto_review_enabled: true }
+        end.to change { group.amazon_q_integration.reload.auto_review_enabled }.from(false).to(true)
+
+        expect(response).to have_gitlab_http_status(:ok)
       end
     end
   end
@@ -1505,6 +1592,10 @@ RSpec.describe API::Groups, :with_current_organization, :aggregate_failures, fea
 
     subject { delete api("/groups/#{group.id}", user), params: params }
 
+    before do
+      stub_feature_flags(downtier_delayed_deletion: false)
+    end
+
     shared_examples_for 'immediately enqueues the job to delete the group' do
       it 'immediately enqueues the job to delete the group', :clean_gitlab_redis_queues do
         Sidekiq::Testing.fake! do
@@ -1724,21 +1815,23 @@ RSpec.describe API::Groups, :with_current_organization, :aggregate_failures, fea
   end
 
   describe "POST /groups/:id/restore" do
-    let(:group) do
-      create(:group_with_deletion_schedule,
-        marked_for_deletion_on: 1.day.ago,
-        deleting_user: user)
+    let_it_be(:group) do
+      create(:group_with_deletion_schedule, marked_for_deletion_on: 1.day.ago, deleting_user: user)
     end
 
     subject { post api("/groups/#{group.id}/restore", user) }
 
-    context 'feature is available' do
+    before do
+      stub_feature_flags(downtier_delayed_deletion: false)
+    end
+
+    context 'when the feature is available' do
       before do
         stub_licensed_features(adjourned_deletion_for_projects_and_groups: true)
       end
 
-      context 'authenticated as owner' do
-        context 'restoring is successful' do
+      context 'when authenticated as owner' do
+        context 'when restoring is successful' do
           it 'restores the group to original state' do
             subject
 
@@ -1747,7 +1840,7 @@ RSpec.describe API::Groups, :with_current_organization, :aggregate_failures, fea
           end
         end
 
-        context 'restoring fails' do
+        context 'when restoring fails' do
           before do
             allow(::Groups::RestoreService).to receive_message_chain(:new, :execute).and_return({ status: :error, message: 'error' })
           end
@@ -1761,7 +1854,7 @@ RSpec.describe API::Groups, :with_current_organization, :aggregate_failures, fea
         end
       end
 
-      context 'authenticated as user without access to the group' do
+      context 'when authenticated as user without access to the group' do
         subject { post api("/groups/#{group.id}/restore", another_user) }
 
         it 'returns 403' do

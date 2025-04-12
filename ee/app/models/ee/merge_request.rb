@@ -112,6 +112,7 @@ module EE
       delegate :wrapped_approval_rules, :invalid_approvers_rules, to: :approval_state
 
       accepts_nested_attributes_for :approval_rules, allow_destroy: true
+      accepts_nested_attributes_for :v2_approval_rules, allow_destroy: true
 
       scope :not_merged, -> { where.not(merge_requests: { state_id: ::MergeRequest.available_states[:merged] }) }
 
@@ -336,7 +337,7 @@ module EE
         sast: report_type_enabled?(:sast),
         container_scanning: report_type_enabled?(:container_scanning),
         dast: report_type_enabled?(:dast),
-        dependency_scanning: report_type_enabled?(:dependency_scanning),
+        dependency_scanning: report_type_enabled?(:dependency_scanning) || report_type_enabled?(:cyclonedx),
         license_scanning: report_type_enabled?(:license_scanning),
         coverage_fuzzing: report_type_enabled?(:coverage_fuzzing),
         secret_detection: report_type_enabled?(:secret_detection),
@@ -349,7 +350,9 @@ module EE
     end
 
     def has_dependency_scanning_reports?
-      !!diff_head_pipeline&.complete_or_manual_and_has_reports?(::Ci::JobArtifact.of_report_type(:dependency_list))
+      !!diff_head_pipeline&.complete_or_manual_and_has_reports?(::Ci::JobArtifact.with_file_types(%w[
+        dependency_scanning cyclonedx
+      ]))
     end
 
     def compare_dependency_scanning_reports(current_user)
@@ -444,6 +447,29 @@ module EE
         project_rule.apply_report_approver_rules_to(self) do |rule_attributes|
           rule_attributes[:approvals_required] = 0 if feature_enabled
         end
+      end
+    end
+
+    def schedule_policy_synchronization
+      if project.scan_result_policy_reads.targeting_commits.any?
+        # We need to make sure to run the merge request worker after hooks were called to
+        # get correct commit signatures
+        ::Security::ScanResultPolicies::SyncAnyMergeRequestApprovalRulesWorker.perform_async(id)
+      end
+
+      if approval_rules.by_report_types([:scan_finding, :license_scanning]).any?
+        ::Security::ScanResultPolicies::SyncPreexistingStatesApprovalRulesWorker.perform_async(id)
+      end
+
+      if head_pipeline_id
+        ::Ci::SyncReportsToReportApprovalRulesWorker.perform_async(head_pipeline_id)
+
+        # This is needed here to avoid inconsistent state when the scan result policy is updated after the
+        # head pipeline completes and before the merge request is created, we might have inconsistent state.
+        ::Security::ScanResultPolicies::SyncMergeRequestApprovalsWorker.perform_async(head_pipeline_id, id)
+        ::Security::UnenforceablePolicyRulesPipelineNotificationWorker.perform_async(head_pipeline_id)
+      else
+        ::Security::UnenforceablePolicyRulesNotificationWorker.perform_async(id)
       end
     end
 
@@ -683,7 +709,7 @@ module EE
     def find_diff_start_pipeline_with_security_reports
       find_pipeline_with_reports(
         last_diff_start_pipelines(limit: MAX_CHECKED_PIPELINES_FOR_SECURITY_REPORT_COMPARISON),
-        :has_sbom_reports?
+        :has_security_reports?
       )
     end
 

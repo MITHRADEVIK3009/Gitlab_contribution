@@ -22,16 +22,14 @@ import {
 } from 'ee/audit_events/constants';
 import AuditEventsStream from 'ee/audit_events/components/audit_events_stream.vue';
 import StreamDestinationEditor from 'ee/audit_events/components/stream/stream_destination_editor.vue';
+import StreamHttpDestinationEditor from 'ee/audit_events/components/stream/stream_http_destination_editor.vue';
 import StreamGcpLoggingDestinationEditor from 'ee/audit_events/components/stream/stream_gcp_logging_destination_editor.vue';
 import StreamAmazonS3DestinationEditor from 'ee/audit_events/components/stream/stream_amazon_s3_destination_editor.vue';
 import StreamItem from 'ee/audit_events/components/stream/stream_item.vue';
 import StreamEmptyState from 'ee/audit_events/components/stream/stream_empty_state.vue';
 import {
-  mockAllConsolidatedAPIDestinations,
   mockExternalDestinations,
   groupPath,
-  streamingDestinationDataPopulator,
-  instanceStreamingDestinationDataPopulator,
   destinationDataPopulator,
   mockInstanceExternalDestinations,
   instanceGroupPath,
@@ -42,6 +40,11 @@ import {
   mockAmazonS3Destinations,
   mockInstanceAmazonS3Destinations,
 } from '../mock_data';
+import {
+  mockAllAPIDestinations,
+  groupStreamingDestinationDataPopulator,
+  instanceStreamingDestinationDataPopulator,
+} from '../mock_data/consolidated_api';
 
 jest.mock('~/alert');
 jest.mock('~/sentry/sentry_browser_wrapper');
@@ -53,12 +56,10 @@ describe('AuditEventsStream', () => {
 
   const streamingDestinationsQuerySpy = jest
     .fn()
-    .mockResolvedValue(streamingDestinationDataPopulator(mockAllConsolidatedAPIDestinations));
+    .mockResolvedValue(groupStreamingDestinationDataPopulator(mockAllAPIDestinations));
   const instanceStreamingDestinationsQuerySpy = jest
     .fn()
-    .mockResolvedValue(
-      instanceStreamingDestinationDataPopulator(mockAllConsolidatedAPIDestinations),
-    );
+    .mockResolvedValue(instanceStreamingDestinationDataPopulator(mockAllAPIDestinations));
   const externalDestinationsQuerySpy = jest
     .fn()
     .mockResolvedValue(destinationDataPopulator(mockExternalDestinations));
@@ -85,6 +86,7 @@ describe('AuditEventsStream', () => {
         GlLoadingIcon: true,
         StreamItem: true,
         StreamDestinationEditor: true,
+        StreamHttpDestinationEditor: true,
         StreamGcpLoggingDestinationEditor: true,
         StreamAmazonS3DestinationEditor: true,
         StreamEmptyState: true,
@@ -101,6 +103,7 @@ describe('AuditEventsStream', () => {
   const findAmazonS3DropdownItem = () => findDisclosureDropdownItem(2);
   const findLoadingIcon = () => wrapper.findComponent(GlLoadingIcon);
   const findStreamDestinationEditor = () => wrapper.findComponent(StreamDestinationEditor);
+  const findStreamHttpDestinationEditor = () => wrapper.findComponent(StreamHttpDestinationEditor);
   const findStreamGcpLoggingDestinationEditor = () =>
     wrapper.findComponent(StreamGcpLoggingDestinationEditor);
   const findStreamAmazonS3DestinationEditor = () =>
@@ -216,26 +219,26 @@ describe('AuditEventsStream', () => {
 
       it('shows http destination editor', async () => {
         expect(findLoadingIcon().exists()).toBe(false);
-        expect(findStreamDestinationEditor().exists()).toBe(false);
+        expect(findStreamHttpDestinationEditor().exists()).toBe(false);
 
         expect(findAddDestinationButton().props('toggleText')).toBe('Add streaming destination');
 
         await findHttpDropdownItem().trigger('click');
 
-        expect(findStreamDestinationEditor().exists()).toBe(true);
+        expect(findStreamHttpDestinationEditor().exists()).toBe(true);
       });
 
       it('exits edit mode when an external http destination is added', async () => {
         expect(findLoadingIcon().exists()).toBe(false);
-        expect(findStreamDestinationEditor().exists()).toBe(false);
+        expect(findStreamHttpDestinationEditor().exists()).toBe(false);
 
         await findHttpDropdownItem().trigger('click');
 
-        const streamDestinationEditorComponent = findStreamDestinationEditor();
+        const streamHttpDestinationEditorComponent = findStreamHttpDestinationEditor();
 
-        expect(streamDestinationEditorComponent.exists()).toBe(true);
+        expect(streamHttpDestinationEditorComponent.exists()).toBe(true);
 
-        streamDestinationEditorComponent.vm.$emit('added');
+        streamHttpDestinationEditorComponent.vm.$emit('added');
         await waitForPromises();
 
         expect(findSuccessMessage().text()).toBe(ADD_STREAM_MESSAGE);
@@ -294,14 +297,14 @@ describe('AuditEventsStream', () => {
       it('clears the success message if an error occurs afterwards', async () => {
         await findHttpDropdownItem().trigger('click');
 
-        findStreamDestinationEditor().vm.$emit('added');
+        findStreamHttpDestinationEditor().vm.$emit('added');
         await waitForPromises();
 
         expect(findSuccessMessage().text()).toBe(ADD_STREAM_MESSAGE);
 
         await findHttpDropdownItem().trigger('click');
 
-        await findStreamDestinationEditor().vm.$emit('error');
+        await findStreamHttpDestinationEditor().vm.$emit('error');
 
         expect(findSuccessMessage().exists()).toBe(false);
       });
@@ -353,17 +356,17 @@ describe('AuditEventsStream', () => {
         });
 
         it('shows the items', () => {
-          expect(findStreamItems()).toHaveLength(mockAllConsolidatedAPIDestinations.length);
+          expect(findStreamItems()).toHaveLength(mockAllAPIDestinations.length);
 
           findStreamItems().wrappers.forEach((streamItem, index) => {
-            expect(streamItem.props('item').id).toBe(mockAllConsolidatedAPIDestinations[index].id);
+            expect(streamItem.props('item').id).toBe(mockAllAPIDestinations[index].id);
           });
         });
 
         it('captures an error when the destination category is not recognized', async () => {
           const unknownAPIDestination = {
             __typename: 'GroupAuditEventStreamingDestination',
-            id: 'gid://gitlab/AuditEvents::Group::ExternalStreamingDestination/1',
+            id: 'mock-streaming-destination-1',
             name: 'Unknown Destination 1',
             category: 'something_else',
             secretToken: '',
@@ -373,7 +376,7 @@ describe('AuditEventsStream', () => {
           };
           const streamingDestinationsQueryUnknownCategory = jest
             .fn()
-            .mockResolvedValue(streamingDestinationDataPopulator([unknownAPIDestination]));
+            .mockResolvedValue(groupStreamingDestinationDataPopulator([unknownAPIDestination]));
           const apolloProvider = createMockApollo([
             [groupStreamingDestinationsQuery, streamingDestinationsQueryUnknownCategory],
           ]);
@@ -388,6 +391,30 @@ describe('AuditEventsStream', () => {
           expect(Sentry.captureException).toHaveBeenCalledWith(
             new Error('Unknown destination category: something_else'),
           );
+        });
+
+        it('updates list when destination is removed', async () => {
+          await waitForPromises();
+
+          expect(findLoadingIcon().exists()).toBe(false);
+          expect(streamingDestinationsQuerySpy).toHaveBeenCalledTimes(1);
+
+          const currentLength = findStreamItems().length;
+          findStreamItems().at(0).vm.$emit('deleted');
+          await waitForPromises();
+          expect(findStreamItems()).toHaveLength(currentLength - 1);
+          expect(findSuccessMessage().text()).toBe(DELETE_STREAM_MESSAGE);
+        });
+
+        it('shows destination editor when entering edit mode', async () => {
+          expect(findLoadingIcon().exists()).toBe(false);
+          expect(findStreamDestinationEditor().exists()).toBe(false);
+
+          expect(findAddDestinationButton().props('toggleText')).toBe('Add streaming destination');
+
+          await findHttpDropdownItem().trigger('click');
+
+          expect(findStreamDestinationEditor().exists()).toBe(true);
         });
       });
     });
@@ -521,21 +548,21 @@ describe('AuditEventsStream', () => {
       });
 
       it('shows http destination editor', async () => {
-        expect(findStreamDestinationEditor().exists()).toBe(false);
+        expect(findStreamHttpDestinationEditor().exists()).toBe(false);
 
         await findHttpDropdownItem().trigger('click');
 
-        expect(findStreamDestinationEditor().exists()).toBe(true);
+        expect(findStreamHttpDestinationEditor().exists()).toBe(true);
       });
 
       it('exits edit mode when an http external destination is added', async () => {
-        expect(findStreamDestinationEditor().exists()).toBe(false);
+        expect(findStreamHttpDestinationEditor().exists()).toBe(false);
 
         await findHttpDropdownItem().trigger('click');
 
-        expect(findStreamDestinationEditor().exists()).toBe(true);
+        expect(findStreamHttpDestinationEditor().exists()).toBe(true);
 
-        findStreamDestinationEditor().vm.$emit('added');
+        findStreamHttpDestinationEditor().vm.$emit('added');
         await waitForPromises();
 
         expect(findSuccessMessage().text()).toBe(ADD_STREAM_MESSAGE);
@@ -586,14 +613,14 @@ describe('AuditEventsStream', () => {
       it('clears the success message if an error occurs afterwards', async () => {
         await findHttpDropdownItem().trigger('click');
 
-        findStreamDestinationEditor().vm.$emit('added');
+        findStreamHttpDestinationEditor().vm.$emit('added');
         await waitForPromises();
 
         expect(findSuccessMessage().text()).toBe(ADD_STREAM_MESSAGE);
 
         await findHttpDropdownItem().trigger('click');
 
-        await findStreamDestinationEditor().vm.$emit('error');
+        await findStreamHttpDestinationEditor().vm.$emit('error');
 
         expect(findSuccessMessage().exists()).toBe(false);
       });
@@ -649,11 +676,24 @@ describe('AuditEventsStream', () => {
         });
 
         it('shows the items', () => {
-          expect(findStreamItems()).toHaveLength(mockAllConsolidatedAPIDestinations.length);
+          expect(findStreamItems()).toHaveLength(mockAllAPIDestinations.length);
 
           findStreamItems().wrappers.forEach((streamItem, index) => {
-            expect(streamItem.props('item').id).toBe(mockAllConsolidatedAPIDestinations[index].id);
+            expect(streamItem.props('item').id).toBe(mockAllAPIDestinations[index].id);
           });
+        });
+
+        it('updates list when destination is removed', async () => {
+          await waitForPromises();
+
+          expect(findLoadingIcon().exists()).toBe(false);
+          expect(instanceStreamingDestinationsQuerySpy).toHaveBeenCalledTimes(1);
+
+          const currentLength = findStreamItems().length;
+          findStreamItems().at(0).vm.$emit('deleted');
+          await waitForPromises();
+          expect(findStreamItems()).toHaveLength(currentLength - 1);
+          expect(findSuccessMessage().text()).toBe(DELETE_STREAM_MESSAGE);
         });
       });
     });

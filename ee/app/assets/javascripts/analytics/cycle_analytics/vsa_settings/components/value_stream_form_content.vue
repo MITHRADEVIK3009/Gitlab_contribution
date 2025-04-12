@@ -1,8 +1,6 @@
 <script>
 import { GlAlert, GlButton, GlForm, GlFormInput, GlFormGroup, GlFormRadioGroup } from '@gitlab/ui';
 import { cloneDeep, uniqueId } from 'lodash';
-// eslint-disable-next-line no-restricted-imports
-import { mapState, mapGetters } from 'vuex';
 import { filterStagesByHiddenStatus } from '~/analytics/cycle_analytics/utils';
 import { swapArrayItems } from '~/lib/utils/array_utility';
 import { sprintf } from '~/locale';
@@ -63,7 +61,7 @@ export default {
     ValueStreamFormContentActions,
   },
   mixins: [Tracking.mixin()],
-  inject: ['vsaPath'],
+  inject: ['vsaPath', 'namespaceFullPath', 'stageEvents'],
   props: {
     initialData: {
       type: Object,
@@ -101,11 +99,6 @@ export default {
     };
   },
   computed: {
-    ...mapState(['formEvents', 'selectedValueStream']),
-    ...mapGetters(['namespaceRestApiRequestPath']),
-    selectedValueStreamId() {
-      return this.selectedValueStream?.id || -1;
-    },
     isValueStreamNameValid() {
       return !this.nameErrors?.length;
     },
@@ -180,14 +173,14 @@ export default {
         });
     },
     submitRequest() {
-      const { isEditing, namespaceRestApiRequestPath, initialData, submitParams } = this;
+      const { isEditing, namespaceFullPath, initialData, submitParams } = this;
       return isEditing
         ? updateValueStream({
-            namespacePath: namespaceRestApiRequestPath,
+            namespacePath: namespaceFullPath,
             valueStreamId: initialData.id,
             data: submitParams,
           })
-        : createValueStream(namespaceRestApiRequestPath, submitParams);
+        : createValueStream(namespaceFullPath, submitParams);
     },
     stageGroupLabel(index) {
       return sprintf(this.$options.i18n.STAGE_INDEX, { index: index + 1 });
@@ -203,7 +196,7 @@ export default {
         validateStage({
           currentStage: stage,
           allStageNames: this.currentValueStreamStageNames,
-          labelEvents: getLabelEventsIdentifiers(this.formEvents),
+          labelEvents: getLabelEventsIdentifiers(this.stageEvents),
         }),
       );
     },
@@ -380,7 +373,6 @@ export default {
                 v-if="stage.custom"
                 :stage-label="stageGroupLabel(activeStageIndex)"
                 :stage="stage"
-                :stage-events="formEvents"
                 :index="activeStageIndex"
                 :total-stages="stages.length"
                 :errors="fieldErrors(activeStageIndex)"
@@ -392,7 +384,6 @@ export default {
                 v-else
                 :stage-label="stageGroupLabel(activeStageIndex)"
                 :stage="stage"
-                :stage-events="formEvents"
                 :index="activeStageIndex"
                 :total-stages="stages.length"
                 :errors="fieldErrors(activeStageIndex)"
@@ -438,7 +429,6 @@ export default {
         class="gl-mt-6"
         :is-editing="isEditing"
         :is-loading="isSubmitting"
-        :value-stream-id="selectedValueStreamId"
         @clickPrimaryAction="onSubmit"
         @clickAddStageAction="onAddStage"
       />

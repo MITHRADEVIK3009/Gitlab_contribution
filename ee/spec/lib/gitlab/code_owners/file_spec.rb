@@ -16,6 +16,12 @@ RSpec.describe Gitlab::CodeOwners::File, feature_category: :source_code_manageme
 
   subject(:file) { described_class.new(blob) }
 
+  describe '#errors' do
+    subject(:errors) { file.errors }
+
+    it { is_expected.to be_instance_of(Gitlab::CodeOwners::Errors) }
+  end
+
   describe '#parsed_data' do
     def owner_line(pattern)
       file.parsed_data["codeowners"][pattern].owner_line
@@ -45,23 +51,6 @@ RSpec.describe Gitlab::CodeOwners::File, feature_category: :source_code_manageme
         expect(parsed['Ruby']['/**/*.rb'].owner_line).to eq('@ruby-devs')
         expect(parsed['Ruby']['/config/example.yml'].owner_line).to eq('@config-yml')
         expect(parsed['Ruby']['/config/**/*.rb'].exclusion).to be(true)
-      end
-
-      context 'when "codeowners_file_exclusions" is disabled' do
-        before do
-          stub_feature_flags(codeowners_file_exclusions: false)
-        end
-
-        it 'does not mark excluded entries per section' do
-          parsed = file.parsed_data
-
-          expect(parsed['codeowners'].keys).to contain_exactly('/**/*', '/**/!*.rb')
-          expect(parsed['codeowners']['/**/*'].owner_line).to eq('@group-x')
-
-          expect(parsed['Ruby'].keys).to contain_exactly('/**/*.rb', '/config/example.yml', '/**/!/config/**/*.rb')
-          expect(parsed['Ruby']['/**/*.rb'].owner_line).to eq('@ruby-devs')
-          expect(parsed['Ruby']['/config/example.yml'].owner_line).to eq('@config-yml')
-        end
       end
     end
 
@@ -484,6 +473,13 @@ RSpec.describe Gitlab::CodeOwners::File, feature_category: :source_code_manageme
         CONTENT
       end
 
+      before_all do
+        group_x = create(:group, name: 'group-x')
+        create(:project_group_link, project: project, group: group_x)
+        ruby_devs = create(:group, name: 'ruby-devs')
+        create(:project_group_link, project: project, group: ruby_devs)
+      end
+
       before do
         allow(Gitlab::CodeOwners::UserPermissionCheck).to receive(:new).and_return(instance_double(
           Gitlab::CodeOwners::UserPermissionCheck, errors: []))
@@ -509,7 +505,7 @@ RSpec.describe Gitlab::CodeOwners::File, feature_category: :source_code_manageme
         expect(entries).to be_empty
       end
 
-      it 'does not require owners for exclusion patterns' do
+      it 'does not require owners for exclusion patterns', :aggregate_failures do
         expect(file.valid?).to eq(true)
 
         expect(file.errors).to be_empty
@@ -533,22 +529,6 @@ RSpec.describe Gitlab::CodeOwners::File, feature_category: :source_code_manageme
           expect(regular_entry.owner_line).to eq('@group-x')
           expect(temp_entry).to be_empty
           expect(nested_temp_entry).to be_empty
-        end
-
-        context 'when "codeowners_file_exclusions" is disabled' do
-          before do
-            stub_feature_flags(codeowners_file_exclusions: false)
-          end
-
-          it 'handles nested path exclusions correctly' do
-            regular_entry = file.entries_for_path('app/models/user.rb').first
-            temp_entry = file.entries_for_path('app/temp/temp.rb').first
-            nested_temp_entry = file.entries_for_path('app/models/temp/file.rb').first
-
-            expect(regular_entry.owner_line).to eq('@group-x')
-            expect(temp_entry.owner_line).to eq('@group-x')
-            expect(nested_temp_entry.owner_line).to eq('@group-x')
-          end
         end
       end
     end
@@ -589,19 +569,12 @@ RSpec.describe Gitlab::CodeOwners::File, feature_category: :source_code_manageme
 
         expect(file.errors).to match_array(
           [
-            Gitlab::CodeOwners::Error.new(message: :missing_entry_owner, line_number: 1, path: 'CODEOWNERS'),
-            Gitlab::CodeOwners::Error.new(message: :missing_section_name, line_number: 3, path: 'CODEOWNERS'),
-            Gitlab::CodeOwners::Error.new(message: :invalid_approval_requirement, line_number: 6, path: 'CODEOWNERS'),
-            Gitlab::CodeOwners::Error.new(message: :invalid_section_format, line_number: 9, path: 'CODEOWNERS'),
-            Gitlab::CodeOwners::Error.new(message: :malformed_entry_owner, line_number: 9, path: 'CODEOWNERS')
+            Gitlab::CodeOwners::Error.new(:missing_entry_owner, 1),
+            Gitlab::CodeOwners::Error.new(:missing_section_name, 3),
+            Gitlab::CodeOwners::Error.new(:invalid_approval_requirement, 6),
+            Gitlab::CodeOwners::Error.new(:invalid_section_format, 9)
           ]
         )
-      end
-
-      it 'does not call UserPermissionCheck' do
-        expect(Gitlab::CodeOwners::UserPermissionCheck).not_to receive(:new)
-
-        file.valid?
       end
 
       context 'with malformed owners' do
@@ -621,7 +594,7 @@ RSpec.describe Gitlab::CodeOwners::File, feature_category: :source_code_manageme
 
             expect(file.errors).to match_array(
               [
-                Gitlab::CodeOwners::Error.new(message: :malformed_entry_owner, line_number: 5, path: 'CODEOWNERS')
+                Gitlab::CodeOwners::Error.new(:malformed_entry_owner, 5)
               ]
             )
           end
@@ -643,7 +616,7 @@ RSpec.describe Gitlab::CodeOwners::File, feature_category: :source_code_manageme
 
             expect(file.errors).to match_array(
               [
-                Gitlab::CodeOwners::Error.new(message: :malformed_entry_owner, line_number: 5, path: 'CODEOWNERS')
+                Gitlab::CodeOwners::Error.new(:malformed_entry_owner, 5)
               ]
             )
           end
@@ -657,21 +630,127 @@ RSpec.describe Gitlab::CodeOwners::File, feature_category: :source_code_manageme
           file1 @reference
 
           README.md @other_reference
-
         CONTENT
       end
 
-      it 'calls UserPermissionCheck' do
-        expect(Gitlab::CodeOwners::UserPermissionCheck).to receive(:new).with(
-          project,
-          [
-            a_kind_of(Gitlab::CodeOwners::Entry),
-            a_kind_of(Gitlab::CodeOwners::Entry)
-          ],
-          limit: described_class::MAX_REFERENCES
-        ).and_return(instance_double(Gitlab::CodeOwners::UserPermissionCheck, errors: []))
+      it 'calls Gitlab::CodeOwners::OwnerValidation::Process' do
+        expect(Gitlab::CodeOwners::OwnerValidation::Process)
+          .to receive(:new)
+          .with(project, file)
+          .and_return(instance_double(Gitlab::CodeOwners::OwnerValidation::Process, execute: nil))
 
         file.valid?
+      end
+    end
+
+    context 'when accessible_code_owners_validation feature is disabled' do
+      before do
+        stub_feature_flags(accessible_code_owners_validation: false)
+      end
+
+      context 'when codeowners file has syntax errors' do
+        let(:file_content) do
+          <<~CONTENT
+          *.rb
+
+          []
+          *_spec.rb @gl-test
+
+          ^[Optional][5]
+          *.txt @user
+
+          [Invalid section
+
+          [OK section header]
+          CONTENT
+        end
+
+        it 'detects syntax errors' do
+          expect(file.valid?).to eq(false)
+
+          expect(file.errors).to contain_exactly(
+            Gitlab::CodeOwners::Error.new(:missing_entry_owner, 1),
+            Gitlab::CodeOwners::Error.new(:missing_section_name, 3),
+            Gitlab::CodeOwners::Error.new(:invalid_approval_requirement, 6),
+            Gitlab::CodeOwners::Error.new(:invalid_section_format, 9)
+          )
+        end
+
+        it 'does not call UserPermissionCheck' do
+          expect(Gitlab::CodeOwners::UserPermissionCheck).not_to receive(:new)
+
+          file.valid?
+        end
+
+        context 'with malformed owners' do
+          context 'when entry owner is invalid' do
+            let(:file_content) do
+              <<~CONTENT
+              # Regular owner
+              *.rb @valid-user
+
+              # Just invalid owners
+              *.js not_a_user_not_an_email
+              CONTENT
+            end
+
+            it 'detects the invalid owner' do
+              expect(file.valid?).to eq(false)
+
+              expect(file.errors).to match_array(
+                [
+                  Gitlab::CodeOwners::Error.new(:malformed_entry_owner, 5)
+                ]
+              )
+            end
+          end
+
+          context 'when entry owner is a mix of invalid and valid owners' do
+            let(:file_content) do
+              <<~CONTENT
+                # Regular owner
+                *.rb @valid-user
+
+                # Mixed valid and invalid owners
+                *.js malformed @valid-user @valid-group another_malformed
+              CONTENT
+            end
+
+            it 'detects any invalid owner' do
+              expect(file.valid?).to eq(false)
+
+              expect(file.errors).to match_array(
+                [
+                  Gitlab::CodeOwners::Error.new(:malformed_entry_owner, 5)
+                ]
+              )
+            end
+          end
+        end
+      end
+
+      context 'when the codeowners file does not have syntax errors' do
+        let(:file_content) do
+          <<~CONTENT
+            file1 @reference
+
+            README.md @other_reference
+
+          CONTENT
+        end
+
+        it 'calls UserPermissionCheck' do
+          expect(Gitlab::CodeOwners::UserPermissionCheck).to receive(:new).with(
+            project,
+            [
+              a_kind_of(Gitlab::CodeOwners::Entry),
+              a_kind_of(Gitlab::CodeOwners::Entry)
+            ],
+            limit: described_class::MAX_REFERENCES
+          ).and_return(instance_double(Gitlab::CodeOwners::UserPermissionCheck, errors: []))
+
+          file.valid?
+        end
       end
     end
   end

@@ -39,7 +39,7 @@ RSpec.describe 'Project', :js, feature_category: :groups_and_projects do
 
         expect(page).to have_content("This project is pending deletion, and will be deleted on #{deletion_date}. Repository and other project resources are read-only.")
 
-        visit removed_dashboard_projects_path
+        visit inactive_dashboard_projects_path
 
         expect(page).to have_content(project_to_delete.name_with_namespace)
       end
@@ -47,6 +47,7 @@ RSpec.describe 'Project', :js, feature_category: :groups_and_projects do
 
     context 'when adjourned_deletion_for_projects_and_groups is enabled at the instance level' do
       before do
+        stub_feature_flags(downtier_delayed_deletion: false)
         stub_licensed_features(adjourned_deletion_for_projects_and_groups: true)
       end
 
@@ -105,6 +106,7 @@ RSpec.describe 'Project', :js, feature_category: :groups_and_projects do
     context 'when adjourned_deletion_for_projects_and_groups is not enabled at the instance level' do
       before do
         stub_licensed_features(adjourned_deletion_for_projects_and_groups: false)
+        stub_feature_flags(downtier_delayed_deletion: false)
         sign_in user
         visit edit_project_path(project)
       end

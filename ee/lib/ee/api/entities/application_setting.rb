@@ -24,6 +24,7 @@ module EE
           expose :updating_name_disabled_for_users, if: ->(_instance, _opts) { ::License.feature_available?(:disable_name_update_for_users) }
           expose :maven_package_requests_forwarding, if: ->(_instance, _opts) { ::License.feature_available?(:package_forwarding) }
           expose :npm_package_requests_forwarding, if: ->(_instance, _opts) { ::License.feature_available?(:package_forwarding) }
+          expose :virtual_registries_endpoints_api_limit, if: ->(_instance, _opts) { ::License.feature_available?(:packages_virtual_registry) }
           expose :secret_push_protection_available, if: ->(_instance, _opts) { ::License.feature_available?(:secret_push_protection) }
           expose :secret_push_protection_available,
             if: ->(_instance, _opts) { ::License.feature_available?(:secret_push_protection) },
@@ -45,6 +46,7 @@ module EE
           end
           expose :duo_features_enabled, if: ->(_instance, _opts) { ::License.ai_features_available? }
           expose :lock_duo_features_enabled, if: ->(_instance, _opts) { ::License.ai_features_available? }
+          expose :enabled_expanded_logging, if: ->(_instance, _opts) { ::License.ai_features_available? }
           expose :disabled_direct_code_suggestions, if: ->(_instance, _opts) { CloudConnector::AvailableServices.find_by_name(:code_suggestions)&.purchased? }
           expose :allow_top_level_group_owners_to_create_service_accounts, if: ->(_instance, _opts) { ::License.feature_available?(:service_accounts) }
         end

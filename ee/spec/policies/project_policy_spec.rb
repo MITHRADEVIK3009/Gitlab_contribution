@@ -44,7 +44,7 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
 
     let(:auditor_permissions) do
       %i[
-        download_code download_wiki_code read_project read_issue_board read_issue_board_list
+        download_code download_wiki_code read_project read_project_metadata read_issue_board read_issue_board_list
         read_project_for_iids read_issue_iid read_merge_request_iid read_wiki
         read_issue read_label read_issue_link read_milestone
         read_snippet read_project_member read_note read_cycle_analytics
@@ -1585,7 +1585,7 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
 
       context 'when on SAAS', :saas do
         context 'with pro subscription' do
-          let(:subscription_purchase) { create(:gitlab_subscription_add_on_purchase, :gitlab_duo_pro, namespace: group) }
+          let(:subscription_purchase) { create(:gitlab_subscription_add_on_purchase, :duo_pro, namespace: group) }
 
           it_behaves_like 'ai permission to', :read_pro_ai_analytics
         end
@@ -1599,7 +1599,7 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
 
       context 'when on self-managed' do
         context 'with pro subscription' do
-          let(:subscription_purchase) { create(:gitlab_subscription_add_on_purchase, :gitlab_duo_pro, :self_managed) }
+          let(:subscription_purchase) { create(:gitlab_subscription_add_on_purchase, :duo_pro, :self_managed) }
 
           it_behaves_like 'ai permission to', :read_pro_ai_analytics
         end
@@ -3252,7 +3252,7 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
       shared_examples 'admin custom roles abilities' do
         context 'when custom roles feature is unavailable' do
           before do
-            create(:admin_role, *member_role_abilities, user: current_user)
+            create(:admin_member_role, *member_role_abilities, user: current_user)
 
             stub_licensed_features(custom_roles: false)
           end
@@ -3267,7 +3267,7 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
 
           context 'when a role enables the abilities' do
             before do
-              create(:admin_role, *member_role_abilities, user: current_user)
+              create(:admin_member_role, *member_role_abilities, user: current_user)
             end
 
             it { expect_allowed(*allowed_abilities) }
@@ -3282,6 +3282,13 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
       context 'for an admin member role with read_admin_dashboard true' do
         let(:member_role_abilities) { [:read_admin_dashboard] }
         let(:allowed_abilities) { %i[read_member_access_request] }
+
+        it_behaves_like 'admin custom roles abilities'
+      end
+
+      context 'for an admin member role with read_admin_cicd true' do
+        let(:member_role_abilities) { [:read_admin_cicd] }
+        let(:allowed_abilities) { %i[read_project_metadata] }
 
         it_behaves_like 'admin custom roles abilities'
       end
@@ -3782,46 +3789,28 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
       end
     end
 
-    describe 'summarize_new_merge_request policy' do
-      let_it_be(:namespace) { group }
-      let_it_be(:project) { private_project }
-      let_it_be(:current_user) { maintainer }
-
+    describe 'access_summarize_new_merge_request' do
       let(:authorizer) { instance_double(::Gitlab::Llm::FeatureAuthorizer) }
+      let(:current_user) { user_can_create_mr ? developer : nil }
 
-      before do
-        allow(::Gitlab::Llm::FeatureAuthorizer).to receive(:new).and_return(authorizer)
-        allow(project).to receive(:namespace).and_return(namespace)
+      where(:feature_flag_enabled, :llm_authorized, :user_can_create_mr, :expected_result) do
+        true  | true  | true  | be_allowed(:access_summarize_new_merge_request)
+        true  | true  | false | be_disallowed(:access_summarize_new_merge_request)
+        true  | false | true  | be_disallowed(:access_summarize_new_merge_request)
+        false | true  | true  | be_disallowed(:access_summarize_new_merge_request)
       end
 
-      context "when feature is authorized" do
+      with_them do
         before do
-          allow(authorizer).to receive(:allowed?).and_return(true)
+          # Setup feature flag
+          stub_feature_flags(add_ai_summary_for_new_mr: feature_flag_enabled)
+
+          # Setup LLM authorizer
+          allow(::Gitlab::Llm::FeatureAuthorizer).to receive(:new).and_return(authorizer)
+          allow(authorizer).to receive(:allowed?).and_return(llm_authorized)
         end
 
-        it { is_expected.to be_allowed(:summarize_new_merge_request) }
-
-        context 'when add_ai_summary_for_new_mr feature flag is disabled' do
-          before do
-            stub_feature_flags(add_ai_summary_for_new_mr: false)
-          end
-
-          it { is_expected.to be_disallowed(:summarize_new_merge_request) }
-        end
-
-        context 'when user cannot create_merge_request_in' do
-          let(:current_user) { guest }
-
-          it { is_expected.to be_disallowed(:summarize_new_merge_request) }
-        end
-      end
-
-      context "when feature is not authorized" do
-        before do
-          allow(authorizer).to receive(:allowed?).and_return(false)
-        end
-
-        it { is_expected.to be_disallowed(:summarize_new_merge_request) }
+        it { is_expected.to expected_result }
       end
     end
 
@@ -4849,6 +4838,36 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
 
         it { is_expected.to be_disallowed(:create_epic) }
       end
+    end
+  end
+
+  describe 'access_description_composer' do
+    let(:authorizer) { instance_double(::Gitlab::Llm::FeatureAuthorizer) }
+    let(:current_user) { can_read_mr ? reporter : nil }
+
+    where(:duo_features_enabled, :feature_flag_enabled, :llm_authorized, :can_read_mr, :expected_result) do
+      true  | true  | true  | true  | be_allowed(:access_description_composer)
+      true  | true  | true  | false | be_disallowed(:access_description_composer)
+      true  | false | true  | true  | be_disallowed(:access_description_composer)
+      true  | true  | false | true  | be_disallowed(:access_description_composer)
+      false | true  | true  | true  | be_disallowed(:access_description_composer)
+    end
+
+    with_them do
+      before do
+        allow(project)
+          .to receive_message_chain(:project_setting, :duo_features_enabled?)
+          .and_return(duo_features_enabled)
+
+        stub_feature_flags(mr_description_composer: feature_flag_enabled)
+
+        if current_user
+          allow(::Gitlab::Llm::FeatureAuthorizer).to receive(:new).and_return(authorizer)
+          allow(authorizer).to receive(:allowed?).and_return(llm_authorized)
+        end
+      end
+
+      it { is_expected.to expected_result }
     end
   end
 end

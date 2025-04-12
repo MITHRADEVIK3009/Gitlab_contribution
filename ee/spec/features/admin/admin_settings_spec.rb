@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe 'Admin updates EE-only settings' do
+RSpec.describe 'Admin updates EE-only settings', feature_category: :shared do
   include StubENV
   include Spec::Support::Helpers::ModalHelpers
   include ListboxHelpers
@@ -16,7 +16,7 @@ RSpec.describe 'Admin updates EE-only settings' do
     allow(Gitlab::Elastic::Helper.default).to receive(:index_exists?).and_return(true)
   end
 
-  context 'Geo settings', feature_category: :geo_replication do
+  describe 'Geo settings', feature_category: :geo_replication do
     context 'when the license has Geo feature' do
       before do
         visit admin_geo_settings_path
@@ -43,18 +43,20 @@ RSpec.describe 'Admin updates EE-only settings' do
     end
   end
 
-  it 'enables external authentication', feature_category: :system_access do
-    visit general_admin_application_settings_path
-    within_testid('external-auth-settings') do
-      check 'Enable classification control using an external service'
-      fill_in 'Default classification label', with: 'default'
-      click_button 'Save changes'
-    end
+  describe 'external authentication', feature_category: :system_access do
+    it 'enables external authentication' do
+      visit general_admin_application_settings_path
+      within_testid('external-auth-settings') do
+        check 'Enable classification control using an external service'
+        fill_in 'Default classification label', with: 'default'
+        click_button 'Save changes'
+      end
 
-    expect(page).to have_content 'Application settings saved successfully'
+      expect(page).to have_content 'Application settings saved successfully'
+    end
   end
 
-  context 'Elasticsearch settings', :elastic_delete_by_query, feature_category: :global_search do
+  describe 'Search settings', :elastic_delete_by_query, feature_category: :global_search do
     let(:elastic_search_license) { true }
     let(:admin) { create(:admin) }
 
@@ -231,7 +233,7 @@ RSpec.describe 'Admin updates EE-only settings' do
     end
   end
 
-  context 'Templates page', feature_category: :importers do
+  describe 'Templates page', feature_category: :importers do
     before do
       visit templates_admin_application_settings_path
     end
@@ -279,7 +281,7 @@ RSpec.describe 'Admin updates EE-only settings' do
     end
   end
 
-  context 'Disable personal access tokens', feature_category: :system_access do
+  describe 'Disable personal access tokens', feature_category: :system_access do
     it 'does not show the setting when the feature is not licensed' do
       stub_licensed_features(disable_personal_access_tokens: false)
 
@@ -302,7 +304,7 @@ RSpec.describe 'Admin updates EE-only settings' do
     end
   end
 
-  context 'package registry settings', feature_category: :package_registry do
+  describe 'package registry settings', feature_category: :package_registry do
     before do
       visit ci_cd_admin_application_settings_path
     end
@@ -362,7 +364,44 @@ RSpec.describe 'Admin updates EE-only settings' do
     end
   end
 
-  context 'sign up settings', :js, feature_category: :user_profile do
+  context 'virtual registries settings', feature_category: :virtual_registry do
+    let(:dependency_proxy_feature_enabled) { true }
+
+    before do
+      stub_config(dependency_proxy: { enabled: dependency_proxy_feature_enabled })
+      visit ci_cd_admin_application_settings_path
+    end
+
+    it 'allows you to change the virtual_registries_endpoints_api_limit setting' do
+      within_testid('virtual-registries-form') do
+        fill_in 'application_setting[virtual_registries_endpoints_api_limit]', with: 500
+        click_button 'Save'
+      end
+
+      expect(current_settings.virtual_registries_endpoints_api_limit).to be 500
+    end
+
+    context 'when virtual_registry_maven is disabled' do
+      before do
+        stub_feature_flags(virtual_registry_maven: false)
+        visit ci_cd_admin_application_settings_path
+      end
+
+      it 'does not display the virtual registry settings' do
+        expect(page).not_to have_selector('[data-testid="virtual-registries-form"]')
+      end
+    end
+
+    context 'when dependency_proxy feature is disabled' do
+      let(:dependency_proxy_feature_enabled) { false }
+
+      it 'does not display the virtual registry settings' do
+        expect(page).not_to have_selector('[data-testid="virtual-registries-form"]')
+      end
+    end
+  end
+
+  describe 'sign up settings', :js, feature_category: :user_profile do
     before do
       visit general_admin_application_settings_path
     end
@@ -652,37 +691,6 @@ RSpec.describe 'Admin updates EE-only settings' do
 
         expect(page).to have_content 'Application settings update failed'
         expect(page).to have_content 'Namespace storage forks cost factor must be less than or equal to 1'
-      end
-    end
-  end
-
-  describe 'Analytics reports settings', feature_category: :value_stream_management do
-    before do
-      allow(Gitlab::ClickHouse).to receive(:configured?).and_return(true)
-    end
-
-    it 'enables clickhouse settings' do
-      visit general_admin_application_settings_path
-
-      page.within('#js-analytics-settings') do
-        check 'Enable ClickHouse'
-
-        click_button 'Save changes'
-      end
-
-      expect(page).to have_content 'Application settings saved successfully'
-      expect(current_settings.use_clickhouse_for_analytics).to be_truthy
-    end
-
-    context 'when ClickHouse is not configured' do
-      it 'disables checkbox to enable ClickHouse' do
-        allow(Gitlab::ClickHouse).to receive(:configured?).and_return(false)
-
-        visit general_admin_application_settings_path
-
-        page.within('#js-analytics-settings') do |page|
-          expect(page).to have_field('application_setting_use_clickhouse_for_analytics', disabled: true)
-        end
       end
     end
   end

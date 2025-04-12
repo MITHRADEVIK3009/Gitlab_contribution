@@ -66,7 +66,6 @@ module Registrations
       base_params = params
                       .require(:user)
                       .permit(
-                        :role,
                         :setup_for_company,
                         :registration_objective,
                         :onboarding_status_joining_project,
@@ -77,19 +76,6 @@ module Registrations
                       .merge(params.permit(:jobs_to_be_done_other))
                       .merge(onboarding_registration_type_params)
                       .merge(onboarding_in_progress: onboarding_status_presenter.continue_full_onboarding?)
-
-      # Since onboarding_status_joining_project is not a real db column(jsonb attribute), we need to convert it to
-      # boolean at this level.
-      base_params[:onboarding_status_joining_project] =
-        ::Gitlab::Utils.to_boolean(base_params[:onboarding_status_joining_project])
-
-      # Duplicate role information for role and onboarding_status_role
-      if base_params[:role].present?
-        base_params[:onboarding_status_role] = ::UserDetail.onboarding_status_roles[base_params[:role]]
-      else
-        base_params[:onboarding_status_role] = base_params[:onboarding_status_role].to_i
-        base_params[:role] = ::UserDetail.onboarding_status_roles.key(base_params[:onboarding_status_role])
-      end
 
       # Dup registration_objective info for registration_objective and onboarding_status_registration_objective
       if base_params[:registration_objective].present?
@@ -127,6 +113,14 @@ module Registrations
     end
 
     def update_success_path
+      Gitlab::AppLogger.info(
+        message: 'Welcome update success path',
+        username: current_user.username,
+        onboarding_in_progress: current_user.onboarding_in_progress,
+        onboarding_status: current_user.onboarding_status.to_json,
+        user_id: current_user.id
+      )
+
       if onboarding_status_presenter.continue_full_onboarding? # trials/regular registration on .com
         signup_onboarding_path
       elsif onboarding_status_presenter.single_invite? # invites w/o tasks due to order

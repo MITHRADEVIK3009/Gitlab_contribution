@@ -15,7 +15,7 @@ RSpec.describe Mutations::Ci::JobTokenScope::AddGroupOrProject, feature_category
     let_it_be(:target_project) { create(:project) }
     let_it_be(:target_project_path) { target_project.full_path }
 
-    let_it_be(:policies) { %w[read_containers read_packages] }
+    let_it_be(:policies) { %w[read_deployments read_packages] }
 
     let_it_be(:current_user) { create(:user) }
 
@@ -46,12 +46,18 @@ RSpec.describe Mutations::Ci::JobTokenScope::AddGroupOrProject, feature_category
       mutation.resolve(**mutation_args)
     end
 
+    before do
+      allow_next_found_instance_of(Project) do |project|
+        allow(project).to receive(:job_token_policies_enabled?).and_return(true)
+      end
+    end
+
     context 'when user adds target group to the job token scope' do
       let(:target) { target_group }
 
       let(:expected_audit_message) do
         "Group #{target_group_path} was added to list of allowed groups for #{project_path}, " \
-          "with default permissions: false, job token policies: read_containers, read_packages"
+          "with default permissions: false, job token policies: read_deployments, read_packages"
       end
 
       let(:event_name) { 'secure_ci_job_token_group_added' }
@@ -67,13 +73,15 @@ RSpec.describe Mutations::Ci::JobTokenScope::AddGroupOrProject, feature_category
         resolver
       end
 
-      context 'when feature-flag `add_policies_to_ci_job_token` is disabled' do
+      context 'when job token policies are disabled' do
         let(:expected_audit_message) do
           "Group #{target_group_path} was added to list of allowed groups for #{project_path}"
         end
 
         before do
-          stub_feature_flags(add_policies_to_ci_job_token: false)
+          allow_next_found_instance_of(Project) do |project|
+            allow(project).to receive(:job_token_policies_enabled?).and_return(false)
+          end
         end
 
         it 'logs an audit event without job token policies' do
@@ -104,7 +112,7 @@ RSpec.describe Mutations::Ci::JobTokenScope::AddGroupOrProject, feature_category
 
       let(:expected_audit_message) do
         "Project #{target_project_path} was added to inbound list of allowed projects for #{project_path}, " \
-          "with default permissions: false, job token policies: read_containers, read_packages"
+          "with default permissions: false, job token policies: read_deployments, read_packages"
       end
 
       let(:event_name) { 'secure_ci_job_token_project_added' }
@@ -120,13 +128,15 @@ RSpec.describe Mutations::Ci::JobTokenScope::AddGroupOrProject, feature_category
         resolver
       end
 
-      context 'when feature-flag `add_policies_to_ci_job_token` is disabled' do
+      context 'when job token policies are disabled' do
         let(:expected_audit_message) do
           "Project #{target_project_path} was added to inbound list of allowed projects for #{project_path}"
         end
 
         before do
-          stub_feature_flags(add_policies_to_ci_job_token: false)
+          allow_next_found_instance_of(Project) do |project|
+            allow(project).to receive(:job_token_policies_enabled?).and_return(false)
+          end
         end
 
         it 'logs an audit event without job token policies' do

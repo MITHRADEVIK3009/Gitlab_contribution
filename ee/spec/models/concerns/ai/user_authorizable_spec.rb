@@ -257,31 +257,38 @@ RSpec.describe Ai::UserAuthorizable, feature_category: :ai_abstraction_layer do
     it { is_expected.to eq(allowed) }
 
     context 'when amazon q integration is connected' do
+      let_it_be(:access_data) do
+        create(:cloud_connector_access, data: {
+          available_services: [
+            { name: "amazon_q_integration", serviceStartTime: 2.days.ago, bundledWith: %w[duo_amazon_q] }
+          ]
+        })
+      end
+
+      let_it_be(:gitlab_subscription_add_on_purchase) do
+        create(:gitlab_subscription_add_on_purchase, :self_managed, :duo_amazon_q)
+      end
+
       using RSpec::Parameterized::TableSyntax
 
-      where(:amazon_q_connected, :ff_enabled, :ai_feature, :service_name, :licensed_feature) do
-        false | true | :duo_chat | nil | :ai_features
-        true | true  | :duo_chat | :amazon_q_integration | :amazon_q
-        true | true  | :code_suggestions | :amazon_q_integration | :amazon_q
-        true | true  | :troubleshoot_job | :amazon_q_integration | :amazon_q
-        true | true  | :explain_vulnerability | :amazon_q_integration | :amazon_q
-        true | true  | :resolve_vulnerability | :amazon_q_integration | :amazon_q
-        true | true  | :summarize_comments | :amazon_q_integration | :amazon_q
-        true | true  | :sast | nil | :ai_features
-        true | false | :resolve_vulnerability | nil | :ai_features
+      where(:amazon_q_connected, :ai_feature, :service_name, :licensed_feature) do
+        false | :duo_chat              | nil                   | :ai_features
+        true  | :duo_chat              | :amazon_q_integration | :amazon_q
+        true  | :code_suggestions      | :amazon_q_integration | :amazon_q
+        true  | :troubleshoot_job      | :amazon_q_integration | :amazon_q
+        true  | :explain_vulnerability | :amazon_q_integration | :amazon_q
+        true  | :resolve_vulnerability | :amazon_q_integration | :amazon_q
+        true  | :summarize_comments    | :amazon_q_integration | :amazon_q
+        true  | :sast                  | nil                   | :ai_features
       end
 
       with_them do
         before do
           Ai::Setting.instance.update!(amazon_q_ready: amazon_q_connected)
           stub_licensed_features(amazon_q: true)
-          stub_feature_flags(amazon_q_chat_and_code_suggestions: ff_enabled)
         end
 
         it 'checks whether the feature is available in Amazon Q' do
-          expect(user).to receive(:allowed_to_use).with(ai_feature, service_name: service_name,
-            licensed_feature: licensed_feature).and_return(described_class::Response.new(allowed?: true))
-
           is_expected.to eq(true)
         end
       end
@@ -490,7 +497,7 @@ RSpec.describe Ai::UserAuthorizable, feature_category: :ai_abstraction_layer do
     it_behaves_like 'returns IDs of namespaces with duo add-on' do
       subject(:duo_namespace_ids) { user.duo_pro_add_on_available_namespace_ids }
 
-      let_it_be(:add_on_type) { :code_suggestions }
+      let_it_be(:add_on_type) { :duo_pro }
     end
   end
 
@@ -499,7 +506,7 @@ RSpec.describe Ai::UserAuthorizable, feature_category: :ai_abstraction_layer do
       it_behaves_like 'returns IDs of namespaces with duo add-on' do
         subject(:duo_namespace_ids) { user.duo_available_namespace_ids }
 
-        let_it_be(:add_on_type) { :code_suggestions }
+        let_it_be(:add_on_type) { :duo_pro }
       end
     end
 

@@ -48,6 +48,7 @@ query getComplianceFrameworkWithPolicies(
                 name
                 controlType
                 externalUrl
+                expression
               }
             }
           }
@@ -68,23 +69,23 @@ query getComplianceFrameworkWithPolicies(
           }
         }
         scanResultPolicies {
-          pageInfo {
-            startCursor
+          nodes {
+            name
           }
         }
         scanExecutionPolicies {
-          pageInfo {
-            startCursor
+          nodes {
+            name
           }
         }
         pipelineExecutionPolicies {
-          pageInfo {
-            startCursor
+          nodes {
+            name
           }
         }
         vulnerabilityManagementPolicies {
-          pageInfo {
-            startCursor
+          nodes {
+            name
           }
         }
       }

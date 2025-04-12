@@ -58,10 +58,8 @@ module EE
       before_save :set_next_execution_timestamp_to_now, if: ->(project) { project.mirror? && project.mirror_changed? && project.import_state }
 
       after_create :create_security_setting, unless: :security_setting
-      after_save :save_verification_details
 
       belongs_to :mirror_user, class_name: 'User'
-      belongs_to :deleting_user, foreign_key: 'marked_for_deletion_by_user_id', class_name: 'User'
 
       has_one :wiki_repository, class_name: 'Projects::WikiRepository', inverse_of: :project
       has_one :push_rule, ->(project) { project&.feature_available?(:push_rules) ? all : none }, inverse_of: :project
@@ -71,6 +69,7 @@ module EE
       has_one :google_cloud_platform_artifact_registry_integration, class_name: 'Integrations::GoogleCloudPlatform::ArtifactRegistry'
       has_one :google_cloud_platform_workload_identity_federation_integration, class_name: 'Integrations::GoogleCloudPlatform::WorkloadIdentityFederation'
       has_one :git_guardian_integration, class_name: 'Integrations::GitGuardian'
+      has_one :amazon_q_integration, class_name: 'Integrations::AmazonQ'
 
       has_one :status_page_setting, inverse_of: :project, class_name: 'StatusPage::ProjectSetting'
       has_many :compliance_framework_settings, class_name: 'ComplianceManagement::ComplianceFramework::ProjectSettings', inverse_of: :project
@@ -313,11 +312,9 @@ module EE
           project_features: { builds_access_level: ::ProjectFeature::ENABLED }
         )
       end
-      scope :aimed_for_deletion, ->(date) { where('marked_for_deletion_at <= ?', date).without_deleted }
       scope :with_repos_templates, -> { where(namespace_id: ::Gitlab::CurrentSettings.current_application_settings.custom_project_templates_group_id) }
       scope :with_groups_level_repos_templates, -> { joins("INNER JOIN namespaces ON projects.namespace_id = namespaces.custom_project_templates_group_id") }
       scope :with_designs, -> { where(id: ::DesignManagement::Design.select(:project_id).distinct) }
-      scope :with_deleting_user, -> { includes(:deleting_user) }
       scope :with_compliance_framework_settings, -> { preload(:compliance_framework_settings) }
       scope :with_compliance_management_frameworks, -> { preload(:compliance_management_frameworks) }
       scope :has_vulnerabilities, -> { joins(:project_setting).merge(::ProjectSetting.has_vulnerabilities) }
@@ -329,10 +326,6 @@ module EE
       scope :with_security_setting, -> { preload(:security_setting) }
       scope :without_security_setting, -> { left_outer_joins(:security_setting).where(project_security_settings: { project_id: nil }) }
       scope :with_scan_result_policy_reads, -> { preload(:scan_result_policy_reads) }
-
-      scope :by_marked_for_deletion_on, ->(marked_for_deletion_on) do
-        where(marked_for_deletion_at: marked_for_deletion_on)
-      end
 
       scope :with_total_repository_size_greater_than, ->(value) do
         statistics = ::ProjectStatistics.arel_table
@@ -439,9 +432,10 @@ module EE
           :repository_languages, :group, namespace: :owner)
       end
 
-      scope :without_zoekt_repositories, -> do
-        left_joins(:zoekt_repositories).where(zoekt_repositories: { id: nil })
-      end
+      scope :without_zoekt_repositories_for_index, ->(index_id) {
+        where("NOT EXISTS (SELECT 1 FROM zoekt_repositories WHERE zoekt_repositories.project_id = projects.id " \
+          "AND zoekt_repositories.zoekt_index_id = ?)", index_id)
+      }
 
       delegate :shared_runners_seconds, to: :statistics, allow_nil: true
 
@@ -504,10 +498,6 @@ module EE
 
       alias_attribute :fallback_approvals_required, :approvals_before_merge
 
-      ## marked_for_deletion_at is deprecated in our v5 REST API in favor of marked_for_deletion_on
-      ## https://docs.gitlab.com/ee/api/projects.html#removals-in-api-v5
-      alias_attribute :marked_for_deletion_on, :marked_for_deletion_at
-
       with_replicator Geo::ProjectRepositoryReplicator
 
       def security_statistics
@@ -529,10 +519,9 @@ module EE
       def jira_issue_association_required_to_merge_enabled?
         strong_memoize(:jira_issue_association_required_to_merge_enabled) do
           next false unless jira_issues_integration_available?
-          next false unless jira_integration&.active?
           next false unless feature_available?(:jira_issue_association_enforcement)
 
-          true
+          jira_integration&.active?
         end
       end
 
@@ -1153,31 +1142,34 @@ module EE
       geo_primary_http_url_to_repo(self)
     end
 
+    override :adjourned_deletion?
     def adjourned_deletion?
-      feature_available?(:adjourned_deletion_for_projects_and_groups) &&
-        adjourned_deletion_configured?
+      return super unless feature_available?(:adjourned_deletion_for_projects_and_groups)
+
+      adjourned_deletion_configured?
     end
 
+    override :adjourned_deletion_configured?
     def adjourned_deletion_configured?
-      ::Gitlab::CurrentSettings.deletion_adjourned_period > 0 &&
-        !personal?
+      return super unless License.feature_available?(:adjourned_deletion_for_projects_and_groups)
+
+      ::Gitlab::CurrentSettings.deletion_adjourned_period > 0 && !personal?
     end
 
+    override :marked_for_deletion?
     def marked_for_deletion?
-      marked_for_deletion_at.present? &&
-        License.feature_available?(:adjourned_deletion_for_projects_and_groups)
+      return super unless License.feature_available?(:adjourned_deletion_for_projects_and_groups)
+
+      marked_for_deletion_at.present?
     end
 
+    override :self_or_ancestor_marked_for_deletion
     def self_or_ancestor_marked_for_deletion
-      return unless feature_available?(:adjourned_deletion_for_projects_and_groups)
+      return super unless feature_available?(:adjourned_deletion_for_projects_and_groups)
       return self if marked_for_deletion?
 
       ancestors(hierarchy_order: :asc)
         .joins(:deletion_schedule).first
-    end
-
-    def permanent_deletion_date(date)
-      date + ::Gitlab::CurrentSettings.deletion_adjourned_period.days
     end
 
     def disable_overriding_approvers_per_merge_request
@@ -1252,7 +1244,7 @@ module EE
     end
 
     def prevent_merge_without_jira_issue?
-      jira_issue_association_required_to_merge_enabled? && prevent_merge_without_jira_issue
+      prevent_merge_without_jira_issue && jira_issue_association_required_to_merge_enabled?
     end
 
     def licensed_feature_available?(feature, user = nil)

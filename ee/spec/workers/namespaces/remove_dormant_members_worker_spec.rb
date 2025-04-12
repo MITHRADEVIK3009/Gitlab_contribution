@@ -76,6 +76,68 @@ RSpec.describe Namespaces::RemoveDormantMembersWorker, :saas, feature_category: 
             end.not_to change { Members::DeletionSchedule.count }
           end
         end
+
+        context 'with dormant enterprise users' do
+          let_it_be(:dormant_enterprise_user) { create(:enterprise_user, enterprise_group: group) }
+          let_it_be(:other_group_enterprise_user) { create(:enterprise_user) }
+          let_it_be(:dormant_regular_user) { create(:user) }
+
+          before do
+            create(:gitlab_subscription_seat_assignment, namespace: group, user: dormant_enterprise_user,
+              last_activity_on: 91.days.ago)
+            create(:gitlab_subscription_seat_assignment, namespace: group, user: other_group_enterprise_user,
+              last_activity_on: 91.days.ago)
+            create(:gitlab_subscription_seat_assignment, user: dormant_regular_user, last_activity_on: 91.days.ago)
+          end
+
+          it_behaves_like 'an idempotent worker' do
+            it 'deactivates dormant enterprise users' do
+              perform_work
+
+              expect(dormant_enterprise_user.reload.deactivated?).to be true
+              expect(other_group_enterprise_user.reload.deactivated?).to be false
+            end
+
+            it 'does not deactivate non-enterprise users' do
+              perform_work
+
+              expect(dormant_regular_user.reload.deactivated?).to be false
+            end
+
+            include_examples 'audit event logging' do
+              let_it_be(:admin) { create(:admin) }
+
+              let(:operation) { perform_work }
+
+              let(:fail_condition!) do
+                allow_next_found_instance_of(User) do |user|
+                  allow(user).to receive(:deactivate).and_return(false)
+                end
+              end
+
+              let(:attributes) do
+                {
+                  author_id: admin.id,
+                  entity_id: dormant_enterprise_user.id,
+                  entity_type: 'User',
+                  details: {
+                    author_class: 'User',
+                    author_name: admin.name,
+                    event_name: 'user_deactivate',
+                    custom_message: 'Deactivated user',
+                    target_details: dormant_enterprise_user.username,
+                    target_id: dormant_enterprise_user.id,
+                    target_type: 'User'
+                  }
+                }
+              end
+
+              before do
+                allow(::Users::Internal).to receive(:admin_bot).and_return(admin)
+              end
+            end
+          end
+        end
       end
     end
 

@@ -96,20 +96,6 @@ module EE
           .allow_cross_joins_across_databases(url: "https://gitlab.com/gitlab-org/gitlab/-/issues/419988")
       end
 
-      scope :by_subscription_history_for_expired_duo_enterprise_add_on, ->(latest_history) do
-        subscription_add_on_purchases = GitlabSubscriptions::AddOnPurchase.arel_table
-        add_ons = GitlabSubscriptions::AddOn.arel_table
-
-        joins(subscription_add_on_purchases: :add_on)
-           .joins(
-             arel_table.join(latest_history, Arel::Nodes::InnerJoin)
-                       .on(latest_history[:namespace_id].eq(arel_table[:id]))
-                       .join_sources
-           )
-           .where(latest_history[:last_created_at].gt(subscription_add_on_purchases[:expires_on]))
-           .where(add_ons[:name].eq(:duo_enterprise))
-      end
-
       scope :not_duo_pro_or_no_add_on, -> do
         # We return any namespace that does not have a duo pro add on.
         # We get all namespaces that do not have an add on from the left_joins and the
@@ -134,19 +120,6 @@ module EE
             ).or(GitlabSubscriptions::AddOnPurchase.arel_table[:subscription_add_on_id].eq(nil)))
       end
 
-      scope :no_active_duo_pro_trial, -> do
-        today = Date.current
-        add_on_purchases = GitlabSubscriptions::AddOnPurchase.arel_table
-        no_add_on = add_on_purchases[:subscription_add_on_id].eq(nil)
-        not_started_yet = add_on_purchases[:started_at].gt(today)
-        not_a_trial = add_on_purchases[:trial].eq(false)
-        not_duo_pro = GitlabSubscriptions::AddOn.arel_table[:name].not_eq(:code_suggestions)
-        is_expired = add_on_purchases[:expires_on].lteq(today)
-
-        left_joins(subscription_add_on_purchases: :add_on)
-          .where(no_add_on.or(not_started_yet.or(not_a_trial.or(not_duo_pro.or(is_expired)))))
-      end
-
       scope :with_feature_available_in_plan, ->(feature) do
         plans = GitlabSubscriptions::Features.saas_plans_with_feature(feature)
         matcher = ::Plan.by_name(plans)
@@ -161,6 +134,11 @@ module EE
         joins("INNER JOIN \"namespace_settings\" \
           ON \"namespace_settings\".\"namespace_id\" = \"namespaces\".traversal_ids[1]")
           .where(namespace_settings: { experiment_features_enabled: true })
+      end
+
+      scope :namespace_settings_with_duo_nano_features_enabled, -> do
+        joins(:namespace_settings)
+          .where(namespace_settings: { duo_nano_features_enabled: true })
       end
 
       scope :with_ai_supported_plan, ->(feature = :ai_features) do
@@ -185,8 +163,11 @@ module EE
       delegate :eligible_additional_purchased_storage_size, :additional_purchased_storage_size=,
         :additional_purchased_storage_ends_on, :additional_purchased_storage_ends_on=,
         to: :namespace_limit, allow_nil: true
-      delegate :duo_features_enabled, :lock_duo_features_enabled, :duo_availability, to: :namespace_settings,
-        allow_nil: true
+      delegate :duo_nano_features_enabled, :duo_features_enabled, :lock_duo_features_enabled, :duo_availability,
+        to: :namespace_settings, allow_nil: true
+      delegate :pipeline_execution_policies_per_configuration_limit,
+        :pipeline_execution_policies_per_configuration_limit=,
+        to: :namespace_settings, allow_nil: true
 
       # `eligible_additional_purchased_storage_size` uses a FF to start checking `additional_purchased_storage_ends_on`
       # if the FF is enabled before returning `additional_purchased_storage_size`
@@ -665,6 +646,10 @@ module EE
     def projects_with_repository_size_limit_usage_ratio_greater_than(ratio:)
       projects_subject_to_repository_size_limits
         .with_total_repository_size_greater_than(repository_size_usage_ratio_arel(ratio))
+    end
+
+    def duo_nano_features_enabled?
+      !!root_ancestor.duo_nano_features_enabled
     end
 
     private

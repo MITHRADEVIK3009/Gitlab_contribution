@@ -10,8 +10,10 @@ import WorkItemHealthStatus from 'ee/work_items/components/work_item_health_stat
 import WorkItemColor from 'ee/work_items/components/work_item_color.vue';
 import WorkItemIteration from 'ee/work_items/components/work_item_iteration.vue';
 import WorkItemWeight from 'ee/work_items/components/work_item_weight.vue';
-import WorkItemDueDates from '~/work_items/components/work_item_due_dates.vue';
-import { WORK_ITEM_TYPE_ENUM_EPIC, WORK_ITEM_TYPE_ENUM_ISSUE } from '~/work_items/constants';
+import WorkItemDates from 'ee/work_items/components/work_item_dates.vue';
+import WorkItemParent from '~/work_items/components/work_item_parent.vue';
+import WorkItemCustomFields from 'ee/work_items/components/work_item_custom_fields.vue';
+import { WORK_ITEM_TYPE_NAME_EPIC, WORK_ITEM_TYPE_NAME_ISSUE } from '~/work_items/constants';
 import namespaceWorkItemTypesQuery from '~/work_items/graphql/namespace_work_item_types.query.graphql';
 import createWorkItemMutation from '~/work_items/graphql/create_work_item.mutation.graphql';
 import workItemByIidQuery from '~/work_items/graphql/work_item_by_iid.query.graphql';
@@ -20,7 +22,8 @@ import { resolvers } from '~/graphql_shared/issuable_client';
 import {
   createWorkItemMutationResponse,
   createWorkItemQueryResponse,
-} from 'jest/work_items/mock_data';
+  namespaceWorkItemsWithoutEpicSupport,
+} from '../mock_data';
 
 Vue.use(VueApollo);
 
@@ -51,7 +54,9 @@ describe('EE Create work item component', () => {
   const findIterationWidget = () => wrapper.findComponent(WorkItemIteration);
   const findWeightWidget = () => wrapper.findComponent(WorkItemWeight);
   const findColorWidget = () => wrapper.findComponent(WorkItemColor);
-  const findDueDatesWidget = () => wrapper.findComponent(WorkItemDueDates);
+  const findDatesWidget = () => wrapper.findComponent(WorkItemDates);
+  const findCustomFieldsWidget = () => wrapper.findComponent(WorkItemCustomFields);
+  const findParentWidget = () => wrapper.findComponent(WorkItemParent);
 
   const updateWorkItemTitle = async (title = 'Test title') => {
     findTitleInput().vm.$emit('updateDraft', title);
@@ -67,13 +72,15 @@ describe('EE Create work item component', () => {
   const createComponent = ({
     props = {},
     mutationHandler = createWorkItemSuccessHandler,
-    workItemTypeName = WORK_ITEM_TYPE_ENUM_EPIC,
+    namespaceHandler = namespaceWorkItemTypesHandler,
+    preselectedWorkItemType = WORK_ITEM_TYPE_NAME_EPIC,
+    customFieldsFeature = false,
   } = {}) => {
     mockApollo = createMockApollo(
       [
         [workItemByIidQuery, workItemQuerySuccessHandler],
         [createWorkItemMutation, mutationHandler],
-        [namespaceWorkItemTypesQuery, namespaceWorkItemTypesHandler],
+        [namespaceWorkItemTypesQuery, namespaceHandler],
       ],
       resolvers,
     );
@@ -81,7 +88,7 @@ describe('EE Create work item component', () => {
     wrapper = shallowMount(CreateWorkItem, {
       apolloProvider: mockApollo,
       propsData: {
-        workItemTypeName,
+        preselectedWorkItemType,
         ...props,
       },
       provide: {
@@ -90,6 +97,9 @@ describe('EE Create work item component', () => {
         hasIssuableHealthStatusFeature: false,
         hasIterationsFeature: true,
         hasIssueWeightsFeature: true,
+        glFeatures: {
+          customFieldsFeature,
+        },
       },
     });
   };
@@ -110,7 +120,7 @@ describe('EE Create work item component', () => {
 
   describe('Create work item widgets for Epic work item type', () => {
     beforeEach(async () => {
-      createComponent({ workItemTypeName: WORK_ITEM_TYPE_ENUM_EPIC });
+      createComponent({ preselectedWorkItemType: WORK_ITEM_TYPE_NAME_EPIC });
       await waitForPromises();
     });
 
@@ -123,13 +133,34 @@ describe('EE Create work item component', () => {
     });
 
     it('renders the work item rolled up dates widget', () => {
-      expect(findDueDatesWidget().exists()).toBe(true);
+      expect(findDatesWidget().exists()).toBe(true);
+    });
+
+    it('renders the work item parent widget', () => {
+      expect(findParentWidget().exists()).toBe(true);
+    });
+
+    it('renders the work item custom field widget if flag is enabled', async () => {
+      createComponent({
+        preselectedWorkItemType: WORK_ITEM_TYPE_NAME_EPIC,
+        customFieldsFeature: true,
+      });
+      await waitForPromises();
+
+      expect(findCustomFieldsWidget().exists()).toBe(true);
+    });
+
+    it('does not render the work item custom field widget if flag is disabled', async () => {
+      createComponent({ preselectedWorkItemType: WORK_ITEM_TYPE_NAME_EPIC });
+      await waitForPromises();
+
+      expect(findCustomFieldsWidget().exists()).toBe(false);
     });
   });
 
   describe('Create work item widgets for Issue work item type', () => {
     beforeEach(async () => {
-      createComponent({ workItemTypeName: WORK_ITEM_TYPE_ENUM_ISSUE });
+      createComponent({ preselectedWorkItemType: WORK_ITEM_TYPE_NAME_ISSUE });
       await waitForPromises();
     });
 
@@ -144,11 +175,32 @@ describe('EE Create work item component', () => {
     it('renders the work item weight widget', () => {
       expect(findWeightWidget().exists()).toBe(true);
     });
+
+    it('renders the work item parent widget', () => {
+      expect(findParentWidget().exists()).toBe(true);
+    });
+
+    it('renders the work item custom field widget if flag is enabled', async () => {
+      createComponent({
+        preselectedWorkItemType: WORK_ITEM_TYPE_NAME_ISSUE,
+        customFieldsFeature: true,
+      });
+      await waitForPromises();
+
+      expect(findCustomFieldsWidget().exists()).toBe(true);
+    });
+
+    it('does not render the work item custom field widget if flag is disabled', async () => {
+      createComponent({ preselectedWorkItemType: WORK_ITEM_TYPE_NAME_ISSUE });
+      await waitForPromises();
+
+      expect(findCustomFieldsWidget().exists()).toBe(false);
+    });
   });
 
   describe('New work item for a vulnerability', () => {
     it('when not creating a vulnerability, does not pass resolve params to mutation', async () => {
-      createComponent({ workItemTypeName: WORK_ITEM_TYPE_ENUM_ISSUE });
+      createComponent({ preselectedWorkItemType: WORK_ITEM_TYPE_NAME_ISSUE });
       await waitForPromises();
 
       await updateWorkItemTitle();
@@ -164,7 +216,7 @@ describe('EE Create work item component', () => {
     it('when creating issue from a vulnerability', async () => {
       setWindowLocation('?vulnerability_id=22');
 
-      createComponent({ workItemTypeName: WORK_ITEM_TYPE_ENUM_ISSUE });
+      createComponent({ preselectedWorkItemType: WORK_ITEM_TYPE_NAME_ISSUE });
       await waitForPromises();
 
       await updateWorkItemTitle();
@@ -173,6 +225,49 @@ describe('EE Create work item component', () => {
       expect(createWorkItemSuccessHandler).toHaveBeenCalledWith({
         input: expect.objectContaining({
           vulnerabilityId: 'gid://gitlab/Vulnerability/22',
+        }),
+      });
+    });
+  });
+
+  describe('Creating work item with custom fields passes correct input to mutation', () => {
+    const customFieldsNamespaceWorkItemTypesResponse = {
+      ...namespaceWorkItemsWithoutEpicSupport,
+      widgetDefinitions: [
+        ...namespaceWorkItemsWithoutEpicSupport.data.workspace.workItemTypes.nodes[0]
+          .widgetDefinitions,
+        {
+          type: 'CUSTOM_FIELDS',
+          customFieldValues: [],
+          __typename: 'WorkItemWidgetDefinitionCustomFields',
+        },
+      ],
+      __typename: 'WorkItemType',
+    };
+
+    it('when creating issue with custom field values', async () => {
+      const customNamespaceWorkItemTypesHandler = jest
+        .fn()
+        .mockResolvedValue(customFieldsNamespaceWorkItemTypesResponse);
+
+      createComponent({
+        preselectedWorkItemType: WORK_ITEM_TYPE_NAME_ISSUE,
+        customFieldsFeature: true,
+        namespaceHandler: customNamespaceWorkItemTypesHandler,
+      });
+      await waitForPromises();
+
+      await updateWorkItemTitle();
+      await submitCreateForm();
+
+      expect(createWorkItemSuccessHandler).toHaveBeenCalledWith({
+        input: expect.objectContaining({
+          customFieldsWidget: [
+            { customFieldId: '1-number', numberValue: 5 },
+            { customFieldId: '1-text', textValue: 'Sample text' },
+            { customFieldId: '1-select', selectedOptionIds: ['select-1'] },
+            { customFieldId: '1-multi-select', selectedOptionIds: ['select-1', 'select-2'] },
+          ],
         }),
       });
     });

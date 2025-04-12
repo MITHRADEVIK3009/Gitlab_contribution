@@ -111,7 +111,7 @@ module API
             check_access!
             parser = ::EE::Gitlab::Scim::ParamsParser.new(params)
             result = ::EE::Gitlab::Scim::ProvisioningService.new(
-              parser.post_params.merge(organization_id: ::Current.organization_id)
+              parser.post_params.merge(organization_id: ::Current.organization&.id)
             ).execute
 
             case result.status
@@ -188,14 +188,14 @@ module API
           end
           params do
             requires :displayName, type: String, desc: 'Name of the group as configured in GitLab'
-            requires :externalId, type: String, desc: 'SCIM group ID'
+            optional :externalId, type: String, desc: 'SCIM group ID'
           end
           post do
             check_access!
 
             result = ::EE::Gitlab::Scim::GroupSyncProvisioningService.new(
               saml_group_name: params[:displayName],
-              scim_group_uid: params[:externalId]
+              scim_group_uid: params[:externalId] || SecureRandom.uuid
             ).execute
 
             case result.status
@@ -219,6 +219,56 @@ module API
 
             group_link = find_group_link(params[:id])
             present group_link, with: ::EE::API::Entities::Scim::Group
+          end
+
+          desc 'Get SCIM groups' do
+            success ::EE::API::Entities::Scim::Groups
+          end
+          get do
+            check_access!
+
+            results = Authn::ScimGroupFinder.new.search(params)
+            response_page = scim_paginate(results)
+
+            excluded_attributes = (params[:excludedAttributes] || '').split(',').map(&:strip)
+
+            result_set = {
+              resources: response_page,
+              total_results: results.count,
+              items_per_page: per_page(params[:count]),
+              start_index: params[:startIndex]
+            }
+
+            status :ok
+            present result_set, with: ::EE::API::Entities::Scim::Groups, excluded_attributes: excluded_attributes
+          rescue Authn::ScimGroupFinder::UnsupportedFilter
+            scim_error!(message: 'Unsupported Filter')
+          end
+
+          desc 'Update a SCIM group'
+          params do
+            requires :id, type: String, desc: 'The SCIM group ID'
+            requires :schemas, type: Array, desc: 'SCIM schemas'
+            requires :Operations, type: Array, desc: 'Operations to perform' do
+              requires :op, type: String,
+                values: { value: ->(v) { %w[add].include?(v.to_s.downcase) } },
+                desc: 'Operation type'
+              optional :path, type: String, desc: 'Path to modify'
+              optional :value, types: [Array, String, Hash], desc: 'Value for the operation'
+            end
+          end
+          patch ':id' do
+            check_access!
+
+            saml_group_links = SamlGroupLink.by_scim_group_uid(params[:id])
+            scim_not_found!(message: "Group #{params[:id]} not found") if saml_group_links.empty?
+
+            ::EE::Gitlab::Scim::GroupSyncPatchService.new(
+              group_links: saml_group_links,
+              operations: params[:Operations]
+            ).execute
+
+            no_content!
           end
         end
       end

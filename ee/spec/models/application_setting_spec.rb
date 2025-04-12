@@ -21,7 +21,6 @@ RSpec.describe ApplicationSetting, feature_category: :shared, type: :model do
   describe 'default values' do
     it { expect(setting.receptive_cluster_agents_enabled).to be false }
     it { expect(setting.security_approval_policies_limit).to eq(5) }
-    it { expect(setting.use_clickhouse_for_analytics).to be false }
     it { expect(setting.zoekt_auto_delete_lost_nodes).to be true }
     it { expect(setting.zoekt_auto_index_root_namespace).to be false }
     it { expect(setting.zoekt_cpu_to_tasks_ratio).to eq(1.0) }
@@ -30,6 +29,7 @@ RSpec.describe ApplicationSetting, feature_category: :shared, type: :model do
     it { expect(setting.zoekt_indexing_paused).to be false }
     it { expect(setting.zoekt_search_enabled).to be false }
     it { expect(setting.scan_execution_policies_action_limit).to be(10) }
+    it { expect(setting.scan_execution_policies_schedule_limit).to be(0) }
     it { expect(setting.allow_all_integrations).to be true }
     it { expect(setting.allowed_integrations).to eq([]) }
     it { expect(setting.seat_control).to eq(0) }
@@ -44,6 +44,8 @@ RSpec.describe ApplicationSetting, feature_category: :shared, type: :model do
     it { expect(setting.unverified_account_group_creation_limit).to eq(2) }
     it { expect(setting.hard_phone_verification_transactions_daily_limit).to eq(20000) }
     it { expect(setting.telesign_intelligence_enabled).to be true }
+    it { expect(setting.duo_chat_expiration_column).to eq('last_updated_at') }
+    it { expect(setting.duo_chat_expiration_days).to eq(30) }
     it { expect(setting.fetch_observability_alerts_from_cloud).to be true }
     it { expect(setting.global_search_code_enabled).to be(true) }
     it { expect(setting.global_search_commits_enabled).to be(true) }
@@ -53,6 +55,9 @@ RSpec.describe ApplicationSetting, feature_category: :shared, type: :model do
     it { expect(setting.global_search_snippet_titles_enabled).to be(true) }
     it { expect(setting.global_search_users_enabled).to be(true) }
     it { expect(setting.global_search_wiki_enabled).to be(true) }
+    it { expect(setting.global_search_block_anonymous_searches_enabled).to be(false) }
+    it { expect(setting.global_search_limited_indexing_enabled).to be(false) }
+    it { expect(setting.virtual_registries_endpoints_api_limit).to eq(1000) }
   end
 
   describe 'validations' do
@@ -145,6 +150,20 @@ RSpec.describe ApplicationSetting, feature_category: :shared, type: :model do
                          .only_integer
                          .is_greater_than_or_equal_to(5)
                          .is_less_than_or_equal_to(::Security::ScanResultPolicy::POLICIES_LIMIT)
+      end
+
+      it 'validates scan_execution_policies_action_limit' do
+        is_expected.to validate_numericality_of(:scan_execution_policies_action_limit)
+                         .only_integer
+                         .is_greater_than_or_equal_to(0)
+                         .is_less_than_or_equal_to(20)
+      end
+
+      it 'validates scan_execution_policies_schedule_limit' do
+        is_expected.to validate_numericality_of(:scan_execution_policies_schedule_limit)
+                         .only_integer
+                         .is_greater_than_or_equal_to(0)
+                         .is_less_than_or_equal_to(20)
       end
     end
 
@@ -384,6 +403,23 @@ RSpec.describe ApplicationSetting, feature_category: :shared, type: :model do
       it { is_expected.to allow_value("http://test.com").for(:secret_detection_revocation_token_types_url) }
     end
 
+    describe 'when validating duo_chat settings' do
+      it 'allows valid duo_chat_expiration_column' do
+        setting.duo_chat_expiration_column = 'last_updated_at'
+        expect(setting).to be_valid
+      end
+
+      it 'disallows invalid duo_chat_expiration_column' do
+        setting.duo_chat_expiration_column = 'invalid_column'
+        expect(setting).not_to be_valid
+        expect(setting.errors.where(:duo_chat_expiration_column, :inclusion).present?).to be(true)
+      end
+
+      it 'uses the default value from jsonb_accessor' do
+        expect(setting.duo_chat_expiration_column).to eq('last_updated_at')
+      end
+    end
+
     describe '#duo_availability' do
       using RSpec::Parameterized::TableSyntax
 
@@ -434,87 +470,30 @@ RSpec.describe ApplicationSetting, feature_category: :shared, type: :model do
       end
     end
 
-    describe '#enabled_expanded_logging' do
-      before do
-        stub_feature_flags(expanded_ai_logging: feature_flag_status)
+    describe '#duo_never_on?' do
+      it 'returns true when duo_availability is "never_on"' do
+        setting.duo_availability = "never_on"
+        expect(setting.duo_never_on?).to be true
       end
 
-      context 'when feature flag is enabled' do
-        let(:feature_flag_status) { true }
-
-        it 'returns true' do
-          expect(setting.enabled_expanded_logging).to be true
-        end
+      it 'returns false when duo_availability is "default_on"' do
+        setting.duo_availability = "default_on"
+        expect(setting.duo_never_on?).to be false
       end
 
-      context 'when feature flag is disabled' do
-        let(:feature_flag_status) { false }
-
-        it 'returns false' do
-          expect(setting.enabled_expanded_logging).to be false
-        end
+      it 'returns false when duo_availability is "default_off"' do
+        setting.duo_availability = "default_off"
+        expect(setting.duo_never_on?).to be false
       end
     end
 
-    describe 'expanded_ai_logging=' do
-      let(:feature_flag_value) { ::Feature.enabled?(:expanded_ai_logging, nil) }
+    describe '#enabled_expanded_logging' do
+      it "updates ::Ai::Settings.instance.enabled_instance_verbose_ai_logs" do
+        ::Ai::Setting.instance.update!(enabled_instance_verbose_ai_logs: false)
 
-      before do
-        stub_feature_flags(expanded_ai_logging: feature_flag_status)
-      end
-
-      shared_examples 'nothing changes' do
-        it 'leaves feature flag value unchanged' do
-          expect(::Feature).not_to receive(:enable)
-          expect(::Feature).not_to receive(:disable)
-          setting.enabled_expanded_logging = feature_flag_change
-
-          expect(feature_flag_value).to be feature_flag_status
-        end
-      end
-
-      context 'when the new value matches current state' do
-        context 'when value is true' do
-          let(:feature_flag_status) { true }
-          let(:feature_flag_change) { true }
-
-          it_behaves_like 'nothing changes'
-        end
-
-        context 'when value is false' do
-          let(:feature_flag_status) { false }
-          let(:feature_flag_change) { false }
-
-          it_behaves_like 'nothing changes'
-        end
-      end
-
-      context 'when the feature flag and the change value are different' do
-        before do
-          stub_feature_flags(expanded_ai_logging: feature_flag_status)
-        end
-
-        context 'when the change value is false' do
-          let(:feature_flag_status) { true }
-          let(:feature_flag_change) { false }
-
-          it 'leaves feature flag value unchanged' do
-            expect(::Feature).to receive(:disable).with(:expanded_ai_logging).and_call_original
-
-            setting.enabled_expanded_logging = feature_flag_change
-          end
-        end
-
-        context 'when the change value is true' do
-          let(:feature_flag_status) { false }
-          let(:feature_flag_change) { true }
-
-          it 'leaves feature flag value unchanged' do
-            expect(::Feature).to receive(:enable).with(:expanded_ai_logging).and_call_original
-
-            setting.enabled_expanded_logging = feature_flag_change
-          end
-        end
+        expect { setting.enabled_expanded_logging = true }
+          .to change { ::Ai::Setting.instance.enabled_instance_verbose_ai_logs }
+          .from(false).to(true)
       end
     end
 
@@ -868,6 +847,19 @@ RSpec.describe ApplicationSetting, feature_category: :shared, type: :model do
           setting.allowed_integrations = ['asana']
           expect(setting).to be_valid
         end
+      end
+    end
+
+    context 'for non-null integer attributes starting from 0' do
+      where(:attribute) do
+        %i[
+          virtual_registries_endpoints_api_limit
+        ]
+      end
+
+      with_them do
+        it { is_expected.to validate_numericality_of(attribute).only_integer.is_greater_than_or_equal_to(0) }
+        it { is_expected.not_to allow_value(nil).for(attribute) }
       end
     end
   end
@@ -1325,7 +1317,7 @@ RSpec.describe ApplicationSetting, feature_category: :shared, type: :model do
       indexing: [true, false],
       searching: [true, false],
       limiting: [true, false],
-      advanced_global_search_for_limited_indexing:
+      global_search_limited_indexing_enabled:
       [true, false]
     )
 
@@ -1350,13 +1342,13 @@ RSpec.describe ApplicationSetting, feature_category: :shared, type: :model do
           elasticsearch_limit_indexing: limiting
         )
 
-        stub_feature_flags(advanced_global_search_for_limited_indexing: advanced_global_search_for_limited_indexing)
+        stub_ee_application_setting(global_search_limited_indexing_enabled: global_search_limited_indexing_enabled)
       end
 
       context 'for global scope' do
         let(:scope) { nil }
 
-        it { is_expected.to eq(indexing && searching && (!limiting || advanced_global_search_for_limited_indexing)) }
+        it { is_expected.to eq(indexing && searching && (!limiting || global_search_limited_indexing_enabled)) }
       end
 
       context 'for namespace (in scope)' do
@@ -1657,6 +1649,30 @@ RSpec.describe ApplicationSetting, feature_category: :shared, type: :model do
 
     context 'when personal access tokens are enabled' do
       it { is_expected.to be false }
+    end
+  end
+
+  describe 'ClickHouseForAnalyticsEnabledEvent publishing' do
+    it 'publishes the event when use_clickhouse_for_analytics is changed to enabled', :freeze_time do
+      setting.update!(use_clickhouse_for_analytics: false)
+      expect do
+        setting.update!(use_clickhouse_for_analytics: true)
+      end.to publish_event(::Analytics::ClickHouseForAnalyticsEnabledEvent)
+                     .with(enabled_at: Time.current.iso8601)
+    end
+
+    it 'does not publish the event when use_clickhouse_for_analytics is changed to disabled' do
+      setting.update!(use_clickhouse_for_analytics: true)
+      expect do
+        setting.update!(use_clickhouse_for_analytics: false)
+      end.not_to publish_event(::Analytics::ClickHouseForAnalyticsEnabledEvent)
+    end
+
+    it 'does not publish the event when use_clickhouse_for_analytics is not changed' do
+      setting.update!(use_clickhouse_for_analytics: true)
+      expect do
+        setting.update!(use_clickhouse_for_analytics: true)
+      end.not_to publish_event(::Analytics::ClickHouseForAnalyticsEnabledEvent)
     end
   end
 end

@@ -1,8 +1,9 @@
 <script>
-import { GlTruncate, GlTooltipDirective } from '@gitlab/ui';
+import { GlTooltipDirective, GlLink } from '@gitlab/ui';
 import fuzzaldrinPlus from 'fuzzaldrin-plus';
 import { s__, __, sprintf } from '~/locale';
-import { formatSelectOptionForCustomField } from '~/work_items/utils';
+import { getIdFromGraphQLId } from '~/graphql_shared/utils';
+import { formatSelectOptionForCustomField, newWorkItemId } from '~/work_items/utils';
 import * as Sentry from '~/sentry/sentry_browser_wrapper';
 import {
   CUSTOM_FIELDS_TYPE_MULTI_SELECT,
@@ -10,17 +11,19 @@ import {
   I18N_WORK_ITEM_ERROR_UPDATING,
 } from '~/work_items/constants';
 import updateWorkItemCustomFieldsMutation from 'ee/work_items/graphql/update_work_item_custom_fields.mutation.graphql';
+import updateNewWorkItemMutation from '~/work_items/graphql/update_new_work_item.mutation.graphql';
 import customFieldSelectOptionsQuery from 'ee/work_items/graphql/work_item_custom_field_select_options.query.graphql';
 import WorkItemSidebarDropdownWidget from '~/work_items/components/shared/work_item_sidebar_dropdown_widget.vue';
 
 export default {
   components: {
-    GlTruncate,
     WorkItemSidebarDropdownWidget,
+    GlLink,
   },
   directives: {
     GlTooltip: GlTooltipDirective,
   },
+  inject: ['issuesListPath'],
   props: {
     workItemId: {
       type: String,
@@ -42,7 +45,7 @@ export default {
       validator: (customField) => {
         return (
           customField.customField?.fieldType === CUSTOM_FIELDS_TYPE_MULTI_SELECT &&
-          (customField.selectedOptions === null || Array.isArray(customField.selectedOptions))
+          (customField.selectedOptions == null || Array.isArray(customField.selectedOptions))
         );
       },
     },
@@ -70,7 +73,7 @@ export default {
     customFieldId() {
       return this.customField.customField?.id;
     },
-    dropdownLabel() {
+    customFieldName() {
       return this.customField.customField?.name;
     },
     currentlySelectedText() {
@@ -152,7 +155,6 @@ export default {
       query: customFieldSelectOptionsQuery,
       variables() {
         return {
-          fullPath: this.groupPath,
           fieldId: this.customFieldId,
         };
       },
@@ -160,15 +162,15 @@ export default {
         return !this.searchStarted || !this.customFieldId;
       },
       update(data) {
-        return data?.group?.customField?.selectOptions || [];
+        return data?.customField?.selectOptions || [];
       },
       error(e) {
         const msg = sprintf(
           s__(
-            'WorkItemCustomFields|Options could not be loaded for field: %{dropdownLabel}. Please try again.',
+            'WorkItemCustomFields|Options could not be loaded for field: %{customFieldName}. Please try again.',
           ),
           {
-            dropdownLabel: this.dropdownLabel,
+            customFieldName: this.customFieldName,
           },
         );
 
@@ -194,7 +196,39 @@ export default {
 
       this.isUpdating = true;
 
-      this.$apollo
+      // Create work item flow
+      if (this.workItemId === newWorkItemId(this.workItemType)) {
+        const selectedOptions = selectedOptionsValues
+          ? this.selectOptions.filter(({ id }) => selectedOptionsValues.includes(id))
+          : [];
+
+        await this.$apollo
+          .mutate({
+            mutation: updateNewWorkItemMutation,
+            variables: {
+              input: {
+                workItemType: this.workItemType,
+                fullPath: this.fullPath,
+                customField: {
+                  id: this.customFieldId,
+                  selectedOptions,
+                },
+              },
+            },
+          })
+          .catch((error) => {
+            const msg = sprintfWorkItem(I18N_WORK_ITEM_ERROR_UPDATING, this.workItemType);
+            this.$emit('error', msg);
+            Sentry.captureException(error);
+          })
+          .finally(() => {
+            this.isUpdating = false;
+          });
+
+        return;
+      }
+
+      await this.$apollo
         .mutate({
           mutation: updateWorkItemCustomFieldsMutation,
           variables: {
@@ -224,6 +258,13 @@ export default {
           this.isUpdating = false;
         });
     },
+    searchPath(optionId) {
+      const customFieldId = getIdFromGraphQLId(this.customFieldId);
+      const customFieldOptionId = getIdFromGraphQLId(optionId);
+
+      const query = `?custom-field[${customFieldId}]=${customFieldOptionId}`;
+      return `${this.issuesListPath}/${query}`;
+    },
   },
 };
 </script>
@@ -233,7 +274,7 @@ export default {
     v-if="displayWidget"
     :key="customFieldId"
     dropdown-name="select"
-    :dropdown-label="dropdownLabel"
+    :dropdown-label="customFieldName"
     :can-update="canUpdate"
     :loading="isLoadingOptionsList"
     :list-items="optionsList"
@@ -253,12 +294,15 @@ export default {
     </template>
     <template #readonly>
       <p v-for="option in selectedOptions" :key="option.value" class="gl-fit-content gl-mb-2">
-        <gl-truncate
+        <gl-link
           v-gl-tooltip
+          class="gl-truncate"
+          :href="searchPath(option.value)"
           :title="option.text"
-          :text="option.text"
           data-testid="option-text"
-        />
+        >
+          {{ option.text }}
+        </gl-link>
       </p>
     </template>
   </work-item-sidebar-dropdown-widget>

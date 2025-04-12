@@ -6,6 +6,10 @@ module Search
       include Gitlab::Loggable
 
       CONFIG = {
+        force_update_overprovisioned_index: {
+          if: -> { Index.overprovisioned.ready.with_latest_used_storage_bytes_updated_at.exists? },
+          dispatch: { event: ForceUpdateOverprovisionedIndexEvent }
+        },
         indices_to_evict_check: {
           if: -> { Index.pending_eviction.exists? },
           dispatch: { event: IndexToEvictEvent }
@@ -263,9 +267,13 @@ module Search
       end
 
       def initial_indexing
-        ::Search::Zoekt::Index.pending.ordered.limit(INITIAL_INDEXING_LIMIT).each do |index|
-          dispatch InitialIndexingEvent do
-            { index_id: index.id }
+        nodes_to_process = Search::Zoekt::Node.online.with_pending_indices
+
+        nodes_to_process.find_each do |node|
+          node.indices.pending.ordered.limit(INITIAL_INDEXING_LIMIT).each do |index|
+            dispatch InitialIndexingEvent do
+              { index_id: index.id }
+            end
           end
         end
       end

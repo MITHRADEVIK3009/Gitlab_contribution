@@ -142,7 +142,7 @@ export default {
     },
   },
   methods: {
-    ...mapActions('allDependencies', ['setComponentIds']),
+    ...mapActions(['setComponentIds']),
     isComponentSelected(component) {
       return this.selectedComponents.some((c) => c.id === component.id);
     },
@@ -201,10 +201,11 @@ export default {
             <gl-icon
               v-if="config.multiSelect"
               name="check"
-              class="gl-mr-3 gl-shrink-0 gl-text-gray-700"
+              class="gl-mr-3 gl-shrink-0"
               :class="{
                 'gl-invisible': !selectedComponentNames.includes(component.name),
               }"
+              variant="subtle"
             />
             {{ component.name }}
           </div>

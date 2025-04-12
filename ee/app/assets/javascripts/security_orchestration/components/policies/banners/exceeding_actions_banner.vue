@@ -14,7 +14,7 @@ export default {
       'SecurityOrchestration|Maximum action limit for scan execution policies will be enabled in 18.0',
     ),
     bannerDescription: s__(
-      'SecurityOrchestration|SecurityOrchestration|Scan execution policies with more than %{maxCount} actions detected. Those policies will not work after GitLab 18.0 (May 15, 2025). Before then you must edit these policies to reduce the number of actions.',
+      'SecurityOrchestration|Scan execution policies that exceed the maximum of %{maxCount} actions per policy have been detected. Those policies will not work after GitLab 18.0 (May 15, 2025). Before then you must edit these policies to reduce the number of actions.',
     ),
   },
   name: 'ExceedingActionsBanner',

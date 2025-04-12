@@ -11,6 +11,8 @@ export const mockScanExecutionManifest = `scan_execution_policy:
         - '*'
     actions:
       - scan: secret_detection
+    skip_ci:
+      allowed: true
 `;
 
 const mockScanExecutionManifestParsed = `scan_execution_policy:
@@ -23,6 +25,8 @@ const mockScanExecutionManifestParsed = `scan_execution_policy:
           - '*'
     actions:
       - scan: secret_detection
+    skip_ci:
+      allowed: true
 `;
 
 export const mockDastActionScanExecutionManifest = `scan_execution_policy:
@@ -37,6 +41,8 @@ export const mockDastActionScanExecutionManifest = `scan_execution_policy:
       - scan: dast
         site_profile: ''
         scanner_profile: ''
+    skip_ci:
+      allowed: true
 `;
 
 export const mockGroupDastActionScanExecutionManifest = `scan_execution_policy:
@@ -54,6 +60,8 @@ export const mockGroupDastActionScanExecutionManifest = `scan_execution_policy:
       - scan: dast
         site_profile: ''
         scanner_profile: ''
+    skip_ci:
+      allowed: true
 `;
 
 export const mockActionsVariablesScanExecutionManifest = `scan_execution_policy:
@@ -68,6 +76,8 @@ export const mockActionsVariablesScanExecutionManifest = `scan_execution_policy:
       - scan: secret_detection
         variables:
           '': ''
+    skip_ci:
+      allowed: true
 `;
 
 export const createScanActionScanExecutionManifest = (scanType, parsed = false) => {
@@ -85,6 +95,8 @@ export const mockScheduleScanExecutionManifest = `scan_execution_policy:
         cadence: 0 0 * * *
     actions:
       - scan: secret_detection
+    skip_ci:
+      allowed: true
 `;
 
 export const mockSkipCiScanExecutionManifest = `scan_execution_policy:

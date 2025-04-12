@@ -1,4 +1,5 @@
 import Vue, { nextTick } from 'vue';
+import { GlLink } from '@gitlab/ui';
 import VueApollo from 'vue-apollo';
 import { shallowMount } from '@vue/test-utils';
 import * as Sentry from '~/sentry/sentry_browser_wrapper';
@@ -6,6 +7,7 @@ import waitForPromises from 'helpers/wait_for_promises';
 import createMockApollo from 'helpers/mock_apollo_helper';
 import WorkItemSidebarDropdownWidget from '~/work_items/components/shared/work_item_sidebar_dropdown_widget.vue';
 import WorkItemCustomFieldsMultiSelect from 'ee/work_items/components/work_item_custom_fields_multi_select.vue';
+import { newWorkItemId } from '~/work_items/utils';
 import { CUSTOM_FIELDS_TYPE_MULTI_SELECT, CUSTOM_FIELDS_TYPE_NUMBER } from '~/work_items/constants';
 import updateWorkItemCustomFieldsMutation from 'ee/work_items/graphql/update_work_item_custom_fields.mutation.graphql';
 import customFieldSelectOptionsQuery from 'ee/work_items/graphql/work_item_custom_field_select_options.query.graphql';
@@ -21,17 +23,17 @@ describe('WorkItemCustomFieldsMultiSelect', () => {
 
   const defaultField = {
     customField: {
-      id: '1-select',
+      id: 'gid://gitlab/Issuables::CustomField/1',
       fieldType: CUSTOM_FIELDS_TYPE_MULTI_SELECT,
       name: 'Multi select custom field label',
     },
     selectedOptions: [
       {
-        id: 'select-1',
+        id: 'gid://gitlab/Issuables::CustomFieldSelectOption/1',
         value: 'Option 1',
       },
       {
-        id: 'select-2',
+        id: 'gid://gitlab/Issuables::CustomFieldSelectOption/2',
         value: 'Option 2',
       },
     ],
@@ -39,30 +41,26 @@ describe('WorkItemCustomFieldsMultiSelect', () => {
 
   const querySuccessHandler = jest.fn().mockResolvedValue({
     data: {
-      group: {
-        id: 'gid://gitlab/Group/33',
-        customField: {
-          id: '1-select',
-          selectOptions: [
-            {
-              id: 'select-1',
-              value: 'Option 1',
-              __typename: 'CustomFieldSelectOption',
-            },
-            {
-              id: 'select-2',
-              value: 'Option 2',
-              __typename: 'CustomFieldSelectOption',
-            },
-            {
-              id: 'select-3',
-              value: 'Option 3',
-              __typename: 'CustomFieldSelectOption',
-            },
-          ],
-          __typename: 'CustomField',
-        },
-        __typename: 'Group',
+      customField: {
+        id: '1-select',
+        selectOptions: [
+          {
+            id: 'gid://gitlab/Issuables::CustomFieldSelectOption/1',
+            value: 'Option 1',
+            __typename: 'CustomFieldSelectOption',
+          },
+          {
+            id: 'gid://gitlab/Issuables::CustomFieldSelectOption/2',
+            value: 'Option 2',
+            __typename: 'CustomFieldSelectOption',
+          },
+          {
+            id: 'gid://gitlab/Issuables::CustomFieldSelectOption/3',
+            value: 'Option 3',
+            __typename: 'CustomFieldSelectOption',
+          },
+        ],
+        __typename: 'CustomField',
       },
     },
   });
@@ -81,7 +79,7 @@ describe('WorkItemCustomFieldsMultiSelect', () => {
 
   const findComponent = () => wrapper.findComponent(WorkItemCustomFieldsMultiSelect);
   const findSidebarDropdownWidget = () => wrapper.findComponent(WorkItemSidebarDropdownWidget);
-  const findSelectValues = () => wrapper.findAll('[data-testid="option-text"]');
+  const findSelectValues = () => wrapper.findAllComponents(GlLink);
 
   const createComponent = ({
     canUpdate = true,
@@ -90,12 +88,16 @@ describe('WorkItemCustomFieldsMultiSelect', () => {
     workItemId = defaultWorkItemId,
     queryHandler = querySuccessHandler,
     mutationHandler = mutationSuccessHandler,
+    issuesListPath = '/flightjs/Flight/-/issues',
   } = {}) => {
     wrapper = shallowMount(WorkItemCustomFieldsMultiSelect, {
       apolloProvider: createMockApollo([
         [customFieldSelectOptionsQuery, queryHandler],
         [updateWorkItemCustomFieldsMutation, mutationHandler],
       ]),
+      provide: {
+        issuesListPath,
+      },
       propsData: {
         canUpdate,
         customField,
@@ -189,8 +191,41 @@ describe('WorkItemCustomFieldsMultiSelect', () => {
     it('shows option selected on render when it is defined', () => {
       createComponent();
 
-      expect(findSelectValues().at(0).props('text')).toBe('Option 1');
-      expect(findSelectValues().at(1).props('text')).toBe('Option 2');
+      expect(findSelectValues().at(0).attributes('title')).toBe('Option 1');
+      expect(findSelectValues().at(1).attributes('title')).toBe('Option 2');
+    });
+
+    it('generates correct search path for project/issues list for each option link when on the project path', () => {
+      createComponent();
+
+      expect(findSelectValues().at(0).attributes('href')).toBe(
+        '/flightjs/Flight/-/issues/?custom-field[1]=1',
+      );
+      expect(findSelectValues().at(1).attributes('href')).toBe(
+        '/flightjs/Flight/-/issues/?custom-field[1]=2',
+      );
+    });
+
+    it('generates correct search path for group/issues list for each option link when it is an issue on the group path', () => {
+      createComponent({ issuesListPath: '/groups/flightjs/-/issues' });
+
+      expect(findSelectValues().at(0).attributes('href')).toBe(
+        '/groups/flightjs/-/issues/?custom-field[1]=1',
+      );
+      expect(findSelectValues().at(1).attributes('href')).toBe(
+        '/groups/flightjs/-/issues/?custom-field[1]=2',
+      );
+    });
+
+    it('generates correct search path for group/epics list for each option link when it is an epic', () => {
+      createComponent({ issuesListPath: '/groups/flightjs/-/epics' });
+
+      expect(findSelectValues().at(0).attributes('href')).toBe(
+        '/groups/flightjs/-/epics/?custom-field[1]=1',
+      );
+      expect(findSelectValues().at(1).attributes('href')).toBe(
+        '/groups/flightjs/-/epics/?custom-field[1]=2',
+      );
     });
   });
 
@@ -215,13 +250,15 @@ describe('WorkItemCustomFieldsMultiSelect', () => {
       expect(findSidebarDropdownWidget().props('listItems')).toEqual([
         {
           options: [
-            { text: 'Option 1', value: 'select-1' },
-            { text: 'Option 2', value: 'select-2' },
+            { text: 'Option 1', value: 'gid://gitlab/Issuables::CustomFieldSelectOption/1' },
+            { text: 'Option 2', value: 'gid://gitlab/Issuables::CustomFieldSelectOption/2' },
           ],
           text: 'Selected',
         },
         {
-          options: [{ text: 'Option 3', value: 'select-3' }],
+          options: [
+            { text: 'Option 3', value: 'gid://gitlab/Issuables::CustomFieldSelectOption/3' },
+          ],
           text: 'All',
           textSrOnly: true,
         },
@@ -245,9 +282,9 @@ describe('WorkItemCustomFieldsMultiSelect', () => {
 
       expect(findSidebarDropdownWidget().props('toggleDropdownText')).toBe('None');
       expect(findSidebarDropdownWidget().props('listItems')).toEqual([
-        { text: 'Option 1', value: 'select-1' },
-        { text: 'Option 2', value: 'select-2' },
-        { text: 'Option 3', value: 'select-3' },
+        { text: 'Option 1', value: 'gid://gitlab/Issuables::CustomFieldSelectOption/1' },
+        { text: 'Option 2', value: 'gid://gitlab/Issuables::CustomFieldSelectOption/2' },
+        { text: 'Option 3', value: 'gid://gitlab/Issuables::CustomFieldSelectOption/3' },
       ]);
     });
 
@@ -268,11 +305,27 @@ describe('WorkItemCustomFieldsMultiSelect', () => {
   });
 
   describe('updating the selection', () => {
+    it('does not call "workItemUpdate" mutation when option is selected if is create flow', async () => {
+      createComponent({ workItemId: newWorkItemId(defaultWorkItemType) });
+      await nextTick();
+
+      findSidebarDropdownWidget().vm.$emit(
+        'updateValue',
+        'gid://gitlab/Issuables::CustomFieldSelectOption/2',
+      );
+      await nextTick();
+
+      expect(mutationSuccessHandler).not.toHaveBeenCalled();
+    });
+
     it('sends mutation with correct variables when selecting an option', async () => {
       createComponent();
       await nextTick();
 
-      const newSelectedIds = ['select-1', 'select-2'];
+      const newSelectedIds = [
+        'gid://gitlab/Issuables::CustomFieldSelectOption/1',
+        'gid://gitlab/Issuables::CustomFieldSelectOption/2',
+      ];
       findSidebarDropdownWidget().vm.$emit('updateValue', newSelectedIds);
 
       expect(mutationSuccessHandler).toHaveBeenCalledWith({
@@ -313,7 +366,10 @@ describe('WorkItemCustomFieldsMultiSelect', () => {
       createComponent({ mutationHandler });
       await nextTick();
 
-      findSidebarDropdownWidget().vm.$emit('updateValue', ['select-1', 'select-2']);
+      findSidebarDropdownWidget().vm.$emit('updateValue', [
+        'gid://gitlab/Issuables::CustomFieldSelectOption/1',
+        'gid://gitlab/Issuables::CustomFieldSelectOption/2',
+      ]);
       await nextTick();
 
       expect(findSidebarDropdownWidget().props('updateInProgress')).toBe(true);
@@ -334,7 +390,10 @@ describe('WorkItemCustomFieldsMultiSelect', () => {
       createComponent({ mutationHandler });
       await nextTick();
 
-      findSidebarDropdownWidget().vm.$emit('updateValue', ['select-1', 'select-2']);
+      findSidebarDropdownWidget().vm.$emit('updateValue', [
+        'gid://gitlab/Issuables::CustomFieldSelectOption/1',
+        'gid://gitlab/Issuables::CustomFieldSelectOption/2',
+      ]);
       await waitForPromises();
 
       expect(wrapper.emitted('error')).toEqual([
@@ -351,7 +410,10 @@ describe('WorkItemCustomFieldsMultiSelect', () => {
       createComponent({ mutationHandler: errorHandler });
       await nextTick();
 
-      findSidebarDropdownWidget().vm.$emit('updateValue', ['select-1', 'select-2']);
+      findSidebarDropdownWidget().vm.$emit('updateValue', [
+        'gid://gitlab/Issuables::CustomFieldSelectOption/1',
+        'gid://gitlab/Issuables::CustomFieldSelectOption/2',
+      ]);
       await waitForPromises();
 
       expect(wrapper.emitted('error')).toEqual([

@@ -126,7 +126,6 @@ module Emails
       @token_name = token_name
       @days_to_expire = params.fetch(:days_to_expire, DeployToken::DAYS_TO_EXPIRE)
       @resource = resource
-      
       @target_url = project_settings_repository_url(resource, anchor: "js-deploy-tokens")
       @reason_text = _('You are receiving this email because you are either an Owner or Maintainer of the project.')
 

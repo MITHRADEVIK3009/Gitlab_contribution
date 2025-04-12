@@ -21,6 +21,9 @@ module WorkItems
 
       def create_notes(work_item)
         SystemNoteService.relate_work_item(issuable, work_item, current_user)
+
+        # return unless prev_work_item_parent
+        # return if prev_work_item_parent == issuable
       end
 
       def linkable_issuables(work_items)

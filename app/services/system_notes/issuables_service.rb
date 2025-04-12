@@ -533,6 +533,11 @@ module SystemNotes
           parent_action: 'relate_to_child',
           child_action: 'relate_to_parent'
         }
+      elsif action == 'moved'
+        {
+          parent_note_body: "moved #{child_reference} to #{parent_type} #{parent_reference}",
+          parent_action: 'unrelate_from_child'
+        }
       else
         {
           parent_note_body: "removed child #{child_type} #{child_reference}",

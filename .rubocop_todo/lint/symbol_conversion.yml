@@ -57,6 +57,7 @@ Lint/SymbolConversion:
     - 'ee/spec/support/shared_examples/google_cloud_platform/artifact_registry/services_shared_examples.rb'
     - 'ee/spec/support/shared_examples/status_page/image_post_process_examples.rb'
     - 'lib/api/entities/entity_helpers.rb'
+    - 'lib/api/helpers/notes_helpers.rb'
     - 'lib/api/time_tracking_endpoints.rb'
     - 'lib/api/todos.rb'
     - 'lib/banzai/filter/references/abstract_reference_filter.rb'

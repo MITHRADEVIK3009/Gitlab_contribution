@@ -19,7 +19,7 @@ class RunPipelineScheduleWorker
 
     return unless schedule && schedule.project && user
 
-    return unless check_if_schedule_owner_still_available(schedule)
+    return unless schedule_owner_still_available?(schedule)
 
     options.symbolize_keys!
 
@@ -52,7 +52,7 @@ class RunPipelineScheduleWorker
     schedule.schedule_next_run!
   end
 
-  def check_if_schedule_owner_still_available(schedule)
+  def schedule_owner_still_available?(schedule)
     owner = schedule.owner
     project = schedule.project
 

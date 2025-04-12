@@ -15,7 +15,7 @@ module Emails
     private
 
     def assign_new_owner_subject(description)
-      "Assign a new owner to the pipeline schedule: #{description}"
+      "Take ownership of the pipeline schedule: #{description}"
     end
   end
 end

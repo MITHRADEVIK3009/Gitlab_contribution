@@ -28,7 +28,7 @@ module Types
         null: true,
         resolver: ::Resolvers::Ci::RunnerAssociatedProjectsResolver,
         description: 'Find projects the runner is associated with, excluding the `ownerProject`. ' \
-                     'For project runners only.'
+          'For project runners only.'
       field :contacted_at, Types::TimeType, null: true,
         description: 'Timestamp of last contact from the runner.'
       field :created_at, Types::TimeType, null: true,

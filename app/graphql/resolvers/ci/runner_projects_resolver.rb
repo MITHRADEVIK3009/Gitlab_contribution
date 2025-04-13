@@ -27,7 +27,7 @@ module Resolvers
                                              .pluck(:runner_id, :project_id)
 
           unique_project_ids = plucked_runner_and_project_ids.collect { |_runner_id, project_id| project_id }.uniq
-          unique_project_ids = project_ids.without(runner.owner_project.id) if exclude_owner_project
+          unique_project_ids = unique_project_ids.without(runner.owner.id) if exclude_owner_project
           projects = ProjectsFinder
                        .new(current_user: current_user,
                          params: project_finder_params(args),

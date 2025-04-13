@@ -59,8 +59,20 @@ namespace :update do
   desc nil
   task 'gitlab' => %w[
     gitlab-git-pull
-    make:gitlab-setup
+    gitlab-setup
     make:postgresql
+  ]
+
+  desc nil
+  task 'gitlab-setup' => %w[
+    make:gitlab/.git
+    make:gitlab-config
+    make:gitlab-asdf-install
+    make:.gitlab-bundle
+    make:.gitlab-gdk-gem
+    make:.gitlab-lefthook
+    make:.gitlab-yarn
+    make:.gitlab-translations
   ]
 
   desc nil

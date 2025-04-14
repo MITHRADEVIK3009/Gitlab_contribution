@@ -52,7 +52,7 @@ namespace :update do
       'gitlab',
       GDK.config.gdk_root.join('gitlab'),
       GDK.config.gitlab.default_branch
-    ).update('master')
+    ).update(GDK.config.gitlab.default_branch)
     raise "GitLab 'git pull' failed" unless success
   end
 

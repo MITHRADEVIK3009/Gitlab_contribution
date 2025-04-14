@@ -2,6 +2,7 @@
 stage: Verify
 group: Pipeline Execution
 info: To determine the technical writer assigned to the Stage/Group associated with this page, see https://handbook.gitlab.com/handbook/product/ux/technical-writing/#assignments
+description: Learn and troubleshoot using Docker commands in CI/CD jobs with Docker-in-Docker, Docker executor, OverlayFS, and alternatives.
 title: Use Docker to build Docker images
 ---
 

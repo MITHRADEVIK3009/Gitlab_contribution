@@ -2,7 +2,7 @@
 stage: Software Supply Chain Security
 group: Pipeline Security
 info: To determine the technical writer assigned to the Stage/Group associated with this page, see https://handbook.gitlab.com/handbook/product/ux/technical-writing/#assignments
-description: Using CI/CD job tokens to manage, authenticate, and limit access to projects.
+description: Using CI/CD job tokens to control, authenticate, and limit access to GitLab projects.
 title: GitLab CI/CD job token
 ---
 

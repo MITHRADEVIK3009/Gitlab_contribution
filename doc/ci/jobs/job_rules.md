@@ -2,6 +2,7 @@
 stage: Verify
 group: Pipeline Authoring
 info: To determine the technical writer assigned to the Stage/Group associated with this page, see https://handbook.gitlab.com/handbook/product/ux/technical-writing/#assignments
+desvription: Learn to include, exclude, and write your own rules for CI/CD pipelines.
 title: Specify when jobs run with `rules`
 ---
 

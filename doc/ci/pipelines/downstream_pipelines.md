@@ -2,6 +2,7 @@
 stage: Verify
 group: Pipeline Authoring
 info: To determine the technical writer assigned to the Stage/Group associated with this page, see https://handbook.gitlab.com/handbook/product/ux/technical-writing/#assignments
+description: Learn about parent-child and multiproject pipeline, and how to trigger them, fetch artifacts and pass CI/CD variables.
 title: Downstream pipelines
 ---
 

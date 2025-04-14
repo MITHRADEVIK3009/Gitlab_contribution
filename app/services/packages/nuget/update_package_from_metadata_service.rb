@@ -77,23 +77,13 @@ module Packages
         service_response =
           Packages::Protection::CheckRuleExistenceService.new(
             project: @package_file.project,
-            current_user: package_publisher,
+            current_user: @package_file.package.creator,
             params: { package_name: package_name, package_type: :nuget }
           ).execute
 
         raise ArgumentError, service_response.message if service_response.error?
 
         service_response[:protection_rule_exists?]
-      end
-
-      # In this service, we do not have direct access to the original actor (user or deploy token) that published the NuGet package.
-      # However, we are able to deduce the deploy token by checking the package creator.
-      # If the package creator is present, we assume that the package creator was the original actor.
-      # If the package creator is blank, we assume it is a deploy token.
-      # See relevant discussion here: https://gitlab.com/gitlab-org/gitlab/-/merge_requests/184059#note_2432455228
-      def package_publisher
-        @package_file.package.creator ||
-          DeployToken.new(projects: [@package_file.project], deploy_token_type: :project_type, write_package_registry: true)
       end
 
       def duplicates_allowed?

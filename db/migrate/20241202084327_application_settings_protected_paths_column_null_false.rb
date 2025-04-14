@@ -2,7 +2,7 @@
 
 class ApplicationSettingsProtectedPathsColumnNullFalse < Gitlab::Database::Migration[2.2]
   disable_ddl_transaction!
-  milestone '17.7'
+  milestone '17.11'
 
   def up
     change_column_null :application_settings, :protected_paths, false

@@ -15,9 +15,10 @@ module Packages
 
       InvalidMetadataError = ZipError = DuplicatePackageError = ProtectedPackageError = Class.new(StandardError)
 
-      def initialize(package_file, package_zip_file)
+      def initialize(package_file, package_zip_file, current_user_or_deploy_token = nil)
         @package_file = package_file
         @package_zip_file = package_zip_file
+        @current_user_or_deploy_token = current_user_or_deploy_token
       end
 
       def execute
@@ -40,6 +41,8 @@ module Packages
       end
 
       private
+
+      attr_reader :current_user_or_deploy_token
 
       def process_package_update
         package_to_destroy = nil
@@ -77,7 +80,7 @@ module Packages
         service_response =
           Packages::Protection::CheckRuleExistenceService.new(
             project: @package_file.project,
-            current_user: @package_file.package.creator,
+            current_user: current_user_or_deploy_token || @package_file.package.creator,
             params: { package_name: package_name, package_type: :nuget }
           ).execute
 

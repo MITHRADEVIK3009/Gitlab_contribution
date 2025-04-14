@@ -49,7 +49,6 @@ To create and register a local runner for your instance:
 1. Select **Admin Area**.
 1. On the left sidebar, select **CI/CD > Runners**.
 1. Select **New instance runner**.
-1. Select an operating system.
 1. In the **Tags** section, select the **Run untagged** checkbox. Tags specify which jobs
    the runner can run. Tags are optional, but if you don't specify tags then you must specify
    that the runner can run untagged jobs.
@@ -57,6 +56,7 @@ To create and register a local runner for your instance:
    comma-separated tags.
 1. Optional. Enter additional runner configurations.
 1. Select **Create runner**.
+1. Select an operating system.
 1. Follow the on-screen instructions to register the runner from the command-line:
 
      ```shell

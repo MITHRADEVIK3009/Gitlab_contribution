@@ -254,7 +254,7 @@ RSpec.describe GDK::Diagnostic::ToolVersionManager do
       let(:asdf_opt_out) { false }
       let(:mise_enabled) { false }
 
-      it 'returns a message' do
+      it 'returns a message with migration instructions by default' do
         expected = <<~MESSAGE
           We're dropping support for asdf in GDK.
 
@@ -267,6 +267,20 @@ RSpec.describe GDK::Diagnostic::ToolVersionManager do
         MESSAGE
 
         expect(subject.detail).to eq(expected)
+      end
+
+      context 'when context is :update' do
+        it 'returns a message without migration instructions' do
+          expected = <<~MESSAGE
+            We're dropping support for asdf in GDK.
+
+            You can still use asdf if you need to, for example outside of GDK. But it's no longer supported in GDK and won't be maintained going forward.
+
+            Mise provides better supply chain security while running faster and avoiding the dependency installation problems that we had to manually fix with asdf.
+          MESSAGE
+
+          expect(subject.detail(:update)).to eq(expected)
+        end
       end
 
       context 'with broken asdf version' do

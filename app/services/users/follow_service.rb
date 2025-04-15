@@ -8,7 +8,6 @@ module Users
     end
 
     def execute
-
       unless following_users_allowed?(@follower, @followee)
         ServiceResponse.error(message: 'Unable to follow the user, operation not allowed')
       end
@@ -32,6 +31,5 @@ module Users
 
       follower.enabled_following && followee.enabled_following
     end
-
   end
 end

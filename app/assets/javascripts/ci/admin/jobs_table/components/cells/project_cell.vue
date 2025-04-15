@@ -13,10 +13,10 @@ export default {
   },
   computed: {
     projectName() {
-      return this.job.pipeline?.project?.fullPath;
+      return this.job.pipeline?.project?.fullPath || this.job.project?.name;
     },
     projectUrl() {
-      return this.job.pipeline?.project?.webUrl;
+      return this.job.pipeline?.project?.webUrl || this.job.project?.webUrl;
     },
   },
 };

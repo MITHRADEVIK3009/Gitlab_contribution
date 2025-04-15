@@ -1,16 +1,17 @@
 <script>
 import { createAlert } from '~/alert';
 import CrudComponent from '~/vue_shared/components/crud_component.vue';
+import JobsTable from '~/ci/jobs_page/components/jobs_table.vue';
 import runnerJobsQuery from '../graphql/show/runner_jobs.query.graphql';
 import {
   I18N_FETCH_ERROR,
   I18N_JOBS,
   I18N_NO_JOBS_FOUND,
   RUNNER_DETAILS_JOBS_PAGE_SIZE,
+  DEFAULT_FIELDS_RUNNER_JOBS,
 } from '../constants';
 import { captureException } from '../sentry_utils';
 import { getPaginationVariables } from '../utils';
-import RunnerJobsTable from './runner_jobs_table.vue';
 import RunnerPagination from './runner_pagination.vue';
 import RunnerJobsEmptyState from './runner_jobs_empty_state.vue';
 
@@ -18,7 +19,7 @@ export default {
   name: 'RunnerJobs',
   components: {
     CrudComponent,
-    RunnerJobsTable,
+    JobsTable,
     RunnerPagination,
     RunnerJobsEmptyState,
   },
@@ -34,6 +35,7 @@ export default {
         items: [],
         pageInfo: {},
       },
+      DEFAULT_FIELDS_RUNNER_JOBS,
       pagination: {},
     };
   },
@@ -85,7 +87,14 @@ export default {
     :is-loading="loading"
     class="gl-mt-5"
   >
-    <runner-jobs-table v-if="jobs.items.length" :jobs="jobs.items" />
+    <jobs-table
+      v-if="jobs.items.length"
+      :jobs="jobs.items"
+      :table-fields="DEFAULT_FIELDS_RUNNER_JOBS"
+      admin
+      class="gl-table-no-top-border"
+    />
+
     <runner-jobs-empty-state v-else />
 
     <template #pagination>

@@ -3,6 +3,7 @@ import { GlTable } from '@gitlab/ui';
 import EmptyResult from '~/vue_shared/components/empty_result.vue';
 import ProjectCell from '~/ci/admin/jobs_table/components/cells/project_cell.vue';
 import RunnerCell from '~/ci/admin/jobs_table/components/cells/runner_cell.vue';
+import { formatTime } from '~/lib/utils/datetime_utility';
 import { JOBS_DEFAULT_FIELDS } from '../constants';
 import ActionsCell from './job_cells/actions_cell.vue';
 import StatusCell from './job_cells/status_cell.vue';
@@ -42,6 +43,10 @@ export default {
     },
     formatCoverage(coverage) {
       return `${coverage}%`;
+    },
+    queued(job) {
+      const { queuedDuration } = job;
+      return queuedDuration ? formatTime(queuedDuration * 1000) : '';
     },
   },
 };
@@ -97,6 +102,10 @@ export default {
 
     <template #cell(actions)="{ item }">
       <actions-cell class="gl-float-right" :job="item" />
+    </template>
+
+    <template #cell(queued)="{ item }">
+      {{ queued(item) }}
     </template>
   </gl-table>
   <empty-result v-else type="search" />

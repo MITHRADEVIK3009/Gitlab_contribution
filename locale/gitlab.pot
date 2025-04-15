@@ -34644,9 +34644,6 @@ msgstr ""
 msgid "Job|Download SAST report"
 msgstr ""
 
-msgid "Job|Duration"
-msgstr ""
-
 msgid "Job|Erase job log and artifacts"
 msgstr ""
 
@@ -34657,9 +34654,6 @@ msgid "Job|External links"
 msgstr ""
 
 msgid "Job|Failed"
-msgstr ""
-
-msgid "Job|Finished at"
 msgstr ""
 
 msgid "Job|Force cancel"

@@ -222,3 +222,11 @@ export const DOCKER_HELP_URL = `${DOCS_URL}/runner/install/docker.html`;
 export const KUBERNETES_HELP_URL = `${DOCS_URL}/runner/install/kubernetes.html`;
 export const RUNNER_MANAGERS_HELP_URL = `${DOCS_URL}/runner/fleet_scaling/#workers-executors-and-autoscaling-capabilities`;
 export const SINGLE_RUNNER_ENTRY_HELP_URL = `${DOCS_URL}/runner/configuration/advanced-configuration#the-runners-section`;
+
+export const DEFAULT_FIELDS_RUNNER_JOBS = [
+  { key: 'status', label: s__('Job|Status'), columnClass: 'gl-w-2/20' },
+  { key: 'job', label: __('Job'), columnClass: 'gl-w-4/20', isRowHeader: true },
+  { key: 'project', label: __('Project'), columnClass: 'gl-w-2/20' },
+  { key: 'pipeline', label: __('Pipeline'), columnClass: 'gl-w-2/20' },
+  { key: 'queued', label: s__('Job|Queued'), columnClass: 'gl-w-2/20' },
+];

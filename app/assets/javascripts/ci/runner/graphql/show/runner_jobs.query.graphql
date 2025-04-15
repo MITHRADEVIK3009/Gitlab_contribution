@@ -8,6 +8,8 @@ query getRunnerJobs($id: CiRunnerID!, $first: Int, $last: Int, $before: String, 
     jobs(before: $before, after: $after, first: $first, last: $last) {
       nodes {
         id
+        refName
+        refPath
         detailedStatus {
           ...CiIcon
         }
@@ -22,6 +24,27 @@ query getRunnerJobs($id: CiRunnerID!, $first: Int, $last: Int, $before: String, 
         duration
         queuedDuration
         tags
+        name
+        manualJob
+        triggered
+        allowFailure
+        createdByTag
+        userPermissions {
+          readBuild
+        }
+        pipeline {
+          id
+          path
+          user {
+            id
+            webPath
+            avatarUrl
+          }
+        }
+        stage {
+          id
+          name
+        }
       }
       pageInfo {
         ...PageInfo

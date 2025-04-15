@@ -45751,6 +45751,9 @@ msgstr ""
 msgid "Preferences|Behavior"
 msgstr ""
 
+msgid "Preferences|Choose the Code syntax highlighting theme used when viewing or editing code in GitLab."
+msgstr ""
+
 msgid "Preferences|Choose the appearance of the application."
 msgstr ""
 
@@ -45760,9 +45763,6 @@ msgstr ""
 msgid "Preferences|Choose the navigation theme."
 msgstr ""
 
-msgid "Preferences|Choose the syntax highlighting theme used when viewing or editing code in GitLab."
-msgstr ""
-
 msgid "Preferences|Choose what content you want to see by default on your homepage."
 msgstr ""
 
@@ -45770,6 +45770,9 @@ msgid "Preferences|Choose what content you want to see on a project’s overview
 msgstr ""
 
 msgid "Preferences|Code Suggestions"
+msgstr ""
+
+msgid "Preferences|Code syntax highlighting theme"
 msgstr ""
 
 msgid "Preferences|Color for added lines"
@@ -45884,9 +45887,6 @@ msgid "Preferences|Sourcegraph"
 msgstr ""
 
 msgid "Preferences|Surround text selection when typing quotes or brackets"
-msgstr ""
-
-msgid "Preferences|Syntax highlighting theme"
 msgstr ""
 
 msgid "Preferences|Tab width"

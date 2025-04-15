@@ -4,13 +4,17 @@ class Epic::RelatedEpicLink < ApplicationRecord
   include IssuableLink
   include CreatedAtFilterable
   include UpdatedAtFilterable
+  include EachBatch
 
   self.table_name = 'related_epic_links'
 
   belongs_to :source, class_name: 'Epic'
   belongs_to :target, class_name: 'Epic'
-  belongs_to :related_work_item_link, class_name: 'WorkItems::RelatedWorkItemLink', optional: true,
+  belongs_to :related_work_item_link, class_name: 'WorkItems::RelatedWorkItemLink',
     foreign_key: :issue_link_id, inverse_of: :related_epic_link
+
+  scope :for_source, ->(item) { where(source_id: item.id) }
+  scope :for_target, ->(item) { where(target_id: item.id) }
 
   scope :with_api_entity_associations, -> do
     preload(
@@ -18,6 +22,8 @@ class Epic::RelatedEpicLink < ApplicationRecord
       target: [:sync_object, :author, :labels, { group: [:saml_provider, :route] }]
     )
   end
+
+  validates :related_work_item_link, presence: true, on: :create
 
   class << self
     extend ::Gitlab::Utils::Override

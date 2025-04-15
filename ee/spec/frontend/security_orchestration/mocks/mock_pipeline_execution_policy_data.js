@@ -1,5 +1,7 @@
 import { POLICY_SCOPE_MOCK } from 'ee_jest/security_orchestration/mocks/mock_apollo';
-import { fromYaml } from 'ee/security_orchestration/components/policy_editor/pipeline_execution/utils';
+import { fromYaml } from 'ee/security_orchestration/components/utils';
+import { POLICY_TYPE_COMPONENT_OPTIONS } from 'ee/security_orchestration/components/constants';
+import { DEFAULT_SCHEDULE } from 'ee/security_orchestration/components/policy_editor/pipeline_execution/constants';
 
 /**
  * Naming convention for mocks:
@@ -15,6 +17,8 @@ import { fromYaml } from 'ee/security_orchestration/components/policy_editor/pip
 export const customYaml = `variable: true
 `;
 
+export const invalidYaml = 'variable: true:';
+
 export const customYamlObject = { variable: true };
 
 export const mockPipelineExecutionObject = {
@@ -22,9 +26,120 @@ export const mockPipelineExecutionObject = {
   description: '',
   enabled: true,
   name: '',
-  pipeline_config_strategy: 'inject_ci',
+  pipeline_config_strategy: 'inject_policy',
+  skip_ci: {
+    allowed: false,
+  },
   type: 'pipeline_execution_policy',
 };
+
+export const mockWithInjectCiPipelineExecutionObject = {
+  content: { include: [{ project: '' }] },
+  description: '',
+  enabled: true,
+  name: '',
+  pipeline_config_strategy: 'inject_ci',
+  skip_ci: {
+    allowed: false,
+  },
+  type: 'pipeline_execution_policy',
+};
+
+export const mockSchedulePipelineExecutionObject = {
+  content: { include: [{ project: '' }] },
+  description: 'like a pipeline_execution_policy but scheduled',
+  enabled: true,
+  name: '',
+  schedules: [DEFAULT_SCHEDULE],
+  type: 'pipeline_execution_schedule_policy',
+};
+
+export const mockSchedulePipelineExecutionManifest = `pipeline_execution_schedule_policy:
+  - name: ''
+    description: 'like a pipeline_execution_policy but scheduled'
+    enabled: true
+    schedules:
+      - start_time: "00:00"
+        time_window:
+          distribution: "random"
+          value: 3600
+        timezone: "America/New_York"
+        type: "daily"
+    content:
+      include:
+        - project: ''
+`;
+
+export const mockDefaultSchedulePipelineExecutionManifest = `name: ''
+description: ''
+enabled: true
+content:
+  include:
+    - project: ''
+skip_ci:
+  allowed: false
+schedules:
+  - type: daily
+    start_time: '00:00'
+    time_window:
+      value: 3600
+      distribution: random
+    timezone: America/New_York
+type: pipeline_execution_schedule_policy
+`;
+
+export const mockSchedulePipelineExecutionWithTypeManifest = `name: ''
+description: ''
+enabled: true
+schedules:
+  - start_time: "00:00"
+    time_window:
+      distribution: "random"
+      value: 3600
+    timezone: "America/New_York"
+    type: "daily"
+content:
+   include:
+     - project: gitlab-policies/js6
+       ref: main
+       file: pipeline_execution_jobs.yml
+type: pipeline_execution_schedule_policy
+`;
+
+export const mockInvalidStrategyPipelineExecutionPolicy = `type: pipeline_execution_policy
+name: ''
+description: ''
+enabled: true
+pipeline_config_strategy: invalid
+content:
+  include:
+    - project: ''
+skip_ci:
+  allowed: false
+`;
+
+export const mockInvalidContentPipelineExecutionPolicy = `type: pipeline_execution_policy
+name: ''
+description: ''
+enabled: true
+pipeline_config_strategy: invalid
+content:
+  include_invalid:
+    - project: ''
+skip_ci:
+  allowed: false
+`;
+
+export const mockNoStrategyPipelineExecutionPolicy = `type: pipeline_execution_policy
+name: ''
+description: ''
+enabled: true
+content:
+  include:
+    - project: ''
+skip_ci:
+  allowed: false
+`;
 
 export const mockWithScopePipelineExecutionObject = {
   ...mockPipelineExecutionObject,
@@ -62,22 +177,24 @@ metadata:
   compliance_pipeline_migration: true
 `;
 
-export const mockWithoutRefPipelineExecutionManifest = `type: pipeline_execution_policy
-name: Ci config file
+export const mockWithoutRefPipelineExecutionManifest = `name: Ci config file
 description: triggers all protected branches except main
 enabled: true
-pipeline_config_strategy: inject_ci
+pipeline_config_strategy: inject_policy
 content:
   include:
     - project: GitLab.org/GitLab
       file: .pipeline-execution.yml
+type: pipeline_execution_policy
 `;
 
 export const mockWithoutRefPipelineExecutionObject = fromYaml({
   manifest: mockWithoutRefPipelineExecutionManifest,
-}).policy;
+  type: POLICY_TYPE_COMPONENT_OPTIONS.pipelineExecution.urlParameter,
+  addIds: false,
+});
 
-export const invalidStrategyManifest = `name: Ci config file
+export const mockInvalidStrategyPipelineExecutionManifest = `name: Ci config file
 description: triggers all protected branches except main
 enabled: true
 pipeline_config_strategy: this_is_wrong
@@ -85,7 +202,17 @@ content:
   include:
     - project: GitLab.org/GitLab
       file: .pipeline-execution.yml
+type: pipeline_execution_policy
 `;
+
+export const mockInvalidStrategyPipelineExecutionObject = {
+  content: { include: [{ file: '.pipeline-execution.yml', project: 'GitLab.org/GitLab' }] },
+  description: 'triggers all protected branches except main',
+  enabled: true,
+  name: 'Ci config file',
+  pipeline_config_strategy: 'this_is_wrong',
+  type: 'pipeline_execution_policy',
+};
 
 export const skipCiConfigurationManifest = `name: Ci config file
 description: triggers all protected branches except main
@@ -102,7 +229,7 @@ content:
 export const mockPipelineExecutionManifest = `type: pipeline_execution_policy
 name: Include external file
 description: This policy enforces pipeline execution with configuration from external file
-pipeline_config_strategy: inject_ci
+pipeline_config_strategy: inject_policy
 enabled: false
 content:
    include:
@@ -114,7 +241,7 @@ content:
 export const mockPipelineExecutionWithConfigurationManifest = `type: pipeline_execution_policy
 name: Include external file
 description: This policy enforces pipeline execution with configuration from external file
-pipeline_config_strategy: inject_ci
+pipeline_config_strategy: inject_policy
 enabled: false
 skip_ci:
    allowed: true
@@ -173,6 +300,12 @@ export const mockGroupPipelineExecutionPolicy = {
       name: 'parent-group-name',
     },
   },
+};
+
+export const mockSchedulePipelineExecutionPolicy = {
+  ...mockProjectPipelineExecutionPolicy,
+  yaml: mockSchedulePipelineExecutionWithTypeManifest,
+  __typename: 'PipelineExecutionSchedulePolicy',
 };
 
 export const mockPipelineExecutionPoliciesResponse = [

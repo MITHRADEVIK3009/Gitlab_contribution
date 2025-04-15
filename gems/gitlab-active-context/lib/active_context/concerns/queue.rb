@@ -8,6 +8,16 @@ module ActiveContext
         base.register!
       end
 
+      def initialize(shard)
+        @shard = shard
+      end
+
+      def redis_key
+        "#{self.class.redis_key}:#{shard}"
+      end
+
+      attr_reader :shard
+
       module ClassMethods
         SLICE_SIZE = 1_000
         SHARD_LIMIT = 1_000
@@ -17,11 +27,11 @@ module ActiveContext
         end
 
         def register!
-          ActiveContext::Queues.register!(redis_key, shards: number_of_shards)
+          ActiveContext::Queues.register!(self)
         end
 
         def push(references)
-          refs_by_shard = references.group_by { |ref| ActiveContext::Shard.shard_number(number_of_shards, ref) }
+          refs_by_shard = references.group_by { |ref| ActiveContext::Hash.consistent_hash(number_of_shards, ref) }
 
           ActiveContext::Redis.with_redis do |redis|
             refs_by_shard.each do |shard_number, shard_items|

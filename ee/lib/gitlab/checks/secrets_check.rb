@@ -3,8 +3,9 @@
 module Gitlab
   module Checks
     class SecretsCheck < ::Gitlab::Checks::BaseBulkChecker
-      include Gitlab::InternalEventsTracking
-      include Gitlab::Utils::StrongMemoize
+      include ::Gitlab::InternalEventsTracking
+      include ::Gitlab::Utils::StrongMemoize
+      include ::Gitlab::Loggable
 
       ERROR_MESSAGES = {
         failed_to_scan_regex_error: "\n    - Failed to scan blob(id: %{payload_id}) due to regex error.",
@@ -33,19 +34,13 @@ module Gitlab
         finding_message: "\n\nSecret leaked in blob: %{payload_id}" \
                          "\n  -- line:%{line_number} | %{description}",
         found_secrets_footer: "\n--------------------------------------------------\n\n",
-        invalid_encoding: "Could not convert data to UTF-8 from %{encoding}"
+        invalid_encoding: "Could not convert data to UTF-8 from %{encoding}",
+        sds_disabled: "SDS is disabled: FF: %{sds_ff_enabled}, SaaS: %{saas_feature_enabled}, " \
+                      "Non-Dedicated: %{is_not_dedicated}",
+        invalid_log_level: "Unknown log level %{log_level} for message: %{message}"
       }.freeze
 
       PAYLOAD_BYTES_LIMIT = 1.megabyte # https://handbook.gitlab.com/handbook/engineering/architecture/design-documents/secret_detection/#target-types
-      SPECIAL_COMMIT_FLAG = /\[skip secret push protection\]/i
-      DOCUMENTATION_PATH = 'user/application_security/secret_detection/secret_push_protection/index.html'
-      DOCUMENTATION_PATH_ANCHOR = 'resolve-a-blocked-push'
-      EXCLUSION_TYPE_MAP = {
-        rule: ::Gitlab::SecretDetection::GRPC::ExclusionType::EXCLUSION_TYPE_RULE,
-        path: ::Gitlab::SecretDetection::GRPC::ExclusionType::EXCLUSION_TYPE_PATH,
-        raw_value: ::Gitlab::SecretDetection::GRPC::ExclusionType::EXCLUSION_TYPE_RAW_VALUE,
-        unknown: ::Gitlab::SecretDetection::GRPC::ExclusionType::EXCLUSION_TYPE_UNSPECIFIED
-      }.freeze
 
       # HUNK_HEADER_REGEX matches a line starting with @@, followed by - and digits (starting line number
       # and range in the original file, comma and more digits optional), then + and digits (starting line number
@@ -54,35 +49,18 @@ module Gitlab
       HUNK_HEADER_REGEX = /\A@@ -\d+(,\d+)? \+(\d+)(,\d+)? @@.*\Z/
 
       # Maximum depth any path exclusion can have.
-      MAX_PATH_EXCLUSIONS_DEPTH = 20
 
       # rubocop:disable Metrics/AbcSize -- This will be refactored in this epic (https://gitlab.com/groups/gitlab-org/-/epics/16376)
       def validate!
-        # Return early and do not perform the check:
-        #   1. unless license is ultimate
-        #   2. unless application setting is enabled
-        #   3. unless project setting is enabled
-        #   4. if it is a delete branch/tag operation, as it would require scanning the entire revision history
-        #   5. if options are passed for us to skip the check
+        eligibility_checker = Gitlab::Checks::SecretPushProtection::EligibilityChecker.new(
+          project: project,
+          changes_access: changes_access,
+          audit_logger: audit_logger
+        )
 
-        return unless project.licensed_feature_available?(:pre_receive_secret_detection)
+        return unless eligibility_checker.should_scan?
 
-        return unless run_pre_receive_secret_detection?
-
-        return if includes_full_revision_history?
-
-        # Skip if any commit has the special bypass flag `[skip secret push protection]`
-        if skip_secret_detection_commit_message?
-          log_audit_event(_("commit message")) # Keeping this a string and not constant so I18N picks it up
-          track_spp_skipped("commit message")
-          return
-        end
-
-        if skip_secret_detection_push_option?
-          log_audit_event(_("push option")) # Keeping this a string and not constant so I18N picks it up
-          track_spp_skipped("push option")
-          return
-        end
+        return unless use_diff_scan?
 
         if use_secret_detection_service?
           sds_host = ::Gitlab::CurrentSettings.current_application_settings.secret_detection_service_url
@@ -98,7 +76,7 @@ module Gitlab
                 )
             rescue StandardError => e # Currently we want to catch and simply log errors
               @sds_client = nil
-              secret_detection_logger.error(e.message)
+              ::Gitlab::ErrorTracking.track_exception(e)
             end
           end
         end
@@ -118,7 +96,7 @@ module Gitlab
               Thread.current.abort_on_exception = false
               Thread.current.report_on_exception = false
 
-              send_request_to_sds(payloads, exclusions: active_exclusions)
+              send_request_to_sds(payloads, exclusions: exclusions_manager.active_exclusions)
             end
           end
 
@@ -128,21 +106,25 @@ module Gitlab
             .secrets_scan(
               payloads,
               timeout: logger.time_left,
-              exclusions: active_exclusions
+              exclusions: exclusions_manager.active_exclusions
             )
 
           # Log audit events for exlusions that were applied.
-          log_applied_exclusions_audit_events(response.applied_exclusions)
+          audit_logger.log_applied_exclusions_audit_events(response.applied_exclusions)
 
           # Handle the response depending on the status returned.
-          format_response(response)
+          response = format_response(response)
 
+          # Wait for the thread to complete up until we time out, returns `nil` on timeout
+          thread&.join(logger.time_left)
+
+          response
         # TODO: Perhaps have a separate message for each and better logging?
-        rescue ::Gitlab::SecretDetection::Core::Scanner::RulesetParseError,
-          ::Gitlab::SecretDetection::Core::Scanner::RulesetCompilationError => e
+        rescue ::Gitlab::SecretDetection::Core::Ruleset::RulesetParseError,
+          ::Gitlab::SecretDetection::Core::Ruleset::RulesetCompilationError => e
 
           message = format(ERROR_MESSAGES[:scan_initialization_error], { error_msg: e.message })
-          secret_detection_logger.error(message: message)
+          secret_detection_logger.error(build_structured_payload(message:))
         ensure
           # clean up the thread
           thread&.exit
@@ -168,15 +150,21 @@ module Gitlab
       ##############################
       # Project Eligibility Checks
 
-      def run_pre_receive_secret_detection?
-        ::Gitlab::CurrentSettings.current_application_settings.pre_receive_secret_detection_enabled &&
-          project.security_setting&.pre_receive_secret_detection_enabled
-      end
-
       def use_secret_detection_service?
-        Feature.enabled?(:use_secret_detection_service, project) &&
-          ::Gitlab::Saas.feature_available?(:secret_detection_service) &&
-          !::Gitlab::CurrentSettings.gitlab_dedicated_instance
+        return @should_use_sds unless @should_use_sds.nil?
+
+        sds_ff_enabled = Feature.enabled?(:use_secret_detection_service, project)
+        saas_feature_enabled = ::Gitlab::Saas.feature_available?(:secret_detection_service)
+        is_not_dedicated = !::Gitlab::CurrentSettings.gitlab_dedicated_instance
+
+        @should_use_sds = sds_ff_enabled && saas_feature_enabled && is_not_dedicated
+
+        unless @should_use_sds
+          msg = format(LOG_MESSAGES[:sds_disabled], { sds_ff_enabled:, saas_feature_enabled:, is_not_dedicated: })
+          secret_detection_logger.info(build_structured_payload(message: msg))
+        end
+
+        @should_use_sds
       end
 
       ###############
@@ -187,135 +175,47 @@ module Gitlab
       end
 
       def use_diff_scan?
-        Feature.enabled?(:spp_scan_diffs, project) && http_or_ssh_protocol?
+        http_or_ssh_protocol? || secrets_check_enabled_for_web_requests?
       end
 
-      def includes_full_revision_history?
-        ::Gitlab::Git.blank_ref?(changes_access.changes.first[:newrev])
-      end
+      def secrets_check_enabled_for_web_requests?
+        return false if changes_access.gitaly_context.nil?
 
-      def skip_secret_detection_commit_message?
-        changes_access.commits.any? { |commit| commit.safe_message =~ SPECIAL_COMMIT_FLAG }
-      end
-
-      def skip_secret_detection_push_option?
-        changes_access.push_options&.get(:secret_push_protection, :skip_all)
+        changes_access.gitaly_context['enable_secrets_check'] == true
       end
 
       ############################
       # Audits and Event Logging
 
+      def audit_logger
+        @audit_logger ||= Gitlab::Checks::SecretPushProtection::AuditLogger.new(
+          project: project,
+          changes_access: changes_access
+        )
+      end
+
       def secret_detection_logger
         @secret_detection_logger ||= ::Gitlab::SecretDetectionLogger.build
-      end
-
-      def log_audit_event(skip_method)
-        branch_name = changes_access.single_change_accesses.first.branch_name
-        message = "#{_('Secret push protection skipped via')} #{skip_method} on branch #{branch_name}"
-
-        audit_context = {
-          name: 'skip_secret_push_protection',
-          author: changes_access.user_access.user,
-          target: project,
-          scope: project,
-          message: message
-        }
-
-        ::Gitlab::Audit::Auditor.audit(audit_context)
-      end
-
-      def log_applied_exclusions_audit_events(applied_exclusions)
-        # Calling ::Gitlab::Audit::Auditor.audit directly in `gitlab-secret_detection` gem is not
-        # feasible so instead of doing that, we loop through exclusions that have been applied during
-        # scanning of either `rule` or `raw_value` type. For `path` exclusions, we create the audit events
-        # when applied while formatting the response.
-        applied_exclusions.each do |exclusion|
-          project_security_exclusion = get_project_security_exclusion_from_sds_exclusion(exclusion)
-          log_exclusion_audit_event(project_security_exclusion) unless project_security_exclusion.nil?
-        end
-      end
-
-      def get_project_security_exclusion_from_sds_exclusion(exclusion)
-        return exclusion if exclusion.is_a?(::Security::ProjectSecurityExclusion)
-
-        # TODO When we implement 2-way SDS communication, we should add the type to this lookup
-        project.security_exclusions.where(value: exclusion.value).first # rubocop:disable CodeReuse/ActiveRecord -- Need to be able to link GRPC::Exclusion to ProjectSecurityExclusion
-      end
-
-      def log_exclusion_audit_event(exclusion)
-        audit_context = {
-          name: 'project_security_exclusion_applied',
-          author: changes_access.user_access.user,
-          target: exclusion,
-          scope: project,
-          message: "An exclusion of type (#{exclusion.type}) with value (#{exclusion.value}) was " \
-                   "applied in Secret push protection"
-        }
-
-        ::Gitlab::Audit::Auditor.audit(audit_context)
-      end
-
-      def track_spp_skipped(skip_method)
-        track_internal_event(
-          'skip_secret_push_protection',
-          user: changes_access.user_access.user,
-          project: project,
-          namespace: project.namespace,
-          additional_properties: {
-            label: skip_method
-          }
-        )
-      end
-
-      def track_secret_found(secret_type)
-        track_internal_event(
-          'detect_secret_type_on_push',
-          user: changes_access.user_access.user,
-          project: changes_access.project,
-          namespace: changes_access.project.namespace,
-          additional_properties: {
-            label: secret_type
-          }
-        )
       end
 
       #######################
       # Load Payloads
 
-      # The `standardize_payloads` method gets payloads containing either git diffs or entire file contents
-      # and converts them into a standardized format. Each payload is processed to include its `id`, `data`,
-      # and `offset` (used to calculate the line number that a secret is on).
+      # The `standardize_payloads` method gets payloads containing git diffs
+      # and converts them into a standardized format. Each payload is processed to include
+      # its `id`, `data`, and `offset` (used to calculate the line number that a secret is on).
       # This ensures consistency between different payload types (e.g., git diffs and full files) for scanning.
       # For a more thorough explanation of the diff parsing logic, see the comment above the `parse_diffs` method.
 
       def standardize_payloads
-        if use_diff_scan?
-          payloads = get_diffs
+        payloads = get_diffs
 
-          payloads = payloads.flat_map do |payload|
-            p_ary = parse_diffs(payload)
-            build_payloads(p_ary)
-          end
-
-          payloads.compact.empty? ? nil : payloads
-        else
-          payloads = ::Gitlab::Checks::ChangedBlobs.new(
-            project, revisions, bytes_limit: PAYLOAD_BYTES_LIMIT + 1
-          ).execute(timeout: logger.time_left)
-
-          # Filter out larger than PAYLOAD_BYTES_LIMIT blobs and binary blobs.
-          payloads.reject! { |payload| payload.size > PAYLOAD_BYTES_LIMIT || payload.binary }
-
-          payloads.map do |payload|
-            build_payload(
-              {
-                id: payload.id,
-                data: payload.data,
-                offset: 1
-              }
-            )
-          end
+        payloads = payloads.flat_map do |payload|
+          p_ary = parse_diffs(payload)
+          build_payloads(p_ary)
         end
+
+        payloads.compact.empty? ? nil : payloads
       end
 
       def get_diffs
@@ -328,7 +228,7 @@ module Gitlab
 
         # Reject diff blob objects from paths that are excluded
         # -- TODO: pass changed paths with diff blob objects and move this exclusion process into the gem.
-        paths.reject! { |changed_path| matches_excluded_path?(changed_path.path) }
+        paths.reject! { |changed_path| exclusions_manager.matches_excluded_path?(changed_path.path) }
 
         # Make multiple DiffBlobsRequests with smaller batch sizes to prevent timeout when generating diffs
         paths.each_slice(50) do |paths_slice|
@@ -346,7 +246,7 @@ module Gitlab
 
           diffs.concat(filtered_diffs)
         rescue GRPC::InvalidArgument => e
-          secret_detection_logger.error(message: e.message)
+          ::Gitlab::ErrorTracking.track_exception(e)
         end
         diffs
       end
@@ -395,7 +295,10 @@ module Gitlab
 
         if invalid_hunk
           secret_detection_logger.error(
-            message: "Could not process hunk header: #{invalid_hunk.strip}, skipped parsing diff: #{diff.right_blob_id}"
+            build_structured_payload(
+              message:
+              "Could not process hunk header: #{invalid_hunk.strip}, skipped parsing diff: #{diff.right_blob_id}"
+            )
           )
           return []
         end
@@ -481,12 +384,14 @@ module Gitlab
         case response.status
         when ::Gitlab::SecretDetection::Core::Status::NOT_FOUND
           # No secrets found, we log and skip the check.
-          secret_detection_logger.info(message: LOG_MESSAGES[:secrets_not_found])
+          secret_detection_logger.info(build_structured_payload(message: LOG_MESSAGES[:secrets_not_found]))
         when ::Gitlab::SecretDetection::Core::Status::FOUND
           # One or more secrets found, generate message with findings and fail check.
           message = build_secrets_found_message(results)
 
-          secret_detection_logger.info(message: LOG_MESSAGES[:found_secrets])
+          secret_detection_logger.info(
+            build_structured_payload(message: LOG_MESSAGES[:found_secrets])
+          )
 
           raise ::Gitlab::GitAccess::ForbiddenError, message
         when ::Gitlab::SecretDetection::Core::Status::FOUND_WITH_ERRORS
@@ -494,20 +399,28 @@ module Gitlab
           # generate a message with findings and errors, and fail the check.
           message = build_secrets_found_message(results, with_errors: true)
 
-          secret_detection_logger.info(message: LOG_MESSAGES[:found_secrets_with_errors])
+          secret_detection_logger.info(
+            build_structured_payload(message: LOG_MESSAGES[:found_secrets_with_errors])
+          )
 
           raise ::Gitlab::GitAccess::ForbiddenError, message
         when ::Gitlab::SecretDetection::Core::Status::SCAN_TIMEOUT
           # Entire scan timed out, we log and skip the check for now.
-          secret_detection_logger.error(message: ERROR_MESSAGES[:scan_timeout_error])
+          secret_detection_logger.error(
+            build_structured_payload(message: ERROR_MESSAGES[:scan_timeout_error])
+          )
         when ::Gitlab::SecretDetection::Core::Status::INPUT_ERROR
           # Scan failed due to invalid input. We skip the check because of an input error
           # which could be due to not having anything to scan.
-          secret_detection_logger.error(message: ERROR_MESSAGES[:invalid_input_error])
+          secret_detection_logger.error(
+            build_structured_payload(message: ERROR_MESSAGES[:invalid_input_error])
+          )
         else
           # Invalid status returned by the scanning service/gem, we don't
           # know how to handle that, so nothing happens and we skip the check.
-          secret_detection_logger.error(message: ERROR_MESSAGES[:invalid_scan_status_code_error])
+          secret_detection_logger.error(
+            build_structured_payload(message: ERROR_MESSAGES[:invalid_scan_status_code_error])
+          )
         end
       end
 
@@ -536,8 +449,8 @@ module Gitlab
           LOG_MESSAGES[:found_secrets_docs_link],
           {
             path: Rails.application.routes.url_helpers.help_page_url(
-              DOCUMENTATION_PATH,
-              anchor: DOCUMENTATION_PATH_ANCHOR
+              'user/application_security/secret_detection/secret_push_protection/_index.md',
+              anchor: 'resolve-a-blocked-push'
             )
           }
         )
@@ -550,7 +463,7 @@ module Gitlab
       def build_finding_message(finding, type)
         case finding.status
         when ::Gitlab::SecretDetection::Core::Status::FOUND
-          track_secret_found(finding.description)
+          audit_logger.track_secret_found(finding.description)
 
           case type
           when :commit
@@ -607,7 +520,9 @@ module Gitlab
           # about the detected secrets even without a commit sha/file path information.
           unless cursor.next_cursor.empty?
             secret_detection_logger.error(
-              message: format(ERROR_MESSAGES[:too_many_tree_entries_error], { sha: revision })
+              build_structured_payload(
+                message: format(ERROR_MESSAGES[:too_many_tree_entries_error], { sha: revision })
+              )
             )
           end
 
@@ -624,7 +539,7 @@ module Gitlab
             # file paths when calling `GetTreeEntries()` RPC and not earlier. When diff scanning
             # is available, we will likely be able move this check to the gem/secret detection service
             # since paths will be available pre-scanning.
-            if matches_excluded_path?(entry.path)
+            if exclusions_manager.matches_excluded_path?(entry.path)
               response.results.delete_if { |finding| finding.payload_id == entry.id }
 
               findings_by_blobs.delete(entry.id)
@@ -662,33 +577,11 @@ module Gitlab
       ##############
       # Exclusions
 
-      def active_exclusions
-        @active_exclusions ||= project
-          .security_exclusions
-          .by_scanner(:secret_push_protection)
-          .active
-          .select(:type, :value)
-          .group_by { |exclusion| exclusion.type.to_sym }
-      end
-
-      def matches_excluded_path?(path)
-        # Skip paths that are too deep.
-        return false if path.count('/') > MAX_PATH_EXCLUSIONS_DEPTH
-
-        # Check only the maximum amount of path exclusions allowed (i.e. 10 path exclusions).
-        active_exclusions[:path]
-          &.first(::Security::ProjectSecurityExclusion::MAX_PATH_EXCLUSIONS_PER_PROJECT)
-          &.any? do |exclusion|
-          matches = File.fnmatch?(
-            exclusion.value,
-            path,
-            File::FNM_DOTMATCH | File::FNM_EXTGLOB | File::FNM_PATHNAME
-          )
-
-          log_exclusion_audit_event(exclusion) if matches
-
-          matches
-        end
+      def exclusions_manager
+        @exclusions_manager ||= ::Gitlab::Checks::SecretPushProtection::ExclusionsManager.new(
+          project: project,
+          audit_logger: audit_logger
+        )
       end
 
       ##############
@@ -702,7 +595,7 @@ module Gitlab
         # ignore the response for now
         _ = sds_client.run_scan(request: request, auth_token: sds_auth_token)
       rescue StandardError => e # Currently we want to catch and simply log errors
-        secret_detection_logger.error(message: e.message)
+        ::Gitlab::ErrorTracking.track_exception(e)
       end
 
       # Expects an array of either Hashes or ScanRequest::Payloads
@@ -724,7 +617,9 @@ module Gitlab
 
         unless datum[:data].valid_encoding?
           log_msg = format(LOG_MESSAGES[:invalid_encoding], { encoding: original_encoding })
-          secret_detection_logger.warn(message: log_msg)
+          secret_detection_logger.warn(
+            build_structured_payload(message: log_msg)
+          )
           return
         end
 
@@ -743,7 +638,9 @@ module Gitlab
         # are exclusion types like raw_value or path
         exclusions.each_key do |key|
           exclusions[key].inject(exclusion_ary) do |array, exclusion|
-            type = EXCLUSION_TYPE_MAP.fetch(exclusion.type.to_sym, EXCLUSION_TYPE_MAP[:unknown])
+            type = ::Gitlab::Checks::SecretPushProtection::ExclusionsManager::EXCLUSION_TYPE_MAP.fetch(
+              exclusion.type.to_sym,
+              ::Gitlab::Checks::SecretPushProtection::ExclusionsManager::EXCLUSION_TYPE_MAP[:unknown])
 
             array << ::Gitlab::SecretDetection::GRPC::Exclusion.new(
               exclusion_type: type,

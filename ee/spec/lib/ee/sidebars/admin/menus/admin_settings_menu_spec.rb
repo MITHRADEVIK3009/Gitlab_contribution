@@ -75,5 +75,11 @@ RSpec.describe Sidebars::Admin::Menus::AdminSettingsMenu, feature_category: :nav
         end
       end
     end
+
+    describe 'Search', feature_category: :global_search do
+      let(:item_id) { :search }
+
+      it { is_expected.to be_present }
+    end
   end
 end

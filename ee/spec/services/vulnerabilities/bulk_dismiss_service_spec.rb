@@ -55,19 +55,19 @@ RSpec.describe Vulnerabilities::BulkDismissService, feature_category: :vulnerabi
         expect(last_state.author).to eq(user)
       end
 
-      it 'inserts a system note for each vulnerability' do
-        service.execute
-
-        last_note = Note.last
-
-        expect(last_note.noteable).to eq(vulnerability)
-        expect(last_note.author).to eq(user)
-        expect(last_note.project).to eq(project)
-        expect(last_note.namespace_id).to eq(project.project_namespace_id)
-        expect(last_note.note).to eq(
-          "changed vulnerability status to Dismissed: Used In Tests with the following comment: \"#{comment}\""
+      it 'publishes the bulk dismissed event' do
+        expect { service.execute }.to publish_event(Vulnerabilities::BulkDismissedEvent).with(
+          {
+            vulnerabilities: [{
+              vulnerability_id: vulnerability.id,
+              project_id: project.id,
+              namespace_id: vulnerability.project.project_namespace_id,
+              dismissal_reason: dismissal_reason,
+              comment: comment,
+              user_id: user.id
+            }]
+          }
         )
-        expect(last_note).to be_system
       end
 
       it 'updates the dismissal reason for each vulnerability read record' do
@@ -96,13 +96,13 @@ RSpec.describe Vulnerabilities::BulkDismissService, feature_category: :vulnerabi
       it 'returns a service response' do
         result = service.execute
 
-        expect(result.payload).to have_key(:vulnerabilities)
         expect(result.payload[:vulnerabilities].count).to eq(vulnerability_ids.count)
       end
 
       context 'when an error occurs' do
         before do
-          allow(Note).to receive(:insert_all!).and_raise(ActiveRecord::RecordNotUnique)
+          allow(Gitlab::Database::SecApplicationRecord).to receive(:transaction)
+                                                             .and_raise(ActiveRecord::RecordNotUnique)
         end
 
         it 'does not bubble up the error' do
@@ -113,7 +113,28 @@ RSpec.describe Vulnerabilities::BulkDismissService, feature_category: :vulnerabi
           result = service.execute
 
           expect(result).to be_error
-          expect(result.errors).to eq(['Could not dismiss vulnerabilities'])
+          expect(result.errors).to eq(['Could not modify vulnerabilities'])
+        end
+      end
+
+      context 'when existing vulnerability had previous state changes data' do
+        before do
+          vulnerability.update!({
+            resolved_at: Time.current,
+            resolved_by: user,
+            confirmed_at: Time.current,
+            confirmed_by: user
+          })
+        end
+
+        it 'cleanses the previous state changes data' do
+          service.execute
+
+          vulnerability.reload
+          expect(vulnerability.resolved_at).to be_nil
+          expect(vulnerability.resolved_by).to be_nil
+          expect(vulnerability.confirmed_at).to be_nil
+          expect(vulnerability.confirmed_by).to be_nil
         end
       end
 
@@ -121,12 +142,18 @@ RSpec.describe Vulnerabilities::BulkDismissService, feature_category: :vulnerabi
         let_it_be(:vulnerabilities) { create_list(:vulnerability, 2, :with_findings, project: project) }
         let_it_be(:vulnerability_ids) { vulnerabilities.map(&:id) }
 
+        before do
+          allow_next_instance_of(described_class) do |instance|
+            allow(instance).to receive(:authorized_and_ff_enabled_for_all_projects?).and_return(true)
+          end
+        end
+
         it 'does not introduce N+1 queries' do
           control = ActiveRecord::QueryRecorder.new do
             described_class.new(user, vulnerability_ids, comment, dismissal_reason).execute
           end
 
-          new_vulnerability = create(:vulnerability, :with_findings, project: project)
+          new_vulnerability = create(:vulnerability, :with_findings)
           vulnerability_ids << new_vulnerability.id
 
           expect do
@@ -143,8 +170,19 @@ RSpec.describe Vulnerabilities::BulkDismissService, feature_category: :vulnerabi
           expect { service.execute }.to change { dismissed_vulnerability.reload.dismissed_at }
         end
 
-        it 'inserts a system note' do
-          expect { service.execute }.to change { Note.count }
+        it 'publishes the bulk dismissed event' do
+          expect { service.execute }.to publish_event(Vulnerabilities::BulkDismissedEvent).with(
+            {
+              vulnerabilities: [{
+                vulnerability_id: dismissed_vulnerability.id,
+                project_id: project.id,
+                namespace_id: dismissed_vulnerability.project.project_namespace_id,
+                dismissal_reason: dismissal_reason,
+                comment: comment,
+                user_id: user.id
+              }]
+            }
+          )
         end
 
         it 'inserts a state transition' do

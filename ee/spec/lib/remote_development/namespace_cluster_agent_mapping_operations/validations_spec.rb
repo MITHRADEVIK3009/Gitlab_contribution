@@ -2,6 +2,7 @@
 
 require 'spec_helper'
 
+# noinspection RubyArgCount -- Rubymine detecting wrong types, it thinks some #create are from Minitest, not FactoryBot
 RSpec.describe RemoteDevelopment::NamespaceClusterAgentMappingOperations::Validations, feature_category: :workspaces do
   describe 'filter_valid_namespace_cluster_agent_mappings' do
     let_it_be(:user) { create(:user) }
@@ -22,13 +23,13 @@ RSpec.describe RemoteDevelopment::NamespaceClusterAgentMappingOperations::Valida
     let(:namespace_cluster_agent_mappings) do
       [
         build_stubbed(
-          :remote_development_namespace_cluster_agent_mapping,
+          :namespace_cluster_agent_mapping,
           user: user,
           namespace: namespace,
           agent: root_agent
         ),
         build_stubbed(
-          :remote_development_namespace_cluster_agent_mapping,
+          :namespace_cluster_agent_mapping,
           user: user,
           namespace: namespace,
           agent: nested_agent

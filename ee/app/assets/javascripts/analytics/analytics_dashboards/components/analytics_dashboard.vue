@@ -1,9 +1,9 @@
 <script>
 import { GlEmptyState, GlSkeletonLoader, GlAlert, GlLink, GlSprintf } from '@gitlab/ui';
 import * as Sentry from '~/sentry/sentry_browser_wrapper';
-import { createAlert } from '~/alert';
+import { createAlert, VARIANT_WARNING, VARIANT_DANGER } from '~/alert';
 import { HTTP_STATUS_BAD_REQUEST, HTTP_STATUS_CREATED } from '~/lib/utils/http_status';
-import { __, s__ } from '~/locale';
+import { __, s__, sprintf } from '~/locale';
 import { helpPagePath } from '~/helpers/help_page_helper';
 import { InternalEvents } from '~/tracking';
 import CustomizableDashboard from '~/vue_shared/components/customizable_dashboard/customizable_dashboard.vue';
@@ -16,7 +16,10 @@ import {
 import { saveCustomDashboard } from 'ee/analytics/analytics_dashboards/api/dashboards_api';
 import { BUILT_IN_PRODUCT_ANALYTICS_DASHBOARDS } from 'ee/analytics/dashboards/constants';
 import UsageOverviewBackgroundAggregationWarning from 'ee/analytics/dashboards/components/usage_overview_background_aggregation_warning.vue';
-import UrlSync, { HISTORY_REPLACE_UPDATE_METHOD } from '~/vue_shared/components/url_sync.vue';
+import UrlSync, {
+  HISTORY_REPLACE_UPDATE_METHOD,
+  URL_SET_PARAMS_STRATEGY,
+} from '~/vue_shared/components/url_sync.vue';
 import { updateApolloCache } from '../utils';
 import {
   AI_IMPACT_DASHBOARD,
@@ -47,6 +50,8 @@ export default {
   components: {
     DateRangeFilter: () => import('./filters/date_range_filter.vue'),
     AnonUsersFilter: () => import('./filters/anon_users_filter.vue'),
+    ProjectsFilter: () => import('./filters/projects_filter.vue'),
+    FilteredSearchFilter: () => import('./filters/filtered_search_filter.vue'),
     AnalyticsDashboardPanel,
     CustomizableDashboard,
     ProductAnalyticsFeedbackBanner,
@@ -64,6 +69,9 @@ export default {
     customDashboardsProject: {
       type: Object,
       default: null,
+    },
+    customizableDashboardsAvailable: {
+      type: Boolean,
     },
     namespaceFullPath: {
       type: String,
@@ -88,6 +96,11 @@ export default {
     },
   },
   async beforeRouteLeave(to, from, next) {
+    if (!this.customizableDashboardsAvailable) {
+      next();
+      return;
+    }
+
     const confirmed = await this.$refs.dashboard.confirmDiscardIfChanged();
 
     if (!confirmed) return;
@@ -110,7 +123,7 @@ export default {
         hasError: false,
         visualizations: [],
       },
-      filters: buildDefaultDashboardFilters(window.location.search),
+      filters: null,
       isSaving: false,
       titleValidationError: null,
       backUrl: this.$router.resolve('/').href,
@@ -136,13 +149,33 @@ export default {
       );
     },
     showFilters() {
-      return this.showAnonUserFilter || this.showDateRangeFilter;
+      return [
+        this.showProjectsFilter,
+        this.showAnonUserFilter,
+        this.showDateRangeFilter,
+        this.showFilteredSearchFilter,
+      ].some(Boolean);
     },
     showDateRangeFilter() {
-      return isDashboardFilterEnabled(this.currentDashboard?.filters?.dateRange);
+      return isDashboardFilterEnabled(this.dateRangeFilter);
+    },
+    showProjectsFilter() {
+      return this.isGroup && isDashboardFilterEnabled(this.currentDashboard?.filters?.projects);
+    },
+    dateRangeFilter() {
+      return this.currentDashboard?.filters?.dateRange || {};
+    },
+    dateRangeLimit() {
+      return this.dateRangeFilter.numberOfDaysLimit || 0;
     },
     showAnonUserFilter() {
       return isDashboardFilterEnabled(this.currentDashboard?.filters?.excludeAnonymousUsers);
+    },
+    filteredSearchFilter() {
+      return this.currentDashboard?.filters?.filteredSearch;
+    },
+    showFilteredSearchFilter() {
+      return isDashboardFilterEnabled(this.filteredSearchFilter);
     },
     invalidDashboardErrors() {
       return this.currentDashboard?.errors ?? [];
@@ -169,6 +202,7 @@ export default {
     },
     editingEnabled() {
       return (
+        this.customizableDashboardsAvailable &&
         this.currentDashboard.userDefined &&
         this.currentDashboard.slug !== CUSTOM_VALUE_STREAM_DASHBOARD
       );
@@ -176,12 +210,23 @@ export default {
     queryParams() {
       return filtersToQueryParams(this.filters);
     },
+    dateRangeOptions() {
+      return this.currentDashboard.filters?.dateRange?.options;
+    },
+    filteredSearchOptions() {
+      return this.currentDashboard.filters?.filteredSearch?.options;
+    },
   },
   watch: {
     initialDashboard({ title: label, userDefined } = {}) {
       this.trackEvent(EVENT_LABEL_VIEWED_DASHBOARD, {
         ...(!this.isNewDashboard && { label }),
       });
+
+      this.filters = buildDefaultDashboardFilters(
+        window.location.search,
+        this.currentDashboard.filters,
+      );
 
       if (userDefined) {
         this.trackEvent(EVENT_LABEL_VIEWED_CUSTOM_DASHBOARD, {
@@ -236,6 +281,8 @@ export default {
       },
       result() {
         this.breadcrumbState.updateName(this.initialDashboard?.title || '');
+
+        this.validateFilters(this.initialDashboard?.filters);
       },
       error(error) {
         const message = [
@@ -375,8 +422,9 @@ export default {
         this.isSaving = false;
       }
     },
-    showError({ error, capture, message, messageLinks, title = '' }) {
+    showError({ error, capture, message, messageLinks, title = '', variant = VARIANT_DANGER }) {
       this.alert = createAlert({
+        variant,
         title,
         message: message || s__('Analytics|Error while saving dashboard'),
         messageLinks,
@@ -387,6 +435,22 @@ export default {
     validateDashboardTitle(newTitle, submitting) {
       if (this.titleValidationError !== null || submitting) {
         this.titleValidationError = newTitle?.length > 0 ? '' : __('This field is required.');
+      }
+    },
+    validateFilters(filters = {}) {
+      if (filters?.dateRange?.enabled && filters?.dateRange.defaultOption) {
+        const {
+          dateRange: { defaultOption, options = [] },
+        } = filters;
+        if (!options.includes(defaultOption)) {
+          this.showError({
+            title: this.$options.i18n.dateRangeFilterValidationTitle,
+            variant: VARIANT_WARNING,
+            message: sprintf(this.$options.i18n.dateRangeFilterValidationMessage, {
+              defaultOption,
+            }),
+          });
+        }
       }
     },
     panelTestId({ visualization: { slug = '' } }) {
@@ -410,6 +474,18 @@ export default {
         this.trackEvent(EVENT_LABEL_EXCLUDE_ANONYMISED_USERS);
       }
     },
+    setProjectsFilter(project) {
+      this.filters = {
+        ...this.filters,
+        projectFullPath: project?.fullPath || null,
+      };
+    },
+    setFilteredSearchFilter(searchFilters) {
+      this.filters = {
+        ...this.filters,
+        searchFilters,
+      };
+    },
   },
   troubleshootingUrl: helpPagePath('user/analytics/analytics_dashboards', {
     anchor: '#troubleshooting',
@@ -418,11 +494,16 @@ export default {
     aiImpactDescriptionLink: s__(
       'Analytics|Learn more about %{docsLinkStart}AI impact analytics%{docsLinkEnd} and %{subscriptionLinkStart}GitLab Duo seats%{subscriptionLinkEnd}.',
     ),
+    dateRangeFilterValidationTitle: __('Date range filter validation'),
+    dateRangeFilterValidationMessage: s__(
+      "Analytics|Default date range '%{defaultOption}' is not included in the list of dateRange options",
+    ),
   },
   VSD_DOCUMENTATION_LINK: helpPagePath('user/analytics/value_streams_dashboard'),
   AI_IMPACT_DOCUMENTATION_LINK: helpPagePath('user/analytics/ai_impact_analytics'),
   DUO_PRO_SUBSCRIPTION_ADD_ON_LINK: helpPagePath('subscriptions/subscription-add-ons'),
   HISTORY_REPLACE_UPDATE_METHOD,
+  URL_SET_PARAMS_STRATEGY,
 };
 </script>
 
@@ -490,12 +571,25 @@ export default {
         </template>
 
         <template v-if="showFilters" #filters>
+          <filtered-search-filter
+            v-if="showFilteredSearchFilter"
+            class="gl-basis-full"
+            :initial-filter-value="filters.searchFilters"
+            :options="filteredSearchOptions"
+            @change="setFilteredSearchFilter"
+          />
+          <projects-filter
+            v-if="showProjectsFilter"
+            :group-namespace="namespaceFullPath"
+            @projectSelected="setProjectsFilter"
+          />
           <date-range-filter
             v-if="showDateRangeFilter"
             :default-option="filters.dateRangeOption"
             :start-date="filters.startDate"
             :end-date="filters.endDate"
-            :date-range-limit="0"
+            :date-range-limit="dateRangeLimit"
+            :options="dateRangeOptions"
             @change="setDateRangeFilter"
           />
           <anon-users-filter
@@ -505,6 +599,7 @@ export default {
           />
           <url-sync
             :query="queryParams"
+            :url-params-update-strategy="$options.URL_SET_PARAMS_STRATEGY"
             :history-update-method="$options.HISTORY_REPLACE_UPDATE_METHOD"
           />
         </template>

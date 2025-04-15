@@ -1,11 +1,10 @@
 ---
 stage: AI-powered
 group: AI Model Validation
-description: AI-powered features and functionality.
 info: This page is maintained by Developer Relations, author @dnsmichi, see https://handbook.gitlab.com/handbook/marketing/developer-relations/developer-advocacy/content/#maintained-documentation
+description: AI-native features and functionality.
+title: GitLab Duo use cases
 ---
-
-# GitLab Duo use cases
 
 The following use cases provide practical examples, exercises, and workflows with GitLab Duo.
 Learn how to:
@@ -14,15 +13,18 @@ Learn how to:
 - Use GitLab Duo Root Cause Analysis to troubleshoot failed jobs.
 - Solve security vulnerabilities.
 
-NOTE:
+{{< alert type="note" >}}
+
 If you have GitLab Self-Managed: GitLab Duo requires GitLab 17.2 and later for the best user experience and results. Earlier versions may continue to work, however the experience may be degraded.
+
+{{< /alert >}}
 
 ## Use GitLab Duo to solve development challenges
 
 ### Start with a C# application
 
 In these examples, open your C# IDE, ensure that [GitLab Duo is enabled](turn_on_off.md),
-and explore how to use GitLab Duo AI-powered features for more efficiency.
+and explore how to use GitLab Duo AI-native features for more efficiency.
 
 #### CLI tool for querying the GitLab REST API
 
@@ -453,8 +455,11 @@ fun main() {
 
 ### Get Started with PowerShell
 
-NOTE:
+{{< alert type="note" >}}
+
 PowerShell support is [experimental](../project/repository/code_suggestions/supported_extensions.md#add-support-for-more-languages).
+
+{{< /alert >}}
 
 1. Use GitLab Duo Chat to ask how to get started with a PowerShell script that prints the file size of the current directory.
 
@@ -550,7 +555,7 @@ introduces a security vulnerability with a [buffer overflow](https://en.wikipedi
     printf("Contents of region: %s\n", region);
 ```
 
-[SAST security scanners](../application_security/sast/analyzers.md) can detect and report the problem. Use [Vulnerability Explanation](../application_security/vulnerabilities/index.md#explaining-a-vulnerability) to understand the problem.
+[SAST security scanners](../application_security/sast/analyzers.md) can detect and report the problem. Use [Vulnerability Explanation](../application_security/vulnerabilities/_index.md#explaining-a-vulnerability) to understand the problem.
 Vulnerability Resolution helps to generate an MR.
 If the suggested changes do not fit requirements, or might lead to problems, you can use Code Suggestions and Chat to refine. For example:
 
@@ -692,7 +697,7 @@ please explain this error: undefined method `icon` for
 
 ## Code generation prompts
 
-The following examples provide [code generation](../project/repository/code_suggestions/index.md#best-practices-for-code-generation)
+The following examples provide [code generation](../project/repository/code_suggestions/_index.md#best-practices-for-code-generation)
 prompts for the [supported languages](../project/repository/code_suggestions/supported_extensions.md) in GitLab Duo.
 You can use multi-line comments to refine code generation prompts.
 

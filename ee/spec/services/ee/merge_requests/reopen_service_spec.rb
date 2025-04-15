@@ -43,6 +43,13 @@ RSpec.describe MergeRequests::ReopenService, feature_category: :code_review_work
       end
     end
 
+    it 'publishes reopened event' do
+      expect { merge_request_reopen_service }
+        .to publish_event(::MergeRequests::ReopenedEvent).with(
+          merge_request_id: merge_request.id
+        )
+    end
+
     context 'when the MR contains approvals' do
       let(:user) { create(:user) }
       let(:user2) { create(:user) }
@@ -55,6 +62,53 @@ RSpec.describe MergeRequests::ReopenService, feature_category: :code_review_work
       it 'deletes all the approvals' do
         expect { merge_request_reopen_service }.to change { merge_request.reload.approvals.size }
           .from(2).to(0)
+      end
+    end
+
+    describe '#resync_policies' do
+      let(:feature_licensed) { true }
+      let_it_be(:scan_result_policy_read) { create(:scan_result_policy_read, project: project) }
+      let_it_be(:project_approval_rule) do
+        create(:approval_project_rule, :scan_finding, project: project, approvals_required: 1,
+          scan_result_policy_read: scan_result_policy_read)
+      end
+
+      before do
+        stub_licensed_features(security_orchestration_policies: feature_licensed)
+      end
+
+      it 'recreates policies violations based on approval rules' do
+        expect { merge_request_reopen_service }
+          .to change { merge_request.running_scan_result_policy_violations.count }.from(0).to(1)
+
+        expect(merge_request.scan_result_policy_violations.first)
+          .to have_attributes(
+            project: project, merge_request: merge_request, scan_result_policy_read: scan_result_policy_read
+          )
+      end
+
+      it 'triggers the policy synchronization' do
+        expect(merge_request).to receive(:schedule_policy_synchronization)
+
+        merge_request_reopen_service
+      end
+
+      it_behaves_like 'synchronizes policies for a merge request' do
+        subject(:execute) { merge_request_reopen_service }
+      end
+
+      context 'when feature is not licensed' do
+        let(:feature_licensed) { false }
+
+        it 'does not trigger the synchronization' do
+          expect(merge_request).not_to receive(:schedule_policy_synchronization)
+
+          merge_request_reopen_service
+        end
+
+        it 'does not update the violations' do
+          expect { merge_request_reopen_service }.not_to change { merge_request.scan_result_policy_violations.count }
+        end
       end
     end
   end

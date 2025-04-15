@@ -2,13 +2,16 @@
 import * as Sentry from '~/sentry/sentry_browser_wrapper';
 import { __, s__, sprintf } from '~/locale';
 import { visitUrl } from '~/lib/utils/url_utility';
+import { getParentGroupName } from '~/work_items/utils';
 import WorkItemChangeTypeModal from '~/work_items/components/work_item_change_type_modal.vue';
 import promoteToEpicMutation from '~/issues/show/queries/promote_to_epic.mutation.graphql';
+import namespaceWorkItemTypesQuery from '~/work_items/graphql/namespace_work_item_types.query.graphql';
 import {
-  WORK_ITEM_TYPE_ENUM_EPIC,
-  WORK_ITEM_TYPE_VALUE_ISSUE,
-  WORK_ITEM_TYPE_VALUE_EPIC,
+  WORK_ITEM_TYPE_NAME_EPIC,
   WIDGET_TYPE_WEIGHT,
+  WORK_ITEM_TYPE_ENUM_EPIC,
+  WORK_ITEM_TYPE_NAME_ISSUE,
+  WIDGET_TYPE_ASSIGNEES,
 } from '~/work_items/constants';
 
 export default {
@@ -60,9 +63,40 @@ export default {
       default: '',
     },
   },
+  data() {
+    return {
+      workItemTypes: [],
+    };
+  },
+  apollo: {
+    workItemTypes: {
+      query: namespaceWorkItemTypesQuery,
+      variables() {
+        return {
+          fullPath: this.fullPath,
+        };
+      },
+      update(data) {
+        return data.workspace?.workItemTypes?.nodes || [];
+      },
+      error(e) {
+        this.throwError(e);
+      },
+    },
+  },
   computed: {
+    supportedConversionTypes() {
+      return (
+        this.workItemTypes?.find((type) => type.name === this.workItemType)
+          ?.supportedConversionTypes || []
+      );
+    },
     allowedWorkItems() {
-      if (this.workItemType === WORK_ITEM_TYPE_VALUE_ISSUE) {
+      const isEpicSupportedType =
+        this.supportedConversionTypes.findIndex(({ name }) => name === WORK_ITEM_TYPE_NAME_EPIC) !==
+        -1;
+
+      if (this.workItemType === WORK_ITEM_TYPE_NAME_ISSUE && isEpicSupportedType) {
         return [
           {
             text: __('Epic (Promote to group)'),
@@ -74,7 +108,7 @@ export default {
     },
     epicFieldNote() {
       return sprintf(s__('WorkItem|Epic will be moved to parent group %{groupName}.'), {
-        groupName: this.getParentGroupName(),
+        groupName: getParentGroupName(this.namespaceFullName),
       });
     },
   },
@@ -109,7 +143,7 @@ export default {
     },
     getEpicWidgetDefinitions({ workItemTypes }) {
       const epicWidgets = workItemTypes.find(
-        (widget) => widget.name === WORK_ITEM_TYPE_VALUE_EPIC,
+        (widget) => widget.name === WORK_ITEM_TYPE_NAME_EPIC,
       )?.widgetDefinitions;
       const updatedWidgetDefinitions = epicWidgets.filter((widget) => {
         if (widget.type === WIDGET_TYPE_WEIGHT) {
@@ -117,13 +151,14 @@ export default {
         }
         return true;
       });
+      // The workItemTypes query is not fetching assignees widget, so we need to add it manually in frontend
+      // Need to fix this in the backend
+      updatedWidgetDefinitions.push({
+        type: WIDGET_TYPE_ASSIGNEES,
+        __typename: 'WorkItemWidgetDefinitionAssignees',
+      });
 
       return updatedWidgetDefinitions;
-    },
-    getParentGroupName() {
-      const parts = this.namespaceFullName.split('/');
-      // Gets the second-to-last item in the reference path
-      return parts.length > 1 ? parts[parts.length - 2].trim() : '';
     },
   },
 };

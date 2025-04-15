@@ -34,7 +34,7 @@ module Projects
       # If the block added errors, don't try to save the project
       return update_failed! if project.errors.any?
 
-      if project.update(params.except(:default_branch))
+      if project.update(params.except(*non_assignable_project_params))
         after_update
 
         success
@@ -85,6 +85,13 @@ module Projects
           params[:ci_pipeline_variables_minimum_override_role] == 'owner' &&
           !can?(current_user, :owner_access, project)
         raise_api_error(s_("UpdateProject|Changing the ci_pipeline_variables_minimum_override_role to the owner role is not allowed"))
+      end
+
+      # If this is disabled via API we want to ensure we convert to the backwards compatible minimum
+      # override role 'developer'. We want to keep this attribute always "true" until removal.
+      if params[:restrict_user_defined_variables] == false
+        params[:restrict_user_defined_variables] = true
+        params[:ci_pipeline_variables_minimum_override_role] = 'developer'
       end
 
       return if can?(current_user, :change_restrict_user_defined_variables, project)
@@ -147,7 +154,7 @@ module Projects
     end
 
     def ambiguous_head_documentation_link
-      url = Rails.application.routes.url_helpers.help_page_path('user/project/repository/branches/index.md', anchor: 'error-ambiguous-head-branch-exists')
+      url = Rails.application.routes.url_helpers.help_page_path('user/project/repository/branches/_index.md', anchor: 'error-ambiguous-head-branch-exists')
 
       format('<a href="%{url}" target="_blank" rel="noopener noreferrer">', url: url)
     end
@@ -362,6 +369,10 @@ module Projects
       })
 
       Gitlab::EventStore.publish(event)
+    end
+
+    def non_assignable_project_params
+      [:default_branch]
     end
   end
 end

@@ -24,11 +24,13 @@ module QA
           end
 
           def empty_state?
-            has_element?('gl-empty-state-content')
+            has_element?('gl-duo-chat-empty-state')
           end
 
           def latest_response
-            find_all('.duo-chat-message p').last&.text
+            Support::Retrier.retry_until(retry_on_exception: true, max_duration: 60) do
+              find_all('.duo-chat-message p').last&.text.presence
+            end
           end
 
           def has_feedback_message?
@@ -36,7 +38,11 @@ module QA
           end
 
           def has_error?
-            has_css?('.has-error', text: 'Error code', wait: 1)
+            has_css?('.has-error', wait: 1)
+          end
+
+          def error_text
+            find_all('.has-error').map(&:text)
           end
 
           def number_of_messages

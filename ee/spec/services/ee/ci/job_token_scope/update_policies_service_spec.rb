@@ -9,20 +9,24 @@ RSpec.describe Ci::JobTokenScope::UpdatePoliciesService, feature_category: :cont
   let_it_be(:current_user) { create(:user, maintainer_of: project, developer_of: target_project) }
 
   let(:default_permissions) { false }
-  let(:policies) { %w[read_containers read_packages] }
+  let(:policies) { %w[read_deployments read_packages] }
 
   subject(:service_result) do
     described_class.new(project, current_user).execute(target_project, default_permissions, policies)
   end
 
   describe '#execute' do
+    before do
+      allow(project).to receive(:job_token_policies_enabled?).and_return(true)
+    end
+
     context 'when the link to update exists' do
       before_all do
         create(:ci_job_token_project_scope_link,
           source_project: project,
           target_project: target_project,
           default_permissions: true,
-          job_token_policies: %w[read_containers read_packages],
+          job_token_policies: %w[read_deployments read_packages],
           direction: :inbound
         )
       end
@@ -33,7 +37,7 @@ RSpec.describe Ci::JobTokenScope::UpdatePoliciesService, feature_category: :cont
           author: current_user,
           scope: project,
           target: target_project,
-          message: 'CI job token updated to default permissions: false, policies: read_containers, read_packages'
+          message: 'CI job token updated to default permissions: false, policies: read_deployments, read_packages'
         }
       end
 

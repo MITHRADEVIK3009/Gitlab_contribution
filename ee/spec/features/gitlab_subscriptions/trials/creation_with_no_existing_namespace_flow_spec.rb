@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe 'Trial lead submission, group and trial creation', :with_current_organization, :saas_trial, :js, feature_category: :acquisition do
+RSpec.describe 'Trial lead submission, group and trial creation', :with_current_organization, :saas_trial, :js, :use_clean_rails_memory_store_caching, feature_category: :acquisition do
   let_it_be(:user) { create(:user, organizations: [current_organization]) } # rubocop:disable Gitlab/RSpec/AvoidSetup -- We need to ensure user is member of current organization
 
   before_all do
@@ -159,6 +159,8 @@ RSpec.describe 'Trial lead submission, group and trial creation', :with_current_
       fill_in_trial_form_for_new_group
 
       # trial failure
+      stub_cdot_namespace_eligible_trials # maybe we can do this cleaner, perhaps in metadata?
+
       submit_new_group_trial_selection_form(result: trial_failure, extra_params: new_group_attrs)
 
       expect_to_be_on_namespace_selection_with_errors

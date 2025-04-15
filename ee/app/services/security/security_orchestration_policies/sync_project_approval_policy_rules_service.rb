@@ -49,6 +49,18 @@ module Security
         sync_merge_request_rules
       end
 
+      def protected_branch_ids(approval_policy_rule)
+        service = Security::SecurityOrchestrationPolicies::PolicyBranchesService.new(project: project)
+        applicable_branches = service.scan_result_branches([approval_policy_rule.content.deep_symbolize_keys])
+        protected_branches = project.all_protected_branches.select do |protected_branch|
+          applicable_branches.any? { |branch| protected_branch.matches?(branch) }
+        end
+
+        # rubocop:disable Database/AvoidUsingPluckWithoutLimit, CodeReuse/ActiveRecord -- protected branches will be limited
+        protected_branches.pluck(:id)
+        # rubocop:enable Database/AvoidUsingPluckWithoutLimit, CodeReuse/ActiveRecord
+      end
+
       private
 
       attr_accessor :project, :security_policy
@@ -58,9 +70,7 @@ module Security
       end
 
       def find_changed_rules(policy_diff)
-        # rubocop:disable Database/AvoidUsingPluckWithoutLimit, CodeReuse/ActiveRecord -- created is an array of objects
-        created_rules = find_policy_rules(policy_diff.rules_diff.created.pluck(:id))
-        # rubocop:enable Database/AvoidUsingPluckWithoutLimit, CodeReuse/ActiveRecord
+        created_rules = find_policy_rules(policy_diff.rules_diff.created.map(&:id))
         deleted_rules = find_policy_rules(policy_diff.rules_diff.deleted.map(&:id))
 
         [created_rules, deleted_rules]
@@ -79,6 +89,10 @@ module Security
 
       def delete_approval_rules(approval_policy_rules)
         security_policy.delete_approval_policy_rules_for_project(project, approval_policy_rules)
+
+        return if Security::ApprovalPolicyRuleProjectLink.for_policy_rules(approval_policy_rules.select(:id)).exists?
+
+        Security::DeleteApprovalPolicyRulesWorker.perform_in(1.minute, approval_policy_rules.map(&:id))
       end
 
       def update_approval_rules(approval_policy_rules)
@@ -135,7 +149,7 @@ module Security
       strong_memoize_attr :approval_action
 
       def sync_license_scanning_rule(approval_policy_rule, scan_result_policy_read)
-        return unless approval_policy_rule.type_license_finding?
+        return unless approval_policy_rule.type_license_finding? && approval_policy_rule.license_types.present?
 
         Security::SecurityOrchestrationPolicies::SyncLicensePolicyRuleService.new(
           project: project,
@@ -219,6 +233,7 @@ module Security
           orchestration_policy_idx: security_policy.policy_index,
           rule_idx: approval_policy_rule.rule_index,
           license_states: rule_content[:license_states],
+          licenses: rule_content[:licenses] || {},
           match_on_inclusion_license: rule_content[:match_on_inclusion_license] || false,
           role_approvers: role_access_levels(approval_action&.dig(:role_approvers)),
           custom_roles: custom_role_approvers(approval_action&.dig(:role_approvers)),
@@ -231,7 +246,8 @@ module Security
           project_approval_settings: policy_content.fetch(:approval_settings, {}),
           send_bot_message: send_bot_message_action&.slice(:enabled) || {},
           fallback_behavior: policy_content.fetch(:fallback_behavior, {}),
-          policy_tuning: policy_content.fetch(:policy_tuning, {})
+          policy_tuning: policy_content.fetch(:policy_tuning, {}),
+          approval_policy_rule_id: approval_policy_rule.id
         }
       end
 
@@ -249,18 +265,6 @@ module Security
         return [] unless role_approvers
 
         role_approvers.select { |role| role.is_a?(Integer) }
-      end
-
-      def protected_branch_ids(approval_policy_rule)
-        service = Security::SecurityOrchestrationPolicies::PolicyBranchesService.new(project: project)
-        applicable_branches = service.scan_result_branches([approval_policy_rule.content.deep_symbolize_keys])
-        protected_branches = project.all_protected_branches.select do |protected_branch|
-          applicable_branches.any? { |branch| protected_branch.matches?(branch) }
-        end
-
-        # rubocop:disable Database/AvoidUsingPluckWithoutLimit, CodeReuse/ActiveRecord -- protected branches will be limited
-        protected_branches.pluck(:id)
-        # rubocop:enable Database/AvoidUsingPluckWithoutLimit, CodeReuse/ActiveRecord
       end
 
       def applies_to_all_protected_branches?(approval_policy_rule)

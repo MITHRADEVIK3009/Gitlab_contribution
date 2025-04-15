@@ -4,6 +4,7 @@ namespace :ci do
   desc "Detect changes and generate e2e test pipelines with dynamically scaled parallel jobs"
   task :generate_e2e_pipelines, [:pipeline_path] do |_, args|
     require_relative "helpers/util"
+    require_relative '../../tooling/lib/tooling/events/track_pipeline_events'
 
     include Task::Helpers::Util
     include QA::Tools::Ci::Helpers
@@ -26,29 +27,30 @@ namespace :ci do
 
     if run_no_tests_label_present
       logger.info("Merge request has pipeline:skip-e2e label, e2e test execution will be skipped.")
-      next pipeline_creator.create_noop
+      next pipeline_creator.create_noop(reason: "no-op run, pipeline:skip-e2e label detected")
     end
 
     diff = mr_diff
     qa_changes = QA::Tools::Ci::QaChanges.new(diff)
+    tests = []
 
     if diff.empty?
       logger.info("No changed file diff provided, full test suite will be executed")
     else
       if qa_changes.quarantine_changes?
         logger.info("Merge request contains only quarantine changes, e2e test execution will be skipped!")
-        next pipeline_creator.create_noop
+        next pipeline_creator.create_noop(reason: "no-op run, only quarantine changes detected in merge request")
       end
 
       if qa_changes.only_spec_removal?
         logger.info("Merge request contains only e2e spec removal, e2e test execution will be skipped!")
-        next pipeline_creator.create_noop
+        next pipeline_creator.create_noop(reason: "no-op run, only spec removal detected in merge request")
       end
 
       feature_flags_changes = QA::Tools::Ci::FfChanges.new(diff).fetch
       # on run-all label or framework changes do not infer specific tests
       run_all_tests = run_all_label_present || qa_changes.framework_changes? || !feature_flags_changes.nil?
-      tests = run_all_tests ? [] : qa_changes.qa_tests
+      tests = qa_changes.qa_tests unless run_all_tests
 
       if run_all_label_present
         logger.info("Merge request has pipeline:run-all-e2e label, full test suite will be executed")
@@ -75,6 +77,14 @@ namespace :ci do
     pipelines_for_selective_improved = [:test_on_gdk]
     logger.warn("*** Recreating #{pipelines_for_selective_improved} using spec list based on coverage mappings ***")
     tests_from_mapping = qa_changes.qa_tests(from_code_path_mapping: true)
+    properties = {
+      label: tests_from_mapping.nil? || tests_from_mapping.empty? ? 'non-selective' : 'selective',
+      value: tests_from_mapping.nil? || tests_from_mapping.empty? ? 0 : tests_from_mapping.count
+    }
+    Tooling::Events::TrackPipelineEvents.new(
+      event_name: "e2e_tests_selected_for_execution_gitlab_pipeline",
+      properties: properties
+    ).send_event
     logger.info("Following specs were selected for execution: '#{tests_from_mapping}'")
     QA::Tools::Ci::PipelineCreator.new(tests_from_mapping, **creator_args).create(pipelines_for_selective_improved)
   end

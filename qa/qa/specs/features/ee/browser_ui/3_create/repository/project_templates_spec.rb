@@ -2,7 +2,9 @@
 
 module QA
   RSpec.describe 'Create' do
-    describe 'Project templates', product_group: :source_code do
+    describe 'Project templates', product_group: :source_code, feature_flag: {
+      name: 'new_project_creation_form'
+    } do
       let!(:group) { create(:group) }
 
       let(:sandbox) { group.sandbox }
@@ -32,6 +34,7 @@ module QA
       end
 
       before do
+        Runtime::Feature.disable(:new_project_creation_form)
         Resource::Repository::ProjectPush.fabricate! do |push|
           push.project = template_project
           push.files = files
@@ -165,11 +168,7 @@ module QA
         end
 
         it 'successfully imports the project using template',
-          testcase: 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/347933', quarantine: {
-            type: :bug,
-            issue: "https://gitlab.com/gitlab-org/gitlab/-/issues/436948",
-            only: { pipeline: %i[canary production] }
-          } do
+          testcase: 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/347933' do
           Page::Project::New.perform do |new_page|
             expect(new_page.group_template_tab_badge_text).to eq "1"
             expect(new_page).to have_text(template_container_group_name)

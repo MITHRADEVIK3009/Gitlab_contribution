@@ -57,42 +57,25 @@ module Registrations
     end
 
     def verify_welcome_needed!
-      return unless completed_welcome_step?
+      return unless ::Onboarding.completed_welcome_step?(current_user)
 
       redirect_to path_for_signed_in_user
-    end
-
-    def completed_welcome_step?
-      !current_user.setup_for_company.nil?
     end
 
     def update_params
       base_params = params
                       .require(:user)
                       .permit(
-                        :role,
                         :setup_for_company,
                         :registration_objective,
                         :onboarding_status_joining_project,
                         :onboarding_status_role,
+                        :onboarding_status_setup_for_company,
                         :onboarding_status_registration_objective
                       )
                       .merge(params.permit(:jobs_to_be_done_other))
                       .merge(onboarding_registration_type_params)
                       .merge(onboarding_in_progress: onboarding_status_presenter.continue_full_onboarding?)
-
-      # Since onboarding_status_joining_project is not a real db column(jsonb attribute), we need to convert it to
-      # boolean at this level.
-      base_params[:onboarding_status_joining_project] =
-        ::Gitlab::Utils.to_boolean(base_params[:onboarding_status_joining_project])
-
-      # Duplicate role information for role and onboarding_status_role
-      if base_params[:role].present?
-        base_params[:onboarding_status_role] = ::UserDetail.onboarding_status_roles[base_params[:role]]
-      else
-        base_params[:onboarding_status_role] = base_params[:onboarding_status_role].to_i
-        base_params[:role] = ::UserDetail.onboarding_status_roles.key(base_params[:onboarding_status_role])
-      end
 
       # Dup registration_objective info for registration_objective and onboarding_status_registration_objective
       if base_params[:registration_objective].present?
@@ -101,6 +84,7 @@ module Registrations
         base_params[:registration_objective] = base_params[:onboarding_status_registration_objective]
       end
 
+      sync_setup_for_company_params(base_params)
       base_params
     end
 
@@ -116,7 +100,27 @@ module Registrations
       update_params.slice(*::Onboarding::StatusPresenter::PASSED_THROUGH_PARAMS)
     end
 
+    def sync_setup_for_company_params(base_params)
+      # Dup setup_for_company for setup_for_company and onboarding_status_setup_for_company fields
+      setup_for_company_param = base_params[:setup_for_company].presence ||
+        base_params[:onboarding_status_setup_for_company].presence
+
+      return unless setup_for_company_param.present?
+
+      setup_for_company_value = ::Gitlab::Utils.to_boolean(setup_for_company_param)
+      base_params[:setup_for_company] = setup_for_company_value
+      base_params[:onboarding_status_setup_for_company] = setup_for_company_value
+    end
+
     def update_success_path
+      Gitlab::AppLogger.info(
+        message: 'Welcome update success path',
+        username: current_user.username,
+        onboarding_in_progress: current_user.onboarding_in_progress,
+        onboarding_status: current_user.onboarding_status.to_json,
+        user_id: current_user.id
+      )
+
       if onboarding_status_presenter.continue_full_onboarding? # trials/regular registration on .com
         signup_onboarding_path
       elsif onboarding_status_presenter.single_invite? # invites w/o tasks due to order

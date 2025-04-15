@@ -24,6 +24,11 @@ RSpec.describe Resolvers::Vulnerabilities::IdentifierSearchResolver, feature_cat
     create(:vulnerabilities_identifier, project: project_2, external_type: 'cwe', name: 'CWE-24')
     create(:vulnerabilities_identifier, project: project, external_type: 'cwe', name: 'CWE-25')
     create(:vulnerabilities_identifier, project: other_project, external_type: 'cwe', name: 'CWE-26')
+
+    create(:vulnerability_statistic, project: project)
+    create(:vulnerability_statistic, project: project_2)
+    create(:vulnerability_statistic, project: project)
+    create(:vulnerability_statistic, project: other_project)
   end
 
   describe '#resolve' do
@@ -70,10 +75,22 @@ RSpec.describe Resolvers::Vulnerabilities::IdentifierSearchResolver, feature_cat
           expect(search_results).to contain_exactly('CWE-23', 'CWE-24', 'CWE-25')
         end
 
-        it_behaves_like 'handles invalid search input'
-        it_behaves_like 'handles a disabled feature flag' do
-          let(:feature_flag) { :vulnerability_filtering_by_identifier_group }
+        context 'when flags that solve cross-joins are disabled' do
+          before do
+            # This test won't work in a decomposed GitLab, so we skip it.
+            # Consult https://gitlab.com/gitlab-org/gitlab/-/merge_requests/180764 for more info.
+            skip_if_multiple_databases_are_setup(:sec)
+
+            stub_feature_flags(sum_vulnerability_count_for_group_using_vulnerability_statistics: false)
+            stub_feature_flags(search_identifier_name_in_group_using_vulnerability_statistics: false)
+          end
+
+          it 'fetches matching identifier names' do
+            expect(search_results).to contain_exactly('CWE-23', 'CWE-24', 'CWE-25')
+          end
         end
+
+        it_behaves_like 'handles invalid search input'
       end
 
       context 'with a project' do
@@ -84,9 +101,6 @@ RSpec.describe Resolvers::Vulnerabilities::IdentifierSearchResolver, feature_cat
         end
 
         it_behaves_like 'handles invalid search input'
-        it_behaves_like 'handles a disabled feature flag' do
-          let(:feature_flag) { :vulnerability_filtering_by_identifier }
-        end
       end
     end
 
@@ -95,16 +109,6 @@ RSpec.describe Resolvers::Vulnerabilities::IdentifierSearchResolver, feature_cat
 
       context 'with a group' do
         let(:obj) { group }
-
-        it 'returns resource not available' do
-          expect_graphql_error_to_be_created(Gitlab::Graphql::Errors::ResourceNotAvailable) do
-            search_results
-          end
-        end
-      end
-
-      context 'with a project' do
-        let(:obj) { project }
 
         it 'returns resource not available' do
           expect_graphql_error_to_be_created(Gitlab::Graphql::Errors::ResourceNotAvailable) do

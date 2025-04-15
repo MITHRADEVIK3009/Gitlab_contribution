@@ -13,27 +13,25 @@ class RootController < Dashboard::ProjectsController
 
   before_action :redirect_unlogged_user, if: -> { current_user.nil? }
   before_action :redirect_logged_user, if: -> { current_user.present? }
-  # We only need to load the projects when the user is logged in but did not
-  # configure a dashboard. In which case we render projects. We can do that straight
-  # from the #index action.
-  skip_before_action :projects
 
-  def index
-    # n+1: https://gitlab.com/gitlab-org/gitlab-foss/issues/40260
-    Gitlab::GitalyClient.allow_n_plus_1_calls do
-      projects
-      super
-    end
+  CACHE_CONTROL_HEADER = 'no-store'
+
+  def index # rubocop:disable Lint/UselessMethodDefinition -- we need to explicitly define this action for the `skip_before_action`
+    super
   end
 
   private
 
   def redirect_unlogged_user
-    if redirect_to_home_page_url?
-      redirect_to(Gitlab::CurrentSettings.home_page_url)
-    else
-      redirect_to(new_user_session_path)
-    end
+    redirect_path = redirect_to_home_page_url? ? Gitlab::CurrentSettings.home_page_url : new_user_session_path
+    status = root_redirect_enabled? ? :moved_permanently : :found
+
+    response.headers['Cache-Control'] = CACHE_CONTROL_HEADER if root_redirect_enabled?
+    redirect_to(redirect_path, status: status)
+  end
+
+  def root_redirect_enabled?
+    Gitlab::CurrentSettings.current_application_settings.root_moved_permanently_redirection
   end
 
   def redirect_logged_user
@@ -41,6 +39,9 @@ class RootController < Dashboard::ProjectsController
     when 'stars'
       flash.keep
       redirect_to(starred_dashboard_projects_path)
+    when 'member_projects'
+      flash.keep
+      redirect_to(member_dashboard_projects_path)
     when 'your_activity'
       redirect_to(activity_dashboard_path)
     when 'project_activity'

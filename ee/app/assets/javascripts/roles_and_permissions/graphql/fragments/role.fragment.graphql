@@ -2,7 +2,7 @@ fragment Role on RoleInterface {
   id
   name
   description
-  usersCount
+  detailsPath
 
   ... on StandardRole {
     accessLevel
@@ -10,5 +10,15 @@ fragment Role on RoleInterface {
 
   ... on MemberRole {
     editPath
+    usersCount
+    dependentSecurityPolicies {
+      name
+      editPath
+    }
+  }
+
+  ... on AdminMemberRole {
+    editPath
+    usersCount
   }
 }

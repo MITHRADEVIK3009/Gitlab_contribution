@@ -45,7 +45,7 @@ describe('EditorWrapper component', () => {
     data: {
       securityPolicyProjectCreated: {
         project: {
-          name: 'New project',
+          name: 'New security policy project',
           fullPath: 'path/to/new-project',
           id: '01',
           branch: {
@@ -79,7 +79,7 @@ describe('EditorWrapper component', () => {
   } = {}) => {
     wrapper = shallowMountExtended(EditorWrapper, {
       propsData: {
-        selectedPolicyType: 'container',
+        selectedPolicy: POLICY_TYPE_COMPONENT_OPTIONS.scanExecution,
         ...propsData,
       },
       provide: {
@@ -126,18 +126,19 @@ describe('EditorWrapper component', () => {
       });
 
       it.each`
-        policyTypeId                                                   | findComponent
-        ${POLICY_TYPE_COMPONENT_OPTIONS.pipelineExecution.value}       | ${findPipelineExecutionPolicyEditor}
-        ${POLICY_TYPE_COMPONENT_OPTIONS.scanExecution.value}           | ${findScanExecutionPolicyEditor}
-        ${POLICY_TYPE_COMPONENT_OPTIONS.approval.value}                | ${findScanResultPolicyEditor}
-        ${POLICY_TYPE_COMPONENT_OPTIONS.vulnerabilityManagement.value} | ${findVulnerabilityManagementPolicyEditor}
+        policyType                                               | findComponent                              | selectedPolicyType
+        ${POLICY_TYPE_COMPONENT_OPTIONS.pipelineExecution}       | ${findPipelineExecutionPolicyEditor}       | ${POLICY_TYPE_COMPONENT_OPTIONS.pipelineExecution.urlParameter}
+        ${POLICY_TYPE_COMPONENT_OPTIONS.scanExecution}           | ${findScanExecutionPolicyEditor}           | ${POLICY_TYPE_COMPONENT_OPTIONS.scanExecution.urlParameter}
+        ${POLICY_TYPE_COMPONENT_OPTIONS.approval}                | ${findScanResultPolicyEditor}              | ${POLICY_TYPE_COMPONENT_OPTIONS.approval.urlParameter}
+        ${POLICY_TYPE_COMPONENT_OPTIONS.vulnerabilityManagement} | ${findVulnerabilityManagementPolicyEditor} | ${POLICY_TYPE_COMPONENT_OPTIONS.vulnerabilityManagement.urlParameter}
       `(
         'renders the policy editor of type $policyType when selected',
-        ({ findComponent, policyTypeId }) => {
-          factory({ propsData: { selectedPolicyType: policyTypeId } });
+        ({ findComponent, policyType, selectedPolicyType }) => {
+          factory({ propsData: { selectedPolicy: policyType } });
           const component = findComponent();
           expect(component.exists()).toBe(true);
           expect(component.props('isEditing')).toBe(false);
+          expect(component.props('selectedPolicyType')).toBe(selectedPolicyType);
         },
       );
     });
@@ -169,7 +170,7 @@ describe('EditorWrapper component', () => {
       });
       await waitForPromises();
       expect(findScanExecutionPolicyEditor().props('assignedPolicyProject')).toEqual({
-        name: 'New project',
+        name: 'New security policy project',
         fullPath: 'path/to/new-project',
         id: '01',
         branch: 'main',
@@ -210,6 +211,40 @@ describe('EditorWrapper component', () => {
       expect(alert.props('title')).toBe('error');
       // eslint-disable-next-line jest/no-standalone-expect
       expect(alert.text()).toBe('');
+    });
+
+    it('uses the new security policy project if creating a policy fails the first time', async () => {
+      goToPolicyMR.mockRejectedValueOnce([{}]);
+      factory();
+      await waitForPromises();
+      expect(getSecurityPolicyProjectSubscriptionHandlerMock).toHaveBeenCalledTimes(1);
+      findScanExecutionPolicyEditor().vm.$emit('save', {
+        action: SECURITY_POLICY_ACTIONS.APPEND,
+        policy: mockDastScanExecutionManifest,
+      });
+      await waitForPromises();
+      expect(getSecurityPolicyProjectSubscriptionHandlerMock).toHaveBeenCalledTimes(1);
+      expect(goToPolicyMR).toHaveBeenCalledTimes(1);
+      findScanExecutionPolicyEditor().vm.$emit('save', {
+        action: SECURITY_POLICY_ACTIONS.APPEND,
+        policy: mockDastScanExecutionManifest,
+      });
+      await waitForPromises();
+      expect(getSecurityPolicyProjectSubscriptionHandlerMock).toHaveBeenCalledTimes(1);
+      expect(goToPolicyMR).toHaveBeenCalledTimes(2);
+      expect(goToPolicyMR).toHaveBeenCalledWith({
+        action: SECURITY_POLICY_ACTIONS.APPEND,
+        assignedPolicyProject: {
+          name: 'New security policy project',
+          fullPath: 'path/to/new-project',
+          id: '01',
+          branch: 'main',
+        },
+        extraMergeRequestInput: null,
+        name: mockDastScanExecutionObject.name,
+        namespacePath: defaultProjectPath,
+        yamlEditorValue: mockDastScanExecutionManifest,
+      });
     });
   });
 
@@ -291,7 +326,7 @@ describe('EditorWrapper component', () => {
         await findScanExecutionPolicyEditor().vm.$emit('save', {
           action: SECURITY_POLICY_ACTIONS.APPEND,
           policy: mockDastScanExecutionManifest,
-          isActiveRuleMode: true,
+          isRuleMode: true,
         });
         await waitForPromises();
         await nextTick();
@@ -312,7 +347,7 @@ describe('EditorWrapper component', () => {
         await findScanExecutionPolicyEditor().vm.$emit('save', {
           action: SECURITY_POLICY_ACTIONS.APPEND,
           policy: mockDastScanExecutionManifest,
-          isActiveRuleMode: true,
+          isRuleMode: true,
         });
         await waitForPromises();
         await nextTick();
@@ -368,7 +403,7 @@ describe('EditorWrapper component', () => {
         await findScanExecutionPolicyEditor().vm.$emit('save', {
           action: SECURITY_POLICY_ACTIONS.APPEND,
           policy: mockDastScanExecutionManifest,
-          isActiveRuleMode: true,
+          isRuleMode: true,
         });
         await waitForPromises();
         expect(findScanExecutionPolicyEditor().props('errorSources')).toEqual([

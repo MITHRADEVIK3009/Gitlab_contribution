@@ -2,6 +2,7 @@
 
 require 'spec_helper'
 
+# noinspection RubyArgCount -- Rubymine detecting wrong types, it thinks some #create are from Minitest, not FactoryBot
 RSpec.describe 'Updating a workspace', feature_category: :workspaces do
   include GraphqlHelpers
 
@@ -45,10 +46,7 @@ RSpec.describe 'Updating a workspace', feature_category: :workspaces do
         user: current_user,
         workspace: workspace,
         params: all_mutation_args.except(:id)
-      },
-      auth_ability: :update_workspace,
-      auth_subject: workspace,
-      current_user: current_user
+      }
     }
   end
 
@@ -57,6 +55,7 @@ RSpec.describe 'Updating a workspace', feature_category: :workspaces do
     ServiceResponse.success(payload: stub_service_payload)
   end
 
+  # @return [String]
   def mutation_response
     graphql_mutation_response(:workspace_update)
   end

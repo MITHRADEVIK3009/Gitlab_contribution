@@ -20,6 +20,7 @@ import {
   WORKITEM_RELATIONSHIPS_SHOWLABELS_LOCALSTORAGEKEY,
   WORKITEM_RELATIONSHIPS_SHOWCLOSED_LOCALSTORAGEKEY,
   sprintfWorkItem,
+  INJECTION_LINK_CHILD_PREVENT_ROUTER_NAVIGATION,
 } from '../../constants';
 
 import WorkItemMoreActions from '../shared/work_item_more_actions.vue';
@@ -38,6 +39,11 @@ export default {
     WorkItemAddRelationshipForm,
     WorkItemMoreActions,
     WorkItemToggleClosedItems,
+  },
+  provide() {
+    return {
+      [INJECTION_LINK_CHILD_PREVENT_ROUTER_NAVIGATION]: true,
+    };
   },
   props: {
     isGroup: {
@@ -66,6 +72,16 @@ export default {
       type: String,
       required: false,
       default: null,
+    },
+    activeChildItemId: {
+      type: String,
+      required: false,
+      default: null,
+    },
+    hasBlockedWorkItemsFeature: {
+      type: Boolean,
+      required: false,
+      default: false,
     },
   },
   apollo: {
@@ -134,6 +150,13 @@ export default {
     },
     isEmptyRelatedWorkItems() {
       return !this.error && this.linkedWorkItems.length === 0;
+    },
+    emptyStateMessage() {
+      return this.hasBlockedWorkItemsFeature
+        ? s__(
+            "WorkItem|Link items together to show that they're related or that one is blocking others.",
+          )
+        : s__("WorkItem|Link items together to show that they're related.");
     },
     displayableLinksCount() {
       return this.displayableLinks(this.linkedWorkItems)?.length;
@@ -296,9 +319,6 @@ export default {
   i18n: {
     title: s__('WorkItem|Linked items'),
     fetchError: s__('WorkItem|Something went wrong when fetching items. Please refresh this page.'),
-    emptyStateMessage: s__(
-      "WorkItem|Link items together to show that they're related or that one is blocking others.",
-    ),
     noLinkedItemsOpen: s__('WorkItem|No linked items are currently open.'),
     removeLinkedItemErrorMessage: s__(
       'WorkItem|Something went wrong when removing item. Please refresh this page.',
@@ -360,13 +380,14 @@ export default {
         :work-item-full-path="workItemFullPath"
         :children-ids="childrenIds"
         :work-item-type="workItemType"
+        :has-blocked-work-items-feature="hasBlockedWorkItemsFeature"
         @submitted="hideLinkItemForm"
         @cancel="hideLinkItemForm"
       />
     </template>
 
     <template v-if="isEmptyRelatedWorkItems" #empty>
-      {{ $options.i18n.emptyStateMessage }}
+      {{ emptyStateMessage }}
     </template>
 
     <template #default>
@@ -384,6 +405,7 @@ export default {
         :can-update="canAdminWorkItemLink"
         :show-labels="showLabels"
         :work-item-full-path="workItemFullPath"
+        :active-child-item-id="activeChildItemId"
         @showModal="
           $emit('showModal', {
             event: $event.event,
@@ -404,6 +426,7 @@ export default {
         :can-update="canAdminWorkItemLink"
         :show-labels="showLabels"
         :work-item-full-path="workItemFullPath"
+        :active-child-item-id="activeChildItemId"
         @showModal="
           $emit('showModal', {
             event: $event.event,
@@ -424,6 +447,7 @@ export default {
         :can-update="canAdminWorkItemLink"
         :show-labels="showLabels"
         :work-item-full-path="workItemFullPath"
+        :active-child-item-id="activeChildItemId"
         @showModal="
           $emit('showModal', {
             event: $event.event,

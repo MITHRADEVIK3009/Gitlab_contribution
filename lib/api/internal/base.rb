@@ -12,6 +12,8 @@ module API
         api_endpoint = env['api.endpoint']
         feature_category = api_endpoint.options[:for].try(:feature_category_for_app, api_endpoint).to_s
 
+        add_gitaly_context(params)
+
         if actor.user
           load_balancer_stick_request(::User, :user, actor.user.id)
           set_current_organization(user: actor.user)
@@ -40,22 +42,12 @@ module API
           container.lfs_http_url_to_repo
         end
 
-        def gitaly_context(params)
-          return unless params[:gitaly_client_context_bin].present?
-
-          raw_context = Base64.decode64(params[:gitaly_client_context_bin])
-          context = Gitlab::Json.parse(raw_context)
-
-          raise bad_request!('gitaly_client_context_bin is not a Hash') unless context.is_a?(Hash)
-
-          context
-        rescue JSON::ParserError => e
-          Gitlab::ErrorTracking.log_exception(e, gitaly_context: params[:gitaly_client_context_bin])
-          bad_request!('malformed gitaly_client_context_bin')
+        def add_gitaly_context(params)
+          params[:gitaly_context] = gitaly_context(params)
         end
 
         def link_scoped_user(params)
-          context = gitaly_context(params)
+          context = params[:gitaly_context]
 
           return unless context
 
@@ -160,6 +152,7 @@ module API
         #   relative_path - relative path of repository having access checks performed.
         #   action - git action (git-upload-pack or git-receive-pack)
         #   changes - changes as "oldrev newrev ref", see Gitlab::ChangesList
+        #   gitaly_client_context_bin - context provided by Gitaly client (base64 encoded JSON string)
         #   check_ip - optional, only in EE version, may limit access to
         #     group resources based on its IP restrictions
         #
@@ -293,7 +286,7 @@ module API
           end
 
           result = ::PersonalAccessTokens::CreateService.new(
-            current_user: user, target_user: user, organization_id: Current.organization_id, params: { name: params[:name], scopes: params[:scopes], expires_at: expires_at }
+            current_user: user, target_user: user, organization_id: Current.organization&.id, params: { name: params[:name], scopes: params[:scopes], expires_at: expires_at }
           ).execute
 
           unless result.status == :success

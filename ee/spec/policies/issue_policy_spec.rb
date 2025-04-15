@@ -3,6 +3,7 @@
 require 'spec_helper'
 
 RSpec.describe IssuePolicy, feature_category: :team_planning do
+  let_it_be(:admin) { create(:user, :admin) }
   let_it_be(:user) { create(:user) }
   let_it_be(:guest) { create(:user) }
   let_it_be(:planner) { create(:user) }
@@ -22,6 +23,7 @@ RSpec.describe IssuePolicy, feature_category: :team_planning do
 
   let_it_be(:group) do
     create(:group, :public, parent: root_group).tap do |g|
+      g.add_guest(guest)
       g.add_planner(planner)
       g.add_reporter(reporter)
       g.add_owner(owner)
@@ -45,7 +47,7 @@ RSpec.describe IssuePolicy, feature_category: :team_planning do
         allow(::Gitlab::Llm::FeatureAuthorizer).to receive(:new).and_return(authorizer)
       end
 
-      it { is_expected.to be_disallowed(:summarize_comments) }
+      it { is_expected.to be_disallowed(:summarize_comments, :generate_description) }
     end
 
     context 'when user is logged in' do
@@ -76,6 +78,18 @@ RSpec.describe IssuePolicy, feature_category: :team_planning do
 
         context 'when user cannot read issue' do
           it { is_expected.to be_disallowed(:summarize_comments) }
+
+          context 'with confidential issue' do
+            let_it_be(:confidential_issue) { create(:issue, :confidential, project: project) }
+
+            it 'does not allow guest to summarize issue' do
+              project.add_guest(guest)
+              project.add_planner(planner)
+
+              expect(permissions(guest, confidential_issue)).to be_disallowed(:read_issue, :summarize_comments)
+              expect(permissions(planner, confidential_issue)).to be_allowed(:read_issue, :summarize_comments)
+            end
+          end
         end
       end
 
@@ -134,10 +148,6 @@ RSpec.describe IssuePolicy, feature_category: :team_planning do
     let_it_be(:public_issue) { create(:issue, project: public_project) }
     let_it_be(:private_issue) { create(:issue, project: private_project) }
 
-    before_all do
-      group.add_guest(guest)
-    end
-
     it 'does not allow non-members to admin_issue_relation' do
       expect(permissions(non_member, group_issue)).to be_disallowed(:admin_issue_relation)
       expect(permissions(non_member, private_issue)).to be_disallowed(:admin_issue_relation)
@@ -176,9 +186,7 @@ RSpec.describe IssuePolicy, feature_category: :team_planning do
       before do
         allow(::Gitlab::Email::IncomingEmail).to receive(:enabled?).and_return(true)
         allow(::Gitlab::Email::IncomingEmail).to receive(:supports_wildcard?).and_return(true)
-        allow_next_found_instance_of(Project) do |instance|
-          allow(instance).to receive(:service_desk_enabled?).and_return(true)
-        end
+        allow(::ServiceDesk).to receive(:enabled?).and_return(true)
       end
 
       it 'allows support_bot to admin_issue_relation on project issues, but does not allow it on group issues' do
@@ -252,7 +260,8 @@ RSpec.describe IssuePolicy, feature_category: :team_planning do
           expect(permissions(owner, group_issue)).to be_disallowed(
             :admin_issue, :update_issue, :set_issue_metadata, :create_note, :admin_issue_relation, :award_emoji,
             :create_todo, :update_subscription, :set_confidentiality, :set_issue_crm_contacts, :set_note_created_at,
-            :mark_note_as_internal, :create_timelog, :destroy_issue, :resolve_note, :admin_note
+            :mark_note_as_internal, :create_timelog, :destroy_issue, :resolve_note, :admin_note,
+            :move_issue, :clone_issue
           )
         end
 
@@ -294,6 +303,12 @@ RSpec.describe IssuePolicy, feature_category: :team_planning do
             :create_todo, :update_subscription, :set_confidentiality, :set_issue_crm_contacts, :set_note_created_at,
             :mark_note_as_internal, :create_timelog, :destroy_issue, :resolve_note, :admin_note
           )
+
+          # This group issue is actually an epic work item, and for now we only allow move and clone for:
+          # Issue, Incident and Test Case, see Issue#supports_move_and_clone?
+          expect(permissions(owner, group_issue)).to be_disallowed(
+            :move_issue, :clone_issue
+          )
         end
 
         it 'does not allow' do
@@ -310,6 +325,41 @@ RSpec.describe IssuePolicy, feature_category: :team_planning do
           )
         end
       end
+    end
+  end
+
+  context 'when work item type is epic' do
+    let_it_be(:author) { create(:user) }
+    let_it_be(:assignee) { create(:user) }
+    let_it_be(:project) { create(:project, :private, group: group) }
+    let_it_be(:project_epic) do
+      create(:issue, work_item_type: WorkItems::Type.default_by_type(:epic), project: project)
+    end
+
+    context 'when epics feature is available' do
+      before do
+        stub_licensed_features(epics: true)
+      end
+
+      it 'allows read permissions for guest users' do
+        expect(permissions(guest, project_epic)).to be_allowed(:read_issue)
+      end
+
+      context 'when project_work_item_epics feature flag is disabled' do
+        before do
+          stub_feature_flags(project_work_item_epics: false)
+        end
+
+        it_behaves_like 'prevents access to project-level {issues|work_items} with type Epic', :issue
+      end
+    end
+
+    context 'when epics feature is not available' do
+      before do
+        stub_licensed_features(epics: false)
+      end
+
+      it_behaves_like 'prevents access to project-level {issues|work_items} with type Epic', :issue
     end
   end
 end

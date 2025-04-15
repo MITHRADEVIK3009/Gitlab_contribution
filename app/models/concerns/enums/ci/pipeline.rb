@@ -17,7 +17,9 @@ module Enums
           # 24 was previously used by the deprecated `user_blocked`
           project_deleted: 25,
           filtered_by_rules: 26,
-          filtered_by_workflow_rules: 27
+          filtered_by_workflow_rules: 27,
+          composite_identity_forbidden: 28,
+          pipeline_ref_creation_failure: 29
         }
       end
 
@@ -76,6 +78,14 @@ module Enums
           :container_registry_push,
           :duo_workflow,
           :pipeline_execution_policy_schedule
+        )
+      end
+
+      # Workloads are always dangling but they also have almost all sources of CI variables disabled by default as they
+      # do not need access most of the kinds of CI variables.
+      def self.workload_sources
+        dangling_sources.slice(
+          :duo_workflow
         )
       end
 

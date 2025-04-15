@@ -34,6 +34,7 @@ module Search
         ready: 10,
         orphaned: 230,
         pending_deletion: 240,
+        deleted: 250,
         failed: 255
       }
 
@@ -52,18 +53,6 @@ module Search
       scope :for_zoekt_indices, ->(indices) { where(zoekt_index: indices) }
 
       scope :searchable, -> { where(state: SEARCHABLE_STATES) }
-
-      def self.create_tasks(project_id:, zoekt_index:, task_type:, perform_at:)
-        project = Project.find_by_id(project_id)
-        find_or_initialize_by(project_identifier: project_id, project: project, zoekt_index: zoekt_index).tap do |item|
-          item.save! if item.new_record?
-          break if item.tasks.pending.exists?(zoekt_node_id: zoekt_index.zoekt_node_id, task_type: task_type)
-          break if item.failed? && task_type != :delete_repo
-
-          item.initializing! if item.pending?
-          item.tasks.create!(zoekt_node_id: zoekt_index.zoekt_node_id, task_type: task_type, perform_at: perform_at)
-        end
-      end
 
       def self.create_bulk_tasks(task_type: :index_repo, perform_at: Time.zone.now)
         scope = self
@@ -88,10 +77,14 @@ module Search
             updated_at: Time.zone.now
           )
         end
-        ApplicationRecord.transaction do
-          scope.pending.update_all(state: :initializing)
-          Search::Zoekt::Task.bulk_insert!(tasks)
+        Search::Zoekt::Task.bulk_insert!(tasks)
+        ids = tasks.map(&:zoekt_repository_id)
+        deleted_ids = tasks.select(&:delete_repo?).map(&:zoekt_repository_id)
+        active_ids = ids - deleted_ids
+        Repository.id_in(active_ids).pending.each_batch do |repos|
+          repos.update_all(state: :initializing, updated_at: Time.current)
         end
+        Repository.id_in(deleted_ids).each_batch { |repos| repos.update_all(state: :deleted, updated_at: Time.current) }
       end
 
       private

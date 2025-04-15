@@ -3,6 +3,7 @@
 module Members
   class PruneDeletionsWorker
     include ApplicationWorker
+    include CronjobChildWorker
     include LimitedCapacity::Worker
     include Gitlab::Utils::StrongMemoize
 
@@ -24,14 +25,10 @@ module Members
     end
 
     def remaining_work_count(*_args)
-      return 0 unless ::Feature.enabled?(:limited_capacity_member_destruction) # rubocop: disable Gitlab/FeatureFlagWithoutActor -- not required
-
       Members::DeletionSchedule.limit(max_running_jobs + 1).count
     end
 
     def max_running_jobs
-      return 0 unless ::Feature.enabled?(:limited_capacity_member_destruction) # rubocop: disable Gitlab/FeatureFlagWithoutActor -- not required
-
       MAX_RUNNING_JOBS
     end
 
@@ -65,7 +62,9 @@ module Members
       log_monitoring_data(user.id, namespace.id, destroyed_count, destroy_duration)
 
       # when all memberships removed, cleanup schedule:
-      member_deletion_schedule.destroy! if memberships.count === 0
+      cleanup_schedule(member_deletion_schedule) if memberships.count === 0
+    rescue Gitlab::Access::AccessDeniedError
+      cleanup_schedule(member_deletion_schedule)
     end
 
     def member_deletion_schedules
@@ -81,6 +80,10 @@ module Members
         destroyed_count: destroyed_count,
         destroy_duration_s: destroy_duration
       )
+    end
+
+    def cleanup_schedule(member_deletion_schedule)
+      member_deletion_schedule.destroy!
     end
   end
 end

@@ -21,19 +21,47 @@ RSpec.describe ProductAnalytics::Visualization, feature_category: :product_analy
     %w[
       dora_chart
       usage_overview
+      vsd_dora_metrics_table
+      vsd_lifecycle_metrics_table
+      vsd_security_metrics_table
+      namespace_metadata
+      issues_count
+      merge_requests_count
+      pipelines_count
+    ]
+  end
+
+  let(:group_only_visualizations) do
+    %w[dora_performers_score dora_projects_comparison groups_count users_count projects_count]
+  end
+
+  let(:group_vsd_available_visualizations) do
+    [].concat(group_only_visualizations, project_vsd_available_visualizations)
+  end
+
+  let(:ai_impact_available_visualizations) do
+    %w[
+      ai_impact_table
+      ai_impact_lifecycle_metrics_table
+      ai_impact_ai_metrics_table
+      code_suggestions_usage_rate_over_time
+      code_suggestions_acceptance_rate_over_time
+      duo_chat_usage_rate_over_time
+      duo_usage_rate_over_time
+    ]
+  end
+
+  let(:dora_metrics_available_visualizations) do
+    %w[
       change_failure_rate_over_time
       deployment_frequency_over_time
       lead_time_for_changes_over_time
       time_to_restore_service_over_time
-      vsd_dora_metrics_table
-      vsd_lifecycle_metrics_table
-      vsd_security_metrics_table
+      change_failure_rate
+      deployment_frequency_average
+      lead_time_for_changes_median
+      time_to_restore_service_median
     ]
-  end
-
-  let(:group_only_visualizations) { %w[dora_performers_score dora_projects_comparison] }
-  let(:group_vsd_available_visualizations) do
-    [].concat(group_only_visualizations, project_vsd_available_visualizations)
   end
 
   before do
@@ -49,11 +77,42 @@ RSpec.describe ProductAnalytics::Visualization, feature_category: :product_analy
         'results' => [{ "data" => [{ "TrackedEvents.count" => "1" }] }]
       }))
     end
+
+    allow(Ability).to receive(:allowed?)
+                  .with(user, :read_dora4_analytics, anything)
+                  .and_return(false)
   end
 
   shared_examples_for 'a valid visualization' do
     it 'returns a valid visualization' do
       expect(dashboard.panels.first.visualization).to be_a(described_class)
+    end
+  end
+
+  shared_examples_for 'shows AI impact visualizations when available' do
+    before do
+      allow(Ability).to receive(:allowed?)
+                    .with(user, :read_enterprise_ai_analytics, anything)
+                    .and_return(true)
+      allow(Gitlab::ClickHouse).to receive(:globally_enabled_for_analytics?).and_return(true)
+    end
+
+    it 'includes built in visualizations for AI impact dashboard' do
+      expect(subject.map(&:slug)).to include(*ai_impact_available_visualizations)
+    end
+  end
+
+  shared_examples_for 'shows DORA Metrics visualizations when available' do
+    before do
+      allow(Ability).to receive(:allowed?)
+                    .with(user, :read_enterprise_ai_analytics, anything)
+                    .and_return(true)
+                    .with(user, :read_dora4_analytics, anything)
+                    .and_return(true)
+    end
+
+    it 'includes built in visualizations for DORA metrics dashboard' do
+      expect(subject.map(&:slug)).to include(*dora_metrics_available_visualizations)
     end
   end
 
@@ -139,6 +198,8 @@ RSpec.describe ProductAnalytics::Visualization, feature_category: :product_analy
           expect(subject.map { |v| v.config['type'] }).to include('BarChart', 'LineChart')
         end
       end
+
+      it_behaves_like 'shows AI impact visualizations when available'
     end
 
     context 'when resource_parent is a group' do
@@ -160,17 +221,7 @@ RSpec.describe ProductAnalytics::Visualization, feature_category: :product_analy
         end
 
         it 'does not include built in visualizations for VSD' do
-          expect(subject.map(&:slug)).to match_array([])
-        end
-      end
-
-      context 'when the VSD dashboard editor feature is disabled' do
-        before do
-          stub_feature_flags(vsd_visualizations_in_analytics_dashboard_editor: false)
-        end
-
-        it 'does not include built in visualizations for VSD' do
-          expect(subject.map(&:slug)).not_to match_array(group_vsd_available_visualizations)
+          expect(subject.map(&:slug)).to be_empty
         end
       end
 
@@ -187,66 +238,67 @@ RSpec.describe ProductAnalytics::Visualization, feature_category: :product_analy
           expect(subject.map(&:slug)).to match_array(expected_visualizations)
         end
       end
+
+      it_behaves_like 'shows AI impact visualizations when available'
+      it_behaves_like 'shows DORA Metrics visualizations when available'
     end
   end
 
-  describe '.get_path_for_visualization' do
-    where(:input, :path) do
-      'average_session_duration' | ProductAnalytics::Visualization::PRODUCT_ANALYTICS_PATH
-      'average_sessions_per_user' | ProductAnalytics::Visualization::PRODUCT_ANALYTICS_PATH
-      'browsers_per_users' | ProductAnalytics::Visualization::PRODUCT_ANALYTICS_PATH
-      'daily_active_users' | ProductAnalytics::Visualization::PRODUCT_ANALYTICS_PATH
-      'events_over_time' | ProductAnalytics::Visualization::PRODUCT_ANALYTICS_PATH
-      'page_views_over_time' | ProductAnalytics::Visualization::PRODUCT_ANALYTICS_PATH
-      'returning_users_percentage' | ProductAnalytics::Visualization::PRODUCT_ANALYTICS_PATH
-      'sessions_over_time' | ProductAnalytics::Visualization::PRODUCT_ANALYTICS_PATH
-      'sessions_per_browser' | ProductAnalytics::Visualization::PRODUCT_ANALYTICS_PATH
-      'top_pages' | ProductAnalytics::Visualization::PRODUCT_ANALYTICS_PATH
-      'total_events' | ProductAnalytics::Visualization::PRODUCT_ANALYTICS_PATH
-      'total_pageviews' | ProductAnalytics::Visualization::PRODUCT_ANALYTICS_PATH
-      'total_sessions' | ProductAnalytics::Visualization::PRODUCT_ANALYTICS_PATH
-      'total_unique_users' | ProductAnalytics::Visualization::PRODUCT_ANALYTICS_PATH
-      'usage_overview' | ProductAnalytics::Visualization::VALUE_STREAM_DASHBOARD_PATH
-      'dora_chart' | ProductAnalytics::Visualization::VALUE_STREAM_DASHBOARD_PATH
-      'vsd_lifecycle_metrics_table' | ProductAnalytics::Visualization::VALUE_STREAM_DASHBOARD_PATH
-      'vsd_dora_metrics_table' | ProductAnalytics::Visualization::VALUE_STREAM_DASHBOARD_PATH
-      'vsd_security_metrics_table' | ProductAnalytics::Visualization::VALUE_STREAM_DASHBOARD_PATH
-      'dora_performers_score' | ProductAnalytics::Visualization::VALUE_STREAM_DASHBOARD_PATH
-      'dora_projects_comparison' | ProductAnalytics::Visualization::VALUE_STREAM_DASHBOARD_PATH
-      'deployment_frequency_over_time' | ProductAnalytics::Visualization::VALUE_STREAM_DASHBOARD_PATH
-      'lead_time_for_changes_over_time' | ProductAnalytics::Visualization::VALUE_STREAM_DASHBOARD_PATH
-      'time_to_restore_service_over_time' | ProductAnalytics::Visualization::VALUE_STREAM_DASHBOARD_PATH
-      'change_failure_rate_over_time' | ProductAnalytics::Visualization::VALUE_STREAM_DASHBOARD_PATH
-      'ai_impact_table' | ProductAnalytics::Visualization::AI_IMPACT_DASHBOARD_PATH
-      'ai_impact_lifecycle_metrics_table' | ProductAnalytics::Visualization::AI_IMPACT_DASHBOARD_PATH
-      'ai_impact_ai_metrics_table' | ProductAnalytics::Visualization::AI_IMPACT_DASHBOARD_PATH
+  describe '.from_file' do
+    where(:filename) do
+      %w[
+        average_session_duration
+        average_sessions_per_user
+        browsers_per_users
+        daily_active_users
+        events_over_time
+        page_views_over_time
+        returning_users_percentage
+        sessions_over_time
+        sessions_per_browser
+        top_pages
+        total_events
+        total_pageviews
+        total_sessions
+        total_unique_users
+        usage_overview
+        dora_chart
+        vsd_lifecycle_metrics_table
+        vsd_dora_metrics_table
+        vsd_security_metrics_table
+        dora_performers_score
+        dora_projects_comparison
+        deployment_frequency_over_time
+        lead_time_for_changes_over_time
+        time_to_restore_service_over_time
+        change_failure_rate_over_time
+        ai_impact_table
+        ai_impact_lifecycle_metrics_table
+        ai_impact_ai_metrics_table
+        pushes
+        merge_requests
+        issues
+        contributions_by_user
+        namespace_metadata
+      ]
     end
 
     with_them do
       it 'returns the correct visualization path' do
-        expect(described_class.get_path_for_visualization(input)).to eq(path)
-      end
-    end
-  end
+        visualization = described_class.from_file(filename: filename, project: project)
 
-  describe '.load_visualization_data' do
-    context "when file exists" do
-      subject do
-        described_class.load_visualization_data("total_sessions")
-      end
-
-      it "initializes visualization from file" do
-        expect(subject.slug).to eq("total_sessions")
-        expect(subject.errors).to be_nil
+        expect(visualization.type).to be_present
+        expect(visualization.slug).to eq(filename)
+        expect(visualization.errors).to be_nil
       end
     end
 
     context 'when file cannot be opened' do
-      subject { described_class.load_visualization_data("not-existing-file") }
-
       it 'initializes visualization with errors' do
-        expect(subject.slug).to eq('not-existing-file')
-        expect(subject.errors).to match_array(["Visualization file not-existing-file.yaml not found"])
+        visualization = described_class.from_file(filename: 'not-existing-file', project: project)
+
+        expect(visualization.slug).to eq('not-existing-file')
+        expect(visualization.errors).to match_array(['Visualization file not-existing-file.yaml not found'])
       end
     end
   end
@@ -264,9 +316,19 @@ RSpec.describe ProductAnalytics::Visualization, feature_category: :product_analy
   describe '.value_stream_dashboard_visualizations' do
     subject { described_class.value_stream_dashboard_visualizations }
 
-    num_builtin_visualizations = 11
+    num_builtin_visualizations = 14
 
     it 'returns the value stream dashboard builtin visualizations' do
+      expect(subject.count).to eq(num_builtin_visualizations)
+    end
+  end
+
+  describe '.dora_metrics_visualizations' do
+    subject { described_class.dora_metrics_visualizations }
+
+    num_builtin_visualizations = 8
+
+    it 'returns the dora metrics dashboard builtin visualizations' do
       expect(subject.count).to eq(num_builtin_visualizations)
     end
   end
@@ -283,8 +345,35 @@ RSpec.describe ProductAnalytics::Visualization, feature_category: :product_analy
     it_behaves_like 'a valid visualization'
   end
 
+  context 'when visualization is data not a file' do
+    let_it_be(:project) do
+      create(:project, :with_product_analytics_dashboard_with_inline_visualization, group: group,
+        project_setting: build(:project_setting, product_analytics_instrumentation_key: 'test')
+      )
+    end
+
+    let(:dashboard) { dashboards.find { |d| d.title == 'Dashboard Example Inline Vis' } }
+
+    it_behaves_like 'a valid visualization'
+  end
+
+  context 'when the inline visualization does not contain a slug' do
+    let_it_be(:project) do
+      create(:project, :with_product_analytics_dashboard_with_inline_visualization_no_slug, group: group,
+        project_setting: build(:project_setting, product_analytics_instrumentation_key: 'test')
+      )
+    end
+
+    let(:dashboard) { dashboards.find { |d| d.title == 'Dashboard Example Inline Vis No Slug' } }
+
+    it_behaves_like 'a valid visualization'
+
+    it 'contains a randomly generated slug' do
+      expect(dashboard.panels.first.visualization.slug).to be_a(String)
+    end
+  end
+
   context 'when visualization is loaded with attempted path traversal' do
-    let_it_be(:group) { create(:group) }
     let_it_be(:project) do
       create(:project, :with_dashboard_attempting_path_traversal, group: group,
         project_setting: build(:project_setting, product_analytics_instrumentation_key: 'test')
@@ -311,9 +400,10 @@ RSpec.describe ProductAnalytics::Visualization, feature_category: :product_analy
     it 'captures the error' do
       vis = (subject.select { |v| v.slug == 'example_invalid_custom_visualization' }).first
       expected = ["property '/type' is not one of: " \
-                  "[\"LineChart\", \"ColumnChart\", \"DataTable\", \"SingleStat\", " \
+                  "[\"AreaChart\", \"LineChart\", \"ColumnChart\", \"DataTable\", \"SingleStat\", " \
                   "\"DORAChart\", \"UsageOverview\", \"DoraPerformersScore\", \"DoraProjectsComparison\", " \
-                  "\"AiImpactTable\"]"]
+                  "\"AiImpactTable\", \"ContributionsByUserTable\", \"ContributionsPushesChart\", " \
+                  "\"ContributionsIssuesChart\", \"ContributionsMergeRequestsChart\", \"NamespaceMetadata\"]"]
       expect(vis&.errors).to match_array(expected)
     end
   end

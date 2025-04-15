@@ -1,4 +1,5 @@
 import {
+  addIdsToPolicy,
   checkForPerformanceRisk,
   hasScheduledRule,
   isPolicyInherited,
@@ -32,6 +33,19 @@ import {
   mockScheduleScanExecutionObject,
   mockScheduleScanExecutionManifest,
 } from '../mocks/mock_scan_execution_policy_data';
+
+describe('addIdsToPolicy', () => {
+  it('adds ids to a policy with actions and rules', () => {
+    expect(addIdsToPolicy({ actions: [{}], rules: [{}] })).toStrictEqual({
+      actions: [{ id: 'action_1' }],
+      rules: [{ id: 'rule_2' }],
+    });
+  });
+
+  it('does not add ids to a policy with no actions and no rules', () => {
+    expect(addIdsToPolicy({ name: 'the best' })).toStrictEqual({ name: 'the best' });
+  });
+});
 
 describe(isPolicyInherited, () => {
   it.each`
@@ -295,16 +309,16 @@ describe('checkForPerformanceRisk', () => {
   );
 
   describe('extractPolicyContent', () => {
-    const defaultPayload = {
-      policy: {},
-      parsingError: { hasParsingError: true, actions: true, rules: true },
-    };
+    const defaultPayload = {};
     const extractedPolicyContent = {
       actions: [{ scan: 'secret_detection' }],
       description: '',
       enabled: true,
       name: '',
       rules: [{ branches: ['*'], type: 'pipeline' }],
+      skip_ci: {
+        allowed: true,
+      },
     };
 
     it.each`
@@ -312,9 +326,11 @@ describe('checkForPerformanceRisk', () => {
       ${'scan_execution_policy'} | ${DEFAULT_SCAN_EXECUTION_POLICY} | ${false} | ${extractedPolicyContent}
       ${'scan_execution_policy'} | ${DEFAULT_SCAN_EXECUTION_POLICY} | ${true}  | ${{ ...extractedPolicyContent, type: 'scan_execution_policy' }}
       ${'scan_execution_policy'} | ${''}                            | ${true}  | ${defaultPayload}
-      ${'invalid_type'}          | ${DEFAULT_SCAN_EXECUTION_POLICY} | ${true}  | ${defaultPayload}
-    `('returns output without type wrapper', ({ type, manifest, withType, expectedManifest }) => {
-      expect(extractPolicyContent({ manifest, type, withType })).toEqual(expectedManifest);
-    });
+    `(
+      'returns output without type wrapper for $type and withType $withType',
+      ({ type, manifest, withType, expectedManifest }) => {
+        expect(extractPolicyContent({ manifest, type, withType })).toEqual(expectedManifest);
+      },
+    );
   });
 });

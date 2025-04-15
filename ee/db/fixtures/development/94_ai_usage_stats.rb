@@ -15,6 +15,7 @@ class Gitlab::Seeder::AiUsageStats # rubocop:disable Style/ClassAndModuleChildre
   CODE_PUSH_SAMPLE = 10
   CS_EVENT_COUNT_SAMPLE = 5
   CHAT_EVENT_COUNT_SAMPLE = 2
+  TROUBLESHOOT_EVENT_COUNT_SAMPLE = 2
   TIME_PERIOD_DAYS = 90
 
   attr_reader :project
@@ -52,18 +53,28 @@ class Gitlab::Seeder::AiUsageStats # rubocop:disable Style/ClassAndModuleChildre
         )
       end
 
+      payload = {
+        unique_tracking_id: 'FOO',
+        language: 'ruby',
+        branch_name: 'main'
+      }
+
       CS_EVENT_COUNT_SAMPLE.times do
+        payload[:suggestion_size] = rand(100)
+
         Ai::CodeSuggestionEvent.new(
           user: user,
           event: 'code_suggestion_shown_in_ide',
-          timestamp: rand(TIME_PERIOD_DAYS).days.ago).tap(&:save!).tap(&:store_to_clickhouse)
+          timestamp: rand(TIME_PERIOD_DAYS).days.ago,
+          payload: payload).tap(&:save!).tap(&:store_to_clickhouse)
 
         next unless rand(100) < 35 # 35% acceptance rate
 
         Ai::CodeSuggestionEvent.new(
           user: user,
           event: 'code_suggestion_accepted_in_ide',
-          timestamp: rand(TIME_PERIOD_DAYS).days.ago + 2.seconds).tap(&:save!).tap(&:store_to_clickhouse)
+          timestamp: rand(TIME_PERIOD_DAYS).days.ago + 2.seconds,
+          payload: payload).tap(&:save!).tap(&:store_to_clickhouse)
       end
 
       CHAT_EVENT_COUNT_SAMPLE.times do
@@ -71,6 +82,16 @@ class Gitlab::Seeder::AiUsageStats # rubocop:disable Style/ClassAndModuleChildre
           user: user,
           event: 'request_duo_chat_response',
           timestamp: rand(TIME_PERIOD_DAYS).days.ago).store_to_clickhouse
+      end
+
+      next unless project.builds.count > 0
+
+      TROUBLESHOOT_EVENT_COUNT_SAMPLE.times do
+        Ai::TroubleshootJobEvent.new(
+          user: user,
+          event: 'troubleshoot_job',
+          job: project.builds.sample,
+          timestamp: rand(TIME_PERIOD_DAYS).days.ago).tap(&:save!).tap(&:store_to_clickhouse)
       end
     end
   end

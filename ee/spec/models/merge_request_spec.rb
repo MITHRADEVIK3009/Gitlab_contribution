@@ -828,6 +828,7 @@ RSpec.describe MergeRequest, feature_category: :code_review_workflow do
       :container_scanning  | [:with_container_scanning_reports]                         | :container_scanning
       :dast                | [:with_dast_reports]                                       | :dast
       :dependency_scanning | [:with_dependency_scanning_reports]                        | :dependency_scanning
+      :dependency_scanning | [:with_cyclonedx_reports]                                  | :dependency_scanning
       :license_scanning    | [:with_cyclonedx_reports]                                  | :license_scanning
       :coverage_fuzzing    | [:with_coverage_fuzzing_reports]                           | :coverage_fuzzing
       :secret_detection    | [:with_secret_detection_reports]                           | :secret_detection
@@ -920,6 +921,12 @@ RSpec.describe MergeRequest, feature_category: :code_review_workflow do
         before do
           merge_request.diff_head_pipeline.block!
         end
+
+        it { is_expected.to be_truthy }
+      end
+
+      context 'when head pipeline has cyclonedx reports' do
+        let(:merge_request) { create(:ee_merge_request, :with_cyclonedx_reports, source_project: project) }
 
         it { is_expected.to be_truthy }
       end
@@ -2800,7 +2807,7 @@ RSpec.describe MergeRequest, feature_category: :code_review_workflow do
 
       context 'when the most recent pipeline does not have security reports' do
         before do
-          most_recent_merge_base_pipeline.job_artifacts.security_reports(project: project).delete_all
+          most_recent_merge_base_pipeline.job_artifacts.security_reports.delete_all
         end
 
         context 'when other merge base pipeline has security reports' do
@@ -2811,7 +2818,7 @@ RSpec.describe MergeRequest, feature_category: :code_review_workflow do
 
         context 'when no other merge base pipeline has security reports' do
           before do
-            old_merge_base_pipeline.job_artifacts.security_reports(project: project).delete_all
+            old_merge_base_pipeline.job_artifacts.security_reports.delete_all
           end
 
           context 'when base pipeline has security reports' do
@@ -2822,7 +2829,7 @@ RSpec.describe MergeRequest, feature_category: :code_review_workflow do
 
           context 'when no base pipeline has security reports' do
             before do
-              base_pipeline.job_artifacts.security_reports(project: project).delete_all
+              base_pipeline.job_artifacts.security_reports.delete_all
 
               most_recent_merge_base_pipeline.update!(status: :manual)
             end
@@ -2862,7 +2869,7 @@ RSpec.describe MergeRequest, feature_category: :code_review_workflow do
 
       context 'when the most recent pipeline does not have security reports' do
         before do
-          most_recent_base_pipeline.job_artifacts.security_reports(project: project).delete_all
+          most_recent_base_pipeline.job_artifacts.security_reports.delete_all
         end
 
         it 'returns the latest base pipeline with security reports' do
@@ -2871,9 +2878,9 @@ RSpec.describe MergeRequest, feature_category: :code_review_workflow do
 
         context 'when no base pipeline has security reports' do
           before do
-            base_pipeline.job_artifacts.security_reports(project: project).delete_all
-            old_base_pipeline.job_artifacts.security_reports(project: project).delete_all
-            most_recent_base_pipeline.job_artifacts.security_reports(project: project).delete_all
+            base_pipeline.job_artifacts.security_reports.delete_all
+            old_base_pipeline.job_artifacts.security_reports.delete_all
+            most_recent_base_pipeline.job_artifacts.security_reports.delete_all
           end
 
           it 'returns nil' do
@@ -2904,6 +2911,101 @@ RSpec.describe MergeRequest, feature_category: :code_review_workflow do
             end
           end
         end
+      end
+
+      context 'when there are multiple diff start pipelines' do
+        let!(:old_diff_start_pipeline) do
+          create(
+            :ee_ci_pipeline,
+            :with_cyclonedx_report,
+            project: project,
+            ref: merge_request.target_branch,
+            sha: merge_request.diff_start_sha,
+            created_at: 1.hour.ago
+          )
+        end
+
+        let!(:most_recent_diff_start_pipeline) do
+          create(
+            :ee_ci_pipeline,
+            :with_cyclonedx_report,
+            project: project,
+            ref: merge_request.target_branch,
+            sha: merge_request.diff_start_sha,
+            created_at: Time.current
+          )
+        end
+
+        let_it_be(:third_diff_start_pipeline) do
+          create(
+            :ee_ci_pipeline,
+            :with_dependency_scanning_report,
+            project: project,
+            ref: merge_request.target_branch,
+            sha: merge_request.diff_start_sha
+          )
+        end
+
+        context 'when all pipelines have security reports' do
+          before do
+            allow(old_diff_start_pipeline).to receive(:has_sbom_reports?).and_return(true)
+            allow(most_recent_diff_start_pipeline).to receive(:has_sbom_reports?).and_return(true)
+          end
+
+          it 'returns the most recent pipeline within the limit' do
+            expect(pipeline).to eq(most_recent_diff_start_pipeline)
+          end
+        end
+
+        context 'when the most recent pipeline does not have security reports' do
+          before do
+            # Ensure most recent pipeline has no SBOM reports
+            most_recent_diff_start_pipeline.job_artifacts.cyclonedx.delete_all
+
+            # Explicitly set has_sbom_reports? behavior
+            allow(most_recent_diff_start_pipeline).to receive(:has_sbom_reports?).and_return(false)
+            allow(old_diff_start_pipeline).to receive(:has_sbom_reports?).and_return(true)
+          end
+
+          it 'returns the latest diff start pipeline with security reports' do
+            expect(pipeline).to eq(old_diff_start_pipeline)
+          end
+        end
+
+        context 'with child pipelines' do
+          let!(:child_pipeline) do
+            create(
+              :ee_ci_pipeline,
+              :with_cyclonedx_report,
+              project: project,
+              ref: merge_request.target_branch
+            )
+          end
+
+          before do
+            create(:ci_sources_pipeline, source_pipeline: most_recent_diff_start_pipeline, pipeline: child_pipeline)
+
+            # Ensure parent pipeline doesn't have SBOM reports directly
+            most_recent_diff_start_pipeline.job_artifacts.cyclonedx.delete_all
+
+            # Mock the has_sbom_reports? method to consider child pipeline reports
+            allow(most_recent_diff_start_pipeline).to receive(:has_sbom_reports?).and_return(true)
+          end
+
+          it 'considers child pipeline reports' do
+            expect(pipeline).to eq(most_recent_diff_start_pipeline)
+          end
+        end
+      end
+    end
+
+    context 'when there are no merge base and diff start pipelines' do
+      before do
+        base_pipeline.job_artifacts.security_reports.delete_all
+      end
+
+      it 'returns nil' do
+        expect(pipeline).to be_nil
       end
     end
   end
@@ -3151,5 +3253,115 @@ RSpec.describe MergeRequest, feature_category: :code_review_workflow do
     it 'returns only AI reviewable diff files' do
       expect(merge_request.ai_reviewable_diff_files).to match_array([diff_file_a, diff_file_c])
     end
+  end
+
+  describe '#squash_option' do
+    let_it_be(:target_branch) { 'target_branch' }
+
+    let(:merge_request) { build(:merge_request, project: project, target_branch: target_branch) }
+    let(:project_setting) { project.project_setting }
+
+    subject { merge_request.squash_option }
+
+    context 'when the target branch matches a wildcard protected branch' do
+      let_it_be_with_refind(:protected_branch) { create(:protected_branch, name: '*', project_id: project.id) }
+
+      it { is_expected.to eq(project_setting) }
+    end
+
+    context 'when the target branch exact matches a protected branch' do
+      let_it_be_with_refind(:protected_branch) { create(:protected_branch, name: target_branch, project_id: project.id) }
+
+      context 'and the protected branch has a defined squash_option' do
+        let_it_be(:squash_option) { create(:branch_rule_squash_option, protected_branch: protected_branch, project: project) }
+
+        it { is_expected.to eq(squash_option) }
+      end
+
+      context 'and the protected branch does not have a squash_option' do
+        it { is_expected.to eq(project_setting) }
+      end
+    end
+
+    it { is_expected.to eq(project_setting) }
+  end
+
+  describe '#missing_required_squash?' do
+    using RSpec::Parameterized::TableSyntax
+
+    context 'when the target branch is not protected' do
+      where(:squash, :require_squash, :expected) do
+        false | true  | true
+        false | false | false
+        true  | true  | false
+        true  | false | false
+      end
+
+      with_them do
+        let(:merge_request) { build_stubbed(:merge_request, squash: squash, project: project) }
+
+        subject { merge_request.missing_required_squash? }
+
+        before do
+          allow(project.project_setting).to receive(:squash_always?).and_return(require_squash)
+        end
+
+        it { is_expected.to eq(expected) }
+      end
+    end
+
+    context 'when the target branch is protected' do
+      let(:protected_branch) { create(:protected_branch, name: merge_request.target_branch, project: project) }
+
+      where(:squash, :require_squash, :expected) do
+        false | true  | true
+        false | false | false
+        true  | true  | false
+        true  | false | false
+      end
+
+      with_them do
+        let(:merge_request) { build_stubbed(:merge_request, squash: squash, project: project) }
+
+        subject { merge_request.missing_required_squash? }
+
+        before do
+          allow(project.project_setting).to receive(:squash_always?).and_return(require_squash)
+        end
+
+        it { is_expected.to eq(expected) }
+      end
+
+      context 'when the target branch is protected and specifies a squash option' do
+        let(:squash_option) { create(:branch_rule_squash_option, protected_branch: protected_branch, project: project) }
+
+        where(:squash, :project_require_squash, :require_squash, :expected) do
+          false | false | true  | true
+          false | true  | false | false
+          true  | false | true  | false
+          true  | true  | false | false
+        end
+
+        with_them do
+          let(:merge_request) { build_stubbed(:merge_request, squash: squash, project: project) }
+
+          subject { merge_request.missing_required_squash? }
+
+          before do
+            allow(project.project_setting).to receive(:squash_always?).and_return(project_require_squash)
+            allow(merge_request).to receive(:squash_option).and_return(squash_option)
+            allow(squash_option).to receive(:squash_always?).and_return(require_squash)
+          end
+
+          it { is_expected.to eq(expected) }
+        end
+      end
+    end
+  end
+
+  describe '#schedule_policy_synchronization' do
+    subject(:execute) { merge_request.schedule_policy_synchronization }
+
+    it_behaves_like 'synchronizes policies for a merge request'
   end
 end

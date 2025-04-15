@@ -1,7 +1,7 @@
 <script>
 // eslint-disable-next-line no-restricted-imports
 import { mapActions, mapState, mapGetters } from 'vuex';
-import { GlEmptyState } from '@gitlab/ui';
+import { GlEmptyState, GlLoadingIcon } from '@gitlab/ui';
 import { refreshCurrentPage } from '~/lib/utils/url_utility';
 import { VSA_METRICS_GROUPS, FLOW_METRICS_QUERY_TYPE } from '~/analytics/shared/constants';
 import {
@@ -16,7 +16,7 @@ import { OVERVIEW_STAGE_ID } from '~/analytics/cycle_analytics/constants';
 import UrlSync from '~/vue_shared/components/url_sync.vue';
 import PageHeading from '~/vue_shared/components/page_heading.vue';
 import DurationChartLoader from './duration_charts/duration_chart_loader.vue';
-import TypeOfWorkChartsLoader from './type_of_work_charts_loader.vue';
+import TypeOfWorkChartsLoader from './tasks_by_type/type_of_work_charts_loader.vue';
 import ValueStreamAggregationStatus from './value_stream_aggregation_status.vue';
 import ValueStreamAggregatingWarning from './value_stream_aggregating_warning.vue';
 import ValueStreamEmptyState from './value_stream_empty_state.vue';
@@ -28,6 +28,7 @@ export default {
     PageHeading,
     DurationChartLoader,
     GlEmptyState,
+    GlLoadingIcon,
     TypeOfWorkChartsLoader,
     StageTable,
     PathNavigation,
@@ -64,7 +65,6 @@ export default {
       'isLoadingStage',
       'selectedProjects',
       'selectedStage',
-      'stages',
       'selectedStageEvents',
       'createdAfter',
       'createdBefore',
@@ -73,7 +73,6 @@ export default {
       'selectedValueStream',
       'pagination',
       'aggregation',
-      'isCreatingAggregation',
       'groupPath',
       'features',
       'canEdit',
@@ -99,25 +98,14 @@ export default {
     isWaitingForNextAggregation() {
       return Boolean(this.selectedValueStream && !this.aggregation.lastRunAt);
     },
-    shouldRenderEmptyState() {
-      return this.isLoadingValueStreams || (!this.isCreatingAggregation && !this.hasValueStreams);
-    },
     shouldRenderAggregationWarning() {
-      return this.isCreatingAggregation || this.isWaitingForNextAggregation;
+      return this.isWaitingForNextAggregation;
     },
     shouldRenderStageTable() {
       return !this.isOverviewStageSelected && this.selectedStageEvents.length;
     },
     selectedStageReady() {
       return !this.hasNoAccessError && this.selectedStage;
-    },
-    shouldDisplayCreateMultipleValueStreams() {
-      return Boolean(
-        this.enableCustomizableStages &&
-          !this.shouldRenderEmptyState &&
-          !this.isLoadingValueStreams &&
-          !this.isCreatingAggregation,
-      );
     },
     hasDateRangeSet() {
       return this.createdAfter && this.createdBefore;
@@ -171,8 +159,6 @@ export default {
   },
   methods: {
     ...mapActions([
-      'fetchCycleAnalyticsData',
-      'fetchStageData',
       'setSelectedProjects',
       'setSelectedStage',
       'setDefaultSelectedStage',
@@ -214,9 +200,11 @@ export default {
 </script>
 <template>
   <div>
+    <div v-if="isLoadingValueStreams" class="gl-p-7 gl-text-center">
+      <gl-loading-icon size="lg" />
+    </div>
     <value-stream-empty-state
-      v-if="shouldRenderEmptyState"
-      :is-loading="isLoadingValueStreams"
+      v-else-if="!hasValueStreams"
       :empty-state-svg-path="emptyStateSvgPath"
       :has-date-range-error="!hasDateRangeSet"
       :can-edit="canEdit"
@@ -226,7 +214,7 @@ export default {
       <div
         class="gl-mb-6 gl-flex gl-flex-col gl-justify-between gl-gap-3 sm:gl-flex-row sm:gl-items-center"
       >
-        <value-stream-select v-if="shouldDisplayCreateMultipleValueStreams" :can-edit="canEdit" />
+        <value-stream-select v-if="enableCustomizableStages" :can-edit="canEdit" />
         <value-stream-aggregation-status v-if="isAggregationStatusAvailable" :data="aggregation" />
       </div>
       <value-stream-filters

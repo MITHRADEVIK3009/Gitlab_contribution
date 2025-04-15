@@ -113,12 +113,6 @@ RSpec.describe Issue, feature_category: :team_planning do
 
           expect(requirement_issues).to match_array([requirement1.requirement_issue, requirement3.requirement_issue])
         end
-
-        it 'uses work_item_type_id to filter requirements' do
-          expect { described_class.for_requirement_iids(iids).to_a }.to make_queries_matching(
-            /"work_item_types"\."base_type" = #{WorkItems::Type.base_types[:requirement]}/
-          )
-        end
       end
     end
 
@@ -1518,6 +1512,24 @@ RSpec.describe Issue, feature_category: :team_planning do
 
         expect(issue).to be_valid
       end
+    end
+  end
+
+  describe '#elastic_reference' do
+    let_it_be(:namespace) { create(:group) }
+    let_it_be(:issue) { create(:issue, namespace: namespace) }
+
+    it 'returns the string representation for the elasticsearch' do
+      expect(issue.elastic_reference).to eq("WorkItem|#{issue.id}|#{issue.es_parent}")
+    end
+  end
+
+  describe '#es_parent' do
+    let_it_be(:namespace) { create(:group) }
+    let_it_be(:issue) { create(:issue, namespace: namespace) }
+
+    it 'returns to correct routing id' do
+      expect(issue.es_parent).to eq("group_#{issue.namespace.root_ancestor.id}")
     end
   end
 end

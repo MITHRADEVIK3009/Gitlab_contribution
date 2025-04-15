@@ -2,9 +2,8 @@
 stage: none
 group: unassigned
 info: Any user with at least the Maintainer role can merge updates to this content. For details, see https://docs.gitlab.com/ee/development/development_processes.html#development-guidelines-review.
+title: Managing Go versions
 ---
-
-# Managing Go versions
 
 ## Overview
 
@@ -27,26 +26,10 @@ Testing matrices for all projects using Go must include the version shipped by D
 
 ## Supporting multiple Go versions
 
-Individual Go projects need to support multiple Go versions because:
+Individual Go projects might need to support multiple Go versions because:
 
-- When a new version of Go is released, we should start integrating it into the CI pipelines to verify compatibility with the new compiler.
-- We must support the versions of Go [shipped by Distribution](#testing-against-shipped-go-versions), which might be behind the latest minor release.
-- When Linux package builds or Cloud-Native GitLab (CNG) change a Go version, we still might need to support the old version for backports.
-
-These 3 requirements may easily be satisfied by keeping support for the [3 latest minor versions of Go](https://go.dev/dl/).
-
-It is ok to drop support for the oldest Go version and support only the 2 latest releases,
-if this is enough to support backports to the last 3 minor GitLab releases.
-
-For example, if we want to drop support for `go 1.11` in GitLab `12.10`, we need
-to verify which Go versions we are using in `12.9`, `12.8`, and `12.7`. We do not
-consider the active milestone, `12.10`, because a backport for `12.7` is required
-in case of a critical patch release.
-
-- If both [Omnibus GitLab and Cloud-Native GitLab (CNG)](#updating-go-version) were using Go `1.12` in GitLab `12.7` and later,
-  then we can safely drop support for `1.11`.
-- If Omnibus GitLab or Cloud-Native GitLab (CNG) were using `1.11` in GitLab `12.7`, then we still need to keep
-  support for Go `1.11` for easier backporting of security fixes.
+- When a new version of Go is released, we should start integrating it into the CI pipelines to verify forward compatibility.
+- To enable backports, we must support the versions of Go [shipped by Distribution](#testing-against-shipped-go-versions) in the latest 3 minor GitLab releases, excluding the active milestone.
 
 ## Updating Go version
 
@@ -105,7 +88,8 @@ if you need help finding the correct person or labels:
    - The issue should be assigned by a member of the maintaining group.
    - The milestone should be assigned by a member of the maintaining group.
 
-   NOTE:
+   {{< alert type="note" >}}
+
    Some overlap exists between project dependencies. When creating an issue for a
    dependency that is part of a larger product, note the relationship in the issue
    body. For example: Projects built in the context of Omnibus GitLab have their
@@ -113,11 +97,15 @@ if you need help finding the correct person or labels:
    be a concern of the individual project. Issues in the parent project's dependencies
    issue should be about adding support for the updated Go version.
 
-   NOTE:
+   {{< /alert >}}
+
+   {{< alert type="note" >}}
+
    The upgrade issues must include [upgrade validation items](#upgrade-validation)
    in their definition of done. Creating a second [performance testing issue](#upgrade-validation)
    titled `Validate operation and performance at scale with Go <VERSION_NUMBER>`
    is strongly recommended to help with scheduling tasks and managing workloads.
+   {{< /alert >}}
 
 1. Schedule an update with the [GitLab Development Kit](https://gitlab.com/gitlab-org/gitlab-development-kit/-/issues):
    - Title the issue `Support using Go version <VERSION_NUMBER>`.
@@ -127,9 +115,12 @@ if you need help finding the correct person or labels:
    - [Composition Analysis tracker](https://gitlab.com/gitlab-org/gitlab/-/issues).
    - [Container Security tracker](https://gitlab.com/gitlab-org/gitlab/-/issues).
 
-   NOTE:
+   {{< alert type="note" >}}
+
    Updates to these Security analyzers should not block upgrades to Charts or Omnibus since
    the analyzers are built independently as separate container images.
+
+   {{< /alert >}}
 
 1. Schedule builder updates with Distribution projects:
    - Dependency and GitLab Development Kit issues created in previous steps should be set as blockers.
@@ -152,11 +143,14 @@ if you need help finding the correct person or labels:
        Update `BUILDER_IMAGE_REVISION` in `.gitlab-ci.yml` to match tag from builder.
        ```
 
-   NOTE:
+   {{< alert type="note" >}}
+
    If the component is not automatically upgraded for [Omnibus GitLab](https://gitlab.com/gitlab-org/omnibus-gitlab/-/issues)
    and [Cloud Native GitLab](https://gitlab.com/gitlab-org/charts/gitlab/-/issues),
    issues should be opened in their respective trackers titled `Updated bundled version of COMPONENT_NAME`
    and set as blocked by the component's upgrade issue.
+
+   {{< /alert >}}
 
 #### Known dependencies using Go
 

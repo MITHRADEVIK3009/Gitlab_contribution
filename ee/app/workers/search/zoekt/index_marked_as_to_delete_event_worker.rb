@@ -11,7 +11,6 @@ module Search
       REPO_BATCH_SIZE = 5_000
 
       idempotent!
-      deduplicate :until_executed
 
       defer_on_database_health_signal :gitlab_main, [:zoekt_indices, :zoekt_repositories], 10.minutes
 
@@ -22,7 +21,7 @@ module Search
         ::Search::Zoekt::Index.should_be_deleted.ordered.limit(INDEX_BATCH_SIZE).find_each do |idx|
           if idx.zoekt_repositories.exists?
             idx.zoekt_repositories.not_pending_deletion.each_batch(of: REPO_BATCH_SIZE, column: :project_id) do |batch|
-              result = batch.update_all(state: :pending_deletion)
+              result = batch.update_all(state: :pending_deletion, updated_at: Time.current)
               updated_count += result
             end
           else

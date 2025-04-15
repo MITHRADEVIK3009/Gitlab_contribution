@@ -52,6 +52,31 @@ RSpec.describe QuickActions::InterpretService, feature_category: :team_planning 
     end
   end
 
+  shared_examples 'copy_metadata command' do
+    it 'fetches issue or merge request and copies labels and milestone if content contains /copy_metadata reference' do
+      source_issuable # populate the issue
+      todo_label # populate this label
+      inreview_label # populate this label
+      _, updates, _ = service.execute(content, issuable)
+
+      expect(updates[:add_label_ids]).to match_array([inreview_label.id, todo_label.id])
+
+      if source_issuable.milestone
+        expect(updates[:milestone_id]).to eq(source_issuable.milestone.id)
+      else
+        expect(updates).not_to have_key(:milestone_id)
+      end
+    end
+
+    it 'returns the copy metadata message' do
+      _, _, message = service.execute("/copy_metadata #{source_issuable.to_reference}", issuable)
+      translated_string = _("Copied labels and milestone from %{source_issuable_to_reference}.")
+      formatted_message = format(translated_string, source_issuable_to_reference: source_issuable.to_reference.to_s)
+
+      expect(message).to eq(formatted_message)
+    end
+  end
+
   describe '#execute' do
     let(:merge_request) { create(:merge_request, source_project: project) }
 
@@ -711,117 +736,184 @@ RSpec.describe QuickActions::InterpretService, feature_category: :team_planning 
       end
     end
 
-    context 'epic command' do
-      let_it_be_with_reload(:epic) { create(:epic, group: group) }
-      let_it_be_with_reload(:private_epic) { create(:epic, group: create(:group, :private)) }
-      let(:content) { "/epic #{epic.to_reference(project)}" }
+    context 'set_parent command' do
+      context 'on an issue' do
+        let_it_be(:issue) { create(:issue, project: project) }
 
-      context 'when epics are enabled' do
-        before do
-          stub_licensed_features(epics: true)
-        end
-
-        context 'when epic exists' do
-          it 'assigns an issue to an epic' do
-            _, updates, message = service.execute(content, issue)
-
-            expect(updates).to eq(epic: epic)
-            expect(message).to eq('Added an issue to an epic.')
-          end
-
-          context 'when it is confidential' do
-            before do
-              epic.update!(confidential: true)
-              group.add_developer(current_user)
-            end
-
-            it 'shows an error' do
-              _, updates, message = service.execute(content, issue)
-
-              expect(updates).to be_empty
-              expect(message).to eq('Cannot assign a confidential epic to a non-confidential issue. Make the issue confidential and try again')
-            end
-          end
-
-          context 'when an issue belongs to a project without group' do
-            let(:user_project) { create(:project) }
-            let(:issue)        { create(:issue, project: user_project) }
-
-            before do
-              user_project.add_guest(user)
-            end
-
-            it 'does not assign an issue to an epic' do
-              _, updates = service.execute(content, issue)
-
-              expect(updates).to be_empty
-            end
-          end
-
-          context 'when issue is already added to epic' do
-            it 'returns error message' do
-              issue = create(:issue, project: project, epic: epic)
-
-              _, updates, message = service.execute(content, issue)
-
-              expect(updates).to be_empty
-              expect(message).to eq("Issue #{issue.to_reference} has already been added to epic #{epic.to_reference}.")
-            end
-          end
-
-          context 'when issuable does not support epics' do
-            it 'does not assign an incident to an epic' do
-              incident = create(:incident, project: project)
-
-              _, updates = service.execute(content, incident)
-
-              expect(updates).to be_empty
-            end
-          end
-        end
-
-        context 'when epic does not exist' do
-          let(:content) { "/epic none" }
-
-          it 'does not assign an issue to an epic' do
-            _, updates, message = service.execute(content, issue)
-
-            expect(updates).to be_empty
-            expect(message).to eq("This epic does not exist or you don't have sufficient permission.")
-          end
-        end
-
-        context 'when user has no permissions to read epic' do
-          let(:content) { "/epic #{private_epic.to_reference(project)}" }
-
-          it 'does not assign an issue to an epic' do
-            _, updates, message = service.execute(content, issue)
-
-            expect(updates).to be_empty
-            expect(message).to eq("This epic does not exist or you don't have sufficient permission.")
-          end
-        end
-
-        context 'when user has no access to the issue' do
+        context 'when epics are enabled' do
           before do
-            allow(current_user).to receive(:can?).and_call_original
-            allow(current_user).to receive(:can?).with(:admin_issue_relation, issue).and_return(false)
+            stub_licensed_features(epics: true)
           end
 
-          it 'returns error' do
-            _, updates, message = service.execute(content, issue)
+          it 'allows the /set_parent command' do
+            expect(service.available_commands(issue)).to include(a_hash_including(name: :set_parent))
+          end
+        end
 
-            expect(updates).to be_empty
-            expect(message).to eq('Could not apply epic command.')
+        context 'when epics are disabled' do
+          before do
+            stub_licensed_features(epics: false)
+          end
+
+          it 'does not allow the /set_parent command' do
+            expect(service.available_commands(issue)).not_to include(a_hash_including(name: :set_parent))
           end
         end
       end
 
-      context 'when epics are disabled' do
-        it 'does not recognize /epic' do
-          _, updates = service.execute(content, issue)
+      context 'on a work_item' do
+        let_it_be(:work_item) { create(:work_item, :task, project: project) }
 
-          expect(updates).to be_empty
+        it 'allows the /set_parent command' do
+          expect(service.available_commands(work_item)).to include(a_hash_including(name: :set_parent))
+        end
+      end
+    end
+
+    context 'epic command' do
+      context 'on an issue' do
+        let_it_be_with_reload(:epic) { create(:epic, group: group) }
+        let_it_be_with_reload(:private_epic) { create(:epic, group: create(:group, :private)) }
+        let(:content) { "/epic #{epic.to_reference(project)}" }
+
+        context 'when epics are enabled' do
+          before do
+            stub_licensed_features(epics: true)
+          end
+
+          context 'when epic exists' do
+            it 'assigns an issue to an epic' do
+              _, updates, message = service.execute(content, issue)
+
+              expect(updates).to eq(epic: epic)
+              expect(message).to eq('Added an issue to an epic.')
+            end
+
+            context 'when it is confidential' do
+              before do
+                epic.update!(confidential: true)
+                epic.sync_object.update!(confidential: true)
+                group.add_developer(current_user)
+              end
+
+              it 'shows an error' do
+                _, updates, message = service.execute(content, issue)
+
+                expect(updates).to be_empty
+                expect(message).to eq('Cannot assign a confidential parent item to a non-confidential child item. Make the child item confidential and try again.')
+              end
+            end
+
+            context 'when an issue belongs to a project without group' do
+              let_it_be(:user_project) { create(:project) }
+              let(:issue)              { create(:issue, project: user_project) }
+
+              before do
+                user_project.add_guest(user)
+              end
+
+              it 'does not assign an issue to an epic' do
+                _, updates = service.execute(content, issue)
+
+                expect(updates).to be_empty
+              end
+            end
+
+            context 'when issue is already added to epic' do
+              it 'returns error message' do
+                issue = create(:issue, project: project, epic: epic)
+                WorkItem.find(issue.id).update!(work_item_parent: epic.sync_object)
+
+                _, updates, message = service.execute(content, issue)
+
+                expect(updates).to be_empty
+                expect(message).to eq("#{issue.to_reference} has already been added to parent #{epic.sync_object.to_reference}.")
+              end
+            end
+
+            context 'when issuable does not support epics' do
+              it 'does not assign an incident to an epic' do
+                incident = create(:incident, project: project)
+
+                _, updates = service.execute(content, incident)
+
+                expect(updates).to be_empty
+              end
+            end
+          end
+
+          context 'when epic does not exist' do
+            let(:content) { "/epic none" }
+
+            it 'does not assign an issue to an epic' do
+              _, updates, message = service.execute(content, issue)
+
+              expect(updates).to be_empty
+              expect(message).to eq("This parent item does not exist or you don't have sufficient permission.")
+            end
+          end
+
+          context 'when user has no permissions to read epic' do
+            let(:content) { "/epic #{private_epic.to_reference(project)}" }
+
+            it 'does not assign an issue to an epic' do
+              _, updates, message = service.execute(content, issue)
+
+              expect(updates).to be_empty
+              expect(message).to eq("This parent item does not exist or you don't have sufficient permission.")
+            end
+          end
+
+          context 'when user has no access to the issue' do
+            before do
+              allow(current_user).to receive(:can?).and_call_original
+              allow(current_user).to receive(:can?).with(:admin_issue_relation, issue).and_return(false)
+            end
+
+            it 'returns error' do
+              _, updates, message = service.execute(content, issue)
+
+              expect(updates).to be_empty
+              expect(message).to eq('Could not apply set_parent command.')
+            end
+          end
+        end
+
+        context 'when epics are disabled' do
+          it 'does not recognize /epic' do
+            _, updates = service.execute(content, issue)
+
+            expect(updates).to be_empty
+          end
+        end
+      end
+
+      context 'on a work item' do
+        let_it_be(:work_item_issue) { create(:work_item, :issue, project: project) }
+        let_it_be(:epic) { create(:epic, :with_synced_work_item, group: group) }
+        let(:content) { "/epic #{epic.to_reference}" }
+
+        context 'when epics are enabled' do
+          before do
+            stub_licensed_features(epics: true)
+          end
+
+          context 'when epic exists' do
+            it 'assigns an issue to an epic' do
+              _, updates, message = service.execute(content, work_item_issue)
+
+              expect(updates).to eq(set_parent: epic.sync_object)
+              expect(message).to eq('Parent item set successfully.')
+            end
+          end
+        end
+
+        context 'when epics are disabled' do
+          it 'does not recognize /epic' do
+            _, updates = service.execute(content, work_item_issue)
+
+            expect(updates).to be_empty
+          end
         end
       end
     end
@@ -974,6 +1066,38 @@ RSpec.describe QuickActions::InterpretService, feature_category: :team_planning 
 
     context 'epic hierarchy commands' do
       it_behaves_like 'execute epic hierarchy commands'
+    end
+
+    context '/copy_metadata command' do
+      let(:another_group) { build(:group) }
+
+      before do
+        stub_licensed_features(epics: true)
+        another_group.add_planner(current_user)
+        group.add_planner(current_user)
+      end
+
+      context "when a work item type epic is passed" do
+        let(:todo_label) { create(:group_label, group: group, title: 'To Do') }
+        let(:inreview_label) { create(:group_label, group: group, title: 'In Review') }
+        let(:milestone) { create(:milestone, :on_group, group: group, title: '9.10') }
+        let(:service) { described_class.new(container: group, current_user: current_user) }
+        let(:source_issuable) do
+          create(:work_item, :epic, namespace: group, milestone: milestone).tap do |wi|
+            wi.labels << [todo_label, inreview_label]
+          end
+        end
+
+        let(:content) { "/copy_metadata #{source_issuable.to_reference(group)}" }
+
+        it_behaves_like 'copy_metadata command' do
+          let(:issuable) { create(:work_item, namespace: group) }
+        end
+
+        it_behaves_like 'failed command' do
+          let(:issuable) { create(:work_item, namespace: another_group) }
+        end
+      end
     end
 
     shared_examples 'weight command' do
@@ -1439,60 +1563,105 @@ RSpec.describe QuickActions::InterpretService, feature_category: :team_planning 
       end
     end
 
-    it_behaves_like 'quick actions that change work item type ee'
+    describe 'status command' do
+      shared_examples 'a failed command execution' do
+        it 'fails with message' do
+          _, updates, message = execute_command
 
-    context 'duo_code_review command' do
-      let(:merge_request) { create(:merge_request, reviewers: [user]) }
-      let(:content) { '/duo_code_review' }
-      let(:allowed?) { true }
-      let(:bot_user) { ::Users::Internal.duo_code_review_bot }
+          expect(message).to eq(expected_message)
+          expect(updates).not_to have_key(:status)
+        end
+      end
+
+      shared_examples 'a successful command execution' do
+        it 'adds status reference to updates with message' do
+          _, updates, message = execute_command
+
+          expect(message).to eq(expected_message)
+          expect(updates[:status]).to have_attributes(
+            id: 2,
+            name: 'In progress'
+          )
+        end
+      end
+
+      shared_examples 'command is not available' do
+        it 'is not part of the available commands' do
+          expect(service.available_commands(work_item)).not_to include(a_hash_including(name: :status))
+        end
+      end
+
+      let_it_be_with_reload(:work_item) { create(:work_item, :task, project: project) }
+
+      let(:content) { '/status in progress' }
+      let(:expected_message) { format(s_("WorkItemStatus|Status set to %{status_name}."), status_name: 'In progress') }
+      let(:generic_error_message) { 'Could not apply status command.' }
+
+      subject(:execute_command) { service.execute(content, work_item) }
 
       before do
-        allow(merge_request)
-          .to receive(:ai_review_merge_request_allowed?)
-          .with(current_user)
-          .and_return(allowed?)
+        stub_licensed_features(work_item_status: true)
       end
 
-      it 'assigns merge request to Duo Code Review bot' do
-        _, updates, message = service.execute(content, merge_request)
-
-        expect(message).to eq _('Request for a Duo Code Review queued.')
-        expect(updates[:reviewer_ids]).to include(bot_user.id)
+      it 'is part of the available commands' do
+        expect(service.available_commands(work_item)).to include(a_hash_including(name: :status))
       end
 
-      it 'keeps original reviewers assigned' do
-        _, updates = service.execute(content, merge_request)
+      it 'returns correct explain message' do
+        _, explanations = service.explain(content, work_item)
 
-        expect(updates[:reviewer_ids]).to include(bot_user.id)
-        expect(updates[:reviewer_ids]).to include(user.id)
+        expect(explanations).to match_array([
+          # Lower case version because we use status_name and not status object
+          format(s_("WorkItemStatus|Set status to %{status_name}."), status_name: 'in progress')
+        ])
       end
 
-      context 'when merge request is asigned to Duo Code Review bot for review' do
-        let(:merge_request) { create(:merge_request, reviewers: [bot_user]) }
+      it_behaves_like 'a successful command execution'
 
-        it 'calls ::MergeRequests::RequestReviewService' do
-          expect_next_instance_of(
-            MergeRequests::RequestReviewService,
-            project: merge_request.project, current_user: current_user
-          ) do |service|
-            expect(service).to receive(:execute).with(merge_request, bot_user)
-          end
-
-          service.execute(content, merge_request)
+      context 'when status name does not reference a valid status' do
+        let(:content) { '/status invalid' }
+        let(:expected_message) do
+          format(
+            s_("WorkItemStatus|%{status_name} is not a valid status for this item."), { status_name: 'invalid' }
+          )
         end
+
+        it_behaves_like 'a failed command execution'
       end
 
-      context 'when user is not allowed to execute quick action' do
-        let(:allowed?) { false }
+      context 'when status widget is not available for work item type' do
+        let_it_be_with_reload(:work_item) { create(:work_item, :ticket, project: project) }
 
-        it 'does not assign merge request to Duo Code Review bot' do
-          _, updates = service.execute(content, merge_request)
+        let(:expected_message) { generic_error_message }
 
-          expect(updates).to be_empty
+        it_behaves_like 'command is not available'
+        it_behaves_like 'a failed command execution'
+      end
+
+      context 'when work_item_status licensed feature is disabled' do
+        let(:expected_message) { generic_error_message }
+
+        before do
+          stub_licensed_features(work_item_status: false)
         end
+
+        it_behaves_like 'command is not available'
+        it_behaves_like 'a failed command execution'
+      end
+
+      context 'when work_item_status_feature_flag feature flag is disabled' do
+        let(:expected_message) { generic_error_message }
+
+        before do
+          stub_feature_flags(work_item_status_feature_flag: false)
+        end
+
+        it_behaves_like 'command is not available'
+        it_behaves_like 'a failed command execution'
       end
     end
+
+    it_behaves_like 'quick actions that change work item type ee'
   end
 
   describe '#explain' do
@@ -1507,6 +1676,59 @@ RSpec.describe QuickActions::InterpretService, feature_category: :team_planning 
         it 'includes the value' do
           _, explanations = service.explain(content, issue)
           expect(explanations).to eq(['Sets health status to on_track.'])
+        end
+      end
+    end
+
+    describe 'epic command' do
+      before do
+        stub_licensed_features(epics: true)
+      end
+
+      context 'for an issue' do
+        let(:issue) { create(:issue, project: project) }
+        let(:epic) { create(:epic, group: project.group) }
+
+        let(:content) { "/epic #{epic.to_reference}" }
+
+        it 'applies the correct explanation' do
+          _, explanations = service.explain(content, issue)
+          expect(explanations).to eq(["Set #{epic.to_reference} as this item's parent item."])
+        end
+      end
+
+      context 'for a work_item' do
+        let(:issue_work_item) { create(:work_item, :issue, project: project) }
+        let(:epic_work_item) { create(:work_item, :epic, namespace: project.group) }
+
+        let(:content) { "/epic #{epic_work_item.to_reference}" }
+
+        it 'applies the correct explanation' do
+          _, explanations = service.explain(content, issue_work_item)
+          expect(explanations).to eq(["Set #{epic_work_item.to_reference} as this item's parent item."])
+        end
+      end
+    end
+
+    describe 'milestone command' do
+      context 'on group-level work items' do
+        let_it_be(:group_milestone) { create(:milestone, group: group, title: 'Group Milestone') }
+        let_it_be(:group_work_item) { create(:work_item, :epic, :group_level, namespace: group) }
+        let_it_be(:group_service) { described_class.new(container: group, current_user: developer) }
+
+        before do
+          group.add_developer(developer)
+          stub_licensed_features(epics: true)
+        end
+
+        it 'includes the milestone command in available commands for group level work items' do
+          expect(group_service.available_commands(group_work_item)).to include(a_hash_including(name: :milestone))
+        end
+
+        it 'updates the milestone on a group level work item' do
+          _, updates, _ = group_service.execute("/milestone %\"#{group_milestone.title}\"", group_work_item)
+
+          expect(updates).to eq(milestone_id: group_milestone.id)
         end
       end
     end
@@ -1563,6 +1785,7 @@ RSpec.describe QuickActions::InterpretService, feature_category: :team_planning 
       let_it_be(:ref2) { create(:issue, project: project).to_reference }
       let_it_be(:ref3) { create(:work_item, project: project).to_reference }
       let_it_be(:ref4) { create(:work_item, :epic, namespace: group).to_reference }
+      let_it_be(:ref5) { create(:work_item, :epic_with_legacy_epic, namespace: group).to_reference(full: true) }
 
       let(:target) { issue }
 
@@ -1646,6 +1869,22 @@ RSpec.describe QuickActions::InterpretService, feature_category: :team_planning 
             let(:target) { create(:epic, group: group) }
 
             it_behaves_like 'quick action is unavailable', :relate
+          end
+
+          context 'when target is a work item epic with a legacy epic' do
+            let(:target) { create(:work_item, :epic_with_legacy_epic, namespace: group) }
+            let(:relate_command) { "/relate #{ref5}" }
+
+            before do
+              group.add_developer(current_user)
+              stub_licensed_features(epics: true, related_epics: true)
+            end
+
+            it '/relate execution method' do
+              expect { service.execute(relate_command, target) }
+                .to change { IssueLink.count }.by(1)
+                .and change { Epic::RelatedEpicLink.count }.by(1)
+            end
           end
         end
 
@@ -1789,6 +2028,182 @@ RSpec.describe QuickActions::InterpretService, feature_category: :team_planning 
 
     describe 'epic hierarchy commands' do
       it_behaves_like 'explain epic hierarchy commands'
+    end
+  end
+
+  context '/duplicate command' do
+    before do
+      stub_licensed_features(epics: true)
+      group.add_developer(current_user)
+    end
+
+    context 'when canonical item is an epic' do
+      let(:duplicate_item) { create(:work_item, :epic_with_legacy_epic, namespace: group) }
+
+      context 'when epic work item' do
+        context 'with reference' do
+          it_behaves_like 'duplicate command' do
+            let(:content) { "/duplicate #{duplicate_item.to_reference(project, full: true)}" }
+            let(:issuable) { issue }
+          end
+        end
+
+        context 'with url' do
+          it_behaves_like 'duplicate command' do
+            let(:content) { "/duplicate #{Gitlab::UrlBuilder.build(duplicate_item)}" }
+            let(:issuable) { issue }
+          end
+        end
+      end
+
+      context 'when legacy epic' do
+        context 'with reference' do
+          it_behaves_like 'duplicate command' do
+            let(:content) { "/duplicate #{duplicate_item.sync_object.to_reference(project, full: true)}" }
+            let(:issuable) { issue }
+          end
+        end
+
+        context 'with url' do
+          it_behaves_like 'duplicate command' do
+            let(:content) { "/duplicate #{Gitlab::UrlBuilder.build(duplicate_item.sync_object)}" }
+            let(:issuable) { issue }
+          end
+        end
+      end
+    end
+
+    context 'when duplicate item is an epic work item' do
+      let(:canonical_item) { create(:work_item, :epic_with_legacy_epic, namespace: group) }
+      let(:duplicate_item) { issue }
+
+      let(:service) { described_class.new(container: group, current_user: current_user) }
+
+      context 'with reference' do
+        it_behaves_like 'duplicate command' do
+          let(:content) { "/duplicate #{duplicate_item.to_reference(group)}" }
+          let(:issuable) { canonical_item }
+        end
+      end
+
+      context 'with url' do
+        it_behaves_like 'duplicate command' do
+          let(:content) { "/duplicate #{Gitlab::UrlBuilder.build(duplicate_item)}" }
+          let(:issuable) { canonical_item }
+        end
+      end
+    end
+  end
+
+  describe 'clone issue command' do
+    let(:content) { "/clone #{group.full_path}" }
+    let(:group_service) { described_class.new(container: group, current_user: current_user) }
+    let_it_be(:work_item) { create(:work_item, :epic_with_legacy_epic, :group_level, namespace: group) }
+
+    before do
+      group.add_maintainer(current_user)
+      stub_licensed_features(epics: true)
+    end
+
+    context "when work item type is an epic" do
+      it "/clone is available" do
+        _, explanations = group_service.explain(content, work_item)
+
+        expected_string = "Clones this item, without comments, to #{group.full_path}."
+        expect(explanations).to match_array([_(expected_string)])
+      end
+
+      it "recognizes the clone action when move and clone commands are supported" do
+        expect(service.available_commands(work_item).pluck(:name)).to include(:clone)
+      end
+
+      it "does not recognize the clone action when move and clone commands are not supported" do
+        allow(work_item).to receive(:supports_move_and_clone?).and_return(false)
+        expect(service.available_commands(work_item).pluck(:name)).not_to include(:clone)
+      end
+
+      it 'returns the clone item message' do
+        _, _, message = service.execute("/clone #{group.full_path}", work_item)
+        translated_string = _("Cloned this item to %{group_full_path}.")
+        formatted_message = format(translated_string, group_full_path: group.full_path.to_s)
+
+        expect(message).to  eq(formatted_message)
+      end
+
+      it 'returns clone item failure message when the referenced group is not found' do
+        _, _, message = service.execute('/clone invalid', work_item)
+
+        expect(message).to eq(_("Unable to clone. Target project or group doesn't exist or doesn't support this item type."))
+      end
+
+      it 'returns clone item failure message when the path provided is to a project' do
+        _, _, message = service.execute("/clone #{project.full_path}", work_item)
+
+        expect(message).to eq(_("Unable to clone. Target project or group doesn't exist or doesn't support this item type."))
+      end
+
+      it 'returns clone item failure message when the referenced group not authorized' do
+        _, _, message = service.execute("/clone #{create(:group).full_path}", work_item)
+
+        expect(message).to eq(_("Unable to clone. Insufficient permissions."))
+      end
+    end
+  end
+
+  describe '/move issue command' do
+    let(:target_group) { create(:group) }
+    let(:content) { "/move #{target_group.full_path}" }
+    let(:group_service) { described_class.new(container: group, current_user: current_user) }
+    let_it_be(:work_item) { create(:work_item, :epic_with_legacy_epic, :group_level, namespace: group) }
+
+    before do
+      group.add_maintainer(current_user)
+      target_group.add_maintainer(current_user)
+      stub_licensed_features(epics: true)
+    end
+
+    context "when work item type is epic" do
+      it "/move is available" do
+        _, explanations = group_service.explain(content, work_item)
+
+        expected_string = "Moves this item to #{target_group.full_path}."
+        expect(explanations).to match_array([_(expected_string)])
+      end
+
+      it 'recognizes the move action when move and clone is supported' do
+        expect(service.available_commands(work_item).pluck(:name)).to include(:move)
+      end
+
+      it "does not recognize the move action when move and clone commands are not supported" do
+        allow(work_item).to receive(:supports_move_and_clone?).and_return(false)
+        expect(service.available_commands(work_item).pluck(:name)).not_to include(:move)
+      end
+
+      it "returns the move item message" do
+        _, _, message = service.execute(content, work_item)
+        translated_string = _("Moved this item to %{group_full_path}.")
+        formatted_message = format(translated_string, group_full_path: target_group.full_path.to_s)
+
+        expect(message).to  eq(formatted_message)
+      end
+
+      it "returns move item failure message when target group is not found" do
+        _, _, message = service.execute('/move invalid', work_item)
+
+        expect(message).to eq(_("Unable to move. Target project or group doesn't exist or doesn't support this item type."))
+      end
+
+      it "returns move item failure message when the path provided is to a project" do
+        _, _, message = service.execute("/move #{project.full_path}", work_item)
+
+        expect(message).to eq(_("Unable to move. Target project or group doesn't exist or doesn't support this item type."))
+      end
+
+      it 'returns move item failure message when the referenced group not authorized' do
+        _, _, message = service.execute("/move #{create(:group).full_path}", work_item)
+
+        expect(message).to eq(_("Unable to move. Insufficient permissions."))
+      end
     end
   end
 end

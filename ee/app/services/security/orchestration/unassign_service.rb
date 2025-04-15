@@ -3,6 +3,8 @@
 module Security
   module Orchestration
     class UnassignService < ::BaseContainerService
+      include Gitlab::Utils::StrongMemoize
+
       def execute(delete_bot: true)
         return error(_('Policy project doesn\'t exist')) unless security_orchestration_policy_configuration
 
@@ -10,7 +12,9 @@ module Security
 
         remove_bot if delete_bot
 
-        delete_configuration(security_orchestration_policy_configuration, old_policy_project)
+        delete_configuration(security_orchestration_policy_configuration, old_policy_project) if project?
+
+        success
       end
 
       private
@@ -20,8 +24,6 @@ module Security
       def delete_configuration(configuration, old_policy_project)
         Security::DeleteOrchestrationConfigurationWorker.perform_async(
           configuration.id, current_user.id, old_policy_project.id)
-
-        success
       end
 
       def success
@@ -33,14 +35,17 @@ module Security
       end
 
       def remove_bot
-        if container.is_a?(Project)
+        if project?
           Security::OrchestrationConfigurationRemoveBotWorker.perform_async(container.id, current_user.id)
         else
-          container.all_project_ids.pluck_primary_key.each do |project_id|
-            Security::OrchestrationConfigurationRemoveBotWorker.perform_async(project_id, current_user.id)
-          end
+          Security::OrchestrationConfigurationRemoveBotForNamespaceWorker.perform_async(container.id, current_user.id)
         end
       end
+
+      def project?
+        container.is_a?(Project)
+      end
+      strong_memoize_attr :project?
     end
   end
 end

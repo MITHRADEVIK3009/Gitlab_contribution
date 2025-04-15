@@ -6,16 +6,25 @@ module EE
       module ConfigurationPresenter
         extend ::Gitlab::Utils::Override
 
+        override :to_h
+        def to_h
+          super.merge(vulnerability_archive_export_path: vulnerability_archive_export_path)
+        end
+
         private
+
+        def vulnerability_archive_export_path
+          api_v4_security_projects_vulnerability_archive_exports_path(id: project.id)
+        end
 
         override :container_scanning_for_registry_enabled
         def container_scanning_for_registry_enabled
           project_settings&.container_scanning_for_registry_enabled
         end
 
-        override :pre_receive_secret_detection_enabled
-        def pre_receive_secret_detection_enabled
-          project_settings&.pre_receive_secret_detection_enabled
+        override :secret_push_protection_enabled
+        def secret_push_protection_enabled
+          project_settings&.secret_push_protection_enabled
         end
 
         override :features

@@ -2,7 +2,8 @@
 
 require 'spec_helper'
 
-# rubocop:disable RSpec/MultipleMemoizedHelpers -- Can we have less?
+# rubocop:disable RSpec/MultipleMemoizedHelpers -- Can we have fewer?
+# noinspection RubyArgCount -- Rubymine detecting wrong types, it thinks some #create are from Minitest, not FactoryBot
 RSpec.describe ::RemoteDevelopment::AgentConfigOperations::Updater, feature_category: :workspaces do
   include ResultMatchers
 
@@ -42,11 +43,6 @@ RSpec.describe ::RemoteDevelopment::AgentConfigOperations::Updater, feature_cate
   let(:default_resources_per_workspace_container) { {} }
   let(:max_resources_per_workspace) { {} }
 
-  let(:default_max_hours_before_termination) { 24 }
-  let(:default_max_hours_before_termination_present) { false }
-  let(:max_hours_before_termination_limit) { 120 }
-  let(:max_hours_before_termination_limit_present) { false }
-
   let(:max_active_hours_before_stop) { 36 }
   let(:max_active_hours_before_stop_present) { false }
   let(:max_stopped_hours_before_termination) { 744 }
@@ -59,6 +55,9 @@ RSpec.describe ::RemoteDevelopment::AgentConfigOperations::Updater, feature_cate
   let(:labels) { {} }
   let(:image_pull_secrets) { [] }
 
+  let(:saved_shared_namespace) { "" }
+  let(:shared_namespace) { nil }
+
   let_it_be(:agent, refind: true) { create(:cluster_agent) }
 
   let(:dns_zone_in_config) { dns_zone }
@@ -67,7 +66,9 @@ RSpec.describe ::RemoteDevelopment::AgentConfigOperations::Updater, feature_cate
     remote_development_config = {
       'dns_zone' => dns_zone_in_config
     }
+    # noinspection RubyMismatchedArgumentType - RubyMine is misinterpreting types for Hash values
     remote_development_config['enabled'] = enabled if enabled_present
+    # noinspection RubyMismatchedArgumentType - RubyMine is misinterpreting types for Hash values
     remote_development_config['network_policy'] = network_policy if network_policy_present
 
     remote_development_config['gitlab_workspaces_proxy'] =
@@ -80,15 +81,8 @@ RSpec.describe ::RemoteDevelopment::AgentConfigOperations::Updater, feature_cate
     remote_development_config['default_resources_per_workspace_container'] = default_resources_per_workspace_container
     remote_development_config['max_resources_per_workspace'] = max_resources_per_workspace
 
-    if default_max_hours_before_termination_present
-      remote_development_config['default_max_hours_before_termination'] = default_max_hours_before_termination
-    end
-
-    if max_hours_before_termination_limit_present
-      remote_development_config['max_hours_before_termination_limit'] = max_hours_before_termination_limit
-    end
-
     if max_active_hours_before_stop_present
+      # noinspection RubyMismatchedArgumentType - RubyMine is misinterpreting types for Hash values
       remote_development_config['max_active_hours_before_stop'] = max_active_hours_before_stop
     end
 
@@ -101,11 +95,15 @@ RSpec.describe ::RemoteDevelopment::AgentConfigOperations::Updater, feature_cate
       remote_development_config['workspaces_per_user_quota'] = quota
     end
 
+    remote_development_config['shared_namespace'] = shared_namespace if shared_namespace
+
+    # noinspection RubyMismatchedArgumentType - RubyMine is misinterpreting types for Hash values
     remote_development_config['allow_privilege_escalation'] = allow_privilege_escalation if allow_privilege_escalation
     remote_development_config['use_kubernetes_user_namespaces'] = use_kubernetes_user_namespaces
     remote_development_config['default_runtime_class'] = default_runtime_class
     remote_development_config['annotations'] = annotations
     remote_development_config['labels'] = labels
+    # noinspection RubyMismatchedArgumentType - RubyMine is misinterpreting types for Hash values
     remote_development_config['image_pull_secrets'] = image_pull_secrets
 
     {
@@ -138,7 +136,6 @@ RSpec.describe ::RemoteDevelopment::AgentConfigOperations::Updater, feature_cate
         config_instance = agent.reload.unversioned_latest_workspaces_agent_config
         expect(config_instance.allow_privilege_escalation).to eq(allow_privilege_escalation)
         expect(config_instance.annotations.deep_symbolize_keys).to eq(annotations)
-        expect(config_instance.default_max_hours_before_termination).to eq(default_max_hours_before_termination)
         expect(config_instance.default_resources_per_workspace_container.deep_symbolize_keys)
           .to eq(default_resources_per_workspace_container)
         expect(config_instance.default_runtime_class).to eq(default_runtime_class)
@@ -147,7 +144,6 @@ RSpec.describe ::RemoteDevelopment::AgentConfigOperations::Updater, feature_cate
         expect(config_instance.gitlab_workspaces_proxy_namespace).to eq(gitlab_workspaces_proxy_namespace)
         expect(config_instance.labels.deep_symbolize_keys).to eq(labels)
         expect(config_instance.max_active_hours_before_stop).to eq(max_active_hours_before_stop)
-        expect(config_instance.max_hours_before_termination_limit).to eq(max_hours_before_termination_limit)
         expect(config_instance.max_resources_per_workspace.deep_symbolize_keys).to eq(max_resources_per_workspace)
         expect(config_instance.max_stopped_hours_before_termination).to eq(max_stopped_hours_before_termination)
         expect(config_instance.network_policy_egress.map(&:deep_symbolize_keys)).to eq(network_policy_egress)
@@ -157,6 +153,7 @@ RSpec.describe ::RemoteDevelopment::AgentConfigOperations::Updater, feature_cate
         expect(config_instance.workspaces_per_user_quota).to eq(saved_quota)
         expect(config_instance.workspaces_quota).to eq(saved_quota)
         expect(config_instance.image_pull_secrets).to eq(image_pull_secrets)
+        expect(config_instance.shared_namespace).to eq(saved_shared_namespace)
 
         expect(result)
           .to be_ok_result(RemoteDevelopment::Messages::AgentConfigUpdateSuccessful.new(
@@ -216,15 +213,6 @@ RSpec.describe ::RemoteDevelopment::AgentConfigOperations::Updater, feature_cate
             it_behaves_like 'successful update'
           end
 
-          context 'when default and max_hours_before_termination are explicitly specified in the config passed' do
-            let(:default_max_hours_before_termination_present) { true }
-            let(:max_hours_before_termination_limit_present) { true }
-            let(:default_max_hours_before_termination) { 20 }
-            let(:max_hours_before_termination_limit) { 220 }
-
-            it_behaves_like 'successful update'
-          end
-
           context 'when delayed termination fields are explicitly specified in the config passed' do
             let(:max_active_hours_before_stop_present) { true }
             let(:max_stopped_hours_before_termination_present) { true }
@@ -233,6 +221,20 @@ RSpec.describe ::RemoteDevelopment::AgentConfigOperations::Updater, feature_cate
 
             it_behaves_like 'successful update'
           end
+        end
+
+        context 'when shared_namespace is not explicitly specified in the config passed' do
+          let(:shared_namespace) { nil }
+          let(:saved_shared_namespace) { "" }
+
+          it_behaves_like 'successful update'
+        end
+
+        context 'when shared_namespace key is explicitly specified in the config passed' do
+          let(:shared_namespace) { "my-shared-namespace" }
+          let(:saved_shared_namespace) { "my-shared-namespace" }
+
+          it_behaves_like 'successful update'
         end
 
         context 'when gitlab_workspaces_proxy is present in the config passed' do

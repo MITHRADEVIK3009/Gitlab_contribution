@@ -19,14 +19,6 @@ export default {
       type: Object,
       required: true,
     },
-    hasResults: {
-      type: Boolean,
-      required: true,
-    },
-    isLoading: {
-      type: Boolean,
-      required: true,
-    },
   },
   computed: {
     ...mapState(['query', 'groupInitialJson', 'projectInitialJson', 'repositoryRef']),
@@ -47,9 +39,6 @@ export default {
     },
     resultsTotal() {
       return this.blobSearch?.matchCount;
-    },
-    showBar() {
-      return this.hasResults && !this.hasError && !this.isLoading;
     },
     getBaseURL() {
       return getBaseURL();
@@ -85,7 +74,7 @@ export default {
 </script>
 
 <template>
-  <div v-if="showBar" class="search-results-status gl-my-4">
+  <div class="search-results-status gl-my-4">
     <gl-sprintf v-if="!query.project_id && !query.group_id" :message="resultsSimple">
       <template #resultsTotal>{{ resultsTotal }}</template>
       <template #term
@@ -98,7 +87,7 @@ export default {
       <template #term
         ><code>{{ query.search }}</code></template
       ><template #groupNameLink
-        ><gl-link :href="`${getBaseURL}/${groupInitialJson.name}`">{{
+        ><gl-link :href="`${getBaseURL}/${groupInitialJson.full_path}`">{{
           groupInitialJson.full_name
         }}</gl-link></template
       >
@@ -118,7 +107,7 @@ export default {
         />
       </template>
       <template #ProjectWithGroupPathLink
-        ><gl-link :href="`${getBaseURL}/${groupInitialJson.name}/${projectInitialJson.name}`">{{
+        ><gl-link :href="`${getBaseURL}/${projectInitialJson.full_path}`">{{
           projectInitialJson.name_with_namespace
         }}</gl-link></template
       >

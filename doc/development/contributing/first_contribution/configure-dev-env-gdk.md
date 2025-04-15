@@ -2,9 +2,8 @@
 stage: none
 group: unassigned
 info: Any user with at least the Maintainer role can merge updates to this content. For details, see https://docs.gitlab.com/ee/development/development_processes.html#development-guidelines-review.
+title: Install the GDK development environment
 ---
-
-# Install the GDK development environment
 
 If you want to contribute to the GitLab codebase and want a development environment in which to test
 your changes, you can use [the GitLab Development Kit (GDK)](https://gitlab.com/gitlab-org/gitlab-development-kit),
@@ -38,7 +37,7 @@ To install the GDK:
 
 1. Ensure you're on
    [one of the supported platforms](https://gitlab.com/gitlab-org/gitlab-development-kit/-/tree/main/#supported-platforms).
-1. Confirm that [Git](../../../topics/git/how_to_install_git/index.md) is installed,
+1. Confirm that [Git](../../../topics/git/how_to_install_git/_index.md) is installed,
    and that you have a source code editor.
 1. Choose the directory where you want to install the GDK.
    The installation script installs the application to a new subdirectory called `gitlab-development-kit`.
@@ -60,8 +59,11 @@ To install the GDK:
 
    This script clones the GitLab Development Kit (GDK) repository into a new subdirectory, and sets up necessary dependencies using the `asdf` version manager (including Ruby, Node.js, PostgreSQL, Redis, and more).
 
-   NOTE:
+   {{< alert type="note" >}}
+
    If you're using another version manager for those dependencies, refer to the [troubleshooting section](#error-no-version-is-set-for-command) to avoid conflicts.
+
+   {{< /alert >}}
 
 1. For the message `Where would you like to install the GDK? [./gitlab-development-kit]`,
    press <kbd>Enter</kbd> to accept the default location.
@@ -138,10 +140,13 @@ For more advanced troubleshooting, continue to the [Troubleshoot GDK](#troublesh
 
 ## Troubleshoot GDK
 
-NOTE:
+{{< alert type="note" >}}
+
 For more advanced troubleshooting, see
 the [troubleshooting documentation](https://gitlab.com/gitlab-org/gitlab-development-kit/-/tree/main/doc/troubleshooting)
 and the [#contribute channel on Discord](https://discord.com/channels/778180511088640070/997442331202564176).
+
+{{< /alert >}}
 
 If you encounter issues, go to the `gitlab-development-kit/gitlab`
 directory and run `gdk doctor`.

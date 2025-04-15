@@ -42,7 +42,15 @@ query getComplianceFrameworkWithPolicies(
             id
             name
             description
-            controlExpression
+            complianceRequirementsControls {
+              nodes {
+                id
+                name
+                controlType
+                externalUrl
+                expression
+              }
+            }
           }
         }
         projects {
@@ -61,23 +69,23 @@ query getComplianceFrameworkWithPolicies(
           }
         }
         scanResultPolicies {
-          pageInfo {
-            startCursor
+          nodes {
+            name
           }
         }
         scanExecutionPolicies {
-          pageInfo {
-            startCursor
+          nodes {
+            name
           }
         }
         pipelineExecutionPolicies {
-          pageInfo {
-            startCursor
+          nodes {
+            name
           }
         }
         vulnerabilityManagementPolicies {
-          pageInfo {
-            startCursor
+          nodes {
+            name
           }
         }
       }

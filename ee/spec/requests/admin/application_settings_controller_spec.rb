@@ -13,16 +13,84 @@ RSpec.describe Admin::ApplicationSettingsController, :enable_admin_mode, feature
   end
 
   describe 'PUT update_microsoft_application', feature_category: :system_access do
-    it_behaves_like 'Microsoft application controller actions' do
-      let(:path) { update_microsoft_application_admin_application_settings_path }
+    let(:params) do
+      { system_access_microsoft_application: attributes_for(:system_access_microsoft_application) }
+    end
 
+    let(:path) { update_microsoft_application_admin_application_settings_path }
+
+    subject(:update_request) { put path, params: params }
+
+    before do
+      allow(::Gitlab::Auth::Saml::Config).to receive(:microsoft_group_sync_enabled?).and_return(true)
+    end
+
+    it 'raises an error when parameters are missing' do
+      expect { put path }.to raise_error(ActionController::ParameterMissing)
+    end
+
+    it 'redirects with error alert when missing required attributes' do
+      put path, params: { system_access_microsoft_application: { enabled: true } }
+
+      expect(response).to have_gitlab_http_status(:redirect)
+      expect(flash[:alert]).to include('Microsoft Azure integration settings failed to save.')
+    end
+
+    it 'redirects with success notice' do
+      put path, params: params
+
+      expect(response).to have_gitlab_http_status(:redirect)
+      expect(flash[:notice]).to eq(s_('Microsoft|Microsoft Azure integration settings were successfully updated.'))
+    end
+
+    it 'creates new SystemAccess::MicrosoftApplication' do
+      expect { update_request }.to change { SystemAccess::MicrosoftApplication.count }.by(1)
+    end
+
+    it 'does not create a SystemAccess::GroupMicrosoftApplication' do
+      expect { update_request }.not_to change { SystemAccess::GroupMicrosoftApplication.count }
+    end
+
+    context 'when group_microsoft_applications_table FF is disabled' do
       before do
-        allow(::Gitlab::Auth::Saml::Config).to receive(:microsoft_group_sync_enabled?).and_return(true)
+        stub_feature_flags(group_microsoft_applications_table: false)
+      end
+
+      it 'creates new SystemAccess::MicrosoftApplication' do
+        expect { update_request }.to change { SystemAccess::MicrosoftApplication.count }.by(1)
       end
     end
   end
 
   describe 'GET #general', feature_category: :user_management do
+    context 'when microsoft_group_sync_enabled? is true' do
+      before do
+        allow(::Gitlab::Auth::Saml::Config).to receive(:microsoft_group_sync_enabled?).and_return(true)
+      end
+
+      it 'initializes correctly with SystemAccess::MicrosoftApplication' do
+        create(:system_access_microsoft_application, namespace: nil, client_xid: 'test-xid-456')
+
+        get general_admin_application_settings_path
+
+        expect(response.body).to match(/test-xid-456/)
+      end
+
+      context 'with feature flag group_microsoft_applications_table disabled' do
+        before do
+          stub_feature_flags(group_microsoft_applications_table: false)
+        end
+
+        it 'initializes correctly with SystemAccess::MicrosoftApplication' do
+          create(:system_access_microsoft_application, namespace: nil, client_xid: 'test-xid-123')
+
+          get general_admin_application_settings_path
+
+          expect(response.body).to match(/test-xid-123/)
+        end
+      end
+    end
+
     it 'does push :disable_private_profiles license feature' do
       expect_next_instance_of(described_class) do |instance|
         expect(instance).to receive(:push_licensed_feature).with(:password_complexity)

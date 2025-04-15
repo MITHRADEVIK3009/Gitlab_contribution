@@ -61,6 +61,21 @@ RSpec.describe Security::SecurityOrchestrationPolicies::ProcessScanResultPolicyS
 
     subject { service.execute }
 
+    context 'when security_policy is not present in database' do
+      before do
+        security_policy.destroy!
+        approval_policy_rule.destroy!
+      end
+
+      let(:policy) { build(:scan_result_policy, name: 'Test Policy', actions: [{ type: 'another_one' }]) }
+
+      it 'creates scan_result_policy_read without approval_policy_rule_id' do
+        expect { subject }.to change { Security::ScanResultPolicyRead.count }.by(1)
+
+        expect(project.scan_result_policy_reads.first.approval_policy_rule_id).to be_nil
+      end
+    end
+
     context 'when actions are not provided' do
       let(:policy) { build(:scan_result_policy, name: 'Test Policy', actions: nil) }
 
@@ -186,6 +201,7 @@ RSpec.describe Security::SecurityOrchestrationPolicies::ProcessScanResultPolicyS
         scan_result_policy_read = project.scan_result_policy_reads.first
         expect(scan_result_policy_read.custom_roles).to match_array([custom_role.id])
         expect(scan_result_policy_read.role_approvers).to match_array([Gitlab::Access::DEVELOPER])
+        expect(scan_result_policy_read.approval_policy_rule_id).to be(approval_policy_rule.id)
       end
     end
 
@@ -319,10 +335,12 @@ RSpec.describe Security::SecurityOrchestrationPolicies::ProcessScanResultPolicyS
               expect { subject }.to change { project.approval_rules.count }.by(1)
             end
 
-            it_behaves_like 'internal event tracking' do
-              let(:category) { described_class.name }
-              let(:event) { 'create_approval_rule_from_merge_request_approval_policy' }
-              let(:label) { 'scan_finding' }
+            it "triggers an internal event" do
+              expect { subject }
+                .to trigger_internal_events('create_approval_rule_from_merge_request_approval_policy').with(
+                  project: project,
+                  additional_properties: { label: 'scan_finding' }
+                )
             end
           end
         end
@@ -624,10 +642,12 @@ RSpec.describe Security::SecurityOrchestrationPolicies::ProcessScanResultPolicyS
       let(:policy) { build(:scan_result_policy, :license_finding) }
 
       shared_examples 'license_finding_rule_type' do
-        it_behaves_like 'internal event tracking' do
-          let(:category) { described_class.name }
-          let(:event) { 'create_approval_rule_from_merge_request_approval_policy' }
-          let(:label) { 'license_finding' }
+        it "triggers an internal event" do
+          expect { subject }
+            .to trigger_internal_events('create_approval_rule_from_merge_request_approval_policy').with(
+              project: project,
+              additional_properties: { label: 'license_finding' }
+            )
         end
 
         it 'creates scan_result_policy_read' do
@@ -638,6 +658,7 @@ RSpec.describe Security::SecurityOrchestrationPolicies::ProcessScanResultPolicyS
           expect(scan_result_policy_read.match_on_inclusion_license).to be_truthy
           expect(scan_result_policy_read.license_states).to match_array(%w[newly_detected detected])
           expect(scan_result_policy_read.rule_idx).to be(0)
+          expect(scan_result_policy_read.approval_policy_rule_id).to be(approval_policy_rule.id)
         end
 
         it 'creates software_license_policies' do
@@ -652,58 +673,30 @@ RSpec.describe Security::SecurityOrchestrationPolicies::ProcessScanResultPolicyS
           expect(approval_rule.severity_levels).to be_empty
         end
 
-        it 'calls SoftwareLicensePolicies::BulkCreateScanResultPolicyService' do
-          expect(SoftwareLicensePolicies::BulkCreateScanResultPolicyService).to receive(:new).with(
+        it 'calls SoftwareLicensePolicies::CreateService' do
+          expect(SoftwareLicensePolicies::CreateService).to receive(:new).with(
             project,
-            [
-              {
-                name: 'BSD',
-                approval_status: 'denied',
-                scan_result_policy_read: instance_of(Security::ScanResultPolicyRead),
-                approval_policy_rule_id: approval_policy_rule.id
-              },
-              {
-                name: 'MIT',
-                approval_status: 'denied',
-                scan_result_policy_read: instance_of(Security::ScanResultPolicyRead),
-                approval_policy_rule_id: approval_policy_rule.id
-              }
-            ]
+            anything,
+            {
+              name: 'BSD',
+              approval_status: 'denied',
+              scan_result_policy_read: instance_of(Security::ScanResultPolicyRead),
+              approval_policy_rule_id: approval_policy_rule.id
+            }
+          ).and_call_original
+
+          expect(SoftwareLicensePolicies::CreateService).to receive(:new).with(
+            project,
+            anything,
+            {
+              name: 'MIT',
+              approval_status: 'denied',
+              scan_result_policy_read: instance_of(Security::ScanResultPolicyRead),
+              approval_policy_rule_id: approval_policy_rule.id
+            }
           ).and_call_original
 
           subject
-        end
-
-        context 'with bulk_create_scan_result_policies feature flag disabled' do
-          before do
-            stub_feature_flags(bulk_create_scan_result_policies: false)
-          end
-
-          it 'calls SoftwareLicensePolicies::CreateService' do
-            expect(SoftwareLicensePolicies::CreateService).to receive(:new).with(
-              project,
-              anything,
-              {
-                name: 'BSD',
-                approval_status: 'denied',
-                scan_result_policy_read: instance_of(Security::ScanResultPolicyRead),
-                approval_policy_rule_id: approval_policy_rule.id
-              }
-            ).and_call_original
-
-            expect(SoftwareLicensePolicies::CreateService).to receive(:new).with(
-              project,
-              anything,
-              {
-                name: 'MIT',
-                approval_status: 'denied',
-                scan_result_policy_read: instance_of(Security::ScanResultPolicyRead),
-                approval_policy_rule_id: approval_policy_rule.id
-              }
-            ).and_call_original
-
-            subject
-          end
         end
       end
 
@@ -722,22 +715,10 @@ RSpec.describe Security::SecurityOrchestrationPolicies::ProcessScanResultPolicyS
           expect(scan_result_policy_read.licenses).to eq(policy_licenses.with_indifferent_access)
         end
 
-        it 'does not calls SoftwareLicensePolicies::BulkCreateScanResultPolicyService' do
-          expect(SoftwareLicensePolicies::BulkCreateScanResultPolicyService).not_to receive(:new)
+        it 'does not calls SoftwareLicensePolicies::CreateService' do
+          expect(SoftwareLicensePolicies::CreateService).not_to receive(:new)
 
           subject
-        end
-
-        context 'with bulk_create_scan_result_policies feature flag disabled' do
-          before do
-            stub_feature_flags(bulk_create_scan_result_policies: false)
-          end
-
-          it 'does not calls SoftwareLicensePolicies::CreateService' do
-            expect(SoftwareLicensePolicies::CreateService).not_to receive(:new)
-
-            subject
-          end
         end
       end
     end
@@ -745,10 +726,11 @@ RSpec.describe Security::SecurityOrchestrationPolicies::ProcessScanResultPolicyS
     context 'with any_merge_request rule_type' do
       let(:policy) { build(:scan_result_policy, :any_merge_request, commits: 'unsigned') }
 
-      it_behaves_like 'internal event tracking' do
-        let(:category) { described_class.name }
-        let(:event) { 'create_approval_rule_from_merge_request_approval_policy' }
-        let(:label) { 'any_merge_request' }
+      it "triggers an internal event" do
+        expect { subject }.to trigger_internal_events('create_approval_rule_from_merge_request_approval_policy').with(
+          project: project,
+          additional_properties: { label: 'any_merge_request' }
+        )
       end
 
       it 'creates new approval rules with provided params' do
@@ -766,6 +748,7 @@ RSpec.describe Security::SecurityOrchestrationPolicies::ProcessScanResultPolicyS
         expect(scan_result_policy_read).to eq(Security::ScanResultPolicyRead.first)
         expect(scan_result_policy_read).to be_commits_unsigned
         expect(scan_result_policy_read.rule_idx).to be(0)
+        expect(scan_result_policy_read.approval_policy_rule_id).to be(approval_policy_rule.id)
       end
 
       context 'when rule has no actions' do

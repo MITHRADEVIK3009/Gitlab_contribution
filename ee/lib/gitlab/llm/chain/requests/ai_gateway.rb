@@ -67,20 +67,9 @@ module Gitlab
           end
 
           def model(options)
-            return CLAUDE_3_5_SONNET unless options[:model].present?
+            return options[:model] if options[:model].present?
 
-            case options[:model]
-            when ::Gitlab::Llm::Anthropic::Client::CLAUDE_3_HAIKU
-              if Feature.enabled?(:claude_3_5_haiku_rollout,
-                user)
-                ::Gitlab::Llm::Anthropic::Client::CLAUDE_3_5_HAIKU
-              else
-                ::Gitlab::Llm::Anthropic::Client::CLAUDE_3_HAIKU
-              end
-
-            else
-              options[:model]
-            end
+            CLAUDE_3_5_SONNET
           end
 
           def provider(options)
@@ -111,7 +100,8 @@ module Gitlab
 
           def body(prompt, options, unit_primitive: nil)
             if options[:use_ai_gateway_agent_prompt]
-              request_body_agent(inputs: options[:inputs], unit_primitive: unit_primitive)
+              request_body_agent(inputs: options[:inputs], unit_primitive: unit_primitive,
+                prompt_version: options[:prompt_version])
             else
               request_body(prompt: prompt[:prompt], options: options)
             end
@@ -133,7 +123,7 @@ module Gitlab
             }
           end
 
-          def request_body_agent(inputs:, unit_primitive: nil)
+          def request_body_agent(inputs:, unit_primitive: nil, prompt_version: nil)
             params = {
               stream: true,
               inputs: inputs
@@ -141,17 +131,18 @@ module Gitlab
 
             feature_setting = chat_feature_setting(unit_primitive: unit_primitive)
 
-            if feature_setting&.self_hosted?
-              self_hosted_model = feature_setting.self_hosted_model
+            model_metadata_params =
+              ::Gitlab::Llm::AiGateway::ModelMetadata.new(feature_setting: feature_setting).to_params
+            params[:model_metadata] = model_metadata_params if model_metadata_params.present?
 
-              params[:model_metadata] = {
-                provider: self_hosted_model.provider,
-                name: self_hosted_model.model,
-                endpoint: self_hosted_model.endpoint,
-                api_key: self_hosted_model.api_token,
-                identifier: self_hosted_model.identifier
-              }
-            end
+            model_family = model_metadata_params && model_metadata_params[:name]
+            default_version = ::Gitlab::Llm::PromptVersions.version_for_prompt("chat/#{unit_primitive}", model_family)
+
+            params[:prompt_version] = if feature_setting&.self_hosted? || ::Ai::AmazonQ.connected?
+                                        default_version
+                                      else
+                                        prompt_version || default_version
+                                      end
 
             params
           end

@@ -31,7 +31,6 @@ RSpec.describe ::Search::Elastic::References::WorkItem, :elastic_helpers, featur
         upvotes: object.upvotes_count,
         hidden: object.hidden?,
         work_item_type_id: object.work_item_type_id,
-        correct_work_item_type_id: object.correct_work_item_type_id,
         confidential: object.confidential,
         author_id: object.author_id,
         label_ids: [label.id.to_s],
@@ -52,16 +51,6 @@ RSpec.describe ::Search::Elastic::References::WorkItem, :elastic_helpers, featur
       it 'serializes work_item as a hash' do
         expect(indexed_json).to match(expected_hash)
       end
-
-      context 'when add_work_item_type_correct_id migration is not complete' do
-        before do
-          set_elasticsearch_migration_to :add_work_item_type_correct_id, including: false
-        end
-
-        it 'does not include correct_work_item_type_id' do
-          expect(indexed_json).to match(expected_hash.except(:correct_work_item_type_id))
-        end
-      end
     end
 
     describe 'group namespace work item' do
@@ -77,16 +66,6 @@ RSpec.describe ::Search::Elastic::References::WorkItem, :elastic_helpers, featur
 
       it 'serializes work_item as a hash' do
         expect(indexed_json).to match(expected_hash)
-      end
-
-      context 'when add_work_item_type_correct_id migration is not complete' do
-        before do
-          set_elasticsearch_migration_to :add_work_item_type_correct_id, including: false
-        end
-
-        it 'does not include correct_work_item_type_id' do
-          expect(indexed_json).to match(expected_hash.except(:correct_work_item_type_id))
-        end
       end
     end
 
@@ -114,7 +93,7 @@ RSpec.describe ::Search::Elastic::References::WorkItem, :elastic_helpers, featur
       it 'truncates notes fields' do
         create(:note, :internal, noteable: project_work_item, project: project, note: 'Newest')
 
-        stub_const('Search::Elastic::References::WorkItem::NOTES_MAXIMUM_BYTES', 10)
+        stub_const("#{described_class}::NOTES_MAXIMUM_BYTES", 10)
 
         expect(indexed_json[:notes_internal]).not_to include('Radiant')
         expect(indexed_json[:notes_internal]).to eq("Newest\n…")
@@ -124,16 +103,6 @@ RSpec.describe ::Search::Elastic::References::WorkItem, :elastic_helpers, featur
         create(:note, :system, noteable: project_work_item, project: project, note: "Enchanting!")
 
         expect(indexed_json[:notes]).not_to include('Enchanting!')
-      end
-
-      context 'when add_work_item_type_correct_id migration is not complete' do
-        before do
-          set_elasticsearch_migration_to :add_work_item_type_correct_id, including: false
-        end
-
-        it 'does not include correct_work_item_type_id' do
-          expect(indexed_json).to match(expected_hash.except(:correct_work_item_type_id))
-        end
       end
 
       it 'includes notes or notes_internal', :aggregate_failures do
@@ -149,17 +118,6 @@ RSpec.describe ::Search::Elastic::References::WorkItem, :elastic_helpers, featur
         it 'does not include notes or notes_internal', :aggregate_failures do
           expect(indexed_json).not_to include(:notes_internal)
           expect(indexed_json).not_to include(:notes)
-        end
-      end
-
-      context 'when add_issues_access_level_in_work_item_index migration is not complete' do
-        before do
-          set_elasticsearch_migration_to :add_issues_access_level_in_work_item_index, including: false
-        end
-
-        it 'does not include issues_access_level or correct_work_item_type_id' do
-          expect(indexed_json)
-            .to match(expected_hash.except(:issues_access_level, :correct_work_item_type_id))
         end
       end
     end

@@ -77,13 +77,13 @@ RSpec.describe License, feature_category: :plan_provisioning do
 
         it 'is not valid' do
           expect(license).not_to be_valid
-          expect(license.errors.added?(:base, :check_restricted_user_count)).to eq(true)
+          expect(license.errors.added?(:base, :check_available_seats)).to eq(true)
         end
       end
 
       context 'when reconciliation_completed is true on the license' do
         before do
-          set_restrictions(restricted_user_count: 10, trueup_quantity: 8, reconciliation_completed: true, previous_user_count: 0)
+          set_restrictions(seats: 10, trueup_quantity: 8, reconciliation_completed: true, previous_user_count: 0)
         end
 
         it { is_expected.to be_valid }
@@ -91,7 +91,7 @@ RSpec.describe License, feature_category: :plan_provisioning do
 
       context 'when reconciliation_completed is false on the license' do
         it 'adds errors for invalid true up figures' do
-          set_restrictions(restricted_user_count: 10, trueup_quantity: 8, reconciliation_completed: false, trueup_period_seat_count: 0)
+          set_restrictions(seats: 10, trueup_quantity: 8, reconciliation_completed: false, trueup_period_seat_count: 0)
 
           expect(license).not_to be_valid
           expect(license.errors.added?(:base, :check_trueup)).to eq(true)
@@ -102,7 +102,7 @@ RSpec.describe License, feature_category: :plan_provisioning do
 
       context 'when reconciliation_completed is not present on the license' do
         it 'adds errors for invalid true up figures' do
-          set_restrictions(restricted_user_count: 10, trueup_quantity: 8, trueup_period_seat_count: 0)
+          set_restrictions(seats: 10, trueup_quantity: 8, trueup_period_seat_count: 0)
 
           expect(license).not_to be_valid
           expect(license.errors.added?(:base, :check_trueup)).to eq(true)
@@ -113,7 +113,7 @@ RSpec.describe License, feature_category: :plan_provisioning do
 
       context 'when trueup quantity with threshold is more than the required quantity' do
         before do
-          set_restrictions(restricted_user_count: 10, trueup_quantity: 10, trueup_period_seat_count: 0)
+          set_restrictions(seats: 10, trueup_quantity: 10, trueup_period_seat_count: 0)
         end
 
         it { is_expected.to be_valid }
@@ -123,7 +123,7 @@ RSpec.describe License, feature_category: :plan_provisioning do
 
       context 'when trueup quantity with threshold is equal to the required quantity' do
         before do
-          set_restrictions(restricted_user_count: 10, trueup_quantity: 10, trueup_period_seat_count: 0)
+          set_restrictions(seats: 10, trueup_quantity: 10, trueup_period_seat_count: 0)
         end
 
         let(:active_user_count) { described_class.current.daily_billable_users_count + 11 }
@@ -135,7 +135,7 @@ RSpec.describe License, feature_category: :plan_provisioning do
 
       context 'when trueup quantity with threshold is less than the required quantity' do
         before do
-          set_restrictions(restricted_user_count: 10, trueup_quantity: 8, trueup_period_seat_count: 0)
+          set_restrictions(seats: 10, trueup_quantity: 8, trueup_period_seat_count: 0)
         end
 
         it 'is not valid' do
@@ -146,7 +146,7 @@ RSpec.describe License, feature_category: :plan_provisioning do
 
       context 'when trueup_period_seat_count is absent and previous_user_count is absent' do
         before do
-          set_restrictions(restricted_user_count: 10, trueup_quantity: 10)
+          set_restrictions(seats: 10, trueup_quantity: 10)
         end
 
         it { is_expected.to be_valid }
@@ -156,7 +156,7 @@ RSpec.describe License, feature_category: :plan_provisioning do
 
       context 'when trueup_period_seat_count is present' do
         before do
-          set_restrictions(restricted_user_count: 5, trueup_quantity: 6, trueup_period_seat_count: 4)
+          set_restrictions(seats: 5, trueup_quantity: 6, trueup_period_seat_count: 4)
         end
 
         it { is_expected.to be_valid }
@@ -164,7 +164,7 @@ RSpec.describe License, feature_category: :plan_provisioning do
 
       context 'when trueup_period_seat_count is absent but previous_user_count is present' do
         before do
-          set_restrictions(restricted_user_count: 5, trueup_quantity: 6, previous_user_count: 4)
+          set_restrictions(seats: 5, trueup_quantity: 6, previous_user_count: 4)
         end
 
         it { is_expected.to be_valid }
@@ -218,27 +218,27 @@ RSpec.describe License, feature_category: :plan_provisioning do
       end
     end
 
-    describe '#check_restricted_user_count' do
+    describe '#check_available_seats' do
       context 'when reconciliation_completed is true' do
         before do
-          set_restrictions(restricted_user_count: 10, reconciliation_completed: true)
+          set_restrictions(seats: 10, reconciliation_completed: true)
           create_list(:user, user_count)
           create(:historical_data, recorded_at: described_class.current.starts_at, active_user_count: 100)
         end
 
-        context 'when restricted_user_count with threshold is more than active_user_count' do
+        context 'when seats with threshold is more than active_user_count' do
           let(:user_count) { 10 }
 
           it { is_expected.to be_valid }
         end
 
-        context 'when restricted_user_count with threshold is equal than active_user_count' do
+        context 'when seats with threshold is equal than active_user_count' do
           let(:user_count) { 11 }
 
           it { is_expected.to be_valid }
         end
 
-        context 'when the restricted_user_count with threshold is less than active_user_count' do
+        context 'when the seats with threshold is less than active_user_count' do
           let(:user_count) { 12 }
 
           it 'add limit error' do
@@ -271,9 +271,9 @@ RSpec.describe License, feature_category: :plan_provisioning do
       end
 
       context 'when reconciliation_completed is false' do
-        context 'when the restricted_user_count with threshold is less than active_user_count' do
+        context 'when the seats with threshold is less than active_user_count' do
           before do
-            set_restrictions(restricted_user_count: 10, reconciliation_completed: false)
+            set_restrictions(seats: 10, reconciliation_completed: false)
             create_list(:user, 12)
             create(:historical_data, recorded_at: described_class.current.starts_at, active_user_count: 100)
           end
@@ -494,7 +494,7 @@ RSpec.describe License, feature_category: :plan_provisioning do
           before do
             create(:historical_data, recorded_at: described_class.current.starts_at + 1.month, active_user_count: 15)
 
-            set_restrictions(restricted_user_count: 5, previous_user_count: 10)
+            set_restrictions(seats: 5, previous_user_count: 10)
           end
 
           it 'is invalid without a true-up' do
@@ -506,7 +506,7 @@ RSpec.describe License, feature_category: :plan_provisioning do
           before do
             create(:historical_data, recorded_at: 6.months.ago, active_user_count: 15)
 
-            set_restrictions(restricted_user_count: 10, previous_user_count: 15)
+            set_restrictions(seats: 10, previous_user_count: 15)
           end
 
           it { is_expected.to be_valid }
@@ -1268,27 +1268,27 @@ RSpec.describe License, feature_category: :plan_provisioning do
   end
 
   describe '#overage' do
-    it 'returns 0 if restricted_user_count is nil' do
-      allow(license).to receive(:restricted_user_count) { nil }
+    it 'returns 0 if seats is nil' do
+      allow(license).to receive(:seats) { nil }
 
       expect(license.overage).to eq(0)
     end
 
-    it 'returns the difference between user_count and restricted_user_count' do
-      allow(license).to receive(:restricted_user_count) { 10 }
+    it 'returns the difference between user_count and seats' do
+      allow(license).to receive(:seats) { 10 }
 
       expect(license.overage(14)).to eq(4)
     end
 
     it 'returns the difference using daily_billable_users_count as user_count if no user_count argument provided' do
       allow(license).to receive(:daily_billable_users_count) { 110 }
-      allow(license).to receive(:restricted_user_count) { 100 }
+      allow(license).to receive(:seats) { 100 }
 
       expect(license.overage).to eq(10)
     end
 
     it 'returns 0 if the difference is a negative number' do
-      allow(license).to receive(:restricted_user_count) { 2 }
+      allow(license).to receive(:seats) { 2 }
 
       expect(license.overage(1)).to eq(0)
     end
@@ -1664,7 +1664,7 @@ RSpec.describe License, feature_category: :plan_provisioning do
     date = described_class.current.starts_at
 
     gl_license.restrictions = {
-      active_user_count: opts[:restricted_user_count],
+      active_user_count: opts[:seats],
       previous_user_count: opts[:previous_user_count],
       trueup_period_seat_count: opts[:trueup_period_seat_count],
       trueup_quantity: opts[:trueup_quantity],
@@ -2009,13 +2009,13 @@ RSpec.describe License, feature_category: :plan_provisioning do
     subject { license.active_user_count_threshold }
 
     it 'returns nil for license with unlimited user count' do
-      allow(license).to receive(:restricted_user_count).and_return(nil)
+      allow(license).to receive(:seats).and_return(nil)
 
       expect(subject).to be_nil
     end
 
     context 'for license with users' do
-      where(:restricted_user_count, :active_user_count, :percentage, :threshold_value) do
+      where(:seats, :active_user_count, :percentage, :threshold_value) do
         3    | 2    | false | 1
         20   | 18   | false | 2
         90   | 80   | true  | 10
@@ -2025,7 +2025,7 @@ RSpec.describe License, feature_category: :plan_provisioning do
 
       with_them do
         before do
-          allow(license).to receive(:restricted_user_count).and_return(restricted_user_count)
+          allow(license).to receive(:seats).and_return(seats)
           allow(license).to receive(:daily_billable_users_count).and_return(active_user_count)
         end
 
@@ -2038,7 +2038,7 @@ RSpec.describe License, feature_category: :plan_provisioning do
   describe '#active_user_count_threshold_reached?' do
     subject { license.active_user_count_threshold_reached? }
 
-    where(:restricted_user_count, :daily_billable_users_count, :result) do
+    where(:seats, :daily_billable_users_count, :result) do
       10   | 9   | true
       nil  | 9   | false
       10   | 15  | false
@@ -2048,17 +2048,17 @@ RSpec.describe License, feature_category: :plan_provisioning do
     with_them do
       before do
         allow(license).to receive(:daily_billable_users_count).and_return(daily_billable_users_count)
-        allow(license).to receive(:restricted_user_count).and_return(restricted_user_count)
+        allow(license).to receive(:seats).and_return(seats)
       end
 
       it { is_expected.to eq(result) }
     end
   end
 
-  describe '#restricted_user_count?' do
-    subject { license.restricted_user_count? }
+  describe 'checking if there are any seats' do
+    subject { seats.to_i > 0 }
 
-    where(:restricted_user_count, :result) do
+    where(:seats, :result) do
       nil | false
       0   | false
       1   | true
@@ -2067,16 +2067,10 @@ RSpec.describe License, feature_category: :plan_provisioning do
 
     with_them do
       before do
-        allow(license).to receive(:restricted_user_count).and_return(restricted_user_count)
+        allow(license).to receive(:seats).and_return(seats)
       end
 
       it { is_expected.to eq(result) }
-    end
-  end
-
-  describe 'seats' do
-    it "is an alias for #restricted_user_count" do
-      expect(license.method(:seats)).to eq license.method(:restricted_user_count)
     end
   end
 

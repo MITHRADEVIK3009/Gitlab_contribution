@@ -61,6 +61,7 @@ export default {
     yamlPreview: s__('SecurityOrchestration|.yaml preview'),
     rulesHeader: s__('SecurityOrchestration|Rules'),
     yamlHeader: s__('SecurityOrchestration|Yaml'),
+    resizerLabel: s__("SecurityOrchestration|Drag with a mouse to adjust editor's width"),
   },
   STATUS_OPTIONS: [
     { value: true, text: __('Enabled') },
@@ -181,15 +182,12 @@ export default {
     hasNewSplitView() {
       return this.glFeatures.securityPoliciesSplitView;
     },
-    hasNewYamlFormat() {
-      return this.glFeatures.securityPoliciesNewYamlFormat;
-    },
     layoutClass() {
       if (this.hasNewSplitView) {
         return 'security-policies-split-view';
       }
 
-      return this.hasNewYamlFormat ? 'security-policies-new-yaml-format' : 'security-policies';
+      return 'security-policies';
     },
     policyType() {
       return Object.values(POLICY_TYPE_COMPONENT_OPTIONS).find(
@@ -274,7 +272,7 @@ export default {
       this.$emit('remove-policy');
     },
     savePolicy() {
-      this.$emit('save-policy', this.selectedEditorMode);
+      this.$emit('save-policy');
     },
     removeProperty(property) {
       this.$emit('remove-property', property);
@@ -414,7 +412,7 @@ export default {
               </template>
 
               <template #disabled>
-                <div class="gl-rounded-base gl-bg-gray-10 gl-p-6"></div>
+                <div class="gl-rounded-base gl-bg-subtle gl-p-6"></div>
               </template>
 
               <scope-section
@@ -452,7 +450,8 @@ export default {
           >
             <template #thumbnail>
               <gl-button
-                class="security-policies-drag-thumbnail !gl-min-h-7 !gl-min-w-5 !gl-rounded-none !gl-border-0 !gl-bg-gray-50"
+                class="security-policies-drag-thumbnail !gl-min-h-7 !gl-min-w-5 !gl-rounded-none !gl-border-0 !gl-bg-strong"
+                :aria-label="$options.i18n.resizerLabel"
                 icon="grip"
                 size="small"
               />

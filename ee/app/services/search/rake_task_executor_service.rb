@@ -32,7 +32,8 @@ module Search
       resume_indexing
     ].freeze
 
-    CLASSES_TO_COUNT = Gitlab::Elastic::Helper::ES_SEPARATE_CLASSES - [Repository, Commit, ::Wiki].freeze
+    # Vulnerability is not available for onpremise and rake tasks can be revisited from https://gitlab.com/gitlab-org/gitlab/-/issues/525484
+    CLASSES_TO_COUNT = Gitlab::Elastic::Helper::ES_SEPARATE_CLASSES - [Repository, Commit, ::Wiki, Vulnerability].freeze
     SHARDS_MIN = 5
     SHARDS_DIVISOR = 5_000_000
     REPOSITORY_MULTIPLIER = 0.5
@@ -120,6 +121,12 @@ module Search
     end
 
     def reindex_cluster
+      unless ::Gitlab::CurrentSettings.elasticsearch_indexing?
+        logger.warn(Rainbow('WARNING: Setting `elasticsearch_indexing` is disabled. ' \
+          'This setting must be enabled to perform `reindex_cluster`. ').yellow)
+        return
+      end
+
       ::Search::Elastic::ReindexingTask.create!
 
       ::ElasticClusterReindexingCronWorker.perform_async
@@ -205,18 +212,30 @@ module Search
     end
 
     def estimate_cluster_size
-      total_repository_size = Namespace::RootStorageStatistics.sum(:repository_size).to_i
-      total_wiki_size = Namespace::RootStorageStatistics.sum(:wiki_size).to_i
-      total_size = total_wiki_size + total_repository_size
-      total_size_human = number_to_human_size(total_size, delimiter: ',', precision: 1, significant: false)
+      total_code_size = Namespace::RootStorageStatistics.sum(:repository_size).to_i
+      total_code_size_human = number_to_human_size(total_code_size, delimiter: ',', precision: 1, significant: false)
+      estimated_code_index_size = total_code_size * REPOSITORY_MULTIPLIER
+      estimated_code_index_size_human = number_to_human_size(estimated_code_index_size, delimiter: ',', precision: 1,
+        significant: false)
+      code_index_name = helper.klass_to_alias_name(klass: ::Repository)
 
-      estimated_cluster_size = total_size * REPOSITORY_MULTIPLIER
-      estimated_cluster_size_human = number_to_human_size(estimated_cluster_size, delimiter: ',', precision: 1,
+      total_wiki_size = Namespace::RootStorageStatistics.sum(:wiki_size).to_i
+      total_wiki_size_human = number_to_human_size(total_wiki_size, delimiter: ',', precision: 1, significant: false)
+      estimated_wiki_index_size = total_wiki_size * REPOSITORY_MULTIPLIER
+      estimated_wiki_index_size_human = number_to_human_size(estimated_wiki_index_size, delimiter: ',', precision: 1,
+        significant: false)
+      wiki_index_name = helper.klass_to_alias_name(klass: ::Wiki)
+
+      total_cluster_size = estimated_code_index_size + estimated_wiki_index_size
+      total_cluster_size_human = number_to_human_size(total_cluster_size, delimiter: ',', precision: 1,
         significant: false)
 
-      logger.info("This GitLab instance combined repository and wiki size is #{total_size_human}. ")
+      logger.info("This GitLab instance repository size is #{total_code_size_human} " \
+        "and wiki size is #{total_wiki_size_human}.")
+      logger.info("The #{code_index_name} index size will be #{estimated_code_index_size_human} and " \
+        "#{wiki_index_name} index size will be #{estimated_wiki_index_size_human}.")
       logger.info(Rainbow('By our estimates, ' \
-        "your cluster size should be at least #{estimated_cluster_size_human}. ").green)
+        "your cluster size will be at least #{total_cluster_size_human}.").green)
       logger.info('Please note that it is possible to index only selected namespaces/projects by using ' \
         'Advanced search indexing restrictions.')
     end
@@ -259,13 +278,7 @@ module Search
     end
 
     def list_pending_migrations
-      pending_migrations = ::Elastic::DataMigrationService.pending_migrations
-
-      if pending_migrations.any?
-        display_pending_migrations(pending_migrations)
-      else
-        logger.info('There are no pending migrations.')
-      end
+      display_pending_migrations
     end
 
     def enable_search_with_elasticsearch
@@ -409,12 +422,14 @@ module Search
     # rubocop: disable Metrics/AbcSize -- existing violations to be refactored in followup work
     def info
       setting = ::ApplicationSetting.current
+      current_index_version = helper.get_meta&.dig('created_by')
 
+      server_info = helper.server_info(skip_cache: true)
       logger.info(Rainbow("\nAdvanced Search").yellow)
       logger.info("Server version:\t\t\t" \
-        "#{helper.server_info[:version] || Rainbow('unknown').red}")
+        "#{server_info[:version] || Rainbow('unknown').red}")
       logger.info("Server distribution:\t\t" \
-        "#{helper.server_info[:distribution] || Rainbow('unknown').red}")
+        "#{server_info[:distribution] || Rainbow('unknown').red}")
       logger.info("Indexing enabled:\t\t#{setting.elasticsearch_indexing? ? Rainbow('yes').green : 'no'}")
       logger.info("Search enabled:\t\t\t#{setting.elasticsearch_search? ? Rainbow('yes').green : 'no'}")
       logger.info("Requeue Indexing workers:\t" \
@@ -424,6 +439,7 @@ module Search
       logger.info("Indexing restrictions enabled:\t" \
         "#{setting.elasticsearch_limit_indexing? ? Rainbow('yes').yellow : 'no'}")
       logger.info("File size limit:\t\t#{setting.elasticsearch_indexed_file_size_limit_kb} KiB")
+      logger.info("Index version:\t\t\t#{current_index_version}")
       logger.info("Indexing number of shards:\t" \
         "#{::Elastic::ProcessBookkeepingService.active_number_of_shards}")
       logger.info("Max code indexing concurrency:\t" \
@@ -432,9 +448,7 @@ module Search
       display_indexing_queues
 
       check_handler do
-        pending_migrations = ::Elastic::DataMigrationService.pending_migrations
-
-        display_pending_migrations(pending_migrations) if pending_migrations.any?
+        display_pending_migrations
       end
 
       check_handler do
@@ -443,6 +457,7 @@ module Search
 
       display_index_settings
     end
+
     # rubocop:enable Metrics/AbcSize
 
     def check_handler
@@ -452,12 +467,15 @@ module Search
     end
 
     def display_current_migration
+      logger.info(Rainbow("\nCurrent Migration").yellow)
+
       current_migration = ::Elastic::MigrationRecord.current_migration
-      return unless current_migration
+      unless current_migration
+        logger.info('There is no current migration.')
+        return
+      end
 
       current_state = current_migration.load_state
-
-      logger.info(Rainbow("\nCurrent Migration").yellow)
       logger.info("Name:\t\t\t#{current_migration.name}")
       logger.info("Started:\t\t#{current_migration.started? ? Rainbow('yes').green : 'no'}")
       logger.info("Halted:\t\t\t#{current_migration.halted? ? Rainbow('yes').red : Rainbow('no').green}")
@@ -470,6 +488,11 @@ module Search
       logger.info(Rainbow("\nIndexing Queues").yellow)
       logger.info("Initial queue:\t\t\t#{::Elastic::ProcessInitialBookkeepingService.queue_size}")
       logger.info("Incremental queue:\t\t#{::Elastic::ProcessBookkeepingService.queue_size}")
+
+      concurrency_limit_service = Gitlab::SidekiqMiddleware::ConcurrencyLimit::ConcurrencyLimitService
+      deprecated_queue_size = concurrency_limit_service.queue_size('ElasticCommitIndexerWorker')
+      queue_size = concurrency_limit_service.queue_size('Search::Elastic::CommitIndexerWorker')
+      logger.info("Concurrency limit code queue:\t#{queue_size + deprecated_queue_size}")
     end
 
     def display_index_settings
@@ -501,8 +524,21 @@ module Search
       end
     end
 
-    def display_pending_migrations(pending_migrations)
-      logger.info(Rainbow('Pending Migrations').yellow)
+    def display_pending_migrations
+      logger.info(Rainbow("\nPending Migrations").yellow)
+
+      unless helper.ping?
+        logger.error(Rainbow('Unable to connect to search cluster to retrieve data.').red)
+        return
+      end
+
+      pending_migrations = ::Elastic::DataMigrationService.pending_migrations
+
+      unless pending_migrations.any?
+        logger.info('There are no pending migrations.')
+        return
+      end
+
       pending_migrations.each do |migration|
         migration_info = migration.name
         if migration.obsolete?
@@ -526,7 +562,7 @@ module Search
         projects = batch.projects_order_id_asc
 
         if ::Gitlab::CurrentSettings.elasticsearch_limit_indexing?
-          ::Preloaders::ProjectRootAncestorPreloader.new(projects).execute
+          ::Namespaces::Preloaders::ProjectRootAncestorPreloader.new(projects).execute
           projects = projects.select(&:maintaining_elasticsearch?)
         end
 

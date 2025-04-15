@@ -6,13 +6,15 @@ import { s__ } from '~/locale';
 import { convertToGraphQLId } from '~/graphql_shared/utils';
 import { TYPENAME_LABEL } from '~/graphql_shared/constants';
 import EmptyStateWithAnyIssues from '~/issues/list/components/empty_state_with_any_issues.vue';
-import EmptyStateWithoutAnyIssues from '~/issues/list/components/empty_state_without_any_issues.vue';
-import { WORK_ITEM_TYPE_ENUM_EPIC, WORK_ITEM_TYPE_ENUM_ISSUE } from '~/work_items/constants';
+import {
+  WORK_ITEM_TYPE_ENUM_EPIC,
+  WORK_ITEM_TYPE_ENUM_ISSUE,
+  BASE_ALLOWED_CREATE_TYPES,
+} from '~/work_items/constants';
 import WorkItemsListApp from '~/work_items/pages/work_items_list_app.vue';
 import CreateWorkItemModal from '~/work_items/components/create_work_item_modal.vue';
 import EpicsListBulkEditSidebar from 'ee/epics_list/components/epics_list_bulk_edit_sidebar.vue';
-import { isLabelsWidget } from '~/work_items/utils';
-import glFeatureFlagsMixin from '~/vue_shared/mixins/gl_feature_flags_mixin';
+import { findLabelsWidget } from '~/work_items/utils';
 import workItemBulkUpdateMutation from '~/work_items/graphql/work_item_bulk_update.mutation.graphql';
 import workItemParent from '../graphql/list/work_item_parent.query.graphql';
 
@@ -22,13 +24,11 @@ export default {
   components: {
     CreateWorkItemModal,
     EmptyStateWithAnyIssues,
-    EmptyStateWithoutAnyIssues,
     GlEmptyState,
     GlButton,
     WorkItemsListApp,
     EpicsListBulkEditSidebar,
   },
-  mixins: [glFeatureFlagsMixin()],
   inject: [
     'hasEpicsFeature',
     'showNewIssueLink',
@@ -38,6 +38,18 @@ export default {
     'fullPath',
     'isGroup',
   ],
+  props: {
+    withTabs: {
+      type: Boolean,
+      required: false,
+      default: true,
+    },
+    newCommentTemplatePaths: {
+      type: Array,
+      required: false,
+      default: () => [],
+    },
+  },
   data() {
     return {
       workItemUpdateCount: 0,
@@ -60,12 +72,21 @@ export default {
     },
   },
   computed: {
+    allowedWorkItemTypes() {
+      if (this.isGroup) {
+        return [];
+      }
+      if (this.workItemTypeName === WORK_ITEM_TYPE_ENUM_ISSUE) {
+        return BASE_ALLOWED_CREATE_TYPES;
+      }
+
+      return [];
+    },
     allowEpicBulkEditing() {
       return (
         this.hasEpicsFeature &&
         this.canBulkEditEpics &&
-        this.workItemType === WORK_ITEM_TYPE_ENUM_EPIC &&
-        this.glFeatures.bulkUpdateWorkItemsMutation
+        this.workItemType === WORK_ITEM_TYPE_ENUM_EPIC
       );
     },
     workItemTypeName() {
@@ -83,7 +104,7 @@ export default {
     },
     convertWorkItemsToIssuables(workItems) {
       return workItems.map((workItem) => ({
-        labels: workItem.widgets.find(isLabelsWidget).labels,
+        labels: findLabelsWidget(workItem).labels,
         ...workItem,
       }));
     },
@@ -133,6 +154,8 @@ export default {
   <work-items-list-app
     :show-bulk-edit-sidebar="showBulkEditSidebar"
     :ee-work-item-update-count="workItemUpdateCount"
+    :with-tabs="withTabs"
+    :new-comment-template-paths="newCommentTemplatePaths"
   >
     <template v-if="hasEpicsFeature && showNewIssueLink" #nav-actions>
       <div class="gl-flex gl-gap-3">
@@ -147,7 +170,9 @@ export default {
         <create-work-item-modal
           :is-group="isGroup"
           class="gl-grow"
-          :work-item-type-name="workItemTypeName"
+          :preselected-work-item-type="workItemTypeName"
+          :always-show-work-item-type-select="showNewIssueLink && !isEpic"
+          :allowed-work-item-types="allowedWorkItemTypes"
           @workItemCreated="incrementUpdateCount"
         />
       </div>
@@ -162,7 +187,7 @@ export default {
           <create-work-item-modal
             class="gl-grow"
             :is-group="isGroup"
-            :work-item-type-name="workItemTypeName"
+            :preselected-work-item-type="workItemTypeName"
             @workItemCreated="incrementUpdateCount"
           />
         </template>
@@ -184,22 +209,11 @@ export default {
           <create-work-item-modal
             class="gl-grow"
             :is-group="isGroup"
-            :work-item-type-name="$options.WORK_ITEM_TYPE_ENUM_EPIC"
+            :preselected-work-item-type="$options.WORK_ITEM_TYPE_ENUM_EPIC"
             @workItemCreated="incrementUpdateCount"
           />
         </template>
       </gl-empty-state>
-    </template>
-    <template v-else #page-empty-state>
-      <empty-state-without-any-issues>
-        <template #new-issue-button>
-          <create-work-item-modal
-            :is-group="isGroup"
-            :work-item-type-name="workItemTypeName"
-            @workItemCreated="incrementUpdateCount"
-          />
-        </template>
-      </empty-state-without-any-issues>
     </template>
     <template v-if="allowEpicBulkEditing" #bulk-edit-actions="{ checkedIssuables }">
       <gl-button

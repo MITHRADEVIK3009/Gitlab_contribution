@@ -15,19 +15,18 @@ RSpec.describe GitlabSubscriptions::MemberManagement::ProcessUserBillablePromoti
   let(:project) { create(:project, group: group) }
   let(:another_group) { create(:group) }
   let!(:member_approval) do
-    create(:member_approval, :to_owner,
+    create(:gitlab_subscription_member_management_member_approval, :to_owner,
       member_namespace: project.project_namespace, user: user, member: nil, old_access_level: nil)
   end
 
   let!(:another_member_approval) do
-    create(:member_approval, :to_developer,
+    create(:gitlab_subscription_member_management_member_approval, :to_developer,
       member_namespace: another_group, user: user, member: nil, old_access_level: nil)
   end
 
   describe '#execute' do
     before do
       allow(License).to receive(:current).and_return(license)
-      stub_feature_flags(member_promotion_management: true)
       stub_application_setting(enable_member_promotion_management: true)
     end
 
@@ -51,20 +50,28 @@ RSpec.describe GitlabSubscriptions::MemberManagement::ProcessUserBillablePromoti
         context 'with skip_authorization set to true' do
           let(:skip_authorization) { true }
 
-          it 'returns an success' do
-            response = service.execute
+          context 'when status is approved' do
+            it 'returns success' do
+              response = service.execute
 
-            expect(response).to be_success
+              expect(response).to be_success
+              expect(member_approval.reload).to be_approved
+              expect(member_approval.reload.reviewed_by).to be_nil
+            end
+          end
+
+          context 'when status is denied' do
+            let(:status) { :denied }
+
+            it 'returns success' do
+              response = service.execute
+
+              expect(response).to be_success
+              expect(member_approval.reload).to be_denied
+              expect(member_approval.reload.reviewed_by).to be_nil
+            end
           end
         end
-      end
-
-      context 'when member_promotion_management_enabled? returns false' do
-        before do
-          stub_feature_flags(member_promotion_management: false)
-        end
-
-        it_behaves_like 'unauthorized response'
       end
 
       context 'when current_user is not admin' do
@@ -118,7 +125,7 @@ RSpec.describe GitlabSubscriptions::MemberManagement::ProcessUserBillablePromoti
             old_access_level = Gitlab::Access::GUEST if existing_access_level == :guest
 
             create(
-              :member_approval,
+              :gitlab_subscription_member_management_member_approval,
               to_new_access_level,
               old_access_level: old_access_level,
               member_namespace: member_namespace,
@@ -139,7 +146,9 @@ RSpec.describe GitlabSubscriptions::MemberManagement::ProcessUserBillablePromoti
                 expect(response.message).to eq('Successfully processed request')
                 expect(response.payload).to eq({ user: user, status: status, result: :success })
                 expect(member_approval.reload.status).to eq('approved')
+                expect(member_approval.reload.reviewed_by).to eq(current_user)
                 expect(another_member_approval.reload.status).to eq('approved')
+                expect(another_member_approval.reload.reviewed_by).to eq(current_user)
 
                 member = src.reload.members.last
                 expect(member.user).to eq(user)
@@ -164,7 +173,9 @@ RSpec.describe GitlabSubscriptions::MemberManagement::ProcessUserBillablePromoti
                 expect(response.message).to eq('Successfully processed request')
                 expect(response.payload).to eq({ user: user, status: status, result: :success })
                 expect(member_approval.reload.status).to eq('denied')
+                expect(member_approval.reload.reviewed_by).to eq(current_user)
                 expect(another_member_approval.reload.status).to eq('denied')
+                expect(another_member_approval.reload.reviewed_by).to eq(current_user)
               end
             end
           end
@@ -212,6 +223,28 @@ RSpec.describe GitlabSubscriptions::MemberManagement::ProcessUserBillablePromoti
         end
       end
 
+      context 'when there is all failure for already billable user' do
+        let(:sub_group) { create(:group, parent: group) }
+
+        let!(:member_approval) do
+          create(:gitlab_subscription_member_management_member_approval, :to_developer,
+            member_namespace: sub_group, user: user, member: nil, old_access_level: nil)
+        end
+
+        let(:another_member_approval) { nil }
+
+        before do
+          group.add_maintainer(user)
+        end
+
+        it 'returns a partial success response' do
+          response = service.execute
+
+          expect(response).to be_success
+          expect(response.payload).to eq({ user: user, status: status, result: :partial_success })
+        end
+      end
+
       context 'when all promotions fail while applying' do
         before do
           allow_next_instance_of(Members::CreateService) do |instance|
@@ -232,7 +265,8 @@ RSpec.describe GitlabSubscriptions::MemberManagement::ProcessUserBillablePromoti
 
       context 'when there is failure during update!' do
         before do
-          allow(::Members::MemberApproval).to receive_message_chain(:pending_member_approvals_for_user, :find_each)
+          allow(::GitlabSubscriptions::MemberManagement::MemberApproval).to receive_message_chain(
+            :pending_member_approvals_for_user, :find_each)
                                               .and_yield(member_approval).and_yield(another_member_approval)
           allow(member_approval).to receive(:update!).and_raise(ActiveRecord::RecordInvalid)
         end
@@ -257,6 +291,78 @@ RSpec.describe GitlabSubscriptions::MemberManagement::ProcessUserBillablePromoti
           expect(response.payload).to eq({ result: :failed })
         end
       end
+    end
+
+    context 'and triggers webhook', :enable_admin_mode do
+      before do
+        allow(Members::CreateService).to receive(:new).and_call_original
+      end
+
+      let(:params) do
+        params = member_approval.metadata.symbolize_keys
+        params.merge!(
+          user_id: [user.id],
+          source: project,
+          access_level: member_approval.new_access_level,
+          invite_source: "GitlabSubscriptions::MemberManagement::ProcessUserBillablePromotionService",
+          skip_authorization: skip_authorization
+        )
+      end
+
+      let(:another_member_approval) { nil }
+
+      context 'when approved' do
+        it 'triggers webhook when success' do
+          allow_next_instance_of(Members::CreateService, current_user, params) do |instance|
+            allow(instance).to receive(:execute).and_return(status: :success)
+          end
+
+          expect_member_approval_hook(event_name: 'approved', status: :success)
+
+          service.execute
+        end
+
+        it 'triggers webhook when failed' do
+          allow_next_instance_of(Members::CreateService, current_user, params) do |instance|
+            allow(instance).to receive(:execute).and_return(status: :error)
+          end
+
+          expect_member_approval_hook(event_name: 'approved', status: :failed)
+
+          service.execute
+        end
+      end
+
+      context 'when denied' do
+        let(:status) { :denied }
+
+        it 'triggers webhook' do
+          expect_member_approval_hook(event_name: 'denied', status: :success)
+
+          service.execute
+        end
+      end
+    end
+  end
+
+  private
+
+  def expect_member_approval_hook(event_name:, status:)
+    expect_next_instance_of(SystemHooksService) do |hook_service|
+      expect(hook_service).to receive(:execute_hooks) do |payload, _|
+        expect(payload[:action]).to eq(event_to_action_verb(event_name))
+        expect(payload[:object_attributes][:status]).to eq(status)
+        expect(payload[:object_kind]).to eq("gitlab_subscription_member_approvals")
+      end
+    end
+  end
+
+  def event_to_action_verb(event)
+    case event
+    when "approved"
+      "approve"
+    when "denied"
+      "deny"
     end
   end
 end

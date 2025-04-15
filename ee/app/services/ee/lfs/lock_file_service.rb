@@ -6,19 +6,15 @@ module EE
       def execute
         result = super
 
-        if (result[:status] == :success) &&
-            create_path_lock? &&
-            project.feature_available?(:file_locks)
-          PathLocks::LockService.new(project, current_user).execute(result[:lock].path)
-        end
+        create_path_lock(result[:lock].path) if sync_with_file?(result[:status])
 
         result
       end
 
       private
 
-      def create_path_lock?
-        params[:create_path_lock] != false
+      def create_path_lock(path)
+        PathLocks::LockService.new(project, current_user, syncing_lfs_lock: true).execute(path)
       end
     end
   end

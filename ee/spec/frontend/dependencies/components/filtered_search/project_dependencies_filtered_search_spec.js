@@ -1,64 +1,71 @@
 import { shallowMount } from '@vue/test-utils';
-import { GlFilteredSearch } from '@gitlab/ui';
+import {
+  OPERATORS_IS,
+  OPERATORS_IS_NOT,
+} from '~/vue_shared/components/filtered_search_bar/constants';
 import ProjectDependenciesFilteredSearch from 'ee/dependencies/components/filtered_search/project_dependencies_filtered_search.vue';
+import DependenciesFilteredSearch from 'ee/dependencies/components/filtered_search/dependencies_filtered_search.vue';
 import ComponentToken from 'ee/dependencies/components/filtered_search/tokens/component_token.vue';
-import createStore from 'ee/dependencies/store';
+import VersionToken from 'ee/dependencies/components/filtered_search/tokens/version_token.vue';
 
 describe('ProjectDependenciesFilteredSearch', () => {
   let wrapper;
-  let store;
 
-  const createVuexStore = () => {
-    store = createStore();
-    jest.spyOn(store, 'dispatch').mockImplementation();
-  };
-
-  const createComponent = () => {
+  const createComponent = ({ provide = {} } = {}) => {
     wrapper = shallowMount(ProjectDependenciesFilteredSearch, {
-      store,
       provide: {
-        belowGroupLimit: true,
+        glFeatures: {
+          versionFilteringOnProjectLevelDependencyList: true,
+        },
+        ...provide,
       },
     });
   };
 
-  const findFilteredSearch = () => wrapper.findComponent(GlFilteredSearch);
+  const findDependenciesFilteredSearch = () => wrapper.findComponent(DependenciesFilteredSearch);
 
-  beforeEach(createVuexStore);
+  beforeEach(() => {
+    createComponent();
+  });
 
-  describe('search input', () => {
-    beforeEach(createComponent);
+  it('sets the filtered search id', () => {
+    expect(findDependenciesFilteredSearch().props('filteredSearchId')).toBe(
+      'project-level-filtered-search',
+    );
+  });
 
-    it('displays the correct placeholder', () => {
-      expect(findFilteredSearch().props('placeholder')).toBe('Search or filter dependencies...');
-    });
+  it.each`
+    tokenTitle     | tokenConfig
+    ${'Component'} | ${{ title: 'Component', type: 'component_names', multiSelect: true, token: ComponentToken, operators: OPERATORS_IS }}
+    ${'Version'}   | ${{ title: 'Version', type: 'component_version_ids', multiSelect: true, token: VersionToken, operators: OPERATORS_IS_NOT }}
+  `('contains a "$tokenTitle" search token', ({ tokenConfig }) => {
+    expect(findDependenciesFilteredSearch().props('tokens')).toMatchObject(
+      expect.arrayContaining([
+        expect.objectContaining({
+          ...tokenConfig,
+        }),
+      ]),
+    );
+  });
 
-    it.each`
-      tokenTitle     | tokenConfig
-      ${'Component'} | ${{ title: 'Component', type: 'component_names', multiSelect: true, token: ComponentToken }}
-    `('contains a "$tokenTitle" search token', ({ tokenConfig }) => {
-      expect(findFilteredSearch().props('availableTokens')).toMatchObject(
+  describe('when version_filtering_on_project_level_dependency_list feature flag is disabled', () => {
+    it('does not contain a "Version" token', () => {
+      createComponent({
+        provide: {
+          glFeatures: { versionFilteringOnProjectLevelDependencyList: false },
+        },
+      });
+
+      expect(findDependenciesFilteredSearch().props('tokens')).not.toMatchObject(
         expect.arrayContaining([
           expect.objectContaining({
-            ...tokenConfig,
+            title: 'Version',
+            type: 'version',
+            multiSelect: true,
+            token: VersionToken,
           }),
         ]),
       );
-    });
-  });
-
-  describe('submit', () => {
-    beforeEach(createComponent);
-
-    it('dispatches the "fetchDependencies" Vuex action and resets the pagination', () => {
-      expect(store.dispatch).not.toHaveBeenCalled();
-
-      const filterPayload = [{ type: 'license', value: { data: ['MIT'] } }];
-      findFilteredSearch().vm.$emit('submit', filterPayload);
-
-      expect(store.dispatch).toHaveBeenCalledWith('allDependencies/fetchDependencies', {
-        page: 1,
-      });
     });
   });
 });

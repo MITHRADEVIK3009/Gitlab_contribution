@@ -32,6 +32,11 @@ module EE
           super + attrs
         end
 
+        override :permitted_project_ci_cd_settings_params
+        def permitted_project_ci_cd_settings_params
+          super + [:allow_composite_identities_to_run_pipelines]
+        end
+
         private
 
         def define_protected_env_variables
@@ -48,7 +53,7 @@ module EE
         end
 
         def environment_dropdown
-          @environment_dropdown ||= ProtectedEnvironments::EnvironmentDropdownService
+          @environment_dropdown ||= ProtectedEnvironments::EnvironmentDropdownService.new(project)
         end
       end
     end

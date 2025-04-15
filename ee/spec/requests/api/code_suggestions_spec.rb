@@ -51,8 +51,9 @@ RSpec.describe API::CodeSuggestions, feature_category: :code_suggestions do
       .and_return(enabled_by_namespace_ids)
 
     stub_feature_flags(incident_fail_over_completion_provider: false)
-    stub_feature_flags(fireworks_qwen_code_completion: false)
-    stub_feature_flags(code_completion_model_opt_out_from_fireworks_qwen: false)
+    stub_feature_flags(use_claude_code_completion: false)
+    stub_feature_flags(use_fireworks_codestral_code_completion: false)
+    stub_feature_flags(code_completion_opt_out_fireworks: false)
   end
 
   shared_examples 'a response' do |case_name|
@@ -381,24 +382,24 @@ RSpec.describe API::CodeSuggestions, feature_category: :code_suggestions do
           end
         end
 
-        context 'when Fireworks/Qwen beta FF is enabled' do
+        context 'when Fireworks/Codestral beta FF is enabled' do
           before do
-            stub_feature_flags(fireworks_qwen_code_completion: true)
+            stub_feature_flags(use_fireworks_codestral_code_completion: true)
           end
 
-          let(:fireworks_qwen_model_details) do
+          let(:fireworks_codestral_model_details) do
             {
               'model_provider' => 'fireworks_ai',
-              'model_name' => 'qwen2p5-coder-7b'
+              'model_name' => 'codestral-2501'
             }
           end
 
-          it 'sends a code completion request with the fireworks/qwen model details' do
+          it 'sends a code completion request with the fireworks/codestral model details' do
             post_api
 
             _command, params = workhorse_send_data
             code_completion_params = Gitlab::Json.parse(params['Body'])
-            expect(code_completion_params).to include(**fireworks_qwen_model_details)
+            expect(code_completion_params).to include(**fireworks_codestral_model_details)
           end
         end
 
@@ -826,22 +827,23 @@ RSpec.describe API::CodeSuggestions, feature_category: :code_suggestions do
 
           it_behaves_like 'an endpoint authenticated with token', :ok
 
-          describe 'Fireworks/Qwen opt out by ops FF' do
+          describe 'Fireworks/Codestral opt out by ops FF' do
             before do
-              stub_feature_flags(fireworks_qwen_code_completion: true)
-              stub_feature_flags(code_completion_model_opt_out_from_fireworks_qwen: user_duo_group)
+              stub_feature_flags(use_fireworks_codestral_code_completion: true)
+              stub_feature_flags(code_completion_opt_out_fireworks: user_duo_group)
             end
 
             let(:user_duo_group) do
               Group.by_id(current_user.duo_available_namespace_ids).first
             end
 
-            it 'does not send code completion model details' do
+            it 'does send code completion model details for vertex codestral' do
               post_api
 
               _command, params = workhorse_send_data
               code_completion_params = Gitlab::Json.parse(params['Body'])
-              expect(code_completion_params.keys).not_to include('model_provider', 'model_name')
+              expect(code_completion_params['model_provider']).to eq('vertex-ai')
+              expect(code_completion_params['model_name']).to eq('codestral-2501')
             end
           end
         end
@@ -896,6 +898,21 @@ RSpec.describe API::CodeSuggestions, feature_category: :code_suggestions do
             end
           end
         end
+
+        context 'when Amazon Q is connected' do
+          let(:service_name) { :amazon_q_integration }
+
+          before do
+            stub_licensed_features(amazon_q: true)
+            allow(::Ai::AmazonQ).to receive(:connected?).and_return(true)
+          end
+
+          it 'is authorized' do
+            post_api
+
+            expect(response).to have_gitlab_http_status(:ok)
+          end
+        end
       end
 
       it_behaves_like 'code completions endpoint'
@@ -933,6 +950,8 @@ RSpec.describe API::CodeSuggestions, feature_category: :code_suggestions do
               allow(client).to receive(:direct_access_token)
                 .and_return({ status: :success, token: token, expires_at: expected_expiration })
             end
+
+            ::Ai::Setting.instance.update!(enabled_instance_verbose_ai_logs: false)
           end
 
           let(:expected_response) do
@@ -951,17 +970,17 @@ RSpec.describe API::CodeSuggestions, feature_category: :code_suggestions do
             expect(json_response).to match(expected_response)
           end
 
-          context 'when Fireworks/Qwen beta FF is enabled' do
+          context 'when Fireworks/Codestral beta FF is enabled' do
             before do
-              stub_feature_flags(fireworks_qwen_code_completion: true)
+              stub_feature_flags(use_fireworks_codestral_code_completion: true)
             end
 
-            it 'includes the fireworks/qwen model metadata in the direct access details' do
+            it 'includes the fireworks/codestral model metadata in the direct access details' do
               post_api
 
               expect(json_response['model_details']).to eq({
                 'model_provider' => 'fireworks_ai',
-                'model_name' => 'qwen2p5-coder-7b'
+                'model_name' => 'codestral-2501'
               })
             end
           end
@@ -1018,7 +1037,8 @@ RSpec.describe API::CodeSuggestions, feature_category: :code_suggestions do
           'X-Gitlab-Duo-Seat-Count' => duo_seat_count,
           'X-Gitlab-Feature-Enabled-By-Namespace-Ids' => enabled_by_namespace_ids.join(','),
           "X-Gitlab-Feature-Enablement-Type" => enablement_type,
-          'x-gitlab-enabled-feature-flags' => ''
+          'x-gitlab-enabled-feature-flags' => '',
+          "x-gitlab-enabled-instance-verbose-ai-logs" => 'false'
         }
       end
 
@@ -1065,15 +1085,15 @@ RSpec.describe API::CodeSuggestions, feature_category: :code_suggestions do
 
         it_behaves_like 'user request with code suggestions allowed'
 
-        describe 'Fireworks/Qwen opt out by ops FF' do
+        describe 'Fireworks/Codestral opt out by ops FF' do
           before do
             allow_next_instance_of(Gitlab::Llm::AiGateway::CodeSuggestionsClient) do |client|
               allow(client).to receive(:direct_access_token)
                 .and_return({ status: :success, token: token, expires_at: expected_expiration })
             end
 
-            stub_feature_flags(fireworks_qwen_code_completion: true)
-            stub_feature_flags(code_completion_model_opt_out_from_fireworks_qwen: user_duo_group)
+            stub_feature_flags(use_fireworks_codestral_code_completion: true)
+            stub_feature_flags(code_completion_opt_out_fireworks: user_duo_group)
           end
 
           let(:user_duo_group) do
@@ -1083,7 +1103,27 @@ RSpec.describe API::CodeSuggestions, feature_category: :code_suggestions do
           it 'does not include the model metadata in the direct access details' do
             post_api
 
-            expect(json_response['model_details']).to be_nil
+            expect(json_response['model_details']).to eq({
+              'model_provider' => 'vertex-ai',
+              'model_name' => 'codestral-2501'
+            })
+          end
+        end
+
+        context 'when use_claude_code_completion FF is true' do
+          let(:user_duo_group) do
+            Group.by_id(current_user.duo_available_namespace_ids).first
+          end
+
+          before do
+            stub_feature_flags(use_claude_code_completion: user_duo_group)
+          end
+
+          include_examples 'a response', 'unauthorized' do
+            let(:result) { :forbidden }
+            let(:response_body) do
+              { 'message' => '403 Forbidden - Direct connections are disabled' }
+            end
           end
         end
       end
@@ -1113,6 +1153,19 @@ RSpec.describe API::CodeSuggestions, feature_category: :code_suggestions do
       context 'when incident_fail_over_completion_provider setting is true' do
         before do
           stub_feature_flags(incident_fail_over_completion_provider: true)
+        end
+
+        include_examples 'a response', 'unauthorized' do
+          let(:result) { :forbidden }
+          let(:response_body) do
+            { 'message' => '403 Forbidden - Direct connections are disabled' }
+          end
+        end
+      end
+
+      context 'when amazon q is connected' do
+        before do
+          allow(::Ai::AmazonQ).to receive(:connected?).and_return(true)
         end
 
         include_examples 'a response', 'unauthorized' do

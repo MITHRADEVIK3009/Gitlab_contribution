@@ -20,6 +20,11 @@ RSpec.describe GitlabSubscriptions::AddOnPurchase, feature_category: :plan_provi
       is_expected.to have_many(:assigned_users)
         .class_name('GitlabSubscriptions::UserAddOnAssignment').inverse_of(:add_on_purchase)
     end
+
+    it do
+      is_expected.to have_many(:assigned_users)
+        .dependent(:destroy).class_name('GitlabSubscriptions::UserAddOnAssignment').inverse_of(:add_on_purchase)
+    end
   end
 
   describe 'validations' do
@@ -338,10 +343,52 @@ RSpec.describe GitlabSubscriptions::AddOnPurchase, feature_category: :plan_provi
 
       context 'with other purchases' do
         let!(:duo_enterprise_add_on) { create(:gitlab_subscription_add_on_purchase, :duo_enterprise) }
-        let!(:code_suggestions_add_on) { create(:gitlab_subscription_add_on_purchase, :gitlab_duo_pro) }
+        let!(:duo_pro_add_on) { create(:gitlab_subscription_add_on_purchase, :duo_pro) }
 
-        it 'returns only duo_enterprise add-ons' do
+        it 'returns only duo_enterprise add-on purchases' do
           expect(duo_enterprise_add_on_purchases).to eq [duo_enterprise_add_on]
+        end
+      end
+    end
+
+    describe '.for_duo_amazon_q' do
+      subject(:duo_amazon_q_add_on_purchases) { described_class.for_duo_amazon_q }
+
+      it { expect(duo_amazon_q_add_on_purchases).to be_empty }
+
+      context 'with duo_amazon_q purchase' do
+        let!(:duo_amazon_q_add_on_purchase) { create(:gitlab_subscription_add_on_purchase, :duo_amazon_q) }
+
+        it { expect(duo_amazon_q_add_on_purchases).to eq [duo_amazon_q_add_on_purchase] }
+      end
+
+      context 'with other purchases' do
+        let!(:duo_amazon_q_add_on_purchase) { create(:gitlab_subscription_add_on_purchase, :duo_amazon_q) }
+        let!(:duo_pro_add_on_purchase) { create(:gitlab_subscription_add_on_purchase, :duo_pro) }
+
+        it 'returns only duo_amazon_q add-on purchases' do
+          expect(duo_amazon_q_add_on_purchases).to eq [duo_amazon_q_add_on_purchase]
+        end
+      end
+    end
+
+    describe '.for_duo_nano' do
+      subject(:duo_nano_add_on_purchases) { described_class.for_duo_nano }
+
+      it { expect(duo_nano_add_on_purchases).to be_empty }
+
+      context 'with duo_nano purchase' do
+        let!(:duo_nano_add_on) { create(:gitlab_subscription_add_on_purchase, :duo_nano) }
+
+        it { expect(duo_nano_add_on_purchases).to eq [duo_nano_add_on] }
+      end
+
+      context 'with other purchases' do
+        let!(:duo_nano_add_on) { create(:gitlab_subscription_add_on_purchase, :duo_nano) }
+        let!(:duo_pro_add_on) { create(:gitlab_subscription_add_on_purchase, :duo_pro) }
+
+        it 'returns only duo_nano add-on purchases' do
+          expect(duo_nano_add_on_purchases).to eq [duo_nano_add_on]
         end
       end
     end
@@ -358,14 +405,14 @@ RSpec.describe GitlabSubscriptions::AddOnPurchase, feature_category: :plan_provi
       end
 
       context 'with duo_pro purchase' do
-        let!(:gitlab_duo_pro_add_on) { create(:gitlab_subscription_add_on_purchase, :gitlab_duo_pro) }
+        let!(:gitlab_duo_pro_add_on) { create(:gitlab_subscription_add_on_purchase, :duo_pro) }
 
         it { expect(duo_pro_or_duo_enterprise_add_on_purchases).to eq [gitlab_duo_pro_add_on] }
       end
 
       context 'with other purchases' do
         let!(:duo_enterprise_add_on) { create(:gitlab_subscription_add_on_purchase, :duo_enterprise) }
-        let!(:gitlab_duo_pro_add_on) { create(:gitlab_subscription_add_on_purchase, :gitlab_duo_pro) }
+        let!(:gitlab_duo_pro_add_on) { create(:gitlab_subscription_add_on_purchase, :duo_pro) }
         let!(:product_analytics_add_on) { create(:gitlab_subscription_add_on_purchase, :product_analytics) }
 
         it 'returns both gitlab_duo_pro and duo_enterprise add-ons' do
@@ -380,12 +427,13 @@ RSpec.describe GitlabSubscriptions::AddOnPurchase, feature_category: :plan_provi
       subject(:duo_add_ons_purchases) { described_class.for_duo_add_ons }
 
       let!(:duo_enterprise_add_on) { create(:gitlab_subscription_add_on_purchase, :duo_enterprise) }
-      let!(:gitlab_duo_pro_add_on) { create(:gitlab_subscription_add_on_purchase, :gitlab_duo_pro) }
+      let!(:duo_pro_add_on) { create(:gitlab_subscription_add_on_purchase, :duo_pro) }
+      let!(:duo_nano_add_on) { create(:gitlab_subscription_add_on_purchase, :duo_nano) }
       let!(:product_analytics_add_on) { create(:gitlab_subscription_add_on_purchase, :product_analytics) }
 
-      it 'returns both gitlab_duo_pro and duo_enterprise add-ons' do
+      it 'returns duo_pro, duo_enterprise and duo_nano add-ons' do
         expect(duo_add_ons_purchases).to contain_exactly(
-          duo_enterprise_add_on, gitlab_duo_pro_add_on
+          duo_enterprise_add_on, duo_pro_add_on, duo_nano_add_on
         )
       end
     end
@@ -450,8 +498,9 @@ RSpec.describe GitlabSubscriptions::AddOnPurchase, feature_category: :plan_provi
     end
 
     describe '.requiring_assigned_users_refresh' do
-      let_it_be(:duo_pro_add_on) { create(:gitlab_subscription_add_on, :code_suggestions) }
+      let_it_be(:duo_pro_add_on) { create(:gitlab_subscription_add_on, :duo_pro) }
       let_it_be(:duo_enterprise_add_on) { create(:gitlab_subscription_add_on, :duo_enterprise) }
+      let_it_be(:duo_amazon_q_add_on) { create(:gitlab_subscription_add_on, :duo_amazon_q) }
       let_it_be(:product_analytics_add_on) { create(:gitlab_subscription_add_on, :product_analytics) }
 
       let_it_be(:duo_pro_add_on_purchase_fresh) do
@@ -470,12 +519,24 @@ RSpec.describe GitlabSubscriptions::AddOnPurchase, feature_category: :plan_provi
         )
       end
 
+      let_it_be(:duo_amazon_q_add_on_purchase_fresh) do
+        create(
+          :gitlab_subscription_add_on_purchase,
+          add_on: duo_amazon_q_add_on,
+          last_assigned_users_refreshed_at: 1.hour.ago
+        )
+      end
+
       let_it_be(:duo_pro_add_on_purchase_refreshed_nil) do
         create(:gitlab_subscription_add_on_purchase, add_on: duo_pro_add_on)
       end
 
       let_it_be(:duo_enterprise_add_on_purchase_refreshed_nil) do
         create(:gitlab_subscription_add_on_purchase, add_on: duo_enterprise_add_on)
+      end
+
+      let_it_be(:duo_amazon_q_add_on_purchase_refreshed_nil) do
+        create(:gitlab_subscription_add_on_purchase, add_on: duo_amazon_q_add_on)
       end
 
       let_it_be(:product_analytics_add_on_purchase_refreshed_nil) do
@@ -498,6 +559,14 @@ RSpec.describe GitlabSubscriptions::AddOnPurchase, feature_category: :plan_provi
         )
       end
 
+      let_it_be(:duo_amazon_q_add_on_purchase_stale) do
+        create(
+          :gitlab_subscription_add_on_purchase,
+          add_on: duo_amazon_q_add_on,
+          last_assigned_users_refreshed_at: 21.hours.ago
+        )
+      end
+
       let_it_be(:product_analytics_add_on_purchase_stale) do
         create(
           :gitlab_subscription_add_on_purchase,
@@ -507,12 +576,14 @@ RSpec.describe GitlabSubscriptions::AddOnPurchase, feature_category: :plan_provi
       end
 
       it 'returns correct add_on_purchases' do
-        query_limit = 5
+        query_limit = 7
         result = [
           duo_pro_add_on_purchase_refreshed_nil,
           duo_enterprise_add_on_purchase_refreshed_nil,
+          duo_amazon_q_add_on_purchase_refreshed_nil,
           duo_pro_add_on_purchase_stale,
-          duo_enterprise_add_on_purchase_stale
+          duo_enterprise_add_on_purchase_stale,
+          duo_amazon_q_add_on_purchase_stale
         ]
 
         expect(described_class.requiring_assigned_users_refresh(query_limit))
@@ -531,7 +602,7 @@ RSpec.describe GitlabSubscriptions::AddOnPurchase, feature_category: :plan_provi
 
       let(:namespace) { create(:group) }
 
-      let(:add_on_1) { create(:gitlab_subscription_add_on, :code_suggestions) }
+      let(:add_on_1) { create(:gitlab_subscription_add_on, :duo_pro) }
       let(:add_on_2) { create(:gitlab_subscription_add_on, :product_analytics) }
 
       let!(:add_on_purchase_1) { create(:gitlab_subscription_add_on_purchase, namespace: nil, add_on: add_on_1) }
@@ -568,7 +639,7 @@ RSpec.describe GitlabSubscriptions::AddOnPurchase, feature_category: :plan_provi
     let(:namespace_1) { create(:group) }
     let(:namespace_2) { create(:group) }
 
-    let(:add_on_1) { create(:gitlab_subscription_add_on, :code_suggestions) }
+    let(:add_on_1) { create(:gitlab_subscription_add_on, :duo_pro) }
     let(:add_on_2) { create(:gitlab_subscription_add_on, :product_analytics) }
 
     let!(:add_on_purchase_1) { create(:gitlab_subscription_add_on_purchase, namespace: nil, add_on: add_on_1) }
@@ -641,7 +712,7 @@ RSpec.describe GitlabSubscriptions::AddOnPurchase, feature_category: :plan_provi
         let(:expected_maximum_duo_seat_count) { 10 }
 
         it 'returns the number of seats purchased' do
-          create(:gitlab_subscription_add_on_purchase, :active, :gitlab_duo_pro,
+          create(:gitlab_subscription_add_on_purchase, :active, :duo_pro,
             options.merge(quantity: expected_maximum_duo_seat_count))
 
           expect(seat_count).to eq(expected_maximum_duo_seat_count)
@@ -662,14 +733,17 @@ RSpec.describe GitlabSubscriptions::AddOnPurchase, feature_category: :plan_provi
       context 'when there is both a duo pro add-on and a duo enterprise trial add-on' do
         let(:expected_duo_enterprise_seat_count) { 15 }
         let(:expected_duo_pro_seat_count) { 5 }
+        let(:expected_duo_amazon_q_seat_count) { 25 }
 
         it 'returns the maximum number of seats purchased for the add-on with the most seats' do
           create(:gitlab_subscription_add_on_purchase, :active, :duo_enterprise, :trial,
             options.merge(quantity: expected_duo_enterprise_seat_count))
-          create(:gitlab_subscription_add_on_purchase, :active, :gitlab_duo_pro,
+          create(:gitlab_subscription_add_on_purchase, :active, :duo_pro,
             options.merge(quantity: expected_duo_pro_seat_count))
+          create(:gitlab_subscription_add_on_purchase, :active, :duo_amazon_q,
+            options.merge(quantity: expected_duo_amazon_q_seat_count))
 
-          expect(seat_count).to eq(expected_duo_enterprise_seat_count)
+          expect(seat_count).to eq(expected_duo_amazon_q_seat_count)
         end
       end
 
@@ -680,7 +754,7 @@ RSpec.describe GitlabSubscriptions::AddOnPurchase, feature_category: :plan_provi
         it 'returns the maximum number of seats purchased for the add-on with the most seats' do
           create(:gitlab_subscription_add_on_purchase, :active, :duo_enterprise,
             options.merge(quantity: expected_duo_enterprise_seat_count))
-          create(:gitlab_subscription_add_on_purchase, :active, :gitlab_duo_pro, :trial,
+          create(:gitlab_subscription_add_on_purchase, :active, :duo_pro, :trial,
             options.merge(quantity: expected_duo_pro_seat_count))
 
           expect(seat_count).to eq(expected_duo_pro_seat_count)
@@ -709,7 +783,7 @@ RSpec.describe GitlabSubscriptions::AddOnPurchase, feature_category: :plan_provi
         it 'returns the highest seat count of both' do
           create(:gitlab_subscription_add_on_purchase, :active, :duo_enterprise,
             quantity: 20, namespace: group)
-          create(:gitlab_subscription_add_on_purchase, :active, :gitlab_duo_pro,
+          create(:gitlab_subscription_add_on_purchase, :active, :duo_pro,
             quantity: 10, namespace: other_group)
 
           expect(described_class.maximum_duo_seat_count(namespace_ids: [group.id, other_group.id])).to eq(20)
@@ -734,6 +808,22 @@ RSpec.describe GitlabSubscriptions::AddOnPurchase, feature_category: :plan_provi
     end
 
     context 'when user is not already assigned' do
+      it { is_expected.to eq(false) }
+    end
+  end
+
+  describe '.seat_assignable?' do
+    subject { add_on_purchase.seat_assignable? }
+
+    context 'when the associated add-on is seat assignable' do
+      let_it_be(:add_on_purchase) { create(:gitlab_subscription_add_on_purchase, :duo_enterprise) }
+
+      it { is_expected.to eq(true) }
+    end
+
+    context 'when the associated add-on is not seat assignable' do
+      let_it_be(:add_on_purchase) { create(:gitlab_subscription_add_on_purchase, :duo_nano) }
+
       it { is_expected.to eq(false) }
     end
   end
@@ -763,7 +853,7 @@ RSpec.describe GitlabSubscriptions::AddOnPurchase, feature_category: :plan_provi
   end
 
   describe '#delete_ineligible_user_assignments_in_batches!' do
-    let(:add_on_purchase) { create(:gitlab_subscription_add_on_purchase, :gitlab_duo_pro) }
+    let(:add_on_purchase) { create(:gitlab_subscription_add_on_purchase, :duo_pro) }
 
     let_it_be(:eligible_user) { create(:user) }
     let_it_be(:ineligible_user) { create(:user) }
@@ -887,6 +977,12 @@ RSpec.describe GitlabSubscriptions::AddOnPurchase, feature_category: :plan_provi
       lock_key = "gitlab_subscriptions/add_on_purchase:user_refresh:#{add_on_purchase.id}"
 
       expect(add_on_purchase.lock_key_for_refreshing_user_assignments).to eq(lock_key)
+    end
+  end
+
+  describe '#destroy' do
+    it_behaves_like 'create audits for user add-on assignments' do
+      let(:entity) { add_on_purchase }
     end
   end
 end

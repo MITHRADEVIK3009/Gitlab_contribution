@@ -39,10 +39,10 @@ export default {
   EVENT_LABEL_MODAL,
   glabCommand: 'glab cluster agent bootstrap <agent-name>',
   enableKasPath: helpPagePath('administration/clusters/kas'),
-  registerAgentPath: helpPagePath('user/clusters/agent/install/index', {
+  registerAgentPath: helpPagePath('user/clusters/agent/install/_index', {
     anchor: 'register-the-agent-with-gitlab',
   }),
-  bootstrapAgentWithFluxHelpPath: helpPagePath('user/clusters/agent/install/index', {
+  bootstrapAgentWithFluxHelpPath: helpPagePath('user/clusters/agent/install/_index', {
     anchor: 'bootstrap-the-agent-with-flux-support-recommended',
   }),
   commandLanguage: 'shell',
@@ -60,7 +60,7 @@ export default {
     CodeBlockHighlighted,
   },
   mixins: [trackingMixin],
-  inject: ['projectPath', 'emptyStateImage'],
+  inject: ['fullPath', 'emptyStateImage'],
   props: {
     kasDisabled: {
       type: Boolean,
@@ -121,7 +121,7 @@ export default {
           variables: {
             input: {
               name: this.agentName,
-              projectPath: this.projectPath,
+              projectPath: this.fullPath,
             },
           },
         })
@@ -147,7 +147,7 @@ export default {
               cloneDeep(this.clusterAgent),
               getAgentsQuery,
               {
-                projectPath: this.projectPath,
+                fullPath: this.fullPath,
               },
             );
           },
@@ -194,6 +194,8 @@ export default {
       }
       this.registerAgent();
     },
+    // This method is triggered from outside of the component
+    // eslint-disable-next-line vue/no-unused-properties
     showModalForAgent(name) {
       this.agentName = name;
       this.$refs.modal?.show();

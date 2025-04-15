@@ -8,25 +8,15 @@ RSpec.describe GitlabSubscriptions::MemberManagement::PromotionManagementUtils, 
   let(:current_user) { create(:user) }
   let(:plan_type) { License::ULTIMATE_PLAN }
   let(:license) { create(:license, plan: plan_type) }
-  let(:feature_enabled) { true }
   let(:setting_enabled) { true }
 
   before do
     allow(License).to receive(:current).and_return(license)
-    stub_feature_flags(member_promotion_management: feature_enabled)
     stub_application_setting(enable_member_promotion_management: setting_enabled)
   end
 
   describe '#member_promotion_management_enabled?' do
     context 'when self-managed' do
-      context 'when feature is disabled' do
-        let(:feature_enabled) { false }
-
-        it 'returns false' do
-          expect(member_promotion_management_enabled?).to be false
-        end
-      end
-
       context 'when setting is disabled' do
         let(:setting_enabled) { false }
 
@@ -63,14 +53,6 @@ RSpec.describe GitlabSubscriptions::MemberManagement::PromotionManagementUtils, 
     context 'when self-managed' do
       it 'returns true' do
         expect(member_promotion_management_feature_available?).to be true
-      end
-
-      context 'when feature is disabled' do
-        let(:feature_enabled) { false }
-
-        it 'returns false' do
-          expect(member_promotion_management_feature_available?).to be false
-        end
       end
 
       context 'when guests are not excluded' do
@@ -123,7 +105,9 @@ RSpec.describe GitlabSubscriptions::MemberManagement::PromotionManagementUtils, 
   describe '#trigger_event_to_promote_pending_members!' do
     let(:user) { create(:user) }
     let(:member) { create(:group_member, :developer, user: user) }
-    let!(:member_approval) { create(:member_approval, :to_maintainer, user: user) }
+    let!(:member_approval) do
+      create(:gitlab_subscription_member_management_member_approval, :to_maintainer, user: user)
+    end
 
     subject(:trigger_event) { trigger_event_to_promote_pending_members!(member) }
 
@@ -152,7 +136,7 @@ RSpec.describe GitlabSubscriptions::MemberManagement::PromotionManagementUtils, 
     context 'when there are no pending member approvals' do
       before do
         pending_approvals = instance_double(ActiveRecord::Relation, exists?: false)
-        allow(::Members::MemberApproval).to receive(:pending_member_approvals_for_user)
+        allow(::GitlabSubscriptions::MemberManagement::MemberApproval).to receive(:pending_member_approvals_for_user)
                                             .with(member.user_id)
                                             .and_return(pending_approvals)
       end

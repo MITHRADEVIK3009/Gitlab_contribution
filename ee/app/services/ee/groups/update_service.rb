@@ -37,9 +37,10 @@ module EE
         end
 
         update_cascading_settings
-        activate_pending_members
-        update_amazon_q_service_account!
+        handle_pending_members
+        update_amazon_q!
         publish_ai_settings_changed_event
+        schedule_remove_dormant_users
       end
 
       override :before_assignment_hook
@@ -64,10 +65,6 @@ module EE
         if insight_project_id
           group_projects = ::GroupProjectsFinder.new(group: group, current_user: current_user, options: { exclude_shared: true, include_subgroups: true }).execute
           params.delete(:insight_attributes) unless group_projects.exists?(insight_project_id) # rubocop:disable CodeReuse/ActiveRecord
-        end
-
-        if ::Feature.disabled?(:block_seat_overages, group, type: :beta) && params[:seat_control] == 'block_overages'
-          params.delete(:seat_control)
         end
 
         super
@@ -163,16 +160,28 @@ module EE
         end
       end
 
-      def activate_pending_members
+      def handle_pending_members
         settings = group.namespace_settings
 
-        if settings.previous_changes[:seat_control] == %w[user_cap off]
+        case settings.previous_changes[:seat_control]
+        when %w[user_cap off]
           ::Members::ActivateService.for_group(group).execute(current_user: current_user)
+        when %w[user_cap block_overages]
+          ::Members::DeletePendingMembersWorker.perform_async(group.id, current_user.id)
         end
       end
 
-      def update_amazon_q_service_account!
+      def update_amazon_q!
         return unless ::Ai::AmazonQ.connected?
+
+        integration_params = {
+          availability: params[:duo_availability], auto_review_enabled: params[:amazon_q_auto_review_enabled]
+        }.compact
+
+        if group.amazon_q_integration.update(integration_params)
+          PropagateIntegrationWorker.perform_async(group.amazon_q_integration.id)
+        end
+
         return unless params[:duo_availability] == 'never_on'
 
         ::Ai::AmazonQ::ServiceAccountMemberRemoveService.new(current_user, group).execute
@@ -186,12 +195,23 @@ module EE
         )
       end
 
+      def schedule_remove_dormant_users
+        return unless group.namespace_settings.previous_changes.include?(:remove_dormant_members)
+        return unless group.namespace_settings.remove_dormant_members
+
+        ::Namespaces::RemoveDormantMembersWorker.perform_with_capacity
+      end
+
       def ai_settings_changed?
         return false unless group.namespace_settings
 
         ::NamespaceSettings::AiRelatedSettingsChangedEvent::AI_RELATED_SETTINGS.any? do |setting|
           group.namespace_settings.saved_change_to_attribute?(setting)
         end
+      end
+
+      def non_assignable_group_params
+        super + [:amazon_q_auto_review_enabled]
       end
     end
   end

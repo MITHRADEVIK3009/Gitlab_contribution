@@ -168,19 +168,73 @@ RSpec.describe Sbom::DependenciesFinder, feature_category: :dependency_managemen
 
           expect(component_names).to eq([occurrence_1.name])
         end
+
+        context 'when component_version_ids is also present in params' do
+          let_it_be(:params) do
+            {
+              component_names: [occurrence_1.name],
+              component_ids: [occurrence_2.component_id]
+            }
+          end
+
+          it 'returns only records corresponding to the filter by component_version_ids' do
+            component_names = dependencies.map(&:name)
+
+            expect(component_names).to eq([occurrence_2.name])
+          end
+        end
       end
 
-      context 'when filtered by component IDs' do
-        let_it_be(:params) do
-          {
-            component_ids: [occurrence_1.component_id]
-          }
+      context 'when filtered by component version IDs' do
+        context 'when `version_filtering_on_project_level_dependency_list` feature flag is enabled' do
+          context 'when negated filter present' do
+            let_it_be(:params) do
+              {
+                not: { component_version_ids: [occurrence_1.component_version_id] }
+              }
+            end
+
+            it 'returns only records corresponding to the filter' do
+              component_version_ids = dependencies.map(&:component_version_id)
+
+              expect(component_version_ids).to match_array([occurrence_2.component_version_id,
+                occurrence_3.component_version_id])
+            end
+          end
+
+          context 'when negated filter is not present' do
+            let_it_be(:params) do
+              {
+                component_version_ids: [occurrence_1.component_version_id]
+              }
+            end
+
+            it 'returns only records corresponding to the filter' do
+              component_version_ids = dependencies.map(&:component_version_id)
+
+              expect(component_version_ids).to eq([occurrence_1.component_version_id])
+            end
+          end
         end
 
-        it 'returns only records corresponding to the filter' do
-          component_ids = dependencies.map(&:component_id)
+        context 'when `version_filtering_on_project_level_dependency_list` feature flag is disabled' do
+          before do
+            stub_feature_flags(version_filtering_on_project_level_dependency_list: false)
+          end
 
-          expect(component_ids).to eq([occurrence_1.component_id])
+          let_it_be(:params) do
+            {
+              component_version_ids: [occurrence_1.component_version_id]
+            }
+          end
+
+          it 'returns only records corresponding to the filter' do
+            component_version_ids = dependencies.map(&:component_version_id)
+
+            expect(component_version_ids).to match_array([occurrence_1.component_version_id,
+              occurrence_2.component_version_id,
+              occurrence_3.component_version_id])
+          end
         end
       end
 

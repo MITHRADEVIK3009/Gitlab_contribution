@@ -81,6 +81,8 @@ export default {
             this.baseMetrics = response.data;
           }
 
+          this.$emit('loaded', this.compareLoadPerformanceMetrics().degraded.length);
+
           return response;
         });
       });
@@ -201,5 +203,7 @@ export default {
     :summary="summary"
     :content="content"
     multi-polling
+    :label="$options.i18n.label"
+    path="load-performance"
   />
 </template>

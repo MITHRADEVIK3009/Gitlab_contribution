@@ -49,12 +49,14 @@ export default {
     },
   },
   mounted() {
-    this.trackEvent('render_root_cause_analysis');
+    if (this.shouldDisplayButton) {
+      this.trackEvent('render_root_cause_analysis');
+    }
   },
   methods: {
     callDuo() {
       this.trackEvent('click_root_cause_analysis');
-
+      this.$emit('duo-called');
       sendDuoChatCommand({
         question: '/troubleshoot',
         resourceId: this.resourceId,

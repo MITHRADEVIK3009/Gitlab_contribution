@@ -19,6 +19,8 @@ import {
   TODO_ACTION_TYPE_UNMERGEABLE,
   TODO_ACTION_TYPE_SSH_KEY_EXPIRED,
   TODO_ACTION_TYPE_SSH_KEY_EXPIRING_SOON,
+  TODO_ACTION_TYPE_DUO_PRO_ACCESS_GRANTED,
+  TODO_ACTION_TYPE_DUO_ENTERPRISE_ACCESS_GRANTED,
 } from '../constants';
 
 export default {
@@ -58,7 +60,15 @@ export default {
         this.todo.action !== TODO_ACTION_TYPE_MERGE_TRAIN_REMOVED &&
         this.todo.action !== TODO_ACTION_TYPE_UNMERGEABLE &&
         this.todo.action !== TODO_ACTION_TYPE_SSH_KEY_EXPIRED &&
-        this.todo.action !== TODO_ACTION_TYPE_SSH_KEY_EXPIRING_SOON
+        this.todo.action !== TODO_ACTION_TYPE_SSH_KEY_EXPIRING_SOON &&
+        this.todo.action !== TODO_ACTION_TYPE_DUO_PRO_ACCESS_GRANTED &&
+        this.todo.action !== TODO_ACTION_TYPE_DUO_ENTERPRISE_ACCESS_GRANTED
+      );
+    },
+    showAvatarOnNote() {
+      return (
+        this.todo.action !== TODO_ACTION_TYPE_DUO_PRO_ACCESS_GRANTED &&
+        this.todo.action !== TODO_ACTION_TYPE_DUO_ENTERPRISE_ACCESS_GRANTED
       );
     },
     author() {
@@ -116,7 +126,7 @@ export default {
         this.todo.action === TODO_ACTION_TYPE_APPROVAL_REQUIRED ||
         this.todo.action === TODO_ACTION_TYPE_ADDED_APPROVER
       ) {
-        name = sprintf(s__('Todos|set %{who} as an approver'), { who: this.actionSubject });
+        name = s__('Todos|created a merge request you can approve');
       }
 
       if (this.todo.action === TODO_ACTION_TYPE_UNMERGEABLE) {
@@ -152,6 +162,18 @@ export default {
         name = s__('Todos|Your SSH key is expiring soon');
       }
 
+      if (this.todo.action === TODO_ACTION_TYPE_DUO_PRO_ACCESS_GRANTED) {
+        name = s__(
+          'Todos|You now have access to AI-powered features. Learn how to set up Code Suggestions and Chat in your IDE',
+        );
+      }
+
+      if (this.todo.action === TODO_ACTION_TYPE_DUO_ENTERPRISE_ACCESS_GRANTED) {
+        name = s__(
+          'Todos|You now have access to AI-powered features. Learn how to set up Code Suggestions and Chat in your IDE',
+        );
+      }
+
       if (!name) {
         Sentry.captureException(
           new Error(`Encountered unknown TODO_ACTION_TYPE ${this.todo.action}`),
@@ -170,8 +192,8 @@ export default {
 
 <template>
   <div class="gl-flex gl-items-start gl-px-2" data-testid="todo-item-container">
-    <div class="gl-mr-3 gl-hidden sm:gl-inline-block">
-      <gl-avatar-link :href="author.webUrl">
+    <div v-if="showAvatarOnNote" class="gl-mr-3 gl-hidden sm:gl-inline-block">
+      <gl-avatar-link :href="author.webUrl" aria-hidden="true" tabindex="-1">
         <gl-avatar :size="24" :src="author.avatarUrl" role="none" />
       </gl-avatar-link>
     </div>

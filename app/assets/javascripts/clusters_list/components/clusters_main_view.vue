@@ -25,7 +25,7 @@ export default {
       'ClusterAgents|Optionally, for additional configuration settings, a %{linkStart}configuration file%{linkEnd} can be created in the repository. You can do so within the default branch by creating the file at: %{codeStart}.gitlab/agents/%{agentName}/config.yaml%{codeEnd}',
     ),
   },
-  configurationDocsLink: helpPagePath('user/clusters/agent/install/index', {
+  configurationDocsLink: helpPagePath('user/clusters/agent/install/_index', {
     anchor: 'create-an-agent-configuration-file',
   }),
   components: {
@@ -41,7 +41,7 @@ export default {
     InstallAgentModal,
   },
   mixins: [trackingMixin],
-  inject: ['displayClusterAgents', 'certificateBasedClustersEnabled'],
+  inject: ['displayClusterAgents', 'certificateBasedClustersEnabled', 'isGroup'],
   props: {
     defaultBranchName: {
       default: '.noBranch',
@@ -158,6 +158,7 @@ export default {
       </template>
     </gl-tabs>
     <install-agent-modal
+      v-if="!isGroup"
       ref="installAgentModal"
       :kas-disabled="kasDisabled"
       @clusterAgentCreated="clusterAgentCreated"

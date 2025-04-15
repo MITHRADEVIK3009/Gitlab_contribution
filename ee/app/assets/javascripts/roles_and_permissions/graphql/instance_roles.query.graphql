@@ -5,13 +5,16 @@ query getInstanceRoles {
   standardRoles(accessLevel: [GUEST, REPORTER, PLANNER, DEVELOPER, MAINTAINER, OWNER]) {
     nodes {
       ...Role
-      detailsPath
     }
   }
   memberRoles {
     nodes {
       ...Role
-      detailsPath
+    }
+  }
+  adminMemberRoles {
+    nodes {
+      ...Role
     }
   }
 }

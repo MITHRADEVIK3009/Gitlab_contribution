@@ -45,7 +45,6 @@ export default {
       isExpanded: props.initiallyExpanded,
     };
   },
-
   computed: {
     collapseIconName() {
       return this.isExpanded ? 'chevron-lg-down' : 'chevron-lg-right';
@@ -60,10 +59,14 @@ export default {
       return this.itemsCount > 0 || this.isCompleted;
     },
   },
+  created() {
+    this.$emit('toggle', this.isExpanded);
+  },
 
   methods: {
     toggleExpand() {
       this.isExpanded = !this.isExpanded;
+      this.$emit('toggle', this.isExpanded);
     },
   },
   i18n: {
@@ -76,7 +79,7 @@ export default {
 <template>
   <div class="gl-mb-1">
     <div
-      class="gl-flex gl-cursor-pointer gl-items-center gl-bg-gray-50 gl-p-5"
+      class="gl-flex gl-cursor-pointer gl-items-center gl-bg-strong gl-p-5"
       tabindex="-1"
       role="button"
       :aria-expanded="isExpanded"
@@ -105,7 +108,7 @@ export default {
         {{ isRequired ? $options.i18n.required : $options.i18n.optional }}
       </gl-badge>
       <gl-button
-        class="gl-m-4 !gl-bg-gray-50"
+        class="gl-m-4 !gl-bg-strong"
         category="tertiary"
         :icon="collapseIconName"
         :aria-label="collapseButtonLabel"
@@ -113,12 +116,10 @@ export default {
         :aria-expanded="isExpanded"
       />
     </div>
-    <gl-collapse
-      :id="$options.collapseId"
-      :visible="isExpanded"
-      class="gl-bg-gray-10 gl-px-5 gl-py-6"
-    >
-      <slot></slot>
+    <gl-collapse :id="$options.collapseId" :visible="isExpanded" class="gl-bg-subtle">
+      <div class="gl-px-5 gl-py-6">
+        <slot></slot>
+      </div>
     </gl-collapse>
   </div>
 </template>

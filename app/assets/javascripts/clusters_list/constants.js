@@ -56,7 +56,7 @@ export const CLUSTER_TYPES = {
 export const MAX_REQUESTS = 3;
 
 export const STATUSES = {
-  default: { className: 'gl-bg-white', title: __('Unknown') },
+  default: { className: 'gl-bg-default', title: __('Unknown') },
   disabled: { className: 'disabled', title: __('Disabled') },
   created: { className: 'bg-success', title: __('Connected') },
   unreachable: { className: 'bg-danger', title: __('Unreachable') },
@@ -71,6 +71,7 @@ export const I18N_AGENT_TABLE = {
   lastContactLabel: s__('ClusterAgents|Last contact'),
   versionLabel: __('Version'),
   configurationLabel: s__('ClusterAgents|Configuration'),
+  projectLabel: s__('ClusterAgents|Project'),
   optionsLabel: __('Options'),
   troubleshootingText: s__('ClusterAgents|Learn how to troubleshoot'),
   neverConnectedText: s__('ClusterAgents|Never'),
@@ -157,7 +158,7 @@ export const AGENT_STATUSES = {
   inactive: {
     name: s__('ClusterAgents|Not connected'),
     icon: 'status-alert',
-    class: 'gl-text-red-500',
+    class: 'gl-text-danger',
     tooltip: {
       title: s__('ClusterAgents|Agent might not be connected to GitLab'),
       body: sprintf(
@@ -206,7 +207,7 @@ export const AGENT_CARD_INFO = {
         'ClusterAgents|The GitLab agent provides an increased level of security when connecting Kubernetes clusters to GitLab. %{linkStart}Learn more about the GitLab agent.%{linkEnd}',
       ),
     ),
-    link: helpPagePath('user/clusters/agent/index'),
+    link: helpPagePath('user/clusters/agent/_index'),
   },
   footerText: sprintf(s__('ClusterAgents|View all %{number} agents')),
 };

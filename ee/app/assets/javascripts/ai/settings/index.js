@@ -1,5 +1,13 @@
 import Vue from 'vue';
+import VueApollo from 'vue-apollo';
 import { parseBoolean, convertObjectPropsToCamelCase } from '~/lib/utils/common_utils';
+import createDefaultClient from '~/lib/graphql';
+
+Vue.use(VueApollo);
+
+const apolloProvider = new VueApollo({
+  defaultClient: createDefaultClient(),
+});
 
 export const initAiSettings = (id, component) => {
   const el = document.getElementById(id);
@@ -9,6 +17,8 @@ export const initAiSettings = (id, component) => {
   }
 
   const {
+    aiGatewayUrl,
+    canManageSelfHostedModels,
     cascadingSettingsData,
     duoAvailability,
     areDuoSettingsLocked,
@@ -19,13 +29,15 @@ export const initAiSettings = (id, component) => {
     disabledDirectConnectionMethod,
     showEarlyAccessBanner,
     earlyAccessPath,
-    selfHostedModelsEnabled,
-    aiTermsAndConditionsPath,
+    betaSelfHostedModelsEnabled,
+    toggleBetaModelsPath,
     amazonQAvailable,
+    amazonQAutoReviewEnabled,
     onGeneralSettingsPage,
-    configurationSettingsPath,
     areExperimentSettingsAllowed,
-    showRedirectBanner,
+    enabledExpandedLogging,
+    duoChatExpirationDays,
+    duoChatExpirationColumn,
   } = el.dataset;
 
   let cascadingSettingsDataParsed;
@@ -39,21 +51,26 @@ export const initAiSettings = (id, component) => {
 
   return new Vue({
     el,
+    apolloProvider,
     provide: {
+      aiGatewayUrl,
+      canManageSelfHostedModels: parseBoolean(canManageSelfHostedModels),
       cascadingSettingsData: cascadingSettingsDataParsed,
       areDuoSettingsLocked: parseBoolean(areDuoSettingsLocked),
       duoAvailability,
       experimentFeaturesEnabled: parseBoolean(experimentFeaturesEnabled),
       disabledDirectConnectionMethod: parseBoolean(disabledDirectConnectionMethod),
       showEarlyAccessBanner: parseBoolean(showEarlyAccessBanner),
-      selfHostedModelsEnabled: parseBoolean(selfHostedModelsEnabled),
-      aiTermsAndConditionsPath,
+      betaSelfHostedModelsEnabled: parseBoolean(betaSelfHostedModelsEnabled),
+      toggleBetaModelsPath,
+      enabledExpandedLogging: parseBoolean(enabledExpandedLogging),
       earlyAccessPath,
       amazonQAvailable: parseBoolean(amazonQAvailable),
+      amazonQAutoReviewEnabled: parseBoolean(amazonQAutoReviewEnabled),
       onGeneralSettingsPage: parseBoolean(onGeneralSettingsPage),
-      configurationSettingsPath,
       areExperimentSettingsAllowed: parseBoolean(areExperimentSettingsAllowed),
-      showRedirectBanner: parseBoolean(showRedirectBanner),
+      duoChatExpirationDays: parseInt(duoChatExpirationDays, 10),
+      duoChatExpirationColumn,
     },
     render: (createElement) =>
       createElement(component, {

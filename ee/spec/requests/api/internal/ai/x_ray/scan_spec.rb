@@ -9,6 +9,7 @@ RSpec.describe API::Internal::Ai::XRay::Scan, feature_category: :code_suggestion
   let_it_be(:job) { create(:ci_build, :running, namespace: namespace, user: user) }
   let_it_be(:sub_job) { create(:ci_build, :running, namespace: sub_namespace, user: user) }
   let_it_be(:code_suggestion_add_on) { create(:gitlab_subscription_add_on) }
+  let_it_be(:cloud_connector_keys) { create(:cloud_connector_keys) }
 
   let(:ai_gateway_token) { 'ai gateway token' }
   let(:instance_uuid) { "uuid-not-set" }
@@ -52,8 +53,13 @@ RSpec.describe API::Internal::Ai::XRay::Scan, feature_category: :code_suggestion
         "X-Request-ID" => [an_instance_of(String)],
         "X-Gitlab-Rails-Send-Start" => [an_instance_of(String)],
         "X-Gitlab-Duo-Seat-Count" => [duo_seat_count],
-        "x-gitlab-enabled-feature-flags" => [""]
+        "x-gitlab-enabled-feature-flags" => [""],
+        "x-gitlab-enabled-instance-verbose-ai-logs" => ["false"]
       }
+    end
+
+    before do
+      ::Ai::Setting.instance.update!(enabled_instance_verbose_ai_logs: false)
     end
 
     subject(:post_api) do

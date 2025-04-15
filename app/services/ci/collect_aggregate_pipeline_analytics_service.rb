@@ -20,13 +20,15 @@ module Ci
       calculate_aggregate_duration_percentiles(query, result)
 
       ServiceResponse.success(payload: { aggregate: result })
+    rescue ::ClickHouse::Client::DatabaseError => e
+      ServiceResponse.error(message: e.message)
     end
 
     def calculate_aggregate_count(query, result)
       return if status_groups.exclude?(:any)
 
       all_query = query.select(query.count_pipelines_function.as('all'))
-      result[:any] = ::ClickHouse::Client.select(all_query.to_sql, :main).first['all']
+      result[:any] = ::ClickHouse::Client.select(all_query, :main).first['all']
     end
 
     def calculate_aggregate_status_group_counts(query, result)
@@ -34,25 +36,21 @@ module Ci
 
       query = query
         .select(:status, query.count_pipelines_function.as('count'))
-        .by_status(status_groups.flat_map(&STATUS_GROUP_TO_STATUSES).compact)
+        .by_status(selected_statuses)
         .group_by_status
 
-      result_by_status = ::ClickHouse::Client.select(query.to_sql, :main).map(&:values).to_h
+      result_by_status = ::ClickHouse::Client.select(query, :main).map(&:values).to_h
       result_by_status.each_pair { |status, count| result[STATUS_TO_STATUS_GROUP[status]] += count }
     end
 
     def calculate_aggregate_duration_percentiles(query, result)
-      return if allowed_duration_percentiles.empty?
+      return if duration_percentiles.empty?
 
-      duration_query = query.select(*allowed_duration_percentiles.map { |p| query.duration_quantile_function(p) })
-      duration_result = ::ClickHouse::Client.select(duration_query.to_sql, :main)
+      duration_query = query.select(*duration_percentiles.map { |p| query.duration_quantile_function(p) })
+      duration_result = ::ClickHouse::Client.select(duration_query, :main)
       result[:duration_statistics] = duration_result.first.symbolize_keys.transform_values do |interval|
-        interval ? interval.to_f.round(3).seconds : 0.0
+        interval.to_f.round(3).seconds
       end
-    end
-
-    def allowed_duration_percentiles
-      @duration_percentiles & ALLOWED_PERCENTILES
     end
   end
 end

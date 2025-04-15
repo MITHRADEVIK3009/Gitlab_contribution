@@ -1,5 +1,5 @@
 <script>
-import { GlForm, GlFormInput, GlFormGroup, GlModal } from '@gitlab/ui';
+import { GlForm, GlFormInput, GlFormInputGroup, GlFormGroup, GlModal } from '@gitlab/ui';
 import { debounce } from 'lodash';
 import axios from '~/lib/utils/axios_utils';
 import { createAlert } from '~/alert';
@@ -9,12 +9,15 @@ import {
   WORK_ITEM_CREATE_ENTITY_MODAL_TARGET_BRANCH,
 } from '~/work_items/constants';
 import { visitUrl } from '~/lib/utils/url_utility';
+import toast from '~/vue_shared/plugins/global_toast';
 import { createBranchMRApiPathHelper } from '~/work_items/utils';
 import { helpPagePath } from '~/helpers/help_page_helper';
 import {
   findInvalidBranchNameCharacters,
   humanizeBranchValidationErrors,
 } from '~/lib/utils/text_utility';
+import ModalCopyButton from '~/vue_shared/components/modal_copy_button.vue';
+
 import getProjectRootRef from '~/work_items/graphql/get_project_root_ref.query.graphql';
 import { s__, __ } from '~/locale';
 import confidentialMergeRequestState from '~/confidential_merge_request/state';
@@ -24,9 +27,11 @@ export default {
   components: {
     GlForm,
     GlFormInput,
+    GlFormInputGroup,
     GlFormGroup,
     GlModal,
     ProjectFormGroup,
+    ModalCopyButton,
   },
   i18n: {
     sourceLabel: __('Source (branch or tag)'),
@@ -44,7 +49,7 @@ export default {
     checkingBranchValidity: __('Checking branch validity'),
   },
   createMRModalId: 'create-merge-request-modal',
-  mergeRequestHelpPagePath: helpPagePath('user/project/merge_requests/index.md'),
+  mergeRequestHelpPagePath: helpPagePath('user/project/merge_requests/_index.md'),
   inject: ['groupPath'],
   props: {
     showModal: {
@@ -216,20 +221,22 @@ export default {
     },
     async createBranch() {
       try {
-        const endpoint = createBranchMRApiPathHelper.createBranch({
-          fullPath: this.isConfidentialWorkItem
+        const endpoint = createBranchMRApiPathHelper.createBranch(
+          this.isConfidentialWorkItem
             ? confidentialMergeRequestState.selectedProject.pathWithNamespace
             : this.workItemFullPath,
-          workItemIid: this.workItemIid,
-          sourceBranch: this.defaultBranch,
-          targetBranch: this.branchName,
-        });
+        );
 
         this.creatingBranch = true;
+
         const { data } = await axios.post(endpoint, {
+          branch_name: this.branchName,
           confidential_issue_project_id: this.canCreateConfidentialMergeRequest
             ? this.projectId
             : null,
+          format: 'json',
+          issue_iid: this.workItemIid,
+          ref: this.sourceName,
         });
 
         this.$toast.show(__('Branch created.'), {
@@ -260,7 +267,7 @@ export default {
           : this.workItemFullPath,
         workItemIid: this.workItemIid,
         sourceBranch: this.branchName,
-        targetBranch: this.defaultBranch,
+        targetBranch: this.sourceName,
       });
 
       /** open the merge request once we have it created */
@@ -283,10 +290,10 @@ export default {
 
       if (target === WORK_ITEM_CREATE_ENTITY_MODAL_TARGET_SOURCE) {
         this.checkingSourceValidity = true;
-        this.sourceDescription = __('Checking source validity...');
+        this.sourceDescription = __('Checking source validity…');
       } else {
         this.checkingBranchValidity = true;
-        this.branchDescription = __('Checking branch validity...');
+        this.branchDescription = __('Checking branch validity…');
       }
 
       this.refCancelToken = axios.CancelToken.source();
@@ -302,8 +309,8 @@ export default {
           cancelToken: this.refCancelToken.token,
         })
         .then(({ data }) => {
-          const branches = data.Branches;
-          const tags = data.Tags;
+          const branches = data?.Branches || [];
+          const tags = data?.Tags || [];
 
           if (target === WORK_ITEM_CREATE_ENTITY_MODAL_TARGET_SOURCE) {
             this.invalidSource = !(
@@ -341,6 +348,9 @@ export default {
         this.invalidSource = false;
         this.invalidForm = false;
       });
+    },
+    copyToClipboard() {
+      toast(__('Copied branch name.'));
     },
   },
   WORK_ITEM_CREATE_ENTITY_MODAL_TARGET_SOURCE,
@@ -383,6 +393,7 @@ export default {
           <gl-form-input
             id="source-name-id"
             v-model.trim="sourceName"
+            data-testid="source-name"
             :state="!invalidSource"
             required
             name="source-name"
@@ -402,16 +413,26 @@ export default {
           "
           :state="branchName ? !invalidBranch : false"
         >
-          <gl-form-input
+          <gl-form-input-group
             id="branch-name-id"
             v-model.trim="branchName"
+            data-testid="target-name"
             :state="!invalidBranch"
             :disabled="isLoading || creatingBranch"
             required
             name="branch-name"
             type="text"
             @input="checkValidity($event, $options.WORK_ITEM_CREATE_ENTITY_MODAL_TARGET_BRANCH)"
-          />
+          >
+            <template #append>
+              <modal-copy-button
+                :text="branchName"
+                :title="__('Copy to clipboard')"
+                :modal-id="$options.createMRModalId"
+                @success="copyToClipboard"
+              />
+            </template>
+          </gl-form-input-group>
         </gl-form-group>
       </gl-form>
     </gl-modal>

@@ -96,7 +96,7 @@ export default {
       }
 
       if (this.checkingMergeChecks.length) {
-        return __('Checking if merge request can be merged...');
+        return __('Checking if merge request can be merged…');
       }
 
       if (!this.failedChecks.length) {
@@ -188,7 +188,7 @@ export default {
         </gl-skeleton-loader>
       </template>
       <template v-if="!isLoading" #default>
-        <bold-text :message="summaryText" />
+        <bold-text class="gl-z-1" :message="summaryText" />
       </template>
     </state-container>
     <div

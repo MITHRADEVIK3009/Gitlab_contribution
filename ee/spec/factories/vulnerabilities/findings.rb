@@ -177,7 +177,7 @@ FactoryBot.define do
 
     trait :confirmed do
       after(:create) do |finding|
-        create(:vulnerability, :confirmed, project: finding.project, findings: [finding])
+        create(:vulnerability, :confirmed, project: finding.project, findings: [finding], severity: finding.severity)
       end
     end
 
@@ -191,7 +191,7 @@ FactoryBot.define do
       with_dismissal_feedback
 
       after(:create) do |finding|
-        create(:vulnerability, :dismissed, project: finding.project, findings: [finding])
+        create(:vulnerability, :dismissed, project: finding.project, findings: [finding], severity: finding.severity)
       end
     end
 
@@ -682,6 +682,19 @@ FactoryBot.define do
       end
     end
 
+    trait :with_token_status do
+      transient do
+        token_status { :unknown } # Default to unknown, but can be overridden
+      end
+
+      after(:create) do |finding, evaluator|
+        create(:finding_token_status,
+          finding: finding,
+          status: evaluator.token_status
+        )
+      end
+    end
+
     trait :with_cluster_image_scanning_scanning_metadata do
       transient do
         location_image { "alpine:3.7" }
@@ -753,6 +766,28 @@ FactoryBot.define do
         )
 
         finding.identifiers = [identifier]
+      end
+    end
+
+    trait :with_severity_override do
+      transient do
+        original_severity { "low" }
+        new_severity { "high" }
+        override_author { association(:user) }
+        override_created_at { Time.current }
+      end
+
+      after(:create) do |finding, evaluator|
+        create(:vulnerability, :detected, project: finding.project, findings: [finding]) do |vulnerability|
+          create(:vulnerability_severity_override,
+            vulnerability: vulnerability,
+            project: finding.project,
+            author: evaluator.override_author,
+            original_severity: evaluator.original_severity,
+            new_severity: evaluator.new_severity,
+            created_at: evaluator.override_created_at
+          )
+        end
       end
     end
 

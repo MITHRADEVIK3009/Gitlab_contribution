@@ -6,7 +6,7 @@ RSpec.describe API::Projects, :aggregate_failures, feature_category: :groups_and
   include ExternalAuthorizationServiceHelpers
   include StubRequests
 
-  let(:user) { create(:user) }
+  let_it_be(:user) { create(:user) }
   let_it_be(:another_user) { create(:user) }
 
   let(:project) { create(:project, namespace: user.namespace) }
@@ -121,6 +121,28 @@ RSpec.describe API::Projects, :aggregate_failures, feature_category: :groups_and
             expect(json_response.map { |p| p['id'] }).not_to include(hidden.id)
           end
         end
+      end
+    end
+
+    context 'when custom roles are enabled' do
+      let_it_be(:admin) { create(:admin) }
+
+      before do
+        stub_licensed_features(custom_roles: true)
+      end
+
+      it 'avoids N+1 queries', :use_sql_query_cache do
+        create(:project, :public, namespace: create(:group))
+
+        control = ActiveRecord::QueryRecorder.new(skip_cached: false) do
+          get api('/projects', admin)
+        end
+
+        create_list(:project, 2, :public, namespace: create(:group))
+
+        expect do
+          get api('/projects', admin)
+        end.not_to exceed_all_query_limit(control)
       end
     end
   end
@@ -284,8 +306,13 @@ RSpec.describe API::Projects, :aggregate_failures, feature_category: :groups_and
     end
 
     context 'project soft-deletion' do
-      let(:project) do
-        create(:project, :public, archived: true, marked_for_deletion_at: 1.day.ago, deleting_user: user)
+      let_it_be(:group) { create(:group) }
+      let_it_be_with_reload(:project) do
+        create(:project, :public, archived: true, marked_for_deletion_at: 1.day.ago, group: group, deleting_user: user)
+      end
+
+      before do
+        stub_feature_flags(downtier_delayed_deletion: false)
       end
 
       describe 'marked_for_deletion_at attribute' do
@@ -324,37 +351,6 @@ RSpec.describe API::Projects, :aggregate_failures, feature_category: :groups_and
 
           expect(json_response).not_to have_key 'marked_for_deletion_on'
         end
-      end
-    end
-
-    context 'when using the marked_for_deletion_on filter' do
-      let_it_be(:user) { create(:user) }
-      let_it_be(:project) { create(:project, owners: user) }
-      let_it_be(:marked_for_deletion_project) do
-        create(:project, marked_for_deletion_at: Date.parse('2024-01-01'), owners: user)
-      end
-
-      before do
-        stub_licensed_features(adjourned_deletion_for_projects_and_groups: true)
-      end
-
-      it 'returns groups marked for deletion on the specified date' do
-        get api("/projects", user), params: { marked_for_deletion_on: Date.parse('2024-01-01') }
-
-        expect(response).to have_gitlab_http_status(:ok)
-        expect(response).to include_pagination_headers
-        expect(json_response).to be_an Array
-        expect(json_response.map { |project| project["id"] }).to contain_exactly(marked_for_deletion_project.id)
-        expect(json_response.map { |project| project["marked_for_deletion_on"] }).to contain_exactly(Date.parse('2024-01-01').iso8601)
-      end
-
-      it 'returns all projects when marked_for_deletion_on is not specified' do
-        get api("/projects", user)
-
-        expect(response).to have_gitlab_http_status(:ok)
-        expect(response).to include_pagination_headers
-        expect(json_response).to be_an Array
-        expect(json_response.map { |project| project["id"] }).to contain_exactly(project.id, marked_for_deletion_project.id)
       end
     end
 
@@ -1563,7 +1559,7 @@ RSpec.describe API::Projects, :aggregate_failures, feature_category: :groups_and
       let(:new_role) { 'maintainer' }
       let(:project_params) { { ci_restrict_pipeline_cancellation_role: new_role } }
 
-      context 'when licence is availible' do
+      context 'when licence is available' do
         before do
           stub_licensed_features(ci_pipeline_cancellation_restrictions: true)
         end
@@ -1576,12 +1572,38 @@ RSpec.describe API::Projects, :aggregate_failures, feature_category: :groups_and
         end
       end
 
-      context 'when licence is not availible' do
+      context 'when licence is not available' do
         it 'does not update the value' do
           expect { subject }.not_to change { project.reload.ci_cancellation_restriction.role }
 
           expect(response).to have_gitlab_http_status(:ok)
           expect(json_response).not_to have_key 'ci_restrict_pipeline_cancellation_role'
+        end
+      end
+    end
+
+    context 'when updating ci_id_token_sub_claim_components' do
+      let(:project_params) { { ci_id_token_sub_claim_components: sub_claim_components } }
+      let(:sub_claim_components) { ['project_path'] }
+
+      it 'updates the project setting and returns its new value' do
+        subject
+
+        expect(response).to have_gitlab_http_status(:ok)
+        expect(json_response['ci_id_token_sub_claim_components']).to eq(sub_claim_components)
+        expect(project.reload.ci_id_token_sub_claim_components).to eq(sub_claim_components)
+      end
+
+      context 'when value is invalid' do
+        let(:sub_claim_components) { ['invalid-component'] }
+
+        it 'fails with errors' do
+          subject
+
+          expect(response).to have_gitlab_http_status(:bad_request)
+          expect(json_response['message']['ci_cd_settings.id_token_sub_claim_components']).to include(
+            "invalid-component is not an allowed sub claim component",
+            "project_path must be the first element of the sub claim")
         end
       end
     end
@@ -1958,9 +1980,13 @@ RSpec.describe API::Projects, :aggregate_failures, feature_category: :groups_and
   end
 
   describe 'POST /projects/:id/restore' do
+    let_it_be(:group) { create(:group, owners: user) }
+    let_it_be_with_reload(:project) { create(:project, group: group) }
+
     context 'feature is available' do
       before do
         stub_licensed_features(adjourned_deletion_for_projects_and_groups: true)
+        stub_feature_flags(downtier_delayed_deletion: false)
       end
 
       it 'restores project' do
@@ -1988,6 +2014,7 @@ RSpec.describe API::Projects, :aggregate_failures, feature_category: :groups_and
     context 'feature is not available' do
       before do
         stub_licensed_features(adjourned_deletion_for_projects_and_groups: false)
+        stub_feature_flags(downtier_delayed_deletion: false)
       end
 
       it 'returns error' do
@@ -2005,6 +2032,7 @@ RSpec.describe API::Projects, :aggregate_failures, feature_category: :groups_and
 
     before do
       group.add_member(user, Gitlab::Access::OWNER)
+      stub_feature_flags(downtier_delayed_deletion: false)
     end
 
     shared_examples 'deletes project immediately' do
@@ -2115,14 +2143,6 @@ RSpec.describe API::Projects, :aggregate_failures, feature_category: :groups_and
             expect(response).to have_gitlab_http_status(:bad_request)
             expect(json_response["message"]).to eq('Project cannot be deleted because it is linked as a security policy project')
           end
-
-          context 'with feature disabled' do
-            before do
-              stub_feature_flags(reject_security_policy_project_deletion: false)
-            end
-
-            it_behaves_like 'marks project for deletion'
-          end
         end
       end
 
@@ -2219,7 +2239,7 @@ RSpec.describe API::Projects, :aggregate_failures, feature_category: :groups_and
 
     shared_context 'same namespace' do
       let_it_be_with_reload(:target_namespace) do
-        create(:group, parent: source_group, project_creation_level: ::Gitlab::Access::DEVELOPER_MAINTAINER_PROJECT_ACCESS)
+        create(:group, parent: source_group, project_creation_level: ::Gitlab::Access::DEVELOPER_PROJECT_ACCESS)
       end
 
       let_it_be_with_reload(:project_fork_target) { create(:project, :public, namespace: target_namespace) }
@@ -2227,7 +2247,7 @@ RSpec.describe API::Projects, :aggregate_failures, feature_category: :groups_and
 
     shared_context 'different namespace' do
       let_it_be_with_reload(:target_namespace) do
-        create(:group, project_creation_level: ::Gitlab::Access::DEVELOPER_MAINTAINER_PROJECT_ACCESS)
+        create(:group, project_creation_level: ::Gitlab::Access::DEVELOPER_PROJECT_ACCESS)
       end
 
       let_it_be_with_reload(:project_fork_target) { create(:project, :public, namespace: target_namespace) }
@@ -2336,7 +2356,7 @@ RSpec.describe API::Projects, :aggregate_failures, feature_category: :groups_and
 
       context 'when block seat overages is disabled' do
         before do
-          stub_feature_flags(block_seat_overages: false)
+          group.namespace_settings.update!(seat_control: :off)
         end
 
         it 'accepts adding more members than there are available seats' do

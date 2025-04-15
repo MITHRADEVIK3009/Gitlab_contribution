@@ -40,7 +40,7 @@ import {
 
 export default {
   COMPLIANCE_FRAMEWORK_PATH: helpPagePath('user/group/compliance_frameworks.md'),
-  SCOPE_HELP_PATH: helpPagePath('user/application_security/policies/index.md'),
+  SCOPE_HELP_PATH: helpPagePath('user/application_security/policies/_index.md'),
   PROJECT_SCOPE_TYPE_LISTBOX_ITEMS,
   EXCEPTION_TYPE_LISTBOX_ITEMS,
   i18n: {
@@ -98,10 +98,8 @@ export default {
         };
       },
       update(data) {
-        const {
-          securityPolicyProjectLinkedProjects: { nodes: linkedProjects = [] },
-          securityPolicyProjectLinkedGroups: { nodes: linkedGroups = [] },
-        } = data?.project || {};
+        const linkedProjects = data?.project?.securityPolicyProjectLinkedProjects?.nodes || [];
+        const linkedGroups = data?.project?.securityPolicyProjectLinkedGroups?.nodes || [];
 
         const items = [...linkedProjects, ...linkedGroups];
 
@@ -373,7 +371,7 @@ export default {
       <template v-if="showLinkedSppItemsError">
         <div data-testid="policy-scope-project-error" class="gl-flex gl-items-center gl-gap-3">
           <gl-icon name="status_warning" variant="danger" />
-          <p data-testid="policy-scope-project-error-text" class="gl-m-0 gl-text-red-500">
+          <p data-testid="policy-scope-project-error-text" class="gl-m-0 gl-text-danger">
             {{ $options.i18n.policyScopeErrorText }}
           </p>
         </div>

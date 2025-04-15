@@ -52,10 +52,12 @@ describe('ComplianceFrameworksReport component', () => {
   });
 
   const defaultInjects = {
-    featurePipelineMaintenanceModeEnabled: false,
     migratePipelineToPolicyPath: '/migrate-pipeline--to-policy-example-path',
     pipelineExecutionPolicyPath: '/pipeline-execution-policy-example-path',
     groupSecurityPoliciesPath: '/group-security-policies-example-path',
+    canAccessRootAncestorComplianceCenter: true,
+    adherenceV2Enabled: true,
+    policyDisplayLimit: true,
   };
 
   function createMockApolloProvider({
@@ -128,15 +130,11 @@ describe('ComplianceFrameworksReport component', () => {
     it('does not render an error message', () => {
       expect(findQueryError().exists()).toBe(false);
     });
-
-    it('does not render the maintenance-mode-alert', () => {
-      expect(findMaintenanceAlert().exists()).toBe(false);
-    });
   });
 
-  describe('when feature flag for pipeline maintenance mode is enabled', () => {
+  describe('maintenence mode', () => {
     beforeEach(() => {
-      createComponent(mount, {}, {}, {}, { featurePipelineMaintenanceModeEnabled: true });
+      createComponent(mount, {});
     });
 
     it('renders the maintenance-mode-alert', () => {
@@ -303,7 +301,7 @@ describe('ComplianceFrameworksReport component', () => {
         default: false,
         description: 'This is a framework 1',
         id: 'gid://gitlab/ComplianceManagement::Framework/1',
-        name: 'Some framework 1',
+        name: "Auditor's framework 1",
         pipelineConfigurationFullPath: null,
       });
     });
@@ -398,6 +396,29 @@ describe('ComplianceFrameworksReport component', () => {
         }),
       );
       expect(complianceFrameworksGroupResolverMock).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('refreshFrameworks', () => {
+    it('refetches frameworks data when successful', async () => {
+      const refetchSpy = jest.spyOn(wrapper.vm.$apollo.queries.frameworks, 'refetch');
+
+      await wrapper.vm.refreshFrameworks();
+
+      expect(refetchSpy).toHaveBeenCalled();
+    });
+
+    it('shows error alert when refetch fails', async () => {
+      const error = new Error('Network error');
+      jest.spyOn(wrapper.vm.$apollo.queries.frameworks, 'refetch').mockRejectedValue(error);
+
+      await wrapper.vm.refreshFrameworks();
+
+      expect(createAlert).toHaveBeenCalledWith({
+        message: error,
+        captureError: true,
+        error,
+      });
     });
   });
 });

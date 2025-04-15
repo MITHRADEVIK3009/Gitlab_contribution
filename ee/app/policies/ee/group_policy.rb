@@ -231,6 +231,34 @@ module EE
         end
       end
 
+      condition(:admin_custom_role_enables_read_admin_cicd, scope: :user) do
+        ::Authz::CustomAbility.allowed?(@user, :read_admin_cicd)
+      end
+
+      rule { admin_custom_role_enables_read_admin_cicd }.policy do
+        enable :read_group_metadata
+      end
+
+      with_scope :subject
+      condition(:generate_description_enabled) do
+        ::Gitlab::Llm::FeatureAuthorizer.new(
+          container: subject,
+          feature_name: :generate_description,
+          user: @user
+        ).allowed?
+      end
+
+      with_scope :subject
+      condition(:summarize_notes_allowed) do
+        next false unless @user
+
+        ::Gitlab::Llm::FeatureAuthorizer.new(
+          container: subject,
+          feature_name: :summarize_comments,
+          user: @user
+        ).allowed?
+      end
+
       rule { custom_role_enables_read_code }.policy do
         enable :read_code
       end
@@ -319,6 +347,8 @@ module EE
         enable :read_jobs_statistics
         enable :read_runner_usage
         enable :admin_push_rules
+        enable :admin_security_testing
+        enable :read_vulnerability_statistics
       end
 
       rule { (admin | maintainer) & group_analytics_dashboards_available & ~has_parent }.policy do
@@ -347,7 +377,7 @@ module EE
       end
 
       rule { owner }.policy do
-        enable :admin_protected_environment
+        enable :admin_protected_environments
         enable :admin_licensed_seat
       end
 
@@ -367,6 +397,19 @@ module EE
 
       rule { (admin | reporter | auditor) & dora4_analytics_available }
         .enable :read_dora4_analytics
+
+      condition(:ai_review_mr_enabled) do
+        @subject.duo_features_enabled
+      end
+
+      condition(:user_allowed_to_use_ai_review_mr) do
+        @user&.allowed_to_use?(:review_merge_request, licensed_feature: :ai_review_mr)
+      end
+
+      rule do
+        ai_review_mr_enabled &
+          user_allowed_to_use_ai_review_mr
+      end.enable :access_ai_review_mr
 
       condition(:assigned_to_duo_enterprise) do
         @user.assigned_to_duo_enterprise?(@subject)
@@ -574,11 +617,30 @@ module EE
         enable :admin_vulnerability
       end
 
+      rule { custom_role_enables_admin_security_testing }.policy do
+        enable :admin_security_testing
+      end
+
+      rule { security_dashboard_enabled & can?(:admin_security_testing) }.policy do
+        enable :access_security_and_compliance
+        enable :read_security_configuration
+        enable :read_group_security_dashboard
+        enable :read_security_resource
+      end
+
+      rule { secret_push_protection_available & can?(:admin_security_testing) }.policy do
+        enable :enable_secret_push_protection
+      end
+
       rule { custom_role_enables_admin_group_member }.policy do
         enable :admin_group_member
         enable :update_group_member
         enable :destroy_group_member
         enable :read_billable_member
+      end
+
+      rule { custom_role_enables_admin_group_member & ~owner }.policy do
+        prevent :activate_group_member
       end
 
       rule { custom_role_enables_read_crm_contact }.enable(:read_crm_contact)
@@ -610,28 +672,48 @@ module EE
         enable :view_member_roles
       end
 
+      rule { ~is_gitlab_com }.prevent :admin_member_role
+
       rule { custom_role_enables_admin_cicd_variables }.policy do
         enable :admin_cicd_variables
       end
 
-      rule { custom_role_enables_admin_compliance_framework & compliance_framework_available }.policy do
+      rule { custom_role_enables_admin_protected_environments }.policy do
+        enable :admin_protected_environments
+      end
+
+      rule { custom_role_enables_admin_compliance_framework }.policy do
         enable :admin_compliance_framework
-      end
-
-      rule { custom_role_enables_admin_compliance_framework & group_level_compliance_pipeline_available }.policy do
         enable :admin_compliance_pipeline_configuration
-      end
-
-      rule { (custom_role_enables_admin_compliance_framework | custom_role_enables_read_compliance_dashboard) & group_level_compliance_dashboard_enabled }.policy do
         enable :read_compliance_dashboard
-      end
-
-      rule { (custom_role_enables_admin_compliance_framework | custom_role_enables_read_compliance_dashboard) & group_level_compliance_adherence_report_enabled }.policy do
         enable :read_compliance_adherence_report
+        enable :read_compliance_violations_report
       end
 
-      rule { (custom_role_enables_admin_compliance_framework | custom_role_enables_read_compliance_dashboard) & group_level_compliance_violations_report_enabled }.policy do
+      rule { custom_role_enables_read_compliance_dashboard }.policy do
+        enable :read_compliance_dashboard
+        enable :read_compliance_adherence_report
         enable :read_compliance_violations_report
+      end
+
+      rule { ~compliance_framework_available }.policy do
+        prevent :admin_compliance_framework
+      end
+
+      rule { ~group_level_compliance_pipeline_available }.policy do
+        prevent :admin_compliance_pipeline_configuration
+      end
+
+      rule { ~group_level_compliance_dashboard_enabled }.policy do
+        prevent :read_compliance_dashboard
+      end
+
+      rule { ~group_level_compliance_adherence_report_enabled }.policy do
+        prevent :read_compliance_adherence_report
+      end
+
+      rule { ~group_level_compliance_violations_report_enabled }.policy do
+        prevent :read_compliance_violations_report
       end
 
       rule { custom_role_enables_remove_group & has_parent }.policy do
@@ -681,6 +763,7 @@ module EE
 
       rule { can?(:admin_vulnerability) }.policy do
         enable :read_vulnerability
+        enable :read_vulnerability_statistics
       end
 
       rule { can?(:read_dependency) }.policy do
@@ -848,12 +931,12 @@ module EE
 
       rule { ~clickhouse_main_database_available }.prevent :read_runner_usage
 
-      condition(:pre_receive_secret_detection_available) do
-        @subject.licensed_feature_available?(:pre_receive_secret_detection)
+      condition(:secret_push_protection_available) do
+        @subject.licensed_feature_available?(:secret_push_protection)
       end
 
-      rule { pre_receive_secret_detection_available & can?(:maintainer_access) }.policy do
-        enable :enable_pre_receive_secret_detection
+      rule { secret_push_protection_available & can?(:maintainer_access) }.policy do
+        enable :enable_secret_push_protection
       end
 
       rule { can?(:admin_group) }.policy do
@@ -875,6 +958,14 @@ module EE
       end
 
       rule { duo_workflow_token & ~duo_features_enabled }.prevent_all
+
+      rule do
+        summarize_notes_allowed & can?(:read_work_item)
+      end.enable :summarize_comments
+
+      rule do
+        generate_description_enabled & can?(:create_work_item)
+      end.enable :generate_description
     end
 
     override :lookup_access_level!

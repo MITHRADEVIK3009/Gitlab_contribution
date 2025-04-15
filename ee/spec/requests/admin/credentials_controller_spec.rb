@@ -36,13 +36,22 @@ RSpec.describe Admin::CredentialsController, type: :request, feature_category: :
           expect(response).to have_gitlab_http_status(:ok)
         end
 
-        it_behaves_like 'internal event tracking' do
+        it_behaves_like 'migrated internal event' do
           subject(:admin_credentials_request) { get admin_credentials_path }
 
           let(:event) { 'visit_compliance_credential_inventory' }
           let(:user) { admin }
           let(:project) { nil }
           let(:namespace) { nil }
+          let(:migrated_metrics) do
+            [
+              'redis_hll_counters.compliance.i_compliance_credential_inventory_monthly',
+              'redis_hll_counters.compliance.i_compliance_credential_inventory_weekly'
+            ]
+          end
+
+          let(:previous_event_name) { 'i_compliance_credential_inventory' }
+          let(:previous_event_value) { user.id }
         end
 
         describe 'filtering by type of credential' do
@@ -204,26 +213,6 @@ RSpec.describe Admin::CredentialsController, type: :request, feature_category: :
 
         expect(response).to redirect_to(admin_credentials_path)
         expect(flash[:notice]).to eq "Access token #{group_access_token.name} has been revoked."
-      end
-
-      context 'when retain_bot_user feature flag is disabled' do
-        before do
-          stub_feature_flags(retain_resource_access_token_user_after_revoke: false)
-        end
-
-        it :aggregate_failures do
-          put admin_credential_resource_revoke_path(credential_id: project_access_token.id, resource_id: project.id, resource_type: 'Project')
-
-          expect(response).to redirect_to(admin_credentials_path)
-          expect(flash[:notice]).to eq "Access token #{project_access_token.name} has been revoked and the bot user has been scheduled for deletion."
-        end
-
-        it :aggregate_failures do
-          put admin_credential_resource_revoke_path(credential_id: group_access_token.id, resource_id: group.id, resource_type: 'Group')
-
-          expect(response).to redirect_to(admin_credentials_path)
-          expect(flash[:notice]).to eq "Access token #{group_access_token.name} has been revoked and the bot user has been scheduled for deletion."
-        end
       end
     end
 

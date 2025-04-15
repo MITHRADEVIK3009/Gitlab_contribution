@@ -33,19 +33,27 @@ RSpec.describe Llm::ReviewMergeRequestService, :saas, feature_category: :code_re
     subject { described_class.new(current_user, resource, options).execute }
 
     it_behaves_like 'schedules completion worker' do
+      let(:note) { instance_double Note, id: 123 }
+
+      before do
+        allow_next_instance_of(
+          ::Notes::CreateService,
+          project,
+          Users::Internal.duo_code_review_bot,
+          noteable: resource,
+          note: Gitlab::Llm::Anthropic::Completions::ReviewMergeRequest.review_queued_msg
+        ) do |create_service|
+          allow(create_service).to receive(:execute).and_return(note)
+        end
+      end
+
+      let(:expected_options) { { progress_note_id: note.id } }
+
       subject { described_class.new(current_user, resource, options) }
     end
 
     context 'when user is not member of project group' do
       let(:current_user) { create(:user) }
-
-      it { is_expected.to be_error.and have_attributes(message: eq(described_class::INVALID_MESSAGE)) }
-    end
-
-    context 'when general feature flag is disabled' do
-      before do
-        stub_feature_flags(ai_global_switch: false)
-      end
 
       it { is_expected.to be_error.and have_attributes(message: eq(described_class::INVALID_MESSAGE)) }
     end

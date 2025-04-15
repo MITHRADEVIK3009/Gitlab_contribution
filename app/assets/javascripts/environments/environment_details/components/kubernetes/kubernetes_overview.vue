@@ -132,7 +132,6 @@ export default {
       podsLoading: false,
       activeTab: k8sResourceType.k8sPods,
       fluxApiError: '',
-      focusedElement: null,
       podToDelete: {},
       fluxHelmRelease: {},
       fluxKustomization: {},
@@ -163,10 +162,19 @@ export default {
 
       return { conditions, suspend: spec?.suspend };
     },
+    hasFluxResourceAnnotations() {
+      const metadata = this.fluxKustomization.metadata || this.fluxHelmRelease.metadata || {};
+      const { annotations } = metadata;
+
+      return !isEmpty(annotations);
+    },
     fluxNamespace() {
       return (
         this.fluxKustomization?.metadata?.namespace || this.fluxHelmRelease?.metadata?.namespace
       );
+    },
+    agentProjectPath() {
+      return this.clusterAgent.project?.fullPath || '';
     },
   },
   methods: {
@@ -251,7 +259,14 @@ export default {
         });
     },
     onFluxReconcile() {
-      this.onFluxEvent({ trackingEvent: 'click_trigger_flux_reconciliation' });
+      const updateData = !this.hasFluxResourceAnnotations
+        ? {
+            path: '/metadata/annotations',
+            value: { 'reconcile.fluxcd.io/requestedAt': new Date() },
+          }
+        : undefined;
+
+      this.onFluxEvent({ updateData, trackingEvent: 'click_trigger_flux_reconciliation' });
     },
     onFluxSuspend() {
       this.onFluxEvent({
@@ -276,14 +291,14 @@ export default {
     actions: __('Actions'),
     error: __('Error: '),
   },
-  learnMoreLink: helpPagePath('user/clusters/agent/index'),
+  learnMoreLink: helpPagePath('user/clusters/agent/_index'),
   getStartedLink: helpPagePath('ci/environments/kubernetes_dashboard'),
   CLUSTER_EMPTY_SVG,
   CONNECT_MODAL_ID,
 };
 </script>
 <template>
-  <div v-if="clusterAgent" class="-gl-mt-3 gl-bg-gray-10 gl-p-5">
+  <div v-if="clusterAgent" class="-gl-mt-3 gl-bg-subtle gl-p-5">
     <div class="gl-flex gl-flex-wrap gl-items-center gl-justify-between">
       <kubernetes-agent-info :cluster-agent="clusterAgent" class="gl-mb-2 gl-mr-5 gl-grow" />
       <kubernetes-status-bar
@@ -317,7 +332,7 @@ export default {
 
       <connect-to-agent-modal
         :agent-id="clusterAgent.id"
-        :project-path="clusterAgent.project.fullPath"
+        :project-path="agentProjectPath"
         :is-configured="true"
       />
     </div>

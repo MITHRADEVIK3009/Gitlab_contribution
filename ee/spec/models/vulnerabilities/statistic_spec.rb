@@ -174,9 +174,44 @@ RSpec.describe Vulnerabilities::Statistic, feature_category: :vulnerability_mana
     end
 
     context 'when there is no vulnerability_statistic record available for the project of given pipeline' do
-      it 'creates a new record with the `latest_pipeline_id` attribute is set' do
+      before do
+        project.update!(archived: true)
+      end
+
+      it 'creates a new record where latest_pipeline_id, archived, and traversal_ids are set' do
         expect { set_latest_pipeline }.to change { project.reload.vulnerability_statistic }.from(nil).to(an_instance_of(described_class))
                                       .and change { project.vulnerability_statistic&.pipeline }.from(nil).to(pipeline)
+                                      .and change { project.vulnerability_statistic&.archived }.from(nil).to(project.archived)
+                                      .and change { project.vulnerability_statistic&.traversal_ids }.from(nil).to(project.namespace.traversal_ids)
+      end
+    end
+  end
+
+  describe '.bulk_set_latest_pipelines_with' do
+    let_it_be(:pipelines) { create_list(:ci_pipeline, 2) }
+    let_it_be(:project_1) { pipelines.first.project }
+    let_it_be(:project_2) { pipelines.second.project }
+
+    subject(:bulk_set_latest_pipelines) { described_class.bulk_set_latest_pipelines_with(pipelines) }
+
+    context 'when there is already a vulnerability_statistic record available for the project of given pipeline' do
+      let(:vulnerability_statistic_1) { create(:vulnerability_statistic, project: project_1) }
+      let(:vulnerability_statistic_2) { create(:vulnerability_statistic, project: project_2) }
+
+      it 'updates the `latest_pipeline_id` attribute of the existing record' do
+        expect { bulk_set_latest_pipelines }
+          .to change { vulnerability_statistic_1.reload.pipeline }.from(nil).to(pipelines.first)
+          .and change { vulnerability_statistic_2.reload.pipeline }.from(nil).to(pipelines.second)
+      end
+    end
+
+    context 'when there is no vulnerability_statistic record available for the project of given pipeline' do
+      it 'creates a new record with the `latest_pipeline_id` attribute is set' do
+        expect { bulk_set_latest_pipelines }
+          .to change { project_1.reload.vulnerability_statistic }.from(nil).to(an_instance_of(described_class))
+          .and change { project_1.reload.vulnerability_statistic&.pipeline }.from(nil).to(pipelines.first)
+          .and change { project_2.reload.vulnerability_statistic }.from(nil).to(an_instance_of(described_class))
+          .and change { project_2.reload.vulnerability_statistic&.pipeline }.from(nil).to(pipelines.second)
       end
     end
   end

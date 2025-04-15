@@ -5,9 +5,16 @@ require 'spec_helper'
 RSpec.describe Ai::SlashCommandsService, feature_category: :duo_chat do
   let(:user) { create(:user) }
 
+  let(:base_commands) do
+    [
+      { description: "New chat conversation.", name: "/new", should_submit: false },
+      { description: "Learn what Duo Chat can do.", name: "/help", should_submit: true }
+    ]
+  end
+
   shared_examples 'returns only base commands' do
     it 'returns only base commands' do
-      expect(available_commands).to match_array(described_class.commands[:base])
+      expect(available_commands).to eq(base_commands)
     end
   end
 
@@ -19,8 +26,9 @@ RSpec.describe Ai::SlashCommandsService, feature_category: :duo_chat do
       let(:namespace) { create(:namespace) }
 
       before do
-        allow(Namespace).to receive(:find_by_full_path).and_return(namespace)
-        allow(Rails.application.routes).to receive(:recognize_path).and_return({ controller: 'unknown/controller' })
+        allow_next_instance_of(::Gitlab::Llm::Utils::RouteHelper) do |helper|
+          allow(helper).to receive(:namespace).and_return(namespace)
+        end
       end
 
       context 'when user has Duo Enterprise access' do
@@ -46,18 +54,16 @@ RSpec.describe Ai::SlashCommandsService, feature_category: :duo_chat do
       end
     end
 
-    context 'when ActionController::RoutingError is raised' do
+    context 'when no namespace is found' do
       let(:url) { 'https://gitlab.com/' }
 
       before do
-        allow(Rails.application.routes).to receive(:recognize_path).and_raise(ActionController::RoutingError.new('Err'))
+        allow_next_instance_of(::Gitlab::Llm::Utils::RouteHelper) do |helper|
+          allow(helper).to receive(:namespace).and_return(nil)
+        end
       end
 
       it_behaves_like 'returns only base commands'
-
-      it 'catches the RoutingError' do
-        expect { available_commands }.not_to raise_error
-      end
     end
 
     context 'with issue context' do
@@ -71,7 +77,7 @@ RSpec.describe Ai::SlashCommandsService, feature_category: :duo_chat do
         end
 
         it 'returns base commands and issue-specific commands' do
-          expected_commands = described_class.commands[:base] + described_class.commands[:issue]
+          expected_commands = base_commands + described_class.commands[:issue]
           expect(available_commands).to match_array(expected_commands)
         end
       end
@@ -97,7 +103,7 @@ RSpec.describe Ai::SlashCommandsService, feature_category: :duo_chat do
 
         context 'when job is failed' do
           it 'returns base commands and job-specific commands' do
-            expected_commands = described_class.commands[:base] + described_class.commands[:job]
+            expected_commands = base_commands + described_class.commands[:job]
             expect(available_commands).to match_array(expected_commands)
           end
         end
@@ -130,7 +136,7 @@ RSpec.describe Ai::SlashCommandsService, feature_category: :duo_chat do
 
         context 'when vulnerability is SAST' do
           it 'returns base commands and vulnerability-specific commands' do
-            expected_commands = described_class.commands[:base] + described_class.commands[:vulnerability]
+            expected_commands = base_commands + described_class.commands[:vulnerability]
             expect(available_commands).to match_array(expected_commands)
           end
         end
@@ -161,6 +167,17 @@ RSpec.describe Ai::SlashCommandsService, feature_category: :duo_chat do
       let(:url) { nil }
 
       it_behaves_like 'returns only base commands'
+    end
+
+    context 'when duo_chat_multi_thread is disabled' do
+      let(:url) { nil }
+
+      it 'returns deprecated commands' do
+        stub_feature_flags(duo_chat_multi_thread: false)
+
+        expect(available_commands.pluck(:name)).to include('/reset', '/clear')
+        expect(available_commands.pluck(:name)).not_to include('/new')
+      end
     end
   end
 end

@@ -112,9 +112,8 @@ RSpec.describe "Admin manages runner in admin section", :js, feature_category: :
 
     describe 'search' do
       before do
-        search_form = find('#runner-projects-search')
-        search_form.fill_in 'search', with: project1.name
-        search_form.click_button 'Search'
+        fill_in 'search', with: project1.name
+        click_button 'Search'
       end
 
       it 'contains name of correct project' do
@@ -123,12 +122,12 @@ RSpec.describe "Admin manages runner in admin section", :js, feature_category: :
       end
     end
 
-    describe 'enable/create' do
+    describe 'assign' do
       shared_examples 'assignable runner' do
         it 'enables a runner for a project' do
           within_testid('unassigned-projects') do
-            within('tr', text: project2.full_name) do
-              click_on 'Enable'
+            within('li', text: project2.full_name) do
+              click_on 'Assign'
             end
           end
 
@@ -160,22 +159,32 @@ RSpec.describe "Admin manages runner in admin section", :js, feature_category: :
       end
     end
 
-    describe 'disable/destroy' do
-      let_it_be(:runner) { create(:ci_runner, :project, projects: [project1]) }
+    describe 'unassign' do
+      let_it_be(:runner) { create(:ci_runner, :project, projects: [project1, project2]) }
+
+      let(:project_to_unassign) { project2 }
+      let(:runner_project_to_unassign) { runner.runner_projects.find_by_project_id(project_to_unassign.id) }
+      let(:delete_route_path) do
+        admin_namespace_project_runner_project_path(
+          id: runner_project_to_unassign,
+          project_id: project_to_unassign,
+          namespace_id: project_to_unassign.parent
+        )
+      end
 
       before do
         visit edit_admin_runner_path(runner)
       end
 
-      it 'removed project runner from project' do
+      it 'removes project runner from project' do
         within_testid('assigned-projects') do
-          click_on 'Disable'
+          find("a[href='#{delete_route_path}']").click
         end
 
         new_runner_project = find_by_testid('unassigned-projects')
 
         expect(page).to have_content('Runner unassigned from project.')
-        expect(new_runner_project).to have_content(project1.name)
+        expect(new_runner_project).to have_content(project_to_unassign.name)
       end
     end
   end

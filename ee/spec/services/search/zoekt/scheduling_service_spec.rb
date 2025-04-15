@@ -13,10 +13,19 @@ RSpec.describe ::Search::Zoekt::SchedulingService, :clean_gitlab_redis_shared_st
     allow(described_class).to receive(:logger).and_return(logger)
   end
 
-  shared_examples 'a execute_every task' do
-    it 'uses cache', :clean_gitlab_redis_shared_state do
-      expect(Gitlab::Redis::SharedState).to receive(:with)
+  shared_examples 'a execute_every task' do |opts = {}|
+    let(:redis_spy) { instance_spy(Redis) }
+    let(:period) { opts[:period] }
+
+    it 'uses cache when given a cache period', :clean_gitlab_redis_shared_state do
+      allow(Gitlab::Redis::SharedState).to receive(:with).and_yield(redis_spy)
       service.execute
+
+      if period.present?
+        expect(redis_spy).to have_received(:set).with(service.cache_key, 1, ex: period, nx: true)
+      else
+        expect(redis_spy).not_to have_received(:set).with(service.cache_key, anything, anything)
+      end
     end
 
     context 'when on development environment', :clean_gitlab_redis_shared_state do
@@ -34,6 +43,14 @@ RSpec.describe ::Search::Zoekt::SchedulingService, :clean_gitlab_redis_shared_st
     it 'includes the keys from CONFIG' do
       described_class::CONFIG.each_key do |key|
         expect(described_class::TASKS.include?(key)).to be_truthy
+      end
+    end
+
+    described_class::CONFIG.each do |key, opts|
+      context "with proper cache period for dispatch task '#{key}'" do
+        let(:task) { key }
+
+        it_behaves_like 'a execute_every task', period: opts[:period]
       end
     end
   end
@@ -92,9 +109,38 @@ RSpec.describe ::Search::Zoekt::SchedulingService, :clean_gitlab_redis_shared_st
   end
 
   describe '#cache_key' do
-    it 'is formatted correctly based on task name' do
-      %i[foo bar baz].each do |task|
-        expect(described_class.new(task).cache_key).to eq("search/zoekt/scheduling_service:execute_every:#{task}")
+    context 'with tasks that have empty cache periods' do
+      it 'is formatted correctly based on task name' do
+        %i[foo bar baz].each do |task|
+          expect(described_class.new(task).cache_key).to eq("search/zoekt/scheduling_service:execute_every:-:#{task}")
+        end
+      end
+    end
+
+    context 'with tasks that have cache periods configured' do
+      it 'is formatted correctly based on task name and cache period' do
+        %i[lost_nodes_check].each do |task|
+          svc = described_class.new(task)
+          expect(svc.cache_key).to eq("search/zoekt/scheduling_service:execute_every:#{svc.cache_period}:#{task}")
+        end
+      end
+    end
+  end
+
+  describe '#cache_period' do
+    context 'with a task from CONFIG' do
+      it 'returns the period when configured' do
+        expect(described_class.new(:lost_nodes_check).cache_period).to eq(10.minutes)
+      end
+
+      it 'returns nil when not configured' do
+        expect(described_class.new(:mark_indices_as_ready).cache_period).to be_nil
+      end
+    end
+
+    context 'with a task not from CONFIG' do
+      it 'returns nil' do
+        expect(described_class.new(:foo).cache_period).to be_nil
       end
     end
   end
@@ -162,46 +208,56 @@ RSpec.describe ::Search::Zoekt::SchedulingService, :clean_gitlab_redis_shared_st
           expect { execute_task }.not_to change { zoekt_index2.zoekt_enabled_namespace.reload.search }
         end
       end
-
-      it_behaves_like 'a execute_every task'
     end
   end
 
-  describe '#dot_com_rollout' do
-    let(:task) { :dot_com_rollout }
+  describe '#index_mismatched_watermark_check' do
+    let(:task) { :index_mismatched_watermark_check }
+    let(:logger) { instance_double(Logger) }
 
-    it 'returns false unless saas' do
-      expect(execute_task).to be(false)
+    before do
+      allow_next_instance_of(described_class) do |instance|
+        allow(instance).to receive(:logger).and_return(logger)
+        allow(instance).to receive(:build_structured_payload) do |**payload|
+          payload
+        end
+      end
+
+      allow(logger).to receive(:info)
     end
 
-    context 'when on .com', :saas do
-      let_it_be(:group) { create(:group) }
-      let_it_be(:subscription) { create(:gitlab_subscription, namespace: group) }
-      let_it_be(:root_storage_statistics) { create(:namespace_root_storage_statistics, namespace: group) }
-
-      it_behaves_like 'a execute_every task'
-
-      context 'when feature flag is disabled' do
-        before do
-          stub_feature_flags(zoekt_dot_com_rollout: false)
-        end
-
-        it 'returns false' do
-          create(:zoekt_enabled_namespace)
-
-          expect(execute_task).to be(false)
-        end
+    context 'when there are no indices with mismatched watermark levels' do
+      before do
+        allow(Search::Zoekt::Index).to receive_message_chain(:with_mismatched_watermark_levels, :exists?)
+          .and_return(false)
       end
 
-      it 'creates an enabled namespace for namespaces with active subscriptions' do
-        another_group = create(:group)
-        create(:gitlab_subscription, namespace: another_group, end_date: 2.weeks.ago)
-        create(:namespace_root_storage_statistics, namespace: another_group)
-
-        expect { execute_task }.to change { ::Search::Zoekt::EnabledNamespace.count }.by(1)
-
-        expect(::Search::Zoekt::EnabledNamespace.pluck(:root_namespace_id)).to contain_exactly(group.id)
+      it 'returns false' do
+        expect(execute_task).to be false
       end
+    end
+
+    context 'when there are indices with mismatched watermark levels' do
+      before do
+        allow(Search::Zoekt::Index).to receive_message_chain(:with_mismatched_watermark_levels, :exists?)
+          .and_return(true)
+        allow(Search::Zoekt::Index).to receive_message_chain(:with_mismatched_watermark_levels, :count)
+          .and_return(5)
+      end
+
+      it 'logs a message with the count of mismatched indices' do
+        expected_payload = {
+          task: :index_mismatched_watermark_check,
+          message: 'Detected indices with mismatched watermarks',
+          count: 5
+        }
+
+        execute_task
+
+        expect(logger).to have_received(:info).with(expected_payload)
+      end
+
+      it_behaves_like 'a execute_every task', period: 10.minutes
     end
   end
 
@@ -232,247 +288,8 @@ RSpec.describe ::Search::Zoekt::SchedulingService, :clean_gitlab_redis_shared_st
   describe '#node_assignment' do
     let(:task) { :node_assignment }
 
-    let_it_be(:namespace) { create(:group) }
-    let_it_be_with_reload(:namespace_statistics) { create(:namespace_root_storage_statistics, repository_size: 1000) }
-    let_it_be_with_reload(:namespace_with_statistics) do
-      create(:group, :with_hierarchy, root_storage_statistics: namespace_statistics, children: 1, depth: 3)
-    end
-
-    context 'when feature flag is disabled' do
-      before do
-        stub_feature_flags(zoekt_node_assignment: false)
-      end
-
-      it 'returns false' do
-        expect(execute_task).to be(false)
-      end
-    end
-
-    context 'when some zoekt enabled namespaces missing zoekt index' do
-      let(:logger) { instance_double(::Search::Zoekt::Logger) }
-      let_it_be(:zkt_enabled_namespace) { create(:zoekt_enabled_namespace, namespace: namespace.root_ancestor) }
-      let_it_be(:zkt_enabled_namespace2) do
-        create(:zoekt_enabled_namespace, namespace: namespace_with_statistics.root_ancestor)
-      end
-
-      let_it_be(:zoekt_replica) { create(:zoekt_replica, :ready, zoekt_enabled_namespace: zkt_enabled_namespace2) }
-
-      before do
-        allow(Search::Zoekt::Logger).to receive(:build).and_return(logger)
-      end
-
-      context 'when there are no online nodes' do
-        before do
-          allow(Search::Zoekt::Node).to receive(:online).and_return(Search::Zoekt::Node.none)
-        end
-
-        it 'returns false and does nothing' do
-          expect(execute_task).to be(false)
-          expect(Search::Zoekt::EnabledNamespace).not_to receive(:with_missing_indices)
-        end
-      end
-
-      context 'when there is not enough space in any nodes' do
-        before do
-          node.update_column(:total_bytes, 100)
-        end
-
-        it 'does not creates a record of Search::Zoekt::Index for the namespace' do
-          node_free_space = node.total_bytes - node.used_bytes
-          expect(namespace_statistics.repository_size).to be > node_free_space
-          expect(zkt_enabled_namespace.indices).to be_empty
-          expect(zkt_enabled_namespace2.indices).to be_empty
-          expect(Search::Zoekt::Node).to receive(:online).and_call_original
-          expect(logger).to receive(:error).with({ 'class' => described_class.to_s, 'task' => task,
-                                                          'message' => "RootStorageStatistics isn't available",
-                                                          'zoekt_enabled_namespace_id' => zkt_enabled_namespace.id }
-          )
-          expect(logger).to receive(:error).with({ 'class' => described_class.to_s, 'task' => task,
-                                                          'message' => 'Namespace is too big even for multiple indices',
-                                                          'zoekt_enabled_namespace_id' => zkt_enabled_namespace2.id })
-          expect { execute_task }.not_to change { Search::Zoekt::Index.count }
-          expect(zkt_enabled_namespace.indices).to be_empty
-          expect(zkt_enabled_namespace2.indices).to be_empty
-        end
-
-        context 'when there is space for the repository but not for the WATERMARK_LIMIT_LOW' do
-          before do
-            node.update_column(:total_bytes,
-              (namespace_statistics.repository_size * described_class::BUFFER_FACTOR) + node.used_bytes)
-          end
-
-          it 'does not creates a record of Search::Zoekt::Index for the namespace' do
-            node_free_space = node.total_bytes - node.used_bytes
-            # Assert that node's free space is equal to the repository_size times BUFFER_FACTOR
-            expect(namespace_statistics.repository_size * described_class::BUFFER_FACTOR).to eq node_free_space
-            expect(zkt_enabled_namespace.indices).to be_empty
-            expect(zkt_enabled_namespace2.indices).to be_empty
-            expect(Search::Zoekt::Node).to receive(:online).and_call_original
-            expect(logger).to receive(:error).with({ 'class' => described_class.to_s, 'task' => task,
-                                                    'message' => "RootStorageStatistics isn't available",
-                                                    'zoekt_enabled_namespace_id' => zkt_enabled_namespace.id }
-            )
-            expect(logger).to receive(:error).with({ 'class' => described_class.to_s, 'task' => task,
-                                                    'message' => 'Namespace is too big even for multiple indices',
-                                                    'zoekt_enabled_namespace_id' => zkt_enabled_namespace2.id }
-            )
-            expect { execute_task }.not_to change { Search::Zoekt::Index.count }
-            expect(zkt_enabled_namespace.indices).to be_empty
-            expect(zkt_enabled_namespace2.indices).to be_empty
-          end
-        end
-      end
-
-      context 'when there is enough space in the node' do
-        context 'when a new record of Search::Zoekt::Index could not be saved' do
-          it 'logs error' do
-            expect(zkt_enabled_namespace.indices).to be_empty
-            expect(zkt_enabled_namespace2.indices).to be_empty
-            expect(Search::Zoekt::Node).to receive(:online).and_call_original
-            expect(logger).to receive(:error).with({ 'class' => described_class.to_s, 'task' => task,
-                                                    'message' => "RootStorageStatistics isn't available",
-                                                    'zoekt_enabled_namespace_id' => zkt_enabled_namespace.id }
-            )
-            allow_next_instance_of(Search::Zoekt::Index) do |instance|
-              allow(instance).to receive(:valid?).and_return(false)
-            end
-            expect(logger).to receive(:error).with(hash_including('zoekt_index', 'class' => described_class.to_s,
-              'task' => task, 'message' => 'Could not save Search::Zoekt::Index'))
-            expect { execute_task }.not_to change { Search::Zoekt::Index.count }
-            expect(zkt_enabled_namespace.indices).to be_empty
-            expect(zkt_enabled_namespace2.indices).to be_empty
-          end
-        end
-
-        it 'creates a record of Search::Zoekt::Index with state pending for the namespace which has statistics' do
-          expect(zkt_enabled_namespace.indices).to be_empty
-          expect(zkt_enabled_namespace2.indices).to be_empty
-          expect(Search::Zoekt::Node).to receive(:online).and_call_original
-          expect(logger).to receive(:error).with({ 'class' => described_class.to_s, 'task' => task,
-                                                  'message' => "RootStorageStatistics isn't available",
-                                                  'zoekt_enabled_namespace_id' => zkt_enabled_namespace.id }
-          )
-          expect { execute_task }.to change { Search::Zoekt::Index.count }.by(1)
-          expect(zkt_enabled_namespace.indices).to be_empty
-          index = zkt_enabled_namespace2.indices.last
-          expect(index).not_to be_nil
-          expect(index.namespace_id).to eq zkt_enabled_namespace2.root_namespace_id
-          expect(index.reserved_storage_bytes).not_to be_nil
-          expect(index).to be_pending
-        end
-
-        context 'when storage_size for a namespace is 0' do
-          before do
-            namespace_statistics.update_column(:repository_size, 0)
-          end
-
-          it 'creates a record of Search::Zoekt::Index with state ready for the namespace which has statistics' do
-            expect(zkt_enabled_namespace.indices).to be_empty
-            expect(zkt_enabled_namespace2.indices).to be_empty
-            expect(Search::Zoekt::Node).to receive(:online).and_call_original
-            expect(logger).to receive(:error).with({ 'class' => described_class.to_s, 'task' => task,
-                                                     'message' => "RootStorageStatistics isn't available",
-                                                     'zoekt_enabled_namespace_id' => zkt_enabled_namespace.id }
-            )
-            expect { execute_task }.to change { Search::Zoekt::Index.count }.by(1)
-            expect(zkt_enabled_namespace.indices).to be_empty
-            index = zkt_enabled_namespace2.indices.last
-            expect(index).not_to be_nil
-            expect(index.namespace_id).to eq zkt_enabled_namespace2.root_namespace_id
-            expect(index.reserved_storage_bytes).not_to be_nil
-            expect(index).to be_ready
-          end
-        end
-
-        it 'assigns the index to a replica' do
-          expect(zkt_enabled_namespace.indices).to be_empty
-          expect(zkt_enabled_namespace2.indices).to be_empty
-          expect(Search::Zoekt::Node).to receive(:online).and_call_original
-          expect(logger).to receive(:error).with({ 'class' => described_class.to_s, 'task' => task,
-                                                  'message' => "RootStorageStatistics isn't available",
-                                                  'zoekt_enabled_namespace_id' => zkt_enabled_namespace.id }
-          )
-          expect { execute_task }.to change { Search::Zoekt::Index.count }.by(1)
-          expect(zkt_enabled_namespace.indices).to be_empty
-          execute_task
-
-          index = zkt_enabled_namespace2.indices.last
-          expect(index.replica).to be_present
-        end
-      end
-
-      context 'for a big namespace when it can not be accommodated in a single node' do
-        let_it_be(:project) { create(:project, :repository, namespace: namespace_with_statistics) }
-        let_it_be(:project2) { create(:project, :repository, namespace: namespace_with_statistics.children.first) }
-        let_it_be_with_reload(:project_stat1) { create(:project_statistics, project: project, with_data: true) }
-        let_it_be_with_reload(:project_stat2) do
-          create(:project_statistics, project: project2, with_data: true, size_multiplier: 18)
-        end
-
-        before do
-          node.update_column(:total_bytes, 100)
-        end
-
-        context 'when all projects repository_size is 0' do
-          before do
-            ProjectStatistics.where(id: [project_stat1.id, project_stat2.id]).update_all(repository_size: 0)
-          end
-
-          it 'creates single index in ready state' do
-            expect(logger).to receive(:error).with({ 'class' => described_class.to_s, 'task' => task,
-                                                     'message' => "RootStorageStatistics isn't available",
-                                                     'zoekt_enabled_namespace_id' => zkt_enabled_namespace.id }
-            )
-            expect { execute_task }.to change { Search::Zoekt::Index.count }.by(1)
-            indices = zkt_enabled_namespace2.indices
-            expect(indices.count).to eq 1
-            expect(indices.first.metadata['project_id_from']).to eq namespace_with_statistics.all_projects.first.id
-            expect(indices.first).to be_ready
-          end
-        end
-
-        context 'when a namespace can be accommodated within 5 nodes' do
-          before do
-            create_list(:zoekt_node, 4)
-          end
-
-          it 'creates multiple indices in pending state' do
-            expect(logger).to receive(:error).with({ 'class' => described_class.to_s, 'task' => task,
-                                                     'message' => "RootStorageStatistics isn't available",
-                                                     'zoekt_enabled_namespace_id' => zkt_enabled_namespace.id }
-            )
-
-            expect { execute_task }.to change { Search::Zoekt::Index.count }.by(2)
-            indices = zkt_enabled_namespace2.indices
-            expect(indices.count).to eq 2
-            expect(indices.first.metadata['project_id_from']).to eq namespace_with_statistics.all_projects.first.id
-            expect(indices.first.metadata['project_id_to']).to eq namespace_with_statistics.all_projects.first.id
-            expect(indices.last.metadata['project_id_from']).to eq namespace_with_statistics.all_projects.last.id
-            expect(indices.first).to be_pending
-            expect(indices.last).to be_pending
-          end
-        end
-
-        context 'when a namespace can not be accommodated within 5 nodes' do
-          before do
-            project_stat1.update_column(:repository_size, 100)
-            project_stat2.update_column(:repository_size, 100)
-          end
-
-          it 'does not create any indices and log error' do
-            expect(logger).to receive(:error).with({ 'class' => described_class.to_s, 'task' => task,
-                                                     'message' => "RootStorageStatistics isn't available",
-                                                     'zoekt_enabled_namespace_id' => zkt_enabled_namespace.id }
-            )
-
-            expect(logger).to receive(:error).with({ 'class' => described_class.to_s, 'task' => task,
-                                                     'message' => 'Namespace is too big even for multiple indices',
-                                                     'zoekt_enabled_namespace_id' => zkt_enabled_namespace2.id }
-            )
-            expect { execute_task }.not_to change { Search::Zoekt::Index.count }
-          end
-        end
-      end
+    it 'returns nil' do
+      expect(execute_task).to be_nil
     end
   end
 
@@ -514,7 +331,11 @@ RSpec.describe ::Search::Zoekt::SchedulingService, :clean_gitlab_redis_shared_st
 
   describe '#initial_indexing' do
     let(:task) { :initial_indexing }
-    let_it_be_with_reload(:index) { create(:zoekt_index, state: :pending) }
+    let_it_be_with_reload(:online_node) { create(:zoekt_node) }
+    let_it_be_with_reload(:offline_node) { create(:zoekt_node, :offline) }
+    let_it_be_with_reload(:index1) { create(:zoekt_index, state: :pending, node: online_node) }
+    let_it_be_with_reload(:index2) { create(:zoekt_index, state: :pending, node: online_node) }
+    let_it_be_with_reload(:index3) { create(:zoekt_index, state: :pending, node: offline_node) }
 
     context 'when there are no zoekt_indices in pending state' do
       before do
@@ -526,8 +347,48 @@ RSpec.describe ::Search::Zoekt::SchedulingService, :clean_gitlab_redis_shared_st
       end
     end
 
-    it 'publishes the event Search::Zoekt::InitialIndexingEvent for the pending indices' do
-      expect { execute_task }.to publish_event(Search::Zoekt::InitialIndexingEvent).with({ index_id: index.id })
+    context 'when there are pending indices on online nodes' do
+      it 'publishes the event Search::Zoekt::InitialIndexingEvent for pending indices on online nodes' do
+        expect { execute_task }.to publish_event(Search::Zoekt::InitialIndexingEvent)
+          .with({ index_id: index1.id }).and publish_event(Search::Zoekt::InitialIndexingEvent)
+          .with({ index_id: index2.id })
+      end
+
+      it 'does not publish events for pending indices on offline nodes' do
+        allow(Search::Zoekt::Node).to receive(:online).and_return(Search::Zoekt::Node.where(id: online_node.id))
+
+        # Double check that our offline node's index is not processed
+        expect { execute_task }.not_to publish_event(Search::Zoekt::InitialIndexingEvent)
+          .with({ index_id: index3.id })
+      end
+    end
+
+    context 'when there are more pending indices than the limit per node' do
+      let_it_be(:indices) do
+        create_list(:zoekt_index, described_class::INITIAL_INDEXING_LIMIT, state: :pending, node: online_node)
+      end
+
+      let_it_be(:extra_index) do
+        create(:zoekt_index, state: :pending, node: online_node)
+      end
+
+      it 'respects the INITIAL_INDEXING_LIMIT per node' do
+        # We should process INITIAL_INDEXING_LIMIT indices and not process the extra one
+        expect { execute_task }.not_to publish_event(Search::Zoekt::InitialIndexingEvent)
+          .with({ index_id: extra_index.id })
+      end
+    end
+
+    context 'with multiple nodes having pending indices' do
+      let_it_be_with_reload(:another_online_node) { create(:zoekt_node) }
+      let_it_be_with_reload(:another_index) { create(:zoekt_index, state: :pending, node: another_online_node) }
+
+      it 'processes pending indices for each node up to the limit' do
+        expect { execute_task }.to publish_event(Search::Zoekt::InitialIndexingEvent)
+          .with({ index_id: index1.id }).and publish_event(Search::Zoekt::InitialIndexingEvent)
+          .with({ index_id: index2.id }).and publish_event(Search::Zoekt::InitialIndexingEvent)
+          .with({ index_id: another_index.id })
+      end
     end
   end
 
@@ -574,17 +435,6 @@ RSpec.describe ::Search::Zoekt::SchedulingService, :clean_gitlab_redis_shared_st
     it 'calls ReplicaStateService.execute' do
       expect(::Search::Zoekt::ReplicaStateService).to receive(:execute)
       execute_task
-    end
-
-    context 'when zoekt replica state updates FF is disabled' do
-      before do
-        stub_feature_flags(zoekt_replica_state_updates: false)
-      end
-
-      it 'returns false and does not do anything' do
-        expect(::Search::Zoekt::ReplicaStateService).not_to receive(:execute)
-        expect(execute_task).to be(false)
-      end
     end
   end
 
@@ -753,33 +603,6 @@ RSpec.describe ::Search::Zoekt::SchedulingService, :clean_gitlab_redis_shared_st
     end
   end
 
-  describe '#index_mismatched_watermark_check' do
-    let(:task) { :index_mismatched_watermark_check }
-
-    context 'when no indexes have mismatched watermark levels or negative reserved storage bytes' do
-      it 'does nothing, publishes no events' do
-        expect { execute_task }.not_to publish_event(Search::Zoekt::IndexWatermarkChangedEvent)
-      end
-    end
-
-    context 'when indexes have mismatched watermark levels' do
-      it 'publishes a Search::Zoekt::IndexWatermarkChangedEvent' do
-        idx = create(:zoekt_index, :low_watermark_exceeded)
-        idx.healthy!
-
-        expect { execute_task }.to publish_event(Search::Zoekt::IndexWatermarkChangedEvent)
-      end
-    end
-
-    context 'when indexes have negative reserved storage bytes' do
-      it 'publishes a Search::Zoekt::IndexWatermarkChangedEvent' do
-        create(:zoekt_index, :negative_reserved_storage_bytes)
-
-        expect { execute_task }.to publish_event(Search::Zoekt::IndexWatermarkChangedEvent)
-      end
-    end
-  end
-
   describe '#repo_to_index_check' do
     let(:task) { :repo_to_index_check }
     let_it_be(:pending_repo) { create(:zoekt_repository) }
@@ -841,28 +664,6 @@ RSpec.describe ::Search::Zoekt::SchedulingService, :clean_gitlab_redis_shared_st
     end
   end
 
-  describe '#adjust_indices_reserved_storage_bytes' do
-    let(:task) { :adjust_indices_reserved_storage_bytes }
-
-    context 'when should_be_reserved_storage_bytes_adjusted scope returns no indices' do
-      it 'does not publishes an AdjustIndicesReservedStorageBytesEvent' do
-        allow(Search::Zoekt::Index).to receive_message_chain(:should_be_reserved_storage_bytes_adjusted, :exists?)
-          .and_return(false)
-
-        expect { execute_task }.not_to publish_event(Search::Zoekt::AdjustIndicesReservedStorageBytesEvent)
-      end
-    end
-
-    context 'when should_be_reserved_storage_bytes_adjusted scope returns indices' do
-      it 'publishes an AdjustIndicesReservedStorageBytesEvent' do
-        allow(Search::Zoekt::Index).to receive_message_chain(:should_be_reserved_storage_bytes_adjusted, :exists?)
-          .and_return(true)
-
-        expect { execute_task }.to publish_event(Search::Zoekt::AdjustIndicesReservedStorageBytesEvent).with({})
-      end
-    end
-  end
-
   describe '#node_with_negative_unclaimed_storage_bytes_check' do
     let(:task) { :node_with_negative_unclaimed_storage_bytes_check }
     let_it_be(:negative_node) { create(:zoekt_node, :enough_free_space) }
@@ -878,6 +679,42 @@ RSpec.describe ::Search::Zoekt::SchedulingService, :clean_gitlab_redis_shared_st
         node_ids: [negative_node].map(&:id)
       }
       expect { execute_task }.to publish_event(Search::Zoekt::NodeWithNegativeUnclaimedStorageEvent).with(expected)
+    end
+  end
+
+  describe '#force_update_overprovisioned_index' do
+    let(:task) { :force_update_overprovisioned_index }
+
+    context 'when with_latest_used_storage_bytes_updated_at indices do not exist' do
+      let_it_be(:index) { create(:zoekt_index, :stale_used_storage_bytes_updated_at, :overprovisioned) }
+
+      it 'does not publishes an ForceUpdateOverprovisionedIndexEvent' do
+        expect { execute_task }.not_to publish_event(Search::Zoekt::ForceUpdateOverprovisionedIndexEvent)
+      end
+    end
+
+    context 'when with_latest_used_storage_bytes_updated_at indices exists but they are not overprovisioned' do
+      let_it_be(:index) { create(:zoekt_index, :latest_used_storage_bytes, :ready) }
+
+      it 'does not publishes an ForceUpdateOverprovisionedIndexEvent' do
+        expect { execute_task }.not_to publish_event(Search::Zoekt::ForceUpdateOverprovisionedIndexEvent)
+      end
+    end
+
+    context 'when with_latest_used_storage_bytes_updated_at indices exists but they are not ready' do
+      let_it_be(:index) { create(:zoekt_index, :latest_used_storage_bytes, :overprovisioned) }
+
+      it 'does not publishes an ForceUpdateOverprovisionedIndexEvent' do
+        expect { execute_task }.not_to publish_event(Search::Zoekt::ForceUpdateOverprovisionedIndexEvent)
+      end
+    end
+
+    context 'when with_latest_used_storage_bytes_updated_at indices exists and they are overprovisioned and ready' do
+      let_it_be(:index) { create(:zoekt_index, :latest_used_storage_bytes, :overprovisioned, :ready) }
+
+      it 'publishes an ForceUpdateOverprovisionedIndexEvent' do
+        expect { execute_task }.to publish_event(Search::Zoekt::ForceUpdateOverprovisionedIndexEvent)
+      end
     end
   end
 end

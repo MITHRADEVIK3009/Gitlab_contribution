@@ -87,6 +87,12 @@ RSpec.describe RemoteDevelopment::GroupPolicy, feature_category: :workspaces do
   #       https://docs.gitlab.com/ee/development/permissions/custom_roles.html#refactoring-abilities
   # This may be generalized in the future for use across all policy specs
   # Issue: https://gitlab.com/gitlab-org/gitlab/-/issues/463453
+  #
+  # @param user [User] the user making the request.
+  # @param group [Group] the group that is the subject of the request.
+  # @param policy_class [GroupPolicy] the policy class.
+  # @param ability [Symbol] the ability needed by the user to allow the request.
+  # @return [nil] This method does not return any value.
   def debug_policies(user, group, policy_class, ability)
     puts "\n\nPolicy debug for #{policy_class} policy:\n"
     puts "user: #{user.username} (id: #{user.id}, admin: #{user.admin?}, " \

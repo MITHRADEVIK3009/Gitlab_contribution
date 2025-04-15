@@ -8,9 +8,13 @@ RSpec.describe Ci::JobTokenScope::AddProjectService, feature_category: :continuo
 
   let_it_be(:current_user) { create(:user, maintainer_of: project, developer_of: target_project) }
 
-  let_it_be(:policies) { %w[read_containers read_packages] }
+  let_it_be(:policies) { %w[read_deployments read_packages] }
 
   let_it_be(:direction) { :inbound }
+
+  before do
+    allow(project).to receive(:job_token_policies_enabled?).and_return(true)
+  end
 
   subject(:service_result) do
     described_class.new(project, current_user).execute(target_project, default_permissions: false, policies: policies,
@@ -21,7 +25,7 @@ RSpec.describe Ci::JobTokenScope::AddProjectService, feature_category: :continuo
     context 'when the direction is inbound' do
       let(:expected_audit_message) do
         "Project #{target_project.full_path} was added to inbound list of allowed projects for #{project.full_path}, " \
-          "with default permissions: false, job token policies: read_containers, read_packages"
+          "with default permissions: false, job token policies: read_deployments, read_packages"
       end
 
       let(:audit_event) do
@@ -45,13 +49,13 @@ RSpec.describe Ci::JobTokenScope::AddProjectService, feature_category: :continuo
         service_result
       end
 
-      context 'when feature-flag `add_policies_to_ci_job_token` is disabled' do
+      context 'when job token policies are disabled' do
         let(:expected_audit_message) do
           "Project #{target_project.full_path} was added to inbound list of allowed projects for #{project.full_path}"
         end
 
         before do
-          stub_feature_flags(add_policies_to_ci_job_token: false)
+          allow(project).to receive(:job_token_policies_enabled?).and_return(false)
         end
 
         it 'audits the event without policies' do

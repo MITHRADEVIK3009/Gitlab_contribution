@@ -1,6 +1,6 @@
 <script>
 import { debounce } from 'lodash';
-import { GlCollapsibleListbox, GlFormTextarea } from '@gitlab/ui';
+import { GlCollapsibleListbox, GlFormTextarea, GlSprintf } from '@gitlab/ui';
 import { s__, sprintf } from '~/locale';
 import {
   EXCEPTION_KEY,
@@ -17,12 +17,15 @@ import { DEFAULT_DEBOUNCE_AND_THROTTLE_MS } from '~/lib/utils/constants';
 export default {
   i18n: {
     exceptionMessage: s__(
-      'ScanResultPolicy|Use this format for package paths: path/file.yaml@group-name/project-name. For multiple packages, separate paths with comma ",".',
+      'SecurityOrchestration|Use the format %{schemaStart}path-to-package@package-version%{schemaEnd}. For multiple packages, separate paths with commas. For example: path/file1.yaml@1.1.1, path/file2.yaml@2.2.2',
     ),
     errorMessage: s__(
       'SecurityOrchestration|Add project full path after @ to following exceptions: %{exceptions}',
     ),
     duplicatesError: s__('ScanResultPolicy|Duplicates will be removed'),
+    exceptionsPlaceholder: s__(
+      'ScanResultPolicy|Specify the packages where this license requires approval before use',
+    ),
   },
   EXCEPTION_TYPE_ITEMS: [
     {
@@ -38,6 +41,7 @@ export default {
   components: {
     GlCollapsibleListbox,
     GlFormTextarea,
+    GlSprintf,
   },
   props: {
     disabled: {
@@ -131,6 +135,7 @@ export default {
     <div v-if="withExceptions" class="gl-mt-4">
       <gl-form-textarea
         no-resize
+        :placeholder="$options.i18n.exceptionsPlaceholder"
         :value="convertedToStringPackages"
         @input="debouncedSetExceptions"
       />
@@ -138,7 +143,7 @@ export default {
       <p
         v-if="hasDuplicates && !hasValidationError"
         data-testid="error-duplicates-message"
-        class="gl-my-2 gl-text-red-500"
+        class="gl-my-2 gl-text-danger"
       >
         {{ $options.i18n.duplicatesError }}
       </p>
@@ -146,12 +151,18 @@ export default {
       <p
         v-if="hasValidationError"
         data-testid="error-validation-message"
-        class="gl-my-2 gl-text-red-500"
+        class="gl-my-2 gl-text-danger"
       >
         {{ errorMessage }}
       </p>
 
-      <p class="gl-mt-3">{{ $options.i18n.exceptionMessage }}</p>
+      <p data-testid="format-description" class="gl-mt-3">
+        <gl-sprintf :message="$options.i18n.exceptionMessage">
+          <template #schema="{ content }">
+            <code>{{ content }}</code>
+          </template>
+        </gl-sprintf>
+      </p>
     </div>
   </div>
 </template>

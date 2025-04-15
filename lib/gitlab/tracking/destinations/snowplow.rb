@@ -10,9 +10,17 @@ module Gitlab
 
         SNOWPLOW_NAMESPACE = 'gl'
 
+        def initialize
+          @event_eligibility_checker = Gitlab::Tracking::EventEligibilityChecker.new
+
+          return if batching_disabled?
+
+          Kernel.at_exit { tracker.flush(async: false) }
+        end
+
         override :event
         def event(category, action, label: nil, property: nil, value: nil, context: nil)
-          return unless enabled?
+          return unless @event_eligibility_checker.eligible?(action)
 
           tracker.track_struct_event(
             category: category,
@@ -24,6 +32,12 @@ module Gitlab
             tstamp: (Time.now.to_f * 1000).to_i
           )
           increment_total_events_counter
+        end
+
+        def emit_event_payload(payload)
+          # Using #input as the tracker doesn't have an option to track using a json object
+          # https://snowplow.github.io/snowplow-ruby-tracker/SnowplowTracker/Emitter.html#input-instance_method
+          emitter.input(payload)
         end
 
         def options(group)
@@ -70,14 +84,25 @@ module Gitlab
         end
 
         def emitter
-          SnowplowTracker::AsyncEmitter.new(
+          @emitter ||= SnowplowTracker::AsyncEmitter.new(
             endpoint: hostname,
-            options: {
-              protocol: protocol,
-              on_success: method(:increment_successful_events_emissions),
-              on_failure: method(:failure_callback)
-            }
+            options: emitter_options
           )
+        end
+
+        def emitter_options
+          {
+            protocol: protocol,
+            on_success: method(:increment_successful_events_emissions),
+            on_failure: method(:failure_callback),
+            method: 'post',
+            buffer_size: batching_disabled? ? 1 : 10
+          }
+        end
+
+        def batching_disabled?
+          # disable batching to make local development and testing easier
+          Rails.env.development? || Rails.env.test?
         end
 
         def failure_callback(success_count, failures)

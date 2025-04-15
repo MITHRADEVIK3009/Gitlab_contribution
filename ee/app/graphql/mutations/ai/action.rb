@@ -73,6 +73,8 @@ module Mutations
       end
 
       def resolve(**attributes)
+        started_at = Gitlab::Metrics::System.real_time
+
         verify_rate_limit!
 
         log_conditional_info(
@@ -90,10 +92,11 @@ module Mutations
 
         resource = find_resource(GlobalID.parse(resource_id), options[:project_id])
 
-        options[:referer_url] = context[:request].headers["Referer"] if method == :chat
-        options[:user_agent] = context[:request].headers["User-Agent"]
+        update_option_by_request_headers(method, options)
+
         thread = find_thread(options.delete(:thread_id)) || create_thread(options.delete(:conversation_type))
         options[:thread] = thread if thread
+        options[:started_at] = started_at
 
         response = Llm::ExecuteMethodService.new(current_user, resource, method, options).execute
 
@@ -110,6 +113,15 @@ module Mutations
 
       private
 
+      def update_option_by_request_headers(method, options)
+        options[:referer_url] = context[:request].headers["Referer"] if method == :chat
+        options[:user_agent] = context[:request].headers["User-Agent"]
+        options[:x_gitlab_client_type] = context[:request].headers['X-Gitlab-Client-Type']
+        options[:x_gitlab_client_version] = context[:request].headers['X-Gitlab-Client-Version']
+        options[:x_gitlab_client_name] = context[:request].headers['X-Gitlab-Client-Name']
+        options[:x_gitlab_interface] = context[:request].headers['X-Gitlab-Interface']
+      end
+
       def find_resource(resource_id, project_id)
         return unless resource_id
         return find_commit_in_project(resource_id, project_id) if resource_id.model_class == Commit
@@ -122,7 +134,7 @@ module Mutations
 
         current_user.ai_conversation_threads.find(thread_id.model_id)
       rescue ActiveRecord::RecordNotFound
-        raise Gitlab::Graphql::Errors::ArgumentError, "Thread #{thread_id.model_id} is not found."
+        raise Gitlab::Graphql::Errors::ArgumentError, "Thread not found. It may have expired."
       end
 
       def create_thread(conversation_type)

@@ -3,8 +3,6 @@ import { s__ } from '~/locale';
 
 export * from './shared';
 
-export const averageSeriesName = s__('DORA4Metrics|Average (last %{days}d)');
-
 export const CHART_TITLE = s__('DORA4Metrics|Deployment frequency');
 
 export const areaChartOptions = {
@@ -24,5 +22,5 @@ export const chartDescriptionText = s__(
 );
 
 export const chartDocumentationHref = helpPagePath('user/analytics/ci_cd_analytics', {
-  anchor: 'view-dora-deployment-frequency-chart',
+  anchor: 'view-cicd-analytics',
 });

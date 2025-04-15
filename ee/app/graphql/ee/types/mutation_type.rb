@@ -57,18 +57,25 @@ module EE
         mount_mutation ::Mutations::Iterations::Cadences::Destroy
         mount_mutation ::Mutations::MemberRoles::Update
         mount_mutation ::Mutations::MemberRoles::Create, experiment: { milestone: '16.5' }
-        mount_mutation ::Mutations::MemberRoles::CreateAdmin, experiment: { milestone: '17.7' }
+        mount_mutation ::Mutations::MemberRoles::Admin::Create, experiment: { milestone: '17.7' }
+        mount_mutation ::Mutations::MemberRoles::Admin::Update, experiment: { milestone: '17.10' }
+        mount_mutation ::Mutations::MemberRoles::Admin::Delete, experiment: { milestone: '17.10' }
         mount_mutation ::Mutations::MemberRoles::Delete, experiment: { milestone: '16.7' }
         mount_mutation ::Mutations::RequirementsManagement::CreateRequirement
         mount_mutation ::Mutations::RequirementsManagement::ExportRequirements
         mount_mutation ::Mutations::RequirementsManagement::UpdateRequirement
         mount_mutation ::Mutations::SecretsManagement::ProjectSecretsManagerInitialize
         mount_mutation ::Mutations::SecretsManagement::ProjectSecretCreate
+        mount_mutation ::Mutations::SecretsManagement::ProjectSecretDelete
+        mount_mutation ::Mutations::SecretsManagement::Permissions::Update
+        mount_mutation ::Mutations::SecretsManagement::Permissions::Delete
         mount_mutation ::Mutations::Security::Finding::CreateIssue
         mount_mutation ::Mutations::Security::Finding::CreateMergeRequest
         mount_mutation ::Mutations::Security::Finding::CreateVulnerability, experiment: { milestone: '17.5' }
         mount_mutation ::Mutations::Security::Finding::Dismiss
         mount_mutation ::Mutations::Security::Finding::RevertToDetected
+        mount_mutation ::Mutations::Security::Finding::SeverityOverride
+        mount_mutation ::Mutations::Vulnerabilities::Archival::Archive, experiment: { milestone: '17.10' }
         mount_mutation ::Mutations::Vulnerabilities::Create
         mount_mutation ::Mutations::Vulnerabilities::BulkDismiss
         mount_mutation ::Mutations::Vulnerabilities::RemoveAllFromProject
@@ -79,6 +86,8 @@ module EE
         mount_mutation ::Mutations::Vulnerabilities::CreateIssueLink
         mount_mutation ::Mutations::Vulnerabilities::CreateExternalIssueLink
         mount_mutation ::Mutations::Vulnerabilities::DestroyExternalIssueLink
+        mount_mutation ::Mutations::Vulnerabilities::BulkSeverityOverride
+        mount_mutation ::Mutations::Vulnerabilities::CreateIssue, experiment: { milestone: '17.9' }
         mount_mutation ::Mutations::Boards::UpdateEpicUserPreferences,
           deprecated: { reason: 'Replaced by WorkItem type', milestone: '17.5' }
         mount_mutation ::Mutations::Boards::EpicBoards::Create,
@@ -101,6 +110,7 @@ module EE
         mount_mutation ::Mutations::BranchRules::ExternalStatusChecks::Create, experiment: { milestone: '16.11' }
         mount_mutation ::Mutations::BranchRules::ExternalStatusChecks::Update, experiment: { milestone: '17.0' }
         mount_mutation ::Mutations::BranchRules::ExternalStatusChecks::Destroy, experiment: { milestone: '17.0' }
+        mount_mutation ::Mutations::Projects::BranchRules::SquashOptions::Delete, experiment: { milestone: '17.9' }
         mount_mutation ::Mutations::InstanceSecurityDashboard::AddProject
         mount_mutation ::Mutations::InstanceSecurityDashboard::RemoveProject
         mount_mutation ::Mutations::DastOnDemandScans::Create
@@ -133,7 +143,8 @@ module EE
         mount_mutation ::Mutations::IncidentManagement::IssuableResourceLink::Create
         mount_mutation ::Mutations::IncidentManagement::IssuableResourceLink::Destroy
         mount_mutation ::Mutations::AppSec::Fuzzing::Coverage::Corpus::Create
-        mount_mutation ::Mutations::Projects::SetComplianceFramework
+        mount_mutation ::Mutations::Projects::SetComplianceFramework,
+          deprecated: { reason: 'Use mutation ProjectUpdateComplianceFrameworks instead of this', milestone: '17.11' }
         mount_mutation ::Mutations::Projects::ProjectSettingsUpdate, experiment: { milestone: '16.9' }
         mount_mutation ::Mutations::Projects::InitializeProductAnalytics
         mount_mutation ::Mutations::Projects::ProductAnalyticsProjectSettingsUpdate
@@ -159,6 +170,12 @@ module EE
         mount_mutation ::Mutations::RemoteDevelopment::WorkspaceOperations::Update
         mount_mutation ::Mutations::RemoteDevelopment::NamespaceClusterAgentMappingOperations::Create
         mount_mutation ::Mutations::RemoteDevelopment::NamespaceClusterAgentMappingOperations::Delete
+        mount_mutation ::Mutations::RemoteDevelopment::OrganizationClusterAgentMappingOperations::Create, experiment: {
+          milestone: '17.11'
+        }
+        mount_mutation ::Mutations::RemoteDevelopment::OrganizationClusterAgentMappingOperations::Delete, experiment: {
+          milestone: '17.11'
+        }
         mount_mutation ::Mutations::AuditEvents::Streaming::Headers::Destroy
         mount_mutation ::Mutations::AuditEvents::Streaming::Headers::Create
         mount_mutation ::Mutations::AuditEvents::Streaming::Headers::Update
@@ -184,7 +201,6 @@ module EE
         mount_mutation ::Mutations::AuditEvents::Instance::AmazonS3Configurations::Delete
         mount_mutation ::Mutations::AuditEvents::Instance::AmazonS3Configurations::Update
         mount_mutation ::Mutations::AuditEvents::Instance::GoogleCloudLoggingConfigurations::Create
-        mount_mutation ::Mutations::Forecasting::BuildForecast, experiment: { milestone: '16.0' }
         mount_mutation ::Mutations::AuditEvents::Streaming::InstanceHeaders::Create
         mount_mutation ::Mutations::AuditEvents::Streaming::InstanceHeaders::Update
         mount_mutation ::Mutations::AuditEvents::Streaming::InstanceHeaders::Destroy
@@ -195,6 +211,7 @@ module EE
           reason: 'CVS has been enabled permanently. See [this ' \
             'epic](https://gitlab.com/groups/gitlab-org/-/epics/11474) for more information'
         }
+        mount_mutation ::Mutations::Security::CiConfiguration::SetSecretPushProtection
         mount_mutation ::Mutations::Security::CiConfiguration::SetPreReceiveSecretDetection
         mount_mutation ::Mutations::Security::CiConfiguration::SetGroupSecretPushProtection
         mount_mutation ::Mutations::Security::CiConfiguration::SetContainerScanningForRegistry
@@ -269,6 +286,14 @@ module EE
           experiment: { milestone: '17.7' }
         mount_mutation ::Mutations::ComplianceManagement::ComplianceFramework::ComplianceRequirementsControls::Create,
           experiment: { milestone: '17.9' }
+        mount_mutation ::Mutations::ComplianceManagement::ComplianceFramework::ComplianceRequirementsControls::Update,
+          experiment: { milestone: '17.9' }
+        mount_mutation ::Mutations::ComplianceManagement::ComplianceFramework::ComplianceRequirementsControls::Destroy,
+          experiment: { milestone: '17.9' }
+        mount_mutation ::Mutations::Ai::DuoSettings::Update, experiment: { milestone: '17.9' }
+        mount_mutation ::Mutations::Ai::DeleteConversationThread, experiment: { milestone: '17.9' }
+        mount_mutation ::Mutations::Authz::LdapAdminRoleLinks::Create, experiment: { milestone: '17.11' }
+        mount_mutation ::Mutations::Authz::LdapAdminRoleLinks::Destroy, experiment: { milestone: '18.0' }
 
         prepend(Types::DeprecatedMutations)
       end

@@ -14,7 +14,8 @@ module Gitlab
           ::Gitlab::Llm::Chain::Tools::IssueReader,
           ::Gitlab::Llm::Chain::Tools::GitlabDocumentation,
           ::Gitlab::Llm::Chain::Tools::EpicReader,
-          ::Gitlab::Llm::Chain::Tools::MergeRequestReader
+          ::Gitlab::Llm::Chain::Tools::MergeRequestReader,
+          ::Gitlab::Llm::Chain::Tools::CommitReader
         ].freeze
 
         COMMAND_TOOLS = TOOLS + [
@@ -44,6 +45,7 @@ module Gitlab
             ai_request: ai_request,
             extra_resource: options.delete(:extra_resource) || {},
             request_id: prompt_message.request_id,
+            started_at: options[:started_at],
             current_file: options.delete(:current_file),
             agent_version: options[:agent_version_id] && ::Ai::AgentVersion.find_by_id(options[:agent_version_id]),
             additional_context: ::CodeSuggestions::Context.new(Array.wrap(options.delete(:additional_context))).trimmed
@@ -93,11 +95,7 @@ module Gitlab
 
         # allows conditional logic e.g. feature flagging
         def tools
-          tools = TOOLS.dup
-
-          tools << ::Gitlab::Llm::Chain::Tools::CommitReader if Feature.enabled?(:ai_commit_reader_for_chat, user)
-
-          tools
+          TOOLS
         end
 
         def response_post_processing
@@ -123,6 +121,7 @@ module Gitlab
 
           Gitlab::Duo::Chat::ReactExecutor.new(
             user_input: prompt_message.content,
+            thread: prompt_message.thread,
             tools: tools,
             context: context,
             response_handler: response_handler,
@@ -157,14 +156,8 @@ module Gitlab
         strong_memoize_attr :slash_command
 
         def push_feature_flags
-          Gitlab::AiGateway.push_feature_flag(:ai_commit_reader_for_chat, user)
-
           if Feature.enabled?(:enable_anthropic_prompt_caching, user)
             Gitlab::AiGateway.push_feature_flag(:enable_anthropic_prompt_caching, user)
-          end
-
-          if Feature.enabled?(:conciseness_prompt_change, user)
-            Gitlab::AiGateway.push_feature_flag(:conciseness_prompt_change, user)
           end
 
           return if ::CloudConnector.self_managed_cloud_connected?

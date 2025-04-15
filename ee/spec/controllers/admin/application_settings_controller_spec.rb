@@ -147,8 +147,18 @@ RSpec.describe Admin::ApplicationSettingsController do
       it_behaves_like 'settings for licensed features'
     end
 
+    context 'for virtual registries' do
+      let(:license_feature) { :packages_virtual_registry }
+
+      context 'when updating the API rate limit' do
+        let(:settings) { { virtual_registries_endpoints_api_limit: 500 } }
+
+        it_behaves_like 'settings for licensed features'
+      end
+    end
+
     context 'for sign-up restrictions' do
-      context 'with seat controls' do
+      context 'with seat control' do
         context 'and member promotion management' do
           let(:settings) do
             { enable_member_promotion_management: true }
@@ -257,13 +267,6 @@ RSpec.describe Admin::ApplicationSettingsController do
       it_behaves_like 'settings for registration features'
     end
 
-    context 'with deletion adjourned period' do
-      let(:settings) { { deletion_adjourned_period: 6 } }
-      let(:license_feature) { :adjourned_deletion_for_projects_and_groups }
-
-      it_behaves_like 'settings for licensed features'
-    end
-
     context 'with additional email footer' do
       let(:settings) { { email_additional_text: 'scary legal footer' } }
       let(:license_feature) { :email_additional_text }
@@ -339,8 +342,8 @@ RSpec.describe Admin::ApplicationSettingsController do
     end
 
     context 'with secret detection settings' do
-      let(:settings) { { pre_receive_secret_detection_enabled: true } }
-      let(:license_feature) { :pre_receive_secret_detection }
+      let(:settings) { { secret_push_protection_available: true } }
+      let(:license_feature) { :secret_push_protection }
 
       before do
         stub_licensed_features(license_feature => true)
@@ -348,9 +351,9 @@ RSpec.describe Admin::ApplicationSettingsController do
 
       it_behaves_like 'settings for licensed features'
 
-      it 'updates pre_receive_secret_detection_enabled setting' do
+      it 'updates secret_push_protection_available setting' do
         expect { put :update, params: { application_setting: settings } }
-          .to change { ApplicationSetting.current.reload.attributes['pre_receive_secret_detection_enabled'] }
+          .to change { ApplicationSetting.current.reload.attributes['secret_push_protection_available'] }
       end
     end
 
@@ -478,10 +481,10 @@ RSpec.describe Admin::ApplicationSettingsController do
     end
   end
 
-  describe '#advanced_search', feature_category: :global_search do
+  describe '#search', feature_category: :global_search do
     before do
       sign_in(admin)
-      @request.env['HTTP_REFERER'] = advanced_search_admin_application_settings_path
+      request.env['HTTP_REFERER'] = search_admin_application_settings_path
     end
 
     context 'with check search version is compatability' do
@@ -494,14 +497,14 @@ RSpec.describe Admin::ApplicationSettingsController do
       it 'does not alert when version is compatible' do
         allow(helper).to receive(:supported_version?).and_return(true)
 
-        get :advanced_search
+        get :search
         expect(assigns[:search_error_if_version_incompatible]).to be_falsey
       end
 
       it 'alerts when version is incompatible' do
         allow(::Gitlab::Elastic::Helper.default).to receive(:supported_version?).and_return(false)
 
-        get :advanced_search
+        get :search
         expect(assigns[:search_error_if_version_incompatible]).to be_truthy
       end
     end
@@ -516,26 +519,26 @@ RSpec.describe Admin::ApplicationSettingsController do
 
       it 'warns when NOT using index aliases' do
         allow(helper).to receive(:alias_missing?).and_return true
-        get :advanced_search
+        get :search
         expect(assigns[:elasticsearch_warn_if_not_using_aliases]).to be_truthy
       end
 
       it 'does NOT warn when using index aliases' do
         allow(helper).to receive(:alias_missing?).and_return false
-        get :advanced_search
+        get :search
         expect(assigns[:elasticsearch_warn_if_not_using_aliases]).to be_falsy
       end
 
       it 'does NOT blow up if elasticsearch is unreachable' do
         allow(helper).to receive(:alias_missing?).and_raise(::Elasticsearch::Transport::Transport::ServerError, 'boom')
-        get :advanced_search
+        get :search
         expect(assigns[:elasticsearch_warn_if_not_using_aliases]).to be_falsy
         expect(response).to have_gitlab_http_status(:ok)
       end
 
       it 'does NOT warn when default index does not exist' do
         allow(helper).to receive_messages(alias_missing?: true, index_exists?: false)
-        get :advanced_search
+        get :search
         expect(assigns[:elasticsearch_warn_if_not_using_aliases]).to be_falsey
       end
     end
@@ -549,25 +552,25 @@ RSpec.describe Admin::ApplicationSettingsController do
 
       it 'warns when outdated code mappings are used' do
         allow(helper).to receive(:get_meta).and_return('created_by' => '15.4.9')
-        get :advanced_search
+        get :search
         expect(assigns[:search_outdated_code_analyzer_detected]).to be_truthy
       end
 
       it 'warns when meta field is not present' do
         allow(helper).to receive(:get_meta).and_return(nil)
-        get :advanced_search
+        get :search
         expect(assigns[:search_outdated_code_analyzer_detected]).to be_truthy
       end
 
       it 'does NOT warn when using new mappings' do
         allow(helper).to receive(:get_meta).and_return('created_by' => '15.5.0')
-        get :advanced_search
+        get :search
         expect(assigns[:search_outdated_code_analyzer_detected]).to be_falsey
       end
 
       it 'does NOT blow up if elasticsearch is unreachable' do
         allow(helper).to receive(:get_meta).and_raise(::Elasticsearch::Transport::Transport::ServerError, 'boom')
-        get :advanced_search
+        get :search
         expect(assigns[:search_outdated_code_analyzer_detected]).to be_falsey
         expect(response).to have_gitlab_http_status(:ok)
       end
@@ -595,7 +598,7 @@ RSpec.describe Admin::ApplicationSettingsController do
           allow(migration_1).to receive(:obsolete?).and_return(true)
           allow(migration_2).to receive(:obsolete?).and_return(false)
 
-          get :advanced_search
+          get :search
           expect(assigns[:elasticsearch_pending_obsolete_migrations]).to eq([migration_1])
           expect(assigns[:elasticsearch_warn_if_obsolete_migrations]).to be_truthy
         end
@@ -604,7 +607,7 @@ RSpec.describe Admin::ApplicationSettingsController do
           allow(migration_1).to receive(:obsolete?).and_return(false)
           allow(migration_2).to receive(:obsolete?).and_return(false)
 
-          get :advanced_search
+          get :search
           expect(assigns[:elasticsearch_pending_obsolete_migrations]).to eq([])
         end
       end
@@ -615,7 +618,7 @@ RSpec.describe Admin::ApplicationSettingsController do
         end
 
         it 'does not alert' do
-          get :advanced_search
+          get :search
           expect(assigns[:elasticsearch_warn_if_obsolete_migrations]).to be_falsey
         end
       end
@@ -633,9 +636,9 @@ RSpec.describe Admin::ApplicationSettingsController do
           elasticsearch_search: true
         }
 
-        patch :advanced_search, params: { application_setting: settings }
+        patch :search, params: { application_setting: settings }
 
-        expect(response).to redirect_to(advanced_search_admin_application_settings_path)
+        expect(response).to redirect_to(search_admin_application_settings_path)
         settings.except(:elasticsearch_url).each do |setting, value|
           expect(ApplicationSetting.current.public_send(setting)).to eq(value)
         end
@@ -649,7 +652,7 @@ RSpec.describe Admin::ApplicationSettingsController do
       let!(:task) { create(:elastic_reindexing_task) }
 
       it 'assigns last elasticsearch reindexing task' do
-        get :advanced_search
+        get :search
 
         expect(assigns(:last_elasticsearch_reindexing_task)).to eq(task)
         expect(response.body).to have_selector('[role="alert"]', text: /Status: starting/)
@@ -665,7 +668,7 @@ RSpec.describe Admin::ApplicationSettingsController do
       end
 
       it 'does not update the elasticsearch_aws_secret_access_key setting' do
-        expect { patch :advanced_search, params: { application_setting: settings } }
+        expect { patch :search, params: { application_setting: settings } }
           .not_to change { ApplicationSetting.current.reload.elasticsearch_aws_secret_access_key }
       end
     end

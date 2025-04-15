@@ -23,7 +23,7 @@ RSpec.describe 'Project navbar', :js, feature_category: :navigation do
     insert_infrastructure_google_cloud_nav
     insert_infrastructure_aws_nav
     project.update!(service_desk_enabled: true)
-    allow(Gitlab::ServiceDesk).to receive(:supported?).and_return(true)
+    allow(::ServiceDesk).to receive(:supported?).and_return(true)
 
     allow(Gitlab::CurrentSettings).to receive(:product_analytics_enabled?).and_return(true)
     stub_licensed_features(product_analytics: true)
@@ -136,6 +136,29 @@ RSpec.describe 'Project navbar', :js, feature_category: :navigation do
 
       it_behaves_like 'verified navigation bar'
     end
+  end
+
+  context 'when secrets manager is available' do
+    let_it_be(:secrets_manager) { build(:project_secrets_manager, project: project) }
+    let(:secure_nav_item) do
+      {
+        nav_item: _('Secure'),
+        nav_sub_items: [
+          _('Audit events'),
+          _('Security configuration'),
+          _('Secrets manager')
+        ]
+      }
+    end
+
+    before do
+      stub_feature_flags(ci_tanukey_ui: true)
+      secrets_manager.save!
+
+      visit project_path(project)
+    end
+
+    it_behaves_like 'verified navigation bar'
   end
 
   context 'when packages are available' do

@@ -21,15 +21,19 @@ RSpec.describe ProductAnalytics::Dashboard, feature_category: :product_analytics
 
   before do
     allow(Ability).to receive(:allowed?)
-                  .with(user, :read_enterprise_ai_analytics, anything)
-                  .and_return(true)
+      .with(user, :read_enterprise_ai_analytics, anything)
+      .and_return(true)
+    allow(Ability).to receive(:allowed?)
+      .with(user, :read_dora4_analytics, anything)
+      .and_return(true)
 
     allow(Gitlab::ClickHouse).to receive(:globally_enabled_for_analytics?).and_return(true)
 
     stub_licensed_features(
       product_analytics: true,
       project_level_analytics_dashboard: true,
-      group_level_analytics_dashboard: true
+      group_level_analytics_dashboard: true,
+      dora4_analytics: true
     )
   end
 
@@ -41,6 +45,21 @@ RSpec.describe ProductAnalytics::Dashboard, feature_category: :product_analytics
       expect(dashboard.description).to eq('Track key DevSecOps metrics throughout the development lifecycle.')
       expect(dashboard.filters).to be_nil
       expect(dashboard.schema_version).to eq('2')
+    end
+  end
+
+  shared_examples 'returns the DORA Metrics dashboard' do
+    it 'returns the value streams dashboard' do
+      expect(dashboard).to be_a(described_class)
+      expect(dashboard.title).to eq('DORA metrics analytics')
+      expect(dashboard.slug).to eq('dora_metrics')
+      expect(dashboard.description).to eq(
+        "View current DORA metric performance and historical trends to analyze DevOps efficiency over time."
+      )
+    end
+
+    it 'returns the correct panels' do
+      expect(dashboard.panels.size).to eq(8)
     end
   end
 
@@ -97,9 +116,14 @@ description: with missing properties
       end
 
       it 'returns a collection of builtin dashboards' do
-        expect(subject.size).to eq(4)
         expect(subject.map(&:title)).to match_array(
-          ['Audience', 'Behavior', 'Value Streams Dashboard', 'AI impact analytics']
+          [
+            'Audience',
+            'Behavior',
+            'Value Streams Dashboard',
+            'DORA metrics analytics',
+            'AI impact analytics'
+          ]
         )
       end
 
@@ -110,14 +134,16 @@ description: with missing properties
 
         it 'returns custom and builtin dashboards' do
           expect(subject).to be_a(Array)
-          expect(subject.size).to eq(5)
+          expect(subject.size).to eq(6)
           expect(subject.last).to be_a(described_class)
           expect(subject.last.title).to eq('Dashboard Example 1')
           expect(subject.last.slug).to eq('dashboard_example_1')
           expect(subject.last.description).to eq('North Star Metrics across all departments for the last 3 quarters.')
           expect(subject.last.schema_version).to eq('2')
-          expect(subject.last.filters).to eq({ "dateRange" => { "enabled" => true },
-              "excludeAnonymousUsers" => { "enabled" => true } })
+          expect(subject.last.filters).to eq({ "projects" => { "enabled" => true },
+            "dateRange" => { "enabled" => true }, "excludeAnonymousUsers" => { "enabled" => true },
+                                               "filteredSearch" => { "enabled" => true, "options" =>
+                                                 [{ "token" => "label", "maxSuggestions" => 20 }] } })
           expect(subject.last.errors).to be_nil
         end
       end
@@ -145,7 +171,8 @@ description: with missing properties
 
         it 'excludes the dashboard from the list' do
           expected_dashboards =
-            ["Audience", "Behavior", "Value Streams Dashboard", "AI impact analytics", "Dashboard Example 1"]
+            ["Audience", "Behavior", "Value Streams Dashboard", "AI impact analytics",
+              "DORA metrics analytics", "Dashboard Example 1"]
 
           expect(subject.map(&:title)).to eq(expected_dashboards)
         end
@@ -157,7 +184,7 @@ description: with missing properties
         end
 
         it 'excludes product analytics dashboards' do
-          expect(subject.size).to eq(3)
+          expect(subject.size).to eq(4)
         end
       end
     end
@@ -168,8 +195,8 @@ description: with missing properties
       subject { described_class.for(container: resource_parent, user: user) }
 
       it 'returns a collection of builtin dashboards' do
-        expect(subject.size).to eq(2)
-        expect(subject.map(&:title)).to match_array(['Value Streams Dashboard', 'AI impact analytics'])
+        expect(subject.map(&:title)).to match_array(['Value Streams Dashboard', 'DORA metrics analytics',
+          'AI impact analytics', 'Contributions Dashboard'])
       end
 
       context 'when configuration project is set' do
@@ -177,11 +204,11 @@ description: with missing properties
           resource_parent.update!(analytics_dashboards_configuration_project: config_project)
         end
 
-        it 'returns custom and value stream dashboards' do
+        it 'returns custom and builtin dashboards' do
           expect(subject).to be_a(Array)
-          expect(subject.size).to eq(3)
           expect(subject.map(&:title)).to match_array(
-            ['Value Streams Dashboard', 'AI impact analytics', 'Dashboard Example 1']
+            ['Value Streams Dashboard', 'AI impact analytics', 'DORA metrics analytics',
+              'Dashboard Example 1', 'Contributions Dashboard']
           )
         end
       end
@@ -198,7 +225,25 @@ description: with missing properties
         end
 
         it 'excludes the dashboard from the list' do
-          expect(subject.size).to eq(3)
+          expect(subject.map(&:title)).to match_array(
+            ['Value Streams Dashboard', 'AI impact analytics', 'DORA metrics analytics',
+              "Dashboard Example 1", 'Contributions Dashboard']
+          )
+        end
+      end
+
+      context 'when DORA metrics are not licensed' do
+        before do
+          allow(Ability).to receive(:allowed?)
+                        .with(user, :read_enterprise_ai_analytics, anything)
+                        .and_return(true)
+          allow(Ability).to receive(:allowed?)
+                        .with(user, :read_dora4_analytics, anything)
+                        .and_return(false)
+        end
+
+        it 'excludes the dashboard from the list' do
+          expect(subject.map(&:title)).not_to include('DORA metrics analytics')
         end
       end
     end
@@ -296,6 +341,20 @@ description: with missing properties
     end
   end
 
+  describe '.dora_metrics_dashboard' do
+    context 'for groups' do
+      let(:dashboard) { described_class.dora_metrics_dashboard(group, config_project) }
+
+      it_behaves_like 'returns the DORA Metrics dashboard'
+    end
+
+    context 'for projects' do
+      let(:dashboard) { described_class.dora_metrics_dashboard(project, config_project) }
+
+      it_behaves_like 'returns the DORA Metrics dashboard'
+    end
+  end
+
   describe '.ai_impact_dashboard' do
     context 'for groups' do
       subject { described_class.ai_impact_dashboard(group, config_project, user) }
@@ -333,6 +392,34 @@ description: with missing properties
 
         it { is_expected.to be_nil }
       end
+    end
+  end
+
+  describe '.contributions_dashboard' do
+    context 'for groups' do
+      subject { described_class.contributions_dashboard(group, config_project) }
+
+      it 'returns the dashboard' do
+        expect(subject.title).to eq('Contributions Dashboard')
+        expect(subject.slug).to eq('contributions_dashboard')
+        expect(subject.schema_version).to eq('2')
+        expect(subject.filters).to eq({ "dateRange" => { "enabled" => true, "numberOfDaysLimit" => 90,
+                                                         "options" => %w[7d 30d 90d custom] } })
+      end
+
+      context 'when contributions_analytics_dashboard feature is disabled' do
+        before do
+          stub_feature_flags(contributions_analytics_dashboard: false)
+        end
+
+        it { is_expected.to be_nil }
+      end
+    end
+
+    context 'for projects' do
+      subject { described_class.contributions_dashboard(project, config_project) }
+
+      it { is_expected.to be_nil }
     end
   end
 

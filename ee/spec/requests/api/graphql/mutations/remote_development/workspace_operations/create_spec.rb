@@ -2,6 +2,7 @@
 
 require 'spec_helper'
 
+# noinspection RubyArgCount -- Rubymine detecting wrong types, it thinks some #create are from Minitest, not FactoryBot
 RSpec.describe 'Creating a workspace', feature_category: :workspaces do
   include GraphqlHelpers
 
@@ -75,9 +76,12 @@ RSpec.describe 'Creating a workspace', feature_category: :workspaces do
 
   let(:expected_service_args) do
     params = all_mutation_args.except(:cluster_agent_id, :project_id)
+    # noinspection RubyMismatchedArgumentType - RubyMine is misinterpreting types for Hash values
     params[:variables] = service_class_expected_variables
+    # noinspection RubyMismatchedArgumentType - RubyMine is misinterpreting types for Hash values
     params[:agent] = agent
     params[:user] = current_user
+    # noinspection RubyMismatchedArgumentType - RubyMine is misinterpreting types for Hash values
     params[:project] = workspace_project
 
     {
@@ -85,12 +89,9 @@ RSpec.describe 'Creating a workspace', feature_category: :workspaces do
       domain_main_class_args: {
         user: current_user,
         params: params,
-        vscode_extensions_gallery_metadata: { enabled: true },
-        vscode_extensions_gallery: { some_gallery_setting: "some-value" }
-      },
-      auth_ability: :create_workspace,
-      auth_subject: workspace_project,
-      current_user: current_user
+        vscode_extension_marketplace_metadata: { enabled: true },
+        vscode_extension_marketplace: { some_setting: "some-value" }
+      }
     }
   end
 
@@ -99,6 +100,7 @@ RSpec.describe 'Creating a workspace', feature_category: :workspaces do
     ServiceResponse.success(payload: stub_service_payload)
   end
 
+  # @return [Object]
   def mutation_response
     graphql_mutation_response(:workspace_create)
   end
@@ -108,13 +110,13 @@ RSpec.describe 'Creating a workspace', feature_category: :workspaces do
 
     allow(WebIde::Settings)
       .to receive(:get).with(
-        [:vscode_extensions_gallery_metadata, :vscode_extensions_gallery],
+        [:vscode_extension_marketplace_metadata, :vscode_extension_marketplace],
         user: current_user,
-        vscode_extensions_marketplace_feature_flag_enabled: true
+        vscode_extension_marketplace_feature_flag_enabled: true
       ).and_return(
         {
-          vscode_extensions_gallery_metadata: { enabled: true },
-          vscode_extensions_gallery: { some_gallery_setting: "some-value" }
+          vscode_extension_marketplace_metadata: { enabled: true },
+          vscode_extension_marketplace: { some_setting: "some-value" }
         }
       )
 
@@ -126,7 +128,7 @@ RSpec.describe 'Creating a workspace', feature_category: :workspaces do
   context 'when workspace project and agent project ARE mapped' do
     before_all do
       create(
-        :remote_development_namespace_cluster_agent_mapping,
+        :namespace_cluster_agent_mapping,
         user: user,
         agent: agent,
         namespace: workspace_ancestor_namespace

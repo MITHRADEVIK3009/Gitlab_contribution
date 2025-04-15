@@ -5,6 +5,15 @@ module Ai
     class Issue < Ai::AiResource::BaseAiResource
       include Ai::AiResource::Concerns::Noteable
 
+      CHAT_QUESTIONS = [
+        "What is the current state of this issue?",
+        "What key decisions were made in this issue?",
+        "Are there any concerns or blockers on this issue?",
+        "What are the agreed next steps in this issue?"
+      ].freeze
+
+      CHAT_UNIT_PRIMITIVE = :ask_issue
+
       def serialize_for_ai(content_limit:)
         ::IssueSerializer.new(current_user: current_user, project: resource.project) # rubocop: disable CodeReuse/Serializer
                          .represent(resource, {
@@ -17,12 +26,6 @@ module Ai
 
       def current_page_type
         "issue"
-      end
-
-      def current_page_short_description
-        <<~SENTENCE
-          The user is currently on a page that displays an issue with a description, comments, etc., which the user might refer to, for example, as 'current', 'this' or 'that'. The title of the issue is '#{resource.title}'.
-        SENTENCE
       end
     end
   end

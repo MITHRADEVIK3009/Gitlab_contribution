@@ -11,6 +11,7 @@ RSpec.describe ProjectsController, feature_category: :groups_and_projects do
   let_it_be(:public_project) { create(:project, :public, :repository, namespace: group) }
 
   before do
+    stub_feature_flags(new_project_creation_form: false)
     project.add_maintainer(user)
     sign_in(user)
   end
@@ -83,7 +84,7 @@ RSpec.describe ProjectsController, feature_category: :groups_and_projects do
 
         context 'when usage_ratio < 0.75' do
           before do
-            allow_next_instance_of(Namespaces::Storage::RootExcessSize) do |root_storage|
+            allow_next_instance_of(Namespaces::Storage::RepositoryLimit::Enforcement) do |root_storage|
               allow(root_storage).to receive(:usage_ratio).and_return(0.5)
               allow(root_storage).to receive(:above_size_limit?).and_return(true)
             end
@@ -98,7 +99,7 @@ RSpec.describe ProjectsController, feature_category: :groups_and_projects do
 
         context 'when usage_ratio >= 0.75' do
           before do
-            allow_next_instance_of(Namespaces::Storage::RootExcessSize) do |root_storage|
+            allow_next_instance_of(Namespaces::Storage::RepositoryLimit::Enforcement) do |root_storage|
               allow(root_storage).to receive(:usage_ratio).and_return(0.75)
               allow(root_storage).to receive(:above_size_limit?).and_return(true)
             end
@@ -259,7 +260,7 @@ RSpec.describe ProjectsController, feature_category: :groups_and_projects do
 
         created_project = Project.find_by_path('foo')
         expect(created_project.reload.mirror).to be false
-        expect(created_project.reload.mirror_user).to be nil
+        expect(created_project.reload.mirror_user).to be_nil
       end
     end
 
@@ -300,14 +301,14 @@ RSpec.describe ProjectsController, feature_category: :groups_and_projects do
           before do
             stub_uploads_object_storage(FileUploader)
             # TODO: https://gitlab.com/gitlab-org/gitlab/-/issues/474656
-            allow(Gitlab::QueryLimiting).to receive(:threshold).and_return(206)
+            allow(Gitlab::QueryLimiting).to receive(:threshold).and_return(208)
           end
 
           it 'creates the project from project template', :sidekiq_might_not_need_inline do
             post :create, params: { project: templates_params }
 
             created_project = Project.find_by_path('foo')
-            expect(flash[:notice]).to eq "Project 'foo' was successfully created."
+            expect(flash[:notice]).to eq "Project &#39;foo&#39; was successfully created."
             expect(created_project.repository.empty?).to be false
           end
         end
@@ -891,6 +892,7 @@ RSpec.describe ProjectsController, feature_category: :groups_and_projects do
     let(:project) { create(:project, group: group) }
 
     before do
+      stub_feature_flags(downtier_delayed_deletion: false)
       group.add_member(user, Gitlab::Access::OWNER)
       controller.instance_variable_set(:@project, project)
       sign_in(user)
@@ -1014,22 +1016,6 @@ RSpec.describe ProjectsController, feature_category: :groups_and_projects do
         it "doesn't mark for deletion" do
           expect { delete_project }.not_to change { project.reload.marked_for_deletion? }.from(false)
         end
-
-        context 'with feature disabled' do
-          before do
-            stub_feature_flags(reject_security_policy_project_deletion: false)
-          end
-
-          it "doesn't alert" do
-            delete_project
-
-            expect(flash[:alert]).to be_nil
-          end
-
-          it 'marks for deletion' do
-            expect { delete_project }.to change { project.reload.marked_for_deletion? }.from(false).to(true)
-          end
-        end
       end
 
       context 'when feature is not available for the project' do
@@ -1056,34 +1042,6 @@ RSpec.describe ProjectsController, feature_category: :groups_and_projects do
       end
 
       it_behaves_like 'deletes project right away'
-    end
-  end
-
-  describe 'POST #restore', feature_category: :groups_and_projects do
-    let(:project) { create(:project, namespace: user.namespace) }
-
-    before do
-      sign_in(user)
-    end
-
-    it 'restores project deletion' do
-      post :restore, params: { namespace_id: project.namespace, project_id: project }
-
-      expect(project.reload.marked_for_deletion_at).to be_nil
-      expect(project.reload.archived).to be_falsey
-      expect(response).to have_gitlab_http_status(:found)
-      expect(response).to redirect_to(edit_project_path(project))
-    end
-
-    it 'does not restore project because of error' do
-      message = 'Error'
-      expect(::Projects::RestoreService).to receive_message_chain(:new, :execute).and_return({ status: :error, message: message })
-
-      post :restore, params: { namespace_id: project.namespace, project_id: project }
-
-      expect(response).to have_gitlab_http_status(:ok)
-      expect(response).to render_template(:edit)
-      expect(flash[:alert]).to include(message)
     end
   end
 end

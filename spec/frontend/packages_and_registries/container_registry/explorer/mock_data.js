@@ -200,6 +200,7 @@ export const tagsMock = [
     userPermissions: {
       destroyContainerRepositoryTag: true,
     },
+    protection: null,
     __typename: 'ContainerRepositoryTag',
   },
   {
@@ -217,6 +218,7 @@ export const tagsMock = [
     userPermissions: {
       destroyContainerRepositoryTag: true,
     },
+    protection: null,
     __typename: 'ContainerRepositoryTag',
   },
   {
@@ -234,6 +236,7 @@ export const tagsMock = [
     userPermissions: {
       destroyContainerRepositoryTag: true,
     },
+    protection: null,
     __typename: 'ContainerRepositoryTag',
   },
   {
@@ -251,6 +254,7 @@ export const tagsMock = [
     userPermissions: {
       destroyContainerRepositoryTag: true,
     },
+    protection: null,
     __typename: 'ContainerRepositoryTag',
   },
 ];

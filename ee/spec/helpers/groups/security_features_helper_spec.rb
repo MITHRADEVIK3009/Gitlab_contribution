@@ -94,7 +94,8 @@ RSpec.describe Groups::SecurityFeaturesHelper, feature_category: :user_managemen
         can_admin_vulnerability: 'true',
         can_view_false_positive: 'false',
         has_projects: has_projects,
-        dismissal_descriptions: dismissal_descriptions_json
+        dismissal_descriptions: dismissal_descriptions_json,
+        show_retention_alert: 'false'
       }
     end
 
@@ -121,6 +122,26 @@ RSpec.describe Groups::SecurityFeaturesHelper, feature_category: :user_managemen
       end
 
       it { is_expected.to eq(expected_data) }
+    end
+  end
+
+  describe '#group_level_security_inventory_data' do
+    let_it_be(:group) { create(:group) }
+
+    let(:expected_group_level_security_inventory_data) do
+      {
+        group_full_path: group.full_path,
+        group_name: group.name,
+        new_project_path: new_project_path(namespace_id: group.id)
+      }
+    end
+
+    subject(:group_level_security_inventory_data) do
+      helper.group_level_security_inventory_data(group)
+    end
+
+    it 'builds correct hash' do
+      expect(group_level_security_inventory_data).to eq(expected_group_level_security_inventory_data)
     end
   end
 

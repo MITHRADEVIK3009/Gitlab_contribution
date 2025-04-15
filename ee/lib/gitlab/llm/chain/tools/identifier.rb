@@ -6,10 +6,12 @@ module Gitlab
       module Tools
         class Identifier < Tool
           include Concerns::AiDependent
+          extend ::Gitlab::Utils::Override
 
           attr_accessor :retries
 
           MAX_RETRIES = 3
+          PROMPT_VERSION = '^1.0.0'
 
           def initialize(context:, options:, stream_response_handler: nil)
             super
@@ -37,17 +39,15 @@ module Gitlab
               # now the resource in context is being referenced in user input.
               context.resource = resource
 
-              resource_content = passed_content(json)
+              content = passed_content(json)
 
               log_conditional_info(context.current_user,
                 message: "Answer received from LLM",
                 event_name: 'response_received',
                 ai_component: 'duo_chat',
-                response_from_llm: resource_content)
+                response_from_llm: content)
 
-              update_chat_storage(resource_content)
-
-              return Answer.new(status: :ok, context: context, content: resource_content, tool: nil)
+              return Answer.new(status: :ok, context: context, content: content, tool: nil)
             rescue JSON::ParserError
               error_message = "\nObservation: JSON has an invalid format. Please retry"
               log_error(message: "Json parsing error",
@@ -70,13 +70,6 @@ module Gitlab
           traceable :perform, run_type: 'tool'
 
           private
-
-          def update_chat_storage(resource_content)
-            return unless resource_content
-
-            chat_storage = ::Gitlab::Llm::ChatStorage.new(context.current_user, context.agent_version&.model_id)
-            chat_storage.update_message_extras(context.request_id, 'resource_content', resource_content.to_json)
-          end
 
           def resource_name
             raise NotImplementedError
@@ -154,6 +147,11 @@ module Gitlab
 
             project_path = text.match(reference_pattern_by_type[type])&.values_at(:namespace, :project)
             context.current_user.authorized_projects.find_by_full_path(project_path.join('/')) if project_path
+          end
+
+          override :prompt_version
+          def prompt_version
+            PROMPT_VERSION
           end
         end
       end

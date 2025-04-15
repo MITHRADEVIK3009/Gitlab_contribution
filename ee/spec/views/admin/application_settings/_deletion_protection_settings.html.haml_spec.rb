@@ -11,14 +11,32 @@ RSpec.describe 'admin/application_settings/_deletion_protection_settings' do
   end
 
   before do
-    stub_licensed_features(adjourned_deletion_for_projects_and_groups: true)
     assign(:application_setting, application_setting)
   end
 
-  it 'renders the deletion protection settings app root' do
-    render
+  context 'when license feature is available' do
+    before do
+      stub_licensed_features(adjourned_deletion_for_projects_and_groups: true)
+      stub_feature_flags(downtier_delayed_deletion: false)
+    end
 
-    expect(rendered).to have_selector('#js-admin-deletion-protection-settings')
-    expect(rendered).to have_selector('[data-deletion-adjourned-period="1"]')
+    it 'renders the deletion protection settings app root' do
+      render
+
+      expect(rendered).to have_selector('#js-admin-deletion-protection-settings')
+    end
+  end
+
+  context 'when feature flag is enabled' do
+    before do
+      stub_licensed_features(adjourned_deletion_for_projects_and_groups: false)
+      stub_feature_flags(downtier_delayed_deletion: true)
+    end
+
+    it 'renders the deletion protection settings app root' do
+      render
+
+      expect(rendered).to have_selector('#js-admin-deletion-protection-settings')
+    end
   end
 end

@@ -10,6 +10,7 @@ RSpec.describe TodoService, feature_category: :notifications do
   let_it_be(:admin) { create(:admin, username: 'administrator') }
   let_it_be(:john_doe) { create(:user, username: 'john_doe') }
   let_it_be(:skipped) { create(:user, username: 'skipped') }
+  let(:project) { nil }
 
   let(:skip_users) { [skipped] }
   let(:service) { described_class.new }
@@ -375,6 +376,40 @@ RSpec.describe TodoService, feature_category: :notifications do
     end
   end
 
+  describe 'Wiki pages' do
+    let_it_be(:group) { create(:group, :private, developers: [author, john_doe]) }
+    let_it_be(:wiki_page_meta) { create(:wiki_page_meta, :for_wiki_page, container: group) }
+
+    let(:note) do
+      create(
+        :note,
+        namespace: group,
+        project: nil,
+        noteable: wiki_page_meta,
+        author: author,
+        note: "Hey #{john_doe.to_reference}"
+      )
+    end
+
+    before do
+      stub_licensed_features(group_wikis: true)
+    end
+
+    it 'creates a todo with the relevant group id for mentioned user on new diff note' do
+      attributes = {
+        user: john_doe,
+        target: wiki_page_meta,
+        action: Todo::MENTIONED,
+        note: note,
+        group: group,
+        author: author,
+        state: :pending
+      }
+
+      expect { service.new_note(note, author) }.to change { Todo.where(attributes).count }.by(1)
+    end
+  end
+
   describe '#added_approver' do
     let_it_be(:users) { create_list(:user, 2) }
     let_it_be(:merge_request) { create(:merge_request) }
@@ -385,6 +420,22 @@ RSpec.describe TodoService, feature_category: :notifications do
 
       should_create_todo(user: users[0], author: merge_request.author, target: merge_request, action: ::Todo::ADDED_APPROVER)
       should_create_todo(user: users[1], author: merge_request.author, target: merge_request, action: ::Todo::ADDED_APPROVER)
+    end
+  end
+
+  describe '#duo_pro_access_granted' do
+    it 'creates a pending todo for the user' do
+      service.duo_pro_access_granted(author)
+
+      should_create_todo(user: author, author: author, target: author, action: Todo::DUO_PRO_ACCESS_GRANTED)
+    end
+  end
+
+  describe '#duo_enterprise_access_granted' do
+    it 'creates a pending todo for the user' do
+      service.duo_enterprise_access_granted(author)
+
+      should_create_todo(user: author, author: author, target: author, action: Todo::DUO_ENTERPRISE_ACCESS_GRANTED)
     end
   end
 

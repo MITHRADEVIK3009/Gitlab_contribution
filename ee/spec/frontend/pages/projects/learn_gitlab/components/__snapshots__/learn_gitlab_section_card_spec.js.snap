@@ -8,6 +8,7 @@ exports[`Learn GitLab Section Card renders correctly 1`] = `
     class="gl-border-0 gl-card-header gl-pb-0"
   >
     <img
+      role="presentation"
       src="workspace.svg"
     />
     <h2
@@ -38,6 +39,10 @@ exports[`Learn GitLab Section Card renders correctly 1`] = `
     />
     <learn-gitlab-section-link-stub
       action="codeAdded"
+      value="[object Object]"
+    />
+    <learn-gitlab-section-link-stub
+      action="duoSeatAssigned"
       value="[object Object]"
     />
     <learn-gitlab-section-link-stub

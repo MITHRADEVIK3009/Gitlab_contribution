@@ -2,14 +2,13 @@
 
 module Geo
   class EventLog < ApplicationRecord
-    ignore_column :geo_event_id_convert_to_bigint, remove_with: '16.11', remove_after: '2024-03-21'
-    ignore_column :repositories_changed_event_id, remove_with: '17.4', remove_after: '2024-08-15'
+    ignore_column :repositories_changed_event_id, remove_with: '17.11', remove_after: '2025-04-17'
 
     include Geo::Model
     include ::EachBatch
 
     EVENT_CLASSES = %w[Geo::CacheInvalidationEvent
-                       Geo::Event].freeze
+      Geo::Event].freeze
 
     belongs_to :cache_invalidation_event,
       class_name: 'Geo::CacheInvalidationEvent',

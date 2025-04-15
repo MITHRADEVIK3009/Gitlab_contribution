@@ -6,8 +6,8 @@ RSpec.describe Security::SecurityOrchestrationPolicies::ValidatePolicyService, f
   using RSpec::Parameterized::TableSyntax
 
   describe '#execute' do
-    let(:service) { described_class.new(container: container, params: { policy: policy, validate_approvals_required: validate_approvals_required }) }
-    let(:validate_approvals_required) { true }
+    let(:service) { described_class.new(container: container, params: { policy: policy, operation: operation }) }
+    let(:operation) { :append }
     let(:enabled) { true }
     let(:policy_type) { 'scan_execution_policy' }
     let(:name) { 'New policy' }
@@ -129,10 +129,12 @@ RSpec.describe Security::SecurityOrchestrationPolicies::ValidatePolicyService, f
           using RSpec::Parameterized::TableSyntax
 
           where(:policy_type, :branches, :branch_type, :status, :details, :field) do
-            'scan_result_policy'        | nil | nil | :success | nil                                                     | nil
-            'approval_policy'           | nil | nil | :success | nil                                                     | nil
-            'pipeline_execution_policy' | nil | nil | :success | nil                                                     | nil
-            'scan_execution_policy'     | nil | nil | :error   | ['Policy cannot be enabled without branch information'] | :branches
+            'scan_result_policy'                 | nil | nil | :success | nil                                                     | nil
+            'approval_policy'                    | nil | nil | :success | nil                                                     | nil
+            'pipeline_execution_policy'          | nil | nil | :success | nil                                                     | nil
+            'pipeline_execution_schedule_policy' | nil | nil | :success | nil                                                     | nil
+            'vulnerability_management_policy'    | nil | nil | :success | nil                                                     | nil
+            'scan_execution_policy'              | nil | nil | :error   | ['Policy cannot be enabled without branch information'] | :branches
           end
 
           with_them do
@@ -278,8 +280,8 @@ RSpec.describe Security::SecurityOrchestrationPolicies::ValidatePolicyService, f
             end
           end
 
-          context 'with validation disabled' do
-            let(:validate_approvals_required) { false }
+          context 'when removing policy' do
+            let(:operation) { :remove }
 
             let(:action) do
               {
@@ -655,6 +657,12 @@ RSpec.describe Security::SecurityOrchestrationPolicies::ValidatePolicyService, f
           it { expect(result[:status]).to eq(:success) }
         end
 
+        context 'when removing policy' do
+          let(:operation) { :remove }
+
+          it { expect(result[:status]).to eq(:success) }
+        end
+
         context 'with feature disabled' do
           before do
             stub_feature_flags(
@@ -664,6 +672,49 @@ RSpec.describe Security::SecurityOrchestrationPolicies::ValidatePolicyService, f
 
           it { expect(result[:status]).to eq(:success) }
         end
+      end
+    end
+
+    shared_examples 'checks scan execution policy schedule limit' do
+      let(:limit) { 2 }
+      let(:rule) { { type: 'schedule', branch_type: 'default' } }
+
+      before do
+        allow(Gitlab::CurrentSettings).to receive(:scan_execution_policies_schedule_limit).and_return(limit)
+      end
+
+      context 'when below limit' do
+        before do
+          policy[:rules] = [rule]
+        end
+
+        it { expect(result[:status]).to eq(:success) }
+      end
+
+      context 'when exceeding limit' do
+        before do
+          policy[:rules] = [rule] * (limit + 1)
+        end
+
+        it { expect(result[:status]).to eq(:error) }
+
+        it_behaves_like 'sets validation errors', message: "Policy exceeds the maximum of 2 rule schedules"
+
+        context 'when removing policy' do
+          let(:operation) { :remove }
+
+          it { expect(result[:status]).to eq(:success) }
+        end
+      end
+
+      context 'when limit is zero' do
+        let(:limit) { 0 }
+
+        before do
+          policy[:rules] = [rule] * (limit + 1)
+        end
+
+        it { expect(result[:status]).to eq(:success) }
       end
     end
 
@@ -741,6 +792,7 @@ RSpec.describe Security::SecurityOrchestrationPolicies::ValidatePolicyService, f
       it_behaves_like 'checks if vulnerability_age is valid'
       it_behaves_like 'checks if cadence is valid'
       it_behaves_like 'checks scan execution policy action limit'
+      it_behaves_like 'checks scan execution policy schedule limit'
       it_behaves_like 'checks merge request approval policy action limit'
     end
 
@@ -797,6 +849,7 @@ RSpec.describe Security::SecurityOrchestrationPolicies::ValidatePolicyService, f
         it_behaves_like 'checks if cadence is valid'
         it_behaves_like 'checks if vulnerability_age is valid'
         it_behaves_like 'checks scan execution policy action limit'
+        it_behaves_like 'checks scan execution policy schedule limit'
         it_behaves_like 'checks merge request approval policy action limit'
         it_behaves_like 'checks if branches exist for the provided branch_type' do
           where(:policy_type, :branch_type, :status) do
@@ -896,6 +949,7 @@ RSpec.describe Security::SecurityOrchestrationPolicies::ValidatePolicyService, f
       it_behaves_like 'checks if cadence is valid'
       it_behaves_like 'checks if vulnerability_age is valid'
       it_behaves_like 'checks scan execution policy action limit'
+      it_behaves_like 'checks scan execution policy schedule limit'
       it_behaves_like 'checks merge request approval policy action limit'
 
       it_behaves_like 'pipeline execution policy validation'

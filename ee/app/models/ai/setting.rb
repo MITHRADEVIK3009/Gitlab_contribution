@@ -13,6 +13,9 @@ module Ai
     belongs_to :amazon_q_oauth_application, class_name: 'Doorkeeper::Application', optional: true
     belongs_to :amazon_q_service_account_user, class_name: 'User', optional: true
 
+    belongs_to :duo_workflow_oauth_application, class_name: 'Doorkeeper::Application', optional: true
+    belongs_to :duo_workflow_service_account_user, class_name: 'User', optional: true
+
     def self.instance
       # rubocop:disable Performance/ActiveRecordSubtransactionMethods -- only
       # uses a subtransaction if creating a record, which should only happen
@@ -24,7 +27,14 @@ module Ai
     end
 
     def self.defaults
-      { ai_gateway_url: ENV['AI_GATEWAY_URL'] }
+      {
+        ai_gateway_url: ENV['AI_GATEWAY_URL'],
+        enabled_instance_verbose_ai_logs: Feature.enabled?(:expanded_ai_logging) # rubocop:disable Gitlab/FeatureFlagWithoutActor -- this is an instance level FF
+      }
+    end
+
+    def self.self_hosted?
+      ::Ai::SelfHostedModel.any?
     end
 
     private

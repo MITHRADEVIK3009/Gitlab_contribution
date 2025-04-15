@@ -104,7 +104,8 @@ module Gitlab
         end
 
         def service
-          ::CloudConnector::AvailableServices.find_by_name(:code_suggestions)
+          service_name = ::Ai::Setting.self_hosted? ? :self_hosted_models : :code_suggestions
+          ::CloudConnector::AvailableServices.find_by_name(service_name)
         end
 
         def access_token
@@ -124,7 +125,7 @@ module Gitlab
             }
           }
 
-          CodeSuggestions::Tasks::CodeCompletion.new(unsafe_passthrough_params: inputs)
+          CodeSuggestions::Tasks::CodeCompletion.new(unsafe_passthrough_params: inputs, current_user: user)
         end
         strong_memoize_attr :task
 
@@ -135,7 +136,8 @@ module Gitlab
 
           AiGateway::SelfHostedModels::Tasks::ModelConfigCheck.new(
             unsafe_passthrough_params: inputs,
-            self_hosted_model: self_hosted_model
+            self_hosted_model: self_hosted_model,
+            current_user: user
           )
         end
       end

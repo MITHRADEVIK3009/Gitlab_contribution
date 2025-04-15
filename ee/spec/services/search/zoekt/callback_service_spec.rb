@@ -36,7 +36,7 @@ RSpec.describe Search::Zoekt::CallbackService, feature_category: :global_search 
       let(:task_type) { 'index' }
 
       it 'does not performs anything' do
-        expect(execute).to be nil
+        expect(execute).to be_nil
       end
     end
 
@@ -75,6 +75,34 @@ RSpec.describe Search::Zoekt::CallbackService, feature_category: :global_search 
                         .and change { index_zoekt_task.zoekt_repository.zoekt_index.last_indexed_at }.to(Time.current)
           end
         end
+
+        context 'when updating index timestamps', :freeze_time do
+          let(:task_type) { 'index' }
+          let(:task_id) { index_zoekt_task.id }
+          let(:repo) { index_zoekt_task.zoekt_repository }
+          let(:index) { repo.zoekt_index }
+
+          it 'updates timestamp when difference is more than the minimum interval' do
+            old_time = (described_class::LAST_INDEXED_DEBOUNCE_PERIOD + 1.second).ago
+            index.update!(last_indexed_at: old_time)
+
+            expect { execute }.to change { index.reload.last_indexed_at }.from(old_time).to(Time.current)
+          end
+
+          it 'does not update timestamp when difference is less than the minimum interval' do
+            recent_time = (described_class::LAST_INDEXED_DEBOUNCE_PERIOD - 1.second).ago
+            index.update!(last_indexed_at: recent_time)
+
+            expect { execute }.not_to change { index.reload.last_indexed_at }
+          end
+
+          it 'updates timestamp on first indexing' do
+            old_time = Time.zone.at(0)
+            index.update!(last_indexed_at: old_time)
+
+            expect { execute }.to change { index.reload.last_indexed_at }.from(old_time).to(Time.current)
+          end
+        end
       end
 
       context 'when the task type is delete' do
@@ -84,7 +112,7 @@ RSpec.describe Search::Zoekt::CallbackService, feature_category: :global_search 
 
         it 'deletes the zoekt_repository' do
           expect { execute }.to change { delete_zoekt_task.reload.state }.to('done')
-          expect(delete_zoekt_task.zoekt_repository).to be nil
+          expect(delete_zoekt_task.zoekt_repository).to be_nil
         end
 
         context 'when repository is already deleted' do
@@ -103,17 +131,30 @@ RSpec.describe Search::Zoekt::CallbackService, feature_category: :global_search 
       let(:task_type) { 'delete' }
       let(:task_id) { zoekt_task.id }
       let(:success) { false }
+      let(:jitter) { base_delay * 0.5 }
 
-      context 'when retries left' do
-        let(:zoekt_task) { create(:zoekt_task, node: node) }
+      context 'for first failure', :freeze_time do
+        let_it_be(:zoekt_task) { create(:zoekt_task, node: node) }
+        let(:base_delay) { Search::Zoekt::Task::RETRY_DELAY }
 
-        it 'does not updates the task state' do
+        it 'updates retries_left and perform_at without updating the task state' do
           expect { execute }.to change { zoekt_task.reload.retries_left }.by(-1).and not_change { zoekt_task.state }
+          expect(zoekt_task.perform_at).to be_within(jitter).of(base_delay.from_now)
+        end
+      end
+
+      context 'for second failure', :freeze_time do
+        let_it_be(:zoekt_task) { create(:zoekt_task, node: node, retries_left: 2) }
+        let(:base_delay) { Search::Zoekt::Task::RETRY_DELAY * 2 }
+
+        it 'updates retries_left and perform_at without updating the task state' do
+          expect { execute }.to change { zoekt_task.reload.retries_left }.by(-1).and not_change { zoekt_task.state }
+          expect(zoekt_task.perform_at).to be_within(jitter).of(base_delay.from_now)
         end
       end
 
       context 'when no retries left' do
-        let(:zoekt_task) { create(:zoekt_task, node: node, retries_left: 1) }
+        let_it_be(:zoekt_task) { create(:zoekt_task, node: node, retries_left: 1) }
 
         it 'updates the task state to failed' do
           expect { execute }.to change { zoekt_task.reload.retries_left }.from(1).to(0)
@@ -121,7 +162,7 @@ RSpec.describe Search::Zoekt::CallbackService, feature_category: :global_search 
         end
 
         it 'publishes a TaskFailed event with zoekt_repository_id' do
-          expected_data = { zoekt_repository_id: zoekt_task.zoekt_repository_id }
+          expected_data = { zoekt_repository_id: zoekt_task.zoekt_repository_id, task_id: zoekt_task.id }
 
           expect { service.execute }.to publish_event(Search::Zoekt::TaskFailedEvent).with(expected_data)
         end

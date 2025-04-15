@@ -41,6 +41,11 @@ module EE
         in_group? && @subject.feature_available?(:project_level_compliance_violations_report)
       end
 
+      with_scope :subject
+      condition(:project_epics_available) do
+        @subject.project_epics_enabled? && @subject.licensed_feature_available?(:epics)
+      end
+
       with_scope :global
       condition(:is_development) { Rails.env.development? }
 
@@ -246,22 +251,28 @@ module EE
         end
       end
 
+      MemberRole.all_customizable_admin_permission_keys.each do |ability|
+        desc "Admin custom role that enables #{ability.to_s.tr('_', ' ')}"
+        condition(:"admin_custom_role_enables_#{ability}", scope: :user) do
+          ::Authz::CustomAbility.new(@user).allowed?(ability)
+        end
+      end
+
       with_scope :subject
       condition(:suggested_reviewers_available) do
         @subject.can_suggest_reviewers?
       end
 
-      with_scope :subject
       condition(:summarize_new_merge_request_enabled) do
         ::Feature.enabled?(:add_ai_summary_for_new_mr, subject) &&
           ::Gitlab::Llm::FeatureAuthorizer.new(
             container: subject,
             feature_name: :summarize_new_merge_request,
-            user: @user
+            user: @user,
+            licensed_feature: :summarize_new_merge_request
           ).allowed?
       end
 
-      with_scope :subject
       condition(:generate_description_enabled) do
         ::Gitlab::Llm::FeatureAuthorizer.new(
           container: subject,
@@ -270,12 +281,21 @@ module EE
         ).allowed?
       end
 
+      condition(:summarize_notes_allowed) do
+        next false unless @user
+
+        ::Gitlab::Llm::FeatureAuthorizer.new(
+          container: subject,
+          feature_name: :summarize_comments,
+          user: @user
+        ).allowed?
+      end
+
       with_scope :subject
       condition(:target_branch_rules_available) { subject.licensed_feature_available?(:target_branch_rules) }
 
       condition(:pages_multiple_versions_available) do
-        ::Feature.enabled?(:pages_multiple_versions_setting, @subject) &&
-          @subject.licensed_feature_available?(:pages_multiple_versions)
+        @subject.licensed_feature_available?(:pages_multiple_versions)
       end
 
       condition(:merge_requests_is_a_private_feature) do
@@ -298,8 +318,23 @@ module EE
         enable :admin_cicd_variables
       end
 
+      rule { custom_role_enables_admin_protected_environments }.policy do
+        enable :admin_protected_environments
+      end
+
       rule { custom_role_enables_admin_push_rules }.policy do
         enable :admin_push_rules
+      end
+
+      rule { custom_role_enables_manage_protected_tags }.policy do
+        enable :manage_protected_tags
+      end
+
+      rule { can?(:manage_protected_tags) }.policy do
+        enable :read_protected_tags
+        enable :create_protected_tags
+        enable :update_protected_tags
+        enable :destroy_protected_tags
       end
 
       rule { custom_role_enables_admin_integrations }.policy do
@@ -316,6 +351,14 @@ module EE
       rule { custom_role_enables_read_runners }.policy do
         enable :read_project_runners
         enable :read_runner
+      end
+
+      rule { admin_custom_role_enables_read_admin_dashboard }.policy do
+        enable :read_member_access_request
+      end
+
+      rule { admin_custom_role_enables_read_admin_cicd }.policy do
+        enable :read_project_metadata
       end
 
       condition(:ci_cancellation_maintainers_only, scope: :subject) do
@@ -376,6 +419,10 @@ module EE
       rule { oncall_schedules_available & can?(:reporter_access) }.enable :read_incident_management_oncall_schedule
       rule { escalation_policies_available & can?(:reporter_access) }.enable :read_incident_management_escalation_policy
 
+      rule { can?(:read_code) }.policy do
+        enable :read_path_locks
+      end
+
       rule { can?(:developer_access) }.policy do
         enable :admin_issue_board
         enable :admin_feature_flags_issue_links
@@ -384,6 +431,10 @@ module EE
         enable :enable_continuous_vulnerability_scans
         enable :read_project_security_exclusions
         enable :read_security_settings
+      end
+
+      rule { can?(:push_code) }.policy do
+        enable :create_path_lock
       end
 
       rule { planner_or_reporter_access & iterations_available }.policy do
@@ -405,7 +456,7 @@ module EE
         enable :update_security_orchestration_policy_project
       end
 
-      rule { security_orchestration_policies_enabled & can?(:guest_access) }.policy do
+      rule { security_orchestration_policies_enabled & can?(:reporter_access) }.policy do
         enable :read_security_orchestration_policy_project
       end
 
@@ -452,6 +503,55 @@ module EE
         enable :create_on_demand_dast_scan
       end
 
+      rule { security_dashboard_enabled & can?(:maintainer_access) }.policy do
+        enable :admin_security_testing
+      end
+
+      rule { custom_role_enables_admin_security_testing }.policy do
+        enable :admin_security_testing
+      end
+
+      rule { security_dashboard_enabled & can?(:admin_security_testing) }.policy do
+        enable :access_security_and_compliance
+        enable :read_security_configuration
+        enable :read_project_security_dashboard
+        enable :read_security_resource
+
+        # create scanner configuration
+        enable :push_code
+        enable :download_code
+        enable :read_merge_request
+        enable :create_merge_request_from
+      end
+
+      rule { secret_push_protection_available & can?(:admin_security_testing) }.policy do
+        enable :read_secret_push_protection_info
+        enable :enable_secret_push_protection
+        enable :read_project_security_exclusions
+      end
+
+      rule { container_scanning_for_registry_available & can?(:admin_security_testing) }.policy do
+        enable :enable_container_scanning_for_registry
+      end
+
+      rule { coverage_fuzzing_enabled & can?(:admin_security_testing) }.policy do
+        enable :read_coverage_fuzzing
+        enable :create_coverage_fuzzing_corpus
+      end
+
+      rule { security_scans_api_enabled & can?(:admin_security_testing) }.policy do
+        enable :access_security_scans_api
+      end
+
+      rule { on_demand_scans_enabled & can?(:admin_security_testing) }.policy do
+        enable :read_on_demand_dast_scan
+        enable :create_on_demand_dast_scan
+        enable :edit_on_demand_dast_scan
+
+        enable :read_project_runners # read runner tags when creating scan
+        enable :create_pipeline # run a scan
+      end
+
       rule { security_dashboard_enabled & security_policy_bot }.policy do
         enable :create_vulnerability_state_transition
       end
@@ -471,6 +571,7 @@ module EE
       rule { can?(:read_security_resource) }.policy do
         enable :read_project_security_dashboard
         enable :create_vulnerability_export
+        enable :create_vulnerability_archive_export
         enable :admin_vulnerability_issue_link
         enable :admin_vulnerability_merge_request_link
         enable :admin_vulnerability_external_issue_link
@@ -536,6 +637,10 @@ module EE
         prevent(*create_read_update_admin_destroy(:iteration))
       end
 
+      rule { repository_disabled }.policy do
+        prevent :read_code
+      end
+
       rule { dependency_scanning_enabled & can?(:download_code) }.enable :read_dependency
 
       rule { license_scanning_enabled & can?(:download_code) }.enable :read_licenses
@@ -559,6 +664,7 @@ module EE
         enable :manage_project_security_exclusions
         enable :read_project_security_exclusions
         enable :manage_security_settings
+        enable :read_vulnerability_statistics
       end
 
       rule { ~runner_performance_insights_available }.prevent :read_runner_usage
@@ -733,6 +839,8 @@ module EE
 
       rule { can?(:read_merge_request) & code_review_analytics_enabled }.enable :read_code_review_analytics
 
+      rule { private_project & planner }.prevent :read_code_review_analytics
+
       rule { (admin | reporter) & dora4_analytics_available }
         .enable :read_dora4_analytics
 
@@ -771,7 +879,15 @@ module EE
         enable :create_test_case
       end
 
-      rule { compliance_framework_available & can?(:owner_access) }.enable :admin_compliance_framework
+      condition(:can_admin_compliance_framework_in_group) do
+        in_group? && can?(:admin_compliance_framework, @subject.group)
+      end
+
+      rule { can_admin_compliance_framework_in_group }.enable :admin_compliance_framework
+
+      rule { project_epics_available & planner_or_reporter_access & can?(:create_issue) }.policy do
+        enable :create_epic
+      end
 
       rule { (admin | owner | auditor) & project_level_compliance_dashboard_enabled }.policy do
         enable :read_compliance_dashboard
@@ -823,6 +939,7 @@ module EE
         enable :read_vulnerability
         enable :read_security_resource
         enable :create_vulnerability_export
+        enable :create_vulnerability_archive_export
       end
 
       rule { custom_role_enables_admin_merge_request }.policy do
@@ -846,20 +963,33 @@ module EE
         enable :read_dependency
       end
 
-      rule { custom_role_enables_admin_compliance_framework & compliance_framework_available }.policy do
+      rule { custom_role_enables_admin_compliance_framework }.policy do
         enable :admin_compliance_framework
-      end
-
-      rule { (custom_role_enables_admin_compliance_framework | custom_role_enables_read_compliance_dashboard) & project_level_compliance_dashboard_enabled }.policy do
         enable :read_compliance_dashboard
-      end
-
-      rule { (custom_role_enables_admin_compliance_framework | custom_role_enables_read_compliance_dashboard) & project_level_compliance_adherence_report_enabled }.policy do
         enable :read_compliance_adherence_report
+        enable :read_compliance_violations_report
       end
 
-      rule { (custom_role_enables_admin_compliance_framework | custom_role_enables_read_compliance_dashboard) & project_level_compliance_violations_report_enabled }.policy do
+      rule { custom_role_enables_read_compliance_dashboard }.policy do
+        enable :read_compliance_dashboard
+        enable :read_compliance_adherence_report
         enable :read_compliance_violations_report
+      end
+
+      rule { ~compliance_framework_available }.policy do
+        prevent :admin_compliance_framework
+      end
+
+      rule { ~project_level_compliance_dashboard_enabled }.policy do
+        prevent :read_compliance_dashboard
+      end
+
+      rule { ~project_level_compliance_adherence_report_enabled }.policy do
+        prevent :read_compliance_adherence_report
+      end
+
+      rule { ~project_level_compliance_violations_report_enabled }.policy do
+        prevent :read_compliance_violations_report
       end
 
       rule { custom_role_enables_manage_deploy_tokens }.policy do
@@ -928,11 +1058,15 @@ module EE
 
       rule do
         summarize_new_merge_request_enabled & can?(:create_merge_request_in)
-      end.enable :summarize_new_merge_request
+      end.enable :access_summarize_new_merge_request
 
       rule do
         generate_description_enabled & can?(:create_issue)
       end.enable :generate_description
+
+      rule do
+        summarize_notes_allowed & can?(:read_issue)
+      end.enable :summarize_comments
 
       rule { target_branch_rules_available & maintainer }.policy do
         enable :admin_target_branch_rule
@@ -995,12 +1129,12 @@ module EE
         enable :update_saved_replies
       end
 
-      condition(:pre_receive_secret_detection_available) do
-        @subject.licensed_feature_available?(:pre_receive_secret_detection)
+      condition(:secret_push_protection_available) do
+        @subject.licensed_feature_available?(:secret_push_protection)
       end
 
-      rule { pre_receive_secret_detection_available & can?(:maintainer_access) }.policy do
-        enable :enable_pre_receive_secret_detection
+      rule { secret_push_protection_available & can?(:maintainer_access) }.policy do
+        enable :enable_secret_push_protection
       end
 
       condition(:container_scanning_for_registry_available) do
@@ -1010,8 +1144,8 @@ module EE
         enable :enable_container_scanning_for_registry
       end
 
-      rule { pre_receive_secret_detection_available & can?(:developer_access) }.policy do
-        enable :read_pre_receive_secret_detection_info
+      rule { secret_push_protection_available & can?(:developer_access) }.policy do
+        enable :read_secret_push_protection_info
       end
 
       condition(:duo_workflow_enabled) do
@@ -1061,6 +1195,21 @@ module EE
       end.enable :access_ai_review_mr
 
       rule { duo_workflow_token & ~duo_features_enabled }.prevent_all
+
+      condition(:description_composer_enabled) do
+        subject.project_setting.duo_features_enabled? &&
+          ::Feature.enabled?(:mr_description_composer, @user) &&
+          ::Gitlab::Llm::FeatureAuthorizer.new(
+            container: @subject,
+            feature_name: :description_composer,
+            user: @user,
+            licensed_feature: :description_composer
+          ).allowed?
+      end
+
+      rule do
+        description_composer_enabled & can?(:read_merge_request)
+      end.enable :access_description_composer
     end
 
     override :lookup_access_level!

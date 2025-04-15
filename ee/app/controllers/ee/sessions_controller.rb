@@ -11,6 +11,7 @@ module EE
       include GoogleSyndicationCSP
 
       before_action :gitlab_geo_logout, only: [:destroy]
+      prepend_before_action :check_and_log_cloudflare_exposed_credentials, only: [:create]
       prepend_before_action :complete_identity_verification, only: :create
     end
 
@@ -72,7 +73,7 @@ module EE
     end
 
     def complete_identity_verification
-      user = ::User.find_by_login(user_params[:login].to_s)
+      user = find_user
 
       return if !user || !user.valid_password?(user_params[:password]) || user.access_locked?
       return if ::Gitlab::Qa.request?(request.user_agent)
@@ -82,6 +83,24 @@ module EE
       # identity verification page instead of displaying a Devise flash alert on the sign in page.
       session[:verification_user_id] = user.id
       redirect_to signup_identity_verification_path
+    end
+
+    def check_and_log_cloudflare_exposed_credentials
+      user = find_user
+
+      return if !user || !user.valid_password?(user_params[:password]) || user.access_locked?
+
+      check = ::Gitlab::Auth::CloudflareExposedCredentialChecker.new(request)
+
+      return if check.result.blank?
+      return if check.result == :exact_username
+
+      ::Gitlab::AppLogger.info(
+        message: "User signed in with CloudFlare-detected leaked credentials (#{check.result})",
+        username: user.username,
+        ip: request.remote_ip,
+        check_result: check.result
+      )
     end
 
     override :onboarding_status_tracking_label

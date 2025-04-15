@@ -4,6 +4,7 @@ module ComplianceManagement
   class Framework < ApplicationRecord
     include StripAttribute
     include Gitlab::SQL::Pattern
+    include EachBatch
 
     self.table_name = 'compliance_management_frameworks'
 
@@ -15,6 +16,11 @@ module ComplianceManagement
 
     has_many :compliance_framework_security_policies,
       class_name: 'ComplianceManagement::ComplianceFramework::SecurityPolicy'
+
+    has_many :security_policies,
+      class_name: 'Security::Policy',
+      through: :compliance_framework_security_policies,
+      source: :security_policy
 
     has_many :security_orchestration_policy_configurations,
       -> { distinct },
@@ -49,8 +55,33 @@ module ComplianceManagement
         )
     }
 
+    scope :with_requirements_and_controls, -> {
+      joins(compliance_requirements: :compliance_requirements_controls)
+        .includes(compliance_requirements: :compliance_requirements_controls)
+    }
+
+    scope :with_project_settings, -> {
+      joins(:project_settings)
+        .includes(project_settings: :project)
+    }
+
+    scope :with_active_controls, -> {
+      with_requirements_and_controls
+        .with_project_settings
+        .distinct
+    }
+
     def self.search(query)
       query.present? ? fuzzy_search(query, [:name], use_minimum_char_limit: true) : all
+    end
+
+    def filename = "compliance-framework-#{name.parameterize}-#{id}"
+
+    def approval_settings_from_security_policies(projects)
+      ::Security::ScanResultPolicyRead
+        .for_project(projects)
+        .for_policy_configuration(security_orchestration_policy_configurations)
+        .map(&:project_approval_settings)
     end
 
     private

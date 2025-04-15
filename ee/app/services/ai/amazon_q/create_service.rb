@@ -24,16 +24,14 @@ module Ai
       def update_settings
         return unless ai_settings.update(amazon_q_role_arn: params[:role_arn])
         return unless application_settings.update(duo_availability: params[:availability])
+        return unless create_amazon_q_onboarding
 
-        create_amazon_q_onboarding
+        update_integration(params)
       end
 
       def create_amazon_q_onboarding
         service_account = existing_q_service_account || create_service_account
         return unless service_account
-
-        # required for composite identity usage in lib/gitlab/auth/identity.rb
-        Feature.enable(:composite_identity, service_account)
 
         ensure_service_account_block_status(service_account: service_account)
 

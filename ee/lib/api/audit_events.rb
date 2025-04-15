@@ -45,6 +45,7 @@ module API
       end
       get do
         level = ::Gitlab::Audit::Levels::Instance.new
+        params[:optimize_offset] = true
         audit_events = AuditEventFinder.new(level: level, params: params).execute
 
         present paginate_with_strategies(audit_events), with: EE::API::Entities::AuditEvent

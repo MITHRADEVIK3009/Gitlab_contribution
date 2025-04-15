@@ -9,6 +9,54 @@ RSpec.describe ::Security::SyncPolicyWorker, feature_category: :security_policy_
     create(:security_policy, security_orchestration_policy_configuration: policy_configuration)
   end
 
+  shared_examples_for 'does not trigger SyncPipelineExecutionPolicyMetadataWorker' do
+    it 'does not trigger SyncPipelineExecutionPolicyMetadataWorker' do
+      expect(::Security::SyncPipelineExecutionPolicyMetadataWorker).not_to receive(:perform_async)
+
+      handle_event
+    end
+  end
+
+  shared_examples_for 'triggers SyncPipelineExecutionPolicyMetadataWorker' do
+    let_it_be_with_reload(:config_project) { create(:project) }
+    let_it_be(:policy_user) { create(:user) }
+    let_it_be(:policy) do
+      create(:security_policy, :pipeline_execution_policy,
+        security_orchestration_policy_configuration: policy_configuration)
+    end
+
+    before do
+      create(:security_pipeline_execution_policy_config_link, project: config_project, security_policy: policy)
+
+      allow_next_found_instance_of(Security::OrchestrationPolicyConfiguration) do |configuration|
+        allow(configuration).to receive(:policy_last_updated_by).and_return(policy_user)
+      end
+    end
+
+    it 'calls Security::SyncPipelineExecutionPolicyMetadataWorker' do
+      expect(::Security::SyncPipelineExecutionPolicyMetadataWorker)
+        .to receive(:perform_async).with(config_project.id, policy_user.id, policy.content['content'], [policy.id])
+      handle_event
+    end
+
+    context 'when policy is not a pipeline execution policy' do
+      let_it_be(:policy) do
+        create(:security_policy, :scan_execution_policy,
+          security_orchestration_policy_configuration: policy_configuration)
+      end
+
+      it_behaves_like 'does not trigger SyncPipelineExecutionPolicyMetadataWorker'
+    end
+
+    context 'when config project does not exist' do
+      before do
+        config_project.destroy!
+      end
+
+      it_behaves_like 'does not trigger SyncPipelineExecutionPolicyMetadataWorker'
+    end
+  end
+
   context 'when event is Security::PolicyDeletedEvent' do
     let(:policy_deleted_event) do
       Security::PolicyDeletedEvent.new(data: { security_policy_id: policy.id })
@@ -28,6 +76,8 @@ RSpec.describe ::Security::SyncPolicyWorker, feature_category: :security_policy_
   context 'when event is Security::PolicyCreatedEvent' do
     let(:policy_created_event) { Security::PolicyCreatedEvent.new(data: { security_policy_id: policy.id }) }
 
+    subject(:handle_event) { described_class.new.handle_event(policy_created_event) }
+
     it_behaves_like 'subscribes to event' do
       let(:event) { policy_created_event }
     end
@@ -35,7 +85,17 @@ RSpec.describe ::Security::SyncPolicyWorker, feature_category: :security_policy_
     it 'calls Security::SyncProjectPolicyWorker' do
       expect(::Security::SyncProjectPolicyWorker).to receive(:perform_async).with(project.id, policy.id, {})
 
-      described_class.new.handle_event(policy_created_event)
+      handle_event
+    end
+
+    it 'calls ComplianceFrameworks::SyncService' do
+      expect(Security::SecurityOrchestrationPolicies::ComplianceFrameworks::SyncService)
+        .to receive(:new)
+        .with(security_policy: policy, policy_diff: nil)
+        .and_return(instance_double(Security::SecurityOrchestrationPolicies::ComplianceFrameworks::SyncService,
+          execute: true))
+
+      handle_event
     end
 
     context 'when policy is disabled' do
@@ -46,7 +106,7 @@ RSpec.describe ::Security::SyncPolicyWorker, feature_category: :security_policy_
       it 'does not call Security::SyncProjectPolicyWorker' do
         expect(::Security::SyncProjectPolicyWorker).not_to receive(:perform_async)
 
-        described_class.new.handle_event(policy_created_event)
+        handle_event
       end
     end
 
@@ -64,9 +124,11 @@ RSpec.describe ::Security::SyncPolicyWorker, feature_category: :security_policy_
         expect(::Security::SyncProjectPolicyWorker).to receive(:perform_async).once.with(project1.id, policy.id, {})
         expect(::Security::SyncProjectPolicyWorker).to receive(:perform_async).once.with(project2.id, policy.id, {})
 
-        described_class.new.handle_event(policy_created_event)
+        handle_event
       end
     end
+
+    it_behaves_like 'triggers SyncPipelineExecutionPolicyMetadataWorker'
   end
 
   context 'when event is Security::PolicyUpdatedEvent' do
@@ -80,6 +142,8 @@ RSpec.describe ::Security::SyncPolicyWorker, feature_category: :security_policy_
 
     let(:policy_updated_event) { Security::PolicyUpdatedEvent.new(data: event_payload) }
 
+    subject(:handle_event) { described_class.new.handle_event(policy_updated_event) }
+
     it_behaves_like 'subscribes to event' do
       let(:event) { policy_updated_event }
     end
@@ -88,7 +152,7 @@ RSpec.describe ::Security::SyncPolicyWorker, feature_category: :security_policy_
       expect(::Security::SyncProjectPolicyWorker).to receive(:perform_async).with(project.id, policy.id,
         event_payload.deep_stringify_keys)
 
-      described_class.new.handle_event(policy_updated_event)
+      handle_event
     end
 
     context 'when policy_configuration is scoped to a namespace with multiple projects' do
@@ -107,7 +171,7 @@ RSpec.describe ::Security::SyncPolicyWorker, feature_category: :security_policy_
         expect(::Security::SyncProjectPolicyWorker).to receive(:perform_async).once.with(project2.id, policy.id,
           event_payload.deep_stringify_keys)
 
-        described_class.new.handle_event(policy_updated_event)
+        handle_event
       end
     end
 
@@ -127,7 +191,54 @@ RSpec.describe ::Security::SyncPolicyWorker, feature_category: :security_policy_
         expect(::Security::SyncProjectPolicyWorker).to receive(:perform_async).with(project.id, policy.id,
           event_payload.deep_stringify_keys)
 
-        described_class.new.handle_event(policy_updated_event)
+        handle_event
+      end
+    end
+
+    context 'when policy scope changed' do
+      let(:event_payload) do
+        {
+          security_policy_id: policy.id,
+          diff: { policy_scope: { from: {}, to: { projects: { excluding: [{ id: project.id }] } } } },
+          rules_diff: { created: [], updated: [], deleted: [] }
+        }
+      end
+
+      it 'calls Security::SyncProjectPolicyWorker' do
+        expect(::Security::SyncProjectPolicyWorker).to receive(:perform_async).with(project.id, policy.id,
+          event_payload.deep_stringify_keys)
+
+        handle_event
+      end
+
+      it 'calls ComplianceFrameworks::SyncService with policy_diff' do
+        expect(Security::SecurityOrchestrationPolicies::ComplianceFrameworks::SyncService)
+          .to receive(:new)
+          .with(
+            security_policy: policy,
+            policy_diff: kind_of(Security::SecurityOrchestrationPolicies::PolicyDiff::Diff)
+          )
+          .and_return(instance_double(Security::SecurityOrchestrationPolicies::ComplianceFrameworks::SyncService,
+            execute: true))
+
+        handle_event
+      end
+    end
+
+    context 'when policy_scope does not change' do
+      let(:event_payload) do
+        {
+          security_policy_id: policy.id,
+          diff: { name: { from: 'Old', to: 'new' } },
+          rules_diff: { created: [], updated: [], deleted: [] }
+        }
+      end
+
+      it 'does not call ComplianceFrameworks::SyncService' do
+        expect(Security::SecurityOrchestrationPolicies::ComplianceFrameworks::SyncService)
+          .not_to receive(:new)
+
+        handle_event
       end
     end
 
@@ -143,7 +254,29 @@ RSpec.describe ::Security::SyncPolicyWorker, feature_category: :security_policy_
       it 'does not call Security::SyncProjectPolicyWorker' do
         expect(::Security::SyncProjectPolicyWorker).not_to receive(:perform_async)
 
-        described_class.new.handle_event(policy_updated_event)
+        handle_event
+      end
+    end
+
+    it_behaves_like 'triggers SyncPipelineExecutionPolicyMetadataWorker' do
+      let(:event_payload) do
+        {
+          security_policy_id: policy.id,
+          diff: { content: { from: 'a', to: 'b' } },
+          rules_diff: { created: [], updated: [], deleted: [] }
+        }
+      end
+
+      context 'when content is not changed' do
+        let(:event_payload) do
+          {
+            security_policy_id: policy.id,
+            diff: { name: { from: 'a', to: 'b' } },
+            rules_diff: { created: [], updated: [], deleted: [] }
+          }
+        end
+
+        it_behaves_like 'does not trigger SyncPipelineExecutionPolicyMetadataWorker'
       end
     end
   end

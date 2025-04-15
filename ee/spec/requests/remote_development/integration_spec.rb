@@ -9,6 +9,17 @@ RSpec.describe "Full workspaces integration request spec", :freeze_time, feature
   include RemoteDevelopment::IntegrationSpecHelpers
   include_context "with remote development shared fixtures"
 
+  let(:token_file_name) { RemoteDevelopment::WorkspaceOperations::Create::CreateConstants::TOKEN_FILE_NAME }
+  let(:token_file_path) { RemoteDevelopment::WorkspaceOperations::Create::CreateConstants::TOKEN_FILE_PATH }
+  let(:git_credential_store_script) { RemoteDevelopment::Files::GIT_CREDENTIAL_STORE_SCRIPT }
+  let(:git_credential_store_script_file_name) do
+    RemoteDevelopment::WorkspaceOperations::Create::CreateConstants::GIT_CREDENTIAL_STORE_SCRIPT_FILE_NAME
+  end
+
+  let(:git_credential_store_script_file_path) do
+    RemoteDevelopment::WorkspaceOperations::Create::CreateConstants::GIT_CREDENTIAL_STORE_SCRIPT_FILE_PATH
+  end
+
   let(:states) { ::RemoteDevelopment::WorkspaceOperations::States }
   let(:agent_admin_user) { create(:user, name: "Agent Admin User") }
   # Agent setup
@@ -30,8 +41,6 @@ RSpec.describe "Full workspaces integration request spec", :freeze_time, feature
                   dnsZone
                   workspacesPerUserQuota
                   workspacesQuota
-                  defaultMaxHoursBeforeTermination
-                  maxHoursBeforeTerminationLimit
                 }
               }
             }
@@ -62,18 +71,18 @@ RSpec.describe "Full workspaces integration request spec", :freeze_time, feature
   let(:random_string) { "abcdef" }
   let(:project_ref) { "master" }
   let(:devfile_path) { ".devfile.yaml" }
-  let(:devfile_fixture_name) { "example.devfile.yaml" }
+  let(:devfile_fixture_name) { "example.devfile.yaml.erb" }
   let(:devfile_yaml) do
     read_devfile_yaml(
       devfile_fixture_name,
-      namespace_path: "#{common_parent_namespace_name}/#{workspace_project_namespace_name}",
+      namespace_path: workspace_namespace_path,
       project_name: workspace_project_name
     )
   end
 
   let(:expected_processed_devfile_yaml) do
     example_processed_devfile_yaml(
-      namespace_path: "#{common_parent_namespace_name}/#{workspace_project_namespace_name}",
+      namespace_path: workspace_namespace_path,
       project_name: workspace_project_name
     )
   end
@@ -90,23 +99,22 @@ RSpec.describe "Full workspaces integration request spec", :freeze_time, feature
   let(:expected_internal_variables) do
     # rubocop:disable Layout/LineLength -- keep them on one line for easier readability and editability
     [
+      { key: "gl_token", type: :file, value: /glpat-.+/ },
+      { key: "GL_TOKEN_FILE_PATH", type: :environment, value: token_file_path },
+      { key: git_credential_store_script_file_name, type: :file, value: git_credential_store_script },
       { key: "GIT_CONFIG_COUNT", type: :environment, value: "3" },
       { key: "GIT_CONFIG_KEY_0", type: :environment, value: "credential.helper" },
       { key: "GIT_CONFIG_KEY_1", type: :environment, value: "user.name" },
       { key: "GIT_CONFIG_KEY_2", type: :environment, value: "user.email" },
-      { key: "GIT_CONFIG_VALUE_0", type: :environment, value: "/.workspace-data/variables/file/gl_git_credential_store.sh" },
+      { key: "GIT_CONFIG_VALUE_0", type: :environment, value: git_credential_store_script_file_path },
       { key: "GIT_CONFIG_VALUE_1", type: :environment, value: "Workspaces User" },
       { key: "GIT_CONFIG_VALUE_2", type: :environment, value: "workspaces-user@example.org" },
       { key: "GL_EDITOR_EXTENSIONS_GALLERY_ITEM_URL", type: :environment, value: "https://open-vsx.org/vscode/item" },
-      { key: "GL_EDITOR_EXTENSIONS_GALLERY_RESOURCE_URL_TEMPLATE", type: :environment, value: "https://open-vsx.org/vscode/asset/{publisher}/{name}/{version}/Microsoft.VisualStudio.Code.WebResources/{path}" },
+      { key: "GL_EDITOR_EXTENSIONS_GALLERY_RESOURCE_URL_TEMPLATE", type: :environment, value: "https://open-vsx.org/vscode/unpkg/{publisher}/{name}/{versionRaw}/{path}" },
       { key: "GL_EDITOR_EXTENSIONS_GALLERY_SERVICE_URL", type: :environment, value: "https://open-vsx.org/vscode/gallery" },
-      { key: "GL_GIT_CREDENTIAL_STORE_FILE_PATH", type: :environment, value: "/.workspace-data/variables/file/gl_git_credential_store.sh" },
-      { key: "GL_TOKEN_FILE_PATH", type: :environment, value: "/.workspace-data/variables/file/gl_token" },
       { key: "GL_WORKSPACE_DOMAIN_TEMPLATE", type: :environment, value: "${PORT}-workspace-#{agent.id}-#{user.id}-#{random_string}.#{dns_zone}" },
       { key: "GITLAB_WORKFLOW_INSTANCE_URL", type: :environment, value: Gitlab::Routing.url_helpers.root_url },
-      { key: "GITLAB_WORKFLOW_TOKEN_FILE", type: :environment, value: "/.workspace-data/variables/file/gl_token" },
-      { key: "gl_git_credential_store.sh", type: :file, value: RemoteDevelopment::WorkspaceOperations::Create::WorkspaceVariables::GIT_CREDENTIAL_STORE_SCRIPT },
-      { key: "gl_token", type: :file, value: /glpat-.+/ }
+      { key: "GITLAB_WORKFLOW_TOKEN_FILE", type: :environment, value: token_file_path }
     ]
     # rubocop:enable Layout/LineLength
   end
@@ -139,6 +147,7 @@ RSpec.describe "Full workspaces integration request spec", :freeze_time, feature
     create(:ee_cluster_agent, project: agent_project, created_by_user: agent_admin_user, project_id: agent_project.id)
   end
 
+  # @return [void]
   def do_create_workspaces_agent_config
     # Perform an agent update post which will cause a workspaces_agent_config record to be created
     # based on the cluster agent's config file.
@@ -178,15 +187,16 @@ RSpec.describe "Full workspaces integration request spec", :freeze_time, feature
         "networkPolicyEnabled" => true,
         "dnsZone" => dns_zone,
         "workspacesPerUserQuota" => workspaces_per_user_quota,
-        "workspacesQuota" => workspaces_quota,
-        "defaultMaxHoursBeforeTermination" => 24,
-        "maxHoursBeforeTerminationLimit" => 120
+        "workspacesQuota" => workspaces_quota
       }
     expect(
       graphql_data_at(:namespace, :remoteDevelopmentClusterAgents, :nodes, 0, :workspacesAgentConfig)
     ).to eq(expected_agent_config)
+
+    nil
   end
 
+  # @return [void]
   def do_create_mapping
     namespace_create_remote_development_cluster_agent_mapping_create_mutation_args =
       {
@@ -198,9 +208,12 @@ RSpec.describe "Full workspaces integration request spec", :freeze_time, feature
       input: namespace_create_remote_development_cluster_agent_mapping_create_mutation_args,
       user: agent_admin_user
     )
+
+    nil
   end
 
   # rubocop:disable Metrics/AbcSize -- We want this to stay a single method
+  # @return [RemoteDevelopment::Workspace]
   def do_create_workspace
     # FETCH THE AGENT CONFIG VIA THE GRAPHQL API, SO WE CAN USE ITS VALUES WHEN CREATING WORKSPACE
     cluster_agent_gid = "gid://gitlab/Clusters::Agent/#{agent.id}"
@@ -241,13 +254,14 @@ RSpec.describe "Full workspaces integration request spec", :freeze_time, feature
     all_expected_vars = (expected_internal_variables + user_provided_variables).sort_by { |v| v[:key] }
     # NOTE: We convert the actual records into hashes and sort them as a hash rather than ordering in
     #       ActiveRecord, to account for platform- or db-specific sorting differences.
-    types = RemoteDevelopment::Enums::Workspace::WORKSPACE_VARIABLE_TYPES
+    types = RemoteDevelopment::Enums::WorkspaceVariable::WORKSPACE_VARIABLE_TYPES
     all_actual_vars = RemoteDevelopment::WorkspaceVariable.where(workspace: workspace)
 
+    # noinspection RailsParamDefResolve -- RubyMine is incorrectly detecting this as ActiveRecord #select method
     actual_user_provided_vars = all_actual_vars.select(&:user_provided)
 
     all_actual_vars = all_actual_vars.map { |v| { key: v.key, type: types.invert[v.variable_type], value: v.value } }
-    .sort_by { |v| v[:key] }
+                                     .sort_by { |v| v[:key] }
 
     # Check that user provided variables had their flag set correctly.
     expect(actual_user_provided_vars.count).to eq(user_provided_variables.count)
@@ -257,12 +271,12 @@ RSpec.describe "Full workspaces integration request spec", :freeze_time, feature
     expect(all_actual_vars.pluck(:key)).to match_array(all_expected_vars.pluck(:key))
 
     # Then check the full attributes for all vars except gl_token, which must be compared as a regex
-    expected_without_regexes = all_expected_vars.reject { |v| v[:key] == "gl_token" }
-    actual_without_regexes = all_actual_vars.reject { |v| v[:key] == "gl_token" }
+    expected_without_regexes = all_expected_vars.reject { |v| v[:key] == token_file_name }
+    actual_without_regexes = all_actual_vars.reject { |v| v[:key] == token_file_name }
     expect(expected_without_regexes).to match(actual_without_regexes)
 
-    expected_gl_token_value = expected_internal_variables.find { |var| var[:key] == "gl_token" }[:value]
-    actual_gl_token_value = all_actual_vars.find { |var| var[:key] == "gl_token" }[:value]
+    expected_gl_token_value = expected_internal_variables.find { |var| var[:key] == token_file_name }[:value]
+    actual_gl_token_value = all_actual_vars.find { |var| var[:key] == token_file_name }[:value]
     expect(actual_gl_token_value).to match(expected_gl_token_value)
 
     workspace
@@ -271,6 +285,7 @@ RSpec.describe "Full workspaces integration request spec", :freeze_time, feature
   # rubocop:enable Metrics/AbcSize
 
   # @param [String] cluster_agent_gid
+  # @return [Hash]
   def workspace_create_mutation_args(cluster_agent_gid)
     {
       desired_state: states::RUNNING,
@@ -286,17 +301,24 @@ RSpec.describe "Full workspaces integration request spec", :freeze_time, feature
   end
 
   # @param [RemoteDevelopment::Workspace] workspace
+  # @return [void]
   def do_start_workspace(workspace)
     do_change_workspace_state(workspace: workspace, desired_state: states::RUNNING)
+
+    nil
   end
 
   # @param [RemoteDevelopment::Workspace] workspace
+  # @return [void]
   def do_stop_workspace(workspace)
     do_change_workspace_state(workspace: workspace, desired_state: states::STOPPED)
+
+    nil
   end
 
   # @param [RemoteDevelopment::Workspace] workspace
   # @param [String] desired_state
+  # @return [void]
   def do_change_workspace_state(workspace:, desired_state:)
     workspace_update_mutation_args = {
       id: global_id_of(workspace),
@@ -314,11 +336,14 @@ RSpec.describe "Full workspaces integration request spec", :freeze_time, feature
 
     # noinspection RubyResolve
     expect(workspace.reload.desired_state_updated_at).to eq(Time.current)
+
+    nil
   end
 
   # @param [Symbol] name
   # @param [Hash] input
   # @param [User] user
+  # @return [Hash]
   def do_graphql_mutation_post(name:, input:, user:)
     mutation = graphql_mutation(name, input)
     post_graphql_mutation(mutation, current_user: user)
@@ -372,7 +397,7 @@ RSpec.describe "Full workspaces integration request spec", :freeze_time, feature
       workspace = do_create_workspace
 
       additional_args_for_expected_config_to_apply =
-        build_additional_args_for_expected_config_to_apply(
+        build_additional_args_for_expected_config_to_apply_yaml_stream(
           network_policy_enabled: true,
           dns_zone: dns_zone,
           namespace_path: workspace_project_namespace.full_path,
@@ -384,11 +409,17 @@ RSpec.describe "Full workspaces integration request spec", :freeze_time, feature
       simulate_first_poll(
         workspace: workspace.reload,
         agent_token: agent_token,
+        actual_state: states::CREATION_REQUESTED,
         **additional_args_for_expected_config_to_apply
       )
 
       # SIMULATE RECONCILE REQUEST FROM AGENTK UPDATING WORKSPACE TO RUNNING ACTUAL_STATE
-      simulate_second_poll(workspace: workspace.reload, agent_token: agent_token)
+      simulate_second_poll(
+        workspace: workspace.reload,
+        agent_token: agent_token,
+        actual_state: states::RUNNING,
+        **additional_args_for_expected_config_to_apply
+      )
 
       # UPDATE WORKSPACE DESIRED_STATE TO STOPPED VIA GRAPHQL API
       do_stop_workspace(workspace)
@@ -397,14 +428,25 @@ RSpec.describe "Full workspaces integration request spec", :freeze_time, feature
       simulate_third_poll(
         workspace: workspace.reload,
         agent_token: agent_token,
+        actual_state: states::RUNNING,
         **additional_args_for_expected_config_to_apply
       )
 
       # SIMULATE RECONCILE REQUEST FROM AGENTK UPDATING WORKSPACE TO STOPPING ACTUAL_STATE
-      simulate_fourth_poll(workspace: workspace.reload, agent_token: agent_token)
+      simulate_fourth_poll(
+        workspace: workspace.reload,
+        agent_token: agent_token,
+        actual_state: states::STOPPING,
+        **additional_args_for_expected_config_to_apply
+      )
 
       # SIMULATE RECONCILE REQUEST FROM AGENTK UPDATING WORKSPACE TO STOPPED ACTUAL_STATE
-      simulate_fifth_poll(workspace: workspace.reload, agent_token: agent_token)
+      simulate_fifth_poll(
+        workspace: workspace.reload,
+        agent_token: agent_token,
+        actual_state: states::STOPPED,
+        **additional_args_for_expected_config_to_apply
+      )
 
       # SIMULATE RECONCILE RESPONSE TO AGENTK FOR PARTIAL RECONCILE TO SHOW NO RAILS_INFOS ARE SENT
       simulate_sixth_poll(agent_token: agent_token)
@@ -413,6 +455,7 @@ RSpec.describe "Full workspaces integration request spec", :freeze_time, feature
       simulate_seventh_poll(
         workspace: workspace.reload,
         agent_token: agent_token,
+        actual_state: states::STOPPED,
         **additional_args_for_expected_config_to_apply
       )
 
@@ -423,47 +466,67 @@ RSpec.describe "Full workspaces integration request spec", :freeze_time, feature
       simulate_eighth_poll(
         workspace: workspace.reload,
         agent_token: agent_token,
+        actual_state: states::STOPPED,
         **additional_args_for_expected_config_to_apply
       )
 
-      # SIMULATE RECONCILE REQUEST FROM AGENTK UPDATING WORKSPACE TO RUNNING ACTUAL_STATE
+      # SIMULATE TRAVEL FORWARD IN TIME MAX_ACTIVE_HOURS_BEFORE_STOP HOURS
       simulate_ninth_poll(
         workspace: workspace.reload,
         agent_token: agent_token,
-        # TRAVEL FORWARD IN TIME MAX_ACTIVE_HOURS_BEFORE_STOP HOURS
-        time_to_travel_after_poll: workspace.workspaces_agent_config.max_active_hours_before_stop.hours
+        actual_state: states::RUNNING,
+        time_to_travel_after_poll: workspace.workspaces_agent_config.max_active_hours_before_stop.hours,
+        **additional_args_for_expected_config_to_apply
       )
 
       # SIMULATE RECONCILE RESPONSE TO AGENTK UPDATING WORKSPACE TO STOPPED DESIRED_STATE
       simulate_tenth_poll(
         workspace: workspace.reload,
         agent_token: agent_token,
+        actual_state: states::RUNNING,
         **additional_args_for_expected_config_to_apply
       )
 
       # SIMULATE RECONCILE REQUEST FROM AGENTK UPDATING WORKSPACE TO STOPPING ACTUAL_STATE
-      simulate_eleventh_poll(workspace: workspace.reload, agent_token: agent_token)
+      simulate_eleventh_poll(
+        workspace: workspace.reload,
+        agent_token: agent_token,
+        actual_state: states::STOPPING,
+        **additional_args_for_expected_config_to_apply
+      )
 
       # SIMULATE RECONCILE REQUEST FROM AGENTK UPDATING WORKSPACE TO STOPPED ACTUAL_STATE
       simulate_twelfth_poll(
         workspace: workspace.reload,
         agent_token: agent_token,
+        actual_state: states::STOPPED,
         # TRAVEL FORWARD IN TIME MAX_STOPPED_HOURS_BEFORE_TERMINATION HOURS
-        time_to_travel_after_poll: workspace.workspaces_agent_config.max_stopped_hours_before_termination.hours
+        time_to_travel_after_poll: workspace.workspaces_agent_config.max_stopped_hours_before_termination.hours,
+        **additional_args_for_expected_config_to_apply
       )
 
       # SIMULATE RECONCILE RESPONSE TO AGENTK UPDATING WORKSPACE TO TERMINATED DESIRED_STATE
       simulate_thirteenth_poll(
         workspace: workspace.reload,
         agent_token: agent_token,
+        actual_state: states::TERMINATED,
         **additional_args_for_expected_config_to_apply
       )
 
       # SIMULATE RECONCILE REQUEST FROM AGENTK UPDATING WORKSPACE TO TERMINATING ACTUAL_STATE
-      simulate_fourteenth_poll(workspace: workspace.reload, agent_token: agent_token)
+      simulate_fourteenth_poll(
+        workspace: workspace.reload,
+        agent_token: agent_token,
+        actual_state: states::TERMINATING,
+        **additional_args_for_expected_config_to_apply
+      )
 
       # SIMULATE RECONCILE REQUEST FROM AGENTK UPDATING WORKSPACE TO TERMINATED ACTUAL_STATE
-      simulate_fifteenth_poll(workspace: workspace.reload, agent_token: agent_token)
+      simulate_fifteenth_poll(
+        workspace: workspace.reload,
+        agent_token: agent_token,
+        **additional_args_for_expected_config_to_apply
+      )
     end
   end
 

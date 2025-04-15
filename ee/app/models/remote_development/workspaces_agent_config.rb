@@ -37,19 +37,10 @@ module RemoteDevelopment
     validates :workspaces_quota, numericality: { only_integer: true, greater_than_or_equal_to: UNLIMITED_QUOTA }
     validates :workspaces_per_user_quota,
       numericality: { only_integer: true, greater_than_or_equal_to: UNLIMITED_QUOTA }
-    validates :max_hours_before_termination_limit,
-      numericality: {
-        only_integer: true, greater_than_or_equal_to: :default_max_hours_before_termination,
-        less_than_or_equal_to: WorkspaceOperations::MaxHoursBeforeTermination::MAX_HOURS_BEFORE_TERMINATION
-      }
-    validates :default_max_hours_before_termination,
-      numericality: {
-        only_integer: true, greater_than_or_equal_to: MIN_HOURS_BEFORE_TERMINATION,
-        less_than_or_equal_to: :max_hours_before_termination_limit
-      }
     validates :allow_privilege_escalation, inclusion: { in: [true, false] }
     validates :use_kubernetes_user_namespaces, inclusion: { in: [true, false] }
     validates :default_runtime_class, 'remote_development/default_runtime_class': true
+    validates :shared_namespace, 'remote_development/shared_namespace': true
     validates :annotations, 'remote_development/annotations': true
     validates :labels, 'remote_development/labels': true
 
@@ -76,6 +67,7 @@ module RemoteDevelopment
 
     private
 
+    # @return [void]
     def validate_sum_of_delayed_termination_fields_does_not_exceed_max_hours_before_termination_limit
       max_hours_before_termination = WorkspaceOperations::MaxHoursBeforeTermination::MAX_HOURS_BEFORE_TERMINATION
 
@@ -85,20 +77,23 @@ module RemoteDevelopment
         "%{maximum_hours_before_termination} hours"
 
       errors.add(:base, format(_(msg), maximum_hours_before_termination: max_hours_before_termination))
-      false
+
+      nil
     end
 
     # allow_privilege_escalation is allowed to be set to true only if
     # - either use_kubernetes_user_namespaces is true
     # - or default_runtime_class is set to a non-empty value
     # This ensures that unsafe usage of allow_privilege_escalation is not allowed.
+    # @return [void]
     def validate_allow_privilege_escalation
-      return if allow_privilege_escalation == false
-      return if use_kubernetes_user_namespaces == true || default_runtime_class.present?
+      return unless allow_privilege_escalation
+      return if use_kubernetes_user_namespaces || default_runtime_class.present?
 
       msg = 'can be true only if either use_kubernetes_user_namespaces is true or default_runtime_class is non-empty'
       errors.add(:allow_privilege_escalation, format(_(msg)))
-      false
+
+      nil
     end
   end
 end

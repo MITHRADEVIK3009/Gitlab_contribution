@@ -16,6 +16,12 @@ module EE
           description: 'List of security training providers for the project',
           resolver: ::Resolvers::SecurityTrainingProvidersResolver
 
+        field :vulnerability_archives, [::Types::Vulnerabilities::ArchiveType],
+          null: true,
+          description: 'All vulnerability archives of the project.',
+          experiment: { milestone: '17.9' },
+          resolver: ::Resolvers::Vulnerabilities::ArchivesResolver
+
         field :vulnerabilities, ::Types::VulnerabilityType.connection_type,
           null: true,
           extras: [:lookahead],
@@ -31,6 +37,13 @@ module EE
           null: true,
           description: 'The historical number of vulnerabilities per day for the project.',
           resolver: ::Resolvers::VulnerabilitiesCountPerDayResolver
+
+        field :vulnerability_statistic, ::Types::Security::VulnerabilityStatisticType,
+          null: true,
+          description: 'Counts for each vulnerability severity in the project.',
+          authorize: :read_vulnerability_statistics,
+          skip_type_authorization: :read_vulnerability_statistics,
+          experiment: { milestone: '18.0' }
 
         field :vulnerability_severities_count, ::Types::VulnerabilitySeveritiesCountType,
           null: true,
@@ -70,18 +83,23 @@ module EE
           resolver: ::Resolvers::Projects::ComplianceStandards::ProjectAdherenceResolver,
           authorize: :read_compliance_adherence_report
 
+        field :compliance_control_status,
+          ::Types::ComplianceManagement::ComplianceFramework::ProjectControlStatusType.connection_type,
+          null: true,
+          description: 'Compliance control statuses for a project.',
+          resolver: ::Resolvers::ComplianceManagement::ComplianceFramework::ProjectControlStatusResolver,
+          authorize: :read_compliance_adherence_report,
+          experiment: { milestone: '17.11' }
+
         field :security_dashboard_path, GraphQL::Types::String,
           description: "Path to project's security dashboard.",
           null: true
 
         field :vulnerability_identifier_search,
           [GraphQL::Types::String],
-          experiment: { milestone: '17.7' },
           resolver: ::Resolvers::Vulnerabilities::IdentifierSearchResolver,
           null: true,
-          description: 'Search for vulnerabilities by identifier. ' \
-                       'Feature flag `vulnerability_filtering_by_identifier` ' \
-                       'has to be enabled for the project.'
+          description: 'Search for vulnerabilities by identifier.'
 
         field :iterations, ::Types::IterationType.connection_type,
           null: true,
@@ -254,7 +272,8 @@ module EE
         field :security_policy_project_linked_groups,
           ::Types::GroupType.connection_type,
           null: true,
-          description: 'Groups linked to the project, when used as Security Policy Project.'
+          description: 'Groups linked to the project, when used as Security Policy Project.',
+          resolver: ::Resolvers::Security::SecurityPolicyProjectLinkedGroupsResolver
 
         field :security_policy_project_suggestions,
           ::Types::ProjectType.connection_type,
@@ -263,7 +282,7 @@ module EE
           resolver: ::Resolvers::SecurityOrchestration::SecurityPolicyProjectSuggestionsResolver
 
         field :dora,
-          ::Types::DoraType,
+          ::Types::Analytics::Dora::DoraType,
           null: true,
           method: :itself,
           description: "Project's DORA metrics."
@@ -368,6 +387,15 @@ module EE
           description: 'Software dependencies used by the project.',
           resolver: ::Resolvers::Sbom::DependenciesResolver
 
+        field :dependency_paths,
+          [::Types::Sbom::DependencyPathType],
+          null: true,
+          authorize: :read_dependency,
+          description: 'Ancestor dependency paths for a dependency used by the project. \
+          Returns `null` if `dependency_graph_graphql` feature flag is disabled.',
+          resolver: ::Resolvers::Sbom::DependencyPathsResolver,
+          experiment: { milestone: '17.10' }
+
         field :components,
           [::Types::Sbom::ComponentType],
           null: true,
@@ -375,6 +403,14 @@ module EE
           description: 'Find software dependencies by name.',
           resolver: ::Resolvers::Sbom::ComponentResolver,
           experiment: { milestone: '17.9' }
+
+        field :component_versions,
+          ::Types::Sbom::ComponentVersionType.connection_type,
+          null: false,
+          authorize: :read_dependency,
+          description: 'Find software dependency versions by component.',
+          resolver: ::Resolvers::Sbom::ComponentVersionResolver,
+          experiment: { milestone: '17.10' }
 
         field :merge_requests_disable_committers_approval, GraphQL::Types::Boolean,
           null: false,
@@ -388,7 +424,12 @@ module EE
         field :pre_receive_secret_detection_enabled, GraphQL::Types::Boolean,
           null: true,
           description: 'Indicates whether Secret Push Protection is on or not for the project.',
-          authorize: :read_pre_receive_secret_detection_info
+          authorize: :read_secret_push_protection_info
+
+        field :secret_push_protection_enabled, GraphQL::Types::Boolean,
+          null: true,
+          description: 'Indicates whether Secret Push Protection is on or not for the project.',
+          authorize: :read_secret_push_protection_info
 
         field :prevent_merge_without_jira_issue_enabled, GraphQL::Types::Boolean,
           null: false,
@@ -490,22 +531,6 @@ module EE
           description: 'Aggregated usage counts within the project',
           experiment: { milestone: '17.2' }
 
-        field :marked_for_deletion_on, ::Types::TimeType,
-          null: true,
-          description: 'Date when project was scheduled to be deleted.',
-          experiment: { milestone: '16.10' }
-
-        field :is_adjourned_deletion_enabled, GraphQL::Types::Boolean,
-          null: false,
-          description: 'Indicates if delayed project deletion is enabled.',
-          method: :adjourned_deletion?,
-          experiment: { milestone: '16.11' }
-
-        field :permanent_deletion_date, GraphQL::Types::String,
-          null: true,
-          description: 'Date when project will be deleted if delayed project deletion is enabled.',
-          experiment: { milestone: '16.11' }
-
         field :saved_replies,
           ::Types::Projects::SavedReplyType.connection_type,
           null: true,
@@ -579,8 +604,8 @@ module EE
         object.project_setting.product_analytics_instrumentation_key
       end
 
-      def pre_receive_secret_detection_enabled
-        object.security_setting.pre_receive_secret_detection_enabled
+      def secret_push_protection_enabled
+        object.security_setting.secret_push_protection_enabled
       end
 
       def api_fuzzing_ci_configuration
@@ -634,22 +659,15 @@ module EE
         project
       end
 
-      def marked_for_deletion_on
-        ## marked_for_deletion_at is deprecated in our v5 REST API in favor of marked_for_deletion_on
-        ## https://docs.gitlab.com/ee/api/projects.html#removals-in-api-v5
-        return unless project.adjourned_deletion?
-
-        project.marked_for_deletion_at
-      end
-
-      def permanent_deletion_date
-        if project.adjourned_deletion? || License.feature_available?(:adjourned_deletion_for_projects_and_groups)
-          project.permanent_deletion_date(Time.now.utc).strftime('%F')
-        end
-      end
-
       def duo_workflow_status_check
         ::Ai::DuoWorkflows::EnablementCheckService.new(project: object, current_user: current_user).execute
+      end
+
+      def vulnerability_statistic
+        return unless ::Feature.enabled?(:security_inventory_dashboard, object.group)
+        return unless object.licensed_feature_available?(:security_inventory)
+
+        object.vulnerability_statistic
       end
     end
   end

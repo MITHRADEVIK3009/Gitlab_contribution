@@ -47,17 +47,12 @@ export default {
     - if: $CI_PIPELINE_SOURCE == "merge_request_event"`;
     },
   },
-  methods: {
-    commaOrPeriod(index, length) {
-      return index + 1 === length ? '.' : ',';
-    },
-  },
   i18n,
-  configuringReviewAppsPath: helpPagePath('ci/review_apps/index.md', {
-    anchor: 'configuring-review-apps',
+  configuringReviewAppsPath: helpPagePath('ci/review_apps/_index.md', {
+    anchor: 'configure-review-apps',
   }),
-  reviewAppsExamplesPath: helpPagePath('ci/review_apps/index.md', {
-    anchor: 'review-apps-examples',
+  reviewAppsExamplesPath: helpPagePath('ci/review_apps/_index.md', {
+    anchor: 'example-implementations',
   }),
 };
 </script>

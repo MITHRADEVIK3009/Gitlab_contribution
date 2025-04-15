@@ -1,6 +1,8 @@
 # frozen_string_literal: true
 
 module DependenciesHelper
+  include API::Helpers::RelatedResourcesHelpers
+
   def project_dependencies_data(project)
     pipeline = project.latest_ingested_sbom_pipeline
 
@@ -43,11 +45,38 @@ module DependenciesHelper
     })
   end
 
+  def dependencies_export_download_url(export)
+    expose_url(api_v4_dependency_list_exports_download_path(export_id: export.id))
+  end
+
+  def dependencies_exportable_link(export)
+    exportable = export.exportable
+
+    link_text = case exportable
+                when ::Project, ::Group
+                  exportable.full_name
+                when ::Organizations::Organization
+                  exportable.name
+                when ::Ci::Pipeline
+                  "##{exportable.id}"
+                end
+
+    url = Gitlab::UrlBuilder.build(exportable)
+
+    link = link_to(link_text, url)
+
+    exportable_type = exportable.class.name.demodulize.underscore
+
+    # rubocop:disable Rails/OutputSafety -- url helper output is safe
+    "#{exportable_type} #{link}".html_safe
+    # rubocop:enable Rails/OutputSafety
+  end
+
   private
 
   def shared_dependencies_data
     {
-      documentation_path: help_page_path('user/application_security/dependency_list/index.md'),
+      documentation_path: help_page_path('user/application_security/dependency_list/_index.md'),
       empty_state_svg_path: image_path('illustrations/empty-state/empty-radar-md.svg')
     }
   end

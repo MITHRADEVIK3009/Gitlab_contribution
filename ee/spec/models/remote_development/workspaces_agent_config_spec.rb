@@ -9,21 +9,20 @@ RSpec.describe RemoteDevelopment::WorkspacesAgentConfig, feature_category: :work
   let(:default_network_policy_egress) do
     [
       {
-        allow: "0.0.0.0/0",
-        except: [
+        "allow" => "0.0.0.0/0",
+        "except" => [
           -"10.0.0.0/8",
           -"172.16.0.0/12",
           -"192.168.0.0/16"
         ]
-      }.deep_stringify_keys
+      }
     ]
   end
 
-  let(:default_max_hours_before_termination_default_value) { 24 }
-  let(:max_hours_before_termination_limit_default_value) { 120 }
   let(:allow_privilege_escalation) { false }
   let(:use_kubernetes_user_namespaces) { false }
   let(:default_runtime_class) { "" }
+  let(:shared_namespace) { "" }
 
   subject(:config) { agent.unversioned_latest_workspaces_agent_config }
 
@@ -46,6 +45,7 @@ RSpec.describe RemoteDevelopment::WorkspacesAgentConfig, feature_category: :work
         use_kubernetes_user_namespaces
         workspaces_per_user_quota
         workspaces_quota
+        shared_namespace
       ].map { |field| [field] }
     end
 
@@ -161,6 +161,22 @@ RSpec.describe RemoteDevelopment::WorkspacesAgentConfig, feature_category: :work
           expect(config.default_runtime_class).to eq(default_runtime_class)
         end
       end
+
+      context 'when shared_namespace is set to non-empty value' do
+        let(:shared_namespace) { "test" }
+
+        subject(:config) do
+          build(
+            :workspaces_agent_config,
+            shared_namespace: shared_namespace
+          )
+        end
+
+        it 'allows the config to be created' do
+          expect(config).to be_valid
+          expect(config.shared_namespace).to eq(shared_namespace)
+        end
+      end
     end
 
     it 'when network_policy_egress is not specified explicitly' do
@@ -198,16 +214,6 @@ RSpec.describe RemoteDevelopment::WorkspacesAgentConfig, feature_category: :work
       expect(config.max_resources_per_workspace).to eq(default_max_resources_per_workspace)
     end
 
-    it 'when default_max_hours_before_termination is not specified explicitly' do
-      expect(config).to be_valid
-      expect(config.default_max_hours_before_termination).to eq(default_max_hours_before_termination_default_value)
-    end
-
-    it 'when max_hours_before_termination_limit is not specified explicitly' do
-      expect(config).to be_valid
-      expect(config.max_hours_before_termination_limit).to eq(max_hours_before_termination_limit_default_value)
-    end
-
     it 'when default_resources_per_workspace_container is nil' do
       # noinspection RubyResolve - https://handbook.gitlab.com/handbook/tools-and-tips/editors-and-ides/jetbrains-ides/tracked-jetbrains-issues/#ruby-31542
       config.max_resources_per_workspace = nil
@@ -224,21 +230,6 @@ RSpec.describe RemoteDevelopment::WorkspacesAgentConfig, feature_category: :work
 
     it 'allows numerical values for workspaces_per_user_quota greater or equal to -1' do
       is_expected.to validate_numericality_of(:workspaces_per_user_quota).only_integer.is_greater_than_or_equal_to(-1)
-    end
-
-    it 'allows numerical values for max_hours_before_termination_limit greater or equal to' \
-      'default_max_hours_before_termination and less than or equal to 8760' do
-      is_expected.to validate_numericality_of(:max_hours_before_termination_limit)
-                       .only_integer
-                       .is_less_than_or_equal_to(8760)
-                       .is_greater_than_or_equal_to(default_max_hours_before_termination_default_value)
-    end
-
-    it 'allows numerical values for default_max_hours_before_termination greater or equal to 1' \
-      'and less than or equal to max_hours_before_termination_limit' do
-      is_expected.to validate_numericality_of(:default_max_hours_before_termination)
-                       .only_integer.is_less_than_or_equal_to(max_hours_before_termination_limit_default_value)
-                       .is_greater_than_or_equal_to(1)
     end
 
     it 'allows numerical values for max_active_hours_before_stop greater or equal to 1' do

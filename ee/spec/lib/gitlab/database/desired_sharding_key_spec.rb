@@ -8,13 +8,7 @@ RSpec.describe 'new tables missing sharding_key', feature_category: :cell do
   let(:allowed_sharding_key_referenced_tables) { %w[projects namespaces organizations] }
   let(:allowed_to_be_missing_foreign_key) do
     [
-      'ci_job_artifact_states.job_artifact_id',
-      #
-      # below table(s) will get a foreign key after its partitioning backfill finishes,
-      # before the application begins using it.
-      #
-      'merge_request_diff_commits_b5377a7a34.merge_request_diff_id',
-      'merge_request_diff_files_99208b8fac.merge_request_diff_id'
+      'ci_job_artifact_states.job_artifact_id'
     ]
   end
 
@@ -23,6 +17,7 @@ RSpec.describe 'new tables missing sharding_key', feature_category: :cell do
       # column is missing NOT NULL constraint, but `belongs_to` association has `optional: false`, so we are good.
       'vulnerability_findings_remediations.vulnerability_occurrence_id',
       'design_management_versions.issue_id', # https://gitlab.com/gitlab-org/gitlab/-/issues/461330
+      'requirements_management_test_reports.issue_id', # https://gitlab.com/gitlab-org/gitlab/-/issues/383031
       # We nullify the FK once the parent is deleted and remove entries using a cleanup worker.
       'packages_nuget_symbols.package_id'
     ]
@@ -181,7 +176,7 @@ RSpec.describe 'new tables missing sharding_key', feature_category: :cell do
     The table `#{table_name}` has an invalid `desired_sharding_key` in the `db/docs` YML file. The column references `#{references}` but it must reference one of `#{allowed_sharding_key_referenced_tables.join(', ')}`.
 
       To choose an appropriate desired_sharding_key for this table please refer
-      to our guidelines at https://docs.gitlab.com/ee/development/cells/index.html#defining-a-desired-sharding-key, or consult with the Tenant Scale group.
+      to our guidelines at https://docs.gitlab.com/ee/development/cells/#define-a-desired_sharding_key-to-automatically-backfill-a-sharding_key, or consult with the Tenant Scale group.
     HEREDOC
   end
 

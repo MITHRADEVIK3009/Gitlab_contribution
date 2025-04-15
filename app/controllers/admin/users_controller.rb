@@ -148,7 +148,8 @@ class Admin::UsersController < Admin::ApplicationController
     if result[:status] == :success
       redirect_back_or_admin_user(notice: _("Successfully banned"))
     else
-      redirect_back_or_admin_user(alert: _("Error occurred. User was not banned"))
+      alert = format(_("Error occurred. %{message}"), message: result[:message])
+      redirect_back_or_admin_user(alert: alert)
     end
   end
 
@@ -214,16 +215,22 @@ class Admin::UsersController < Admin::ApplicationController
     opts[:organization_id] ||= Current.organization&.id
 
     response = Users::CreateService.new(current_user, opts).execute
-
     @user = response.payload[:user]
+
+    after_successful_create_hook(@user) if response.success?
 
     respond_to do |format|
       if response.success?
-        format.html { redirect_to [:admin, @user], notice: _('User was successfully created.') }
+        format.html { redirect_to default_route, after_successful_create_flash }
         format.json { render json: @user, status: :created, location: @user }
       else
-        @user.errors.none? ? format.html { render "new" } : format.html { render "new", notice: response.message }
-        format.json { render json: @user.errors, status: :unprocessable_entity }
+        if @user&.errors&.any?
+          format.html { render "new" }
+        else
+          format.html { redirect_to admin_users_path, notice: response.message }
+        end
+
+        format.json { render json: @user&.errors || {}, status: :unprocessable_entity }
       end
     end
   end
@@ -242,7 +249,9 @@ class Admin::UsersController < Admin::ApplicationController
       user_params_with_pass.merge!(password_params)
     end
 
-    cc_validation_params = process_credit_card_validation_params(user_params_with_pass.delete(:credit_card_validation_attributes))
+    cc_validation_params = process_credit_card_validation_params(
+      user_params_with_pass.delete(:credit_card_validation_attributes)
+    )
     user_params_with_pass.merge!(cc_validation_params)
 
     respond_to do |format|
@@ -250,8 +259,10 @@ class Admin::UsersController < Admin::ApplicationController
         prepare_user_for_update(user)
       end
 
+      after_successful_update_hook(result[:user]) if result[:status] == :success
+
       if result[:status] == :success
-        format.html { redirect_to [:admin, user], notice: _('User was successfully updated.') }
+        format.html { redirect_to [:admin, user], after_successful_update_flash }
         format.json { head :ok }
       else
         # restore username to keep form action url.
@@ -331,7 +342,8 @@ class Admin::UsersController < Admin::ApplicationController
     return if hard_delete?
 
     if user.solo_owned_groups.present?
-      message = s_('AdminUsers|You must transfer ownership or delete the groups owned by this user before you can delete their account')
+      message = s_('AdminUsers|You must transfer ownership or delete the ' \
+        'groups owned by this user before you can delete their account')
 
       redirect_to admin_user_path(user), status: :see_other, alert: message
     end
@@ -410,7 +422,8 @@ class Admin::UsersController < Admin::ApplicationController
   end
 
   def log_impersonation_event
-    Gitlab::AppLogger.info(format(_("User %{current_user_username} has started impersonating %{username}"), current_user_username: current_user.username, username: user.username))
+    Gitlab::AppLogger.info(format(_("User %{current_user_username} has started impersonating %{username}"),
+      current_user_username: current_user.username, username: user.username))
   end
 
   # method overridden in EE
@@ -422,13 +435,30 @@ class Admin::UsersController < Admin::ApplicationController
 
   def set_shared_view_parameters
     @can_impersonate = helpers.can_impersonate_user(user, impersonation_in_progress?)
-    @impersonation_error_text = @can_impersonate ? nil : helpers.impersonation_error_text(user, impersonation_in_progress?)
+    unless @can_impersonate
+      @impersonation_error_text =
+        helpers.impersonation_error_text(user, impersonation_in_progress?)
+    end
   end
 
   # method overridden in EE
   def prepare_user_for_update(user)
     user.skip_reconfirmation!
     user.send_only_admin_changed_your_password_notification! if admin_making_changes_for_another_user?
+  end
+
+  # method overridden in EE
+  def after_successful_create_hook(user); end
+
+  # method overridden in EE
+  def after_successful_update_hook(user); end
+
+  def after_successful_create_flash
+    { notice: _('User was successfully created.') }
+  end
+
+  def after_successful_update_flash
+    { notice: _('User was successfully updated.') }
   end
 end
 

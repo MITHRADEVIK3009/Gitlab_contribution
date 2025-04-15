@@ -87,15 +87,13 @@ RSpec.describe Groups::GroupMembersController, feature_category: :groups_and_pro
 
     context 'with member pending promotions' do
       let!(:pending_member_approvals) do
-        create_list(:member_approval, 2, :for_group_member, member_namespace: group)
+        create_list(:gitlab_subscription_member_management_member_approval, 2, :for_group_member, member_namespace: group)
       end
 
-      let(:feature_flag) { true }
       let(:feature_settings) { true }
       let_it_be(:license) { create(:license, plan: License::ULTIMATE_PLAN) }
 
       before do
-        stub_feature_flags(member_promotion_management: feature_flag)
         stub_application_setting(enable_member_promotion_management: feature_settings)
         allow(License).to receive(:current).and_return(license)
       end
@@ -128,12 +126,6 @@ RSpec.describe Groups::GroupMembersController, feature_category: :groups_and_pro
 
           expect(assigns(:pending_promotion_members_count)).to eq(0)
         end
-      end
-
-      context 'with member_promotion management feature disabled' do
-        let(:feature_flag) { false }
-
-        it_behaves_like "empty response"
       end
 
       context 'with member_promotion management feature setting disabled' do
@@ -415,6 +407,26 @@ RSpec.describe Groups::GroupMembersController, feature_category: :groups_and_pro
         export
 
         expect(response).to redirect_to(group_group_members_path(group))
+      end
+    end
+  end
+
+  describe "POST /groups/*group_id/-/group_members/:id/approve_access_request" do
+    context 'when block seat overages is enabled', :saas do
+      let_it_be(:group) { create(:group_with_plan, plan: :premium_plan) }
+      let_it_be(:member) { create(:group_member, :access_request, :developer, group: group) }
+
+      before do
+        group.namespace_settings.update!(seat_control: :block_overages)
+      end
+
+      it 'provides a flash message when not enough seats are available' do
+        group.gitlab_subscription.update!(seats: 1)
+
+        post approve_access_request_group_group_member_path(group_id: group, id: member)
+
+        expect(response).to redirect_to(group_group_members_path)
+        expect(flash[:alert]).to eq('No seat available')
       end
     end
   end

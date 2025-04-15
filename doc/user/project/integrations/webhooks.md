@@ -1,26 +1,28 @@
 ---
 stage: Foundations
 group: Import and Integrate
-description: Custom HTTP callbacks, used to send events.
 info: To determine the technical writer assigned to the Stage/Group associated with this page, see https://handbook.gitlab.com/handbook/product/ux/technical-writing/#assignments
+description: Custom HTTP callbacks, used to send events.
+title: Webhooks
 ---
 
-# Webhooks
+{{< details >}}
 
-DETAILS:
-**Tier:** Free, Premium, Ultimate
-**Offering:** GitLab.com, GitLab Self-Managed, GitLab Dedicated
+- Tier: Free, Premium, Ultimate
+- Offering: GitLab.com, GitLab Self-Managed, GitLab Dedicated
 
-Webhooks are custom HTTP callbacks that send JSON data about events in GitLab to a configured URI.
+{{< /details >}}
 
-You can use webhooks to:
+Webhooks connect GitLab to your other tools and systems through real-time notifications.
+When important events happen in GitLab, webhooks send that information directly to your external applications.
+Build automation workflows by reacting to merge requests, code pushes, and issue updates.
 
-- Trigger CI/CD jobs.
-- Update external issue trackers.
-- Deploy to your production server.
-- [Integrate with Twilio to receive SMS alerts](https://www.datadoghq.com/blog/send-alerts-sms-customizable-webhooks-twilio/)
-  every time an issue is created for a project or group in GitLab.
-- [Assign labels to merge requests automatically](https://about.gitlab.com/blog/2016/08/19/applying-gitlab-labels-automatically/).
+With webhooks, your team stays synchronized as changes occur:
+
+- External issue trackers update automatically when GitLab issues change.
+- Chat applications notify team members about pipeline completions.
+- Custom scripts deploy applications when code reaches the main branch.
+- Monitoring systems track development activity across your entire organization.
 
 ## Webhook events
 
@@ -34,7 +36,7 @@ For a complete list of events and the JSON data sent in the webhook payload, see
 
 ## Webhook limits
 
-GitLab.com enforces [webhook limits](../../../user/gitlab_com/index.md#webhooks), including:
+GitLab.com enforces [webhook limits](../../gitlab_com/_index.md#webhooks), including:
 
 - Maximum number of webhooks per project or group.
 - Number of webhook calls per minute.
@@ -44,8 +46,11 @@ For GitLab Self-Managed, administrators can modify these limits.
 
 ## Group webhooks
 
-DETAILS:
-**Tier:** Premium, Ultimate
+{{< details >}}
+
+- Tier: Premium, Ultimate
+
+{{< /details >}}
 
 Group webhooks are custom HTTP callbacks that send notifications for events across all projects in a group and its subgroups.
 
@@ -72,7 +77,11 @@ Use these features to set up webhooks that meet your specific requirements.
 
 ### Create a webhook
 
-> - **Name** and **Description** [introduced](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/141977) in GitLab 16.9.
+{{< history >}}
+
+- **Name** and **Description** [introduced](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/141977) in GitLab 16.9.
+
+{{< /history >}}
 
 Create a webhook to send notifications about events in your project or group.
 
@@ -91,7 +100,7 @@ To create a webhook:
 1. Optional. Enter a **Name** and **Description** for the webhook.
 1. Optional. In **Secret token**, enter a token to validate requests.
 1. In the **Trigger** section, select the [events](webhook_events.md) to trigger the webhook.
-1. Optional. To disable [SSL verification](index.md#ssl-verification), clear the **Enable SSL verification** checkbox.
+1. Optional. To disable [SSL verification](_index.md#ssl-verification), clear the **Enable SSL verification** checkbox.
 1. Select **Add webhook**.
 
 The secret token is sent with the webhook request in the `X-Gitlab-Token` HTTP header.
@@ -99,8 +108,12 @@ Your webhook endpoint can use this token to verify the legitimacy of the request
 
 ### Mask sensitive portions of webhook URLs
 
-> - [Introduced](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/99995) in GitLab 15.5 [with a flag](../../../administration/feature_flags.md) named `webhook_form_mask_url`. Disabled by default.
-> - [Generally available](https://gitlab.com/gitlab-org/gitlab/-/issues/376106) in GitLab 15.7. Feature flag `webhook_form_mask_url` removed.
+{{< history >}}
+
+- [Introduced](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/99995) in GitLab 15.5 [with a flag](../../../administration/feature_flags.md) named `webhook_form_mask_url`. Disabled by default.
+- [Generally available](https://gitlab.com/gitlab-org/gitlab/-/issues/376106) in GitLab 15.7. Feature flag `webhook_form_mask_url` removed.
+
+{{< /history >}}
 
 Mask sensitive portions of webhook URLs to enhance security.
 Masked portions are replaced with configured values when webhooks are executed, are not logged, and
@@ -126,8 +139,12 @@ https://webhook.example.com/{path}?key={value}
 
 ### Custom headers
 
-> - [Introduced](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/146702) in GitLab 16.11 [with a flag](../../../administration/feature_flags.md) named `custom_webhook_headers`. Enabled by default.
-> - [Generally available](https://gitlab.com/gitlab-org/gitlab/-/issues/448604) in GitLab 17.0. Feature flag `custom_webhook_headers` removed.
+{{< history >}}
+
+- [Introduced](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/146702) in GitLab 16.11 [with a flag](../../../administration/feature_flags.md) named `custom_webhook_headers`. Enabled by default.
+- [Generally available](https://gitlab.com/gitlab-org/gitlab/-/issues/448604) in GitLab 17.0. Feature flag `custom_webhook_headers` removed.
+
+{{< /history >}}
 
 Add custom headers to webhook requests for authentication to external services.
 You can configure up to 20 custom headers per webhook.
@@ -143,8 +160,12 @@ Custom headers show in [**Recent events**](#view-webhook-request-history) with m
 
 ### Custom webhook template
 
-> - [Introduced](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/142738) in GitLab 16.10 [with a flag](../../../administration/feature_flags.md) named `custom_webhook_template`. Enabled by default.
-> - [Generally available](https://gitlab.com/gitlab-org/gitlab/-/issues/439610) in GitLab 17.0. Feature flag `custom_webhook_template` removed.
+{{< history >}}
+
+- [Introduced](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/142738) in GitLab 16.10 [with a flag](../../../administration/feature_flags.md) named `custom_webhook_template`. Enabled by default.
+- [Generally available](https://gitlab.com/gitlab-org/gitlab/-/issues/439610) in GitLab 17.0. Feature flag `custom_webhook_template` removed.
+
+{{< /history >}}
 
 Create a custom payload template for your webhook to control the data sent in the request body.
 
@@ -223,10 +244,17 @@ For example, to exclude the `main` branch, use:
 
 ### Configure webhooks to support mutual TLS
 
-DETAILS:
-**Offering:** GitLab Self-Managed
+{{< details >}}
 
-> - [Introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/27450) in GitLab 16.9.
+- Offering: GitLab Self-Managed
+
+{{< /details >}}
+
+{{< history >}}
+
+- [Introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/27450) in GitLab 16.9.
+
+{{< /history >}}
 
 Configure webhooks to support mutual TLS by setting a global client certificate in PEM format.
 
@@ -240,9 +268,9 @@ To configure mutual TLS for webhooks:
 1. Optional: Protect the certificate with a PEM passphrase.
 1. Configure GitLab to use the certificate.
 
-::Tabs
+{{< tabs >}}
 
-:::TabTitle Linux package (Omnibus)
+{{< tab title="Linux package (Omnibus)" >}}
 
 1. Edit `/etc/gitlab/gitlab.rb`:
 
@@ -257,7 +285,9 @@ To configure mutual TLS for webhooks:
    sudo gitlab-ctl reconfigure
    ```
 
-:::TabTitle Docker
+{{< /tab >}}
+
+{{< tab title="Docker" >}}
 
 1. Edit `docker-compose.yml`:
 
@@ -280,7 +310,9 @@ To configure mutual TLS for webhooks:
    docker compose up -d
    ```
 
-:::TabTitle Self-compiled (source)
+{{< /tab >}}
+
+{{< tab title="Self-compiled (source)" >}}
 
 1. Edit `/home/git/gitlab/config/gitlab.yml`:
 
@@ -301,7 +333,9 @@ To configure mutual TLS for webhooks:
    sudo service gitlab restart
    ```
 
-::EndTabs
+{{< /tab >}}
+
+{{< /tabs >}}
 
 After configuration, GitLab presents this certificate to the server during TLS handshakes for webhook connections.
 
@@ -325,7 +359,11 @@ Monitor and maintain your configured webhooks in GitLab.
 
 ### View webhook request history
 
-> - **Recent events** for group webhooks [introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/325642) in GitLab 15.3.
+{{< history >}}
+
+- **Recent events** for group webhooks [introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/325642) in GitLab 15.3.
+
+{{< /history >}}
 
 View the history of webhook requests to monitor their performance and troubleshoot issues.
 
@@ -423,7 +461,7 @@ To optimize your webhook receivers:
 1. Respond quickly with a `200` or `201` status:
    - Avoid processing webhooks in the same request.
    - Use a queue to handle webhooks after receiving them.
-   - Respond before the [timeout limit](../../../user/gitlab_com/index.md#other-limits) to prevent automatic disabling on GitLab.com.
+   - Respond before the [timeout limit](../../gitlab_com/_index.md#other-limits) to prevent automatic disabling on GitLab.com.
 1. Handle potential duplicate events:
    - Prepare for duplicate events if a webhook times out.
    - Ensure your endpoint is consistently fast and stable.
@@ -438,13 +476,22 @@ To optimize your webhook receivers:
 
 ### Auto-disabled webhooks
 
-> - [Generally available](https://gitlab.com/gitlab-org/gitlab/-/issues/329849) for project webhooks in GitLab 15.7. Feature flag `web_hooks_disable_failed` removed.
-> - [Introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/385902) for group webhooks in GitLab 15.10.
-> - [Disabled on GitLab Self-Managed](https://gitlab.com/gitlab-org/gitlab/-/issues/390157) in GitLab 15.10 [with a flag](../../../administration/feature_flags.md) named `auto_disabling_web_hooks`.
+{{< history >}}
 
-FLAG:
+- [Generally available](https://gitlab.com/gitlab-org/gitlab/-/issues/329849) for project webhooks in GitLab 15.7. Feature flag `web_hooks_disable_failed` removed.
+- [Introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/385902) for group webhooks in GitLab 15.10.
+- [Disabled on GitLab Self-Managed](https://gitlab.com/gitlab-org/gitlab/-/issues/390157) in GitLab 15.10 [with a flag](../../../administration/feature_flags.md) named `auto_disabling_web_hooks`.
+- **Fails to connect** and **Failing to connect** [renamed](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/166329) to **Disabled** and **Temporarily disabled** in GitLab 17.11.
+- [Changed](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/166329) to become permanently disabled after 40 consecutive failures in GitLab 17.11.
+
+{{< /history >}}
+
+{{< alert type="flag" >}}
+
 The availability of this feature is controlled by a feature flag.
 For more information, see the history.
+
+{{< /alert >}}
 
 GitLab automatically disables project or group webhooks that fail four consecutive times.
 
@@ -455,42 +502,57 @@ To view auto-disabled webhooks:
 
 In the webhook list, auto-disabled webhooks display as:
 
-- **Fails to connect** for [temporarily disabled](#temporarily-disabled-webhooks) webhooks
-- **Failed to connect** for [permanently disabled](#permanently-disabled-webhooks) webhooks
+- **Temporarily disabled** for [temporarily disabled](#temporarily-disabled-webhooks) webhooks
+- **Disabled** for [permanently disabled](#permanently-disabled-webhooks) webhooks
 
-![Badges on failing webhooks](img/failed_badges_v14_9.png)
+![Badges on failing webhooks](img/failed_badges_v17_11.png)
 
 #### Temporarily disabled webhooks
 
-Webhooks are temporarily disabled if they:
+Webhooks are temporarily disabled if they fail four consecutive times.
+If webhooks fail 40 consecutive times, they become [permanently disabled](#permanently-disabled-webhooks).
 
-- Return response codes in the `5xx` range.
-- Experience a [timeout](../../../user/gitlab_com/index.md#webhooks).
-- Encounter other HTTP errors.
+Failure occurs when:
 
-These webhooks are initially disabled for one minute, with the duration extending on subsequent failures up to 24 hours.
+- The [webhook receiver](#webhook-receiver-requirements) returns a response code in the `4xx` or `5xx` range.
+- The webhook experiences a [timeout](../../gitlab_com/_index.md#webhooks) when attempting to connect to the webhook receiver.
+- The webhook encounters other HTTP errors.
+
+Temporarily disabled webhooks are initially disabled for one minute,
+with the duration extending on subsequent failures up to 24 hours.
+After this period has elapsed, these webhooks are automatically re-enabled.
 
 #### Permanently disabled webhooks
 
-Webhooks are permanently disabled if they return response codes in the `4xx` range, indicating a misconfiguration.
+Webhooks are permanently disabled if they fail 40 consecutive times.
+Unlike [temporarily disabled webhooks](#temporarily-disabled-webhooks), these webhooks are not automatically re-enabled.
+
+Webhooks that were permanently disabled in GitLab 17.10 and earlier underwent a data migration.
+These webhooks might display four failures in [**Recent events**](#view-webhook-request-history)
+even though the UI might state they have 40 failures.
 
 #### Re-enable disabled webhooks
 
-> - Introduced in GitLab 15.2 [with a flag](../../../administration/feature_flags.md) named `webhooks_failed_callout`. Disabled by default.
-> - [Generally available](https://gitlab.com/gitlab-org/gitlab/-/issues/365535) in GitLab 15.7. Feature flag `webhooks_failed_callout` removed.
+{{< history >}}
 
-To re-enable a temporarily or permanently disabled webhook:
+- Introduced in GitLab 15.2 [with a flag](../../../administration/feature_flags.md) named `webhooks_failed_callout`. Disabled by default.
+- [Generally available](https://gitlab.com/gitlab-org/gitlab/-/issues/365535) in GitLab 15.7. Feature flag `webhooks_failed_callout` removed.
 
-- [Send a test request](#test-a-webhook) to the webhook.
+{{< /history >}}
 
+To re-enable a disabled webhook, [send a test request](#test-a-webhook).
 The webhook is re-enabled if the test request returns a response code in the `2xx` range.
 
 ### Delivery headers
 
-> - `X-Gitlab-Event-UUID` header [introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/329743) in GitLab 14.8.
-> - `X-Gitlab-Instance` header [introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/31333) in GitLab 15.5.
-> - `X-Gitlab-Webhook-UUID` header [introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/230830) in GitLab 16.2.
-> - `Idempotency-Key` header [introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/388692) in GitLab 17.4.
+{{< history >}}
+
+- `X-Gitlab-Event-UUID` header [introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/329743) in GitLab 14.8.
+- `X-Gitlab-Instance` header [introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/31333) in GitLab 15.5.
+- `X-Gitlab-Webhook-UUID` header [introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/230830) in GitLab 16.2.
+- `Idempotency-Key` header [introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/388692) in GitLab 17.4.
+
+{{< /history >}}
 
 GitLab includes the following headers in webhook requests to your endpoint:
 
@@ -518,13 +580,13 @@ If the original image reference in a merge request, comment, or wiki page is:
 The rewritten image reference in the webhook body would be:
 
 ```markdown
-![image](https://gitlab.example.com/example-group/example-project/uploads/<SHA>/image.png)
+![image](https://gitlab.example.com/-/project/:id/uploads/<SHA>/image.png)
 ```
 
 This example assumes:
 
 - GitLab is installed at `gitlab.example.com`.
-- The project is at `example-group/example-project`.
+- The project ID is at `123`.
 
 #### Exceptions to image URL rewriting
 
@@ -540,3 +602,6 @@ GitLab does not rewrite image URLs when:
 - [Group webhooks API](../../../api/group_webhooks.md)
 - [System hooks API](../../../api/system_hooks.md)
 - [Troubleshooting](webhooks_troubleshooting.md)
+- [Webhook developer guide](../../../development/webhooks.md)
+- [Send SMS alerts with webhooks and Twilio](https://www.datadoghq.com/blog/send-alerts-sms-customizable-webhooks-twilio/)
+- [Applying GitLab labels automatically](https://about.gitlab.com/blog/2016/08/19/applying-gitlab-labels-automatically/)

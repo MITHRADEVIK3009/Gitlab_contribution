@@ -8,14 +8,18 @@ module UpdateOrchestrationPolicyConfiguration
       configuration.delete_all_schedules
       Security::ScanResultPolicies::DeleteScanResultPolicyReadsWorker.perform_async(configuration.id)
 
-      configuration.update!(configured_at: Time.current)
+      update_configuration_timestamp!(configuration)
       return
     end
 
-    return unless configuration.policies_changed?
+    update_experiments_configuration!(configuration)
+
+    unless configuration.policies_changed?
+      update_configuration_timestamp!(configuration)
+      return
+    end
 
     Security::PersistSecurityPoliciesWorker.perform_async(configuration.id)
-    Security::SecurityOrchestrationPolicies::ComplianceFrameworks::SyncService.new(configuration).execute
 
     configuration.delete_all_schedules
     configuration.active_scan_execution_policies.each_with_index do |policy, policy_index|
@@ -24,6 +28,18 @@ module UpdateOrchestrationPolicyConfiguration
         .execute
     end
 
+    update_configuration_timestamp!(configuration)
+  end
+
+  private
+
+  def update_experiments_configuration!(configuration)
+    Security::SecurityOrchestrationPolicies::UpdateExperimentsService.new(
+      policy_configuration: configuration
+    ).execute
+  end
+
+  def update_configuration_timestamp!(configuration)
     configuration.update!(configured_at: Time.current)
   end
 end

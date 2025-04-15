@@ -1,13 +1,13 @@
 <script>
 import { GlBadge, GlButton, GlIcon, GlLink, GlPopover } from '@gitlab/ui';
 import { SEVERITY_LEVELS } from 'ee/security_dashboard/constants';
+import { visitUrl } from '~/lib/utils/url_utility';
 import { historyPushState } from '~/lib/utils/common_utils';
 import MrWidget from '~/vue_merge_request_widget/components/widget/widget.vue';
 import MrWidgetRow from '~/vue_merge_request_widget/components/widget/widget_content_row.vue';
 import axios from '~/lib/utils/axios_utils';
 import { s__ } from '~/locale';
 import SummaryHighlights from 'ee/vue_shared/security_reports/components/summary_highlights.vue';
-import glFeatureFlagMixin from '~/vue_shared/mixins/gl_feature_flags_mixin';
 import glAbilitiesMixin from '~/vue_shared/mixins/gl_abilities_mixin';
 import { EXTENSION_ICONS } from '~/vue_merge_request_widget/constants';
 import { capitalizeFirstCharacter, convertToCamelCase } from '~/lib/utils/text_utility';
@@ -36,7 +36,7 @@ export default {
     DynamicScroller,
     DynamicScrollerItem,
   },
-  mixins: [glAbilitiesMixin(), glFeatureFlagMixin()],
+  mixins: [glAbilitiesMixin()],
   i18n,
   props: {
     mr: {
@@ -53,7 +53,6 @@ export default {
       collapsedData: {},
     };
   },
-
   computed: {
     reports() {
       return this.endpoints
@@ -195,17 +194,56 @@ export default {
       return !this.mr.isPipelineActive && this.endpoints.length > 0;
     },
   },
+  beforeDestroy() {
+    this.cleanUpResolveWithAiHandlers();
+  },
   methods: {
     handleResolveWithAiSuccess(commentUrl) {
-      this.clearModalData();
+      // the note's id is the hash of the url and also the DOM id which we want to scroll to
+      const [, commentNoteId] = commentUrl.split('#');
 
-      const [, resultHash] = commentUrl.split('#');
-      if (resultHash && document.getElementById(resultHash)) {
-        window.location.assign(commentUrl);
-      } else {
-        // the comment has not been added to the DOM yet, so we need to hard-reload the page
+      const isCommentOnPage = () => document.getElementById(commentNoteId) !== null;
+      const closeModalAndScrollToComment = () => {
+        this.clearModalData();
+        visitUrl(commentUrl);
+      };
+
+      if (isCommentOnPage()) {
+        closeModalAndScrollToComment();
+        return;
+      }
+
+      // as a fallback we set a timeout and then manually do a hard page reload
+      this.commentNotefallBackTimeout = setTimeout(() => {
+        this.cleanUpResolveWithAiHandlers();
         historyPushState(commentUrl);
         window.location.reload();
+      }, 3000);
+
+      // observe the DOM and scroll to the comment when it's added
+      this.commentMutationObserver = new MutationObserver((mutationList) => {
+        for (const mutation of mutationList) {
+          // check if the added notes within the mutation contains the comment we're looking for
+          if (mutation.addedNodes.length > 0 && isCommentOnPage()) {
+            this.cleanUpResolveWithAiHandlers();
+            closeModalAndScrollToComment();
+            return;
+          }
+        }
+      });
+
+      this.commentMutationObserver.observe(document.getElementById('notes') || document.body, {
+        childList: true,
+        subtree: true,
+      });
+    },
+
+    cleanUpResolveWithAiHandlers() {
+      if (this.commentNotefallBackTimeout) {
+        clearTimeout(this.commentNotefallBackTimeout);
+      }
+      if (this.commentMutationObserver) {
+        this.commentMutationObserver.disconnect();
       }
     },
 
@@ -266,6 +304,8 @@ export default {
               ...this.collapsedData,
               [reportType]: report,
             };
+
+            this.$emit('loaded', added.length);
 
             return {
               headers,
@@ -340,11 +380,7 @@ export default {
     },
 
     isAiResolvable(vuln) {
-      return (
-        vuln.ai_resolution_enabled &&
-        this.glFeatures.resolveVulnerabilityInMr &&
-        this.glAbilities.resolveVulnerabilityWithAi
-      );
+      return vuln.ai_resolution_enabled && this.glAbilities.resolveVulnerabilityWithAi;
     },
 
     getAiResolvableBadgeId(uuid) {
@@ -365,7 +401,7 @@ export default {
     text: s__(
       'ciReport|GitLab Duo Vulnerability Resolution, an AI feature, can suggest a possible fix.',
     ),
-    learnMorePath: helpPagePath('user/application_security/vulnerabilities/index', {
+    learnMorePath: helpPagePath('user/application_security/vulnerabilities/_index', {
       anchor: 'vulnerability-resolution-in-a-merge-request',
     }),
   },
@@ -392,6 +428,8 @@ export default {
     :is-collapsible="isCollapsible"
     :help-popover="$options.widgetHelpPopover"
     :action-buttons="actionButtons"
+    :label="$options.i18n.label"
+    path="security-reports"
     multi-polling
     data-testid="vulnerability-report-grouped"
     @is-loading="handleIsLoading"
@@ -415,7 +453,7 @@ export default {
         :branch-ref="branchRef"
         :project-full-path="mr.targetProjectFullPath"
         :source-project-full-path="mr.sourceProjectFullPath"
-        :show-ai-resolution="glFeatures.resolveVulnerabilityInMr"
+        :show-ai-resolution="true"
         :merge-request-id="mr.id"
         data-testid="vulnerability-finding-modal"
         @hidden="clearModalData"
@@ -492,11 +530,11 @@ export default {
                         variant="link"
                         class="gl-ml-2 gl-overflow-hidden gl-text-ellipsis gl-whitespace-nowrap"
                         @click="setModalData(vuln)"
-                        >{{ vuln.name }}</gl-button
-                      >
-                      <gl-badge v-if="isDismissed(vuln)" class="gl-ml-3">{{
-                        $options.i18n.dismissed
-                      }}</gl-badge>
+                        >{{ vuln.name }}
+                      </gl-button>
+                      <gl-badge v-if="isDismissed(vuln)" class="gl-ml-3"
+                        >{{ $options.i18n.dismissed }}
+                      </gl-badge>
                       <template v-if="isAiResolvable(vuln)">
                         <gl-badge
                           :id="getAiResolvableBadgeId(vuln.uuid)"
@@ -514,9 +552,9 @@ export default {
                           :data-testid="`ai-resolvable-badge-popover-${vuln.uuid}`"
                         >
                           {{ $options.aiResolutionHelpPopOver.text }}
-                          <gl-link :href="$options.aiResolutionHelpPopOver.learnMorePath">{{
-                            __('Learn more')
-                          }}</gl-link>
+                          <gl-link :href="$options.aiResolutionHelpPopOver.learnMorePath"
+                            >{{ __('Learn more') }}
+                          </gl-link>
                         </gl-popover>
                       </template>
                     </template>

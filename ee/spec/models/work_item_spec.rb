@@ -21,6 +21,8 @@ RSpec.describe WorkItem, :elastic_helpers, feature_category: :team_planning do
       .inverse_of(:work_item)
   end
 
+  it { is_expected.to have_one(:current_status).class_name('WorkItems::Statuses::CurrentStatus') }
+
   describe 'custom validations' do
     subject(:valid?) { work_item.valid? }
 
@@ -52,14 +54,16 @@ RSpec.describe WorkItem, :elastic_helpers, feature_category: :team_planning do
 
     context 'with existent callback class' do
       it 'returns nil' do
-        expect(described_class.sync_callback_class('related_vulnerabilities')).to eq(
-          ::WorkItems::DataSync::NonWidgets::RelatedVulnerabilities
+        expect(described_class.sync_callback_class('pending_escalations')).to eq(
+          ::WorkItems::DataSync::NonWidgets::PendingEscalations
         )
       end
     end
   end
 
   describe '#supported_quick_action_commands' do
+    let(:work_item) { build(:work_item, :issue) }
+
     subject { work_item.supported_quick_action_commands }
 
     before do
@@ -97,6 +101,10 @@ RSpec.describe WorkItem, :elastic_helpers, feature_category: :team_planning do
         is_expected.not_to include(:weight, :clear_weight)
       end
     end
+
+    it 'includes ee specific quick actions' do
+      is_expected.to include(:q)
+    end
   end
 
   describe '#widgets' do
@@ -128,7 +136,7 @@ RSpec.describe WorkItem, :elastic_helpers, feature_category: :team_planning do
       end
     end
 
-    context 'for status widget', feature_category: :requirements_management do
+    context 'for verification status widget', feature_category: :requirements_management do
       subject { build(:work_item, :requirement).widgets }
 
       context 'when requirements is licensed' do
@@ -137,17 +145,17 @@ RSpec.describe WorkItem, :elastic_helpers, feature_category: :team_planning do
         end
 
         it 'returns an instance of the status widget' do
-          is_expected.to include(instance_of(WorkItems::Widgets::Status))
+          is_expected.to include(instance_of(WorkItems::Widgets::VerificationStatus))
         end
       end
 
-      context 'when status is unlicensed' do
+      context 'when verification status is unlicensed' do
         before do
           stub_licensed_features(requirements: false)
         end
 
-        it 'omits an instance of the status widget' do
-          is_expected.not_to include(instance_of(WorkItems::Widgets::Status))
+        it 'omits an instance of the verification status widget' do
+          is_expected.not_to include(instance_of(WorkItems::Widgets::VerificationStatus))
         end
       end
     end
@@ -523,22 +531,36 @@ RSpec.describe WorkItem, :elastic_helpers, feature_category: :team_planning do
   end
 
   describe '#ensure_metrics!' do
-    subject(:create_work_item) { create(:work_item, project: reusable_project, work_item_type: type) }
+    context 'with project-level work item' do
+      subject(:create_work_item) { create(:work_item, project: reusable_project, work_item_type: type) }
 
-    context 'when it is not a work item of type epic' do
-      let(:type) { create(:work_item_type, :issue) }
+      context 'when it is not a work item of type epic' do
+        let(:type) { WorkItems::Type.default_by_type(:issue) }
 
-      it 'creates metrics after saving' do
-        expect(create_work_item).to be_persisted
+        it 'creates metrics after saving' do
+          expect(create_work_item).to be_persisted
 
-        expect(Issue::Metrics.count).to eq(1)
+          expect(Issue::Metrics.count).to eq(1)
+        end
+      end
+
+      context 'when it is a project work item of type epic' do
+        let(:type) { WorkItems::Type.default_by_type(:epic) }
+
+        it 'creates metrics after saving' do
+          expect(create_work_item).to be_persisted
+
+          expect(Issue::Metrics.count).to eq(1)
+        end
       end
     end
 
-    context 'when it is a work item of type epic' do
-      let(:type) { create(:work_item_type, :epic) }
+    context 'with grup-level work item' do
+      subject(:create_work_item) do
+        create(:work_item, namespace: reusable_group, work_item_type: WorkItems::Type.default_by_type(:epic))
+      end
 
-      it 'does not create metrics after saving' do
+      it 'does not create metrics after saving work item with type epic' do
         expect(create_work_item).to be_persisted
 
         expect(Issue::Metrics.count).to eq(0)
@@ -676,7 +698,7 @@ RSpec.describe WorkItem, :elastic_helpers, feature_category: :team_planning do
         work_item.namespace
         work_item.labels
         work_item.project.project_feature
-        work_item.notes
+        work_item.lazy_user_notes
       end
       expect(recorder.count).to be_zero
     end
@@ -738,6 +760,36 @@ RSpec.describe WorkItem, :elastic_helpers, feature_category: :team_planning do
           expect(work_item.reload.subscriptions).to contain_exactly(epic_subscription)
         end
       end
+    end
+  end
+
+  describe '#lazy_user_notes' do
+    it 'returns user notes lazily with 1 SQL query' do
+      project_work_item = create(:work_item)
+      create(:note_on_work_item, project: project_work_item.project, noteable: project_work_item)
+      group_work_item = create(:work_item, :group_level)
+      create(:note_on_work_item, namespace: project_work_item.namespace, noteable: group_work_item)
+      legacy_epic_work_item = create(:work_item, :epic_with_legacy_epic)
+      create(:note, :on_epic, noteable: legacy_epic_work_item.sync_object)
+      create(:note, :on_epic, noteable: legacy_epic_work_item)
+      work_items = [project_work_item, group_work_item, legacy_epic_work_item]
+
+      recorder = ActiveRecord::QueryRecorder.new do
+        work_items.each(&:lazy_user_notes)
+
+        expect(project_work_item.lazy_user_notes).to match_array(project_work_item.notes)
+        expect(group_work_item.lazy_user_notes).to match_array(group_work_item.notes)
+        expect(legacy_epic_work_item.lazy_user_notes)
+          .to match_array(legacy_epic_work_item.own_notes + legacy_epic_work_item.sync_object.own_notes)
+      end
+
+      # from batch loader for lazy_user_notes
+      # 3 queries to find epic notes using each_batch
+      # 1 query to preload the noteable
+      # 3 queries to find issue notes using each_batch
+      # from spec itself
+      # 4 queries to load the notes to verify lazy_user_notes returns the right notes
+      expect(recorder.count).to eq(11)
     end
   end
 end

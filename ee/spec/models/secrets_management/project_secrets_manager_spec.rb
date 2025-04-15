@@ -91,4 +91,74 @@ RSpec.describe SecretsManagement::ProjectSecretsManager, feature_category: :secr
       end
     end
   end
+
+  describe '#ci_jwt' do
+    let_it_be(:project) { create(:project) }
+    let_it_be(:secrets_manager) { build(:project_secrets_manager, project: project) }
+    let_it_be(:ci_build) { create(:ci_build, project: project) }
+    let_it_be(:openbao_server_url) { described_class.server_url }
+
+    subject(:ci_jwt) { secrets_manager.ci_jwt(ci_build) }
+
+    before do
+      allow(Gitlab::Ci::JwtV2).to receive(:for_build).with(ci_build, aud: openbao_server_url)
+      .and_return("generated_jwt_id_token_for_secrets_manager")
+    end
+
+    it 'generates a JWT for the build' do
+      expect(ci_jwt).to eq("generated_jwt_id_token_for_secrets_manager")
+    end
+
+    it_behaves_like 'internal event tracking' do
+      let(:event) { 'generate_id_token_for_secrets_manager_authentication' }
+      let(:category) { described_class.name }
+      let(:namespace) { project.namespace }
+      let(:user) { ci_build.user }
+    end
+  end
+
+  describe 'policy name generation' do
+    let_it_be(:project) { create(:project) }
+
+    subject(:test_subject) do
+      described_class.new.send(:generate_policy_name, project_id: project.id, principal_type: principal_type,
+        principal_id: principal_id)
+    end
+
+    context 'for User principal type' do
+      let(:principal_type) { 'User' }
+      let(:principal_id) { 123 }
+
+      it 'generates the correct policy name' do
+        expect(test_subject).to eq("project_#{project.id}/users/direct/user_123")
+      end
+    end
+
+    context 'for Role principal type' do
+      let(:principal_type) { 'Role' }
+      let(:principal_id) { 3 }
+
+      it 'generates the correct policy name with role ID' do
+        expect(test_subject).to eq("project_#{project.id}/users/roles/3")
+      end
+    end
+
+    context 'for MemberRole principal type' do
+      let(:principal_type) { 'MemberRole' }
+      let(:principal_id) { 3 }
+
+      it 'generates the correct policy name with member role ID' do
+        expect(test_subject).to eq("project_#{project.id}/users/direct/member_role_3")
+      end
+    end
+
+    context 'for Group principal type' do
+      let(:principal_type) { 'Group' }
+      let(:principal_id) { 3 }
+
+      it 'generates the correct policy name with group ID' do
+        expect(test_subject).to eq("project_#{project.id}/users/direct/group_3")
+      end
+    end
+  end
 end

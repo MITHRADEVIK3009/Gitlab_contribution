@@ -8,6 +8,7 @@ module Ai
       belongs_to :user
       belongs_to :project
       has_many :checkpoints, class_name: 'Ai::DuoWorkflows::Checkpoint'
+      has_many :checkpoint_writes, class_name: 'Ai::DuoWorkflows::CheckpointWrite'
       has_many :events, class_name: 'Ai::DuoWorkflows::Event'
 
       validates :status, presence: true
@@ -74,8 +75,16 @@ module Ai
           transition running: :paused
         end
 
+        event :require_input do
+          transition running: :input_required
+        end
+
+        event :require_plan_approval do
+          transition running: :plan_approval_required
+        end
+
         event :resume do
-          transition paused: :running
+          transition [:paused, :input_required, :plan_approval_required] => :running
         end
 
         event :retry do
@@ -87,11 +96,11 @@ module Ai
         end
 
         event :drop do
-          transition [:created, :running, :paused] => :failed
+          transition [:created, :running, :paused, :input_required, :plan_approval_required] => :failed
         end
 
         event :stop do
-          transition [:created, :running, :paused] => :stopped
+          transition [:created, :running, :paused, :input_required, :plan_approval_required] => :stopped
         end
 
         state :created, value: 0
@@ -100,6 +109,8 @@ module Ai
         state :finished, value: 3
         state :failed, value: 4
         state :stopped, value: 5
+        state :input_required, value: 6
+        state :plan_approval_required, value: 7
       end
     end
   end

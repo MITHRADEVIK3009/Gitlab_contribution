@@ -65,6 +65,7 @@
 - Security::PipelineExecutionPoliciesFinder
 - Security::VulnerabilityManagementPoliciesFinder
 - Security::SecurityPoliciesFinder
+- Security::SecurityProjectGroupFinder
 - SentryIssueFinder
 - ServerlessDomainFinder
 - TagsFinder
@@ -74,3 +75,4 @@
 - UserGroupsCounter
 - Ai::FeatureSettings::FeatureSettingFinder
 - Autocomplete::VulnerabilitiesAutocompleteFinder
+- Sbom::DependencyPathsFinder

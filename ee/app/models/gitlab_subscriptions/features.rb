@@ -85,6 +85,7 @@ module GitlabSubscriptions
       ai_chat
       adjourned_deletion_for_projects_and_groups
       admin_audit_log
+      agent_managed_resources
       auditor_user
       blocking_merge_requests
       board_assignee_lists
@@ -149,6 +150,7 @@ module GitlabSubscriptions
       microsoft_group_sync
       operations_dashboard
       package_forwarding
+      packages_virtual_registry
       pages_size_limit
       pages_multiple_versions
       productivity_analytics
@@ -186,6 +188,7 @@ module GitlabSubscriptions
       default_roles_assignees
       ci_component_usages_in_projects
       branch_rule_squash_options
+      work_item_status
     ].freeze
 
     ULTIMATE_FEATURES = %i[
@@ -210,6 +213,7 @@ module GitlabSubscriptions
       dast
       dependency_scanning
       dora4_analytics
+      description_composer
       enterprise_templates
       environment_alerts
       evaluate_group_level_compliance_pipeline
@@ -240,7 +244,7 @@ module GitlabSubscriptions
       license_scanning
       okrs
       personal_access_token_expiration_policy
-      pre_receive_secret_detection
+      secret_push_protection
       product_analytics
       project_quality_summary
       project_level_analytics_dashboard
@@ -262,6 +266,7 @@ module GitlabSubscriptions
       secret_detection
       security_configuration_in_ui
       security_dashboard
+      security_inventory
       security_on_demand_scans
       security_orchestration_policies
       security_training

@@ -695,6 +695,7 @@ Project:
 - merge_commit_template
 - squash_commit_template
 - issue_branch_template
+- merge_request_title_regex
 Author:
 - name
 ProjectFeature:
@@ -1128,4 +1129,7 @@ Vulnerabilities::Identifier:
   - name
   - url
 Vulnerabilities::Read:
+  - project_id
+Projects::BranchRules::SquashOption:
+  - squash_option
   - project_id

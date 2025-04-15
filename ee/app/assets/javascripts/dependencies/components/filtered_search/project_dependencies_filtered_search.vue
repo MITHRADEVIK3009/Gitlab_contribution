@@ -1,23 +1,20 @@
 <script>
-import { GlFilteredSearch } from '@gitlab/ui';
-// eslint-disable-next-line no-restricted-imports
-import { mapActions, mapState } from 'vuex';
-import { __, s__ } from '~/locale';
-import { OPERATORS_IS } from '~/vue_shared/components/filtered_search_bar/constants';
+import { __ } from '~/locale';
+import {
+  OPERATORS_IS,
+  OPERATORS_IS_NOT,
+} from '~/vue_shared/components/filtered_search_bar/constants';
+import glFeatureFlagsMixin from '~/vue_shared/mixins/gl_feature_flags_mixin';
+import DependenciesFilteredSearch from './dependencies_filtered_search.vue';
 import ComponentToken from './tokens/component_token.vue';
+import VersionToken from './tokens/version_token.vue';
 
 export default {
   components: {
-    GlFilteredSearch,
+    DependenciesFilteredSearch,
   },
-  data() {
-    return {
-      value: [],
-      currentFilterParams: null,
-    };
-  },
+  mixins: [glFeatureFlagsMixin()],
   computed: {
-    ...mapState(['currentList']),
     tokens() {
       return [
         {
@@ -28,28 +25,27 @@ export default {
           token: ComponentToken,
           operators: OPERATORS_IS,
         },
+        ...(this.glFeatures.versionFilteringOnProjectLevelDependencyList
+          ? [
+              {
+                type: 'component_version_ids',
+                title: __('Version'),
+                multiSelect: true,
+                unique: true,
+                token: VersionToken,
+                operators: OPERATORS_IS_NOT,
+              },
+            ]
+          : []),
       ];
     },
   },
-  methods: {
-    ...mapActions('allDependencies', ['setSearchFilterParameters', 'fetchDependencies']),
-  },
-  i18n: {
-    searchInputPlaceholder: s__('Dependencies|Search or filter dependencies...'),
-  },
-  filteredSearchId: 'project-level-filtered-search',
 };
 </script>
 
 <template>
-  <div>
-    <gl-filtered-search
-      :id="$options.filteredSearchId"
-      :placeholder="$options.i18n.searchInputPlaceholder"
-      :available-tokens="tokens"
-      terms-as-tokens
-      @input="setSearchFilterParameters"
-      @submit="fetchDependencies({ page: 1 })"
-    />
-  </div>
+  <dependencies-filtered-search
+    :tokens="tokens"
+    filtered-search-id="project-level-filtered-search"
+  />
 </template>

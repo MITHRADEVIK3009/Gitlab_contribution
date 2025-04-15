@@ -1,8 +1,14 @@
 <script>
 import { GlCollapsibleListbox, GlDaterangePicker, GlIcon, GlTooltipDirective } from '@gitlab/ui';
-import { n__ } from '~/locale';
+import { n__, s__ } from '~/locale';
 import { dateRangeOptionToFilter, getDateRangeOption } from './utils';
-import { TODAY, DATE_RANGE_OPTIONS, DEFAULT_SELECTED_OPTION_INDEX } from './constants';
+import {
+  TODAY,
+  DATE_RANGE_OPTIONS,
+  DATE_RANGE_OPTION_KEYS,
+  DEFAULT_DATE_RANGE_OPTIONS,
+  DEFAULT_SELECTED_DATE_RANGE_OPTION,
+} from './constants';
 
 export default {
   name: 'DateRangeFilter',
@@ -18,7 +24,7 @@ export default {
     defaultOption: {
       type: String,
       required: false,
-      default: DATE_RANGE_OPTIONS[DEFAULT_SELECTED_OPTION_INDEX].key,
+      default: DEFAULT_SELECTED_DATE_RANGE_OPTION,
     },
     startDate: {
       type: Date,
@@ -35,10 +41,17 @@ export default {
       required: false,
       default: 0,
     },
+    options: {
+      type: Array,
+      required: false,
+      default: () => DEFAULT_DATE_RANGE_OPTIONS,
+    },
   },
   data() {
     return {
-      selectedItem: getDateRangeOption(this.defaultOption),
+      selectedItem: this.options.includes(this.defaultOption)
+        ? getDateRangeOption(this.defaultOption)
+        : getDateRangeOption(DEFAULT_SELECTED_DATE_RANGE_OPTION),
     };
   },
   computed: {
@@ -57,26 +70,28 @@ export default {
         );
       },
     },
-    dateRangeTooltip() {
+    tooltip() {
       if (this.dateRangeLimit) {
         return n__(
-          'Date range limited to %d day',
-          'Date range limited to %d days',
+          'Analytics|Dates and times are displayed in the UTC timezone. Date range is limited to %d day.',
+          'Analytics|Dates and times are displayed in the UTC timezone. Date range is limited to %d days.',
           this.dateRangeLimit,
         );
       }
-
-      return null;
+      return s__('Analytics|Dates and times are displayed in the UTC timezone.');
     },
     dropdownItems() {
-      return this.$options.DATE_RANGE_OPTIONS.map((item) => {
-        return { text: item.text, value: item.key };
-      });
+      return this.options
+        .filter((opt) => DATE_RANGE_OPTION_KEYS.includes(opt))
+        .map((key) => {
+          const item = getDateRangeOption(key);
+          return { text: item.text, value: key };
+        });
     },
   },
   methods: {
     selectItem(key) {
-      const item = this.$options.DATE_RANGE_OPTIONS.find((option) => option.key === key);
+      const item = getDateRangeOption(key);
       this.selectedItem = item;
 
       const { startDate, endDate, showDateRangePicker = false } = item;
@@ -94,6 +109,7 @@ export default {
 
 <template>
   <div
+    data-testid="dashboard-filters-date-range"
     class="gl-flex gl-w-full gl-gap-3 sm:gl-w-auto sm:gl-flex-row"
     :class="{ 'gl-flex-col': selectedItem.showDateRangePicker }"
   >
@@ -113,12 +129,11 @@ export default {
         :max-date-range="dateRangeLimit"
         :to-label="__('To')"
         :from-label="__('From')"
-        :tooltip="dateRangeTooltip"
         same-day-selection
       />
       <gl-icon
         v-gl-tooltip
-        :title="s__('Analytics|Dates and times are displayed in the UTC timezone')"
+        :title="tooltip"
         name="information-o"
         class="gl-mb-3 gl-min-w-5 gl-self-end"
         variant="subtle"

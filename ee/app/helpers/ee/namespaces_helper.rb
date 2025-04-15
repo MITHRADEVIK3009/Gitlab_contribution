@@ -4,12 +4,6 @@ module EE
   module NamespacesHelper
     extend ::Gitlab::Utils::Override
 
-    def ci_minutes_report(usage_report)
-      content_tag(:span, class: "shared_runners_limit_#{usage_report.status}") do
-        "#{usage_report.used} / #{usage_report.limit}"
-      end
-    end
-
     def buy_additional_minutes_path(namespace)
       return more_minutes_url(namespace) if use_customers_dot_for_addon_path?(namespace)
 
@@ -48,18 +42,18 @@ module EE
         any_project_enabled: minutes_usage_presenter.any_project_enabled?.to_s,
         last_reset_date: minutes_usage.reset_date,
         display_minutes_available_data: minutes_usage_presenter.display_minutes_available_data?.to_s,
-        monthly_minutes_used: minutes_usage_presenter.monthly_minutes_report.used,
+        monthly_minutes_used: minutes_usage_presenter.monthly_minutes_used,
         monthly_minutes_used_percentage: minutes_usage_presenter.monthly_percent_used,
-        monthly_minutes_limit: minutes_usage_presenter.monthly_minutes_report.limit
+        monthly_minutes_limit: minutes_usage_presenter.monthly_minutes_limit_text
       }
 
       return super.merge(ci_minutes: ci_minutes) unless ::Gitlab::CurrentSettings.should_check_namespace_plan?
 
       # SaaS data
       ci_minutes.merge!({
-        purchased_minutes_used: minutes_usage_presenter.purchased_minutes_report.used,
+        purchased_minutes_used: minutes_usage_presenter.purchased_minutes_used,
         purchased_minutes_used_percentage: minutes_usage_presenter.purchased_percent_used,
-        purchased_minutes_limit: minutes_usage_presenter.purchased_minutes_report.limit
+        purchased_minutes_limit: minutes_usage_presenter.purchased_minutes_limit
       })
 
       super.merge(
@@ -73,7 +67,8 @@ module EE
     def storage_usage_app_data(namespace)
       per_project_storage_limit = namespace.actual_repository_size_limit
       namespace_storage_limit = namespace.actual_limits.storage_size_limit.megabytes
-      is_in_namespace_limits_pre_enforcement = ::Namespaces::Storage::Enforcement.in_pre_enforcement_phase?(namespace)
+      is_in_namespace_limits_pre_enforcement = ::Namespaces::Storage::NamespaceLimit::Enforcement
+        .in_pre_enforcement_phase?(namespace)
 
       unless ::Gitlab::CurrentSettings.should_check_namespace_plan?
         # EE SM app data
@@ -99,7 +94,7 @@ module EE
     end
 
     def namespace_subject_to_high_limit?(namespace)
-      return false if ::Namespaces::Storage::Enforcement.enforce_limit?(namespace.root_ancestor)
+      return false if ::Namespaces::Storage::NamespaceLimit::Enforcement.enforce_limit?(namespace.root_ancestor)
 
       namespace.root_storage_size.subject_to_high_limit?
     end

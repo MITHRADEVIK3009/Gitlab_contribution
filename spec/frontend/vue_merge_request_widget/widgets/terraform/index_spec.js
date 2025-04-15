@@ -12,6 +12,8 @@ import {
   validPlanWithoutName,
   invalidPlanWithName,
   invalidPlanWithoutName,
+  validPlanFewChanges,
+  validPlanNoChanges,
 } from '../../components/terraform/mock_data';
 
 jest.mock('~/api.js');
@@ -47,9 +49,19 @@ describe('Terraform extension', () => {
     mock.restore();
   });
 
+  it('emits loaded event', async () => {
+    mockPollingApi(HTTP_STATUS_OK, plans, {});
+
+    createComponent();
+
+    await waitForPromises();
+
+    expect(wrapper.emitted('loaded')[0]).toContain(2);
+  });
+
   describe('summary', () => {
     describe('while loading', () => {
-      const loadingText = 'Loading Terraform reports...';
+      const loadingText = 'Loading Terraform reports…';
 
       it('should render loading text', async () => {
         mockPollingApi(HTTP_STATUS_OK, plans, {});
@@ -98,7 +110,7 @@ describe('Terraform extension', () => {
     });
   });
 
-  describe('expanded data', () => {
+  describe('expanded data in expected order', () => {
     const { bindInternalEventDocument } = useMockInternalEventsTracking();
     beforeEach(async () => {
       mockPollingApi(HTTP_STATUS_OK, plans, {});
@@ -112,8 +124,10 @@ describe('Terraform extension', () => {
       reportType                          | title                                                                     | subtitle                                                                                                                                                  | logLink                            | lineNumber
       ${'a valid report with name'}       | ${`The job ${validPlanWithName.job_name} generated a report.`}            | ${`Reported Resource Changes: ${validPlanWithName.create} to add, ${validPlanWithName.update} to change, ${validPlanWithName.delete} to delete`}          | ${validPlanWithName.job_path}      | ${0}
       ${'a valid report without name'}    | ${'A Terraform report was generated in your pipelines.'}                  | ${`Reported Resource Changes: ${validPlanWithoutName.create} to add, ${validPlanWithoutName.update} to change, ${validPlanWithoutName.delete} to delete`} | ${validPlanWithoutName.job_path}   | ${1}
-      ${'an invalid report with name'}    | ${`The job ${invalidPlanWithName.job_name} failed to generate a report.`} | ${'Generating the report caused an error.'}                                                                                                               | ${invalidPlanWithName.job_path}    | ${2}
-      ${'an invalid report without name'} | ${'A Terraform report failed to generate.'}                               | ${'Generating the report caused an error.'}                                                                                                               | ${invalidPlanWithoutName.job_path} | ${3}
+      ${'a valid with few changes'}       | ${`The job ${validPlanFewChanges.job_name} generated a report.`}          | ${`Reported Resource Changes: ${validPlanFewChanges.create} to add, ${validPlanFewChanges.update} to change, ${validPlanFewChanges.delete} to delete`}    | ${validPlanFewChanges.job_path}    | ${2}
+      ${'a valid with no changes'}        | ${`The job ${validPlanNoChanges.job_name} generated a report.`}           | ${`Reported Resource Changes: ${validPlanNoChanges.create} to add, ${validPlanNoChanges.update} to change, ${validPlanNoChanges.delete} to delete`}       | ${validPlanNoChanges.job_path}     | ${3}
+      ${'an invalid report with name'}    | ${`The job ${invalidPlanWithName.job_name} failed to generate a report.`} | ${'Generating the report caused an error.'}                                                                                                               | ${invalidPlanWithName.job_path}    | ${4}
+      ${'an invalid report without name'} | ${'A Terraform report failed to generate.'}                               | ${'Generating the report caused an error.'}                                                                                                               | ${invalidPlanWithoutName.job_path} | ${5}
     `('renders correct text for $reportType', ({ title, subtitle, logLink, lineNumber }) => {
       it('renders correct text', () => {
         expect(findListItem(lineNumber).text()).toContain(title);

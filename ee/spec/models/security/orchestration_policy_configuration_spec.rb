@@ -71,7 +71,7 @@ RSpec.describe Security::OrchestrationPolicyConfiguration, feature_category: :se
   end
 
   describe 'validations' do
-    subject { create(:security_orchestration_policy_configuration) }
+    subject(:configuration) { create(:security_orchestration_policy_configuration) }
 
     context 'when created for project' do
       it { is_expected.not_to validate_presence_of(:namespace) }
@@ -88,6 +88,40 @@ RSpec.describe Security::OrchestrationPolicyConfiguration, feature_category: :se
     end
 
     it { is_expected.to validate_presence_of(:security_policy_management_project) }
+
+    describe 'experiments field' do
+      context 'when provided nil as experiments value' do
+        it 'is valid' do
+          configuration.experiments = nil
+
+          expect(configuration).to be_valid
+        end
+      end
+
+      context 'when provided {} as experiments value' do
+        it 'is valid' do
+          configuration.experiments = {}
+
+          expect(configuration).to be_valid
+        end
+      end
+
+      context 'when provided invalid experiments value' do
+        it 'is invalid' do
+          configuration.experiments = { test_feature: true }
+
+          expect(configuration).to be_invalid
+        end
+      end
+
+      context 'when provided valid experiments value' do
+        it 'is valid' do
+          configuration.experiments = { test_feature: { enabled: true, configuration: { key: 'value' } } }
+
+          expect(configuration).to be_valid
+        end
+      end
+    end
   end
 
   describe '.for_project' do
@@ -494,6 +528,9 @@ RSpec.describe Security::OrchestrationPolicyConfiguration, feature_category: :se
           invalid_policy[:scan_execution_policy][0][:actions][0][:scan] = 'secret_detection'
           invalid_policy[:scan_execution_policy][0][:actions][0][:variables] = { 'SECRET_DETECTION_HISTORIC_SCAN' => 'false' }
           invalid_policy[:scan_execution_policy][0][:actions][0][:tags] = %w[linux]
+          invalid_policy[:scan_execution_policy][0][:actions][0][:site_profile] = 'Site Profile'
+          invalid_policy[:scan_execution_policy][0][:actions][0][:scanner_profile] = 'Scanner Profile'
+          invalid_policy[:scan_execution_policy][0][:actions][0][:scan_settings] = { 'ignore_default_before_after_script' => true }
 
           expect(security_orchestration_policy_configuration.policy_configuration_valid?(invalid_policy)).to be_falsey
         end
@@ -501,6 +538,35 @@ RSpec.describe Security::OrchestrationPolicyConfiguration, feature_category: :se
         it 'returns true if extra fields are not present' do
           valid_policy = policy.deep_dup
           valid_policy[:scan_execution_policy][0][:actions][0] = { scan: 'secret_detection' }
+
+          expect(security_orchestration_policy_configuration.policy_configuration_valid?(valid_policy)).to be_truthy
+        end
+      end
+
+      context 'when scan type is sast' do
+        it 'returns false if extra fields are present' do
+          invalid_policy = policy.deep_dup
+          invalid_policy[:scan_execution_policy][0][:actions][0] = {
+            scan: 'sast',
+            variables: { 'SAST_CONFIG_OPTION' => 'false' },
+            tags: %w[linux],
+            template: 'latest',
+            scan_settings: { 'ignore_default_before_after_script' => true },
+            site_profile: 'Site Profile'
+          }
+
+          expect(security_orchestration_policy_configuration.policy_configuration_valid?(invalid_policy)).to be_falsey
+        end
+
+        it 'returns true if no more fields than allowed max fields are present' do
+          valid_policy = policy.deep_dup
+          valid_policy[:scan_execution_policy][0][:actions][0] = {
+            scan: 'sast',
+            variables: { 'SAST_CONFIG_OPTION' => 'false' },
+            tags: %w[linux],
+            template: 'latest',
+            scan_settings: { 'ignore_default_before_after_script' => true }
+          }
 
           expect(security_orchestration_policy_configuration.policy_configuration_valid?(valid_policy)).to be_truthy
         end
@@ -642,12 +708,16 @@ RSpec.describe Security::OrchestrationPolicyConfiguration, feature_category: :se
     let(:scan_execution_policy) { nil }
     let(:scan_result_policy) { nil }
     let(:pipeline_execution_policy) { nil }
+    let(:pipeline_execution_schedule_policy) { nil }
+    let(:experiments) { {} }
 
     let(:policy_yaml) do
       {
         scan_execution_policy: [scan_execution_policy].compact,
         scan_result_policy: [scan_result_policy].compact,
-        pipeline_execution_policy: [pipeline_execution_policy].compact
+        pipeline_execution_policy: [pipeline_execution_policy].compact,
+        pipeline_execution_schedule_policy: [pipeline_execution_schedule_policy].compact,
+        experiments: experiments
       }
     end
 
@@ -755,6 +825,71 @@ RSpec.describe Security::OrchestrationPolicyConfiguration, feature_category: :se
             projects: [
               { id: 3 }
             ]
+          }
+        end
+
+        specify { expect(errors).not_to be_empty }
+      end
+    end
+
+    describe 'experiments' do
+      context 'with empty object' do
+        let(:experiments) { {} }
+
+        specify { expect(errors).to be_empty }
+      end
+
+      context 'with valid experiments configuration' do
+        let(:experiments) do
+          {
+            'test_feature' => {
+              'enabled' => true,
+              'configuration' => {
+                'option1' => 'value1',
+                'option2' => 42
+              }
+            },
+            'another_feature' => {
+              'enabled' => false
+            }
+          }
+        end
+
+        specify { expect(errors).to be_empty }
+      end
+
+      context 'with invalid feature name format' do
+        let(:experiments) do
+          {
+            'Invalid-Feature' => {
+              'enabled' => true
+            }
+          }
+        end
+
+        specify { expect(errors).not_to be_empty }
+      end
+
+      context 'with missing enabled field' do
+        let(:experiments) do
+          {
+            'test_feature' => {
+              'configuration' => {
+                'option1' => 'value1'
+              }
+            }
+          }
+        end
+
+        specify { expect(errors).not_to be_empty }
+      end
+
+      context 'with invalid enabled field type' do
+        let(:experiments) do
+          {
+            'test_feature' => {
+              'enabled' => 'yes'
+            }
           }
         end
 
@@ -977,9 +1112,38 @@ RSpec.describe Security::OrchestrationPolicyConfiguration, feature_category: :se
         end
 
         context "with branch_type" do
-          let(:rule) { { type: "pipeline", branch_type: "protected" } }
+          context 'when defined as protected' do
+            let(:rule) { { type: "pipeline", branch_type: "protected" } }
 
-          specify { expect(errors).to be_empty }
+            specify { expect(errors).to be_empty }
+          end
+
+          context 'when defined as default' do
+            let(:rule) { { type: "pipeline", branch_type: "default" } }
+
+            specify { expect(errors).to be_empty }
+          end
+
+          context 'when defined as target_default' do
+            let(:rule) { { type: "pipeline", branch_type: "target_default" } }
+
+            specify { expect(errors).to be_empty }
+          end
+
+          context 'when defined as target_protected' do
+            let(:rule) { { type: "pipeline", branch_type: "target_protected" } }
+
+            specify { expect(errors).to be_empty }
+          end
+
+          context 'when defined as unsupported' do
+            let(:rule) { { type: "pipeline", branch_type: "unsupported" } }
+
+            specify do
+              expect(errors.count).to be(1)
+              expect(errors.first).to match("property '/scan_execution_policy/0/rules/0/branch_type' is not one of: [\"default\", \"protected\", \"all\", \"target_default\", \"target_protected\"]")
+            end
+          end
         end
 
         context "with branch_exceptions" do
@@ -2106,7 +2270,7 @@ RSpec.describe Security::OrchestrationPolicyConfiguration, feature_category: :se
 
         context 'when policies are at the limit' do
           let(:pipeline_execution_policies) do
-            build_list(:pipeline_execution_policy, ::Security::PipelineExecutionPolicy::POLICY_LIMIT)
+            build_list(:pipeline_execution_policy, 5)
           end
 
           it { expect(errors).to be_empty }
@@ -2259,6 +2423,34 @@ RSpec.describe Security::OrchestrationPolicyConfiguration, feature_category: :se
       end
     end
 
+    describe "pipeline execution schedule policies" do
+      let(:pipeline_execution_schedule_policy) { build(:pipeline_execution_schedule_policy) }
+
+      describe "schedules" do
+        context "when empty" do
+          before do
+            pipeline_execution_schedule_policy[:schedules] = []
+          end
+
+          specify do
+            expect(errors).to contain_exactly("property '/pipeline_execution_schedule_policy/0/schedules' is invalid: error_type=minItems")
+          end
+        end
+
+        context "when exceeding 1" do
+          before do
+            pipeline_execution_schedule_policy[:schedules] *= 2
+          end
+
+          specify do
+            expect(errors).to contain_exactly(
+              "property '/pipeline_execution_schedule_policy/0/schedules' is invalid: error_type=maxItems",
+              "property '/pipeline_execution_schedule_policy/0/schedules' is invalid: error_type=uniqueItems")
+          end
+        end
+      end
+    end
+
     context 'when file is valid' do
       it { is_expected.to eq([]) }
     end
@@ -2273,6 +2465,9 @@ RSpec.describe Security::OrchestrationPolicyConfiguration, feature_category: :se
           invalid_policy[:scan_execution_policy][0][:actions][0][:scan] = 'secret_detection'
           invalid_policy[:scan_execution_policy][0][:actions][0][:variables] = { 'SECRET_DETECTION_HISTORIC_SCAN' => 'false' }
           invalid_policy[:scan_execution_policy][0][:actions][0][:template] = 'default'
+          invalid_policy[:scan_execution_policy][0][:actions][0][:scanner_profile] = 'Scanner Profile'
+          invalid_policy[:scan_execution_policy][0][:actions][0][:site_profile] = 'Site Profile'
+          invalid_policy[:scan_execution_policy][0][:actions][0][:scan_settings] = { 'ignore_default_before_after_script' => true }
           invalid_policy[:scan_execution_policy][0][:rules][0][:cadence] = 'invalid * * * *'
 
           expect(security_orchestration_policy_configuration.policy_configuration_validation_errors(invalid_policy)).to contain_exactly(
@@ -3078,26 +3273,189 @@ RSpec.describe Security::OrchestrationPolicyConfiguration, feature_category: :se
   describe '#active_policies_for_project' do
     include_context 'for policies with pipeline and scheduled rules'
 
-    subject(:active_policies) { security_orchestration_policy_configuration.active_policies_for_project('refs/heads/master', project) }
+    context 'when pipeline source is not provided' do
+      subject(:active_policies) { security_orchestration_policy_configuration.active_policies_for_project('refs/heads/master', project) }
 
-    it 'includes pipeline and scheduled policies' do
-      expect(active_policies).to contain_exactly(dast_policy, sast_policy_with_schedule, container_scanning_policy)
+      it 'includes pipeline and scheduled policies' do
+        expect(active_policies).to contain_exactly(dast_policy, sast_policy_with_schedule, container_scanning_policy)
+      end
+    end
+
+    context 'when pipeline source is provided' do
+      subject(:active_policies) { security_orchestration_policy_configuration.active_policies_for_project('refs/heads/master', project, pipeline_source) }
+
+      context 'with scan policies without specifying pipeline source' do
+        let(:pipeline_source) { 'push' }
+
+        it 'includes pipeline and scheduled policies' do
+          expect(active_policies).to contain_exactly(dast_policy, sast_policy_with_schedule, container_scanning_policy)
+        end
+      end
+
+      context 'with scan policies targetting specific pipeline source' do
+        let(:container_scanning_policy) do
+          build(
+            :scan_execution_policy,
+            actions: [{ scan: 'container_scanning' }],
+            rules: [{ type: 'pipeline', branches: [default_branch], pipeline_sources: { including: ['api'] } }]
+          )
+        end
+
+        context 'when pipeline source matches source defined in the policy' do
+          let(:pipeline_source) { 'api' }
+
+          it 'includes policies without specified pipeline source and matching one' do
+            expect(active_policies).to contain_exactly(dast_policy, sast_policy_with_schedule, container_scanning_policy)
+          end
+        end
+
+        context 'when pipeline source does not match source defined in the policy' do
+          let(:pipeline_source) { 'web' }
+
+          it 'includes only pipelines without defined sources' do
+            expect(active_policies).to contain_exactly(dast_policy, sast_policy_with_schedule)
+          end
+        end
+      end
     end
   end
 
   describe 'active_pipeline_policies_for_project' do
     include_context 'for policies with pipeline and scheduled rules'
 
-    subject(:active_scan_policies) { security_orchestration_policy_configuration.active_pipeline_policies_for_project('refs/heads/master', project) }
+    context 'without pipeline source provided' do
+      subject(:active_scan_policies) { security_orchestration_policy_configuration.active_pipeline_policies_for_project('refs/heads/master', project) }
 
-    it 'invokes active_policies_scan_actions_for_project' do
-      expect(security_orchestration_policy_configuration).to receive(:active_policies_for_project).and_call_original
+      it 'invokes active_policies_scan_actions_for_project' do
+        expect(security_orchestration_policy_configuration).to receive(:active_policies_for_project).with('refs/heads/master', project, nil).and_call_original
 
-      active_scan_policies
+        active_scan_policies
+      end
+
+      it 'excludes the scheduled policies' do
+        expect(active_scan_policies).to contain_exactly(dast_policy, container_scanning_policy)
+      end
     end
 
-    it 'excludes the scheduled policies' do
-      expect(active_scan_policies).to contain_exactly(dast_policy, container_scanning_policy)
+    context 'with pipeline source provided' do
+      subject(:active_scan_policies) { security_orchestration_policy_configuration.active_pipeline_policies_for_project('refs/heads/master', project, 'push') }
+
+      it 'invokes active_policies_scan_actions_for_project' do
+        expect(security_orchestration_policy_configuration).to receive(:active_policies_for_project).with('refs/heads/master', project, 'push').and_call_original
+
+        active_scan_policies
+      end
+
+      it 'excludes the scheduled policies' do
+        expect(active_scan_policies).to contain_exactly(dast_policy, container_scanning_policy)
+      end
+    end
+  end
+
+  describe '#enabled_experiments' do
+    before do
+      security_orchestration_policy_configuration.experiments = experiments
+    end
+
+    context 'when experiments field is empty' do
+      let(:experiments) { {} }
+
+      it { expect(security_orchestration_policy_configuration.enabled_experiments).to be_empty }
+    end
+
+    context 'when experiments field is nil' do
+      let(:experiments) { nil }
+
+      it { expect(security_orchestration_policy_configuration.enabled_experiments).to be_empty }
+    end
+
+    context 'when feature is disabled' do
+      let(:experiments) { { 'test_feature' => { 'enabled' => false } } }
+
+      it { expect(security_orchestration_policy_configuration.enabled_experiments).to be_empty }
+    end
+
+    context 'when feature is enabled' do
+      let(:experiments) { { 'test_feature' => { 'enabled' => true } } }
+
+      it { expect(security_orchestration_policy_configuration.enabled_experiments).to match_array(['test_feature']) }
+    end
+  end
+
+  describe '#experiment_enabled?' do
+    let(:name_of_the_feature) { 'test_feature' }
+
+    before do
+      security_orchestration_policy_configuration.experiments = experiments
+    end
+
+    context 'when experiments field is empty' do
+      let(:experiments) { {} }
+
+      it { expect(security_orchestration_policy_configuration.experiment_enabled?(name_of_the_feature)).to be_falsey }
+    end
+
+    context 'when experiments field is nil' do
+      let(:experiments) { nil }
+
+      it { expect(security_orchestration_policy_configuration.experiment_enabled?(name_of_the_feature)).to be_falsey }
+    end
+
+    context 'when feature is not present in experiments' do
+      let(:experiments) { { 'other_feature' => { 'enabled' => true } } }
+
+      it { expect(security_orchestration_policy_configuration.experiment_enabled?(name_of_the_feature)).to be_falsey }
+    end
+
+    context 'when feature is disabled' do
+      let(:experiments) { { 'test_feature' => { 'enabled' => false } } }
+
+      it { expect(security_orchestration_policy_configuration.experiment_enabled?(name_of_the_feature)).to be_falsey }
+    end
+
+    context 'when feature is enabled' do
+      let(:experiments) { { 'test_feature' => { 'enabled' => true } } }
+
+      it { expect(security_orchestration_policy_configuration.experiment_enabled?(name_of_the_feature)).to be_truthy }
+    end
+  end
+
+  describe '#experiment_configuration' do
+    let(:name_of_the_feature) { 'test_feature' }
+
+    before do
+      security_orchestration_policy_configuration.experiments = experiments
+    end
+
+    context 'when experiments field is empty' do
+      let(:experiments) { {} }
+
+      it { expect(security_orchestration_policy_configuration.experiment_configuration(name_of_the_feature)).to eq({}) }
+    end
+
+    context 'when experiments field is nil' do
+      let(:experiments) { nil }
+
+      it { expect(security_orchestration_policy_configuration.experiment_configuration(name_of_the_feature)).to eq({}) }
+    end
+
+    context 'when feature is not present in experiments' do
+      let(:experiments) { { 'other_feature' => { 'configuration' => { 'option' => 'value' } } } }
+
+      it { expect(security_orchestration_policy_configuration.experiment_configuration(name_of_the_feature)).to eq({}) }
+    end
+
+    context 'when feature has no configuration' do
+      let(:experiments) { { 'test_feature' => { 'enabled' => true } } }
+
+      it { expect(security_orchestration_policy_configuration.experiment_configuration(name_of_the_feature)).to eq({}) }
+    end
+
+    context 'when feature has configuration' do
+      let(:configuration) { { 'option' => 'value', 'another_option' => 123 } }
+      let(:experiments) { { 'test_feature' => { 'enabled' => true, 'configuration' => configuration } } }
+
+      it { expect(security_orchestration_policy_configuration.experiment_configuration(name_of_the_feature)).to eq(configuration) }
     end
   end
 
@@ -3425,6 +3783,109 @@ RSpec.describe Security::OrchestrationPolicyConfiguration, feature_category: :se
 
     context 'when no policies have changed' do
       it { is_expected.to be_falsey }
+    end
+  end
+
+  describe '#all_project_ids' do
+    let_it_be(:namespace) { create(:namespace) }
+    let_it_be(:project) { create(:project) }
+
+    context 'when configuration is at namespace-level' do
+      let_it_be(:configuration) do
+        create(:security_orchestration_policy_configuration, namespace: namespace, project: nil)
+      end
+
+      let_it_be(:project1) { create(:project, namespace: namespace) }
+      let_it_be(:project2) { create(:project, namespace: namespace) }
+      let_it_be(:project3) { create(:project, namespace: namespace) }
+
+      it 'returns all project IDs under the namespace' do
+        expect(configuration.all_project_ids).to match_array([project1.id, project2.id, project3.id])
+      end
+
+      it 'uses batch processing' do
+        expect(Gitlab::Database::NamespaceEachBatch)
+          .to receive(:new)
+          .with(namespace_class: Namespace, cursor: { current_id: namespace.id, depth: [namespace.id] })
+          .and_call_original
+
+        configuration.all_project_ids
+      end
+    end
+
+    context 'when configuration is at project-level' do
+      let_it_be(:configuration) do
+        create(:security_orchestration_policy_configuration, project: project, namespace: nil)
+      end
+
+      it 'returns single project id' do
+        expect(configuration.all_project_ids).to contain_exactly(project.id)
+      end
+    end
+  end
+
+  describe '#self_and_ancestor_configuration_ids' do
+    subject(:self_and_ancestor_configuration_ids) { configuration.self_and_ancestor_configuration_ids }
+
+    let_it_be(:top_level_group) { create(:group) }
+    let_it_be(:direct_subgroup) { create(:group, parent: top_level_group) }
+    let_it_be(:nested_subgroup) { create(:group, parent: direct_subgroup) }
+    let_it_be(:direct_subgroup_project) { create(:project, group: direct_subgroup) }
+
+    let_it_be(:configuration_top_level_group) do
+      create(:security_orchestration_policy_configuration, :namespace, namespace: top_level_group,
+        security_policy_management_project: security_policy_management_project)
+    end
+
+    let_it_be(:configuration_direct_subgroup) do
+      create(:security_orchestration_policy_configuration, :namespace, namespace: direct_subgroup,
+        security_policy_management_project: security_policy_management_project)
+    end
+
+    let_it_be(:configuration_nested_subgroup) do
+      create(:security_orchestration_policy_configuration, :namespace, namespace: nested_subgroup,
+        security_policy_management_project: security_policy_management_project)
+    end
+
+    let_it_be(:configuration_project) do
+      create(:security_orchestration_policy_configuration, project: direct_subgroup_project,
+        security_policy_management_project: security_policy_management_project)
+    end
+
+    context 'with project configuration' do
+      let(:configuration) { configuration_project }
+
+      it 'returns project and ancestor configuration ids and excludes nested_subgroup configuration' do
+        expect(self_and_ancestor_configuration_ids)
+          .to contain_exactly(configuration_project.id, configuration_direct_subgroup.id, configuration_top_level_group.id)
+      end
+    end
+
+    context 'with nested_subgroup configuration' do
+      let(:configuration) { configuration_nested_subgroup }
+
+      it 'returns nested_subgroup, direct_subgroup and top-level group configuration ids' do
+        expect(self_and_ancestor_configuration_ids)
+          .to contain_exactly(configuration_nested_subgroup.id, configuration_direct_subgroup.id,
+            configuration_top_level_group.id)
+      end
+    end
+
+    context 'with direct_subgroup configuration' do
+      let(:configuration) { configuration_direct_subgroup }
+
+      it 'returns direct_subgroup and top-level group configuration ids' do
+        expect(self_and_ancestor_configuration_ids)
+          .to contain_exactly(configuration_direct_subgroup.id, configuration_top_level_group.id)
+      end
+    end
+
+    context 'with top-level group configuration' do
+      let(:configuration) { configuration_top_level_group }
+
+      it 'returns top-level group configuration id' do
+        expect(self_and_ancestor_configuration_ids).to contain_exactly(configuration_top_level_group.id)
+      end
     end
   end
 end

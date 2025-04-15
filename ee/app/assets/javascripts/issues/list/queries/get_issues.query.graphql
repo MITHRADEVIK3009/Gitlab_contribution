@@ -5,6 +5,7 @@ query getIssuesEE(
   $hideUsers: Boolean = false
   $isProject: Boolean = false
   $isSignedIn: Boolean = false
+  $searchByEpic: Boolean = false
   $fullPath: ID!
   $iid: String
   $search: String
@@ -43,6 +44,8 @@ query getIssuesEE(
   $createdBefore: Time
   $closedAfter: Time
   $closedBefore: Time
+  $subscribed: SubscriptionStatus
+  $customField: [WorkItemWidgetCustomFieldFilterInputType!]
 ) {
   group(fullPath: $fullPath) @skip(if: $isProject) @persist {
     id
@@ -84,6 +87,8 @@ query getIssuesEE(
       createdBefore: $createdBefore
       closedAfter: $closedAfter
       closedBefore: $closedBefore
+      subscribed: $subscribed
+      customField: $customField
     ) {
       __persist
       pageInfo {
@@ -96,7 +101,7 @@ query getIssuesEE(
         blockingCount
         healthStatus
         weight
-        epic {
+        epic @include(if: $searchByEpic) {
           id
         }
       }
@@ -143,6 +148,8 @@ query getIssuesEE(
       createdBefore: $createdBefore
       closedAfter: $closedAfter
       closedBefore: $closedBefore
+      subscribed: $subscribed
+      customField: $customField
     ) {
       __persist
       pageInfo {
@@ -154,7 +161,7 @@ query getIssuesEE(
         blockingCount
         healthStatus
         weight
-        epic {
+        epic @include(if: $searchByEpic) {
           id
         }
       }

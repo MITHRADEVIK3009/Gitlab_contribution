@@ -5,10 +5,16 @@ import { shallowMountExtended } from 'helpers/vue_test_utils_helper';
 import DetailsTab from 'ee/roles_and_permissions/components/role_details/details_tab.vue';
 import { BASE_ROLES } from '~/access_level/constants';
 import createMockApollo from 'helpers/mock_apollo_helper';
-import permissionsQuery from 'ee/roles_and_permissions/graphql/member_role_permissions.query.graphql';
+import memberPermissionsQuery from 'ee/roles_and_permissions/graphql/member_role_permissions.query.graphql';
+import adminPermissionsQuery from 'ee/roles_and_permissions/graphql/admin_role/role_permissions.query.graphql';
 import waitForPromises from 'helpers/wait_for_promises';
 import { createAlert } from '~/alert';
-import { mockMemberRole, mockPermissionsResponse, mockDefaultPermissions } from '../../mock_data';
+import {
+  mockMemberRole,
+  mockAdminRole,
+  mockPermissionsResponse,
+  mockDefaultPermissions,
+} from '../../mock_data';
 
 Vue.use(VueApollo);
 global.gon = { relative_url_root: '' };
@@ -22,13 +28,15 @@ jest.mock('~/helpers/help_page_helper', () => ({
 const defaultPermissionsHandler = jest.fn().mockResolvedValue(mockPermissionsResponse);
 
 const enabledPermissions = mockDefaultPermissions.slice(0, 2);
-const disabledPermissions = mockDefaultPermissions.slice(2);
+const disabledPermissions = mockDefaultPermissions.slice(2, 4);
+const includedPermissions = mockDefaultPermissions.slice(5);
 
 describe('Role details tab', () => {
   let wrapper;
 
   const createWrapper = ({
     role = mockMemberRole,
+    permissionsQuery = memberPermissionsQuery,
     permissionsHandler = defaultPermissionsHandler,
   } = {}) => {
     wrapper = shallowMountExtended(DetailsTab, {
@@ -161,7 +169,7 @@ describe('Role details tab', () => {
         });
 
         it('shows custom permissions count', () => {
-          expect(findValueText('custom-permissions')).toBe('2 of 7 permissions added');
+          expect(findValueText('custom-permissions')).toBe('5 of 7 permissions added');
         });
 
         describe.each(enabledPermissions)('for permission $name', ({ name, value }) => {
@@ -197,7 +205,40 @@ describe('Role details tab', () => {
             expect(findPermissionFor(value).classes('gl-text-subtle')).toBe(true);
           });
         });
+
+        describe.each(includedPermissions)('for permission $name', ({ name, value }) => {
+          it('shows icon', () => {
+            expect(findPermissionIconFor(value).props()).toMatchObject({
+              name: 'check-sm',
+              variant: 'success',
+            });
+          });
+
+          it('shows permission name', () => {
+            expect(findPermissionFor(value).text()).toContain(name);
+            expect(findPermissionFor(value).text()).toContain('Added from Developer');
+          });
+        });
       });
+    });
+  });
+
+  describe('for admin role', () => {
+    beforeEach(() =>
+      createWrapper({ role: mockAdminRole, permissionsQuery: adminPermissionsQuery }),
+    );
+
+    it('calls admin permissions query', () => {
+      expect(defaultPermissionsHandler).toHaveBeenCalledTimes(1);
+      expect(defaultPermissionsHandler).toHaveBeenCalledWith({ includeDescription: false });
+    });
+
+    it('shows role ID header', () => {
+      expect(findHeaderText('id')).toBe('Role ID');
+    });
+
+    it('shows role type', () => {
+      expect(findValueText('type')).toBe('Custom admin role');
     });
   });
 

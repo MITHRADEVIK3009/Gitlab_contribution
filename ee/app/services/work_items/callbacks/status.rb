@@ -3,32 +3,45 @@
 module WorkItems
   module Callbacks
     class Status < Base
-      def before_update
-        return remove_test_report_associations if excluded_in_new_type?
+      def after_initialize
+        return unless params.key?(:status)
+        return if excluded_in_new_type?
+        return unless feature_available?
+        return unless has_permission?(:update_work_item)
 
-        return unless has_permission?(:create_requirement_test_report)
-        return unless params&.has_key?(:status)
+        target_status = params[:status]
+        return unless has_correct_type?(target_status)
+        return if work_item.current_status&.status == target_status
 
-        status_param = params[:status]
+        current_status = work_item.current_status || work_item.build_current_status
+        current_status.status = target_status
 
-        test_report =
-          RequirementsManagement::TestReport.build_report(
-            requirement_issue: work_item,
-            state: status_param,
-            author: current_user
-          )
+        # Validation checks whether status is allowed for the lifecycle of the work item type.
+        if current_status.valid?(:status_callback)
+          work_item.current_status = current_status
+        else
+          raise_error(current_status.errors.full_messages.join(', '))
+        end
+      end
 
-        work_item.touch if test_report.save
+      def after_save
+        return unless work_item.current_status&.previous_changes&.include?('system_defined_status_id')
+
+        ::SystemNotes::IssuablesService.new(
+          noteable: work_item,
+          container: work_item.namespace,
+          author: current_user
+        ).change_work_item_status(work_item.current_status.status)
       end
 
       private
 
-      def remove_test_report_associations
-        test_reports = work_item.test_reports
-        return if test_reports.empty?
+      def feature_available?
+        work_item.resource_parent.try(:work_item_status_feature_available?)
+      end
 
-        work_item.requirement.destroy
-        work_item.touch
+      def has_correct_type?(status)
+        status.is_a?(::WorkItems::Statuses::SystemDefined::Status)
       end
     end
   end

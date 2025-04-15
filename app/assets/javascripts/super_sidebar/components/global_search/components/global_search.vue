@@ -4,6 +4,7 @@ import { GlSearchBoxByType, GlModal } from '@gitlab/ui';
 import { mapState, mapActions, mapGetters } from 'vuex';
 import { debounce, clamp } from 'lodash';
 import { InternalEvents } from '~/tracking';
+import { Mousetrap, addStopCallback } from '~/lib/mousetrap';
 import { visitUrl } from '~/lib/utils/url_utility';
 import { DEFAULT_DEBOUNCE_AND_THROTTLE_MS } from '~/lib/utils/constants';
 import { s__, sprintf } from '~/locale';
@@ -44,7 +45,6 @@ import {
   SEARCH_RESULTS_DESCRIPTION,
   SEARCH_SHORTCUTS_MIN_CHARACTERS,
   SEARCH_MODAL_ID,
-  KEY_K,
   KEY_N,
   KEY_P,
   SEARCH_INPUT_SELECTOR,
@@ -62,8 +62,8 @@ import {
   MODAL_CLOSE_ESC,
   MODAL_CLOSE_BACKGROUND,
   MODAL_CLOSE_HEADERCLOSE,
+  COMMANDS_TOGGLE_KEYBINDING,
 } from '../command_palette/constants';
-import CommandPaletteLottery from '../command_palette/command_palette_lottery.vue';
 import CommandsOverviewDropdown from '../command_palette/command_overview_dropdown.vue';
 import { commandPaletteDropdownItems } from '../utils';
 import GlobalSearchAutocompleteItems from './global_search_autocomplete_items.vue';
@@ -94,7 +94,6 @@ export default {
     GlModal,
     CommandPaletteItems,
     FakeSearchInput,
-    CommandPaletteLottery,
     ScrollScrim,
     CommandsOverviewDropdown,
   },
@@ -130,7 +129,7 @@ export default {
       return !this.searchText;
     },
     searchTermOverMin() {
-      return this.searchText?.length > SEARCH_SHORTCUTS_MIN_CHARACTERS;
+      return this.searchText?.length >= SEARCH_SHORTCUTS_MIN_CHARACTERS;
     },
     showScopedSearchItems() {
       return this.searchTermOverMin && this.scopedSearchOptions.length > 0;
@@ -152,9 +151,6 @@ export default {
             count: this.searchOptions.length,
           });
     },
-    searchBarItem() {
-      return this.searchOptions?.[0];
-    },
     commandPaletteQuery() {
       if (this.isCommandMode) {
         return this.searchText?.trim().substring(1);
@@ -169,6 +165,9 @@ export default {
     nextFocusedItemIndex() {
       this.highlightFirstCommand();
     },
+  },
+  created() {
+    addStopCallback(this.allowMousetrapBindingOnSearchInput);
   },
   methods: {
     ...mapActions(['setSearch', 'setCommand', 'fetchAutocompleteOptions', 'clearAutocomplete']),
@@ -205,11 +204,12 @@ export default {
       }
     },
     onKeydown(event) {
-      const { code, target } = event;
+      const { code, ctrlKey, target } = event;
 
       let stop = true;
       const isSearchInput = target && target?.matches(SEARCH_INPUT_SELECTOR);
       const elements = this.getFocusableOptions();
+      this.getListItemsAndFocusIndex();
 
       switch (code) {
         case ENTER_KEY:
@@ -250,6 +250,26 @@ export default {
           this.focusNextItem(event, elements, 1);
           break;
 
+        case KEY_P:
+          if (!ctrlKey) {
+            return;
+          }
+
+          this.focusIndex =
+            this.focusIndex > 0 ? this.focusIndex - 1 : this.childListItems.length - 1;
+          this.childListItems[this.focusIndex]?.focus();
+          break;
+
+        case KEY_N:
+          if (!ctrlKey) {
+            return;
+          }
+
+          this.focusIndex =
+            this.focusIndex < this.childListItems.length - 1 ? this.focusIndex + 1 : 0;
+          this.childListItems[this.focusIndex]?.focus();
+          break;
+
         case ESC_KEY:
           this.$refs.modal.close();
           break;
@@ -263,38 +283,36 @@ export default {
         event.preventDefault();
       }
     },
-    onKeyComboDown(event) {
-      const { code, metaKey, ctrlKey } = event;
-
-      this.getListItemsAndFocusIndex();
-
-      if (code === KEY_P && ctrlKey) {
-        this.focusIndex =
-          this.focusIndex > 0 ? this.focusIndex - 1 : this.childListItems.length - 1;
-        this.childListItems[this.focusIndex]?.focus();
+    onKeyComboToggleDropdown(event) {
+      if (event.preventDefault) {
+        event.preventDefault();
       }
 
-      if (code === KEY_N && ctrlKey) {
-        this.focusIndex =
-          this.focusIndex < this.childListItems.length - 1 ? this.focusIndex + 1 : 0;
-        this.childListItems[this.focusIndex]?.focus();
+      if (!this.commandPaletteDropdownOpen) {
+        this.$refs.commandDropdown.open();
+        this.commandPaletteDropdownOpen = true;
+      } else {
+        this.$refs.commandDropdown.close();
+        this.commandPaletteDropdownOpen = false;
+      }
+    },
+    allowMousetrapBindingOnSearchInput(event, element, combo) {
+      if (combo !== COMMANDS_TOGGLE_KEYBINDING) {
+        return undefined;
       }
 
-      if (code === KEY_K && metaKey) {
-        if (!this.commandPaletteDropdownOpen) {
-          this.$refs.commandDropdown.open();
-          this.commandPaletteDropdownOpen = true;
-        } else {
-          this.$refs.commandDropdown.close();
-          this.commandPaletteDropdownOpen = false;
-        }
+      const search = this.$refs.searchInput.$el;
+      if (search?.contains(element)) {
+        return false;
       }
+
+      return undefined;
     },
     handleClosing() {
       this.commandPaletteDropdownOpen = false;
     },
     focusSearchInput() {
-      this.$refs.searchInput.$el.querySelector('input')?.focus();
+      this.$refs?.searchInput?.$el?.querySelector('input')?.focus();
     },
     focusNextItem(event, elements, offset) {
       const { target } = event;
@@ -324,13 +342,13 @@ export default {
     onSearchModalShown() {
       this.$emit('shown');
 
-      window.addEventListener('keydown', this.onKeyComboDown);
+      Mousetrap.bind(COMMANDS_TOGGLE_KEYBINDING, this.onKeyComboToggleDropdown);
     },
     onSearchModalHidden({ trigger } = {}) {
       this.searchText = '';
       this.$emit('hidden');
 
-      window.removeEventListener('keydown', this.onKeyComboDown);
+      Mousetrap.unbind(COMMANDS_TOGGLE_KEYBINDING);
 
       switch (trigger) {
         case this.$options.MODAL_CLOSE_ESC:
@@ -418,10 +436,12 @@ export default {
     :modal-id="$options.SEARCH_MODAL_ID"
     hide-header
     hide-header-close
+    hide-footer
     scrollable
     :title="$options.i18n.COMMAND_PALETTE"
     body-class="!gl-p-0 !gl-min-h-26"
     modal-class="global-search-modal"
+    content-class="gl-mt-2"
     :centered="false"
     @shown="onSearchModalShown"
     @hide="onSearchModalHidden"
@@ -431,33 +451,45 @@ export default {
       :aria-label="$options.i18n.SEARCH_OR_COMMAND_MODE_PLACEHOLDER"
       class="gl-relative gl-w-full gl-rounded-lg gl-pb-0"
     >
-      <div class="input-box-wrapper gl-border-b -gl-mb-1 gl-bg-default gl-p-2">
-        <gl-search-box-by-type
-          id="search"
-          ref="searchInput"
-          v-model="searchText"
-          role="searchbox"
-          data-testid="global-search-input"
-          autocomplete="off"
-          :placeholder="$options.i18n.SEARCH_OR_COMMAND_MODE_PLACEHOLDER"
-          :aria-describedby="$options.SEARCH_INPUT_DESCRIPTION"
-          borderless
-          @input="getAutocompleteOptions"
-          @keydown="onKeydown"
-        />
-        <span :id="$options.SEARCH_INPUT_DESCRIPTION" role="region" class="gl-sr-only">
-          {{ $options.i18n.SEARCH_DESCRIBED_BY_WITH_RESULTS }}
-        </span>
+      <div class="gl-relative">
+        <div
+          class="input-box-wrapper gl-border-b -gl-mb-1 gl-border-b-section gl-bg-section gl-p-2"
+        >
+          <gl-search-box-by-type
+            id="search"
+            ref="searchInput"
+            v-model="searchText"
+            role="searchbox"
+            data-testid="global-search-input"
+            autocomplete="off"
+            :placeholder="$options.i18n.SEARCH_OR_COMMAND_MODE_PLACEHOLDER"
+            :aria-describedby="$options.SEARCH_INPUT_DESCRIPTION"
+            borderless
+            @input="getAutocompleteOptions"
+            @keydown="onKeydown"
+          />
+          <span :id="$options.SEARCH_INPUT_DESCRIPTION" class="gl-sr-only">
+            {{ $options.i18n.SEARCH_DESCRIBED_BY_WITH_RESULTS }}
+          </span>
 
-        <fake-search-input
-          v-if="isCommandMode"
-          :user-input="commandPaletteQuery"
-          :scope="commandChar"
-          class="fake-input-wrapper"
-        />
+          <fake-search-input
+            v-if="isCommandMode"
+            :user-input="commandPaletteQuery"
+            :scope="commandChar"
+            class="fake-input-wrapper"
+          />
+
+          <commands-overview-dropdown
+            v-if="!isCommandMode && !searchText"
+            ref="commandDropdown"
+            :items="commandPaletteDropdownItems"
+            class="gl-absolute gl-right-0 gl-top-0 gl-mr-3 gl-mt-3"
+            @selected="handleCommandSelection"
+            @hidden="handleClosing"
+          />
+        </div>
       </div>
       <span
-        role="region"
         :data-testid="$options.SEARCH_RESULTS_DESCRIPTION"
         class="gl-sr-only"
         aria-live="polite"
@@ -472,12 +504,14 @@ export default {
       >
         <scroll-scrim class="gl-grow !gl-overflow-x-hidden" data-testid="nav-container">
           <div class="gl-pb-3">
-            <command-palette-items
-              v-if="isCommandMode"
-              :search-query="commandPaletteQuery"
-              :handle="commandChar"
-              @updated="highlightFirstCommand"
-            />
+            <template v-if="isCommandMode">
+              <global-search-scoped-items v-if="commandChar === $options.USER_HANDLE" />
+              <command-palette-items
+                :search-query="commandPaletteQuery"
+                :handle="commandChar"
+                @updated="highlightFirstCommand"
+              />
+            </template>
             <template v-else>
               <global-search-scoped-items v-if="showScopedSearchItems" />
               <global-search-default-items v-if="showDefaultItems" />
@@ -509,20 +543,6 @@ export default {
         <input type="hidden" name="repository_ref" :value="searchContext.ref" />
       </template>
     </form>
-    <template #modal-footer>
-      <div class="gl-m-0 gl-flex gl-grow gl-justify-between gl-align-middle">
-        <span class="gl-text-subtle"
-          >{{ $options.i18n.COMMAND_PALETTE_TIP }} <command-palette-lottery
-        /></span>
-        <span
-          ><commands-overview-dropdown
-            ref="commandDropdown"
-            :items="commandPaletteDropdownItems"
-            @selected="handleCommandSelection"
-            @hidden="handleClosing"
-        /></span>
-      </div>
-    </template>
   </gl-modal>
 </template>
 

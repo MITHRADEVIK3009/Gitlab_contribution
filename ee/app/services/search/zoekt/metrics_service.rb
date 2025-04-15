@@ -6,6 +6,7 @@ module Search
       include Gitlab::Loggable
 
       METRICS = %i[
+        indices_metrics
         node_metrics
       ].freeze
 
@@ -32,13 +33,14 @@ module Search
 
       def node_metrics
         ::Search::Zoekt::Node.online.find_each do |node|
+          task_count_processing_queue = node.tasks.processing_queue.count
           log_data = build_structured_payload(
             meta: node.metadata_json,
             enabled_namespaces_count: node.enabled_namespaces.count,
             indices_count: node.indices.count,
             task_count_pending: node.tasks.pending.count,
             task_count_failed: node.tasks.failed.count,
-            task_count_processing_queue: node.tasks.processing_queue.count,
+            task_count_processing_queue: task_count_processing_queue,
             task_count_orphaned: node.tasks.orphaned.count,
             task_count_done: node.tasks.done.count,
             message: 'Reporting metrics',
@@ -47,6 +49,16 @@ module Search
 
           logger.info(log_data)
         end
+      end
+
+      def indices_metrics
+        log_data = build_structured_payload(
+          'meta.zoekt.with_stale_used_storage_bytes_updated_at' => Index.with_stale_used_storage_bytes_updated_at.count,
+          message: 'Reporting metrics',
+          metric: :indices_metrics
+        )
+
+        logger.info(log_data)
       end
 
       def logger

@@ -12,10 +12,14 @@ module EE
 
       attribute :onboarding_status, ::Gitlab::Database::Type::IndifferentJsonb.new
       store_accessor(
-        :onboarding_status, :step_url, :email_opt_in,
-        :initial_registration_type, :registration_type, :registration_objective,
+        :onboarding_status, :step_url, :email_opt_in, :initial_registration_type,
+        :registration_type, :registration_objective, :setup_for_company,
         :glm_content, :glm_source, :joining_project, :role, prefix: true
       )
+
+      def self.onboarding_status_registration_objectives
+        ::UserDetail::REGISTRATION_OBJECTIVE_PAIRS.transform_keys(&:to_s)
+      end
 
       # Values here should match the role enums in app/validators/json_schemas/user_detail_onboarding_status.json
       def self.onboarding_status_roles
@@ -30,6 +34,19 @@ module EE
           'product_designer' => 7,
           'other' => 8
         }
+      end
+
+      def onboarding_status_role_name
+        self.class.onboarding_status_roles.key(onboarding_status_role)
+      end
+
+      def onboarding_status_role=(value)
+        if value.present?
+          int_value = value.is_a?(String) ? value.to_i : value
+          super(int_value)
+        else
+          super(nil)
+        end
       end
 
       def onboarding_status_registration_objective
@@ -48,8 +65,8 @@ module EE
         end
       end
 
-      def self.onboarding_status_registration_objectives
-        ::UserDetail::REGISTRATION_OBJECTIVE_PAIRS.transform_keys(&:to_s)
+      def onboarding_status_joining_project=(value)
+        super(::Gitlab::Utils.to_boolean(value, default: false))
       end
     end
   end

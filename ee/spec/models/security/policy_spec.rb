@@ -122,6 +122,50 @@ RSpec.describe Security::Policy, feature_category: :security_policy_management d
     end
   end
 
+  describe '.for_policy_configuration' do
+    let_it_be(:policy_configuration1) { create(:security_orchestration_policy_configuration) }
+    let_it_be(:policy_configuration2) { create(:security_orchestration_policy_configuration) }
+    let_it_be(:policy1) { create(:security_policy, security_orchestration_policy_configuration: policy_configuration1) }
+    let_it_be(:policy2) { create(:security_policy, security_orchestration_policy_configuration: policy_configuration2) }
+
+    it 'returns policies for given policy configuration' do
+      expect(described_class.for_policy_configuration(policy_configuration1)).to contain_exactly(policy1)
+    end
+
+    it 'returns policies for multiple policy configurations' do
+      expect(described_class.for_policy_configuration([policy_configuration1, policy_configuration2]))
+        .to contain_exactly(policy1, policy2)
+    end
+  end
+
+  describe '.for_custom_role' do
+    let_it_be(:custom_role_id) { 123 }
+    let_it_be(:policy_with_role) do
+      create(:security_policy, content: {
+        actions: [{ type: 'require_approval', approvals_required: 1, role_approvers: [custom_role_id] }]
+      })
+    end
+
+    let_it_be(:policy_with_different_role) do
+      create(:security_policy, content: {
+        actions: [{ type: 'require_approval', approvals_required: 1, role_approvers: [456] }]
+      })
+    end
+
+    let_it_be(:policy_without_role) do
+      create(:security_policy, :require_approval)
+    end
+
+    it 'returns policies that include the specified custom role' do
+      expect(described_class.for_custom_role(custom_role_id)).to contain_exactly(policy_with_role)
+    end
+
+    it 'does not return policies without the specified custom role' do
+      expect(described_class.for_custom_role(custom_role_id))
+        .not_to include(policy_with_different_role, policy_without_role)
+    end
+  end
+
   describe '#link_project!' do
     let_it_be(:project) { create(:project) }
     let_it_be(:policy) { create(:security_policy) }
@@ -146,15 +190,17 @@ RSpec.describe Security::Policy, feature_category: :security_policy_management d
           :pipeline_execution_schedule_policy,
           content: {
             content: { include: [{ project: 'compliance-project', file: "compliance-pipeline.yml" }] },
-            schedule: {
-              cadence: '0 * * * *',
-              timezone: 'Europe/Berlin'
-            }
+            schedules: [
+              { type: "daily", start_time: "00:00", time_window: { value: 4000, distribution: 'random' } }
+            ]
           }
         )
       end
 
       it 'creates a new schedule with the right attributes' do
+        # Newly introduced columns will be written by https://gitlab.com/gitlab-org/gitlab/-/merge_requests/180714
+        pending "schedule creation not currently in place"
+
         expect { policy.link_project!(project) }.to change { Security::PolicyProjectLink.count }.by(1)
         .and change { Security::PipelineExecutionProjectSchedule.count }.by(1)
 
@@ -277,6 +323,20 @@ RSpec.describe Security::Policy, feature_category: :security_policy_management d
           expect(upserted_policy.name).to eq(policy_hash[:name])
           expect(upserted_rules.count).to be(assoc_name ? 1 : 0)
         end
+
+        context 'when existing policy has metadata persisted' do
+          let!(:existing_policy) do
+            create(:security_policy,
+              policy_type,
+              security_orchestration_policy_configuration: policy_configuration,
+              policy_index: policy_index,
+              metadata: { enforced_scans: ['sast'] })
+          end
+
+          it 'does not overwrite the metadata' do
+            expect { upsert! }.not_to change { existing_policy.reload.metadata }.from('enforced_scans' => ['sast'])
+          end
+        end
       end
     end
 
@@ -294,7 +354,17 @@ RSpec.describe Security::Policy, feature_category: :security_policy_management d
 
     context "with pipeline execution policies" do
       include_examples 'upserts policy', :pipeline_execution_policy, nil do
-        let(:policy_hash) { build(:pipeline_execution_policy, name: "foobar") }
+        let_it_be(:config_project, reload: true) { create(:project, :empty_repo) }
+        let(:policy_hash) do
+          build(:pipeline_execution_policy,
+            name: "foobar",
+            content: { include: [{ project: config_project.full_path, file: 'compliance-pipeline.yml' }] })
+        end
+
+        it 'creates a new link to the config project' do
+          expect { upsert! }.to change { Security::PipelineExecutionPolicyConfigLink.count }.by(1)
+          expect(Security::PipelineExecutionPolicyConfigLink.last.project).to eq config_project
+        end
       end
     end
 
@@ -386,6 +456,22 @@ RSpec.describe Security::Policy, feature_category: :security_policy_management d
         )
       end
     end
+
+    context 'when policy is a pipeline execution schedule policy' do
+      let_it_be(:policy) { create(:security_policy, :pipeline_execution_schedule_policy) }
+
+      it 'returns the correct hash structure' do
+        expect(policy_hash).to eq(
+          name: policy.name,
+          description: policy.description,
+          enabled: true,
+          policy_scope: {},
+          schedules: [{ start_time: "00:00", time_window: { distribution: "random", value: 4000 }, type: "daily" }],
+          metadata: {},
+          content: { include: [{ file: "compliance-pipeline.yml", project: "compliance-project" }] }
+        )
+      end
+    end
   end
 
   describe '#rules' do
@@ -439,9 +525,50 @@ RSpec.describe Security::Policy, feature_category: :security_policy_management d
     end
   end
 
+  describe '#max_rule_index' do
+    let_it_be(:policy) { create(:security_policy) }
+    let_it_be(:rule1) { create(:approval_policy_rule, security_policy: policy, rule_index: 0) }
+    let_it_be(:rule2) { create(:approval_policy_rule, security_policy: policy, rule_index: -2) }
+    let_it_be(:rule3) { create(:approval_policy_rule, security_policy: policy, rule_index: 1) }
+
+    it 'returns the maximum absolute rule index' do
+      expect(policy.max_rule_index).to eq(2)
+    end
+
+    context 'when all_rules is nil' do
+      before do
+        allow(policy).to receive(:all_rules).and_return(nil)
+      end
+
+      it 'returns zero' do
+        expect(policy.max_rule_index).to eq(0)
+      end
+    end
+  end
+
+  describe '#next_rule_index' do
+    let_it_be(:policy) { create(:security_policy) }
+
+    context 'when there are no rules' do
+      it 'returns 0' do
+        expect(policy.next_rule_index).to eq(0)
+      end
+    end
+
+    context 'when there are existing rules' do
+      let_it_be(:rule1) { create(:approval_policy_rule, security_policy: policy, rule_index: 0) }
+      let_it_be(:rule2) { create(:approval_policy_rule, security_policy: policy, rule_index: 1) }
+      let_it_be(:deleted_rule) { create(:approval_policy_rule, security_policy: policy, rule_index: -1) }
+
+      it 'returns the next available index' do
+        expect(policy.next_rule_index).to eq(2)
+      end
+    end
+  end
+
   describe '#scope_applicable?' do
     let_it_be(:project) { create(:project) }
-    let_it_be(:policy) { create(:security_policy) }
+    let(:policy) { build(:security_policy) }
 
     let(:policy_scope_checker) { instance_double(Security::SecurityOrchestrationPolicies::PolicyScopeChecker) }
 
@@ -815,6 +942,347 @@ RSpec.describe Security::Policy, feature_category: :security_policy_management d
       end
 
       it_behaves_like 'a valid url for policy type', 'vulnerability_management_policy'
+    end
+  end
+
+  describe '#update_pipeline_execution_policy_config_link!' do
+    subject(:update_links) { policy.update_pipeline_execution_policy_config_link! }
+
+    let_it_be(:config_project, reload: true) { create(:project, :empty_repo) }
+    let(:policy) do
+      create(:security_policy, :pipeline_execution_policy, content: {
+        content: { include: [{ project: config_project.full_path, file: 'compliance-pipeline.yml' }] },
+        pipeline_config_strategy: 'inject_ci'
+      })
+    end
+
+    it 'creates a new link if one does not exist' do
+      expect { update_links }.to change { Security::PipelineExecutionPolicyConfigLink.count }.by(1)
+      expect(policy.reload.security_pipeline_execution_policy_config_link.project).to eq config_project
+    end
+
+    it 'does not create a duplicate link' do
+      update_links
+
+      expect { policy.update_pipeline_execution_policy_config_link! }
+        .not_to change { Security::PipelineExecutionPolicyConfigLink.count }.from(1)
+    end
+
+    context 'when policy was previously linked to another project' do
+      let_it_be(:other_config_project) { create(:project, :empty_repo) }
+
+      before do
+        create(:security_pipeline_execution_policy_config_link, security_policy: policy, project: other_config_project)
+      end
+
+      it 'replaces the link' do
+        update_links
+
+        expect(policy.reload.security_pipeline_execution_policy_config_link.project).to eq config_project
+      end
+    end
+
+    context 'when the linked config project does not exist' do
+      before do
+        config_project.destroy!
+      end
+
+      it 'does not create any link' do
+        expect { update_links }.not_to change { Security::PipelineExecutionPolicyConfigLink.count }
+      end
+    end
+
+    %i[approval_policy scan_execution_policy vulnerability_management_policy].each do |type|
+      context "when policy is #{type}" do
+        let(:policy) { create(:security_policy, type) }
+
+        it { expect  { update_links }.not_to change { Security::PipelineExecutionPolicyConfigLink.count } }
+      end
+    end
+  end
+
+  describe '#pipeline_execution_ci_config' do
+    subject(:ci_config) { policy.pipeline_execution_ci_config }
+
+    let(:policy) { build(:security_policy, :pipeline_execution_policy) }
+
+    it 'returns CI config path' do
+      expect(ci_config).to eq({ "project" => 'compliance-project', "file" => "compliance-pipeline.yml" })
+    end
+
+    context 'when policy does not include a CI config' do
+      %i[approval_policy scan_execution_policy vulnerability_management_policy].each do |type|
+        context "when policy is #{type}" do
+          let(:policy) { build(:security_policy, type) }
+
+          it { is_expected.to be_nil }
+        end
+      end
+    end
+  end
+
+  describe '#warn_mode?' do
+    subject(:warn_mode) { policy.warn_mode? }
+
+    context 'when content is nil' do
+      let(:policy) { build(:security_policy, content: nil) }
+
+      it { is_expected.to be false }
+    end
+
+    context 'when actions are not present' do
+      let(:policy) { build(:security_policy, content: {}) }
+
+      it { is_expected.to be false }
+    end
+
+    context 'when actions are present' do
+      context 'with no require_approval actions' do
+        let(:policy) { build(:security_policy, content: { actions: [{ type: 'other_action' }] }) }
+
+        it { is_expected.to be false }
+      end
+
+      context 'with require_approval actions' do
+        context 'when all require_approval actions have approvals_required set to 0' do
+          let(:policy) do
+            build(:security_policy, content: {
+              actions: [
+                { type: 'require_approval', approvals_required: 0 },
+                { type: 'require_approval', approvals_required: 0 }
+              ]
+            })
+          end
+
+          it { is_expected.to be true }
+        end
+
+        context 'when at least one require_approval action has approvals_required greater than 0' do
+          let(:policy) do
+            build(:security_policy, content: {
+              actions: [
+                { type: 'require_approval', approvals_required: 0 },
+                { type: 'require_approval', approvals_required: 1 }
+              ]
+            })
+          end
+
+          it { is_expected.to be false }
+        end
+
+        context 'when mixed with other action types' do
+          context 'when all require_approval actions have approvals_required set to 0' do
+            let(:policy) do
+              build(:security_policy, content: {
+                actions: [
+                  { type: 'require_approval', approvals_required: 0 },
+                  { type: 'other_action' },
+                  { type: 'require_approval', approvals_required: 0 }
+                ]
+              })
+            end
+
+            it { is_expected.to be true }
+          end
+
+          context 'when at least one require_approval action has approvals_required greater than 0' do
+            let(:policy) do
+              build(:security_policy, content: {
+                actions: [
+                  { type: 'require_approval', approvals_required: 0 },
+                  { type: 'other_action' },
+                  { type: 'require_approval', approvals_required: 1 }
+                ]
+              })
+            end
+
+            it { is_expected.to be false }
+          end
+        end
+
+        context 'when only other action types are present' do
+          let(:policy) do
+            build(:security_policy, content: {
+              actions: [
+                { type: 'other_action' },
+                { type: 'another_action' }
+              ]
+            })
+          end
+
+          it { is_expected.to be false }
+        end
+      end
+    end
+  end
+
+  describe '#enforced_scans' do
+    subject(:enforced_scans) { policy.enforced_scans }
+
+    let(:policy) { build(:security_policy, :pipeline_execution_policy, metadata: metadata) }
+    let(:metadata) { { enforced_scans: %w[secret_detection] } }
+
+    it { is_expected.to eq %w[secret_detection] }
+
+    context 'when metadata is empty' do
+      let(:metadata) { {} }
+
+      it { is_expected.to eq [] }
+    end
+
+    context 'when metadata does not contain enforced_scans' do
+      let(:metadata) { { other: 'property' } }
+
+      it { is_expected.to eq [] }
+    end
+  end
+
+  describe '#enforced_scans=' do
+    let(:policy) { build(:security_policy, :pipeline_execution_policy, metadata: metadata) }
+    let(:metadata) { {} }
+
+    it 'updates metadata' do
+      policy.enforced_scans = %w[secret_detection]
+
+      expect(policy.metadata).to eq('enforced_scans' => %w[secret_detection])
+    end
+
+    context 'when metadata contains other properties' do
+      let(:metadata) { { other: 'property' } }
+
+      it 'updates extends metadata and keeps the other property' do
+        policy.enforced_scans = %w[secret_detection]
+
+        expect(policy.metadata).to eq('enforced_scans' => %w[secret_detection], 'other' => 'property')
+      end
+    end
+  end
+
+  describe '#framework_ids_from_scope' do
+    let_it_be(:policy) { build(:security_policy) }
+
+    subject(:framework_ids) { policy.framework_ids_from_scope }
+
+    context 'when scope is empty' do
+      let_it_be(:policy) { build(:security_policy, scope: {}) }
+
+      it { is_expected.to be_empty }
+    end
+
+    context 'when scope has compliance frameworks' do
+      let_it_be(:policy) do
+        build(:security_policy, scope: {
+          compliance_frameworks: [
+            { id: 1 },
+            { id: 2 }
+          ]
+        })
+      end
+
+      it 'returns framework_ids' do
+        expect(framework_ids).to contain_exactly(1, 2)
+      end
+    end
+
+    context 'when scope has duplicatecompliance frameworks' do
+      let_it_be(:policy) do
+        build(:security_policy, scope: {
+          compliance_frameworks: [
+            { id: 1 },
+            { id: 2 },
+            { id: 1 }
+          ]
+        })
+      end
+
+      it 'returns unique framework_ids' do
+        expect(framework_ids).to contain_exactly(1, 2)
+      end
+    end
+
+    context 'when scope has no compliance frameworks' do
+      let_it_be(:policy) do
+        build(:security_policy, scope: {
+          projects: { including: [{ id: 1 }] }
+        })
+      end
+
+      it { is_expected.to be_empty }
+    end
+  end
+
+  describe '#upsert_rule' do
+    let_it_be(:policy) { create(:security_policy, :approval_policy) }
+    let_it_be(:policy_configuration) { policy.security_orchestration_policy_configuration }
+
+    let_it_be(:rule_index) { 0 }
+    let_it_be(:rule_hash) do
+      {
+        type: 'scan_finding',
+        branches: [],
+        scanners: %w[container_scanning],
+        vulnerabilities_allowed: 0,
+        severity_levels: %w[critical],
+        vulnerability_states: %w[detected]
+      }
+    end
+
+    subject(:upsert!) { policy.upsert_rule(rule_index, rule_hash) }
+
+    context 'when rule does not exist' do
+      it 'creates a new rule' do
+        expect { upsert! }.to change { Security::ApprovalPolicyRule.count }.by(1)
+        expect(upsert!).to have_attributes(security_policy_id: policy.id, rule_index: rule_index, type: 'scan_finding')
+      end
+    end
+
+    context 'when rule exists' do
+      let_it_be(:existing_rule) do
+        create(:approval_policy_rule, :scan_finding, security_policy: policy, rule_index: rule_index)
+      end
+
+      it 'updates the existing rule' do
+        expect { upsert! }.not_to change { Security::ApprovalPolicyRule.count }
+        expect(upsert!).to have_attributes(id: existing_rule.id, security_policy_id: policy.id, rule_index: rule_index)
+      end
+    end
+  end
+
+  describe '.next_deletion_index' do
+    let_it_be(:policy_with_positive_index) { create(:security_policy, policy_index: 1) }
+    let_it_be(:policy_with_zero_index) { create(:security_policy, policy_index: 0) }
+    let_it_be(:policy_with_negative_index) { create(:security_policy, policy_index: -1) }
+
+    it 'returns the next available deletion index' do
+      expect(described_class.next_deletion_index).to eq(2)
+    end
+
+    context 'when there are no policies' do
+      before do
+        described_class.delete_all
+      end
+
+      it 'returns 1' do
+        expect(described_class.next_deletion_index).to eq(1)
+      end
+    end
+
+    context 'when there are only negative indices' do
+      let_it_be(:policy_with_negative_index2) { create(:security_policy, policy_index: -2) }
+      let_it_be(:policy_with_negative_index3) { create(:security_policy, policy_index: -3) }
+
+      it 'returns the next available positive index' do
+        expect(described_class.next_deletion_index).to eq(4)
+      end
+    end
+
+    context 'when there are only positive indices' do
+      let_it_be(:policy_with_positive_index2) { create(:security_policy, policy_index: 2) }
+      let_it_be(:policy_with_positive_index3) { create(:security_policy, policy_index: 3) }
+
+      it 'returns the next available index' do
+        expect(described_class.next_deletion_index).to eq(4)
+      end
     end
   end
 end

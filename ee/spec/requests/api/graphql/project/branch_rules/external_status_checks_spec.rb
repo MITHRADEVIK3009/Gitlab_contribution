@@ -17,7 +17,7 @@ RSpec.describe 'getting external status checks for a branch rule', feature_categ
   let(:external_status_check_data) { external_status_checks_data.first }
   let(:branch_rules_data) { graphql_data_at('project', 'branchRules', 'nodes') }
   let(:external_status_checks_data) do
-    graphql_data_at('project', 'branchRules', 'nodes', 0, 'externalStatusChecks', 'nodes')
+    graphql_data_at('project', 'branchRules', 'nodes', 1, 'externalStatusChecks', 'nodes')
   end
 
   let(:query) do

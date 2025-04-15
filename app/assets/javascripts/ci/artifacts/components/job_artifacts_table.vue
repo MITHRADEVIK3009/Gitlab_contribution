@@ -15,6 +15,7 @@ import {
 import CiIcon from '~/vue_shared/components/ci_icon/ci_icon.vue';
 import { s__, sprintf } from '~/locale';
 import { createAlert } from '~/alert';
+import { updateHistory, getParameterByName, setUrlParams } from '~/lib/utils/url_utility';
 import { scrollToElement } from '~/lib/utils/common_utils';
 import { getIdFromGraphQLId, convertToGraphQLId } from '~/graphql_shared/utils';
 import TimeAgo from '~/vue_shared/components/time_ago_tooltip.vue';
@@ -127,6 +128,7 @@ export default {
       isBulkDeleteModalVisible: false,
       jobArtifactsToDelete: [],
       isBulkDeleting: false,
+      page: INITIAL_CURRENT_PAGE,
     };
   },
   computed: {
@@ -156,7 +158,8 @@ export default {
           {
             key: 'checkbox',
             label: I18N_CHECKBOX,
-            thClass: 'gl-w-1/20',
+            thClass: 'md:gl-w-0 md:gl-min-w-6 md:!gl-pr-0',
+            tdClass: 'md:!gl-pr-0',
           },
           ...this.$options.fields,
         ];
@@ -199,7 +202,17 @@ export default {
         : '';
     },
   },
+  created() {
+    this.updateQueryParamsFromUrl();
+    window.addEventListener('popstate', this.updateQueryParamsFromUrl);
+  },
+  destroyed() {
+    window.removeEventListener('popstate', this.updateQueryParamsFromUrl);
+  },
   methods: {
+    updateQueryParamsFromUrl() {
+      this.page = Number(getParameterByName('page')) || INITIAL_CURRENT_PAGE;
+    },
     refetchArtifacts() {
       this.$apollo.queries.jobArtifacts.refetch();
     },
@@ -211,6 +224,11 @@ export default {
       return `#${id}`;
     },
     handlePageChange(page) {
+      this.page = page;
+
+      updateHistory({
+        url: setUrlParams({ page }),
+      });
       const { startCursor, endCursor } = this.pageInfo;
 
       if (page > this.pagination.currentPage) {
@@ -383,25 +401,23 @@ export default {
     {
       key: 'job',
       label: I18N_JOB,
-      thClass: 'gl-w-7/20',
     },
     {
       key: 'size',
       label: I18N_SIZE,
       thAlignRight: true,
-      thClass: 'gl-w-3/20',
+      thClass: 'gl-w-3/20 gl-text-right',
       tdClass: 'gl-text-right',
     },
     {
       key: 'created',
       label: I18N_CREATED,
-      thClass: 'gl-w-1/8 gl-text-center',
-      tdClass: 'gl-text-center',
+      thClass: 'gl-w-1/8',
     },
     {
       key: 'actions',
       label: '',
-      thClass: 'gl-w-4/20',
+      thClass: 'gl-w-1/4',
       tdClass: 'gl-text-right',
     },
   ],
@@ -443,8 +459,8 @@ export default {
       :items="jobArtifacts"
       :fields="fields"
       :busy="$apollo.queries.jobArtifacts.loading"
-      stacked="sm"
-      details-td-class="!gl-bg-gray-10 !gl-p-0 gl-overflow-auto"
+      stacked="md"
+      details-td-class="!gl-bg-subtle !gl-p-0 gl-overflow-auto"
       :tbody-tr-attr="$options.TBODY_TR_ATTR"
     >
       <template #table-busy>
@@ -464,6 +480,7 @@ export default {
           :checked="isAnyVisibleArtifactSelected"
           :indeterminate="isAnyVisibleArtifactSelected && !areAllVisibleArtifactsSelected"
           :disabled="isSelectedArtifactsLimitReached && !isAnyVisibleArtifactSelected"
+          class="gl-min-h-4 gl-w-0"
           data-testid="select-all-artifacts-checkbox"
           @change="handleSelectAllChecked"
         />
@@ -472,17 +489,19 @@ export default {
         v-if="canBulkDestroyArtifacts"
         #cell(checkbox)="{ item: { hasArtifacts, artifacts } }"
       >
-        <job-checkbox
-          :has-artifacts="hasArtifacts"
-          :selected-artifacts="
-            artifacts.nodes.filter((node) => selectedArtifacts.includes(node.id))
-          "
-          :unselected-artifacts="
-            artifacts.nodes.filter((node) => !selectedArtifacts.includes(node.id))
-          "
-          :is-selected-artifacts-limit-reached="isSelectedArtifactsLimitReached"
-          @selectArtifact="selectArtifact"
-        />
+        <div class="gl-flex gl-flex-grow gl-justify-end">
+          <job-checkbox
+            :has-artifacts="hasArtifacts"
+            :selected-artifacts="
+              artifacts.nodes.filter((node) => selectedArtifacts.includes(node.id))
+            "
+            :unselected-artifacts="
+              artifacts.nodes.filter((node) => !selectedArtifacts.includes(node.id))
+            "
+            :is-selected-artifacts-limit-reached="isSelectedArtifactsLimitReached"
+            @selectArtifact="selectArtifact"
+          />
+        </div>
       </template>
       <template
         #cell(artifacts)="{ item: { id, artifacts, hasArtifacts }, toggleDetails, detailsShowing }"
@@ -537,7 +556,7 @@ export default {
           <gl-link :href="item.pipeline.path" class="gl-mr-2">
             {{ pipelineId(item) }}
           </gl-link>
-          <span class="gl-inline-block gl-rounded-base gl-bg-gray-50 gl-px-2">
+          <span class="gl-inline-block gl-rounded-base gl-bg-strong gl-px-2">
             <gl-icon name="commit" :size="12" class="gl-mr-2" />
             <gl-link :href="item.commitPath" class="gl-text-sm gl-text-default gl-font-monospace">
               {{ item.shortSha }}
@@ -545,7 +564,7 @@ export default {
           </span>
         </div>
         <div>
-          <span class="gl-inline-block gl-rounded-base gl-bg-gray-50 gl-px-2">
+          <span class="gl-inline-block gl-rounded-base gl-bg-strong gl-px-2">
             <gl-icon name="branch" :size="12" class="gl-mr-1" />
             <gl-link :href="item.refPath" class="gl-text-sm gl-text-default gl-font-monospace">
               {{ item.refName }}
@@ -605,7 +624,7 @@ export default {
       :prev-page="prevPage"
       :next-page="nextPage"
       align="center"
-      class="gl-mt-3"
+      class="gl-mt-6"
       @input="handlePageChange"
     />
   </div>

@@ -11,14 +11,16 @@ module Search
       LOST_DURATION_THRESHOLD = 12.hours
       ONLINE_DURATION_THRESHOLD = 1.minute
       WATERMARK_LIMIT_LOW = 0.6
-      WATERMARK_LIMIT_HIGH = 0.7
-      WATERMARK_LIMIT_CRITICAL = Rails.env.development? ? 0.99 : 0.8
+      WATERMARK_LIMIT_HIGH = 0.75
+      WATERMARK_LIMIT_CRITICAL = Rails.env.development? ? 0.99 : 0.85
       TASK_PULL_FREQUENCY_DEFAULT = '10s'
       TASK_PULL_FREQUENCY_INCREASED = '500ms'
       DEBOUNCE_DELAY = 5.seconds
 
+      before_save :set_usable_storage_bytes, unless: -> { usable_storage_bytes_locked_until&.future? }
+
       UNCLAIMED_STORAGE_BYTES_FORMULA = <<~SQL
-        (zoekt_nodes.total_bytes - zoekt_nodes.used_bytes + zoekt_nodes.indexed_bytes - COALESCE(sum(zoekt_indices.reserved_storage_bytes), 0))
+        (zoekt_nodes.usable_storage_bytes - COALESCE(sum(zoekt_indices.reserved_storage_bytes), 0))
       SQL
 
       has_many :indices,
@@ -37,6 +39,7 @@ module Search
       validates :used_bytes, presence: true
       validates :total_bytes, presence: true
       validates :metadata, json_schema: { filename: 'zoekt_node_metadata' }
+      validates :usable_storage_bytes, presence: true, numericality: { only_integer: true }
 
       attribute :metadata, ::Gitlab::Database::Type::IndifferentJsonb.new # for indifferent access
 
@@ -49,11 +52,14 @@ module Search
                   .merge(Repository.searchable)
                   .where(zoekt_repositories: { project: project })
       end
+      scope :with_pending_indices, -> do
+        where_exists(::Search::Zoekt::Index.pending.where('zoekt_indices.zoekt_node_id = zoekt_nodes.id'))
+      end
       scope :with_positive_unclaimed_storage_bytes, -> do
         sql = <<~SQL
           zoekt_nodes.*, #{UNCLAIMED_STORAGE_BYTES_FORMULA} AS unclaimed_storage_bytes
         SQL
-        left_joins(:indices).group(:id).having("#{UNCLAIMED_STORAGE_BYTES_FORMULA} >= 0").select(sql)
+        left_joins(:indices).group(:id).having("#{UNCLAIMED_STORAGE_BYTES_FORMULA} > 0").select(sql)
       end
       scope :order_by_unclaimed_space, -> do
         with_positive_unclaimed_storage_bytes.order('unclaimed_storage_bytes')
@@ -78,11 +84,11 @@ module Search
           s.metadata['name'] = params.fetch('node.name')
           s.metadata['task_count'] = params['node.task_count'].to_i if params['node.task_count'].present?
           s.metadata['concurrency'] = params['node.concurrency'].to_i if params['node.concurrency'].present?
+          s.metadata['version'] = params['node.version'] if params['node.version'].present?
         end
       end
 
       def self.marking_lost_enabled?
-        return false if Feature.disabled?(:zoekt_internal_api_register_nodes, Feature.current_request)
         return false if Gitlab::CurrentSettings.zoekt_indexing_paused?
         return false unless Gitlab::CurrentSettings.zoekt_indexing_enabled?
         return false unless Gitlab::CurrentSettings.zoekt_auto_delete_lost_nodes?
@@ -114,7 +120,8 @@ module Search
           'zoekt.total_bytes' => total_bytes,
           'zoekt.task_count' => metadata['task_count'],
           'zoekt.concurrency' => metadata['concurrency'],
-          'zoekt.concurrency_limit' => concurrency_limit
+          'zoekt.concurrency_limit' => concurrency_limit,
+          'zoekt.version' => metadata['version']
         }.compact
       end
 
@@ -137,6 +144,10 @@ module Search
       end
 
       def unclaimed_storage_bytes
+        usable_storage_bytes - reserved_storage_bytes
+      end
+
+      def unclaimed_storage_bytes_deprecated
         free_bytes - (reserved_storage_bytes - indexed_bytes)
       end
 
@@ -149,7 +160,6 @@ module Search
       end
 
       def task_pull_frequency
-        return TASK_PULL_FREQUENCY_DEFAULT if Feature.disabled?(:zoekt_reduced_pull_frequency, Feature.current_request)
         return TASK_PULL_FREQUENCY_DEFAULT if tasks.pending.limit(concurrency_limit).count < concurrency_limit
 
         TASK_PULL_FREQUENCY_INCREASED
@@ -165,6 +175,11 @@ module Search
 
       def reserved_storage_bytes
         indices.sum(:reserved_storage_bytes)
+      end
+
+      def set_usable_storage_bytes
+        self.usable_storage_bytes = free_bytes + indexed_bytes
+        self.usable_storage_bytes_locked_until = nil
       end
     end
   end

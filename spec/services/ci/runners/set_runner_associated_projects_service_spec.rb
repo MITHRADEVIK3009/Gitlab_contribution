@@ -4,7 +4,10 @@ require 'spec_helper'
 
 RSpec.describe ::Ci::Runners::SetRunnerAssociatedProjectsService, '#execute', feature_category: :runner do
   subject(:execute) do
-    described_class.new(runner: runner, current_user: user, project_ids: new_projects.map(&:id)).execute
+    described_class.new(runner: runner, current_user: user, project_ids: new_projects.map(&:id)).execute.tap do
+      # Ensure we're recomputing the owner value
+      runner.clear_memoization(:owner)
+    end
   end
 
   let_it_be(:organization1) { create(:organization) }
@@ -12,6 +15,7 @@ RSpec.describe ::Ci::Runners::SetRunnerAssociatedProjectsService, '#execute', fe
   let_it_be(:project2) { create(:project, organization: organization1) }
 
   let(:original_projects) { [owner_project, project2] }
+  let(:ordered_runner_project_ids) { runner.runner_projects.order(:id).pluck(:project_id) }
   let(:runner) { create(:ci_runner, :project, projects: original_projects) }
 
   context 'without user' do
@@ -64,7 +68,7 @@ RSpec.describe ::Ci::Runners::SetRunnerAssociatedProjectsService, '#execute', fe
           runner.reload
 
           expect(runner.owner).to eq(owner_project)
-          expect(runner.runner_projects.map(&:project_id)).to eq([owner_project, *new_projects].map(&:id))
+          expect(ordered_runner_project_ids).to eq([owner_project, *new_projects].map(&:id))
         end
       end
 
@@ -81,7 +85,7 @@ RSpec.describe ::Ci::Runners::SetRunnerAssociatedProjectsService, '#execute', fe
           runner.reload
 
           expect(runner.owner).to eq(owner_project)
-          expect(runner.runner_projects.map(&:project_id)).to eq([owner_project, *new_projects].map(&:id))
+          expect(ordered_runner_project_ids).to eq([owner_project, *new_projects].map(&:id))
         end
       end
 
@@ -111,9 +115,11 @@ RSpec.describe ::Ci::Runners::SetRunnerAssociatedProjectsService, '#execute', fe
           allow(runner_project).to receive(:destroy).and_return(false)
         end
 
+        runner.reload
+
         expect(execute).to be_error
         expect(execute.reason).to eq(:failed_runner_project_destroy)
-        expect(runner.reload.runner_projects.order(:id).map(&:project_id)).to eq(original_projects.map(&:id))
+        expect(ordered_runner_project_ids).to eq(original_projects.map(&:id))
       end
     end
 
@@ -132,9 +138,12 @@ RSpec.describe ::Ci::Runners::SetRunnerAssociatedProjectsService, '#execute', fe
 
           it 'returns error response and rolls back transaction' do
             expect(execute).to be_error
+
+            runner.reload
+
             expect(execute.reason).to eq(:not_authorized_to_add_runner_in_project)
             expect(execute.errors).to contain_exactly(_('user is not authorized to add runners to project'))
-            expect(runner.reload.runner_projects.order(:id).map(&:project_id)).to eq(original_projects.map(&:id))
+            expect(ordered_runner_project_ids).to eq(original_projects.map(&:id))
           end
         end
 
@@ -144,11 +153,14 @@ RSpec.describe ::Ci::Runners::SetRunnerAssociatedProjectsService, '#execute', fe
 
           it 'returns error response and rolls back transaction' do
             expect(execute).to be_error
+
+            runner.reload
+
             expect(execute.reason).to eq(:project_not_in_same_organization)
             expect(execute.errors).to contain_exactly(
               _('runner can only be assigned to projects in the same organization')
             )
-            expect(runner.reload.runner_projects.order(:id).map(&:project_id)).to eq(original_projects.map(&:id))
+            expect(ordered_runner_project_ids).to eq(original_projects.map(&:id))
           end
 
           context 'with multiple failures' do
@@ -156,12 +168,15 @@ RSpec.describe ::Ci::Runners::SetRunnerAssociatedProjectsService, '#execute', fe
 
             it 'returns error response and rolls back transaction' do
               expect(execute).to be_error
+
+              runner.reload
+
               expect(execute.reason).to eq(:multiple_errors)
               expect(execute.errors).to contain_exactly(
                 _('runner can only be assigned to projects in the same organization'),
                 _('user is not authorized to add runners to project')
               )
-              expect(runner.reload.runner_projects.order(:id).map(&:project_id)).to eq(original_projects.map(&:id))
+              expect(ordered_runner_project_ids).to eq(original_projects.map(&:id))
             end
           end
         end
@@ -177,7 +192,7 @@ RSpec.describe ::Ci::Runners::SetRunnerAssociatedProjectsService, '#execute', fe
             runner.reload
 
             expect(runner.owner).to be_nil
-            expect(runner.projects.ids).to be_empty
+            expect(runner.project_ids).to be_empty
           end
 
           context 'and no new projects are being associated' do
@@ -189,7 +204,7 @@ RSpec.describe ::Ci::Runners::SetRunnerAssociatedProjectsService, '#execute', fe
               runner.reload
 
               expect(runner.owner).to be_nil
-              expect(runner.projects.ids).to be_empty
+              expect(runner.project_ids).to be_empty
             end
           end
         end
@@ -211,24 +226,23 @@ RSpec.describe ::Ci::Runners::SetRunnerAssociatedProjectsService, '#execute', fe
           let(:new_projects) { [project3, project4] }
           let(:owner_project) { new_projects.first }
 
-          it 'assigns associated projects and returns success response' do
-            expect(execute).to be_success
+          it 'does not allow taking over the orphaned runner' do
+            expect(execute).to be_error
+            expect(execute.message)
+              .to contain_exactly('Taking over an orphaned project runner is not allowed')
 
-            runner.reload
-
-            expect(runner.owner).to eq(owner_project)
-            expect(runner.runner_projects.map(&:project_id)).to eq(new_projects.map(&:id))
+            expect(runner.reload.owner).to be_nil
           end
 
           context 'with different owner' do
             let(:new_projects) { [project4, project3] }
 
-            it 'assigns correct owner and returns success response' do
-              expect(execute).to be_success
+            it 'does not allow taking over the orphaned runner' do
+              expect(execute).to be_error
+              expect(execute.message)
+                .to contain_exactly('Taking over an orphaned project runner is not allowed')
 
-              runner.reload
-
-              expect(runner.owner).to eq(owner_project)
+              expect(runner.reload.owner).to be_nil
             end
           end
         end

@@ -399,8 +399,12 @@ module API
       authorize! :admin_project, user_project
     end
 
-    def authorize_admin_integrations
+    def authorize_admin_project_integrations
       authorize! :admin_integrations, user_project
+    end
+
+    def authorize_admin_group_integrations
+      authorize! :admin_integrations, user_group
     end
 
     def authorize_admin_group
@@ -830,9 +834,11 @@ module API
       finder_params[:user] = params.delete(:user) if params[:user]
       finder_params[:id_after] = sanitize_id_param(params[:id_after]) if params[:id_after]
       finder_params[:id_before] = sanitize_id_param(params[:id_before]) if params[:id_before]
-      finder_params[:updated_after] = declared_params[:updated_after] if declared_params[:updated_after]
-      finder_params[:updated_before] = declared_params[:updated_before] if declared_params[:updated_before]
-      finder_params[:include_pending_delete] = declared_params[:include_pending_delete] if declared_params[:include_pending_delete]
+
+      %i[updated_after updated_before include_pending_delete marked_for_deletion_on].each do |param|
+        finder_params[param] = declared_params[param] if declared_params[param]
+      end
+
       finder_params
     end
 
@@ -944,6 +950,14 @@ module API
       body ''
     end
 
+    def send_git_diff(repository, diff_refs)
+      header(*Gitlab::Workhorse.send_git_diff(repository, diff_refs))
+
+      headers['Content-Disposition'] = 'inline'
+
+      body ''
+    end
+
     def send_git_archive(repository, **kwargs)
       header(*Gitlab::Workhorse.send_git_archive(repository, **kwargs))
 
@@ -1024,8 +1038,8 @@ module API
 
     def job_token_policies_authorized?(project)
       return true unless current_user&.from_ci_job_token?
-      return true unless Feature.enabled?(:add_policies_to_ci_job_token, project)
       return true if skip_job_token_policies?
+      return true if publicly_accessible_feature?(project)
 
       current_user.ci_job_token_scope.policies_allowed?(project, job_token_policies)
     end
@@ -1056,6 +1070,19 @@ module API
       return false unless respond_to?(:route_setting)
 
       route_setting(:authorization).try(:fetch, :skip_job_token_policies, false)
+    end
+
+    def publicly_accessible_feature?(project)
+      return false unless respond_to?(:route_setting)
+      return false unless project.public? || project.internal?
+      return false unless project&.project_feature
+
+      project_features = Array(route_setting(:authorization).try(:fetch, :allow_public_access_for_enabled_project_features, nil))
+      return false if project_features.empty?
+
+      project_features.all? do |project_feature|
+        project.project_feature.access_level(project_feature) >= ProjectFeature::ENABLED
+      end
     end
   end
 end

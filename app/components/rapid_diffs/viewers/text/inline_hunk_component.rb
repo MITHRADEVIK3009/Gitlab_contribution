@@ -4,6 +4,8 @@ module RapidDiffs
   module Viewers
     module Text
       class InlineHunkComponent < ViewComponent::Base
+        with_collection_parameter :diff_hunk
+
         def initialize(diff_hunk:, file_hash:, file_path:)
           @diff_hunk = diff_hunk
           @file_hash = file_hash

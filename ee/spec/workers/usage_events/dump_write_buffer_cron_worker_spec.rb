@@ -2,13 +2,15 @@
 
 require 'spec_helper'
 
-RSpec.describe UsageEvents::DumpWriteBufferCronWorker, feature_category: :database do
+RSpec.describe UsageEvents::DumpWriteBufferCronWorker, :clean_gitlab_redis_shared_state, feature_category: :value_stream_management do
   let_it_be(:organization) { create(:organization) }
   let(:job) { described_class.new }
   let(:perform) { job.perform }
   let_it_be(:personal_namespace) { create(:user_namespace) }
 
-  let(:inserted_records) { Ai::DuoChatEvent.all.map(&:attributes) + Ai::CodeSuggestionEvent.all.map(&:attributes) }
+  let(:inserted_records) do
+    UsageEvents::DumpWriteBufferCronWorker::MODELS.flat_map { |model| model.all.map(&:attributes) }
+  end
 
   it 'does not insert anything' do
     perform
@@ -23,7 +25,10 @@ RSpec.describe UsageEvents::DumpWriteBufferCronWorker, feature_category: :databa
 
   context 'when data is present' do
     before do
-      add_to_buffer({ user_id: 3, event: 'request_duo_chat_response', personal_namespace_id: personal_namespace.id },
+      add_to_buffer({ user_id: 3,
+                    event: 'request_duo_chat_response',
+                    organization_id: organization.id,
+                    personal_namespace_id: personal_namespace.id },
         Ai::DuoChatEvent)
       add_to_buffer(user_id: 1, event: 'code_suggestion_shown_in_ide', organization_id: organization.id)
       add_to_buffer(user_id: 2, event: 'code_suggestion_shown_in_ide', organization_id: organization.id)
@@ -71,6 +76,53 @@ RSpec.describe UsageEvents::DumpWriteBufferCronWorker, feature_category: :databa
           hash_including('user_id' => 1)
         ])
       end
+    end
+  end
+
+  context 'when data contains different sets of attributes' do
+    before do
+      add_to_buffer({ user_id: 1,
+                      event: 'request_duo_chat_response',
+                      organization_id: organization.id,
+                      personal_namespace_id: personal_namespace.id },
+        Ai::DuoChatEvent)
+      add_to_buffer({ user_id: 2,
+                      event: 'request_duo_chat_response',
+                      organization_id: organization.id,
+                      personal_namespace_id: personal_namespace.id },
+        Ai::DuoChatEvent)
+      add_to_buffer({ user_id: 3,
+                      event: 'request_duo_chat_response',
+                      organization_id: organization.id,
+                      personal_namespace_id: personal_namespace.id,
+                      namespace_path: '1/2/3/' },
+        Ai::DuoChatEvent)
+    end
+
+    it 'inserts all rows by attribute groups' do
+      expect(Ai::DuoChatEvent).to receive(:upsert_all).twice.and_call_original
+      expect(perform).to eq({ status: :processed, inserted_rows: 3 })
+    end
+  end
+
+  context 'when data contains obsolete attributes' do
+    before do
+      add_to_buffer({ user_id: 1,
+                      event: 'request_duo_chat_response',
+                      organization_id: organization.id,
+                      personal_namespace_id: personal_namespace.id },
+        Ai::DuoChatEvent)
+      add_to_buffer({ user_id: 2,
+                      event: 'request_duo_chat_response',
+                      organization_id: organization.id,
+                      personal_namespace_id: personal_namespace.id,
+                      foo: 'bar' },
+        Ai::DuoChatEvent)
+    end
+
+    it 'ignores extra attributes and inserts all rows' do
+      expect(Ai::DuoChatEvent).to receive(:upsert_all).once.and_call_original
+      expect(perform).to eq({ status: :processed, inserted_rows: 2 })
     end
   end
 end

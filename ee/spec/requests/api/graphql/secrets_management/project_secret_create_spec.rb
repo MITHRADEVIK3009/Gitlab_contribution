@@ -28,7 +28,8 @@ RSpec.describe 'Create project secret', :gitlab_secrets_manager, feature_categor
   subject(:post_mutation) { post_graphql_mutation(mutation, current_user: current_user) }
 
   before do
-    provision_project_secrets_manager(secrets_manager)
+    stub_last_activity_update
+    provision_project_secrets_manager(secrets_manager, current_user)
   end
 
   context 'when current user is not part of the project' do
@@ -48,6 +49,14 @@ RSpec.describe 'Create project secret', :gitlab_secrets_manager, feature_categor
       project.add_owner(current_user)
     end
 
+    it_behaves_like 'internal event tracking' do
+      let(:event) { 'create_ci_secret' }
+      let(:user) { current_user }
+      let(:namespace) { project.namespace }
+      let(:additional_properties) { { label: 'graphql' } }
+      let(:category) { 'Mutations::SecretsManagement::ProjectSecretCreate' }
+    end
+
     it 'creates the project secret', :aggregate_failures do
       post_mutation
 
@@ -65,6 +74,12 @@ RSpec.describe 'Create project secret', :gitlab_secrets_manager, feature_categor
     end
 
     context 'and service results to a failure' do
+      before do
+        allow_next_instance_of(SecretsManagement::CreateProjectSecretService) do |service|
+          allow(service).to receive(:execute).and_return(ServiceResponse.error(message: 'some error'))
+        end
+      end
+
       it 'returns the service error' do
         expect_next_instance_of(SecretsManagement::CreateProjectSecretService) do |service|
           project_secret = SecretsManagement::ProjectSecret.new
@@ -77,6 +92,47 @@ RSpec.describe 'Create project secret', :gitlab_secrets_manager, feature_categor
         post_mutation
 
         expect(mutation_response['errors']).to include('some error')
+      end
+
+      it_behaves_like 'internal event not tracked'
+    end
+
+    context 'and value exceed allowed limits (10k characters)' do
+      let(:params) do
+        {
+          project_path: project.full_path,
+          name: 'TEST_SECRET_1234',
+          description: 'test description',
+          value: "x" * 10001,
+          branch: 'main',
+          environment: 'prod'
+        }
+      end
+
+      it 'fails', :aggregate_failures do
+        post_mutation
+
+        msg = 'Length of project secret value exceeds allowed limits (10k bytes).'
+        expect(mutation_response['errors']).to include(msg)
+      end
+    end
+
+    context 'and name does not conform' do
+      let(:params) do
+        {
+          project_path: project.full_path,
+          name: '../../OTHER_SECRET',
+          description: 'test description',
+          value: 'Secret123',
+          branch: 'main',
+          environment: 'prod'
+        }
+      end
+
+      it 'fails', :aggregate_failures do
+        post_mutation
+
+        expect(mutation_response['errors']).to include("Name can contain only letters, digits and '_'.")
       end
     end
 

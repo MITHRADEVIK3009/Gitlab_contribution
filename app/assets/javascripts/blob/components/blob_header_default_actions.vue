@@ -2,6 +2,7 @@
 import { GlButton, GlButtonGroup, GlTooltipDirective } from '@gitlab/ui';
 import { sprintf, s__ } from '~/locale';
 import { setUrlParams, relativePathToAbsolute, getBaseURL } from '~/lib/utils/url_utility';
+import glFeatureFlagMixin from '~/vue_shared/mixins/gl_feature_flags_mixin';
 import {
   BTN_COPY_CONTENTS_TITLE,
   BTN_DOWNLOAD_TITLE,
@@ -18,6 +19,7 @@ export default {
   directives: {
     GlTooltip: GlTooltipDirective,
   },
+  mixins: [glFeatureFlagMixin()],
   inject: {
     blobHash: {
       default: '',
@@ -103,9 +105,12 @@ export default {
 };
 </script>
 <template>
-  <gl-button-group data-testid="default-actions-container">
+  <gl-button-group
+    :class="{ 'gl-hidden sm:gl-inline-flex': glFeatures.blobOverflowMenu }"
+    data-testid="default-actions-container"
+  >
     <gl-button
-      v-if="showCopyButton"
+      v-if="!isEmpty && showCopyButton"
       v-gl-tooltip.hover
       :aria-label="$options.BTN_COPY_CONTENTS_TITLE"
       :title="$options.BTN_COPY_CONTENTS_TITLE"
@@ -119,7 +124,7 @@ export default {
       @click="onCopy"
     />
     <gl-button
-      v-if="!isBinary"
+      v-if="!isEmpty && !isBinary"
       v-gl-tooltip.hover
       :aria-label="$options.BTN_RAW_TITLE"
       :title="$options.BTN_RAW_TITLE"

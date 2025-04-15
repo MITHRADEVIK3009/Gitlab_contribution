@@ -24,10 +24,6 @@ module EE
           expose :mirror_overwrites_diverged_branches, if: ->(project, _) { project.mirror? }
           expose :external_authorization_classification_label,
             if: ->(_, _) { License.feature_available?(:external_authorization_service_api_management) }
-          expose :marked_for_deletion_at, if: ->(project, _) { project.feature_available?(:adjourned_deletion_for_projects_and_groups) }
-          expose :marked_for_deletion_on, if: ->(project, _) { project.feature_available?(:adjourned_deletion_for_projects_and_groups) } do |project, _|
-            project.marked_for_deletion_at
-          end
           # Expose old field names with the new permissions methods to keep API compatible
           # TODO: remove in API v5, replaced by *_access_level
           expose :requirements_enabled do |project, options|
@@ -38,8 +34,14 @@ module EE
           expose :security_and_compliance_enabled do |project, options|
             project.feature_available?(:security_and_compliance, options[:current_user])
           end
-          expose :pre_receive_secret_detection_enabled, documentation: { type: 'boolean' }, if: ->(project, options) { Ability.allowed?(options[:current_user], :read_pre_receive_secret_detection_info, project) } do |project|
-            project.security_setting&.pre_receive_secret_detection_enabled
+          expose :secret_push_protection_enabled, documentation: { type: 'boolean' }, if: ->(project, options) { Ability.allowed?(options[:current_user], :read_secret_push_protection_info, project) } do |project|
+            project.security_setting&.secret_push_protection_enabled
+          end
+          expose :secret_push_protection_enabled,
+            as: :pre_receive_secret_detection_enabled,
+            documentation: { type: 'boolean' },
+            if: ->(project, options) { Ability.allowed?(options[:current_user], :read_secret_push_protection_info, project) } do |project|
+            project.security_setting&.secret_push_protection_enabled
           end
           expose :compliance_frameworks do |project, _|
             project.compliance_management_frameworks_names

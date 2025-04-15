@@ -5,13 +5,14 @@ inherit_gem:
 require:
   - ./rubocop/rubocop
   - rubocop-rspec
+  # Always load these cop even if disabled by default so RuboCop knows about rules in TODOs.
+  - rubocop/cop/internal_affairs
 
 inherit_from:
   <% unless ENV['REVEAL_RUBOCOP_TODO'] == '1' %>
     <% Dir.glob('.rubocop_todo/**/*.yml').each do |rubocop_todo_yaml| %>
   - '<%= rubocop_todo_yaml %>'
     <% end %>
-  - '.rubocop_todo.yml'
   <% end %>
   - ./rubocop/rubocop-migrations.yml
   - ./rubocop/rubocop-usage-data.yml
@@ -30,6 +31,7 @@ AllCops:
   # The oldest supported Ruby version.
   TargetRubyVersion: 3.2
   TargetRailsVersion: 7.0
+  DefaultFormatter: <%= ENV['CI'] == '1' ? 'clang' : 'progress' %>
   Exclude:
     - 'gems/**/*'
     - 'qa/gems/**/*'
@@ -73,6 +75,10 @@ Rails/Pluck:
     - 'tooling/danger/**/*'
   # See https://gitlab.com/gitlab-org/gitlab/-/merge_requests/94047#note_1179689274
   AutoCorrect: false
+
+# Disabled by default and enabled via `.rubocop/internal_affairs.yml`.
+InternalAffairs:
+  Enabled: false
 
 RSpec:
   Language:
@@ -375,6 +381,11 @@ Rails/RakeEnvironment:
   # Context on why it's disabled: https://gitlab.com/gitlab-org/gitlab/-/merge_requests/93419#note_1048223982
   Enabled: false
 
+Rails/RenderInline:
+  Exclude:
+    - 'spec/**/*.rb'
+    - 'ee/spec/**/*.rb'
+
 # See https://gitlab.com/gitlab-org/gitlab/-/merge_requests/94064#note_1157289970
 Rails/SquishedSQLHeredocs:
   Enabled: false
@@ -450,6 +461,12 @@ Gitlab/EventStoreSubscriber:
     - 'spec/**/*'
     - 'ee/spec/**/*'
 
+# See https://gitlab.com/gitlab-org/gitlab/-/issues/496562
+Gitlab/Ai/OrderConstants:
+  Enabled: true
+  Include:
+   - 'ee/lib/ai/context/dependencies/config_files/constants.rb'
+
 Gitlab/DocumentationLinks/HardcodedUrl:
   Enabled: true
   Exclude:
@@ -462,6 +479,9 @@ Gitlab/DocumentationLinks/HardcodedUrl:
     - scripts/**/*
     - spec/**/*
     - tooling/**/*
+
+Gitlab/DocumentationLinks/Link:
+  Enabled: true
 
 GitlabSecurity/PublicSend:
   Enabled: true
@@ -575,11 +595,29 @@ Gitlab/BoundedContexts:
     - '**/app/serializers/**/*'
     - '**/lib/tasks/**/*'
     - '**/app/views/**/*'
+    - 'app/experiments/*_experiment.rb' # Experiments are short-lived. See https://gitlab.com/gitlab-org/gitlab/-/merge_requests/186484#note_2428354288
+    - 'ee/app/experiments/*_experiment.rb'
+    - 'ee/app/experiments/ee/application_experiment.rb'
   Include:
     - 'app/**/*'
     - 'ee/app/**/*'
     - 'lib/**/*'
     - 'ee/lib/**/*'
+
+Gitlab/HardDeleteCalls:
+  Enabled: true
+  Exclude:
+    - 'spec/**/*'
+    - 'ee/spec/**/*'
+    - 'ee/db/fixtures/**/*'
+    - 'lib/tasks/**/*.rake'
+    - 'ee/lib/tasks/**/*.rake'
+    - 'app/services/groups/destroy_service.rb'
+    - 'app/services/projects/destroy_service.rb'
+    - 'app/workers/group_destroy_worker.rb'
+    - 'app/workers/project_destroy_worker.rb'
+    - 'app/services/namespaces/groups/adjourned_deletion_service.rb'
+    - 'app/services/projects/adjourned_deletion_service.rb'
 
 Gitlab/PolicyRuleBoolean:
   Enabled: true
@@ -606,6 +644,9 @@ Cop/ActiveModelErrorsDirectManipulation:
   Enabled: true
 
 Gitlab/AvoidFeatureGet:
+  Enabled: true
+
+Gitlab/FeatureFlagKeyDynamic:
   Enabled: true
 
 RSpec/WebMockEnable:
@@ -1153,6 +1194,8 @@ Search/NamespacedClass:
     - 'lib/gitlab/usage/metrics/instrumentations/**/*.rb'
     - 'ee/lib/gitlab/usage/metrics/instrumentations/**/*.rb'
     - 'lib/gitlab/sidekiq_middleware/pause_control/strategies/zoekt.rb'
+    - 'lib/tasks/**/*.rake'
+    - 'ee/lib/tasks/**/*.rake'
 
 SidekiqLoadBalancing/WorkerDataConsistency:
   Enabled: true
@@ -1228,6 +1271,13 @@ Gitlab/TokenWithoutPrefix:
     - 'ee/app/**/*'
     - 'ee/lib/**/*'
 
+Rake/TopLevelMethodDefinition:
+  Enabled: true
+  Include:
+    - '**/Rakefile'
+    - 'lib/tasks/**/*.rake'
+    - 'ee/lib/tasks/**/*.rake'
+
 Rails/StrongParams:
   Enabled: true
   SafeAutoCorrect: false
@@ -1251,3 +1301,20 @@ Tailwind/StringInterpolation:
   - '{,ee/,jh/}app/helpers/**/*.rb'
   - '{,ee/,jh/}app/components/**/*.{haml,rb}'
   - '{,ee/,jh/}app/views/**/*.haml'
+
+Cop/ActiveRecordDependent:
+  Include:
+    - ee/app/models/**/*.rb
+
+Gitlab/Rails/AttrEncrypted:
+  Enabled: true
+  Include:
+  - '{,ee/,jh/}app/models/**/*.rb'
+  - 'db/migrate/*.rb'
+  - '{,ee/,jh/}/lib/(ee/)?gitlab/background_migration/*.rb'
+
+Migration/PreventAddingAttrEncryptedColumns:
+  Enabled: true
+  Include:
+    - 'db/migrate/*.rb'
+  EnforcedSince: 20250311000000

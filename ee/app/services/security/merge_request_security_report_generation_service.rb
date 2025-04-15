@@ -22,8 +22,8 @@ module Security
     def execute
       return report unless report_available?
 
-      set_states_of!(added_findings)
-      set_states_of!(fixed_findings)
+      set_states_and_severities_of!(added_findings)
+      set_states_and_severities_of!(fixed_findings)
 
       report
     end
@@ -36,18 +36,41 @@ module Security
       report[:status] == :parsed
     end
 
-    def set_states_of!(findings)
-      findings.each { |finding| finding['state'] = state_for(finding['uuid']) }
-    end
-
-    def state_for(uuid)
-      existing_vulnerabilities[uuid] || DEFAULT_FINDING_STATE
+    def set_states_and_severities_of!(findings)
+      findings.each do |finding|
+        vulnerability_data = existing_vulnerabilities[finding['uuid']]
+        finding['state'] = vulnerability_data&.dig(:state) || DEFAULT_FINDING_STATE
+        finding['severity'] = vulnerability_data&.dig(:severity) || finding['severity']
+        finding['severity_override'] = vulnerability_data&.dig(:severity_override)
+      end
     end
 
     def existing_vulnerabilities
-      @existing_vulnerabilities ||= Vulnerability.with_findings_by_uuid(finding_uuids)
-                                                 .pluck(:uuid, :state) # rubocop:disable CodeReuse/ActiveRecord
-                                                 .to_h
+      @existing_vulnerabilities ||=
+        Vulnerability
+        .with_findings_by_uuid(finding_uuids)
+        .with_latest_severity_override
+        .to_h do |vulnerability|
+          [
+            vulnerability.finding.uuid,
+            {
+              severity: vulnerability.severity,
+              state: vulnerability.state,
+              id: vulnerability.id,
+              severity_override: latest_severity_override(vulnerability)
+            }
+          ]
+        end
+    end
+
+    def latest_severity_override(vulnerability)
+      latest_override = vulnerability.latest_severity_override
+      return unless latest_override
+
+      latest_override.as_json(
+        only: [:vulnerability_id, :created_at, :original_severity, :new_severity],
+        methods: [:author_data]
+      )
     end
 
     def finding_uuids

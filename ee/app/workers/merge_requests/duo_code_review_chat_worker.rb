@@ -19,7 +19,7 @@ module MergeRequests
 
       prompt_message = prepare_prompt_message(note)
       response = execute_chat_request(prompt_message, note)
-      create_note_on(note, response.response_body)
+      create_note_on(note, parse_response(note, response.response_body))
     rescue StandardError => error
       Gitlab::ErrorTracking.track_exception(error)
 
@@ -30,11 +30,11 @@ module MergeRequests
 
     def prepare_prompt_message(note)
       author = note.author
+      thread = author.ai_conversation_threads.create!(conversation_type: :duo_code_review)
+      prompt_message = nil
+      notes = note.discussion.notes
 
-      # Reset chat to not mix context
-      prompt_message = save_prompt_message(author, ::Gitlab::Llm::AiMessage::ROLE_USER, note, '/reset')
-
-      note.discussion.notes.each do |note|
+      notes.each_with_index do |note, index|
         # We skip notes that are not mentioning the bot as we don't need it included
         # in the context we send with our chat request.
         next unless note.duo_bot_mentioned? || note.authored_by_duo_bot?
@@ -46,20 +46,42 @@ module MergeRequests
             ::Gitlab::Llm::AiMessage::ROLE_USER
           end
 
-        prompt_message = save_prompt_message(author, role, note, note.note)
+        content = build_note_content(note, index == notes.size - 1)
+
+        # We set the MR object as the resource so that it's accessible if Duo Chat decides
+        # to utilize the merge_request_reader tool with identifier type "current".
+        prompt_message = save_prompt_message(author, role, note.noteable, content, thread)
       end
 
       prompt_message
     end
 
-    def save_prompt_message(user, role, resource, content)
+    def build_note_content(note, last_note)
+      content = note.note
+
+      return content unless note.diff_note?
+
+      # NOTE: We currently can't handle consequent messages from the same role so we need to
+      #   append the extra instruction to the user message.
+      #   We could change this once https://gitlab.com/gitlab-org/gitlab/-/issues/517435 gets fixed.
+      last_note ? ::Gitlab::Llm::Utils::CodeSuggestionFormatter.append_prompt(content) : content
+    end
+
+    def parse_response(note, response_body)
+      return response_body unless note.diff_note?
+
+      ::Gitlab::Llm::Utils::CodeSuggestionFormatter.parse(response_body)
+    end
+
+    def save_prompt_message(user, role, resource, content, thread)
       prompt_message = ::Gitlab::Llm::ChatMessage
         .new(
           ai_action: 'chat',
           user: user,
           content: content,
           role: role,
-          context: ::Gitlab::Llm::AiMessageContext.new(resource: resource)
+          context: ::Gitlab::Llm::AiMessageContext.new(resource: resource),
+          thread: thread
         )
 
       prompt_message.save!
@@ -71,13 +93,29 @@ module MergeRequests
         .new(
           prompt_message,
           nil,
-          additional_context: {
-            id: note.latest_diff_file_path,
-            category: 'merge_request',
-            content: note.raw_truncated_diff_lines
-          }
+          additional_context: additional_context(note)
         )
         .execute
+    end
+
+    # For non-diff notes, we want to leverage Duo Chat's merge_request_reader tool
+    # to provide the MR context. In case the LLM decides not to use the "current" resource identifier,
+    # we provide the MR's iid in a string format recognized by MergeRequestReader::Executor::SYSTEM_PROMPT.
+    # This way it has the option to use the `iid` or `reference` identifier type instead.
+    def additional_context(note)
+      if note.diff_note?
+        {
+          id: note.latest_diff_file_path,
+          category: 'file',
+          content: note.raw_truncated_diff_lines
+        }
+      else
+        {
+          id: 'reference',
+          category: 'merge_request',
+          content: "!#{note.noteable.iid}"
+        }
+      end
     end
 
     def create_note_on(note, content)
@@ -91,7 +129,7 @@ module MergeRequests
         noteable: merge_request,
         note: content,
         in_reply_to_discussion_id: note.discussion_id,
-        type: 'DiffNote'
+        type: note.type
       ).execute
     end
 

@@ -13,6 +13,24 @@ RSpec.describe SearchService, feature_category: :global_search do
     it_behaves_like 'a redacted search results'
   end
 
+  describe '#search_counts' do
+    let_it_be(:user) { create(:user) }
+    let(:search) { 'anything' }
+    let(:scope) { nil }
+    let(:page) { 1 }
+    let(:per_page) { described_class::DEFAULT_PER_PAGE }
+
+    subject(:search_service) { described_class.new(user, search: search, scope: scope, page: page, per_page: per_page) }
+
+    it 'calls search_results.counts' do
+      expect_next_instance_of(Gitlab::SearchResults) do |search_results|
+        expect(search_results).to receive(:counts)
+      end
+
+      search_service.search_counts
+    end
+  end
+
   describe '#projects' do
     let_it_be(:user) { create(:user) }
     let_it_be(:accessible_project) { create(:project, :public) }
@@ -109,14 +127,20 @@ RSpec.describe SearchService, feature_category: :global_search do
     let(:search_service) { described_class.new(user, { scope: scope, search: search }) }
     let(:search) { 'foobar' }
 
-    where(:scope, :feature_flag, :enabled, :expected) do
-      'epics'          | :global_search_epics_tab          | false | false
-      'epics'          | :global_search_epics_tab          | true  | true
+    where(:scope, :admin_setting, :setting_enabled, :expected) do
+      'blobs'          | :global_search_code_enabled           | false | false
+      'blobs'          | :global_search_code_enabled           | true  | true
+      'commits'        | :global_search_commits_enabled        | false | false
+      'commits'        | :global_search_commits_enabled        | true  | true
+      'epics'          | :global_search_epics_enabled          | false | false
+      'epics'          | :global_search_epics_enabled          | true  | true
+      'wiki_blobs'     | :global_search_wiki_enabled           | false | false
+      'wiki_blobs'     | :global_search_wiki_enabled           | true  | true
     end
 
     with_them do
       it 'returns false when feature_flag is not enabled and returns true when feature_flag is enabled' do
-        stub_feature_flags(feature_flag => enabled)
+        stub_application_setting(admin_setting => setting_enabled)
         expect(search_service.global_search_enabled_for_scope?).to eq expected
       end
     end
@@ -217,8 +241,7 @@ RSpec.describe SearchService, feature_category: :global_search do
       end
 
       it 'returns an error if scope is not blobs' do
-        allow(search_service).to receive(:use_zoekt?).and_return(true)
-        allow(search_service).to receive(:scope).and_return('issues')
+        allow(search_service).to receive_messages(use_zoekt?: true, scope: 'issues')
 
         expect(search_service.search_type_errors).to eq('Zoekt can only be used for blobs')
       end

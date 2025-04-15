@@ -4,6 +4,12 @@ module ComplianceManagement
   module ComplianceFramework
     class ComplianceRequirementsControl < ApplicationRecord
       self.table_name = 'compliance_requirements_controls'
+      attr_encrypted :secret_token,
+        mode: :per_attribute_iv,
+        key: Settings.attr_encrypted_db_key_base_32,
+        algorithm: 'aes-256-gcm',
+        encode: false,
+        encode_iv: false
 
       MAX_COMPLIANCE_CONTROLS_PER_REQUIREMENT_COUNT = 5
       CONTROL_EXPRESSION_SCHEMA_PATH = 'ee/app/validators/json_schemas/compliance_requirements_control_expression.json'
@@ -16,27 +22,45 @@ module ComplianceManagement
       has_many :project_control_compliance_statuses,
         class_name: 'ComplianceManagement::ComplianceFramework::ProjectControlComplianceStatus'
 
-      enum name: {
-        scanner_sast_running: 0,
-        minimum_approvals_required_2: 1,
-        merge_request_prevent_author_approval: 2,
-        merge_request_prevent_committers_approval: 3,
-        project_visibility_not_internal: 4,
-        default_branch_protected: 5
-      }
+      enum name: ComplianceManagement::ComplianceFramework::Controls::Registry.enum_definitions
 
       enum control_type: {
-        internal: 0
+        internal: 0,
+        external: 1
       }
 
       validates_presence_of :name, :control_type, :namespace, :compliance_requirement
       validates_presence_of :expression, if: :internal?
+
       validates :expression, length: { maximum: 255 }
       validate :validate_internal_expression, if: :internal?
-
-      validates :name, uniqueness: { scope: :compliance_requirement_id }
-
       validate :controls_count_per_requirement
+      validate :validate_name_with_expression, if: :internal?
+
+      validates :external_url, presence: true,
+        # needs to evaluate .com? at runtime for specs to be able to differentiate - there must be a better way
+        addressable_url: { allow_localhost: ->(record) { !record.saas? } },
+        uniqueness: { scope: :compliance_requirement_id },
+        if: :external?
+      validates :name, uniqueness: { scope: :compliance_requirement_id }, if: :internal?
+      validates :secret_token, presence: true, if: :external?
+
+      scope :for_framework, ->(framework_id) {
+        joins(compliance_requirement: :framework)
+          .where(compliance_management_frameworks: { id: framework_id })
+      }
+
+      def expression_as_hash(symbolize_names: false)
+        ::Gitlab::Json.parse(expression, symbolize_names: symbolize_names)
+      rescue JSON::ParserError
+        errors.add(:expression, _('should be a valid json object.'))
+
+        nil
+      end
+
+      def saas?
+        ::Gitlab::Saas.feature_available? :gitlab_com_subscriptions
+      end
 
       private
 
@@ -53,14 +77,30 @@ module ComplianceManagement
       def validate_internal_expression
         return if expression.blank?
 
-        expression_schema_errors = CONTROL_EXPRESSION_SCHEMA.validate(Gitlab::Json.parse(expression)).to_a
+        hashed_expression = expression_as_hash
+        return if errors[:expression].any?
+
+        expression_schema_errors = CONTROL_EXPRESSION_SCHEMA.validate(hashed_expression).to_a
         return if expression_schema_errors.blank?
 
         expression_schema_errors.each do |error|
           errors.add(:expression, JSONSchemer::Errors.pretty(error))
         end
-      rescue JSON::ParserError
-        errors.add(:expression, _('should be a valid json object.'))
+      end
+
+      def validate_name_with_expression
+        return if expression.blank? || name.blank?
+        return if errors[:expression].any?
+
+        hashed_expression = expression_as_hash(symbolize_names: true)
+        return if errors[:expression].any?
+
+        predefined_control = ComplianceManagement::ControlExpression.find(name.to_s)
+        return errors.add(:name, _("is not valid.")) unless predefined_control
+
+        return if predefined_control.matches_expression?(hashed_expression)
+
+        errors.add(:expression, _("does not match the name of the predefined control."))
       end
     end
   end

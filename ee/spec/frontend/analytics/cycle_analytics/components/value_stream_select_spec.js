@@ -6,12 +6,12 @@ import ValueStreamSelect from 'ee/analytics/cycle_analytics/components/value_str
 import { mockTracking, unmockTracking } from 'helpers/tracking_helper';
 import { shallowMountExtended, mountExtended } from 'helpers/vue_test_utils_helper';
 import { createMockDirective } from 'helpers/vue_mock_directive';
-import {
-  valueStreams,
-  defaultStageConfig,
-  newValueStreamPath,
-  editValueStreamPath,
-} from '../mock_data';
+import { dismissGlobalAlertById } from '~/lib/utils/global_alerts';
+import { valueStreams, newValueStreamPath, editValueStreamPath } from '../mock_data';
+
+jest.mock('~/lib/utils/global_alerts', () => ({
+  dismissGlobalAlertById: jest.fn(),
+}));
 
 Vue.use(Vuex);
 
@@ -30,13 +30,10 @@ describe('ValueStreamSelect', () => {
   const fakeStore = ({ initialState = {} }) =>
     new Vuex.Store({
       state: {
-        isCreatingValueStream: false,
         isDeletingValueStream: false,
-        createValueStreamErrors: {},
         deleteValueStreamError: null,
         valueStreams: [],
         selectedValueStream: {},
-        defaultStageConfig,
         ...initialState,
       },
       actions: {
@@ -146,7 +143,7 @@ describe('ValueStreamSelect', () => {
 
         it('renders a create option for custom value streams', () => {
           expect(findCreateValueStreamOption().exists()).toBe(true);
-          expect(findCreateValueStreamOption().text()).toBe('New Value Stream');
+          expect(findCreateValueStreamOption().text()).toBe('New value stream');
           expect(findCreateValueStreamOption().attributes('href')).toBe(newValueStreamPath);
         });
 
@@ -282,6 +279,11 @@ describe('ValueStreamSelect', () => {
         expect(trackingSpy).toHaveBeenCalledWith(undefined, 'delete_value_stream', {
           extra: { name: selectedValueStream.name },
         });
+      });
+
+      it('dismisses value stream created/updated success alert', () => {
+        expect(dismissGlobalAlertById).toHaveBeenCalledTimes(1);
+        expect(dismissGlobalAlertById).toHaveBeenCalledWith('vsa-settings-form-submission-success');
       });
     });
 

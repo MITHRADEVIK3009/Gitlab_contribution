@@ -30,6 +30,7 @@ RSpec.describe Gitlab::Duo::Chat::ReactExecutor, feature_category: :duo_chat do
     let(:response_service_double) { instance_double(::Gitlab::Llm::ResponseService) }
     let(:stream_response_service_double) { instance_double(::Gitlab::Llm::ResponseService) }
     let(:extra_resource) { {} }
+    let(:started_at_timestamp) { 2.seconds.ago.to_i }
     let(:current_file) { nil }
     let(:additional_context) do
       [
@@ -44,6 +45,7 @@ RSpec.describe Gitlab::Duo::Chat::ReactExecutor, feature_category: :duo_chat do
         resource: resource,
         ai_request: nil,
         extra_resource: extra_resource,
+        started_at: started_at_timestamp,
         current_file: current_file,
         agent_version: nil,
         additional_context: additional_context
@@ -51,6 +53,8 @@ RSpec.describe Gitlab::Duo::Chat::ReactExecutor, feature_category: :duo_chat do
     end
 
     let(:issue_resource) { Ai::AiResource::Issue.new(user, resource) }
+    let(:issue_page_params) { { type: issue_resource.current_page_type, title: resource.title } }
+
     let(:answer_chunk) { create(:final_answer_chunk, chunk: "Ans") }
 
     let(:step_params) do
@@ -58,10 +62,7 @@ RSpec.describe Gitlab::Duo::Chat::ReactExecutor, feature_category: :duo_chat do
         messages: [{
           role: "user",
           content: user_input,
-          context: {
-            type: issue_resource.current_page_type,
-            content: issue_resource.current_page_short_description
-          },
+          context: issue_page_params,
           current_file: nil,
           additional_context: context.additional_context
         }],
@@ -87,19 +88,47 @@ RSpec.describe Gitlab::Duo::Chat::ReactExecutor, feature_category: :duo_chat do
       allow(Gitlab::AiGateway).to receive(:headers).and_return({})
     end
 
+    def expect_sli_error(failed)
+      expect(Gitlab::Metrics::Sli::ErrorRate[:llm_chat_first_token]).to receive(:increment).with(
+        labels: described_class::SLI_LABEL,
+        error: failed
+      )
+    end
+
     context "when answer is final" do
       let(:another_chunk) { create(:final_answer_chunk, chunk: "wer") }
       let(:first_response_double) { double }
       let(:second_response_double) { double }
+      let(:step_params) do
+        {
+          messages: [
+            {
+              role: "user",
+              content: user_input,
+              context: issue_page_params,
+              current_file: nil,
+              additional_context: context.additional_context
+            },
+            {
+              agent_scratchpad: [{ observation: "observation" }],
+              role: "assistant"
+            }
+          ],
+          model_metadata: nil,
+          unavailable_resources: %w[Pipelines Vulnerabilities]
+        }
+      end
+
+      let(:react_agent_double) { instance_double(Gitlab::Duo::Chat::StepExecutor) }
 
       before do
         event_1 = Gitlab::Duo::Chat::AgentEvents::FinalAnswerDelta.new({ "text" => "Ans" })
         event_2 = Gitlab::Duo::Chat::AgentEvents::FinalAnswerDelta.new({ "text" => "wer" })
 
-        allow_next_instance_of(Gitlab::Duo::Chat::StepExecutor) do |react_agent|
-          allow(react_agent).to receive(:step).with(step_params)
-            .and_yield(event_1).and_yield(event_2).and_return([event_1, event_2])
-        end
+        allow(Gitlab::Duo::Chat::StepExecutor).to receive(:new).and_return(react_agent_double)
+        allow(react_agent_double).to receive(:agent_steps).and_return([{ observation: 'observation' }])
+        allow(react_agent_double).to receive(:step).with(step_params)
+          .and_yield(event_1).and_yield(event_2).and_return([event_1, event_2])
 
         allow(Gitlab::Llm::Chain::StreamedResponseModifier).to receive(:new).with(event_1.text, { chunk_id: 1 })
                                                                             .and_return(first_response_double)
@@ -111,6 +140,8 @@ RSpec.describe Gitlab::Duo::Chat::ReactExecutor, feature_category: :duo_chat do
         expect(agent).to receive(:log_info).with(
           message: "ReAct turn", react_turn: 0, event_name: 'react_turn', ai_component: 'duo_chat')
 
+        expect(react_agent_double).to receive(:step).with(step_params)
+
         expect(stream_response_service_double).to receive(:execute).with(
           response: first_response_double,
           options: { chunk_id: 1 }
@@ -119,13 +150,78 @@ RSpec.describe Gitlab::Duo::Chat::ReactExecutor, feature_category: :duo_chat do
           response: second_response_double,
           options: { chunk_id: 2 }
         )
+        expect_sli_error(false)
 
         expect(answer.is_final?).to be_truthy
         expect(answer.content).to include("Answer")
+        expect(answer.extras).to include(agent_scratchpad: [{ observation: "observation" }])
+      end
+
+      context 'when started_at was too long ago' do
+        let(:started_at_timestamp) { 10.seconds.ago.to_i }
+
+        it "emits TTFT apdex" do
+          expect(Gitlab::Metrics::Sli::Apdex[:llm_chat_first_token]).to receive(:increment).with(
+            labels: { feature_category: :duo_chat, service_class: 'Gitlab::Llm::Completions::Chat' },
+            success: false
+          )
+
+          expect(stream_response_service_double).to receive(:execute).with(
+            response: first_response_double,
+            options: { chunk_id: 1 }
+          )
+          expect(stream_response_service_double).to receive(:execute).with(
+            response: second_response_double,
+            options: { chunk_id: 2 }
+          )
+
+          expect(answer.content).to include("Answer")
+        end
+      end
+
+      context 'when started_at was recent' do
+        let(:started_at_timestamp) { 3.seconds.ago.to_i }
+
+        it "emits TTFT apdex" do
+          expect(Gitlab::Metrics::Sli::Apdex[:llm_chat_first_token]).to receive(:increment).with(
+            labels: { feature_category: :duo_chat, service_class: 'Gitlab::Llm::Completions::Chat' },
+            success: true
+          )
+
+          expect(stream_response_service_double).to receive(:execute).with(
+            response: first_response_double,
+            options: { chunk_id: 1 }
+          )
+          expect(stream_response_service_double).to receive(:execute).with(
+            response: second_response_double,
+            options: { chunk_id: 2 }
+          )
+
+          expect(answer.content).to include("Answer")
+        end
+      end
+
+      context 'when started_at is absent' do
+        let(:started_at_timestamp) { nil }
+
+        it "does not emit TTFT apdex" do
+          expect(Gitlab::Metrics::Sli::Apdex[:llm_chat_first_token]).not_to receive(:increment)
+
+          expect(stream_response_service_double).to receive(:execute).with(
+            response: first_response_double,
+            options: { chunk_id: 1 }
+          )
+          expect(stream_response_service_double).to receive(:execute).with(
+            response: second_response_double,
+            options: { chunk_id: 2 }
+          )
+
+          expect(answer.content).to include("Answer")
+        end
       end
     end
 
-    context "when tool answer if final" do
+    context "when tool answer is final" do
       let(:tool_answer) { create(:answer, :final, content: 'tool answer') }
 
       before do
@@ -188,6 +284,7 @@ RSpec.describe Gitlab::Duo::Chat::ReactExecutor, feature_category: :duo_chat do
       end
 
       it "returns an error answer" do
+        expect_sli_error(true)
         expect(answer.is_final?).to be_truthy
         expect(answer.content).to eq("I'm sorry, I can't generate a response. Please try again.")
         expect(answer.error_code).to eq("A9999")
@@ -221,6 +318,7 @@ RSpec.describe Gitlab::Duo::Chat::ReactExecutor, feature_category: :duo_chat do
       end
 
       it "returns an error" do
+        expect_sli_error(true)
         expect(answer.is_final).to eq(true)
         expect(answer.content).to include("I'm sorry, Duo Chat agent reached the limit before finding an " \
           "answer for your question. Please try a different prompt or clear your conversation history with /clear.")
@@ -245,6 +343,7 @@ RSpec.describe Gitlab::Duo::Chat::ReactExecutor, feature_category: :duo_chat do
         expect(agent).to receive(:log_info).with(
           message: "ReAct turn", react_turn: 0, event_name: 'react_turn', ai_component: 'duo_chat')
 
+        expect_sli_error(false)
         expect(answer.content).to include('foo')
       end
     end
@@ -262,6 +361,7 @@ RSpec.describe Gitlab::Duo::Chat::ReactExecutor, feature_category: :duo_chat do
       end
 
       it "returns an error" do
+        expect_sli_error(true)
         expect(answer.is_final).to eq(true)
         expect(answer.content).to include("I'm sorry, I can't generate a response. Please try again.")
         expect(answer.error_code).to include("A1004")
@@ -276,6 +376,7 @@ RSpec.describe Gitlab::Duo::Chat::ReactExecutor, feature_category: :duo_chat do
         end
 
         it "returns an error" do
+          expect_sli_error(true)
           expect(answer.is_final).to eq(true)
           expect(answer.content).to include("I'm sorry, I can't generate a response. Please try again.")
           expect(answer.error_code).to include("A1004")
@@ -289,7 +390,7 @@ RSpec.describe Gitlab::Duo::Chat::ReactExecutor, feature_category: :duo_chat do
     context "when error event received and it's prompt length error" do
       let(:message) do
         <<~MESSAGE
-        Error code: 400 - {'type': 'error', 'error': {'type': 'invalid_request_error', 'message': 'prompt is too long: 200082 tokens > 199999 maximum'}}
+          Error code: 400 - {'type': 'error', 'error': {'type': 'invalid_request_error', 'message': 'prompt is too long: 200082 tokens > 199999 maximum'}}
         MESSAGE
       end
 
@@ -330,6 +431,7 @@ RSpec.describe Gitlab::Duo::Chat::ReactExecutor, feature_category: :duo_chat do
         end
 
         it "returns an error" do
+          expect_sli_error(true)
           expect(answer.is_final).to eq(true)
           expect(answer.content).to include("I'm sorry, but answering this question requires a different Duo")
           expect(answer.error_code).to include("G3001")
@@ -342,6 +444,29 @@ RSpec.describe Gitlab::Duo::Chat::ReactExecutor, feature_category: :duo_chat do
 
     context "when resource is not authorized" do
       let!(:user) { create(:user, organizations: [organization]) }
+
+      it "sends request without context" do
+        params = step_params
+        params[:messages].first[:context] = nil
+
+        expect_next_instance_of(Gitlab::Duo::Chat::StepExecutor) do |react_agent|
+          expect(react_agent).to receive(:step).with(hash_including(params))
+            .and_yield(action_event).and_return([action_event])
+        end
+
+        agent.execute
+      end
+    end
+
+    context "when there is no resource" do
+      let(:context) do
+        Gitlab::Llm::Chain::GitlabContext.new(
+          current_user: user,
+          container: nil,
+          resource: nil,
+          ai_request: nil
+        )
+      end
 
       it "sends request without context" do
         params = step_params
@@ -406,6 +531,20 @@ RSpec.describe Gitlab::Duo::Chat::ReactExecutor, feature_category: :duo_chat do
       end
     end
 
+    context "when current page is included in context" do
+      it "pass current page params" do
+        params = step_params
+        params[:messages].first[:context] = issue_page_params
+
+        expect_next_instance_of(Gitlab::Duo::Chat::StepExecutor) do |react_agent|
+          expect(react_agent).to receive(:step).with(params)
+            .and_yield(action_event).and_return([action_event])
+        end
+
+        agent.execute
+      end
+    end
+
     context 'when Duo chat is self-hosted' do
       let_it_be(:self_hosted_model) { create(:ai_self_hosted_model, api_token: 'test_token') }
       let_it_be(:ai_feature) { create(:ai_feature_setting, self_hosted_model: self_hosted_model, feature: :duo_chat) }
@@ -429,6 +568,31 @@ RSpec.describe Gitlab::Duo::Chat::ReactExecutor, feature_category: :duo_chat do
       end
     end
 
+    context 'when amazon q is connected' do
+      let_it_be(:add_on_purchase) { create(:gitlab_subscription_add_on_purchase, :duo_amazon_q) }
+
+      before do
+        stub_licensed_features(amazon_q: true)
+        Ai::Setting.instance.update!(amazon_q_ready: true, amazon_q_role_arn: 'role-arn')
+      end
+
+      it 'sends the amazon q model metadata' do
+        params = step_params
+        params[:model_metadata] = {
+          provider: :amazon_q,
+          name: :amazon_q,
+          role_arn: 'role-arn'
+        }
+
+        expect_next_instance_of(Gitlab::Duo::Chat::StepExecutor) do |react_agent|
+          expect(react_agent).to receive(:step).with(params)
+            .and_yield(action_event).and_return([action_event])
+        end
+
+        agent.execute
+      end
+    end
+
     context "when times out error is raised" do
       let(:error) { Net::ReadTimeout.new }
 
@@ -438,6 +602,7 @@ RSpec.describe Gitlab::Duo::Chat::ReactExecutor, feature_category: :duo_chat do
 
       shared_examples "time out error" do
         it "returns an error" do
+          expect_sli_error(true)
           expect(answer.is_final?).to eq(true)
           expect(answer.content).to include("I'm sorry, I couldn't respond in time. Please try again.")
           expect(answer.error_code).to include("A1000")

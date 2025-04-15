@@ -17,13 +17,15 @@ module EE
             repository_menu_item: [
               :admin_push_rules,
               :manage_deploy_tokens,
-              :admin_protected_branch
+              :admin_protected_branch,
+              :manage_protected_tags
             ],
             merge_requests_menu_item: [
               :manage_merge_request_settings
             ],
             ci_cd_menu_item: [
               :admin_cicd_variables,
+              :admin_protected_environments,
               :admin_runner
             ],
             integrations_menu_item: [

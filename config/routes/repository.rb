@@ -19,6 +19,8 @@ scope format: false do
       get :diff_for_path
       get :signatures
       get :diffs_stream, to: 'compare_diffs_stream#diffs'
+      get :diff_files_metadata
+      get :diffs_stats
     end
   end
 
@@ -73,6 +75,7 @@ scope format: false do
 
       scope path: '/blob/*id', as: :blob do
         get :diff
+        get :diff_lines
         get '/', action: :show
         delete '/', action: :destroy
         post '/', action: :create
@@ -111,6 +114,8 @@ resources :commit, only: [:show], constraints: { id: Gitlab::Git::Commit::SHA_PA
     get :diff_for_path
     get :diff_files
     get :merge_requests
+    get :diff_files_metadata
+    get :diffs_stats
   end
 end
 

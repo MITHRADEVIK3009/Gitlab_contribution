@@ -31,40 +31,6 @@ RSpec.describe GitlabSubscriptions::TrialsController, :saas, feature_category: :
     end
   end
 
-  shared_examples 'group_name assignment' do
-    context 'when there is only one eligible namespace' do
-      it 'assigns the group_name to the eligible group name' do
-        request
-
-        expect(assigns(:group_name)).to eq(group_for_trial.name)
-      end
-    end
-
-    context 'when there are multiple eligible namespaces' do
-      before_all do
-        create(:group_with_plan, plan: :free_plan, owners: user)
-      end
-
-      context 'when namespace_id is provided' do
-        it 'assigns the group_name provided from params' do
-          request
-
-          expect(assigns(:group_name)).to eq(group_for_trial.name)
-        end
-      end
-
-      context 'when namespace_id is not provided' do
-        let(:namespace_id) { {} }
-
-        it 'assigns the group_name to nil' do
-          request
-
-          expect(assigns(:group_name)).to be_nil
-        end
-      end
-    end
-  end
-
   describe 'GET new' do
     let_it_be(:group_for_trial) { create(:group_with_plan, plan: :free_plan) }
     let(:namespace_id) { {} }
@@ -86,16 +52,17 @@ RSpec.describe GitlabSubscriptions::TrialsController, :saas, feature_category: :
 
       it { is_expected.to have_gitlab_http_status(:ok) }
 
-      it_behaves_like 'group_name assignment' do
-        let(:namespace_id) { { namespace_id: group_for_trial.id } }
-        let(:request) { get_new }
+      it_behaves_like 'namespace_id is passed'
 
-        before_all do
-          group_for_trial.add_owner(user)
+      context 'with tracking page render' do
+        it_behaves_like 'internal event tracking' do
+          let(:event) { 'render_lead_page' }
+
+          subject(:track_event) do
+            get new_trial_path, params: base_params
+          end
         end
       end
-
-      it_behaves_like 'namespace_id is passed'
 
       context 'when there are no eligible namespaces' do
         it 'is empty' do
@@ -121,14 +88,27 @@ RSpec.describe GitlabSubscriptions::TrialsController, :saas, feature_category: :
         end
       end
 
-      context 'when on the trial step' do
+      context 'when on the trial step', :use_clean_rails_memory_store_caching do
         let(:base_params) { { step: 'trial' } }
 
-        before_all do
-          create(:group, owners: user)
+        let_it_be(:group) { create(:group, owners: user) }
+
+        before do
+          Rails.cache.write("namespaces:eligible_trials:#{group.id}", [GitlabSubscriptions::Trials::FREE_TRIAL_TYPE])
         end
 
         it { is_expected.to render_select_namespace }
+
+        context 'with tracking page render' do
+          it_behaves_like 'internal event tracking' do
+            let(:event) { 'render_trial_page' }
+            let(:namespace) { group }
+
+            subject(:track_event) do
+              get new_trial_path, params: base_params.merge(namespace_id: group.id)
+            end
+          end
+        end
       end
     end
   end
@@ -178,8 +158,11 @@ RSpec.describe GitlabSubscriptions::TrialsController, :saas, feature_category: :
       end
     end
 
-    context 'when authenticated' do
+    context 'when authenticated', :use_clean_rails_memory_store_caching do
       before do
+        Rails.cache.write(
+          "namespaces:eligible_trials:#{group_for_trial.id}", [GitlabSubscriptions::Trials::FREE_TRIAL_TYPE]
+        )
         login_as(user)
       end
 
@@ -235,12 +218,18 @@ RSpec.describe GitlabSubscriptions::TrialsController, :saas, feature_category: :
         end
 
         context 'when the namespace applying is on the premium plan' do
-          let_it_be(:group_for_trial) { create(:group_with_plan, plan: :premium_plan, owners: user) }
+          let_it_be(:premium_group_for_trial) { create(:group_with_plan, plan: :premium_plan, owners: user) }
           let_it_be(:ultimate_trial_paid_customer_plan) { create(:ultimate_trial_paid_customer_plan) }
 
           context 'when add_on_purchase exists' do
             before do
-              expect_create_with_premium_success(group_for_trial)
+              Rails.cache.write_multi(
+                "namespaces:eligible_trials:#{group_for_trial.id}" => [GitlabSubscriptions::Trials::FREE_TRIAL_TYPE],
+                "namespaces:eligible_trials:#{premium_group_for_trial.id}" =>
+                  [GitlabSubscriptions::Trials::PREMIUM_TRIAL_TYPE]
+              )
+
+              expect_create_with_premium_success(premium_group_for_trial)
             end
 
             it 'shows valid flash message', :freeze_time do
@@ -350,10 +339,6 @@ RSpec.describe GitlabSubscriptions::TrialsController, :saas, feature_category: :
               'Trial|Please provide the following information to start your trial.'
             )
             expect(response.body).to include(text)
-          end
-
-          it_behaves_like 'group_name assignment' do
-            let(:request) { post_create }
           end
         end
 

@@ -77,7 +77,8 @@ export const mockGroups = [
     fullPath: 'some-group',
     webUrl: 'http://localhost/some-group',
     defaultPermissions: false,
-    jobTokenPolicies: ['READ_JOBS', 'ADMIN_CONTAINERS'],
+    jobTokenPolicies: ['READ_JOBS', 'ADMIN_DEPLOYMENTS'],
+    autopopulated: true,
     __typename: 'Group',
   },
   {
@@ -87,6 +88,7 @@ export const mockGroups = [
     webUrl: 'http://localhost/another-group',
     defaultPermissions: true,
     jobTokenPolicies: [],
+    autopopulated: true,
     __typename: 'Group',
   },
   {
@@ -96,6 +98,7 @@ export const mockGroups = [
     webUrl: 'http://localhost/a-sub-group',
     defaultPermissions: false,
     jobTokenPolicies: [],
+    autopopulated: false,
     __typename: 'Group',
   },
 ];
@@ -113,6 +116,7 @@ export const mockProjects = [
     defaultPermissions: false,
     jobTokenPolicies: ['READ_JOBS'],
     isLocked: false,
+    autopopulated: true,
     __typename: 'Project',
   },
   {
@@ -127,6 +131,7 @@ export const mockProjects = [
     defaultPermissions: true,
     jobTokenPolicies: [],
     isLocked: true,
+    autopopulated: false,
     __typename: 'Project',
   },
 ];
@@ -159,7 +164,7 @@ export const inboundJobTokenScopeDisabledResponse = {
   },
 };
 
-export const inboundGroupsAndProjectsWithScopeResponse = {
+export const inboundGroupsAndProjectsWithScopeResponse = (hasAutopopulatedEntries = true) => ({
   data: {
     project: {
       __typename: 'Project',
@@ -167,10 +172,10 @@ export const inboundGroupsAndProjectsWithScopeResponse = {
       ciJobTokenScope: {
         __typename: 'CiJobTokenScopeType',
         inboundAllowlist: {
-          __typename: 'ProjectConnection',
+          __typename: 'CiJobTokenAccessibleProjectConnection',
           nodes: [
             {
-              __typename: 'Project',
+              __typename: 'CiJobTokenAccessibleProject',
               fullPath: 'root/ci-project',
               id: 'gid://gitlab/Project/23',
               name: 'ci-project',
@@ -180,10 +185,10 @@ export const inboundGroupsAndProjectsWithScopeResponse = {
           ],
         },
         groupsAllowlist: {
-          __typename: 'GroupConnection',
+          __typename: 'CiJobTokenAccessibleGroupConnection',
           nodes: [
             {
-              __typename: 'Group',
+              __typename: 'CiJobTokenAccessibleGroup',
               fullPath: 'root/ci-group',
               id: 'gid://gitlab/Group/45',
               name: 'ci-group',
@@ -192,10 +197,14 @@ export const inboundGroupsAndProjectsWithScopeResponse = {
             },
           ],
         },
+        groupAllowlistAutopopulatedIds: hasAutopopulatedEntries ? ['gid://gitlab/Group/45'] : [],
+        inboundAllowlistAutopopulatedIds: hasAutopopulatedEntries
+          ? ['gid://gitlab/Project/23']
+          : [],
       },
     },
   },
-};
+});
 
 export const getSaveNamespaceHandler = (error) =>
   jest.fn().mockResolvedValue({
@@ -249,6 +258,19 @@ export const mockPermissionsMutationResponse = ({
   },
 });
 
+export const mockAuthLogsCountResponse = (count) => ({
+  data: {
+    project: {
+      id: 'gid://gitlab/Project/26',
+      __typename: 'Project',
+      ciJobTokenAuthLogs: {
+        __typename: 'CiJobTokenAuthLogConnection',
+        count,
+      },
+    },
+  },
+});
+
 export const mockAuthLogsResponse = (hasNextPage = false) => ({
   data: {
     project: {
@@ -262,7 +284,7 @@ export const mockAuthLogsResponse = (hasNextPage = false) => ({
             __typename: 'CiJobTokenAuthLog',
             lastAuthorizedAt: '2024-10-25',
             originProject: {
-              __typename: 'Project',
+              __typename: 'CiJobTokenAccessibleProject',
               fullPath: 'root/project-that-triggers-external-pipeline',
               path: 'project-that-triggers-external-pipeline',
               avatarUrl: null,
@@ -277,6 +299,26 @@ export const mockAuthLogsResponse = (hasNextPage = false) => ({
           hasNextPage,
         },
       },
+    },
+  },
+});
+
+export const mockAutopopulateAllowlistResponse = ({ errorMessage } = {}) => ({
+  data: {
+    ciJobTokenScopeAutopopulateAllowlist: {
+      status: 'complete',
+      errors: errorMessage ? [{ message: errorMessage }] : [],
+      __typename: 'CiJobTokenScopeAutopopulateAllowlistPayload',
+    },
+  },
+});
+
+export const mockRemoveAutopopulatedEntriesResponse = ({ errorMessage } = {}) => ({
+  data: {
+    ciJobTokenScopeClearAllowlistAutopopulations: {
+      status: 'complete',
+      errors: errorMessage ? [{ message: errorMessage }] : [],
+      __typename: 'CiJobTokenScopeClearAllowlistAutopopulationsPayload',
     },
   },
 });

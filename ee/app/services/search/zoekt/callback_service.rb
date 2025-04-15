@@ -3,6 +3,12 @@
 module Search
   module Zoekt
     class CallbackService
+      LAST_INDEXED_DEBOUNCE_PERIOD = 30.seconds
+
+      def self.execute(...)
+        new(...).execute
+      end
+
       def initialize(node, params)
         @node = node
         @params = params.with_indifferent_access
@@ -12,10 +18,6 @@ module Search
         return unless task
 
         params[:success] ? process_success : process_failure
-      end
-
-      def self.execute(...)
-        new(...).execute
       end
 
       private
@@ -45,9 +47,12 @@ module Search
             repo.index_file_count = index_file_count if index_file_count
             repo.retries_left = Repository.columns_hash['retries_left'].default
             index = repo.zoekt_index
-            index.last_indexed_at = repo.indexed_at if repo.indexed_at > index.last_indexed_at
+            if repo.indexed_at > index.last_indexed_at + LAST_INDEXED_DEBOUNCE_PERIOD
+              index.last_indexed_at = repo.indexed_at
+              index.save!
+            end
+
             repo.save!
-            index.save!
           end
 
           task.done!
@@ -56,14 +61,25 @@ module Search
 
       def process_failure
         return if task.failed?
-        return task.update!(retries_left: task.retries_left.pred) if task.retries_left > 1
+
+        # Add a delay in retry to increase the probability of processing task successfully
+        return task.update!(retries_left: task.retries_left.pred, perform_at: retry_at(task)) if task.retries_left > 1
 
         task.update!(state: :failed, retries_left: 0)
         publish_task_failed_event_for(task)
       end
 
+      def retry_at(task)
+        attempt = Task.column_defaults['retries_left'] - task.retries_left
+        base_delay = Task::RETRY_DELAY * (2**attempt)
+
+        # Add a random jitter up to 50% of the base delay
+        jitter = rand(0..(base_delay / 2))
+        (base_delay + jitter).from_now
+      end
+
       def publish_task_failed_event_for(task)
-        publish_event(TaskFailedEvent, data: { zoekt_repository_id: task.zoekt_repository_id })
+        publish_event(TaskFailedEvent, data: { zoekt_repository_id: task.zoekt_repository_id, task_id: task.id })
       end
 
       def publish_event(event, data:)

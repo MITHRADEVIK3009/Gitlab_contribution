@@ -59,6 +59,16 @@ RSpec.describe Preloaders::UserMemberRolesInGroupsPreloader, feature_category: :
               expect(result[sub_group_2.id]).to match_array(expected_abilities_2)
             end
 
+            it 'logs the query' do
+              expect(Gitlab::AppLogger).to receive(:info).with({
+                class: described_class.name,
+                user_id: user.id,
+                groups_count: 2
+              })
+
+              result
+            end
+
             it 'avoids N+1 queries' do
               control = ActiveRecord::QueryRecorder.new(skip_cached: false) do
                 described_class.new(groups: [sub_group_1], user: user).execute
@@ -101,6 +111,31 @@ RSpec.describe Preloaders::UserMemberRolesInGroupsPreloader, feature_category: :
 
             it 'returns all requested group IDs without the disabled ability' do
               expect(result[sub_group_1.id]).to match_array(expected_abilities.without(ability))
+            end
+          end
+
+          context 'when ActiveRecord::Relation of groups is passed' do
+            let(:groups_list) { Group.where(id: [sub_group_1.id, sub_group_2.id]) }
+
+            it 'returns all requested group IDs with their respective abilities', :aggregate_failures do
+              expect(result[sub_group_1.id]).to match_array(expected_abilities)
+              expect(result[sub_group_2.id]).to match_array(expected_abilities_2)
+            end
+          end
+
+          context 'when nil groups are passed' do
+            let(:groups_list) { nil }
+
+            it 'returns an empty hash' do
+              expect(result).to eq({})
+            end
+          end
+
+          context 'when nil user is passed' do
+            let(:user) { nil }
+
+            it 'returns an empty hash' do
+              expect(result).to eq({})
             end
           end
         end

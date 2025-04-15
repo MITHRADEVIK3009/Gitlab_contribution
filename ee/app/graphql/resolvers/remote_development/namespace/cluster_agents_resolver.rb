@@ -19,7 +19,7 @@ module Resolvers
 
           raise_resource_not_available_error! unless @object.group_namespace?
 
-          ::RemoteDevelopment::ClusterAgentsFinder.execute(
+          ::RemoteDevelopment::NamespaceClusterAgentsFinder.execute(
             namespace: @object,
             filter: args[:filter].downcase.to_sym,
             user: current_user

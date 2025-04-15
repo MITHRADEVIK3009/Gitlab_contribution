@@ -96,17 +96,59 @@ module API
 
                   get do
                     workflow = find_workflow!(params[:id])
-                    checkpoints = workflow.checkpoints.order(thread_ts: :desc) # rubocop:disable CodeReuse/ActiveRecord -- adding scope for order is no clearer
+                    checkpoints = workflow.checkpoints.ordered_with_writes
                     present paginate(checkpoints), with: ::API::Entities::Ai::DuoWorkflows::Checkpoint
+                  end
+
+                  namespace '/:checkpoint_id' do
+                    params do
+                      requires :checkpoint_id, type: Integer, desc: 'The ID of the checkpoint',
+                        documentation: { example: 1 }
+                    end
+                    get do
+                      workflow = find_workflow!(params[:id])
+                      checkpoint = workflow.checkpoints.with_checkpoint_writes.find_by_id(params[:checkpoint_id])
+
+                      not_found! unless checkpoint
+
+                      present checkpoint, with: ::API::Entities::Ai::DuoWorkflows::Checkpoint
+                    end
+                  end
+                end
+
+                namespace :checkpoint_writes_batch do
+                  params do
+                    requires :id, type: Integer, desc: 'The ID of the workflow'
+                    requires :thread_ts, type: String, desc: 'The thread ts'
+                    requires :checkpoint_writes, type: Array, allow_blank: false, desc: 'List of checkpoint writes' do
+                      requires :task, type: String, desc: 'The task id'
+                      requires :idx, type: Integer, desc: 'The index of checkpoint write'
+                      requires :channel, type: String, desc: 'The channel'
+                      requires :write_type, type: String, desc: 'The type of data'
+                      requires :data, type: String, desc: 'The checkpoint write data'
+                    end
+                  end
+                  post do
+                    workflow = find_workflow!(params[:id])
+                    result = ::Ai::DuoWorkflows::CreateCheckpointWriteBatchService.new(
+                      workflow: workflow,
+                      params: declared_params(include_missing: false).except(:id)
+                    ).execute
+
+                    bad_request!(result.message) if result.error?
+
+                    status :ok
                   end
                 end
 
                 namespace :events do
                   params do
                     requires :id, type: Integer, desc: 'The ID of the workflow'
-                    requires :event_type, type: String, values: %w[response message pause stop resume],
+                    requires :event_type, type: String, values: ::Ai::DuoWorkflows::Event.event_types.keys,
                       desc: 'The type of event'
                     requires :message, type: String, desc: "Message from the human"
+                    optional :correlation_id, type: String, desc: "Correlation ID for tracking events",
+                      regexp: ::Ai::DuoWorkflows::Event::UUID_REGEXP
                   end
                   post do
                     workflow = find_workflow!(params[:id])

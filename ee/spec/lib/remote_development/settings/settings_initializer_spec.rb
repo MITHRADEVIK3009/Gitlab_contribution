@@ -4,13 +4,17 @@ require "fast_spec_helper"
 
 RSpec.describe RemoteDevelopment::Settings::SettingsInitializer,
   feature_category: :workspaces do
+  include_context "with remote development shared fixtures"
+
   let(:all_possible_requested_setting_names) { RemoteDevelopment::Settings::DefaultSettings.default_settings.keys }
   let(:requested_setting_names) { all_possible_requested_setting_names }
   let(:context) do
     { requested_setting_names: requested_setting_names }
   end
 
-  let(:default_devfile_yaml) { ::RemoteDevelopment::Settings::DefaultSettings::DEFAULT_DEVFILE_YAML }
+  let(:default_devfile_yaml) do
+    read_devfile_yaml("example.default_devfile.yaml.erb")
+  end
 
   subject(:returned_value) do
     described_class.init(context)
@@ -27,7 +31,6 @@ RSpec.describe RemoteDevelopment::Settings::SettingsInitializer,
             :annotations,
             :default_branch_name,
             :default_devfile_yaml,
-            :default_max_hours_before_termination,
             :default_resources_per_workspace_container,
             :default_runtime_class,
             :full_reconciliation_interval_seconds,
@@ -35,13 +38,13 @@ RSpec.describe RemoteDevelopment::Settings::SettingsInitializer,
             :image_pull_secrets,
             :labels,
             :max_active_hours_before_stop,
-            :max_hours_before_termination_limit,
             :max_resources_per_workspace,
             :max_stopped_hours_before_termination,
             :network_policy_egress,
             :network_policy_enabled,
             :partial_reconciliation_interval_seconds,
             :project_cloner_image,
+            :shared_namespace,
             :tools_injector_image,
             :use_kubernetes_user_namespaces,
             :workspaces_per_user_quota,
@@ -52,7 +55,6 @@ RSpec.describe RemoteDevelopment::Settings::SettingsInitializer,
           annotations: {},
           default_branch_name: nil,
           default_devfile_yaml: default_devfile_yaml,
-          default_max_hours_before_termination: 24,
           default_resources_per_workspace_container: {},
           default_runtime_class: "",
           full_reconciliation_interval_seconds: 3600,
@@ -60,7 +62,6 @@ RSpec.describe RemoteDevelopment::Settings::SettingsInitializer,
           image_pull_secrets: [],
           labels: {},
           max_active_hours_before_stop: 36,
-          max_hours_before_termination_limit: 120,
           max_resources_per_workspace: {},
           max_stopped_hours_before_termination: 744,
           network_policy_egress: [{
@@ -70,7 +71,9 @@ RSpec.describe RemoteDevelopment::Settings::SettingsInitializer,
           network_policy_enabled: true,
           partial_reconciliation_interval_seconds: 10,
           project_cloner_image: "alpine/git:2.45.2",
-          tools_injector_image: "registry.gitlab.com/gitlab-org/workspaces/gitlab-workspaces-tools:4.0.0",
+          shared_namespace: "",
+          tools_injector_image:
+            RemoteDevelopment::WorkspaceOperations::WorkspaceOperationsConstants::WORKSPACE_TOOLS_IMAGE,
           use_kubernetes_user_namespaces: false,
           workspaces_per_user_quota: -1,
           workspaces_quota: -1
@@ -80,7 +83,6 @@ RSpec.describe RemoteDevelopment::Settings::SettingsInitializer,
           annotations: Hash,
           default_branch_name: String,
           default_devfile_yaml: String,
-          default_max_hours_before_termination: Integer,
           default_resources_per_workspace_container: Hash,
           default_runtime_class: String,
           full_reconciliation_interval_seconds: Integer,
@@ -88,14 +90,14 @@ RSpec.describe RemoteDevelopment::Settings::SettingsInitializer,
           image_pull_secrets: Array,
           labels: Hash,
           max_active_hours_before_stop: Integer,
-          max_hours_before_termination_limit: Integer,
           max_resources_per_workspace: Hash,
           max_stopped_hours_before_termination: Integer,
           network_policy_egress: Array,
-          network_policy_enabled: Object,
+          network_policy_enabled: :Boolean,
           partial_reconciliation_interval_seconds: Integer,
           project_cloner_image: String,
           tools_injector_image: String,
+          shared_namespace: String,
           use_kubernetes_user_namespaces: :Boolean,
           workspaces_per_user_quota: Integer,
           workspaces_quota: Integer

@@ -44,6 +44,39 @@ RSpec.describe Ci::Pipeline, feature_category: :continuous_integration do
     end
   end
 
+  describe '.latest_limited_pipeline_ids_per_source', feature_category: :security_policy_management do
+    let_it_be(:push_pipeline_1) { create(:ci_pipeline, :success, project: project, source: Enums::Ci::Pipeline.sources[:push], sha: 'sha') }
+    let_it_be(:web_pipeline) { create(:ci_pipeline, :manual, project: project, source: Enums::Ci::Pipeline.sources[:web], sha: 'sha') }
+    let_it_be(:merge_request_pipeline_1) { create(:ci_pipeline, :failed, project: project, source: Enums::Ci::Pipeline.sources[:merge_request_event], sha: 'sha') }
+    let_it_be(:security_policy_pipeline) { create(:ci_pipeline, :success, project: project, source: Enums::Ci::Pipeline.sources[:security_orchestration_policy], sha: 'sha') }
+
+    let_it_be(:push_pipeline_2) { create(:ci_pipeline, :success, project: project, source: Enums::Ci::Pipeline.sources[:push], sha: 'sha') }
+    let_it_be(:merge_request_pipeline_2) { create(:ci_pipeline, :success, project: project, source: Enums::Ci::Pipeline.sources[:merge_request_event], sha: 'sha') }
+    let_it_be(:web_pipeline_with_different_sha) { create(:ci_pipeline, :success, project: project, source: Enums::Ci::Pipeline.sources[:web], sha: 'sha2') }
+
+    let_it_be(:pipelines) { project.all_pipelines }
+
+    it 'returns expected pipeline ids' do
+      expect(described_class.latest_limited_pipeline_ids_per_source(pipelines, 'sha'))
+        .to contain_exactly(web_pipeline, security_policy_pipeline, push_pipeline_2, merge_request_pipeline_2)
+    end
+
+    context 'when there are more pipelines than the limit' do
+      let_it_be(:limit) { 5 }
+      let_it_be(:extra_pipelines) do
+        create_list(:ci_pipeline, 3, :success, project: project, source: Enums::Ci::Pipeline.sources[:schedule], sha: 'sha')
+      end
+
+      it 'limits the number of pipelines processed' do
+        stub_const('::EE::Ci::Pipeline::LATEST_PIPELINES_LIMIT', limit)
+
+        result = described_class.latest_limited_pipeline_ids_per_source(pipelines, 'sha')
+
+        expect(result).to contain_exactly(extra_pipelines.last, merge_request_pipeline_2, push_pipeline_2)
+      end
+    end
+  end
+
   describe '#batch_lookup_report_artifact_for_file_type' do
     shared_examples '#batch_lookup_report_artifact_for_file_type' do |file_type, license|
       context 'when feature is available' do
@@ -180,6 +213,10 @@ RSpec.describe Ci::Pipeline, feature_category: :continuous_integration do
       let(:redis_spy) { instance_spy(Redis) }
       let(:pipeline_id) { pipeline.id }
       let(:cache_key) { Ci::CompareSecurityReportsService.transition_cache_key(pipeline_id: pipeline_id) }
+
+      before do
+        allow(redis_spy).to receive(:ttl).and_return(10) # to allow event tracking Redis call
+      end
 
       it "sets the polling redis key for mr security widget when transitioning to: #{transition}" do
         expect(Gitlab::Redis::SharedState).to receive(:with).and_yield(redis_spy).at_least(:once)
@@ -532,6 +569,40 @@ RSpec.describe Ci::Pipeline, feature_category: :continuous_integration do
         end
       end
     end
+
+    describe 'ci_repository_xray_artifact_created event on pipeline completed' do
+      context 'when pipeline has a repository x-ray job artifact' do
+        let!(:pipeline_with_xray) do
+          create(:ci_empty_pipeline, status: :created, project: project, user: user).tap do |p|
+            create(:ee_ci_build, :repository_xray, pipeline: p, project: project)
+          end
+        end
+
+        subject(:succeed) { pipeline_with_xray.succeed }
+
+        it 'triggers `ci_repository_xray_artifact_created` events' do
+          # we have to include the `completed_pipeline_execution` event in the check, otherwise the test will fail
+          expected_events = %w[completed_pipeline_execution ci_repository_xray_artifact_created]
+          xray_usage_metrics = [
+            'redis_hll_counters.count_distinct_project_id_from_ci_repository_xray_artifact_created_monthly',
+            'redis_hll_counters.count_distinct_project_id_from_ci_repository_xray_artifact_created_weekly'
+          ]
+
+          expect { succeed }.to trigger_internal_events(*expected_events).with(
+            project: project,
+            user: user
+          ).and increment_usage_metrics(xray_usage_metrics)
+        end
+      end
+
+      context 'when pipeline does not have a repository x-ray job artifact' do
+        it_behaves_like 'internal event not tracked' do
+          subject { pipeline.succeed }
+
+          let(:event) { 'ci_repository_xray_artifact_created' }
+        end
+      end
+    end
   end
 
   describe '#latest_merged_result_pipeline?' do
@@ -745,17 +816,7 @@ RSpec.describe Ci::Pipeline, feature_category: :continuous_integration do
           create(:ee_ci_build, :cyclonedx, pipeline: pipeline, project: project, ci_stage: create(:ci_stage))
         end
 
-        context 'when dependency_scanning_for_pipelines_with_cyclonedx_reports is enabled' do
-          it { is_expected.to be_truthy }
-        end
-
-        context 'when dependency_scanning_for_pipelines_with_cyclonedx_reports is disabled' do
-          before do
-            stub_feature_flags(dependency_scanning_for_pipelines_with_cyclonedx_reports: false)
-          end
-
-          it { is_expected.to be_falsey }
-        end
+        it { is_expected.to be_truthy }
       end
     end
   end

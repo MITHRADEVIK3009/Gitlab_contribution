@@ -14,14 +14,17 @@ import {
   requirementEvents,
 } from 'ee/compliance_dashboard/components/frameworks_report/edit_framework/constants';
 import waitForPromises from 'helpers/wait_for_promises';
-import { mockRequirementControls, mockRequirements } from 'ee_jest/compliance_dashboard/mock_data';
+import {
+  mockGitLabStandardControls,
+  mockRequirements,
+} from 'ee_jest/compliance_dashboard/mock_data';
 
 describe('RequirementModal', () => {
   let wrapper;
 
   const defaultProps = {
     requirement: { ...emptyRequirement, index: null },
-    requirementControls: mockRequirementControls,
+    gitlabStandardControls: mockGitLabStandardControls,
     isNewFramework: true,
   };
 
@@ -142,8 +145,6 @@ describe('RequirementModal', () => {
             requirement: {
               description,
               name,
-              controlExpression:
-                '{"operator":"AND","conditions":[{"id":"scanner_sast_running","field":"scanner_sast_running","operator":"=","value":true},{"id":"default_branch_protected","field":"default_branch_protected","operator":"=","value":true}]}',
             },
           },
         ],
@@ -164,7 +165,7 @@ describe('RequirementModal', () => {
     createComponent({
       requirement: { ...mockRequirements[0], index: 0 },
       isNewFramework: false,
-      requirementControls: mockRequirementControls,
+      gitlabStandardControls: mockGitLabStandardControls,
     });
     await fillForm('Updated Name', 'Updated Description', [
       'scanner_sast_running',
@@ -180,8 +181,25 @@ describe('RequirementModal', () => {
             description: 'Updated Description',
             id: mockRequirements[0].id,
             __typename: 'ComplianceManagement::Requirement',
-            controlExpression:
-              '{"operator":"AND","conditions":[{"id":"scanner_sast_running","field":"scanner_sast_running","operator":"=","value":true},{"id":"default_branch_protected","field":"default_branch_protected","operator":"=","value":true}]}',
+            complianceRequirementsControls: {
+              nodes: [],
+            },
+            stagedControls: [
+              {
+                controlType: 'internal',
+                displayName: 'SAST Running',
+                expression: '{"field":"scanner_sast_running","operator":"=","value":true}',
+                id: undefined,
+                name: 'scanner_sast_running',
+              },
+              {
+                controlType: 'internal',
+                displayName: 'Default branch protected',
+                expression: '{"field":"default_branch_protected","operator":"=","value":true}',
+                id: undefined,
+                name: 'default_branch_protected',
+              },
+            ],
           },
           index: 0,
         },
@@ -216,7 +234,51 @@ describe('RequirementModal', () => {
       expect(findDescriptionInputGroup().attributes('state')).toBe('true');
     });
 
-    it('emits save event with requirement data', async () => {
+    it('validates that name and description cannot be empty strings', async () => {
+      await fillForm(' ', ' ');
+      submitModalForm();
+      await waitForPromises();
+      expect(findNameInputGroup().attributes('state')).toBeUndefined();
+      expect(findDescriptionInputGroup().attributes('state')).toBeUndefined();
+    });
+
+    it('validates that name cannot exceed 255 characters', async () => {
+      const longName = 'a'.repeat(256);
+      await fillForm(longName, 'Test Description');
+      submitModalForm();
+      await waitForPromises();
+      expect(findNameInputGroup().attributes('state')).toBeUndefined();
+      expect(wrapper.emitted(requirementEvents.create)).toBeUndefined();
+    });
+
+    it('validates that name with exactly 255 characters is valid', async () => {
+      const validName = 'a'.repeat(255);
+      await fillForm(validName, 'Test Description');
+      submitModalForm();
+      await waitForPromises();
+      expect(findNameInputGroup().attributes('state')).toBe('true');
+      expect(wrapper.emitted(requirementEvents.create)).toBeDefined();
+    });
+
+    it('validates that description cannot exceed 500 characters', async () => {
+      const longDescription = 'a'.repeat(501);
+      await fillForm('Test Name', longDescription);
+      submitModalForm();
+      await waitForPromises();
+      expect(findDescriptionInputGroup().attributes('state')).toBeUndefined();
+      expect(wrapper.emitted(requirementEvents.create)).toBeUndefined();
+    });
+
+    it('validates that description with exactly 500 characters is valid', async () => {
+      const validDescription = 'a'.repeat(500);
+      await fillForm('Test Name', validDescription);
+      submitModalForm();
+      await waitForPromises();
+      expect(findDescriptionInputGroup().attributes('state')).toBe('true');
+      expect(wrapper.emitted(requirementEvents.create)).toBeDefined();
+    });
+
+    it('emits save event with requirement data when form is valid', async () => {
       const name = 'Test Name';
       const description = 'Test Description';
       await fillForm(name, description);
@@ -229,11 +291,350 @@ describe('RequirementModal', () => {
             requirement: {
               description,
               name,
-              controlExpression: null,
+              stagedControls: [],
             },
           },
         ],
       ]);
+    });
+  });
+
+  describe('External Controls', () => {
+    beforeEach(() => {
+      createComponent();
+    });
+
+    const findAddExternalControlButton = () => wrapper.findByTestId('add-external-control-button');
+    const findExternalUrlInput = (index) => wrapper.findByTestId(`external-url-input-${index}`);
+    const findExternalControlEditButton = (index) =>
+      wrapper.findByTestId(`external-control-edit-button-${index}`);
+    const findExternalControlCloseButton = (index) =>
+      wrapper.findByTestId(`external-control-close-button-${index}`);
+    const findExternalControlSummary = (index) =>
+      wrapper.findByTestId(`external-control-summary-${index}`);
+    const findExternalSecretInput = (index) =>
+      wrapper.findByTestId(`external-secret-input-${index}`);
+
+    it('renders external control form when adding external control', async () => {
+      await findAddExternalControlButton().vm.$emit('click');
+      await nextTick();
+      expect(findExternalUrlInput(1).exists()).toBe(true);
+      expect(findExternalSecretInput(1).exists()).toBe(true);
+    });
+
+    it('saves requirement with external control data', async () => {
+      await findAddExternalControlButton().vm.$emit('click');
+      await nextTick();
+
+      const externalUrl = 'https://api.example.com';
+      const secretToken = 'secret123';
+
+      await findExternalUrlInput(1).vm.$emit('input', externalUrl);
+      await findExternalSecretInput(1).vm.$emit('input', secretToken);
+      await fillForm('Test Name', 'Test Description');
+
+      submitModalForm();
+      await waitForPromises();
+
+      expect(wrapper.emitted(requirementEvents.create)[0][0].requirement.stagedControls).toEqual([
+        {
+          controlType: 'external',
+          externalUrl,
+          secretToken,
+          name: 'external_control',
+          expression: null,
+        },
+      ]);
+    });
+
+    it('loads and displays existing external control fields', async () => {
+      const existingRequirement = {
+        ...mockRequirements[0],
+        complianceRequirementsControls: {
+          nodes: [
+            {
+              id: '1',
+              name: 'external_control',
+              controlType: 'external',
+              externalUrl: 'https://api.example.com',
+              secretToken: 'secret123',
+            },
+          ],
+        },
+      };
+
+      createComponent({ requirement: existingRequirement });
+      await nextTick();
+
+      expect(findExternalControlSummary(0).exists()).toBe(true);
+      const editButton = findExternalControlEditButton(0);
+      expect(editButton.exists()).toBe(true);
+
+      await editButton.vm.$emit('click');
+      await nextTick();
+
+      expect(findExternalUrlInput(0).attributes('value')).toBe('https://api.example.com');
+      expect(findExternalSecretInput(0).exists()).toBe(true);
+
+      const closeButton = findExternalControlCloseButton(0);
+      expect(closeButton.exists()).toBe(true);
+
+      await closeButton.vm.$emit('click');
+      await nextTick();
+
+      const summaryText = findExternalControlSummary(0).text();
+      expect(summaryText).toContain('Send via: https://api.example.com');
+      expect(summaryText).toContain('External');
+    });
+
+    it('does not display the edit or close button when the external control is new', async () => {
+      await findAddExternalControlButton().vm.$emit('click');
+      await nextTick();
+
+      expect(findExternalControlEditButton(0).exists()).toBe(false);
+      expect(findExternalControlCloseButton(0).exists()).toBe(false);
+    });
+
+    it('resets the external url when the close button is clicked', async () => {
+      const existingRequirement = {
+        ...mockRequirements[0],
+        complianceRequirementsControls: {
+          nodes: [
+            {
+              id: '1',
+              name: 'external_control',
+              controlType: 'external',
+              externalUrl: 'https://api.example.com',
+              secretToken: 'secret123',
+            },
+          ],
+        },
+      };
+
+      createComponent({ requirement: existingRequirement });
+      await nextTick();
+
+      expect(findExternalControlSummary(0).exists()).toBe(true);
+      const editButton = findExternalControlEditButton(0);
+      await editButton.vm.$emit('click');
+      await nextTick();
+
+      await findExternalUrlInput(0).vm.$emit('input', 'https://newapi.example.com');
+      await nextTick();
+
+      expect(findExternalUrlInput(0).attributes('value')).toBe('https://newapi.example.com');
+
+      const closeButton = findExternalControlCloseButton(0);
+      await closeButton.vm.$emit('click');
+      await nextTick();
+
+      const summaryText = findExternalControlSummary(0).text();
+      expect(summaryText).toContain('Send via: https://api.example.com');
+      expect(summaryText).toContain('External');
+    });
+
+    it('allows mixing external and internal controls', async () => {
+      await findAddExternalControlButton().vm.$emit('click');
+      await addControl('scanner_sast_running', 1);
+      await nextTick();
+
+      expect(findExternalUrlInput(1).exists()).toBe(true);
+      expect(findControlAtIndex(2).exists()).toBe(true);
+    });
+
+    it('respects maximum control limit for external controls', async () => {
+      for (let i = 0; i < 5; i += 1) {
+        // eslint-disable-next-line no-await-in-loop
+        await findAddExternalControlButton().vm.$emit('click');
+      }
+
+      expect(findAddExternalControlButton().attributes('disabled')).toBeDefined();
+    });
+
+    describe('External Control Validations', () => {
+      beforeEach(() => {
+        createComponent();
+      });
+
+      const findExternalUrlInputGroup = (index) =>
+        wrapper.findByTestId(`external-url-input-group-${index}`);
+      const findExternalSecretInputGroup = (index) =>
+        wrapper.findByTestId(`external-secret-input-group-${index}`);
+
+      it.each([' ', 'not-a-url', 'api.example.com', 'ftp://api.example.com'])(
+        'flags %s as an invalid URL',
+        async (value) => {
+          await findAddExternalControlButton().vm.$emit('click');
+          await nextTick();
+
+          await findExternalUrlInput(1).vm.$emit('input', value);
+          await fillForm('Test Name', 'Test Description');
+          submitModalForm();
+          await waitForPromises();
+          await nextTick();
+
+          expect(findExternalUrlInput(1).attributes('state')).toBeUndefined();
+          expect(wrapper.emitted(requirementEvents.create)).toBeUndefined();
+        },
+      );
+
+      it.each(['https://api.example.com', 'https://api.example.com'])(
+        'flags %s as a valid URL',
+        async (value) => {
+          await findAddExternalControlButton().vm.$emit('click');
+          await nextTick();
+
+          await findExternalUrlInput(1).vm.$emit('input', value);
+          await fillForm('Test Name', 'Test Description');
+          submitModalForm();
+          await waitForPromises();
+          await nextTick();
+
+          expect(findExternalUrlInputGroup(1).attributes('state')).toBe('true');
+        },
+      );
+
+      it('validates secret token is not empty', async () => {
+        await findAddExternalControlButton().vm.$emit('click');
+        await nextTick();
+
+        await findExternalUrlInput(1).vm.$emit('input', 'https://api.example.com');
+        await findExternalSecretInput(1).vm.$emit('input', '');
+        await fillForm('Test Name', 'Test Description');
+        submitModalForm();
+        await waitForPromises();
+        await nextTick();
+
+        expect(findExternalSecretInput(1).attributes('state')).toBeUndefined();
+        expect(wrapper.emitted(requirementEvents.create)).toBeUndefined();
+
+        await findExternalSecretInput(1).vm.$emit('input', 'secret123');
+        submitModalForm();
+        await waitForPromises();
+        await nextTick();
+
+        expect(findExternalSecretInputGroup(1).attributes('state')).toBe('true');
+      });
+
+      it('flags multiple external controls as invalid if any are invalid', async () => {
+        await findAddExternalControlButton().vm.$emit('click');
+        await findAddExternalControlButton().vm.$emit('click');
+        await nextTick();
+
+        await findExternalUrlInput(1).vm.$emit('input', 'https://api1.example.com');
+        await findExternalSecretInput(1).vm.$emit('input', 'secret1');
+
+        await findExternalUrlInput(2).vm.$emit('input', 'not-a-url');
+        await findExternalSecretInput(2).vm.$emit('input', 'secret2');
+
+        await fillForm('Test Name', 'Test Description');
+        submitModalForm();
+        await waitForPromises();
+        await nextTick();
+
+        expect(findExternalUrlInputGroup(1).attributes('state')).toBe('true');
+        expect(findExternalUrlInputGroup(2).attributes('state')).toBeUndefined();
+        expect(wrapper.emitted(requirementEvents.create)).toBeUndefined();
+      });
+
+      it('flags multiple external controls as valid if all are valid', async () => {
+        await findAddExternalControlButton().vm.$emit('click');
+        await findAddExternalControlButton().vm.$emit('click');
+        await nextTick();
+
+        await findExternalUrlInput(1).vm.$emit('input', 'https://api1.example.com');
+        await findExternalSecretInput(1).vm.$emit('input', 'secret1');
+
+        await findExternalUrlInput(2).vm.$emit('input', 'https://api2.example.com');
+        await findExternalSecretInput(2).vm.$emit('input', 'secret2');
+
+        await fillForm('Test Name', 'Test Description');
+        submitModalForm();
+        await waitForPromises();
+        await nextTick();
+
+        expect(findExternalUrlInputGroup(1).attributes('state')).toBe('true');
+        expect(findExternalUrlInputGroup(2).attributes('state')).toBe('true');
+        expect(wrapper.emitted(requirementEvents.create)).toBeDefined();
+      });
+
+      it('validates internal controls are valid', async () => {
+        await addControl('scanner_sast_running');
+        await fillForm('Test Name', 'Test Description');
+        submitModalForm();
+        await waitForPromises();
+        await nextTick();
+
+        expect(wrapper.emitted(requirementEvents.create)).toBeDefined();
+      });
+    });
+  });
+
+  describe('Control expression handling', () => {
+    beforeEach(() => {
+      createComponent();
+      jest.spyOn(wrapper.vm, 'handleSubmit').mockImplementation(() => {});
+    });
+
+    it('preserves expression when it is already a string', () => {
+      wrapper.vm.controls = [
+        {
+          name: 'test_control',
+          expression: '{"field":"test_control","operator":"=","value":true}',
+        },
+      ];
+
+      wrapper.vm.handleSubmit(mockEvent);
+      expect(wrapper.vm.handleSubmit).toHaveBeenCalled();
+
+      const processedControls = wrapper.vm.controls.map((control) => {
+        if (!control) return null;
+        if (control.expression) {
+          if (typeof control.expression === 'string') {
+            return {
+              ...control,
+              expression: control.expression,
+            };
+          }
+        }
+        return control;
+      });
+
+      expect(processedControls[0].expression).toBe(
+        '{"field":"test_control","operator":"=","value":true}',
+      );
+    });
+
+    it('stringifies expression when it is an object', () => {
+      wrapper.vm.controls = [
+        {
+          name: 'test_control',
+          expression: { field: 'test_control', operator: '=', value: true },
+        },
+      ];
+
+      wrapper.vm.handleSubmit(mockEvent);
+
+      const processedControls = wrapper.vm.controls.map((control) => {
+        if (!control) return null;
+        if (control.expression) {
+          if (typeof control.expression === 'string') {
+            return {
+              ...control,
+              expression: control.expression,
+            };
+          }
+          return {
+            ...control,
+            expression: JSON.stringify(control.expression),
+          };
+        }
+        return control;
+      });
+
+      expect(processedControls[0].expression).toBe(
+        '{"field":"test_control","operator":"=","value":true}',
+      );
     });
   });
 });

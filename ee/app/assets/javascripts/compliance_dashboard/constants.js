@@ -42,7 +42,9 @@ export const ROUTE_PROJECTS = 'projects';
 export const ROUTE_FRAMEWORKS = 'frameworks';
 export const ROUTE_NEW_FRAMEWORK = 'new_framework';
 export const ROUTE_NEW_FRAMEWORK_SUCCESS = 'new_framework_success';
+export const ROUTE_BLANK_FRAMEWORK = 'blank_framework';
 export const ROUTE_EDIT_FRAMEWORK = 'frameworks/:id';
+export const ROUTE_EXPORT_FRAMEWORK = 'frameworks/:id.json';
 export const FRAMEWORKS_LABEL_BACKGROUND = '#737278';
 
 export const FRAMEWORKS_FILTER_TYPE_PROJECT = 'project';
@@ -61,24 +63,34 @@ export const FRAMEWORKS_FILTER_VALUE_NO_FRAMEWORK = {
 export const i18n = {
   newFramework: s__('ComplianceFrameworks|New framework'),
   newFrameworkButtonMessage: s__(
-    'ComplianceFrameworks|You can only create the compliance framework in top-level group %{linkStart}namespace%{linkEnd}',
+    'ComplianceFrameworks|You must create compliance frameworks in top-level group %{linkStart}namespace%{linkEnd}',
+  ),
+  tooltipMessageNoAccess: s__(
+    'ComplianceFrameworks|You must have the Owner role for the top-level group %{strongStart}namespace%{strongEnd}',
+  ),
+  heading: __('Compliance center'),
+  subheading: s__(
+    'Compliance Center|Report and manage compliance status, violations, and compliance frameworks for the group. %{linkStart}Learn more%{linkEnd}.',
   ),
   frameworksTab: s__('Compliance Center|Frameworks'),
   projectsTab: __('Projects'),
-  heading: __('Compliance center'),
-  standardsAdherenceTab: s__('Compliance Center|Standards Adherence'),
-  subheading: s__(
-    'Compliance Center|Report and manage standards adherence, violations, and compliance frameworks for the group. %{linkStart}Learn more%{linkEnd}.',
-  ),
+  projectTab: __('Project'),
+  standardsAdherenceTab: s__('Compliance Center|Compliance status'),
   violationsTab: s__('Compliance Center|Violations'),
 };
 
-export const POLICY_SCOPES_DOCS_URL = `${DOCS_URL_IN_EE_DIR}/user/application_security/policies/index.html#scope`;
+export const POLICY_SCOPES_DOCS_URL = `${DOCS_URL_IN_EE_DIR}/user/application_security/policies/_index.html#scope`;
 
 export const CREATE_FRAMEWORKS_DOCS_URL = `${DOCS_URL_IN_EE_DIR}/user/group/compliance_frameworks.html#prerequisites`;
+
+export const STANDARDS_ADHERENCE_DOCS_URL = `${DOCS_URL_IN_EE_DIR}/user/compliance/compliance_center/compliance_status_report/`;
 
 export const FEEDBACK_ISSUE_URL = 'https://gitlab.com/gitlab-org/gitlab/-/issues/481586';
 
 export const GRAPHQL_FIELD_MISSING_ERROR_MESSAGE = __(
   'Your GitLab instance is currently being updated. Please try again later.',
 );
+
+export const EXTERNAL_CONTROL_LABEL = s__('ComplianceFrameworks|External');
+export const EXTERNAL_CONTROL_URL_LABEL = s__('ComplianceFrameworks|Send via:');
+export const UNKNOWN_CONTROL_LABEL = s__('ComplianceFrameworks|Unknown');

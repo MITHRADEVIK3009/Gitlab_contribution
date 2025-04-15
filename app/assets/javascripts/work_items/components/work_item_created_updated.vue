@@ -6,7 +6,7 @@ import { WORKSPACE_PROJECT } from '~/issues/constants';
 import TimeAgoTooltip from '~/vue_shared/components/time_ago_tooltip.vue';
 import ConfidentialityBadge from '~/vue_shared/components/confidentiality_badge.vue';
 import workItemByIidQuery from '../graphql/work_item_by_iid.query.graphql';
-import { isNotesWidget } from '../utils';
+import { findNotesWidget } from '../utils';
 import WorkItemStateBadge from './work_item_state_badge.vue';
 import WorkItemTypeIcon from './work_item_type_icon.vue';
 
@@ -56,8 +56,17 @@ export default {
     workItemIconName() {
       return this.workItem?.workItemType?.iconName;
     },
+    workItemMovedToWorkItemUrl() {
+      return this.workItem?.movedToWorkItemUrl;
+    },
+    workItemDuplicatedToWorkItemUrl() {
+      return this.workItem?.duplicatedToWorkItemUrl;
+    },
+    workItemPromotedToEpicUrl() {
+      return this.workItem?.promotedToEpicUrl;
+    },
     isDiscussionLocked() {
-      return this.workItem?.widgets?.find(isNotesWidget)?.discussionLocked;
+      return findNotesWidget(this.workItem)?.discussionLocked;
     },
     isWorkItemConfidential() {
       return this.workItem?.confidential;
@@ -93,7 +102,13 @@ export default {
     <gl-loading-icon inline />
   </div>
   <div v-else class="gl-mb-3 gl-mt-3 gl-text-subtle">
-    <work-item-state-badge v-if="workItemState" :work-item-state="workItemState" />
+    <work-item-state-badge
+      v-if="workItemState"
+      :work-item-state="workItemState"
+      :duplicated-to-work-item-url="workItemDuplicatedToWorkItemUrl"
+      :moved-to-work-item-url="workItemMovedToWorkItemUrl"
+      :promoted-to-epic-url="workItemPromotedToEpicUrl"
+    />
     <gl-loading-icon v-if="updateInProgress" inline />
     <confidentiality-badge
       v-if="isWorkItemConfidential"
@@ -121,6 +136,7 @@ export default {
             :title="author.name"
             :data-user-id="authorId"
             :href="author.webUrl"
+            data-testid="work-item-author"
           >
             {{ author.name }}
           </gl-avatar-link>

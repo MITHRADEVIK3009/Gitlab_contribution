@@ -5,21 +5,25 @@ module Security
     class UpdateApprovalsService
       include Gitlab::Utils::StrongMemoize
       include VulnerabilityStatesHelper
+      include ::Security::ScanResultPolicies::PolicyLogger
+      include ::Security::ScanResultPolicies::RelatedPipelines
 
-      attr_reader :pipeline, :merge_request, :approval_rules
+      ViolationResult = Struct.new(:violated, :newly_detected, :previously_existing, keyword_init: true)
+
+      attr_reader :pipeline, :merge_request
 
       def initialize(merge_request:, pipeline:)
         @pipeline = pipeline
         @merge_request = merge_request
-        @approval_rules = merge_request.approval_rules.scan_finding
       end
 
       def execute
-        pipeline_complete = pipeline.complete_or_manual?
+        unless pipeline_with_security_reports_exists?
+          log_update_approval_rule('No security reports found for the pipeline', **validation_context)
+          return
+        end
 
-        return unless pipeline_complete
-        return unless pipeline.can_store_security_reports?
-
+        approval_rules = merge_request.approval_rules.scan_finding
         approval_rules_with_newly_detected_states = filter_newly_detected_rules(:scan_finding, approval_rules)
         return if approval_rules_with_newly_detected_states.empty?
 
@@ -33,14 +37,25 @@ module Security
 
       private
 
+      def pipeline_with_security_reports_exists?
+        # First check if our pipeline has reports before looking up related pipelines
+        return true if pipeline.can_store_security_reports?
+
+        related_pipeline_with_security_reports_exists?
+      end
+
+      def related_pipeline_with_security_reports_exists?
+        related_pipelines(pipeline).with_reports(::Ci::JobArtifact.security_reports).exists?
+      end
+
       def validation_context
-        { pipeline_ids: related_pipeline_ids, target_pipeline_ids: related_target_pipeline_ids }
+        { pipeline_ids: related_source_pipeline_ids, target_pipeline_ids: related_target_pipeline_ids }
       end
 
       delegate :project, to: :pipeline
 
       def evaluate_rules(approval_rules)
-        log_update_approval_rule('Evaluating MR approval rules from scan result policies', **validation_context)
+        log_update_approval_rule('Evaluating scan_finding rules from approval policies', **validation_context)
 
         approval_rules.each do |merge_request_approval_rule|
           approval_rule = merge_request_approval_rule.try(:source_rule) || merge_request_approval_rule
@@ -63,16 +78,19 @@ module Security
             next true
           end
 
-          approval_rule_violated, violation_data = violates_approval_rule?(approval_rule)
+          violation_result = violates_approval_rule?(approval_rule)
 
-          if approval_rule_violated
+          if violation_result.violated
             log_update_approval_rule(
               'Updating MR approval rule',
               reason: 'scan_finding rule violated',
               approval_rule_id: approval_rule.id,
               approval_rule_name: approval_rule.name
             )
-            fail_evaluation_with_data!(merge_request_approval_rule, **violation_data)
+            fail_evaluation_with_data!(merge_request_approval_rule,
+              newly_detected: violation_result.newly_detected,
+              previously_existing: violation_result.previously_existing
+            )
           else
             evaluation.pass!(merge_request_approval_rule)
           end
@@ -80,18 +98,44 @@ module Security
       end
 
       def log_update_approval_rule(message, **attributes)
-        default_attributes = {
-          event: 'update_approvals',
-          merge_request_id: merge_request.id,
-          merge_request_iid: merge_request.iid,
-          project_path: project.full_path
-        }
-        Gitlab::AppJsonLogger.info(message: message, **default_attributes.merge(attributes))
+        log_policy_evaluation('update_approvals', message,
+          project: project, merge_request_id: merge_request.id, merge_request_iid: merge_request.iid, **attributes)
       end
 
       def violates_approval_rule?(approval_rule)
+        pipeline_uuids = pipeline_findings_uuids(approval_rule)
+
+        return ViolationResult.new(violated: false) if only_newly_detected?(approval_rule) && pipeline_uuids.empty?
+
+        violates_vulnerabilities_allowed?(approval_rule, pipeline_uuids)
+      end
+
+      def violates_vulnerabilities_allowed?(approval_rule, pipeline_uuids)
+        vulnerabilities_allowed = approval_rule.vulnerabilities_allowed
         target_pipeline_uuids = target_pipeline_findings_uuids(approval_rule)
-        findings_count_violated?(approval_rule, target_pipeline_uuids)
+        new_uuids = pipeline_uuids - target_pipeline_uuids
+
+        if only_newly_detected?(approval_rule)
+          violated = new_uuids.count > vulnerabilities_allowed
+          return ViolationResult.new(violated: violated, newly_detected: new_uuids)
+        end
+
+        vulnerabilities_count = vulnerabilities_count_for_uuids(pipeline_uuids + target_pipeline_uuids, approval_rule)
+        previously_existing_uuids = (pipeline_uuids + target_pipeline_uuids - new_uuids).uniq
+
+        if vulnerabilities_count[:exceeded_allowed_count]
+          return ViolationResult.new(
+            violated: true, newly_detected: new_uuids, previously_existing: previously_existing_uuids
+          )
+        end
+
+        total_count = vulnerabilities_count[:count]
+        total_count += new_uuids.count if include_newly_detected?(approval_rule)
+
+        violated = total_count > vulnerabilities_allowed
+        ViolationResult.new(
+          violated: violated, newly_detected: new_uuids, previously_existing: previously_existing_uuids
+        )
       end
 
       def missing_scans(approval_rule)
@@ -106,7 +150,7 @@ module Security
       end
 
       def pipeline_security_scan_types
-        security_scan_types(related_pipeline_ids)
+        security_scan_types(related_source_pipeline_ids)
       end
       strong_memoize_attr :pipeline_security_scan_types
 
@@ -116,34 +160,9 @@ module Security
       strong_memoize_attr :target_pipeline_security_scan_types
 
       def target_pipeline
-        merge_request.latest_scan_finding_comparison_pipeline
+        target_pipeline_for_merge_request(merge_request, :scan_finding)
       end
       strong_memoize_attr :target_pipeline
-
-      def findings_count_violated?(approval_rule, target_pipeline_uuids)
-        vulnerabilities_allowed = approval_rule.vulnerabilities_allowed
-
-        pipeline_uuids = pipeline_findings_uuids(approval_rule)
-        new_uuids = pipeline_uuids - target_pipeline_uuids
-
-        if only_newly_detected?(approval_rule)
-          violated = new_uuids.count > vulnerabilities_allowed
-          return violated, { newly_detected: new_uuids }
-        end
-
-        vulnerabilities_count = vulnerabilities_count_for_uuids(pipeline_uuids + target_pipeline_uuids, approval_rule)
-        previously_existing_uuids = (pipeline_uuids + target_pipeline_uuids - new_uuids).uniq
-
-        if vulnerabilities_count[:exceeded_allowed_count]
-          return true, { newly_detected: new_uuids, previously_existing: previously_existing_uuids }
-        end
-
-        total_count = vulnerabilities_count[:count]
-        total_count += new_uuids.count if include_newly_detected?(approval_rule)
-
-        violated = total_count > vulnerabilities_allowed
-        [violated, { newly_detected: new_uuids, previously_existing: previously_existing_uuids }]
-      end
 
       def fail_evaluation_with_data!(rule, newly_detected: nil, previously_existing: nil)
         evaluation.fail!(
@@ -159,12 +178,7 @@ module Security
       end
 
       def evaluation
-        @evaluation ||= Security::SecurityOrchestrationPolicies::PolicyRuleEvaluationService
-          .new(merge_request, approval_rules, :scan_finding)
-      end
-
-      def related_pipeline_sources
-        Enums::Ci::Pipeline.ci_and_security_orchestration_sources.values
+        @evaluation ||= Security::SecurityOrchestrationPolicies::PolicyRuleEvaluationService.new(merge_request)
       end
 
       def security_scan_types(pipeline_ids)
@@ -172,26 +186,21 @@ module Security
       end
 
       def related_target_pipeline_ids
-        return [] unless target_pipeline
-
-        Security::RelatedPipelinesFinder.new(target_pipeline, {
-          sources: related_pipeline_sources,
-          ref: merge_request.target_branch
-        }).execute
+        related_target_pipeline_ids_for_merge_request(merge_request, :scan_finding)
       end
       strong_memoize_attr :related_target_pipeline_ids
 
-      def related_pipeline_ids
-        Security::RelatedPipelinesFinder.new(pipeline, { sources: related_pipeline_sources }).execute
+      def related_source_pipeline_ids
+        related_pipeline_ids(pipeline)
       end
-      strong_memoize_attr :related_pipeline_ids
+      strong_memoize_attr :related_source_pipeline_ids
 
       def target_pipeline_findings_uuids(approval_rule)
         findings_uuids(target_pipeline, approval_rule, related_target_pipeline_ids)
       end
 
       def pipeline_findings_uuids(approval_rule)
-        findings_uuids(pipeline, approval_rule, related_pipeline_ids, true)
+        findings_uuids(pipeline, approval_rule, related_source_pipeline_ids, true)
       end
 
       def findings_uuids(pipeline, approval_rule, pipeline_ids, check_dismissed = false)

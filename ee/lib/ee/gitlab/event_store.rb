@@ -18,7 +18,7 @@ module EE
         # Only EE subscriptions should be declared in this module.
         override :configure!
         def configure!(store)
-          super(store)
+          super
 
           ###
           # Add EE only subscriptions here:
@@ -49,6 +49,7 @@ module EE
           store.subscribe ::Search::Zoekt::TaskFailedEventWorker, to: ::Search::Zoekt::TaskFailedEvent
           store.subscribe ::PackageMetadata::GlobalAdvisoryScanWorker, to: ::PackageMetadata::IngestedAdvisoryEvent
           store.subscribe ::Sbom::ProcessVulnerabilitiesWorker, to: ::Sbom::SbomIngestedEvent
+          store.subscribe ::Sbom::CreateOccurrencesVulnerabilitiesWorker, to: ::Sbom::VulnerabilitiesCreatedEvent
           store.subscribe ::Llm::NamespaceAccessCacheResetWorker, to: ::NamespaceSettings::AiRelatedSettingsChangedEvent
           store.subscribe ::Security::RefreshProjectPoliciesWorker,
             to: ::ProjectAuthorizations::AuthorizationsChangedEvent,
@@ -67,12 +68,12 @@ module EE
           store.subscribe ::GitlabSubscriptions::MemberManagement::ApplyPendingMemberApprovalsWorker,
             to: ::Members::MembershipModifiedByAdminEvent,
             if: ->(_) {
-              ::Gitlab::CurrentSettings.enable_member_promotion_management? &&
-                ::Feature.enabled?(:member_promotion_management, :instance, type: :beta)
+              ::Gitlab::CurrentSettings.enable_member_promotion_management?
             }
 
           register_threat_insights_subscribers(store)
           register_security_policy_subscribers(store)
+          register_autoflow_subscribers(store)
 
           subscribe_to_epic_events(store)
           subscribe_to_external_issue_links_events(store)
@@ -81,11 +82,13 @@ module EE
           subscribe_to_zoekt_events(store)
           subscribe_to_members_added_event(store)
           subscribe_to_users_activity_events(store)
-          subscribe_to_member_destroyed_events(store)
           subscribe_to_merge_events(store)
+          subscribe_to_analytics_events(store)
         end
 
+        override :subscribe_to_member_destroyed_events
         def subscribe_to_member_destroyed_events(store)
+          super
           store.subscribe ::GitlabSubscriptions::Members::DestroyedWorker, to: ::Members::DestroyedEvent
         end
 
@@ -93,6 +96,13 @@ module EE
           store.subscribe ::Security::SyncPolicyWorker, to: ::Security::PolicyCreatedEvent
           store.subscribe ::Security::SyncPolicyWorker, to: ::Security::PolicyDeletedEvent
           store.subscribe ::Security::SyncPolicyWorker, to: ::Security::PolicyUpdatedEvent
+
+          store.subscribe ::Security::SyncPolicyEventWorker, to: ::Repositories::ProtectedBranchCreatedEvent
+          store.subscribe ::Security::SyncPolicyEventWorker, to: ::Repositories::ProtectedBranchDestroyedEvent
+          store.subscribe ::Security::ScanResultPolicies::CleanupMergeRequestViolationsWorker,
+            to: ::MergeRequests::ClosedEvent
+          store.subscribe ::Security::ScanResultPolicies::CleanupMergeRequestViolationsWorker,
+            to: ::MergeRequests::MergedEvent
         end
 
         def register_threat_insights_subscribers(store)
@@ -103,6 +113,7 @@ module EE
           store.subscribe ::Vulnerabilities::ProcessTransferEventsWorker, to: ::Projects::ProjectTransferedEvent
           store.subscribe ::Vulnerabilities::ProcessTransferEventsWorker, to: ::Groups::GroupTransferedEvent
           store.subscribe ::Vulnerabilities::ProcessArchivedEventsWorker, to: ::Projects::ProjectArchivedEvent
+          store.subscribe ::Vulnerabilities::ProcessBulkDismissedEventsWorker, to: ::Vulnerabilities::BulkDismissedEvent
 
           store.subscribe ::Vulnerabilities::NamespaceHistoricalStatistics::ProcessTransferEventsWorker,
             to: ::Groups::GroupTransferedEvent
@@ -172,6 +183,9 @@ module EE
         end
 
         def subscribe_to_zoekt_events(store)
+          store.subscribe ::Search::Zoekt::ForceUpdateOverprovisionedIndexEventWorker,
+            to: ::Search::Zoekt::ForceUpdateOverprovisionedIndexEvent
+
           store.subscribe ::Search::Zoekt::IndexMarkAsPendingEvictionEventWorker,
             to: ::Search::Zoekt::IndexMarkPendingEvictionEvent
 
@@ -213,6 +227,9 @@ module EE
 
           store.subscribe ::Search::Zoekt::UpdateIndexUsedStorageBytesEventWorker,
             to: ::Search::Zoekt::UpdateIndexUsedStorageBytesEvent
+
+          store.subscribe ::Search::Zoekt::SaasRolloutEventWorker,
+            to: ::Search::Zoekt::SaasRolloutEvent
         end
 
         def subscribe_to_members_added_event(store)
@@ -235,6 +252,49 @@ module EE
 
         def subscribe_to_merge_events(store)
           store.subscribe ::MergeRequests::ProcessMergeAuditEventWorker, to: ::MergeRequests::MergedEvent
+        end
+
+        def register_autoflow_subscribers(store)
+          # Work Item subscriptions
+          store.subscribe ::Clusters::Agents::AutoFlow::WorkItems::CreatedEventWorker,
+            to: ::WorkItems::WorkItemCreatedEvent,
+            if: ->(event) { ::Clusters::Agents::AutoFlow.issue_events_enabled?(event.data[:id]) }
+          store.subscribe ::Clusters::Agents::AutoFlow::WorkItems::UpdatedEventWorker,
+            to: ::WorkItems::WorkItemUpdatedEvent,
+            if: ->(event) { ::Clusters::Agents::AutoFlow.issue_events_enabled?(event.data[:id]) }
+          store.subscribe ::Clusters::Agents::AutoFlow::WorkItems::ClosedEventWorker,
+            to: ::WorkItems::WorkItemClosedEvent,
+            if: ->(event) { ::Clusters::Agents::AutoFlow.issue_events_enabled?(event.data[:id]) }
+          store.subscribe ::Clusters::Agents::AutoFlow::WorkItems::ReopenedEventWorker,
+            to: ::WorkItems::WorkItemReopenedEvent,
+            if: ->(event) { ::Clusters::Agents::AutoFlow.issue_events_enabled?(event.data[:id]) }
+
+          # Merge Request subscriptions
+          store.subscribe ::Clusters::Agents::AutoFlow::MergeRequests::CreatedEventWorker,
+            to: ::MergeRequests::CreatedEvent,
+            if: ->(event) { ::Clusters::Agents::AutoFlow.merge_request_events_enabled?(event.data[:merge_request_id]) }
+          store.subscribe ::Clusters::Agents::AutoFlow::MergeRequests::UpdatedEventWorker,
+            to: ::MergeRequests::UpdatedEvent,
+            if: ->(event) { ::Clusters::Agents::AutoFlow.merge_request_events_enabled?(event.data[:merge_request_id]) }
+          store.subscribe ::Clusters::Agents::AutoFlow::MergeRequests::MergedEventWorker,
+            to: ::MergeRequests::MergedEvent,
+            if: ->(event) { ::Clusters::Agents::AutoFlow.merge_request_events_enabled?(event.data[:merge_request_id]) }
+          store.subscribe ::Clusters::Agents::AutoFlow::MergeRequests::ClosedEventWorker,
+            to: ::MergeRequests::ClosedEvent,
+            if: ->(event) { ::Clusters::Agents::AutoFlow.merge_request_events_enabled?(event.data[:merge_request_id]) }
+          store.subscribe ::Clusters::Agents::AutoFlow::MergeRequests::ReopenedEventWorker,
+            to: ::MergeRequests::ReopenedEvent,
+            if: ->(event) { ::Clusters::Agents::AutoFlow.merge_request_events_enabled?(event.data[:merge_request_id]) }
+        end
+
+        def subscribe_to_analytics_events(store)
+          store.subscribe ::Analytics::DuoChatEventsBackfillWorker,
+            to: ::Analytics::ClickHouseForAnalyticsEnabledEvent,
+            if: ->(_) { ::Feature.enabled?(:ai_events_backfill_to_ch, :instance) }
+
+          store.subscribe ::Analytics::CodeSuggestionsEventsBackfillWorker,
+            to: ::Analytics::ClickHouseForAnalyticsEnabledEvent,
+            if: ->(_) { ::Feature.enabled?(:ai_events_backfill_to_ch, :instance) }
         end
       end
     end

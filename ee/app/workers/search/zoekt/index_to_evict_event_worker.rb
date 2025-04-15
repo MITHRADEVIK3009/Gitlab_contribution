@@ -7,7 +7,6 @@ module Search
       include Search::Zoekt::EventWorker
       prepend ::Geo::SkipSecondary
 
-      deduplicate :until_executed
       idempotent!
 
       defer_on_database_health_signal :gitlab_main, [:zoekt_indices, :zoekt_replicas], 10.minutes
@@ -19,11 +18,10 @@ module Search
         return unless indices.exists?
 
         log_metadata = {}
-
+        replica_id_to_delete = indices.pluck(:zoekt_replica_id).compact # rubocop: disable CodeReuse/ActiveRecord -- Using pluck only
         ApplicationRecord.transaction do
-          deleted_count = Search::Zoekt::Replica.id_in(indices.select(:zoekt_replica_id)).delete_all
-          updated_count = indices.update_all(state: :evicted)
-
+          updated_count = Index.for_replica(replica_id_to_delete).update_all(state: :evicted, updated_at: Time.current)
+          deleted_count = Replica.id_in(replica_id_to_delete).delete_all
           log_metadata[:replicas_deleted_count] = deleted_count
           log_metadata[:indices_updated_count] = updated_count
         end

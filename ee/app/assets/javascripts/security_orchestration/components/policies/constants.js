@@ -48,7 +48,7 @@ export const EMPTY_LIST_DESCRIPTION = s__(
 );
 
 export const EMPTY_POLICY_PROJECT_DESCRIPTION = s__(
-  'SecurityOrchestration|This %{namespaceType} is not linked to a security policy project',
+  'SecurityOrchestration|This %{namespaceType} is not linked to a security policy project. Either link it to an existing project or create a new policy, which will create a new project that you can use as a security policy project. For help, see %{linkStart}policies%{linkEnd}.',
 );
 
 export const DEPRECATED_CUSTOM_SCAN_PROPERTY = 'custom_scan';
@@ -77,5 +77,11 @@ export const BREAKING_CHANGES_POPOVER_CONTENTS = {
     link: helpPagePath('user/application_security/policies/scan_execution_policies', {
       anchor: 'scan-execution-policies-schema',
     }),
+  },
+  exceedingScheduledRules: {
+    content: s__(
+      'SecurityOrchestration|A scan execution policy exceeds the limit of %{maxScanExecutionPolicySchedules} scheduled rules per policy. Remove or consolidate rules across policies to reduce the total number of rules.',
+    ),
+    link: helpPagePath('user/application_security/policies/scan_execution_policies'),
   },
 };

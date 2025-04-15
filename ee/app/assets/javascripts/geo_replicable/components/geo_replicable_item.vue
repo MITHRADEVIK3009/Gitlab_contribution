@@ -1,7 +1,9 @@
 <script>
-import { GlButton } from '@gitlab/ui';
+import { GlButton, GlLink, GlSprintf } from '@gitlab/ui';
 // eslint-disable-next-line no-restricted-imports
 import { mapActions, mapState } from 'vuex';
+import glFeatureFlagsMixin from '~/vue_shared/mixins/gl_feature_flags_mixin';
+import { getIdFromGraphQLId } from '~/graphql_shared/utils';
 import { capitalizeFirstCharacter } from '~/lib/utils/text_utility';
 import { __, s__ } from '~/locale';
 import { ACTION_TYPES } from '../constants';
@@ -16,19 +18,24 @@ export default {
     resync: s__('Geo|Resync'),
     reverify: s__('Geo|Reverify'),
     lastVerified: s__('Geo|Last time verified'),
+    modelRecordId: s__('Geo|Model record: %{modelRecordId}'),
   },
   components: {
     GlButton,
+    GlLink,
     GeoReplicableTimeAgo,
     GeoReplicableStatus,
+    GlSprintf,
   },
+  mixins: [glFeatureFlagsMixin()],
+  inject: ['replicableBasePath', 'graphqlRegistryClass'],
   props: {
-    name: {
-      type: String,
-      required: true,
-    },
     registryId: {
       type: [String, Number],
+      required: true,
+    },
+    modelRecordId: {
+      type: Number,
       required: true,
     },
     syncStatus: {
@@ -65,6 +72,15 @@ export default {
         },
       ];
     },
+    id() {
+      return getIdFromGraphQLId(this.registryId);
+    },
+    detailsPath() {
+      return `${this.replicableBasePath}/${getIdFromGraphQLId(this.id)}`;
+    },
+    name() {
+      return `${this.graphqlRegistryClass}/${this.id}`;
+    },
   },
   methods: {
     ...mapActions(['initiateReplicableAction']),
@@ -80,7 +96,12 @@ export default {
       data-testid="replicable-item-header"
     >
       <geo-replicable-status :status="syncStatus" />
-      <span class="gl-font-bold">{{ name }}</span>
+
+      <gl-link v-if="glFeatures.geoReplicablesShowView" class="gl-font-bold" :href="detailsPath">{{
+        name
+      }}</gl-link>
+      <span v-else class="gl-font-bold">{{ name }}</span>
+
       <div>
         <gl-button
           data-testid="geo-resync-item"
@@ -104,6 +125,14 @@ export default {
       </div>
     </div>
     <div class="gl-flex gl-flex-wrap gl-items-center">
+      <span class="gl-border-r-1 gl-px-2 gl-text-sm gl-text-subtle gl-border-r-solid">
+        <gl-sprintf :message="$options.i18n.modelRecordId">
+          <template #modelRecordId>
+            {{ modelRecordId }}
+          </template>
+        </gl-sprintf>
+      </span>
+
       <geo-replicable-time-ago
         v-for="(timeAgo, index) in timeAgoArray"
         :key="index"

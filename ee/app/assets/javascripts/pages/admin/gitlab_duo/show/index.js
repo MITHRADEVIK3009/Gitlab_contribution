@@ -21,10 +21,13 @@ export function mountGitlabDuoHomeApp() {
     duoAvailability,
     directCodeSuggestionsEnabled,
     experimentFeaturesEnabled,
-    selfHostedModelsEnabled,
+    betaSelfHostedModelsEnabled,
     areExperimentSettingsAllowed,
     duoAddOnStartDate,
     duoAddOnEndDate,
+    amazonQReady,
+    amazonQAutoReviewEnabled,
+    amazonQConfigurationPath,
   } = el.dataset;
 
   return new Vue({
@@ -43,10 +46,13 @@ export function mountGitlabDuoHomeApp() {
       duoAvailability,
       directCodeSuggestionsEnabled: parseBoolean(directCodeSuggestionsEnabled),
       experimentFeaturesEnabled: parseBoolean(experimentFeaturesEnabled),
-      selfHostedModelsEnabled: parseBoolean(selfHostedModelsEnabled),
+      betaSelfHostedModelsEnabled: parseBoolean(betaSelfHostedModelsEnabled),
       areExperimentSettingsAllowed: parseBoolean(areExperimentSettingsAllowed),
       duoAddOnStartDate,
       duoAddOnEndDate,
+      amazonQReady: parseBoolean(amazonQReady),
+      amazonQAutoReviewEnabled: parseBoolean(amazonQAutoReviewEnabled),
+      amazonQConfigurationPath,
     },
     render: (h) => h(GitlabDuoHome),
   });

@@ -1,11 +1,14 @@
 <script>
 import * as Sentry from '~/sentry/sentry_browser_wrapper';
 import * as DoraApi from 'ee/api/dora_api';
+import {
+  DORA_METRICS_QUERY_TYPE,
+  CHANGE_FAILURE_RATE_SECONDARY_SERIES_NAME,
+} from '~/analytics/shared/constants';
 import ValueStreamMetrics from '~/analytics/shared/components/value_stream_metrics.vue';
 import { createAlert } from '~/alert';
 import { s__, sprintf } from '~/locale';
-import { DORA_METRICS_QUERY_TYPE } from '~/analytics/shared/constants';
-import CiCdAnalyticsCharts from '~/vue_shared/components/ci_cd_analytics/ci_cd_analytics_charts.vue';
+import CiCdAnalyticsCharts from '~/analytics/ci_cd/components/ci_cd_analytics_charts.vue';
 import { buildNullSeries } from '../../analytics/shared/utils';
 import ChartTooltipText from '../../analytics/shared/components/chart_tooltip_text.vue';
 import DoraChartHeader from './dora_chart_header.vue';
@@ -13,7 +16,6 @@ import {
   allChartDefinitions,
   areaChartOptions,
   averageSeriesOptions,
-  medianSeriesName,
   chartDescriptionText,
   chartDocumentationHref,
   LAST_WEEK,
@@ -139,7 +141,9 @@ export default {
             ...averageSeriesOptions,
             ...seriesToMedianSeries(
               data,
-              sprintf(medianSeriesName, { days: this.$options.chartInDays[id] }),
+              sprintf(CHANGE_FAILURE_RATE_SECONDARY_SERIES_NAME, {
+                days: this.$options.chartInDays[id],
+              }),
             ),
           };
 

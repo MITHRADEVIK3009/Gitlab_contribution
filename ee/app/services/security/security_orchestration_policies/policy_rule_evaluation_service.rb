@@ -8,10 +8,8 @@ module Security
       include ::Security::ScanResultPolicies::PolicyViolationCommentGenerator
       include ::Security::ScanResultPolicies::VulnerabilityStatesHelper
 
-      def initialize(merge_request, approval_rules, report_type)
+      def initialize(merge_request)
         @merge_request = merge_request
-        @approval_rules = approval_rules
-        @report_type = report_type
         @passed_rules = Set.new
         @failed_rules = Set.new
       end
@@ -21,12 +19,7 @@ module Security
         ApprovalMergeRequestRule.remove_required_approved(passed_rules) if passed_rules.any?
 
         violations.execute
-
-        generate_policy_bot_comment(
-          merge_request,
-          approval_rules.applicable_to_branch(merge_request.target_branch),
-          report_type
-        )
+        generate_policy_bot_comment(merge_request)
       end
 
       def pass!(approval_rule)
@@ -40,7 +33,9 @@ module Security
         failed_rules.add(approval_rule)
         return unless approval_rule.scan_result_policy_read
 
-        violations.add_violation(approval_rule.scan_result_policy_read, data, context: context)
+        violations.add_violation(
+          approval_rule.scan_result_policy_read, approval_rule.report_type, data, context: context
+        )
       end
 
       def error!(approval_rule, error, **extra_data)
@@ -49,20 +44,21 @@ module Security
           return
         end
 
-        if approval_rule.scan_result_policy_read&.fail_open?
-          passed_rules.add(approval_rule)
-        else
-          failed_rules.add(approval_rule)
-        end
+        process_default_behaviour(approval_rule)
 
         return unless approval_rule.scan_result_policy_read
 
         violations.add_error(approval_rule.scan_result_policy_read, error, **extra_data)
       end
 
+      def skip!(approval_rule)
+        process_default_behaviour(approval_rule)
+        violations.skip(approval_rule.scan_result_policy_read) if approval_rule.scan_result_policy_read
+      end
+
       private
 
-      attr_reader :merge_request, :passed_rules, :failed_rules, :approval_rules, :report_type
+      attr_reader :merge_request, :passed_rules, :failed_rules
 
       delegate :project, to: :merge_request
 
@@ -70,7 +66,7 @@ module Security
         return false unless rule.scan_result_policy_read&.unblock_rules_using_execution_policies?
         return false unless rule_excludable?(rule)
 
-        if scan_execution_policy_scan_enforced?(rule)
+        if execution_policy_scan_enforced?(rule)
           track_unblock_event(rule)
           return true
         end
@@ -78,13 +74,55 @@ module Security
         false
       end
 
-      def scan_execution_policy_scan_enforced?(rule)
+      def process_default_behaviour(rule)
+        if rule.scan_result_policy_read&.fail_open?
+          passed_rules.add(rule)
+        else
+          failed_rules.add(rule)
+        end
+      end
+
+      def violations
+        @violations ||= Security::SecurityOrchestrationPolicies::UpdateViolationsService.new(merge_request)
+      end
+
+      def track_unblock_event(rule)
+        track_internal_event(
+          'unblock_approval_rule_using_scan_execution_policy',
+          project: project,
+          additional_properties: {
+            label: rule.scanners.join(',')
+          }
+        )
+      end
+
+      # Refactor the methods below with PORO classes: https://gitlab.com/gitlab-org/gitlab/-/issues/504305
+      def execution_policy_scan_enforced?(rule)
         scanners = extract_scanners(rule)
         return false if scanners.blank?
 
+        return scan_execution_policy_scan_enforced?(scanners) if ::Feature.disabled?(
+          :unblock_rules_using_pipeline_execution_policies, project.group)
+
+        enforced_scans = Set.new(active_scan_execution_policy_scans + pipeline_execution_policy_scans(rule))
+        scanners.all? { |scanner| enforced_scans.include?(scanner) }
+      end
+
+      def scan_execution_policy_scan_enforced?(scanners)
         scanners.all? do |scanner|
           active_scan_execution_policy_scans.include?(scanner)
         end
+      end
+
+      def pipeline_execution_policy_scans(rule)
+        # NOTE: Only take configurations for the rule's configuration and its ancestors,
+        # so that an approval rule defined by group cannot get unblocked by a project-level policy.
+        configuration_ids = rule.security_orchestration_policy_configuration&.self_and_ancestor_configuration_ids
+        return [] if configuration_ids.blank?
+
+        project.security_policies.type_pipeline_execution_policy
+               .for_policy_configuration(configuration_ids)
+               .flat_map(&:enforced_scans).compact.uniq
       end
 
       # Only allow rules to be excludable if they only target newly detected states. We cannot reliably exclude
@@ -120,20 +158,6 @@ module Security
         # rubocop:enable Database/AvoidUsingPluckWithoutLimit, CodeReuse/ActiveRecord
       end
       strong_memoize_attr :active_scan_execution_policy_scans
-
-      def violations
-        @violations ||= Security::SecurityOrchestrationPolicies::UpdateViolationsService.new(merge_request, report_type)
-      end
-
-      def track_unblock_event(rule)
-        track_internal_event(
-          'unblock_approval_rule_using_scan_execution_policy',
-          project: project,
-          additional_properties: {
-            label: rule.scanners.join(',')
-          }
-        )
-      end
     end
   end
 end

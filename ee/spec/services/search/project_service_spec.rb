@@ -234,6 +234,25 @@ RSpec.describe Search::ProjectService, feature_category: :global_search do
           expect(service.use_zoekt?).to eq(false)
           expect(service.execute).not_to be_kind_of(::Search::Zoekt::SearchResults)
         end
+
+        context 'when search_type is zoekt' do
+          let(:service) do
+            described_class.new(
+              (anonymous_user ? nil : user),
+              project,
+              search: 'foobar',
+              scope: scope,
+              advanced_search: advanced_search,
+              source: source,
+              search_type: 'zoekt'
+            )
+          end
+
+          it 'searches with Zoekt' do
+            expect(service.use_zoekt?).to be(true)
+            expect(service.execute).to be_kind_of(::Search::Zoekt::SearchResults)
+          end
+        end
       end
     end
 
@@ -608,6 +627,12 @@ RSpec.describe Search::ProjectService, feature_category: :global_search do
     it 'calls on Node.searchable_for_project' do
       expect(Search::Zoekt::Node).to receive(:searchable_for_project).with(project).and_return(:result)
       expect(service.zoekt_nodes).to eq(:result)
+    end
+  end
+
+  describe '#search_level' do
+    it 'returns project' do
+      expect(described_class.new(user, project, scope: 'notes').search_level).to eq :project
     end
   end
 end

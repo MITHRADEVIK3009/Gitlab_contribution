@@ -9,12 +9,11 @@ import getAddOnPurchasesQuery from 'ee/usage_quotas/add_on/graphql/get_add_on_pu
 import getCurrentLicense from 'ee/admin/subscriptions/show/graphql/queries/get_current_license.query.graphql';
 
 import {
-  ADD_ON_CODE_SUGGESTIONS,
-  ADD_ON_DUO_ENTERPRISE,
-  DUO_ENTERPRISE,
   DUO_PRO,
-  DUO_ENTERPRISE_TITLE,
-  CODE_SUGGESTIONS_TITLE,
+  DUO_ENTERPRISE,
+  DUO_AMAZON_Q,
+  DUO_TITLES,
+  DUO_BADGE_TITLES,
 } from 'ee/usage_quotas/code_suggestions/constants';
 
 import {
@@ -34,6 +33,7 @@ import {
   ADD_ON_PURCHASE_FETCH_ERROR_CODE,
 } from 'ee/usage_quotas/error_constants';
 import ErrorAlert from 'ee/vue_shared/components/error_alert/error_alert.vue';
+import DuoAmazonQInfoCard from 'ee/ai/settings/components/duo_amazon_q_info_card.vue';
 import CodeSuggestionsIntro from './code_suggestions_intro.vue';
 import CodeSuggestionsInfoCard from './code_suggestions_info_card.vue';
 import CodeSuggestionsStatisticsCard from './code_suggestions_usage_statistics_card.vue';
@@ -49,6 +49,7 @@ export default {
     CodeSuggestionsIntro,
     CodeSuggestionsStatisticsCard,
     CodeSuggestionsUsageLoader,
+    DuoAmazonQInfoCard,
     GlBadge,
     GlAlert,
     GlSprintf,
@@ -120,6 +121,13 @@ export default {
     usageValue() {
       return this.addOnPurchase?.assignedQuantity ?? 0;
     },
+    duoTier() {
+      return this.addOnPurchase?.name || DUO_PRO;
+    },
+    isDuoTierAmazonQ() {
+      // Currently, AmazonQ is available for self-managed customers only, so let's add an extra isSaaS check
+      return !this.isSaaS && this.duoTier === DUO_AMAZON_Q;
+    },
     hasCodeSuggestions() {
       return this.totalValue > 0 && this.usageValue >= 0;
     },
@@ -128,9 +136,6 @@ export default {
         this.$apollo.queries.addOnPurchase.loading ||
         this.$apollo.queries.currentSubscription.loading
       );
-    },
-    duoTier() {
-      return this.addOnPurchase?.name === ADD_ON_DUO_ENTERPRISE ? DUO_ENTERPRISE : DUO_PRO;
     },
     shouldForceHideTitle() {
       if (isBoolean(this.forceHideTitle)) {
@@ -153,10 +158,13 @@ export default {
       const message = this.isSaaS
         ? s__('CodeSuggestions|Manage seat assignments for %{addOnName} within your group.')
         : s__('CodeSuggestions|Manage seat assignments for %{addOnName}.');
-      return sprintf(message, { addOnName: this.codeSuggestionsFriendlyName });
+      return sprintf(message, { addOnName: this.duoTitle });
     },
-    codeSuggestionsFriendlyName() {
-      return this.duoTier === DUO_ENTERPRISE ? DUO_ENTERPRISE_TITLE : CODE_SUGGESTIONS_TITLE;
+    duoTitle() {
+      return DUO_TITLES[this.duoTier];
+    },
+    duoBadgeTitle() {
+      return DUO_BADGE_TITLES[this.duoTier];
     },
     activationListeners() {
       return {
@@ -171,12 +179,18 @@ export default {
         return this.queryVariables;
       },
       update({ addOnPurchases }) {
-        return (
-          // Prioritize Duo Enterprise add-on over Duo Pro if both are available to the namespace.
-          // For example, a namespace can have a Duo Pro add-on but also a Duo Enterprise trial add-on.
-          addOnPurchases?.find((addOnPurchase) => addOnPurchase.name === ADD_ON_DUO_ENTERPRISE) ||
-          addOnPurchases?.find((addOnPurchase) => addOnPurchase.name === ADD_ON_CODE_SUGGESTIONS)
-        );
+        // Prioritize Duo with Amazon Q over Duo Enterprise over Duo Pro.
+        // For example, a namespace can have a Duo Pro add-on but also a Duo Enterprise trial add-on,
+        // and Duo Enterprise would take precedence
+
+        return addOnPurchases?.reduce((priorityPurchase, currentPurchase) => {
+          if (currentPurchase.name === DUO_AMAZON_Q) return currentPurchase;
+          if (priorityPurchase?.name === DUO_AMAZON_Q) return priorityPurchase;
+          if (currentPurchase.name === DUO_ENTERPRISE) return currentPurchase;
+          if (priorityPurchase?.name === DUO_ENTERPRISE) return priorityPurchase;
+
+          return currentPurchase;
+        }, undefined);
       },
       error(error) {
         const errorWithCause = Object.assign(error, { cause: ADD_ON_PURCHASE_FETCH_ERROR_CODE });
@@ -273,7 +287,7 @@ export default {
           <template #heading>
             <span class="gl-flex gl-items-center gl-gap-3">
               <span data-testid="code-suggestions-title">{{ title }}</span>
-              <gl-badge variant="tier" icon="license" class="gl-capitalize">{{ duoTier }}</gl-badge>
+              <gl-badge variant="tier" icon="license">{{ duoBadgeTitle }}</gl-badge>
             </span>
           </template>
 
@@ -287,7 +301,8 @@ export default {
         <slot name="health-check"></slot>
       </template>
 
-      <section v-if="hasCodeSuggestions">
+      <duo-amazon-q-info-card v-if="isDuoTierAmazonQ" />
+      <section v-else-if="hasCodeSuggestions">
         <slot name="duo-card" v-bind="{ totalValue, usageValue, duoTier }">
           <template v-if="isSaaS && !isStandalonePage && duoPagePath">
             <gl-alert

@@ -3,8 +3,9 @@
 module Gitlab
   module Auth
     module GroupSaml
-      class DuoAddOnAssignmentUpdater
+      class DuoAddOnAssignmentUpdater < Gitlab::Auth::Saml::DuoAddOnAssignmentUpdater
         include Gitlab::Utils::StrongMemoize
+        extend ::Gitlab::Utils::Override
 
         attr_reader :user, :group, :auth_hash
 
@@ -14,58 +15,49 @@ module Gitlab
           @auth_hash = auth_hash
         end
 
-        def execute
-          return unless Feature.enabled?(:saml_groups_duo_add_on_assignment, group)
-          return unless group_names_from_saml.any?
-          return unless add_on_purchase&.active?
-
-          if user_in_add_on_group?
-            assign_duo_seat
-          else
-            unassign_duo_seat
-          end
-        end
-
         private
 
+        override :preconditions_met?
+        def preconditions_met?
+          Feature.enabled?(:saml_groups_duo_add_on_assignment, group) &&
+            any_duo_group_links?
+        end
+
+        override :assign_duo_seat
         def assign_duo_seat
           return if existing_add_on_assignment?
 
           ::GitlabSubscriptions::AddOnPurchases::CreateUserAddOnAssignmentWorker.perform_async(user.id, group.id)
         end
 
+        override :unassign_duo_seat
         def unassign_duo_seat
           return unless existing_add_on_assignment?
 
           ::GitlabSubscriptions::AddOnPurchases::DestroyUserAddOnAssignmentWorker.perform_async(user.id, group.id)
         end
 
-        def group_names_from_saml
-          auth_hash.groups || []
+        def any_duo_group_links?
+          SamlGroupLink
+            .by_group_id(group.id)
+            .by_assign_duo_seats(true)
+            .exists?
         end
-        strong_memoize_attr :group_names_from_saml
 
-        def duo_groups
+        override :user_in_add_on_group?
+        def user_in_add_on_group?
           SamlGroupLink
             .by_saml_group_name(group_names_from_saml)
             .by_group_id(group.id)
             .by_assign_duo_seats(true)
-        end
-        strong_memoize_attr :duo_groups
-
-        def user_in_add_on_group?
-          duo_groups.exists?
+            .exists?
         end
 
+        override :add_on_purchase
         def add_on_purchase
           ::GitlabSubscriptions::Duo.enterprise_or_pro_for_namespace(group)
         end
         strong_memoize_attr :add_on_purchase
-
-        def existing_add_on_assignment?
-          user.assigned_add_ons.for_active_add_on_purchase_ids(add_on_purchase.id).any?
-        end
-        strong_memoize_attr :existing_add_on_assignment?
       end
     end
   end

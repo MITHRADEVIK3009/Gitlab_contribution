@@ -8,15 +8,9 @@ import { convertToGraphQLId } from '~/graphql_shared/utils';
 import { getBaseURL } from '~/lib/utils/url_utility';
 import { convertEachWordToTitleCase } from '~/lib/utils/text_utility';
 import { getDraft, clearDraft } from '~/lib/utils/autosave';
+import { findWidget } from '~/issues/list/utils';
 import {
-  findHierarchyWidgets,
-  findHierarchyWidgetChildren,
-  isNotesWidget,
-  newWorkItemFullPath,
-  newWorkItemId,
-  getNewWorkItemAutoSaveKey,
-} from '../utils';
-import {
+  newWorkItemOptimisticUserPermissions,
   WIDGET_TYPE_ASSIGNEES,
   WIDGET_TYPE_COLOR,
   WIDGET_TYPE_HIERARCHY,
@@ -32,16 +26,25 @@ import {
   WIDGET_TYPE_DESCRIPTION,
   WIDGET_TYPE_CRM_CONTACTS,
   NEW_WORK_ITEM_IID,
-  WIDGET_TYPE_CURRENT_USER_TODOS,
   WIDGET_TYPE_LINKED_ITEMS,
   STATE_CLOSED,
-} from '../constants';
+  WIDGET_TYPE_CUSTOM_FIELDS,
+} from 'ee_else_ce/work_items/constants';
+import {
+  findCurrentUserTodosWidget,
+  findHierarchyWidget,
+  findHierarchyWidgetChildren,
+  findNotesWidget,
+  getNewWorkItemAutoSaveKey,
+  isNotesWidget,
+  newWorkItemFullPath,
+  newWorkItemId,
+} from '../utils';
 import workItemByIidQuery from './work_item_by_iid.query.graphql';
 import workItemByIdQuery from './work_item_by_id.query.graphql';
 import getWorkItemTreeQuery from './work_item_tree.query.graphql';
 
-const getNotesWidgetFromSourceData = (draftData) =>
-  draftData?.workspace?.workItem?.widgets.find(isNotesWidget);
+const getNotesWidgetFromSourceData = (draftData) => findNotesWidget(draftData?.workspace?.workItem);
 
 const updateNotesWidgetDataInDraftData = (draftData, notesWidget) => {
   const noteWidgetIndex = draftData.workspace.workItem.widgets.findIndex(isNotesWidget);
@@ -52,13 +55,12 @@ const updateNotesWidgetDataInDraftData = (draftData, notesWidget) => {
  * Work Item note create subscription update query callback
  *
  * @param currentNotes
- * @param subscriptionData
+ * @param newNote
  */
-export const updateCacheAfterCreatingNote = (currentNotes, subscriptionData) => {
-  if (!subscriptionData.data?.workItemNoteCreated) {
+export const updateCacheAfterCreatingNote = (currentNotes, newNote) => {
+  if (!newNote) {
     return currentNotes;
   }
-  const newNote = subscriptionData.data.workItemNoteCreated;
 
   return produce(currentNotes, (draftData) => {
     const notesWidget = getNotesWidgetFromSourceData(draftData);
@@ -149,7 +151,13 @@ function updateNoteAwardEmojiCache(currentNotes, note, callback) {
 
 export const updateCacheAfterAddingAwardEmojiToNote = (currentNotes, note) => {
   return updateNoteAwardEmojiCache(currentNotes, note, (n, awardEmoji) => {
-    n.awardEmoji.nodes.push(awardEmoji);
+    if (
+      !n.awardEmoji.nodes.some(
+        (emoji) => emoji.name === awardEmoji.name && emoji.user.id === awardEmoji.user.id,
+      )
+    ) {
+      n.awardEmoji.nodes.push(awardEmoji);
+    }
   });
 };
 
@@ -176,7 +184,7 @@ export const addHierarchyChild = ({ cache, id, workItem, atIndex = null }) => {
   cache.writeQuery({
     ...queryArgs,
     data: produce(sourceData, (draftState) => {
-      const widget = findHierarchyWidgets(draftState?.workItem.widgets);
+      const widget = findHierarchyWidget(draftState?.workItem);
       widget.hasChildren = true;
       const children = findHierarchyWidgetChildren(draftState?.workItem) || [];
       const existingChild = children.find((child) => child.id === workItem?.id);
@@ -209,6 +217,7 @@ export const addHierarchyChildren = ({ cache, id, workItem, childrenIds }) => {
   cache.writeQuery({
     ...queryArgs,
     data: produce(sourceData, (draftState) => {
+      const widget = findHierarchyWidget(draftState?.workItem);
       const newChildren = findHierarchyWidgetChildren(workItem);
 
       const existingChildren = findHierarchyWidgetChildren(draftState?.workItem);
@@ -224,6 +233,8 @@ export const addHierarchyChildren = ({ cache, id, workItem, childrenIds }) => {
           existingChildren.unshift(item);
         }
       }
+      widget.hasChildren = childrenToAdd?.length > 0;
+      widget.count += childrenToAdd.length;
     }),
   });
 };
@@ -242,7 +253,7 @@ export const removeHierarchyChild = ({ cache, id, workItem }) => {
   cache.writeQuery({
     ...queryArgs,
     data: produce(sourceData, (draftState) => {
-      const widget = findHierarchyWidgets(draftState?.workItem.widgets);
+      const widget = findHierarchyWidget(draftState?.workItem);
       const children = findHierarchyWidgetChildren(draftState?.workItem);
       const index = children.findIndex((child) => child.id === workItem.id);
       if (index >= 0) children.splice(index, 1);
@@ -286,11 +297,7 @@ export const updateWorkItemCurrentTodosWidget = ({ cache, fullPath, iid, todos }
   }
 
   const newData = produce(sourceData, (draftState) => {
-    const { widgets } = draftState.workspace.workItem;
-    const widgetCurrentUserTodos = widgets.find(
-      (widget) => widget.type === WIDGET_TYPE_CURRENT_USER_TODOS,
-    );
-
+    const widgetCurrentUserTodos = findCurrentUserTodosWidget(draftState.workspace.workItem);
     widgetCurrentUserTodos.currentUserTodos.nodes = todos;
   });
 
@@ -303,6 +310,8 @@ export const setNewWorkItemCache = async (
   workItemType,
   workItemTypeId,
   workItemTypeIconName,
+  workItemTitle = '',
+  workItemDescription = '',
   // eslint-disable-next-line max-params
 ) => {
   const workItemAttributesWrapperOrder = [
@@ -316,6 +325,7 @@ export const setNewWorkItemCache = async (
     WIDGET_TYPE_HEALTH_STATUS,
     WIDGET_TYPE_LINKED_ITEMS,
     WIDGET_TYPE_COLOR,
+    WIDGET_TYPE_CUSTOM_FIELDS,
     WIDGET_TYPE_HIERARCHY,
     WIDGET_TYPE_TIME_TRACKING,
     WIDGET_TYPE_PARTICIPANTS,
@@ -330,12 +340,23 @@ export const setNewWorkItemCache = async (
   const availableWidgets = widgetDefinitions?.flatMap((i) => i.type) || [];
   const currentUserId = convertToGraphQLId(TYPENAME_USER, gon?.current_user_id);
   const baseURL = getBaseURL();
+  const isValidWorkItemTitle = workItemTitle.trim().length > 0;
+  const isValidWorkItemDescription = workItemDescription.trim().length > 0;
 
   const widgets = [];
 
+  const autosaveKey = getNewWorkItemAutoSaveKey(fullPath, workItemType);
+  const getStorageDraftString = getDraft(autosaveKey);
+  const draftData = JSON.parse(getDraft(autosaveKey));
+
+  const draftTitle = draftData?.workspace?.workItem?.title || '';
+  const draftDescriptionWidget =
+    findWidget(WIDGET_TYPE_DESCRIPTION, draftData?.workspace?.workItem) || {};
+  const draftDescription = draftDescriptionWidget?.description || null;
+
   widgets.push({
     type: WIDGET_TYPE_DESCRIPTION,
-    description: null,
+    description: isValidWorkItemDescription ? workItemDescription : draftDescription,
     descriptionHtml: '',
     lastEditedAt: null,
     lastEditedBy: null,
@@ -419,6 +440,7 @@ export const setNewWorkItemCache = async (
         widgets.push({
           type: 'MILESTONE',
           milestone: null,
+          projectMilestone: false,
           __typename: 'WorkItemWidgetMilestone',
         });
       }
@@ -497,6 +519,18 @@ export const setNewWorkItemCache = async (
           __typename: 'WorkItemWidgetTimeTracking',
         });
       }
+
+      if (widgetName === WIDGET_TYPE_CUSTOM_FIELDS) {
+        const customFieldsWidgetData = widgetDefinitions.find(
+          (definition) => definition.type === WIDGET_TYPE_CUSTOM_FIELDS,
+        );
+
+        widgets.push({
+          type: WIDGET_TYPE_CUSTOM_FIELDS,
+          customFieldValues: customFieldsWidgetData?.customFieldValues ?? [],
+          __typename: 'WorkItemWidgetCustomFields',
+        });
+      }
     }
   });
 
@@ -509,12 +543,6 @@ export const setNewWorkItemCache = async (
     : apolloProvider;
 
   const newWorkItemPath = newWorkItemFullPath(fullPath, workItemType);
-
-  const autosaveKey = getNewWorkItemAutoSaveKey(fullPath, workItemType);
-
-  const getStorageDraftString = getDraft(autosaveKey);
-
-  const draftData = JSON.parse(getDraft(autosaveKey));
 
   // get the widgets stored in draft data
   const draftDataWidgetTypes = map(draftData?.workspace?.workItem?.widgets, 'type') || [];
@@ -544,75 +572,70 @@ export const setNewWorkItemCache = async (
       fullPath: newWorkItemPath,
       iid: NEW_WORK_ITEM_IID,
     },
-    data: isValidDraftData
-      ? { ...draftData }
-      : {
-          workspace: {
+    data: {
+      workspace: {
+        id: newWorkItemPath,
+        workItem: {
+          id: newWorkItemId(workItemType),
+          iid: NEW_WORK_ITEM_IID,
+          archived: false,
+          title: isValidWorkItemTitle ? workItemTitle : draftTitle,
+          state: 'OPEN',
+          description: null,
+          confidential: false,
+          createdAt: null,
+          updatedAt: null,
+          closedAt: null,
+          webUrl: `${baseURL}/groups/gitlab-org/-/work_items/new`,
+          reference: '',
+          createNoteEmail: null,
+          movedToWorkItemUrl: null,
+          duplicatedToWorkItemUrl: null,
+          promotedToEpicUrl: null,
+          project: null,
+          namespace: {
             id: newWorkItemPath,
-            workItem: {
-              id: newWorkItemId(workItemType),
-              iid: NEW_WORK_ITEM_IID,
-              archived: false,
-              title: '',
-              state: 'OPEN',
-              description: null,
-              confidential: false,
-              createdAt: null,
-              updatedAt: null,
-              closedAt: null,
-              webUrl: `${baseURL}/groups/gitlab-org/-/work_items/new`,
-              reference: '',
-              createNoteEmail: null,
-              project: null,
-              namespace: {
-                id: newWorkItemPath,
-                fullPath,
-                name: newWorkItemPath,
-                fullName: newWorkItemPath,
-                __typename: 'Namespace',
-              },
-              author: {
-                id: currentUserId,
-                avatarUrl: gon?.current_user_avatar_url,
-                username: gon?.current_username,
-                name: gon?.current_user_fullname,
-                webUrl: `${baseURL}/${gon?.current_username}`,
-                webPath: `/${gon?.current_username}`,
-                __typename: 'UserCore',
-              },
-              workItemType: {
-                id: workItemTypeId || 'mock-work-item-type-id',
-                name: workItemTitleCase,
-                iconName: workItemTypeIconName,
-                __typename: 'WorkItemType',
-              },
-              userPermissions: {
-                deleteWorkItem: true,
-                updateWorkItem: true,
-                adminParentLink: true,
-                setWorkItemMetadata: true,
-                createNote: true,
-                adminWorkItemLink: true,
-                markNoteAsInternal: true,
-                __typename: 'WorkItemPermissions',
-              },
-              widgets,
-              __typename: 'WorkItem',
-            },
+            fullPath,
+            name: newWorkItemPath,
+            fullName: newWorkItemPath,
             __typename: 'Namespace',
           },
+          author: {
+            id: currentUserId,
+            avatarUrl: gon?.current_user_avatar_url,
+            username: gon?.current_username,
+            name: gon?.current_user_fullname,
+            webUrl: `${baseURL}/${gon?.current_username}`,
+            webPath: `/${gon?.current_username}`,
+            __typename: 'UserCore',
+          },
+          workItemType: {
+            id: workItemTypeId || 'mock-work-item-type-id',
+            name: workItemTitleCase,
+            iconName: workItemTypeIconName,
+            __typename: 'WorkItemType',
+          },
+          userPermissions: newWorkItemOptimisticUserPermissions,
+          widgets,
+          __typename: 'WorkItem',
         },
+        __typename: 'Namespace',
+      },
+    },
   });
 };
 
 export const optimisticUserPermissions = {
-  deleteWorkItem: false,
-  updateWorkItem: false,
   adminParentLink: false,
-  setWorkItemMetadata: false,
-  createNote: false,
   adminWorkItemLink: false,
+  createNote: false,
+  deleteWorkItem: false,
   markNoteAsInternal: false,
+  moveWorkItem: false,
+  reportSpam: false,
+  setWorkItemMetadata: false,
+  summarizeComments: false,
+  updateWorkItem: false,
   __typename: 'WorkItemPermissions',
 };
 
@@ -633,7 +656,7 @@ export const updateCountsForParent = ({ cache, parentId, workItemType, isClosing
   }
 
   const updatedParent = produce(parent, (draft) => {
-    const hierarchyWidget = findHierarchyWidgets(draft.workItem.widgets);
+    const hierarchyWidget = findHierarchyWidget(draft.workItem);
 
     const counts = hierarchyWidget.rolledUpCountsByType.find(
       (i) => i.workItemType.name === workItemType,

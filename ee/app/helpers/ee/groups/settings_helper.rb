@@ -37,9 +37,7 @@ module EE
 
       def group_ai_general_settings_helper_data
         {
-          on_general_settings_page: 'true',
-          configuration_settings_path: group_settings_gitlab_duo_path(@group),
-          show_redirect_banner: (@group.root? && gitlab_com_subscription?).to_s
+          on_general_settings_page: 'true'
         }.merge(group_ai_settings_helper_data)
       end
 
@@ -68,6 +66,7 @@ module EE
         {
           group_id: @group.id.to_s,
           init_availability: @group.namespace_settings.duo_availability.to_s,
+          init_auto_review_enabled: @group.amazon_q_integration&.auto_review_enabled.present?,
           are_duo_settings_locked: @group.namespace_settings.duo_features_enabled_locked?,
           cascading_settings_data: cascading_namespace_settings_tooltip_raw_data(:duo_features_enabled, @group, method(:edit_group_path))
         }
@@ -77,12 +76,8 @@ module EE
         ::Gitlab::Json.generate(group_amazon_q_settings_view_model_data.deep_transform_keys { |k| k.to_s.camelize(:lower) })
       end
 
-      def seat_controls_disabled_help_text(group)
-        if ::Feature.enabled?(:block_seat_overages, group, type: :beta)
-          _("Restricted access and user cap cannot be turned on. The group or one of its subgroups or projects is shared externally.")
-        else
-          _("User cap cannot be turned on. The group or one of its subgroups or projects is shared externally.")
-        end
+      def seat_control_disabled_help_text
+        _("Restricted access and user cap cannot be turned on. The group or one of its subgroups or projects is shared externally.")
       end
 
       private

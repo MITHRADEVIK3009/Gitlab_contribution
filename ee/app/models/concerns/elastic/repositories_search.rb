@@ -7,7 +7,8 @@ module Elastic
     include ApplicationVersionedSearch
 
     included do
-      delegate(:find_commits_by_message_with_elastic, :delete_index_for_commits_and_blobs, :elastic_search, to: :__elasticsearch__)
+      delegate(:find_commits_by_message_with_elastic, :delete_index_for_commits_and_blobs, :elastic_search,
+        to: :__elasticsearch__)
 
       class << self
         delegate(:find_commits_by_message_with_elastic, to: :__elasticsearch__)
@@ -17,7 +18,11 @@ module Elastic
     def index_commits_and_blobs
       return if ::Gitlab::Geo.secondary?
 
-      ::ElasticCommitIndexerWorker.perform_async(project.id)
+      if ::Feature.enabled?(:rename_commit_indexer_worker, ::Feature.current_request)
+        ::Search::Elastic::CommitIndexerWorker.perform_async(project.id)
+      else
+        ::ElasticCommitIndexerWorker.perform_async(project.id)
+      end
     end
   end
 end

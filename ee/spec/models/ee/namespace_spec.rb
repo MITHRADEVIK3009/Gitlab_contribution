@@ -17,7 +17,8 @@ RSpec.describe Namespace, feature_category: :groups_and_projects do
   it { is_expected.to have_one(:security_orchestration_policy_configuration).class_name('Security::OrchestrationPolicyConfiguration').with_foreign_key(:namespace_id) }
   it { is_expected.to have_one :upcoming_reconciliation }
   it { is_expected.to have_one(:storage_limit_exclusion) }
-  it { is_expected.to have_one(:system_access_microsoft_application) }
+  it { is_expected.to have_one(:group_system_access_microsoft_application) }
+  it { is_expected.to have_one(:legacy_system_access_microsoft_application) }
   it { is_expected.to have_many(:ci_minutes_additional_packs) }
   it { is_expected.to have_many(:member_roles) }
   it { is_expected.to have_many(:subscription_add_on_purchases).class_name('GitlabSubscriptions::AddOnPurchase') }
@@ -40,22 +41,11 @@ RSpec.describe Namespace, feature_category: :groups_and_projects do
   it { is_expected.to delegate_method(:additional_purchased_storage_ends_on=).to(:namespace_limit).with_arguments(:args) }
   it { is_expected.to delegate_method(:experiment_features_enabled).to(:namespace_settings).allow_nil }
   it { is_expected.to delegate_method(:experiment_features_enabled=).to(:namespace_settings).with_arguments(:args).allow_nil }
+  it { is_expected.to delegate_method(:duo_nano_features_enabled).to(:namespace_settings).allow_nil }
   it { is_expected.to delegate_method(:duo_features_enabled).to(:namespace_settings) }
   it { is_expected.to delegate_method(:lock_duo_features_enabled).to(:namespace_settings) }
   it { is_expected.to delegate_method(:duo_availability).to(:namespace_settings) }
   it { is_expected.to delegate_method(:security_policy_management_project).to(:security_orchestration_policy_configuration) }
-
-  it do
-    is_expected.to have_many(:instance_runner_monthly_usages)
-    .class_name('Ci::Minutes::InstanceRunnerMonthlyUsage')
-    .inverse_of(:root_namespace)
-  end
-
-  it do
-    is_expected.to have_many(:hosted_runner_monthly_usages)
-    .class_name('Ci::Minutes::GitlabHostedRunnerMonthlyUsage')
-    .inverse_of(:root_namespace)
-  end
 
   shared_examples 'plan helper' do |namespace_plan|
     let(:namespace) { create(:namespace_with_plan, plan: "#{plan_name}_plan") }
@@ -414,59 +404,6 @@ RSpec.describe Namespace, feature_category: :groups_and_projects do
       end
     end
 
-    describe '.by_subscription_history_for_expired_duo_enterprise_add_on', :saas do
-      let_it_be(:namespace) do
-        create(:group_with_plan, plan: :free_plan) do |n|
-          # create subscription history naturally
-          n.gitlab_subscription.update!(hosted_plan: create(:premium_plan))
-        end
-      end
-
-      let_it_be(:duo_enterprise_add_on) { create(:gitlab_subscription_add_on, :duo_enterprise) }
-
-      subject do
-        latest_history = GitlabSubscriptions::SubscriptionHistory.latest_updated_history_by_hosted_plan_id(
-          ::Plan.by_name(::Plan::FREE).select(:id), described_class.id_in(namespace.id).select(:id)
-        )
-
-        described_class.by_subscription_history_for_expired_duo_enterprise_add_on(latest_history)
-      end
-
-      context 'when namespace has an expired duo enterprise add-on' do
-        before do
-          create(
-            :gitlab_subscription_add_on_purchase,
-            namespace: namespace, add_on: duo_enterprise_add_on, expires_on: 2.days.ago
-          )
-        end
-
-        it { is_expected.to contain_exactly(namespace) }
-      end
-
-      context 'when namespace has a non-expired duo enterprise add-on' do
-        before do
-          create(
-            :gitlab_subscription_add_on_purchase,
-            namespace: namespace, add_on: duo_enterprise_add_on, expires_on: 2.days.from_now
-          )
-        end
-
-        it { is_expected.to be_empty }
-      end
-
-      context 'when namespace has a different type of add-on' do
-        before do
-          create(:gitlab_subscription_add_on_purchase, :gitlab_duo_pro, namespace: namespace, expires_on: 2.days.ago)
-        end
-
-        it { is_expected.to be_empty }
-      end
-
-      context 'when namespace has no add-ons' do
-        it { is_expected.to be_empty }
-      end
-    end
-
     describe '.not_duo_pro_or_no_add_on', :saas do
       let_it_be(:namespace_with_paid_plan) { create(:group_with_plan, plan: :ultimate_plan) }
       let_it_be(:namespace_with_duo_pro) { create(:group_with_plan, plan: :ultimate_plan) }
@@ -474,7 +411,7 @@ RSpec.describe Namespace, feature_category: :groups_and_projects do
       let_it_be(:regular_namespace) { create(:group) }
 
       before_all do
-        create(:gitlab_subscription_add_on_purchase, :gitlab_duo_pro, namespace: namespace_with_duo_pro)
+        create(:gitlab_subscription_add_on_purchase, :duo_pro, namespace: namespace_with_duo_pro)
         create(:gitlab_subscription_add_on_purchase, :product_analytics, namespace: namespace_with_other_addon)
       end
 
@@ -501,42 +438,6 @@ RSpec.describe Namespace, feature_category: :groups_and_projects do
       end
     end
 
-    describe '.no_active_duo_pro_trial' do
-      let_it_be(:add_on) { create(:gitlab_subscription_add_on, :gitlab_duo_pro) }
-      let_it_be(:regular_namespace) { create(:group) }
-      let_it_be(:namespace_with_active_duo) do
-        create(:gitlab_subscription_add_on_purchase, :active, add_on: add_on).namespace
-      end
-
-      let_it_be(:namespace_with_expired_duo) do
-        create(:gitlab_subscription_add_on_purchase, :expired, add_on: add_on).namespace
-      end
-
-      let_it_be(:namespace_with_expired_duo_trial) do
-        create(:gitlab_subscription_add_on_purchase, :expired_trial, add_on: add_on).namespace
-      end
-
-      let_it_be(:namespace_with_other_addon) do
-        create(:gitlab_subscription_add_on_purchase, :product_analytics).namespace
-      end
-
-      before_all do
-        create(:gitlab_subscription_add_on_purchase, :active_trial, add_on: add_on)
-      end
-
-      it 'includes correct namespaces' do
-        expected_namespaces = [
-          namespace_with_active_duo,
-          namespace_with_expired_duo,
-          namespace_with_expired_duo_trial,
-          namespace_with_other_addon,
-          regular_namespace
-        ]
-
-        expect(described_class.no_active_duo_pro_trial).to match_array(expected_namespaces)
-      end
-    end
-
     describe '.namespace_settings_with_ai_features_enabled' do
       subject { described_class.namespace_settings_with_ai_features_enabled }
 
@@ -557,6 +458,36 @@ RSpec.describe Namespace, feature_category: :groups_and_projects do
 
       context 'when experimental features are disabled' do
         let(:experiment_features_enabled) { false }
+
+        it { is_expected.to be_empty }
+      end
+    end
+
+    describe '.namespace_settings_with_duo_nano_features_enabled' do
+      subject { described_class.namespace_settings_with_duo_nano_features_enabled }
+
+      let_it_be_with_reload(:group) { create(:group) }
+
+      before do
+        group.namespace_settings.update!(
+          duo_nano_features_enabled: duo_nano_features_enabled
+        )
+      end
+
+      context 'when duo_nano_features_enabled is true' do
+        let(:duo_nano_features_enabled) { true }
+
+        it { is_expected.to contain_exactly(group) }
+      end
+
+      context 'when duo_nano_features_enabled is false' do
+        let(:duo_nano_features_enabled) { false }
+
+        it { is_expected.to be_empty }
+      end
+
+      context 'when duo_nano_features_enabled is null' do
+        let(:duo_nano_features_enabled) { nil }
 
         it { is_expected.to be_empty }
       end
@@ -995,7 +926,7 @@ RSpec.describe Namespace, feature_category: :groups_and_projects do
     shared_examples 'uses an implied configuration' do
       it 'is a non persisted PlanLimits' do
         expect(subject.id).to be_nil
-        expect(subject).to be_kind_of(PlanLimits)
+        expect(subject).to be_a(PlanLimits)
       end
 
       it 'has all limits defined' do
@@ -1290,6 +1221,52 @@ RSpec.describe Namespace, feature_category: :groups_and_projects do
     end
   end
 
+  describe '#trial_active?', :saas do
+    let(:namespace) do
+      build(:namespace,
+        gitlab_subscription: build(:gitlab_subscription,
+          trial: trial,
+          trial_starts_on: trial_starts_on,
+          trial_ends_on: trial_ends_on
+        )
+      )
+    end
+
+    where(:trial, :trial_starts_on, :trial_ends_on, :result) do
+      false  | 60.days.ago  | Date.tomorrow | false
+      true   | nil          | Date.tomorrow | false
+      true   | 60.days.ago  | nil           | false
+      true   | 60.days.ago  | Date.current  | false
+      true   | 60.days.ago  | Date.tomorrow | true
+    end
+
+    subject { namespace.trial_active? }
+
+    with_them do
+      it { is_expected.to eq(result) }
+    end
+  end
+
+  describe '#trial_expired?', :saas do
+    let(:namespace) do
+      build(:namespace,
+        gitlab_subscription: build(:gitlab_subscription, trial_ends_on: trial_ends_on)
+      )
+    end
+
+    where(:trial_ends_on, :result) do
+      nil           | false
+      Date.tomorrow | false
+      Date.current  | true
+    end
+
+    subject { namespace.trial_expired? }
+
+    with_them do
+      it { is_expected.to eq(result) }
+    end
+  end
+
   describe '#file_template_project_id' do
     it 'is cleared before validation' do
       project = create(:project, namespace: namespace)
@@ -1531,6 +1508,70 @@ RSpec.describe Namespace, feature_category: :groups_and_projects do
     end
   end
 
+  describe '#projects_with_repository_size_limit_usage_ratio_greater_than' do
+    let(:instance_limit) { 10.gigabytes }
+    let_it_be_with_refind(:namespace) { create(:namespace) }
+    let_it_be_with_refind(:project_1) { create_project(repository_size: 18.gigabytes) }
+    let_it_be_with_refind(:project_2) { create_project(repository_size: 12.gigabytes) }
+
+    before do
+      stub_ee_application_setting(repository_size_limit: instance_limit)
+    end
+
+    it 'returns both projects for ratio: 1' do
+      expect(namespace.projects_with_repository_size_limit_usage_ratio_greater_than(ratio: 1))
+        .to match_array([project_1, project_2])
+    end
+
+    context 'when one of the projects has a bigger limit' do
+      before do
+        project_1.update!(repository_size_limit: 20.gigabytes)
+      end
+
+      it 'returns only one project for ratio: 1' do
+        expect(namespace.projects_with_repository_size_limit_usage_ratio_greater_than(ratio: 1))
+          .to match_array([project_2])
+      end
+
+      it 'returns both projects for ratio: 0.8' do
+        expect(namespace.projects_with_repository_size_limit_usage_ratio_greater_than(ratio: 0.8))
+        .to match_array([project_1, project_2])
+      end
+    end
+
+    context 'when one of the projects has no limit' do
+      before do
+        project_1.update!(repository_size_limit: 0)
+      end
+
+      it 'returns only one project for ratio: 1' do
+        expect(namespace.projects_with_repository_size_limit_usage_ratio_greater_than(ratio: 1))
+          .to match_array([project_2])
+      end
+
+      it 'returns only one project for ratio: 0.8' do
+        expect(namespace.projects_with_repository_size_limit_usage_ratio_greater_than(ratio: 0.8))
+        .to match_array([project_2])
+      end
+    end
+
+    context 'when namespace has a limit bigger than the instance' do
+      before do
+        namespace.update!(repository_size_limit: 15.gigabytes)
+      end
+
+      it 'returns only one project for ratio: 1' do
+        expect(namespace.projects_with_repository_size_limit_usage_ratio_greater_than(ratio: 1))
+        .to match_array([project_1])
+      end
+
+      it 'returns both projects for ratio: 0.1' do
+        expect(namespace.projects_with_repository_size_limit_usage_ratio_greater_than(ratio: 0.1))
+        .to match_array([project_1, project_2])
+      end
+    end
+  end
+
   describe '#total_repository_size', feature_category: :consumables_cost_management do
     let(:namespace) { create(:namespace) }
 
@@ -1553,8 +1594,6 @@ RSpec.describe Namespace, feature_category: :groups_and_projects do
   end
 
   describe '#contains_locked_projects?', feature_category: :consumables_cost_management do
-    using RSpec::Parameterized::TableSyntax
-
     let_it_be(:namespace) { create(:namespace) }
 
     before_all do
@@ -1889,8 +1928,8 @@ RSpec.describe Namespace, feature_category: :groups_and_projects do
         stub_feature_flags(namespace_storage_limit: false)
       end
 
-      it 'returns an instance of RootExcessSize' do
-        expect(root_storage_size).to be_an_instance_of(::Namespaces::Storage::RootExcessSize)
+      it 'returns an instance of Namespaces::Storage::RepositoryLimit::Enforcement' do
+        expect(root_storage_size).to be_an_instance_of(::Namespaces::Storage::RepositoryLimit::Enforcement)
       end
     end
 
@@ -1901,8 +1940,8 @@ RSpec.describe Namespace, feature_category: :groups_and_projects do
         stub_feature_flags(namespace_storage_limit: false)
       end
 
-      it 'returns an instance of RootExcessSize' do
-        expect(root_storage_size).to be_an_instance_of(::Namespaces::Storage::RootExcessSize)
+      it 'returns an instance of Namespaces::Storage::RepositoryLimit::Enforcement' do
+        expect(root_storage_size).to be_an_instance_of(::Namespaces::Storage::RepositoryLimit::Enforcement)
       end
     end
 
@@ -1916,11 +1955,33 @@ RSpec.describe Namespace, feature_category: :groups_and_projects do
         expect(root_storage_size).to be_an_instance_of(::Namespaces::Storage::RootSize)
       end
 
-      it 'returns an instance of RootExcessSize for a paid namespace' do
+      it 'returns an instance of Namespaces::Storage::RepositoryLimit::Enforcement for a paid namespace' do
         paid_namespace = create(:namespace_with_plan, plan: :ultimate_plan)
 
-        expect(paid_namespace.root_storage_size).to be_an_instance_of(::Namespaces::Storage::RootExcessSize)
+        expect(paid_namespace.root_storage_size).to be_an_instance_of(::Namespaces::Storage::RepositoryLimit::Enforcement)
       end
+    end
+  end
+
+  describe 'seat_control_available?' do
+    let_it_be(:namespace) { create(:group) }
+
+    subject(:seat_control_available?) { namespace.seat_control_available? }
+
+    where(:user_cap, :block_overages, :expected) do
+      true  | true  | true
+      true  | false | true
+      false | true  | true
+      false | false | false
+    end
+
+    with_them do
+      before do
+        allow(namespace).to receive(:user_cap_available?).and_return(user_cap)
+        allow(namespace).to receive(:block_overages_available?).and_return(block_overages)
+      end
+
+      it { is_expected.to be expected }
     end
   end
 
@@ -1948,6 +2009,59 @@ RSpec.describe Namespace, feature_category: :groups_and_projects do
 
       it { is_expected.to be false }
     end
+  end
+
+  describe '#block_overages_available?', :saas do
+    let_it_be(:namespace) { create(:group) }
+
+    let(:end_date) { 5.days.from_now }
+
+    subject(:block_overages_available?) { namespace.block_overages_available? }
+
+    before do
+      stub_saas_features(gitlab_com_subscriptions: true)
+
+      create(:gitlab_subscription, namespace: namespace, hosted_plan: create(:ultimate_plan), end_date: end_date)
+    end
+
+    context 'when not on Gitlab.com' do
+      before do
+        stub_saas_features(gitlab_com_subscriptions: false)
+      end
+
+      it { is_expected.to be false }
+    end
+
+    context 'when the namespace is not a group' do
+      let(:user) { create(:user) }
+      let(:namespace) { user.namespace }
+
+      it { is_expected.to be false }
+    end
+
+    context 'with no subscription' do
+      before do
+        allow(namespace).to receive(:gitlab_subscription).and_return(nil)
+      end
+
+      it { is_expected.to be false }
+    end
+
+    context 'without a paid plan' do
+      before do
+        allow(namespace.gitlab_subscription).to receive(:has_a_paid_hosted_plan?).and_return(false)
+      end
+
+      it { is_expected.to be false }
+    end
+
+    context 'with an expired subscription' do
+      let(:end_date) { 1.day.ago }
+
+      it { is_expected.to be false }
+    end
+
+    it { is_expected.to be true }
   end
 
   describe '#capacity_left_for_user?' do
@@ -2068,8 +2182,9 @@ RSpec.describe Namespace, feature_category: :groups_and_projects do
     let_it_be(:parent_security_orchestration_policy_configuration) { create(:security_orchestration_policy_configuration, :namespace, namespace: parent_group) }
     let_it_be(:child_security_orchestration_policy_configuration) { create(:security_orchestration_policy_configuration, :namespace, namespace: child_group_2) }
     let_it_be(:child_project_security_orchestration_policy_configuration) { create(:security_orchestration_policy_configuration, project: child_group_project) }
+    let_it_be(:include_invalid) { false }
 
-    subject { parent_group.all_descendant_security_orchestration_policy_configurations }
+    subject { parent_group.all_descendant_security_orchestration_policy_configurations(include_invalid: include_invalid) }
 
     context 'when configuration is invalid' do
       before do
@@ -2080,6 +2195,12 @@ RSpec.describe Namespace, feature_category: :groups_and_projects do
 
       it 'returns empty list' do
         expect(subject).to be_empty
+      end
+
+      context 'when including invalid configurations' do
+        let_it_be(:include_invalid) { true }
+
+        it { is_expected.to contain_exactly(parent_security_orchestration_policy_configuration, child_security_orchestration_policy_configuration, child_project_security_orchestration_policy_configuration) }
       end
     end
 
@@ -2328,7 +2449,82 @@ RSpec.describe Namespace, feature_category: :groups_and_projects do
     end
   end
 
-  def create_project(repository_size:, lfs_objects_size:, repository_size_limit:)
+  describe '#system_access_microsoft_application' do
+    let(:namespace) { create(:group) }
+    let!(:legacy_app) { create(:system_access_microsoft_application, namespace: namespace) }
+    let!(:group_app) { create(:system_access_group_microsoft_application, group: namespace) }
+
+    subject(:system_access_microsoft_application) { namespace.system_access_microsoft_application }
+
+    it { is_expected.to eq(group_app) }
+
+    context 'when group_microsoft_applications_table FF is disabled' do
+      before do
+        stub_feature_flags(group_microsoft_applications_table: false)
+      end
+
+      it { is_expected.to eq(legacy_app) }
+    end
+  end
+
+  describe '#duo_nano_features_enabled?' do
+    let(:group) { create(:group) }
+    let(:sub_group) { create(:group, parent: group) }
+
+    subject(:result) { group.duo_nano_features_enabled? }
+
+    it { is_expected.to eq(false) }
+
+    context 'when namespace_settings has duo_nano_features enabled' do
+      before do
+        group.namespace_settings.update!(
+          duo_nano_features_enabled: true
+        )
+      end
+
+      it { is_expected.to eq(true) }
+
+      context 'with sub-group' do
+        it 'checks the namespace_settings of root_namespace' do
+          expect(sub_group.duo_nano_features_enabled?).to eq(true)
+        end
+      end
+    end
+
+    context 'when namespace_settings has duo_nano_features disabled' do
+      before do
+        group.namespace_settings.update!(
+          duo_nano_features_enabled: false
+        )
+      end
+
+      it { is_expected.to eq(false) }
+
+      context 'with sub-group' do
+        it 'checks the namespace_settings of root_namespace' do
+          expect(sub_group.duo_nano_features_enabled?).to eq(false)
+        end
+      end
+    end
+
+    context 'when namespace_settings has duo_nano_features as null' do
+      before do
+        group.namespace_settings.update!(
+          duo_nano_features_enabled: nil
+        )
+      end
+
+      it { is_expected.to eq(false) }
+
+      context 'with sub-group' do
+        it 'checks the namespace_settings of root_namespace' do
+          expect(sub_group.duo_nano_features_enabled?).to eq(false)
+        end
+      end
+    end
+  end
+
+  def create_project(repository_size:, lfs_objects_size: 0, repository_size_limit: nil)
     create(:project, namespace: namespace, repository_size_limit: repository_size_limit).tap do |project|
       create(:project_statistics, project: project, repository_size: repository_size, lfs_objects_size: lfs_objects_size)
     end

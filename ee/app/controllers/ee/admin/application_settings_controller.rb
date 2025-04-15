@@ -6,35 +6,36 @@ module EE
       extend ::Gitlab::Utils::Override
       extend ActiveSupport::Concern
       include ::GitlabSubscriptions::MemberManagement::PromotionManagementUtils
+      include SafeFormatHelper
 
       UNINDEXED_PROJECT_DISPLAY_LIMIT = 50
 
       prepended do
-        include MicrosoftApplicationActions
-
-        before_action :elasticsearch_reindexing_task, only: [:advanced_search]
-        before_action :elasticsearch_reindexing_state, only: [:advanced_search]
-        before_action :elasticsearch_index_settings, only: [:advanced_search]
-        before_action :elasticsearch_warn_if_not_using_aliases, only: [:advanced_search]
-        before_action :elasticsearch_warn_if_obsolete_migrations, only: [:advanced_search]
-        before_action :elasticsearch_pending_obsolete_migrations, only: [:advanced_search]
-        before_action :search_error_if_version_incompatible, only: [:advanced_search]
-        before_action :search_outdated_code_analyzer_detected, only: [:advanced_search]
+        before_action :elasticsearch_reindexing_task, only: [:search]
+        before_action :elasticsearch_reindexing_state, only: [:search]
+        before_action :elasticsearch_index_settings, only: [:search]
+        before_action :elasticsearch_warn_if_not_using_aliases, only: [:search]
+        before_action :elasticsearch_warn_if_obsolete_migrations, only: [:search]
+        before_action :elasticsearch_pending_obsolete_migrations, only: [:search]
+        before_action :search_error_if_version_incompatible, only: [:search]
+        before_action :search_outdated_code_analyzer_detected, only: [:search]
         before_action :new_license, only: [:general]
         before_action :scim_token, only: [:general]
+        before_action :check_microsoft_group_sync_available, only: [:update_microsoft_application]
         before_action :find_or_initialize_microsoft_application, only: [:general]
         before_action :verify_namespace_plan_check_enabled, only: [:namespace_storage]
-        before_action :indexing_status, only: [:advanced_search]
+        before_action :indexing_status, only: [:search]
 
         before_action :push_frontend_license_features, only: [:general]
 
         feature_category :plan_provisioning, [:seat_link_payload]
         feature_category :source_code_management, [:templates]
-        feature_category :global_search, [:advanced_search]
+        feature_category :global_search, [:search]
         feature_category :software_composition_analysis, [:security_and_compliance]
         feature_category :consumables_cost_management, [:namespace_storage]
         feature_category :product_analytics, [:analytics]
-        urgency :low, [:advanced_search, :seat_link_payload]
+        feature_category :system_access, [:update_microsoft_application]
+        urgency :low, [:search, :seat_link_payload]
 
         def elasticsearch_reindexing_task
           @last_elasticsearch_reindexing_task = ::Search::Elastic::ReindexingTask.last
@@ -96,6 +97,24 @@ module EE
           @scim_token_url = scim_token.as_entity_json[:scim_api_url] if scim_token
         end
 
+        def update_microsoft_application
+          params = microsoft_application_params.dup
+          params.delete(:client_secret) if params[:client_secret].blank?
+
+          result = update_microsoft_application_model(params)
+
+          if result[:status]
+            flash[:notice] = s_('Microsoft|Microsoft Azure integration settings were successfully updated.')
+          else
+            flash[:alert] = safe_format(
+              s_('Microsoft|Microsoft Azure integration settings failed to save. %{errors}'),
+              errors: result[:errors].to_sentence
+            )
+          end
+
+          redirect_to general_admin_application_settings_path
+        end
+
         def indexing_status
           @initial_queue_size = ::Elastic::ProcessInitialBookkeepingService.queue_size
           @incremental_queue_size = ::Elastic::ProcessBookkeepingService.queue_size
@@ -109,7 +128,7 @@ module EE
         end
       end
 
-      EE_VALID_SETTING_PANELS = %w[advanced_search templates security_and_compliance namespace_storage].freeze
+      EE_VALID_SETTING_PANELS = %w[search templates security_and_compliance namespace_storage].freeze
 
       EE_VALID_SETTING_PANELS.each do |action|
         define_method(action) { perform_update if submitted? }
@@ -130,25 +149,27 @@ module EE
           email_additional_text: :email_additional_text,
           custom_file_templates: :file_template_project_id,
           default_project_deletion_protection: :default_project_deletion_protection,
-          adjourned_deletion_for_projects_and_groups: :deletion_adjourned_period,
           required_ci_templates: :required_instance_ci_template,
           disable_name_update_for_users: :updating_name_disabled_for_users,
           package_forwarding: [:npm_package_requests_forwarding,
-                               :lock_npm_package_requests_forwarding,
-                               :pypi_package_requests_forwarding,
-                               :lock_pypi_package_requests_forwarding,
-                               :maven_package_requests_forwarding,
-                               :lock_maven_package_requests_forwarding],
+            :lock_npm_package_requests_forwarding,
+            :pypi_package_requests_forwarding,
+            :lock_pypi_package_requests_forwarding,
+            :maven_package_requests_forwarding,
+            :lock_maven_package_requests_forwarding],
           default_branch_protection_restriction_in_groups: :group_owners_can_manage_default_branch_protection,
           group_ip_restriction: :globally_allowed_ips,
           service_accounts: [:service_access_tokens_expiration_enforced,
-                             :allow_top_level_group_owners_to_create_service_accounts],
+            :allow_top_level_group_owners_to_create_service_accounts],
+          security_orchestration_policies: [
+            :scan_execution_policies_action_limit,
+            :pipeline_execution_policies_per_configuration_limit
+          ],
           disable_personal_access_tokens: :disable_personal_access_tokens,
-          integrations_allow_list: :allowed_integrations_raw
+          integrations_allow_list: :allowed_integrations_raw,
+          packages_virtual_registry: :virtual_registries_endpoints_api_limit
         }.each do |license_feature, attribute_names|
-          if License.feature_available?(license_feature)
-            attrs += Array.wrap(attribute_names)
-          end
+          attrs += Array.wrap(attribute_names) if License.feature_available?(license_feature)
         end
 
         if License.feature_available?(:git_two_factor_enforcement) && ::Feature.enabled?(:two_factor_for_cli)
@@ -156,11 +177,9 @@ module EE
         end
 
         # Remove the inline rubocop disablement of Metrics/PerceivedComplexity when we can move
-        # pre_receive_secret_detection_enabled to the simple License feature => attribute name
+        # secret_push_protection_available to the simple License feature => attribute name
         # hash above.
-        if License.feature_available?(:pre_receive_secret_detection)
-          attrs << :pre_receive_secret_detection_enabled
-        end
+        attrs << :secret_push_protection_available if License.feature_available?(:secret_push_protection)
 
         if License.feature_available?(:admin_merge_request_approvers_rules)
           attrs += EE::ApplicationSettingsHelper.merge_request_appovers_rules_attributes
@@ -182,9 +201,7 @@ module EE
           attrs << :maintenance_mode_message
         end
 
-        if License.feature_available?(:disable_private_profiles)
-          attrs << :make_profile_private
-        end
+        attrs << :make_profile_private if License.feature_available?(:disable_private_profiles)
 
         attrs << :new_user_signups_cap
         attrs << :seat_control
@@ -242,16 +259,27 @@ module EE
         @new_license ||= License.new(data: params[:trial_key])
       end
 
-      def sync_cloud_connector_access_data
-        ::CloudConnector::SyncServiceTokenWorker.perform_async
+      # rubocop:disable CodeReuse/ActiveRecord, Gitlab/ModuleWithInstanceVariables -- splitting out legacy code
+      def find_or_initialize_microsoft_application
+        return unless microsoft_group_sync_enabled?
+
+        @microsoft_application = ::SystemAccess::MicrosoftApplication.find_or_initialize_by(namespace: nil)
       end
 
-      def microsoft_application_namespace
-        nil
+      def update_microsoft_application_model(params)
+        instance_app = ::SystemAccess::MicrosoftApplication.find_or_initialize_by(namespace: nil)
+        status = instance_app.update(params)
+        { status: status, errors: instance_app.errors.full_messages }
+      end
+      # rubocop:enable CodeReuse/ActiveRecord, Gitlab/ModuleWithInstanceVariables
+
+      def microsoft_application_params
+        params.require(:system_access_microsoft_application)
+              .permit(:enabled, :tenant_xid, :client_xid, :client_secret, :login_endpoint, :graph_endpoint)
       end
 
-      def microsoft_application_redirect_path
-        general_admin_application_settings_path
+      def check_microsoft_group_sync_available
+        render_404 unless microsoft_group_sync_enabled?
       end
 
       def microsoft_group_sync_enabled?

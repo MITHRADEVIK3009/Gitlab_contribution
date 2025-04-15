@@ -31,6 +31,7 @@ RSpec.describe Sidebars::Groups::Menus::SettingsMenu, feature_category: :navigat
         let(:item_id) { :service_accounts }
 
         before do
+          stub_ee_application_setting(allow_top_level_group_owners_to_create_service_accounts: true)
           stub_licensed_features(service_accounts: true)
         end
 
@@ -345,9 +346,15 @@ RSpec.describe Sidebars::Groups::Menus::SettingsMenu, feature_category: :navigat
           it { is_expected.not_to be_present }
         end
       end
+    end
+
+    context 'for maintainer user' do
+      let(:user) { maintainer }
+
+      subject { menu.renderable_items.find { |e| e.item_id == item_id } }
 
       describe 'Issues menu item' do
-        let(:item_id) { :group_work_items }
+        let(:item_id) { :group_work_items_settings }
         let(:custom_fields_licensed) { true }
         let(:feature_flag_enabled) { true }
 
@@ -439,6 +446,7 @@ RSpec.describe Sidebars::Groups::Menus::SettingsMenu, feature_category: :navigat
         :admin_cicd_variables          | 'CI/CD'
         :admin_compliance_framework    | 'General'
         :admin_push_rules              | 'Repository'
+        :admin_protected_environments  | 'CI/CD'
         :admin_runners                 | 'CI/CD'
         :manage_deploy_tokens          | 'Repository'
         :manage_group_access_tokens    | 'Access tokens'

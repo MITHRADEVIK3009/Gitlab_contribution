@@ -23,7 +23,15 @@ module EE::SecurityOrchestrationHelper
     }
   end
 
-  def orchestration_policy_data(container, policy_type = nil, policy = nil, approvers = nil)
+  def enabled_policy_experiments(container)
+    return [] unless container&.security_orchestration_policy_configuration
+
+    container
+      .security_orchestration_policy_configuration
+      .enabled_experiments
+  end
+
+  def orchestration_policy_data(container, policy_type = nil, policy = nil)
     return unless container
 
     disable_scan_policy_update = !can_modify_security_policy?(container)
@@ -38,9 +46,8 @@ module EE::SecurityOrchestrationHelper
       policy_editor_empty_state_svg_path: image_path('illustrations/monitoring/unable_to_connect.svg'),
       policy_type: policy_type,
       role_approver_types: Security::ScanResultPolicy::ALLOWED_ROLES,
-      scan_policy_documentation_path: help_page_path('user/application_security/policies/index.md'),
-      action_approvers: approvers&.to_json,
-      software_licenses: SoftwareLicense.all_license_names,
+      scan_policy_documentation_path: help_page_path('user/application_security/policies/_index.md'),
+      software_licenses: software_licenses,
       global_group_approvers_enabled: Gitlab::CurrentSettings.security_policy_global_group_approvers_enabled.to_json,
       root_namespace_path: container.root_ancestor&.full_path,
       timezones: timezone_data(format: :full).to_json,
@@ -52,16 +59,18 @@ module EE::SecurityOrchestrationHelper
       max_ci_component_publishing_policies_reached: max_active_ci_component_publishing_policies_reached?(container)
                                                       .to_s,
       max_active_pipeline_execution_policies_reached: max_active_pipeline_execution_policies_reached?(container).to_s,
-      max_pipeline_execution_policies_allowed: Security::PipelineExecutionPolicy::POLICY_LIMIT,
+      max_pipeline_execution_policies_allowed: pipeline_execution_policies_per_configuration_limit(container),
       max_active_vulnerability_management_policies_reached:
         max_active_vulnerability_management_policies_reached?(container).to_s,
       max_vulnerability_management_policies_allowed: Security::VulnerabilityManagementPolicy::POLICY_LIMIT,
-      max_scan_execution_policy_actions: max_scan_execution_policy_actions
+      max_scan_execution_policy_actions: max_scan_execution_policy_actions,
+      max_scan_execution_policy_schedules: max_scan_execution_policy_schedules,
+      enabled_experiments: enabled_policy_experiments(container)
     }
 
     if container.is_a?(::Project)
       policy_data.merge(
-        create_agent_help_path: help_page_url('user/clusters/agent/install/index.md')
+        create_agent_help_path: help_page_url('user/clusters/agent/install/_index.md')
       )
     else
       policy_data
@@ -72,12 +81,18 @@ module EE::SecurityOrchestrationHelper
     container.is_a?(::Project) ? project_security_policies_path(container) : group_security_policies_path(container)
   end
 
+  def pipeline_execution_policies_per_configuration_limit(container)
+    Security::SecurityOrchestrationPolicies::LimitService
+      .new(container: container)
+      .pipeline_execution_policies_per_configuration_limit
+  end
+
   def max_active_scan_execution_policies_reached?(container)
     active_scan_execution_policy_count(container) >= Security::ScanExecutionPolicy::POLICY_LIMIT
   end
 
   def max_active_pipeline_execution_policies_reached?(container)
-    active_pipeline_execution_policy_count(container) >= Security::PipelineExecutionPolicy::POLICY_LIMIT
+    active_pipeline_execution_policy_count(container) >= pipeline_execution_policies_per_configuration_limit(container)
   end
 
   def active_pipeline_execution_policy_count(container)
@@ -135,6 +150,10 @@ module EE::SecurityOrchestrationHelper
     Gitlab::CurrentSettings.scan_execution_policies_action_limit
   end
 
+  def max_scan_execution_policy_schedules
+    Gitlab::CurrentSettings.scan_execution_policies_schedule_limit
+  end
+
   def breadcrumb_by_type(policy_type)
     policy_types_map = {
       "approval_policy" => s_("SecurityOrchestration|New merge request approval policy"),
@@ -148,13 +167,28 @@ module EE::SecurityOrchestrationHelper
   end
 
   def security_configurations_preventing_project_deletion(project)
-    return ::Security::OrchestrationPolicyConfiguration.none unless ::Feature.enabled?(
-      :reject_security_policy_project_deletion, project)
-
     unless project.licensed_feature_available?(:security_orchestration_policies)
       return ::Security::OrchestrationPolicyConfiguration.none
     end
 
     ::Security::OrchestrationPolicyConfiguration.for_management_project(project)
+  end
+
+  def security_configurations_preventing_group_deletion(group)
+    unless group.licensed_feature_available?(:security_orchestration_policies)
+      return ::Security::OrchestrationPolicyConfiguration.none
+    end
+
+    ::Security::OrchestrationPolicyConfiguration.for_management_project(group.all_project_ids)
+  end
+
+  private
+
+  def software_licenses
+    if Feature.enabled?(:static_licenses) # rubocop:disable Gitlab/FeatureFlagWithoutActor -- The feature flag is global
+      ::Gitlab::SPDX::Catalogue.latest_active_license_names
+    else
+      SoftwareLicense.all_license_names
+    end
   end
 end

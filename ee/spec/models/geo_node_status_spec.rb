@@ -7,8 +7,8 @@ RSpec.describe GeoNodeStatus, :geo, feature_category: :geo_replication do
 
   using RSpec::Parameterized::TableSyntax
 
-  let!(:primary) { create(:geo_node, :primary) }
-  let!(:secondary) { create(:geo_node, :secondary) }
+  let_it_be(:primary) { create(:geo_node, :primary) }
+  let_it_be(:secondary) { create(:geo_node, :secondary) }
 
   let_it_be(:group)     { create(:group) }
   let_it_be(:project_1) { create(:project, group: group) }
@@ -23,6 +23,9 @@ RSpec.describe GeoNodeStatus, :geo, feature_category: :geo_replication do
     # is not allowed within a transaction but all RSpec tests run inside of a transaction.
     stub_batch_counter_transaction_open_check
     stub_current_geo_node(secondary)
+
+    primary.reload_status
+    secondary.reload_status
   end
 
   describe '#fast_current_node_status' do
@@ -487,10 +490,6 @@ RSpec.describe GeoNodeStatus, :geo, feature_category: :geo_replication do
               end
 
               context 'when there are no replicables' do
-                before do
-                  Project.delete_all
-                end
-
                 it 'returns 0' do
                   expect(subject.send(replicable_count_method)).to eq(0)
                 end
@@ -518,10 +517,6 @@ RSpec.describe GeoNodeStatus, :geo, feature_category: :geo_replication do
                 end
 
                 context 'when there are no replicables' do
-                  before do
-                    Project.delete_all
-                  end
-
                   it 'returns 0' do
                     expect(subject.send(replicable_count_method)).to eq(0)
                   end
@@ -561,28 +556,23 @@ RSpec.describe GeoNodeStatus, :geo, feature_category: :geo_replication do
                 create(registry_factory, :synced)
               end
 
-              it 'returns the right number of registries' do
+              it 'returns the right counts', :aggregate_failures do
                 expect(subject.send(registry_count_method)).to eq(3)
-              end
 
-              it 'returns the right number of failed and synced replicables' do
                 expect(subject.send(failed_count_method)).to eq(2)
                 expect(subject.send(synced_count_method)).to eq(1)
-              end
 
-              it 'returns the percent of synced replicables' do
                 expect(subject.send(synced_in_percentage_method)).to be_within(0.01).of(33.33)
               end
             end
 
             context 'when there are no registries' do
-              it 'returns 0' do
+              it 'returns 0', :aggregate_failures do
                 expect(subject.send(registry_count_method)).to eq(0)
+
                 expect(subject.send(failed_count_method)).to eq(0)
                 expect(subject.send(synced_count_method)).to eq(0)
-              end
 
-              it 'returns 0' do
                 expect(subject.send(synced_in_percentage_method)).to eq(0)
               end
             end
@@ -611,30 +601,16 @@ RSpec.describe GeoNodeStatus, :geo, feature_category: :geo_replication do
                 create(model_factory, :verification_failed)
               end
 
-              describe '#<replicable_name>_checksummed_count' do
-                it 'returns the right number of checksummed replicables' do
-                  expect(subject.send(checksummed_count_method)).to eq(2)
-                end
-              end
-
-              describe '#<replicable_name>_checksum_failed_count' do
-                it 'returns the right number of failed replicables' do
-                  expect(subject.send(checksum_failed_count_method)).to eq(1)
-                end
+              it 'returns the right checksum counts', :aggregate_failures do
+                expect(subject.send(checksummed_count_method)).to eq(2)
+                expect(subject.send(checksum_failed_count_method)).to eq(1)
               end
             end
 
             context 'when there are no replicables' do
-              describe '#<replicable_name>_checksummed_count' do
-                it 'returns 0' do
-                  expect(subject.send(checksummed_count_method)).to eq(0)
-                end
-              end
-
-              describe '#<replicable_name>_checksum_failed_count' do
-                it 'returns 0' do
-                  expect(subject.send(checksum_failed_count_method)).to eq(0)
-                end
+              it 'returns 0', :aggregate_failures do
+                expect(subject.send(checksummed_count_method)).to eq(0)
+                expect(subject.send(checksum_failed_count_method)).to eq(0)
               end
             end
           end
@@ -644,16 +620,9 @@ RSpec.describe GeoNodeStatus, :geo, feature_category: :geo_replication do
               allow(replicator).to receive(:verification_enabled?).and_return(false)
             end
 
-            describe '#<replicable_name>_checksummed_count' do
-              it 'returns nil' do
-                expect(subject.send(checksummed_count_method)).to be_nil
-              end
-            end
-
-            describe '#<replicable_name>_checksum_failed_count' do
-              it 'returns nil' do
-                expect(subject.send(checksum_failed_count_method)).to be_nil
-              end
+            it 'returns nil', :aggregate_failures do
+              expect(subject.send(checksummed_count_method)).to be_nil
+              expect(subject.send(checksum_failed_count_method)).to be_nil
             end
           end
         end
@@ -679,42 +648,18 @@ RSpec.describe GeoNodeStatus, :geo, feature_category: :geo_replication do
                 create(registry_factory, :verification_failed)
               end
 
-              describe '#<replicable_name>_verified_count' do
-                it 'returns the right number of checksummed replicables' do
-                  expect(subject.send(verified_count_method)).to eq(2)
-                end
-              end
-
-              describe '#<replicable_name>_verification_failed_count' do
-                it 'returns the right number of failed replicables' do
-                  expect(subject.send(verification_failed_count_method)).to eq(1)
-                end
-              end
-
-              describe '#<replicable_name>_verified_in_percentage' do
-                it 'returns the right percentage' do
-                  expect(subject.send(verified_in_percentage_method)).to be_within(0.01).of(66.67)
-                end
+              it 'returns the right counts and percentage', :aggregate_failures do
+                expect(subject.send(verified_count_method)).to eq(2)
+                expect(subject.send(verification_failed_count_method)).to eq(1)
+                expect(subject.send(verified_in_percentage_method)).to be_within(0.01).of(66.67)
               end
             end
 
             context 'when there are no replicables' do
-              describe '#<replicable_name>_verified_count' do
-                it 'returns 0' do
-                  expect(subject.send(verified_count_method)).to eq(0)
-                end
-              end
-
-              describe '#<replicable_name>_verification_failed_count' do
-                it 'returns 0' do
-                  expect(subject.send(verification_failed_count_method)).to eq(0)
-                end
-              end
-
-              describe '#<replicable_name>_verified_in_percentage' do
-                it 'returns 0' do
-                  expect(subject.send(verified_in_percentage_method)).to eq(0)
-                end
+              it 'returns 0', :aggregate_failures do
+                expect(subject.send(verified_count_method)).to eq(0)
+                expect(subject.send(verification_failed_count_method)).to eq(0)
+                expect(subject.send(verified_in_percentage_method)).to eq(0)
               end
             end
           end
@@ -724,22 +669,10 @@ RSpec.describe GeoNodeStatus, :geo, feature_category: :geo_replication do
               allow(replicator).to receive(:verification_enabled?).and_return(false)
             end
 
-            describe '#<replicable_name>_verified_count' do
-              it 'returns nil' do
-                expect(subject.send(verified_count_method)).to be_nil
-              end
-            end
-
-            describe '#<replicable_name>_verification_failed_count' do
-              it 'returns nil' do
-                expect(subject.send(verification_failed_count_method)).to be_nil
-              end
-            end
-
-            describe '#<replicable_name>_verified_in_percentage' do
-              it 'returns 0' do
-                expect(subject.send(verified_in_percentage_method)).to eq(0)
-              end
+            it 'returns nil', :aggregate_failures do
+              expect(subject.send(verified_count_method)).to be_nil
+              expect(subject.send(verification_failed_count_method)).to be_nil
+              expect(subject.send(verified_in_percentage_method)).to eq(0)
             end
           end
         end
@@ -788,6 +721,113 @@ RSpec.describe GeoNodeStatus, :geo, feature_category: :geo_replication do
         subject.status = { "container_repositories_replication_enabled" => "true" }
 
         expect(subject.container_repositories_replication_enabled).to eq true
+      end
+    end
+
+    context 'when a primary metric query times out' do
+      before do
+        stub_current_geo_node(primary)
+        stub_primary_site
+        allow(Gitlab::Geo).to receive(:verification_enabled_replicator_classes)
+                                .and_return([Geo::JobArtifactReplicator])
+        allow(Geo::JobArtifactReplicator).to receive(:primary_total_count)
+                                               .and_raise(ActiveRecord::QueryCanceled.new("ERROR: canceling statement due to statement timeout"))
+        allow(Geo::JobArtifactReplicator).to receive(:checksummed_count)
+                                               .and_return(42)
+        allow(Gitlab::ErrorTracking).to receive(:track_exception)
+      end
+
+      it 'fails gracefully and continues collecting other metrics', :aggregate_failures do
+        subject # this triggers load_data_from_current_node
+
+        # Failed counts are nil but following metrics are returned normally
+        expect(subject.job_artifacts_count).to be_nil
+        expect(subject.job_artifacts_checksummed_count).to eq(42)
+      end
+
+      it 'calls ErrorTracking for query cancellation errors' do
+        subject # this triggers load_data_from_current_node
+
+        expect(Gitlab::ErrorTracking).to have_received(:track_exception)
+                                           .with(instance_of(ActiveRecord::QueryCanceled), extra: { metric: 'job_artifacts_count' }).once
+      end
+    end
+
+    context 'when a secondary metric query times out' do
+      before do
+        stub_current_geo_node(secondary)
+        stub_secondary_site
+        allow(Gitlab::Geo).to receive(:replication_enabled_replicator_classes)
+                                .and_return([Geo::JobArtifactReplicator])
+        allow(Geo::JobArtifactReplicator).to receive(:registry_count)
+                                               .and_raise(ActiveRecord::QueryCanceled.new("ERROR: canceling statement due to statement timeout"))
+        allow(Geo::JobArtifactReplicator).to receive(:synced_count)
+                                               .and_return(42)
+        allow(Gitlab::ErrorTracking).to receive(:track_exception)
+      end
+
+      it 'fails gracefully and continues collecting other metrics', :aggregate_failures do
+        subject # this triggers load_data_from_current_node
+
+        # Failed counts are nil but following metrics are returned normally
+        expect(subject.job_artifacts_count).to be_nil
+        expect(subject.job_artifacts_synced_count).to eq(42)
+      end
+
+      it 'calls ErrorTracking for query cancellation errors' do
+        subject # this triggers load_data_from_current_node
+
+        expect(Gitlab::ErrorTracking).to have_received(:track_exception)
+                                           .with(instance_of(ActiveRecord::QueryCanceled), extra: { metric: 'job_artifacts_count' }).once
+      end
+    end
+
+    context 'when approaching job TTL when called from metrics worker' do
+      let(:started_at) { 55.minutes.ago } # With 1 hour TTL and 10 min buffer
+      let(:timeout) { 1.hour }
+
+      before do
+        stub_current_geo_node(primary)
+        stub_primary_site
+        allow(Gitlab::Geo).to receive(:verification_enabled_replicator_classes)
+                                .and_return([Geo::JobArtifactReplicator])
+        allow(Gitlab::ErrorTracking).to receive(:track_and_raise_exception).and_call_original
+      end
+
+      it 'raises error and stops collecting metrics', :aggregate_failures do
+        status = primary.find_or_build_status
+        status.started_at = started_at
+        status.timeout = timeout
+
+        expect { status.load_data_from_current_node }
+          .to raise_error(Geo::Errors::StatusTimeoutError)
+      end
+
+      it 'continues collecting metrics when not from metrics worker' do
+        status = primary.find_or_build_status
+        status.started_at = nil
+        status.timeout = nil
+
+        expect { status.load_data_from_current_node }.not_to raise_error
+      end
+
+      it 'tracks the error before raising' do
+        status = primary.find_or_build_status
+        status.started_at = started_at
+        status.timeout = timeout
+
+        expect { status.load_data_from_current_node }
+          .to raise_error(Geo::Errors::StatusTimeoutError)
+
+        expect(Gitlab::ErrorTracking).to have_received(:track_and_raise_exception)
+                                           .with(
+                                             instance_of(Geo::Errors::StatusTimeoutError),
+                                             extra: hash_including(
+                                               time_elapsed: kind_of(Float),
+                                               timeout: timeout,
+                                               assumed_query_timeout: 10.minutes
+                                             )
+                                           )
       end
     end
   end

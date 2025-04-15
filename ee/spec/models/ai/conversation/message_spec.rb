@@ -32,14 +32,20 @@ RSpec.describe Ai::Conversation::Message, feature_category: :duo_chat do
       end
     end
 
-    describe '.for_message_xid' do
-      subject(:for_message_xid) { described_class.for_message_xid(message_xid) }
-
+    describe '.for_id' do
       let_it_be(:message_xid) { SecureRandom.uuid }
-      let_it_be(:message_with_xid) { create(:ai_conversation_message, message_xid: message_xid) }
+      let_it_be(:message) { create(:ai_conversation_message, message_xid: message_xid) }
+
+      it 'returns message with the specified record id' do
+        expect(described_class.for_id(message.id)).to eq([message])
+      end
+
+      it 'returns message with the specified record id as string' do
+        expect(described_class.for_id(message.id.to_s)).to eq([message])
+      end
 
       it 'returns message with the specified message_xid' do
-        expect(for_message_xid).to eq([message_with_xid])
+        expect(described_class.for_id(message_xid)).to eq([message])
       end
     end
 
@@ -51,6 +57,74 @@ RSpec.describe Ai::Conversation::Message, feature_category: :duo_chat do
 
       it 'returns messages ordered by id' do
         expect(messages).to eq([message1, message2])
+      end
+    end
+
+    describe '.for_user' do
+      let_it_be(:user) { create(:user) }
+      let_it_be(:thread) { create(:ai_conversation_thread, user: user) }
+
+      let_it_be(:message) { create(:ai_conversation_message, thread: thread, role: :user) }
+      let_it_be(:message_from_other_user) { create(:ai_conversation_message, role: :user) }
+
+      it 'returns messages readable by the user' do
+        messages = described_class.for_user(user)
+
+        expect(messages).to contain_exactly(message)
+      end
+    end
+
+    describe '.find_for_user!' do
+      let_it_be(:user) { create(:user) }
+      let_it_be(:thread) { create(:ai_conversation_thread, user: user) }
+      let_it_be(:message) { create(:ai_conversation_message, thread: thread) }
+
+      context 'when message exists and belongs to the user' do
+        it 'returns the message' do
+          expect(described_class.find_for_user!(message.message_xid, user)).to eq(message)
+        end
+      end
+
+      context 'when message exists but belongs to different user' do
+        let(:other_user) { create(:user) }
+
+        it 'raises ActiveRecord::RecordNotFound' do
+          expect do
+            described_class.find_for_user!(message.message_xid, other_user)
+          end.to raise_error(ActiveRecord::RecordNotFound)
+        end
+      end
+
+      context 'when message_xid does not exist' do
+        let(:non_existent_xid) { SecureRandom.uuid }
+
+        it 'raises ActiveRecord::RecordNotFound' do
+          expect do
+            described_class.find_for_user!(non_existent_xid, user)
+          end.to raise_error(ActiveRecord::RecordNotFound)
+        end
+      end
+    end
+  end
+
+  describe '.recent' do
+    subject(:messages) { described_class.recent(limit) }
+
+    let_it_be(:message1) { create(:ai_conversation_message) }
+    let_it_be(:message2) { create(:ai_conversation_message) }
+    let_it_be(:message3) { create(:ai_conversation_message) }
+
+    let(:limit) { 2 }
+
+    it 'returns recent messages' do
+      expect(messages).to eq([message2, message3])
+    end
+
+    context 'when limit is nil' do
+      let(:limit) { nil }
+
+      it 'returns recent messages without limit' do
+        expect(messages).to eq([message1, message2, message3])
       end
     end
   end

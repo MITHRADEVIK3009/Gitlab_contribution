@@ -28,6 +28,7 @@ RSpec.describe Gitlab::Audit::Auditor, feature_category: :audit_events do
     before do
       allow(Gitlab::Audit::Type::Definition).to receive(:defined?).and_call_original
       allow(Gitlab::Audit::Type::Definition).to receive(:defined?).with(name).and_return(true)
+      stub_feature_flags(stream_audit_events_from_new_tables: false)
     end
 
     context 'when yaml definition is not defined' do
@@ -53,17 +54,6 @@ RSpec.describe Gitlab::Audit::Auditor, feature_category: :audit_events do
 
       it 'does not raise an error' do
         expect { audit! }.not_to raise_error
-      end
-
-      it 'logs the initialization with correct parameters' do
-        audit!
-
-        expect(Gitlab::AppLogger).to have_received(:info).with(
-          {
-            message: "Auditor initialized",
-            scope_class: group.class.name
-          }
-        )
       end
     end
 

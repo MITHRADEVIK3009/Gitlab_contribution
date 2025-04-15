@@ -9,9 +9,11 @@ import {
   GlFormRadioGroup,
   GlFormRadio,
   GlSprintf,
+  GlFormCheckbox,
+  GlLink,
 } from '@gitlab/ui';
-import { shallowMount } from '@vue/test-utils';
 import MockAdapter from 'axios-mock-adapter';
+import { shallowMountExtended } from 'helpers/vue_test_utils_helper';
 import axios from '~/lib/utils/axios_utils';
 import DisconnectSuccessAlert from 'ee/amazon_q_settings/components/disconnect_success_alert.vue';
 import DisconnectWarningModal from 'ee/amazon_q_settings/components/disconnect_warning_modal.vue';
@@ -19,16 +21,19 @@ import App from 'ee/amazon_q_settings/components/app.vue';
 import HelpPageLink from '~/vue_shared/components/help_page_link/help_page_link.vue';
 import { createAndSubmitForm } from '~/lib/utils/create_and_submit_form';
 import ClipboardButton from '~/vue_shared/components/clipboard_button.vue';
+import { stubComponent } from 'helpers/stub_component';
 
 jest.mock('~/lib/utils/create_and_submit_form');
 jest.mock('~/lib/logger');
 
 const TEST_SUBMIT_URL = '/foo/submit/url';
 const TEST_DISCONNECT_URL = '/foo/disconnect/url';
+const TEST_AMAZON_Q_VALID_ROLE_ARN = 'arn:aws:iam::123456789012:role/valid-role';
+const TEST_AMAZON_Q_INVALID_ROLE_ARN = 'arn:aws:iam::test:role/invalid-role';
 const TEST_AMAZON_Q_SETTINGS = {
   ready: true,
   availability: 'default_on',
-  roleArn: 'aws:role:arn',
+  roleArn: TEST_AMAZON_Q_VALID_ROLE_ARN,
 };
 
 describe('ee/amazon_q_settings/components/app.vue', () => {
@@ -36,7 +41,7 @@ describe('ee/amazon_q_settings/components/app.vue', () => {
   let mock;
 
   const createWrapper = (props = {}) => {
-    wrapper = shallowMount(App, {
+    wrapper = shallowMountExtended(App, {
       propsData: {
         submitUrl: TEST_SUBMIT_URL,
         disconnectUrl: TEST_DISCONNECT_URL,
@@ -50,12 +55,18 @@ describe('ee/amazon_q_settings/components/app.vue', () => {
       stubs: {
         GlFormInputGroup,
         GlSprintf,
+        GlFormGroup: stubComponent(GlFormGroup, {
+          props: ['state', 'invalidFeedback', 'validFeedback', 'description'],
+        }),
       },
     });
   };
 
+  const event = new Event('submit');
+
   beforeEach(() => {
     mock = new MockAdapter(axios);
+    jest.spyOn(event, 'preventDefault');
   });
 
   afterEach(() => {
@@ -91,8 +102,20 @@ describe('ee/amazon_q_settings/components/app.vue', () => {
         value: x.attributes('value'),
         label: x.text(),
       }));
-  const setAvailability = (val) => findAvailabilityRadioGroup().vm.$emit('input', val);
 
+  const findAmazonQCodeReviewCheckbox = () => wrapper.findComponent(GlFormCheckbox);
+
+  const setAvailability = (val) => findAvailabilityRadioGroup().vm.$emit('input', val);
+  const setAmazonQCodeReviewEnabled = (val) => {
+    setAvailability('default_on');
+
+    const checkbox = findAmazonQCodeReviewCheckbox();
+    if (checkbox.exists()) {
+      checkbox.vm.$emit('input', val);
+    } else {
+      throw new Error('Could not find Amazon Q Code Review checkbox');
+    }
+  };
   // warning helpers -----
   const findAvailabilityWarning = () => findForm().findComponent(GlAlert);
   const findSaveWarning = () => findForm().find('[data-testid=amazon-q-save-warning]');
@@ -104,6 +127,7 @@ describe('ee/amazon_q_settings/components/app.vue', () => {
       .findAllComponents(GlButton)
       .wrappers.find((x) => x.text() === text);
   const findSubmitButton = () => findButton('Save changes');
+  const emitSubmitForm = () => findForm().vm.$emit('submit', event);
 
   describe('default', () => {
     beforeEach(() => {
@@ -134,12 +158,25 @@ describe('ee/amazon_q_settings/components/app.vue', () => {
       it('renders setup', () => {
         expect(findSetupFormGroup().exists()).toBe(true);
 
-        expect(listItems()).toHaveLength(3);
+        expect(listItems()).toHaveLength(4);
       });
 
-      it('renders step 1', () => {
-        const idpStepText = listItem(0).text();
-        const idpStepHelpPageLink = listItem(0).findComponent(HelpPageLink);
+      it('renders step 1, Create a Q Developer Profile', () => {
+        const createQDevProfileStep1 = listItem(0);
+        expect(createQDevProfileStep1.text()).toMatchInterpolatedText(
+          'Create an Amazon Q Developer profile in the Amazon Q Developer console.',
+        );
+        expect(createQDevProfileStep1.findComponent(GlLink).text()).toBe(
+          'Amazon Q Developer console.',
+        );
+        expect(createQDevProfileStep1.findComponent(GlLink).attributes('href')).toBe(
+          'https://us-east-1.console.aws.amazon.com/amazonq/developer/home?region=us-east-1#/gitlab',
+        );
+      });
+
+      it('renders step 2', () => {
+        const idpStepText = listItem(1).text();
+        const idpStepHelpPageLink = listItem(1).findComponent(HelpPageLink);
 
         expect(idpStepText).toBe(
           'Create an identity provider for this GitLab instance within AWS using the following values. Learn more.',
@@ -152,8 +189,8 @@ describe('ee/amazon_q_settings/components/app.vue', () => {
       });
 
       it('renders identity provider details with clipboard buttons', () => {
-        const idpFormFields = listItem(0).findAllComponents(GlFormInputGroup).wrappers;
-        const idpClipboardButtons = listItem(0).findAllComponents(ClipboardButton).wrappers;
+        const idpFormFields = listItem(1).findAllComponents(GlFormInputGroup).wrappers;
+        const idpClipboardButtons = listItem(1).findAllComponents(ClipboardButton).wrappers;
 
         expect(idpFormFields[0].props('value')).toEqual('instance-uid');
         expect(idpClipboardButtons[0].props('text')).toEqual('instance-uid');
@@ -168,9 +205,9 @@ describe('ee/amazon_q_settings/components/app.vue', () => {
         expect(idpClipboardButtons[3].props('text')).toEqual('audience');
       });
 
-      it('renders step 2', () => {
-        const iamStepText = listItem(1).text();
-        const iamStepHelpPageLink = listItem(1).findComponent(HelpPageLink);
+      it('renders step 3, Create IAM Role', () => {
+        const iamStepText = listItem(2).text();
+        const iamStepHelpPageLink = listItem(2).findComponent(HelpPageLink);
 
         expect(iamStepText).toBe(
           'Within your AWS account, create an IAM role for Amazon Q and the relevant identity provider. Learn how to create an IAM role.',
@@ -182,8 +219,8 @@ describe('ee/amazon_q_settings/components/app.vue', () => {
         expect(iamStepHelpPageLink.text()).toEqual('Learn how to create an IAM role');
       });
 
-      it('renders step 3', () => {
-        const arnStepText = listItem(2).text();
+      it('renders step 4, Enter the arn', () => {
+        const arnStepText = listItem(3).text();
 
         expect(arnStepText).toEqual("Enter the IAM role's ARN.");
       });
@@ -239,7 +276,7 @@ describe('ee/amazon_q_settings/components/app.vue', () => {
 
     it('renders save acknowledgement', () => {
       expect(findSaveWarning().text()).toBe(
-        'I understand that by selecting Save changes, GitLab creates a service account for Amazon Q and sends its credentials to AWS. Use of the Amazon Q Developer capabilities as part of GitLab Duo with Amazon Q is governed by the AWS Customer Agreement or other written agreement between you and AWS governing your use of AWS services.',
+        'I understand that by selecting Save changes, GitLab creates a service account for Amazon Q and sends its credentials to AWS. Use of the Amazon Q Developer capabilities as part of GitLab Duo with Amazon Q is governed by the AWS Customer Agreement or other written agreement between you and AWS governing your use of AWS services. Amazon Q Developer processes data across all US Regions and makes cross-region API calls when your requests require it.',
       );
 
       expect(findSaveWarningLink().attributes()).toEqual({
@@ -249,34 +286,88 @@ describe('ee/amazon_q_settings/components/app.vue', () => {
       });
       expect(findSaveWarningLink().text()).toEqual('AWS Customer Agreement');
     });
+  });
 
-    describe('when submitting', () => {
-      let event;
+  describe('form validations', () => {
+    beforeEach(() => {
+      createWrapper();
+    });
 
-      beforeEach(async () => {
-        event = new Event('submit');
-        jest.spyOn(event, 'preventDefault');
+    it('does not show any validations on load', () => {
+      expect(findArnFormGroup().props('state')).toBeNull();
+    });
 
-        setArn('aws:test:value');
+    describe("when IAM role's ARN is empty", () => {
+      beforeEach(() => {
+        setArn('');
+        emitSubmitForm();
+      });
+
+      it('shows "required" validation error', () => {
+        expect(findArnFormGroup().props()).toMatchObject({
+          invalidFeedback: 'This field is required',
+          state: false,
+        });
+      });
+
+      it('does not submit form', () => {
+        expect(createAndSubmitForm).not.toHaveBeenCalled();
+      });
+    });
+
+    describe("when IAM role's ARN is invalid", () => {
+      beforeEach(() => {
+        setArn(TEST_AMAZON_Q_INVALID_ROLE_ARN);
+        emitSubmitForm();
+      });
+
+      it('shows "invalid" validation error', () => {
+        expect(findArnFormGroup().props()).toMatchObject({
+          invalidFeedback: "IAM role's ARN is not valid",
+          state: false,
+        });
+      });
+
+      it('does not submit form', () => {
+        expect(createAndSubmitForm).not.toHaveBeenCalled();
+      });
+    });
+
+    describe('when form is valid', () => {
+      beforeEach(() => {
+        setArn(TEST_AMAZON_Q_VALID_ROLE_ARN);
         setAvailability('default_off');
-
-        await nextTick();
-
-        findForm().vm.$emit('submit', event);
+        emitSubmitForm();
       });
 
       it('prevents default', () => {
         expect(event.preventDefault).toHaveBeenCalled();
       });
 
-      it('triggers submit form', () => {
+      it('submits form', () => {
         expect(createAndSubmitForm).toHaveBeenCalledTimes(1);
         expect(createAndSubmitForm).toHaveBeenCalledWith({
           url: TEST_SUBMIT_URL,
           data: {
+            auto_review_enabled: false,
             availability: 'default_off',
-            role_arn: 'aws:test:value',
+            role_arn: TEST_AMAZON_Q_VALID_ROLE_ARN,
           },
+        });
+      });
+    });
+
+    describe("when IAM role's ARN is valid and field loses focus", () => {
+      beforeEach(() => {
+        setArn(TEST_AMAZON_Q_VALID_ROLE_ARN);
+        findArnField().vm.$emit('focus');
+      });
+
+      it('shows "valid" validation message', () => {
+        expect(findArnFormGroup().props()).toMatchObject({
+          invalidFeedback: '',
+          validFeedback: "IAM role's ARN is valid",
+          state: true,
         });
       });
     });
@@ -326,21 +417,42 @@ describe('ee/amazon_q_settings/components/app.vue', () => {
     });
 
     describe('when submitting', () => {
-      beforeEach(async () => {
-        setAvailability('default_off');
+      describe('when auto review enabled', () => {
+        beforeEach(() => {
+          setArn(TEST_AMAZON_Q_VALID_ROLE_ARN);
+          setAvailability('default_on');
+          setAmazonQCodeReviewEnabled(true);
+          emitSubmitForm();
+        });
 
-        await nextTick();
-
-        findForm().vm.$emit('submit', new Event('submit'));
+        it('submits form with auto review enabled', () => {
+          expect(createAndSubmitForm).toHaveBeenCalledTimes(1);
+          expect(createAndSubmitForm).toHaveBeenCalledWith({
+            url: TEST_SUBMIT_URL,
+            data: {
+              auto_review_enabled: true,
+              availability: 'default_on',
+            },
+          });
+        });
       });
 
-      it('triggers submit form', () => {
-        expect(createAndSubmitForm).toHaveBeenCalledTimes(1);
-        expect(createAndSubmitForm).toHaveBeenCalledWith({
-          url: TEST_SUBMIT_URL,
-          data: {
-            availability: 'default_off',
-          },
+      describe('when auto review disabled', () => {
+        beforeEach(async () => {
+          setAvailability('default_off');
+          await nextTick();
+          findForm().vm.$emit('submit', new Event('submit'));
+        });
+
+        it('submits form with auto review disabled', () => {
+          expect(createAndSubmitForm).toHaveBeenCalledTimes(1);
+          expect(createAndSubmitForm).toHaveBeenCalledWith({
+            url: TEST_SUBMIT_URL,
+            data: {
+              auto_review_enabled: false,
+              availability: 'default_off',
+            },
+          });
         });
       });
     });
@@ -358,7 +470,7 @@ describe('ee/amazon_q_settings/components/app.vue', () => {
 
       it('after loading, shows success state', async () => {
         expect(findDisconnectSuccess().exists()).toBe(false);
-        expect(findArnField().attributes('value')).toBe('aws:role:arn');
+        expect(findArnField().attributes('value')).toBe(TEST_AMAZON_Q_VALID_ROLE_ARN);
         expect(findStatusFormGroup().exists()).toBe(true);
 
         await axios.waitForAll();

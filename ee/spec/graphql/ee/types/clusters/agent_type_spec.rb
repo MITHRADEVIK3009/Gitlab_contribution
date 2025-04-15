@@ -7,8 +7,6 @@ RSpec.describe GitlabSchema.types['ClusterAgent'], feature_category: :deployment
     expect(described_class).to have_graphql_fields(
       :vulnerability_images,
       :workspaces,
-      # TODO: clusterAgent.remoteDevelopmentAgentConfig GraphQL is deprecated - remove in 17.10 - https://gitlab.com/gitlab-org/gitlab/-/issues/480769
-      :remote_development_agent_config,
       :workspaces_agent_config,
       :is_receptive,
       :url_configurations
@@ -77,8 +75,8 @@ RSpec.describe GitlabSchema.types['ClusterAgent'], feature_category: :deployment
       create(:workspaces_agent_config, cluster_agent_id: cluster_agent.id, project_id: project.id)
     end
 
-    let_it_be(:remote_development_namespace_cluster_agent_mapping) do
-      create(:remote_development_namespace_cluster_agent_mapping, agent: cluster_agent, namespace: group)
+    let_it_be(:namespace_cluster_agent_mapping) do
+      create(:namespace_cluster_agent_mapping, agent: cluster_agent, namespace: group)
     end
 
     let_it_be(:query) do
@@ -87,11 +85,8 @@ RSpec.describe GitlabSchema.types['ClusterAgent'], feature_category: :deployment
           namespace(fullPath: "#{group.full_path}") {
             remoteDevelopmentClusterAgents(filter: AVAILABLE) {
               nodes {
-                remoteDevelopmentAgentConfig {
-                  defaultMaxHoursBeforeTermination
-                }
                 workspacesAgentConfig {
-                  defaultMaxHoursBeforeTermination
+                  workspacesPerUserQuota
                 }
               }
             }
@@ -108,27 +103,6 @@ RSpec.describe GitlabSchema.types['ClusterAgent'], feature_category: :deployment
       stub_licensed_features(remote_development: true)
     end
 
-    # TODO: clusterAgent.remoteDevelopmentAgentConfig GraphQL is deprecated - remove in 17.10 - https://gitlab.com/gitlab-org/gitlab/-/issues/480769
-    describe "for remote_development_agent_config" do
-      subject(:remote_development_agent_config_result) do
-        result = GitlabSchema.execute(query, context: { current_user: current_user }).as_json
-        result.dig('data', 'namespace', 'remoteDevelopmentClusterAgents', 'nodes', 0, 'remoteDevelopmentAgentConfig')
-      end
-
-      context 'when user is logged in' do
-        let(:current_user) { user }
-        let(:expected_default_max_hours_before_termination) do
-          workspaces_agent_config.default_max_hours_before_termination
-        end
-
-        it 'returns associated workspaces agent config' do
-          expect(remote_development_agent_config_result).to eq(
-            'defaultMaxHoursBeforeTermination' => expected_default_max_hours_before_termination
-          )
-        end
-      end
-    end
-
     subject(:workspaces_agent_config_result) do
       result = GitlabSchema.execute(query, context: { current_user: current_user }).as_json
       result.dig('data', 'namespace', 'remoteDevelopmentClusterAgents', 'nodes', 0, 'workspacesAgentConfig')
@@ -136,13 +110,13 @@ RSpec.describe GitlabSchema.types['ClusterAgent'], feature_category: :deployment
 
     context 'when user is logged in' do
       let(:current_user) { user }
-      let(:expected_default_max_hours_before_termination) do
-        workspaces_agent_config.default_max_hours_before_termination
+      let(:expected_workspaces_per_user_quota) do
+        workspaces_agent_config.workspaces_per_user_quota
       end
 
       it 'returns associated workspaces agent config' do
         expect(workspaces_agent_config_result).to eq(
-          'defaultMaxHoursBeforeTermination' => expected_default_max_hours_before_termination
+          'workspacesPerUserQuota' => expected_workspaces_per_user_quota
         )
       end
     end

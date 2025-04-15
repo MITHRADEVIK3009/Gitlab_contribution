@@ -20,7 +20,9 @@ module CodeSuggestions
       end
 
       def prompt
-        if self_hosted?
+        if ::Ai::AmazonQ.connected?
+          amazon_q_prompt
+        elsif self_hosted?
           self_hosted_prompt
         else
           saas_prompt
@@ -30,16 +32,22 @@ module CodeSuggestions
 
       def self_hosted_prompt
         CodeSuggestions::Prompts::CodeCompletion::AiGatewayCodeCompletionMessage.new(
-          feature_setting: feature_setting, params: params, current_user: current_user)
+          params,
+          current_user,
+          feature_setting
+        )
       end
 
       def saas_prompt
         if Feature.enabled?(:incident_fail_over_completion_provider, current_user)
-          # claude hosted on anthropic
-          CodeSuggestions::Prompts::CodeCompletion::Anthropic.new(params, current_user)
+          CodeSuggestions::Prompts::CodeCompletion::Anthropic::ClaudeSonnet.new(params, current_user)
         else
           saas_primary_model_class.new(params, current_user)
         end
+      end
+
+      def amazon_q_prompt
+        CodeSuggestions::Prompts::CodeCompletion::AmazonQ.new(params, current_user)
       end
     end
   end

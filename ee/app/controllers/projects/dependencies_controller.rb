@@ -7,7 +7,9 @@ module Projects
     include Gitlab::InternalEventsTracking
 
     before_action only: :index do
-      push_frontend_feature_flag(:project_component_filter, project)
+      push_frontend_feature_flag(:version_filtering_on_project_level_dependency_list, project)
+      push_frontend_feature_flag(:dependency_paths, project)
+      push_frontend_feature_flag(:project_dependencies_graphql, project.group)
     end
 
     before_action :authorize_read_dependency_list!
@@ -75,8 +77,12 @@ module Projects
         :per_page,
         :sort,
         :sort_by,
+        licenses: [],
+        package_managers: [],
         component_names: [],
-        source_types: []
+        source_types: [],
+        component_version_ids: [],
+        not: { component_version_ids: [] }
       ).with_defaults(source_types: default_source_type_filters)
     end
 

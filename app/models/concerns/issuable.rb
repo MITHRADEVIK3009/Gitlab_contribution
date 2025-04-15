@@ -45,7 +45,7 @@ module Issuable
   }.with_indifferent_access.freeze
 
   included do
-    cache_markdown_field :title, pipeline: :single_line
+    cache_markdown_field :title, pipeline: :single_line_markdown
     cache_markdown_field :description, issuable_reference_expansion_enabled: true
 
     redact_field :description
@@ -82,8 +82,6 @@ module Issuable
     has_many :label_links, as: :target, inverse_of: :target
     has_many :labels, through: :label_links
     has_many :todos, as: :target
-
-    has_one :metrics, inverse_of: model_name.singular.to_sym, autosave: true
 
     delegate :name,
       :email,
@@ -155,7 +153,7 @@ module Issuable
       includes(*associations)
     end
 
-    attr_mentionable :title, pipeline: :single_line
+    attr_mentionable :title, pipeline: :single_line_markdown
     attr_mentionable :description
 
     participant :author
@@ -410,7 +408,7 @@ module Issuable
 
     def order_labels_priority(direction = 'ASC', excluded_labels: [], extra_select_columns: [], with_cte: false)
       highest_priority = highest_label_priority(
-        target_type: name,
+        target_type: name == "WorkItem" ? "Issue" : name,
         target_column: "#{table_name}.id",
         project_column: "#{table_name}.#{project_foreign_key}",
         excluded_labels: excluded_labels

@@ -62,7 +62,9 @@ RSpec.describe Ci::JobToken::AutopopulateAllowlistService, feature_category: :se
     end
 
     it 'creates the expected group and project links for the given limit' do
-      service.execute
+      result = service.execute
+
+      expect(result).to be_success
 
       expect(Ci::JobToken::GroupScopeLink.autopopulated.pluck(:target_group_id)).to match_array([ns2.id, ns4.id])
       expect(Ci::JobToken::ProjectScopeLink.autopopulated.pluck(:target_project_id)).to match_array([pns1.project.id,
@@ -73,8 +75,9 @@ RSpec.describe Ci::JobToken::AutopopulateAllowlistService, feature_category: :se
       let(:compaction_limit) { 3 }
 
       it 'creates the expected group and project links' do
-        service.execute
+        result = service.execute
 
+        expect(result).to be_success
         expect(Ci::JobToken::GroupScopeLink.autopopulated.pluck(:target_group_id)).to match_array([ns1.id])
         expect(Ci::JobToken::ProjectScopeLink.autopopulated.pluck(:target_project_id)).to match_array([pns8.project.id])
       end
@@ -84,9 +87,10 @@ RSpec.describe Ci::JobToken::AutopopulateAllowlistService, feature_category: :se
       let(:compaction_limit) { 1 }
 
       it 'logs a CompactionLimitCannotBeAchievedError error' do
-        expect do
-          service.execute
-        end.to raise_error(Gitlab::Utils::TraversalIdCompactor::CompactionLimitCannotBeAchievedError)
+        result = service.execute
+
+        expect(result).to be_error
+        expect(result.message).to eq('CompactionLimitCannotBeAchievedError')
 
         expect(Ci::JobToken::GroupScopeLink.count).to be(0)
         expect(Ci::JobToken::ProjectScopeLink.count).to be(0)
@@ -96,22 +100,16 @@ RSpec.describe Ci::JobToken::AutopopulateAllowlistService, feature_category: :se
     context 'when validation fails' do
       let(:compaction_limit) { 5 }
 
-      it 'logs an UnexpectedCompactionEntry error' do
+      it 'logs an error' do
         allow(Gitlab::Utils::TraversalIdCompactor).to receive(:compact).and_wrap_original do |original_method, *args|
           original_response = original_method.call(*args)
           original_response << [1, 2, 3]
         end
 
-        expect { service.execute }.to raise_error(Gitlab::Utils::TraversalIdCompactor::UnexpectedCompactionEntry)
-      end
+        result = service.execute
 
-      it 'logs a RedundantCompactionEntry error' do
-        allow(Gitlab::Utils::TraversalIdCompactor).to receive(:compact).and_wrap_original do |original_method, *args|
-          original_response = original_method.call(*args)
-          original_response << original_response.last.first(2)
-        end
-
-        expect { service.execute }.to raise_error(Gitlab::Utils::TraversalIdCompactor::RedundantCompactionEntry)
+        expect(result).to be_error
+        expect(result.message).to eq('UnexpectedCompactionEntry')
       end
     end
 
@@ -137,9 +135,12 @@ RSpec.describe Ci::JobToken::AutopopulateAllowlistService, feature_category: :se
         let(:compaction_limit) { 2 }
 
         it 'raises when the limit cannot be achieved' do
-          expect do
-            service.execute
-          end.to raise_error(Gitlab::Utils::TraversalIdCompactor::CompactionLimitCannotBeAchievedError)
+          expect(Gitlab::ErrorTracking).not_to receive(:track_and_raise_for_dev_exception)
+          result = service.execute
+
+          expect(result).to be_error
+          expect(result.message).to eq('CompactionLimitCannotBeAchievedError')
+
           expect(Ci::JobToken::GroupScopeLink.count).to be(0)
           expect(Ci::JobToken::ProjectScopeLink.count).to be(0)
         end
@@ -157,6 +158,32 @@ RSpec.describe Ci::JobToken::AutopopulateAllowlistService, feature_category: :se
           )
         end
       end
+    end
+  end
+
+  describe '#unsafe_execute!' do
+    let(:service) { described_class.new(accessed_project, maintainer) }
+
+    it 'does not raise an access denied error' do
+      expect { service.unsafe_execute! }.not_to raise_error
+    end
+  end
+
+  context 'with an unexpected exception' do
+    it 'reports the error' do
+      expect(Ci::JobToken::Allowlist).to receive(:new).and_raise("Something went wrong")
+      expect(Gitlab::ErrorTracking).to receive(:track_and_raise_for_dev_exception).with(
+        kind_of(StandardError),
+        { project_id: accessed_project.id, user_id: maintainer.id }
+      )
+
+      result = service.unsafe_execute!
+
+      expect(result).to be_error
+      expect(result.message.to_s).to eq('Something went wrong')
+
+      expect(Ci::JobToken::GroupScopeLink.count).to be(0)
+      expect(Ci::JobToken::ProjectScopeLink.count).to be(0)
     end
   end
 end

@@ -37,21 +37,37 @@ RSpec.describe DependencyEntity, feature_category: :dependency_management do
       })
     end
 
-    context "when there are no known licenses" do
+    context "when there are no licenses" do
       let_it_be(:sbom_occurrence) { create(:sbom_occurrence, project: project) }
 
-      it 'injects an unknown license' do
-        expect(subject.as_json['licenses']).to match_array([
-          "spdx_identifier" => "unknown",
-          "name" => "unknown",
-          "url" => nil
-        ])
+      it 'returns an empty array' do
+        expect(subject.as_json['licenses']).to eq([])
       end
     end
 
     context 'with an organization' do
       let_it_be(:project) { create(:project, organization: organization) }
-      let_it_be(:sbom_occurrence) { create(:sbom_occurrence, :mit, :bundler, project: project) }
+      let_it_be(:ancestor) { { 'name' => 'libc', 'version' => '1.2.3' } }
+      let_it_be(:sbom_occurrence) { create(:sbom_occurrence, :mit, :bundler, project: project, ancestors: [ancestor]) }
+      let_it_be(:dependency_paths) do
+        [
+          {
+            "is_cyclic" => false,
+            "max_depth_reached" => false,
+            "path" => [
+              {
+                "name" => "libc",
+                "version" => "1.2.3"
+              },
+              {
+                "name" => sbom_occurrence.component_name,
+                "version" => sbom_occurrence.version
+              }
+            ]
+          }
+        ]
+      end
+
       let(:request_params) { { project: nil, group: nil, user: user, organization: organization } }
 
       it 'renders the proper representation' do
@@ -67,6 +83,20 @@ RSpec.describe DependencyEntity, feature_category: :dependency_management do
       it 'renders location' do
         expect(subject.dig(:location, :blob_path)).to eq(sbom_occurrence.location[:blob_path])
         expect(subject.dig(:location, :path)).to eq(sbom_occurrence.location[:path])
+        expect(subject.dig(:location, :ancestors).as_json).to eq([ancestor])
+        expect(subject.dig(:location, :dependency_paths).as_json).to eq(dependency_paths)
+        expect(subject.dig(:location, :top_level)).to be false
+      end
+
+      context 'when ancestors contains empty hash' do
+        let_it_be(:sbom_occurrence) do
+          create(:sbom_occurrence, :mit, :bundler, project: project, ancestors: [{}, ancestor])
+        end
+
+        it 'doesnt render empty hash as one of the ancestors' do
+          expect(subject.dig(:location, :ancestors).as_json).to eq([ancestor])
+          expect(subject.dig(:location, :top_level)).to be true
+        end
       end
 
       it 'renders each license' do

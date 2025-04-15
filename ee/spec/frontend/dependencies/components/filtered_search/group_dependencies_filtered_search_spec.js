@@ -1,105 +1,92 @@
 import { shallowMount } from '@vue/test-utils';
-import { GlFilteredSearch, GlPopover, GlSprintf } from '@gitlab/ui';
+import { GlPopover, GlSprintf } from '@gitlab/ui';
+import {
+  OPERATORS_IS,
+  OPERATORS_IS_NOT,
+} from '~/vue_shared/components/filtered_search_bar/constants';
 import GroupDependenciesFilteredSearch from 'ee/dependencies/components/filtered_search/group_dependencies_filtered_search.vue';
+import DependenciesFilteredSearch from 'ee/dependencies/components/filtered_search/dependencies_filtered_search.vue';
 import LicenseToken from 'ee/dependencies/components/filtered_search/tokens/license_token.vue';
 import ProjectToken from 'ee/dependencies/components/filtered_search/tokens/project_token.vue';
-import PackagerToken from 'ee/dependencies/components/filtered_search/tokens/package_manager_token.vue';
 import ComponentToken from 'ee/dependencies/components/filtered_search/tokens/component_token.vue';
-import createStore from 'ee/dependencies/store';
+import VersionToken from 'ee/dependencies/components/filtered_search/tokens/version_token.vue';
 
 describe('GroupDependenciesFilteredSearch', () => {
   let wrapper;
-  let store;
 
-  const createVuexStore = () => {
-    store = createStore();
-    jest.spyOn(store, 'dispatch').mockImplementation();
+  const defaultProps = {
+    tokens: [],
+    filteredSearchId: 'group-level-filtered-search',
   };
 
-  const createComponent = (mountOptions = {}) => {
+  const createComponent = ({ provide = {} } = {}) => {
     wrapper = shallowMount(GroupDependenciesFilteredSearch, {
-      store,
       provide: {
         belowGroupLimit: true,
         glFeatures: {
-          groupLevelDependenciesFilteringByPackager: true,
+          versionFilteringOnGroupLevelDependencyList: true,
         },
+        ...provide,
       },
       stubs: {
         GlSprintf,
       },
-      ...mountOptions,
     });
   };
 
-  const findFilteredSearch = () => wrapper.findComponent(GlFilteredSearch);
+  const findDependenciesFilteredSearch = () => wrapper.findComponent(DependenciesFilteredSearch);
   const findPopover = () => wrapper.findComponent(GlPopover);
-
-  beforeEach(createVuexStore);
 
   describe('when sub-group limit-count is not reached', () => {
     beforeEach(createComponent);
 
+    it('sets the filtered search id', () => {
+      expect(findDependenciesFilteredSearch().props('filteredSearchId')).toEqual(
+        'group-level-filtered-search',
+      );
+    });
+
     it('does not set the filtered-search to be view-only', () => {
-      expect(findFilteredSearch().props('viewOnly')).toBe(false);
+      expect(findDependenciesFilteredSearch().props('viewOnly')).toBe(false);
     });
 
     it('does not show a popover', () => {
       expect(findPopover().exists()).toBe(false);
     });
 
-    describe('search input', () => {
-      it('displays the correct placeholder', () => {
-        expect(findFilteredSearch().props('placeholder')).toBe('Search or filter dependencies...');
-      });
-
-      it.each`
-        tokenTitle     | tokenConfig
-        ${'License'}   | ${{ title: 'License', type: 'licenses', multiSelect: true, token: LicenseToken }}
-        ${'Project'}   | ${{ title: 'Project', type: 'project_ids', multiSelect: true, token: ProjectToken }}
-        ${'Packager'}  | ${{ title: 'Packager', type: 'package_managers', multiSelect: true, token: PackagerToken }}
-        ${'Component'} | ${{ title: 'Component', type: 'component_names', multiSelect: true, token: ComponentToken }}
-      `('contains a "$tokenTitle" search token', ({ tokenConfig }) => {
-        expect(findFilteredSearch().props('availableTokens')).toMatchObject(
-          expect.arrayContaining([
-            expect.objectContaining({
-              ...tokenConfig,
-            }),
-          ]),
-        );
-      });
-    });
-
-    describe('submit', () => {
-      it('dispatches the "fetchDependencies" Vuex action and resets the pagination', () => {
-        expect(store.dispatch).not.toHaveBeenCalled();
-
-        const filterPayload = [{ type: 'license', value: { data: ['MIT'] } }];
-        findFilteredSearch().vm.$emit('submit', filterPayload);
-
-        expect(store.dispatch).toHaveBeenCalledWith('allDependencies/fetchDependencies', {
-          page: 1,
-        });
-      });
+    it.each`
+      tokenTitle     | tokenConfig
+      ${'License'}   | ${{ title: 'License', type: 'licenses', multiSelect: true, token: LicenseToken, operators: OPERATORS_IS }}
+      ${'Project'}   | ${{ title: 'Project', type: 'project_ids', multiSelect: true, token: ProjectToken, operators: OPERATORS_IS }}
+      ${'Component'} | ${{ title: 'Component', type: 'component_names', multiSelect: true, token: ComponentToken, operators: OPERATORS_IS }}
+      ${'Version'}   | ${{ title: 'Version', type: 'component_version_ids', multiSelect: true, token: VersionToken, operators: OPERATORS_IS_NOT }}
+    `('contains a "$tokenTitle" search token', ({ tokenConfig }) => {
+      expect(findDependenciesFilteredSearch().props('tokens')).toMatchObject(
+        expect.arrayContaining([
+          expect.objectContaining({
+            ...tokenConfig,
+          }),
+        ]),
+      );
     });
   });
 
-  describe('when group_leven_dependencies_filtering_by_packager feature flag is disabled', () => {
-    it('does not contain a "Packager" search token when the feature flag is not enabled', () => {
+  describe('when version_filtering_on_group_level_dependency_list feature flag is disabled', () => {
+    it('does not contain a "Version" token', () => {
       createComponent({
         provide: {
           belowGroupLimit: true,
-          glFeatures: { groupLevelDependenciesFilteringByPackager: false },
+          glFeatures: { versionFilteringOnGroupLevelDependencyList: false },
         },
       });
 
-      expect(findFilteredSearch().props('availableTokens')).not.toMatchObject(
+      expect(findDependenciesFilteredSearch().props('tokens')).not.toMatchObject(
         expect.arrayContaining([
           expect.objectContaining({
-            title: 'Packager',
-            type: 'package_managers',
+            title: 'Version',
+            type: 'version',
             multiSelect: true,
-            token: PackagerToken,
+            token: VersionToken,
           }),
         ]),
       );
@@ -116,13 +103,14 @@ describe('GroupDependenciesFilteredSearch', () => {
     });
 
     it('sets the filtered-search to be view-only', () => {
-      expect(findFilteredSearch().props('viewOnly')).toBe(true);
+      expect(findDependenciesFilteredSearch().props('viewOnly')).toBe(true);
     });
 
     it('when hovering over the filtered-search it shows a popover', () => {
-      expect(findFilteredSearch().attributes('id')).toBe('group-level-filtered-search');
+      const { filteredSearchId } = defaultProps;
+
       expect(findPopover().props()).toMatchObject({
-        target: 'group-level-filtered-search',
+        target: filteredSearchId,
       });
     });
 

@@ -1,5 +1,7 @@
 import { nextTick } from 'vue';
+import { GlSkeletonLoader } from '@gitlab/ui';
 import { mountExtended, shallowMountExtended } from 'helpers/vue_test_utils_helper';
+import GlqlActions from '~/glql/components/common/actions.vue';
 import ThResizable from '~/glql/components/common/th_resizable.vue';
 import IssuablePresenter from '~/glql/components/presenters/issuable.vue';
 import StatePresenter from '~/glql/components/presenters/state.vue';
@@ -16,6 +18,7 @@ describe('TablePresenter', () => {
     wrapper = mountFn(TablePresenter, {
       provide: {
         presenter: new Presenter().init({ data, config }),
+        queryKey: 'glql_key',
       },
       propsData: { data, config, ...moreProps },
     });
@@ -31,6 +34,24 @@ describe('TablePresenter', () => {
     const headerCells = wrapper.findAllComponents(ThResizable).wrappers.map((th) => th.text());
 
     expect(headerCells).toEqual(['Title', 'Author', 'State', 'Description']);
+  });
+
+  it('renders skeleton loader if isPreview is true', () => {
+    createWrapper(
+      { data: MOCK_ISSUES, config: { fields: MOCK_FIELDS }, isPreview: true },
+      mountExtended,
+    );
+
+    // 5 rows of 4 columns each
+    expect(wrapper.findAllComponents(GlSkeletonLoader)).toHaveLength(20);
+  });
+
+  it('renders actions', () => {
+    createWrapper({ data: MOCK_ISSUES, config: { fields: MOCK_FIELDS } }, mountExtended);
+    expect(wrapper.findComponent(GlqlActions).props()).toEqual({
+      modalTitle: 'GLQL table',
+      showCopyContents: true,
+    });
   });
 
   it('renders a footer text', () => {
@@ -78,7 +99,7 @@ describe('TablePresenter', () => {
   });
 
   it('shows a "No data" message if the list of items provided is empty', async () => {
-    await createWrapper({ data: { nodes: [] }, config: { fields: MOCK_FIELDS } });
+    await createWrapper({ data: { nodes: [] }, config: { fields: MOCK_FIELDS } }, mountExtended);
 
     expect(wrapper.text()).toContain('No data found for this query');
   });

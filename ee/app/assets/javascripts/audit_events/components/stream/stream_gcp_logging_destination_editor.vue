@@ -1,7 +1,14 @@
 <script>
-import { GlAlert, GlButton, GlForm, GlFormGroup, GlFormInput, GlFormTextarea } from '@gitlab/ui';
+import {
+  GlAlert,
+  GlButton,
+  GlForm,
+  GlFormGroup,
+  GlFormInput,
+  GlFormTextarea,
+  GlTooltipDirective as GlTooltip,
+} from '@gitlab/ui';
 import { isEmpty } from 'lodash';
-import { GlTooltipDirective as GlTooltip } from '@gitlab/ui/dist/directives/tooltip';
 import * as Sentry from '~/sentry/sentry_browser_wrapper';
 import { createAlert } from '~/alert';
 import googleCloudLoggingConfigurationCreate from '../../graphql/mutations/create_gcp_logging_destination.mutation.graphql';
@@ -115,9 +122,10 @@ export default {
   },
   mounted() {
     this.name = this.item.name;
-    this.googleProjectIdName = this.item.googleProjectIdName;
-    this.logIdName = this.item.logIdName;
-    this.clientEmail = this.item.clientEmail;
+    this.googleProjectIdName =
+      this.item.googleProjectIdName || this.item?.config?.googleProjectIdName;
+    this.logIdName = this.item.logIdName || this.item?.config?.logIdName;
+    this.clientEmail = this.item.clientEmail || this.item?.config?.clientEmail;
   },
   methods: {
     onDeleting() {
@@ -361,7 +369,7 @@ export default {
           class="gl-mr-3"
           variant="confirm"
           type="submit"
-          data-testid="stream-destination-add-button"
+          data-testid="stream-destination-submit-button"
           >{{ addButtonText }}</gl-button
         >
         <gl-button

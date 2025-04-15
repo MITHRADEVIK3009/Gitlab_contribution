@@ -4,7 +4,15 @@ module Ai
   module AmazonQ
     class << self
       def feature_available?
-        License.feature_available?(:amazon_q) && !duo_features_available?
+        return false unless License.feature_available?(:amazon_q)
+
+        service = CloudConnector::AvailableServices.find_by_name(:amazon_q_integration)
+
+        if service.free_access?
+          !::GitlabSubscriptions::AddOnPurchase.for_duo_pro_or_duo_enterprise.active.exists?
+        else
+          ::GitlabSubscriptions::AddOnPurchase.for_duo_amazon_q.active.exists?
+        end
       end
 
       def connected?
@@ -49,10 +57,6 @@ module Ai
 
       def ai_settings
         Ai::Setting.instance
-      end
-
-      def duo_features_available?
-        ::GitlabSubscriptions::AddOnPurchase.by_namespace(nil).for_duo_pro_or_duo_enterprise.active.exists?
       end
     end
   end

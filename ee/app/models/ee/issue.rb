@@ -104,11 +104,12 @@ module EE
           :timelogs,
           :assignees,
           :synced_epic,
-          ::Gitlab::Issues::TypeAssociationGetter.call,
+          :work_item_type,
           project: [:route, :namespace, :group]
         )
       end
       scope :searchable, -> { where.not(project_id: nil) }
+      scope :preload_iteration, -> { preload(:iteration) }
 
       belongs_to :iteration, foreign_key: 'sprint_id', inverse_of: :issues
 
@@ -141,7 +142,9 @@ module EE
       has_many :observability_traces, class_name: 'Observability::TracesIssuesConnection', inverse_of: :issue
 
       has_one :sync_object, class_name: 'Epic', foreign_key: 'issue_id', inverse_of: :sync_object
+      # rubocop:disable Cop/ActiveRecordDependent -- legacy usage
       has_one :synced_epic, class_name: 'Epic', foreign_key: 'issue_id', inverse_of: :work_item, dependent: :destroy
+      # rubocop:enable Cop/ActiveRecordDependent -- legacy usage
 
       validates :weight, allow_nil: true, numericality: { greater_than_or_equal_to: 0 }
       validate :validate_confidential_epic
@@ -199,6 +202,15 @@ module EE
     # override
     def weight
       super if weight_available?
+    end
+
+    def es_parent
+      "group_#{namespace.root_ancestor.id}"
+    end
+
+    override :elastic_reference
+    def elastic_reference
+      ::Search::Elastic::References::WorkItem.serialize(self)
     end
 
     override :maintain_elasticsearch_update
@@ -278,8 +290,9 @@ module EE
       override :sort_by_attribute
       def sort_by_attribute(method, excluded_labels: [])
         case method.to_s
-        when 'blocking_issues_asc'  then order_blocking_issues_asc.with_order_id_desc
-        when 'blocking_issues_desc' then order_blocking_issues_desc.with_order_id_desc
+        # aliases for blocking_issues
+        when 'blocking_issues_asc', 'blocking_items_asc' then order_blocking_issues_asc.with_order_id_desc
+        when 'blocking_issues_desc', 'blocking_items_desc' then order_blocking_issues_desc.with_order_id_desc
         when 'weight', 'weight_asc' then order_weight_asc.with_order_id_desc
         when 'weight_desc'          then order_weight_desc.with_order_id_desc
         when 'published_asc'        then order_status_page_published_last
@@ -373,6 +386,11 @@ module EE
       return false unless ::IncidentManagement::IncidentSla.available_for?(self)
 
       supports_sla?
+    end
+
+    override :supports_parent?
+    def supports_parent?
+      supports_epic? && licensed_feature_available?(:epics)
     end
 
     private

@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 class AddRootNamespaceIdToWorkItem < Elastic::Migration
-  include Elastic::MigrationUpdateMappingsHelper
+  include ::Search::Elastic::MigrationUpdateMappingsHelper
 
   private
 
@@ -18,4 +18,4 @@ class AddRootNamespaceIdToWorkItem < Elastic::Migration
   end
 end
 
-AddRootNamespaceIdToWorkItem.prepend ::Elastic::MigrationObsolete
+AddRootNamespaceIdToWorkItem.prepend ::Search::Elastic::MigrationObsolete

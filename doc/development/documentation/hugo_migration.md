@@ -2,13 +2,20 @@
 stage: none
 group: Documentation Guidelines
 info: For assistance with this Style Guide page, see https://handbook.gitlab.com/handbook/product/ux/technical-writing/#assignments-to-other-projects-and-subjects.
+title: Hugo migration reference for writers
 ---
 
-# Hugo migration reference for writers
+We've rebuilt the GitLab Docs website on Hugo. This guide outlines the formatting
+requirements for documentation after the relaunch.
 
-GitLab Docs is migrating from Nanoc to Hugo. This guide describes the required changes you'll need to make when writing or updating documentation to ensure it builds properly with Hugo.
+While existing content will be automatically updated, any new or modified documentation must follow these guidelines to ensure proper building with Hugo.
 
-These changes will be applied automatically to existing content during migration. All new or updated content must follow these formatting requirements after launch.
+## New project
+
+The new Docs website is in the [`gitlab-org/technical-writing/docs-gitlab-com`](https://gitlab.com/gitlab-org/technical-writing/docs-gitlab-com) project.
+
+After launch, all issues from the [original `gitlab-org/gitlab-docs` project](https://gitlab.com/gitlab-org/gitlab-docs)
+will be moved over to the new one, or closed if they're no longer applicable.
 
 ## Formatting changes
 
@@ -37,7 +44,7 @@ For Hugo, move the title into the page's front matter:
 stage: Systems
 group: Cloud Connector
 info: Any user with at least the Maintainer role can merge updates to this content. For details, see https://docs.gitlab.com/ee/development/development_processes.html#development-guidelines-review.
-title: Cloud Connector: Configuration
+title: 'Cloud Connector: Configuration'
 ---
 
 A GitLab Rails instance accesses...
@@ -46,9 +53,7 @@ A GitLab Rails instance accesses...
 **Why:** Hugo can generate automated listings of pages. For these to work, Hugo needs the page title to be handled more like data than regular content.
 We are not using these initially, but may do so in the future.
 
-**When:** Prior to launch, exact timing TBD.
-
-**Testing:** Error-level Vale rule (see [implementation issue](https://gitlab.com/gitlab-org/technical-writing-group/gitlab-docs-hugo/-/issues/178)).
+**Testing:** Error-level Vale rule ([`FrontMatter.yml`](https://gitlab.com/gitlab-org/cloud-native/gitlab-operator/-/blob/master/doc/.vale/gitlab_docs/FrontMatter.yml?ref_type=heads)).
 
 ### Shortcodes
 
@@ -62,31 +67,22 @@ Our custom elements are:
 - GitLab SVG icons
 - Tabs
 
-For example, before:
+For example:
 
 ```markdown
-WARNING:
-Don't delete your gitlabs!
+{{</* alert type="warning" */>}}
+
+Don't delete your docs!
+
+{{</* /alert */>}}
 ```
 
-And after:
-
-```markdown
-{{< alert type="warning" >}}
-
-Don't delete your gitlabs!
-
-{{< /alert >}}
-```
-
-See the [Shortcodes reference](https://new.docs.gitlab.com/shortcodes) for syntax and examples.
+See the [Shortcodes reference](https://gitlab.com/gitlab-org/technical-writing/docs-gitlab-com/-/blob/main/doc/shortcodes.md) for syntax and examples.
 
 **Why:** Shortcodes are the standard Hugo method for creating custom templated
 bits of content.
 
-**When:** After launch.
-
-**Testing:** Shortcodes will be validated on docs pipelines (see [implementation issue](https://gitlab.com/gitlab-org/technical-writing-group/gitlab-docs-hugo/-/issues/161)).
+**Testing:** Shortcodes are validated on docs pipelines (see [implementation issue](https://gitlab.com/gitlab-org/technical-writing/docs-gitlab-com/-/issues/161)).
 
 #### Shortcodes in `/help`
 
@@ -99,8 +95,6 @@ tags and show simplified plain text fallbacks for elements like tabs and alert b
 
 **Why:** `/help` only renders plain Markdown. It is not a static site generator with
 functionality to transform content or render templated frontend code.
-
-**When:** After launch.
 
 ### Kramdown
 
@@ -118,9 +112,7 @@ With Hugo, these will no longer have any effect. They will render as plain text.
 
 **Why:** Hugo uses the Goldmark Markdown rendering engine, not Kramdown.
 
-**When:** After launch.
-
-**Testing:** We are running an audit job on the CI pipeline for Kramdown tags ([example](https://gitlab.com/gitlab-org/technical-writing-group/gitlab-docs-hugo/-/jobs/8885163533)).
+**Testing:** We are running an audit job on the CI pipeline for Kramdown tags ([example](https://gitlab.com/gitlab-org/technical-writing/docs-gitlab-com/-/jobs/8885163533)).
 These tags will be manually removed as part of launch.
 
 ### Menu entries in `navigation.yaml`
@@ -175,9 +167,7 @@ include a `.html` extension. End each URL with a trailing `/`.
       url: 'tutorials/gitlab_navigation/'
     ```
 
-**When:** Post-launch.
-
-**Testing:** We various checks on `navigation.yaml` in [this script](https://gitlab.com/gitlab-org/technical-writing-group/gitlab-docs-hugo/-/blob/main/scripts/check-navigation.sh?ref_type=heads),
+**Testing:** We run various checks on `navigation.yaml` in [this script](https://gitlab.com/gitlab-org/technical-writing/docs-gitlab-com/main/scripts/check-navigation.sh?ref_type=heads),
 which runs as a pipeline job when the YAML file is updated.
 
 ## File naming
@@ -209,9 +199,7 @@ doc/
 **Why:** Hugo requires this specific naming convention for section index pages (pages that serve as the main page for a directory).
 See Hugo's documentation on [Page bundles](https://gohugo.io/content-management/page-bundles/) for more information.
 
-**When:** Prior to launch, exact timing TBD.
-
-**Testing:** We will test for this on the pipeline and prevent merges that include an `index.md` file (see [this issue](https://gitlab.com/gitlab-org/technical-writing-group/gitlab-docs-hugo/-/issues/161) for details).
+**Testing:** We will test for this on the pipeline and prevent merges that include an `index.md` file (see [this issue](https://gitlab.com/gitlab-org/technical-writing/docs-gitlab-com/-/issues/161) for details).
 
 ### Clashing file names
 
@@ -241,8 +229,6 @@ inaccessible.
 somewhat different paths than the Nanoc website does. We've opted for `prettyURLs` because it's
 Hugo's default, and Hugo's pattern for `uglyURLs` is different from most other static site generators.
 
-**When:** Ideally, start avoiding these now because each one requires a manual fix: a rename and a redirect.
-
 **Testing:** After launch, Hugo will throw an error on docs pipelines if it detects a new path clash.
 
 ## Processes
@@ -252,22 +238,27 @@ Hugo's default, and Hugo's pattern for `uglyURLs` is different from most other s
 Cutting a release no longer requires updating `latest.Dockerfile`. This file no longer exists in
 the project, and the release template has been updated accordingly.
 
-**Why:** We've refactored versioning to use the [Parallel Deployments](../../user/project/pages/index.md#parallel-deployments) feature.
+**Why:** We've refactored versioning to use the [Parallel Deployments](../../user/project/pages/_index.md#parallel-deployments) feature.
+You can review the new release process [here](https://gitlab.com/gitlab-org/technical-writing/docs-gitlab-com/-/blob/main/.gitlab/issue_templates/release.md).
 
-**When:** First new release after launch.
+### Monthly technical writing tasks
 
-### Monthly chores
+The [Docs project maintenance tasks rotation](https://handbook.gitlab.com/handbook/product/ux/technical-writing/#assignments) will pause when we launch on Hugo.
 
-The chores rotation will pause when we launch on Hugo.
+For February 2025, run the checks for broken external links and `start_remove` content before Wednesday, February 12. Other tasks are fine to skip for now. From March onwards, the monthly maintenance task will be on hold until further notice.
+
+{{< alert type="note" >}}
+
+This does not impact the release post [structural check](https://handbook.gitlab.com/handbook/marketing/blog/release-posts/#structural-check) or [monthly documentation release](https://gitlab.com/gitlab-org/technical-writing/docs-gitlab-com/-/blob/main/doc/releases.md) tasks. The assigned Technical Writer should continue to do these tasks as previously scheduled.
+
+{{< /alert >}}
 
 **Why:** Some Ruby scripts need to be rewritten in Go, and the maintenance tasks are
 low-priority enough that we can launch without them. There may be more opportunity
 post-launch to share more of these scripts with the Handbook project.
 
 **Testing:** Because we will pause on removing old redirects temporarily,
-we've added a [test script](https://gitlab.com/gitlab-org/technical-writing-group/gitlab-docs-hugo/-/blob/main/scripts/redirect-threshold-check.sh?ref_type=heads) to warn if we get near the Pages redirect limit.
-
-**When:** Post-launch.
+we've added a [test script](https://gitlab.com/gitlab-org/technical-writing/docs-gitlab-com/-/blob/main/scripts/redirect-threshold-check.sh?ref_type=heads) to warn if we get near the Pages redirect limit.
 
 ## User-facing changes
 
@@ -285,7 +276,7 @@ for site visitors.
 A file located at `/foo/bar/baz.html` is available at `/foo/bar/baz`.
 
 We have redirects in place at Cloudflare to redirect all URLs to their
-new formats. See the [redirects documentation](https://gitlab.com/gitlab-org/technical-writing-group/gitlab-docs-hugo/-/blob/main/doc/redirects.md?ref_type=heads#cloudflare) in the Hugo project for more information.
+new formats. See the [redirects documentation](https://gitlab.com/gitlab-org/technical-writing/docs-gitlab-com/-/blob/main/doc/redirects.md?ref_type=heads#cloudflare) in the Hugo project for more information.
 
 ### Layout changes
 
@@ -298,22 +289,3 @@ The primary changes are:
 - Main content column (which includes the table of contents) is
 centered, with extra space on either side of it, when the site
 is viewed on a large screen.
-
-## Timeline for all changes
-
-| Change           |  When     | Action needed |
-| ---------------- | --------- | --------- |
-| Path clashes     | Now | Avoid creating new clashing paths. If possible, remove and redirect [existing clashing paths](https://gitlab.com/gitlab-org/technical-writing-group/gitlab-docs-hugo/-/snippets/4797439) for pages in your groups. |
-| Kramdown         | Now | Do not add new Kramdown tags to page content. |
-| Page titles<sup>1</sup>      | TBD; pre-launch | None |
-| Index file names<sup>1</sup> | TBD; pre-launch | None |
-| Shortcodes<sup>1</sup>       | Post-launch | None |
-| Release process  | Post-launch | None |
-| Chores process   | Post-launch | None |
-
-**Footnotes:**
-
-1. Timing for these changes on [automated pages](site_architecture/automation.md) will
-differ from standard pages, as they require a more
-complex set of steps to migrate. See [this issue](https://gitlab.com/gitlab-org/technical-writing-group/gitlab-docs-hugo/-/issues/168)
-for details.

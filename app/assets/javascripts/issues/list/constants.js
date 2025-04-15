@@ -19,6 +19,7 @@ import {
   TOKEN_TYPE_CONFIDENTIAL,
   TOKEN_TYPE_CONTACT,
   TOKEN_TYPE_DRAFT,
+  TOKEN_TYPE_DUE_DATE,
   TOKEN_TYPE_EPIC,
   TOKEN_TYPE_GROUP,
   TOKEN_TYPE_HEALTH,
@@ -32,6 +33,7 @@ import {
   TOKEN_TYPE_SOURCE_BRANCH,
   TOKEN_TYPE_TARGET_BRANCH,
   TOKEN_TYPE_TYPE,
+  TOKEN_TYPE_UPDATED,
   TOKEN_TYPE_WEIGHT,
   TOKEN_TYPE_SEARCH_WITHIN,
   TOKEN_TYPE_CREATED,
@@ -39,6 +41,8 @@ import {
   TOKEN_TYPE_DEPLOYED_BEFORE,
   TOKEN_TYPE_DEPLOYED_AFTER,
   TOKEN_TYPE_ENVIRONMENT,
+  TOKEN_TYPE_STATE,
+  TOKEN_TYPE_SUBSCRIBED,
 } from '~/vue_shared/components/filtered_search_bar/constants';
 
 export const ISSUE_REFERENCE = /^#\d+$/;
@@ -71,6 +75,8 @@ export const POPULARITY_DESC = 'POPULARITY_DESC';
 export const PRIORITY_ASC = 'PRIORITY_ASC';
 export const PRIORITY_DESC = 'PRIORITY_DESC';
 export const RELATIVE_POSITION_ASC = 'RELATIVE_POSITION_ASC';
+export const START_DATE_ASC = 'START_DATE_ASC';
+export const START_DATE_DESC = 'START_DATE_DESC';
 export const TITLE_ASC = 'TITLE_ASC';
 export const TITLE_DESC = 'TITLE_DESC';
 export const UPDATED_ASC = 'UPDATED_ASC';
@@ -108,6 +114,8 @@ export const i18n = {
   upvotes: __('Upvotes'),
   titles: __('Titles'),
   descriptions: __('Descriptions'),
+  subscribedExplicitly: __('Explicitly subscribed'),
+  unsubscribedExplicitly: __('Explicitly unsubscribed'),
 };
 
 export const urlSortParams = {
@@ -512,6 +520,34 @@ export const filtersMap = {
       },
     },
   },
+  [TOKEN_TYPE_DUE_DATE]: {
+    [API_PARAM]: {
+      [NORMAL_FILTER]: 'dueBefore',
+      [ALTERNATIVE_FILTER]: 'dueAfter',
+    },
+    [URL_PARAM]: {
+      [OPERATOR_AFTER]: {
+        [ALTERNATIVE_FILTER]: 'due_after',
+      },
+      [OPERATOR_BEFORE]: {
+        [NORMAL_FILTER]: 'due_before',
+      },
+    },
+  },
+  [TOKEN_TYPE_UPDATED]: {
+    [API_PARAM]: {
+      [NORMAL_FILTER]: 'updatedBefore',
+      [ALTERNATIVE_FILTER]: 'updatedAfter',
+    },
+    [URL_PARAM]: {
+      [OPERATOR_AFTER]: {
+        [ALTERNATIVE_FILTER]: 'updated_after',
+      },
+      [OPERATOR_BEFORE]: {
+        [NORMAL_FILTER]: 'updated_before',
+      },
+    },
+  },
   [TOKEN_TYPE_ENVIRONMENT]: {
     [API_PARAM]: {
       [NORMAL_FILTER]: 'environmentName',
@@ -539,6 +575,26 @@ export const filtersMap = {
     [URL_PARAM]: {
       [OPERATOR_IS]: {
         [NORMAL_FILTER]: 'deployed_after',
+      },
+    },
+  },
+  [TOKEN_TYPE_STATE]: {
+    [API_PARAM]: {
+      [NORMAL_FILTER]: 'state',
+    },
+    [URL_PARAM]: {
+      [OPERATOR_IS]: {
+        [NORMAL_FILTER]: 'state',
+      },
+    },
+  },
+  [TOKEN_TYPE_SUBSCRIBED]: {
+    [API_PARAM]: {
+      [NORMAL_FILTER]: 'subscribed',
+    },
+    [URL_PARAM]: {
+      [OPERATOR_IS]: {
+        [NORMAL_FILTER]: 'subscribed',
       },
     },
   },

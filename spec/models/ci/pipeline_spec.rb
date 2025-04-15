@@ -98,6 +98,59 @@ RSpec.describe Ci::Pipeline, :mailer, factory_default: :keep, feature_category: 
     it { is_expected.to validate_presence_of(:sha) }
     it { is_expected.to validate_presence_of(:status) }
     it { is_expected.to validate_presence_of(:project) }
+    it { is_expected.to validate_length_of(:sha).is_at_most(64) }
+    it { is_expected.to validate_length_of(:target_sha).is_at_most(64) }
+    it { is_expected.to validate_length_of(:source_sha).is_at_most(64) }
+    it { is_expected.to validate_length_of(:ref).is_at_most(300) }
+
+    context 'before_sha validation' do
+      subject(:pipeline) { build(:ci_pipeline, project: project) }
+
+      it { is_expected.to validate_length_of(:before_sha).is_at_most(64) }
+    end
+  end
+
+  context 'yaml_errors validations' do
+    let_it_be(:invalid_yaml_errors) { 'a' * (described_class::YAML_ERRORS_MAX_LENGTH + 1.kilobyte) }
+
+    context 'with existing yaml_errors' do
+      let(:pipeline) { build(:ci_pipeline, yaml_errors: invalid_yaml_errors) }
+
+      before do
+        pipeline.save!(validate: false)
+      end
+
+      it 'does not raise a validation error if the yaml_errors is not changed' do
+        pipeline.ref = 'new ref'
+
+        expect(pipeline).to be_valid
+      end
+
+      it 'raises and error if the yaml_errors is changed and the size is bigger than limit' do
+        expect(pipeline).to be_valid
+
+        pipeline.yaml_errors = "#{invalid_yaml_errors}+b"
+
+        expect(pipeline).not_to be_valid
+      end
+    end
+
+    context 'with new pipelines' do
+      it 'is valid when yaml_errors is smaller than the limit' do
+        pipeline = build(:ci_pipeline, yaml_errors: 'Valid Yaml')
+
+        expect(pipeline).to be_valid
+      end
+
+      it 'raises error when yaml_errors is bigger than setting limit' do
+        pipeline = build(:ci_pipeline, yaml_errors: invalid_yaml_errors)
+
+        aggregate_failures do
+          expect(pipeline).not_to be_valid
+          expect(pipeline.errors.messages_for(:yaml_errors)).to include("is too long (101 KiB). The maximum size is 100 KiB.")
+        end
+      end
+    end
   end
 
   describe 'associations' do
@@ -207,29 +260,63 @@ RSpec.describe Ci::Pipeline, :mailer, factory_default: :keep, feature_category: 
         pipeline.succeed!
       end
     end
+
+    describe 'to completed' do
+      # need pre-created object to avoid another InternalEvent being triggers in the models create hook
+      let!(:pipeline) { create(:ci_empty_pipeline, user: user, project: project) }
+
+      {
+        succeed!: 'success',
+        drop!: 'failed',
+        skip!: 'skipped',
+        cancel!: 'canceled'
+      }.each do |pipeline_event, status|
+        context "when transitioning to #{status}" do
+          it "triggers an internal event" do
+            expect { pipeline.public_send(pipeline_event) }.to trigger_internal_events('completed_pipeline_execution')
+              .with(
+                project: project,
+                user: user,
+                additional_properties: { label: status }
+              )
+          end
+        end
+      end
+    end
   end
 
   describe 'callbacks' do
     describe '.track_ci_pipeline_created_event' do
       let(:pipeline) { build(:ci_pipeline, user: user) }
 
-      it_behaves_like 'internal event tracking' do
-        let(:event) { 'create_ci_internal_pipeline' }
-        let(:additional_properties) do
-          {
-            label: 'push',
-            property: 'unknown_source'
-          }
-        end
-
-        subject { pipeline.save! }
+      it "triggers an internal event" do
+        expect { pipeline.save! }.to trigger_internal_events('create_ci_internal_pipeline').with(
+          category: 'InternalEventTracking',
+          project: project,
+          user: user,
+          additional_properties: { label: 'push', property: 'unknown_source' }
+        )
       end
 
       context 'when pipeline is external' do
         let(:pipeline) { build(:ci_pipeline, source: :external) }
 
-        it_behaves_like 'internal event not tracked' do
-          subject { pipeline.save! }
+        it "doesn't trigger an internal event" do
+          expect { pipeline.save! }.to not_trigger_internal_events('create_ci_internal_pipeline')
+        end
+      end
+    end
+  end
+
+  describe '.trigger_pipeline_status_change_subscription' do
+    let(:pipeline) { build(:ci_pipeline, user: user) }
+
+    %w[run! succeed! drop! skip! cancel! block! delay!].each do |action|
+      context "when pipeline receives #{action} event" do
+        it 'triggers GraphQL subscription ciPipelineStatusUpdated' do
+          expect(GraphqlTriggers).to receive(:ci_pipeline_status_updated).with(pipeline)
+
+          pipeline.public_send(action)
         end
       end
     end
@@ -646,6 +733,18 @@ RSpec.describe Ci::Pipeline, :mailer, factory_default: :keep, feature_category: 
     end
   end
 
+  describe '.not_ref_protected' do
+    subject { described_class.not_ref_protected }
+
+    let_it_be(:protected_pipeline) { create(:ci_pipeline, protected: true) }
+    let_it_be(:unprotected_pipeline) { create(:ci_pipeline, protected: false) }
+    let_it_be(:protected_unspecified_pipeline) { create(:ci_pipeline, protected: nil) }
+
+    it 'contains all unprotected pipelines' do
+      is_expected.to contain_exactly(unprotected_pipeline, protected_unspecified_pipeline)
+    end
+  end
+
   describe '.with_pipeline_source' do
     subject { described_class.with_pipeline_source(source) }
 
@@ -928,6 +1027,77 @@ RSpec.describe Ci::Pipeline, :mailer, factory_default: :keep, feature_category: 
       let(:target_sha) { nil }
 
       it { is_expected.to be_falsy }
+    end
+  end
+
+  describe '#tag_pipeline?' do
+    subject { pipeline.tag_pipeline? }
+
+    context 'when pipeline is for a tag' do
+      let(:pipeline) { create(:ci_pipeline, tag: true) }
+
+      it { is_expected.to be_truthy }
+    end
+
+    context 'when pipeline is not for a tag' do
+      let(:pipeline) { create(:ci_pipeline, tag: false) }
+
+      it { is_expected.to be_falsy }
+    end
+  end
+
+  describe '#type' do
+    subject { pipeline.type }
+
+    context 'when pipeline is for a branch' do
+      let(:pipeline) { create(:ci_pipeline, tag: false) }
+
+      it { is_expected.to eq('branch') }
+    end
+
+    context 'when pipeline is for a tag' do
+      let(:pipeline) { create(:ci_pipeline, tag: true) }
+
+      it { is_expected.to eq('tag') }
+    end
+
+    context 'when pipeline is merge request pipeline' do
+      let!(:pipeline) do
+        create(:ci_pipeline, source: :merge_request_event, merge_request: merge_request, target_sha: target_sha)
+      end
+
+      let(:target_sha) { nil }
+      let(:merge_request) { create(:merge_request, :with_merge_request_pipeline) }
+
+      it { is_expected.to eq('merge_request') }
+
+      context 'when pipeline is detached merge request pipeline' do
+        let(:merge_request) { create(:merge_request, :with_detached_merge_request_pipeline) }
+
+        it { is_expected.to eq('merge_request') }
+      end
+    end
+
+    context 'when pipeline is merged results pipeline' do
+      let!(:pipeline) do
+        create(:ci_pipeline, source: :merge_request_event, merge_request: merge_request, target_sha: target_sha)
+      end
+
+      let(:merge_request) { create(:merge_request) }
+      let(:target_sha) { merge_request.target_branch_sha }
+
+      it { is_expected.to eq('merged_result') }
+    end
+
+    context 'when pipeline is merge train pipeline', if: Gitlab.ee? do
+      let!(:pipeline) do
+        create(:ci_pipeline, source: :merge_request_event, merge_request: merge_request, ref: ref, target_sha: 'xxx')
+      end
+
+      let(:merge_request) { create(:merge_request) }
+      let(:ref) { 'refs/merge-requests/1/train' }
+
+      it { is_expected.to eq('merge_train') }
     end
   end
 
@@ -1333,7 +1503,7 @@ RSpec.describe Ci::Pipeline, :mailer, factory_default: :keep, feature_category: 
   describe '#retryable?' do
     subject { pipeline.retryable? }
 
-    let_it_be(:pipeline) { create(:ci_empty_pipeline, :created, project: project) }
+    let_it_be(:pipeline) { create(:ci_empty_pipeline, :created, project: project, created_at: 1.day.ago) }
 
     context 'no failed builds' do
       before do
@@ -1351,6 +1521,14 @@ RSpec.describe Ci::Pipeline, :mailer, factory_default: :keep, feature_category: 
 
         it 'is retryable' do
           is_expected.to be_truthy
+        end
+
+        context 'with archived pipelines' do
+          before do
+            stub_application_setting(archive_builds_in_seconds: 3600)
+          end
+
+          it { is_expected.to be_falsey }
         end
       end
     end
@@ -1840,18 +2018,6 @@ RSpec.describe Ci::Pipeline, :mailer, factory_default: :keep, feature_category: 
 
               pipeline.public_send(action)
             end
-
-            context 'with auto_merge_process_worker_pipeline disabled' do
-              before do
-                stub_feature_flags(auto_merge_process_worker_pipeline: false)
-              end
-
-              it 'performs AutoMergeProcessWorker by passing only the merge request' do
-                expect(AutoMergeProcessWorker).to receive(:perform_async).with(merge_request.id)
-
-                pipeline.succeed!
-              end
-            end
           end
         end
       end
@@ -2173,28 +2339,33 @@ RSpec.describe Ci::Pipeline, :mailer, factory_default: :keep, feature_category: 
     end
   end
 
-  describe '#ensure_persistent_ref' do
-    subject { pipeline.ensure_persistent_ref }
-
+  describe '#ensure_persistent_ref', :use_clean_rails_memory_store_caching do
     let(:pipeline) { create(:ci_pipeline, project: project) }
 
-    context 'when the persistent ref does not exist' do
-      it 'creates a ref' do
-        expect(pipeline.persistent_ref).to receive(:create).once
+    it 'creates persistent ref' do
+      expect { pipeline.ensure_persistent_ref }
+        .to change { pipeline.persistent_ref.exist? }.from(false).to(true)
+        .and not_change { pipeline.status }
+    end
 
-        subject
+    context 'when persistent ref is already created' do
+      before do
+        pipeline.persistent_ref.create # rubocop:disable Rails/SaveBang -- not ActiveRecord
+      end
+
+      it 'does not create persistent ref' do
+        expect { pipeline.ensure_persistent_ref }
+          .to not_change { pipeline.persistent_ref.exist? }.from(true)
+          .and not_change { pipeline.status }
       end
     end
 
-    context 'when the persistent ref exists' do
-      before do
-        pipeline.persistent_ref.create # rubocop:disable Rails/SaveBang
-      end
-
-      it 'does not create a ref' do
-        expect(pipeline.persistent_ref).not_to receive(:create)
-
-        subject
+    context 'when persistent ref creation raises error' do
+      it 'drops the pipeline' do
+        expect(pipeline.persistent_ref).to receive(:create_ref).and_raise('Error')
+        expect { pipeline.ensure_persistent_ref }
+          .to not_change { pipeline.persistent_ref.exist? }.from(false)
+          .and change { pipeline.status }.to('failed')
       end
     end
   end
@@ -3383,6 +3554,10 @@ RSpec.describe Ci::Pipeline, :mailer, factory_default: :keep, feature_category: 
         let(:pipeline_action) { action }
 
         it 'schedules a new PipelineHooksWorker job' do
+          # Need this so this test will not fail if there are other logging calls
+          # in this method and the methods it uses.
+          allow(Gitlab::AppLogger).to receive(:info).and_call_original
+
           expect(Gitlab::AppLogger).to receive(:info).with(
             message: include("Enqueuing hooks for Pipeline #{pipeline.id}"),
             class: described_class.name,
@@ -5666,8 +5841,9 @@ RSpec.describe Ci::Pipeline, :mailer, factory_default: :keep, feature_category: 
 
   context 'loose foreign key on ci_pipelines.user_id' do
     it_behaves_like 'cleanup by a loose foreign key' do
-      let!(:model) { create(:ci_pipeline, user: create(:user)) }
-      let!(:parent) { model.user }
+      let(:lfk_column) { :user_id }
+      let_it_be(:model) { create(:ci_pipeline, user: create(:user)) }
+      let_it_be(:parent) { model.user }
     end
   end
 
@@ -6031,6 +6207,26 @@ RSpec.describe Ci::Pipeline, :mailer, factory_default: :keep, feature_category: 
           end
         end
       end
+    end
+  end
+
+  describe '#archived?' do
+    subject { build_stubbed(:ci_pipeline, created_at: 1.day.ago, project: project) }
+
+    context 'when archive_builds_in is set' do
+      before do
+        stub_application_setting(archive_builds_in_seconds: 3600)
+      end
+
+      it { is_expected.to be_archived }
+    end
+
+    context 'when archive_builds_in is not set' do
+      before do
+        stub_application_setting(archive_builds_in_seconds: nil)
+      end
+
+      it { is_expected.not_to be_archived }
     end
   end
 end

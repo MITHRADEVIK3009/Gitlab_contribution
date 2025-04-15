@@ -1,11 +1,60 @@
 export const mockDefaultPermissions = [
-  { value: 'A', name: 'A', description: 'A', requirements: null },
-  { value: 'B', name: 'B', description: 'B', requirements: ['A'] },
-  { value: 'C', name: 'C', description: 'C', requirements: ['B'] }, // Nested dependency: C -> B -> A
-  { value: 'D', name: 'D', description: 'D', requirements: ['C'] }, // Nested dependency: D -> C -> B -> A
-  { value: 'E', name: 'E', description: 'E', requirements: ['F'] }, // Circular dependency
-  { value: 'F', name: 'F', description: 'F', requirements: ['E'] }, // Circular dependency
-  { value: 'G', name: 'G', description: 'G', requirements: ['A', 'B', 'C'] }, // Multiple dependencies
+  {
+    value: 'A',
+    name: 'A',
+    description: 'A',
+    requirements: null,
+    enabledForGroupAccessLevels: null,
+    enabledForProjectAccessLevels: null,
+  },
+  {
+    value: 'B',
+    name: 'B',
+    description: 'B',
+    requirements: ['A'],
+    enabledForGroupAccessLevels: null,
+    enabledForProjectAccessLevels: null,
+  },
+  {
+    value: 'C',
+    name: 'C',
+    description: 'C',
+    requirements: ['B'],
+    enabledForGroupAccessLevels: null,
+    enabledForProjectAccessLevels: null,
+  }, // Nested dependency: C -> B -> A
+  {
+    value: 'D',
+    name: 'D',
+    description: 'D',
+    requirements: ['C'],
+    enabledForGroupAccessLevels: ['DEVELOPER'],
+    enabledForProjectAccessLevels: ['MAINTAINER'],
+  }, // Nested dependency: D -> C -> B -> A
+  {
+    value: 'E',
+    name: 'E',
+    description: 'E',
+    requirements: ['F'],
+    enabledForGroupAccessLevels: ['DEVELOPER'],
+    enabledForProjectAccessLevels: ['DEVELOPER', 'MAINTAINER'],
+  }, // Circular dependency
+  {
+    value: 'F',
+    name: 'F',
+    description: 'F',
+    requirements: ['E'],
+    enabledForGroupAccessLevels: ['DEVELOPER'],
+    enabledForProjectAccessLevels: null,
+  }, // Circular dependency
+  {
+    value: 'G',
+    name: 'G',
+    description: 'G',
+    requirements: ['A', 'B', 'C'],
+    enabledForGroupAccessLevels: null,
+    enabledForProjectAccessLevels: ['DEVELOPER'],
+  }, // Multiple dependencies
 ];
 
 export const mockPermissionsResponse = {
@@ -22,7 +71,6 @@ export const standardRoles = [
     id: 'gid://gitlab/StandardRole/GUEST',
     accessLevel: 10,
     name: 'Guest',
-    usersCount: 1,
     detailsPath: 'role/GUEST',
     description:
       'The Guest role is for users who need visibility into a project or group but should not have the ability to make changes, such as external stakeholders.',
@@ -32,7 +80,6 @@ export const standardRoles = [
     id: 'gid://gitlab/StandardRole/PLANNER',
     accessLevel: 15,
     name: 'Planner',
-    usersCount: 1,
     detailsPath: 'role/PLANNER',
     description:
       'The Guest role is for users who need visibility into a project or group but should not have the ability to make changes, such as external stakeholders..',
@@ -42,7 +89,6 @@ export const standardRoles = [
     id: 'gid://gitlab/StandardRole/REPORTER',
     accessLevel: 20,
     name: 'Reporter',
-    usersCount: 2,
     detailsPath: 'role/REPORTER',
     description:
       'The Reporter role is suitable for team members who need to stay informed about a project or group but do not actively contribute code.',
@@ -52,7 +98,6 @@ export const standardRoles = [
     id: 'gid://gitlab/StandardRole/DEVELOPER',
     accessLevel: 30,
     name: 'Developer',
-    usersCount: 3,
     detailsPath: 'role/DEVELOPER',
     description:
       'The Developer role gives users access to contribute code while restricting sensitive administrative actions.',
@@ -62,7 +107,6 @@ export const standardRoles = [
     id: 'gid://gitlab/StandardRole/MAINTAINER',
     accessLevel: 40,
     name: 'Maintainer',
-    usersCount: 4,
     detailsPath: 'role/MAINTAINER',
     description:
       'The Maintainer role is primarily used for managing code reviews, approvals, and administrative settings for projects. This role can also manage project memberships.',
@@ -72,10 +116,9 @@ export const standardRoles = [
     id: 'gid://gitlab/StandardRole/OWNER',
     accessLevel: 50,
     name: 'Owner',
-    usersCount: 5,
     detailsPath: 'role/OWNER',
     description:
-      'The Owner role is normally assigned to the individual or team responsible for managing and maintaining the group or creating the project. This role has the highest level of administrative control, and can manage all aspects of the group or project, including managing other Owners.',
+      'The Owner role is typically assigned to the individual or team responsible for managing and maintaining the group or creating the project. This role has the highest level of administrative control, and can manage all aspects of the group or project, including managing other Owners.',
   },
 ];
 
@@ -86,6 +129,7 @@ export const memberRoles = [
     description: 'Custom role 1 description',
     usersCount: 0,
     editPath: 'edit/path/1',
+    dependentSecurityPolicies: [],
     detailsPath: 'details/path/1',
     __typename: 'MemberRole',
   },
@@ -95,8 +139,30 @@ export const memberRoles = [
     description: 'Custom role 2 description',
     usersCount: 1,
     editPath: 'edit/path/2',
+    dependentSecurityPolicies: [],
     detailsPath: 'details/path/2',
     __typename: 'MemberRole',
+  },
+];
+
+export const adminRoles = [
+  {
+    id: 'gid://gitlab/MemberRole/3',
+    name: 'Admin role 1',
+    description: 'Admin role 1 description',
+    usersCount: 0,
+    editPath: 'role/path/3/edit',
+    detailsPath: 'role/path/3',
+    __typename: 'AdminMemberRole',
+  },
+  {
+    id: 'gid://gitlab/MemberRole/4',
+    name: 'Admin role 2',
+    description: 'Admin role 2 description',
+    usersCount: 0,
+    editPath: 'role/path/4/edit',
+    detailsPath: 'role/path/4',
+    __typename: 'AdminMemberRole',
   },
 ];
 
@@ -114,6 +180,7 @@ export const instanceRolesResponse = {
   data: {
     standardRoles: { nodes: standardRoles },
     memberRoles: { nodes: memberRoles },
+    adminMemberRoles: { nodes: adminRoles },
   },
 };
 
@@ -123,10 +190,24 @@ export const mockMemberRole = {
   description: 'Custom role description',
   createdAt: '2024-08-04T12:20:43Z',
   editPath: 'role/path/1/edit',
+  detailsPath: 'role/path/1',
   usersCount: 0,
   baseAccessLevel: { stringValue: 'DEVELOPER', humanAccess: 'Developer' },
   enabledPermissions: { nodes: [{ value: 'A' }, { value: 'B' }] },
+  dependentSecurityPolicies: [],
   __typename: 'MemberRole',
+};
+
+export const mockAdminRole = {
+  id: 2,
+  name: 'Admin role',
+  description: 'Admin role description',
+  createdAt: '2024-08-04T12:20:43Z',
+  editPath: 'role/path/2/edit',
+  detailsPath: 'role/path/2',
+  usersCount: 0,
+  enabledPermissions: { nodes: [{ value: 'C' }, { value: 'D' }] },
+  __typename: 'AdminMemberRole',
 };
 
 export const getMemberRoleQueryResponse = (memberRole = mockMemberRole) => ({

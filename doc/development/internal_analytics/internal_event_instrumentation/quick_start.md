@@ -2,9 +2,8 @@
 stage: Monitor
 group: Analytics Instrumentation
 info: Any user with at least the Maintainer role can merge updates to this content. For details, see https://docs.gitlab.com/ee/development/development_processes.html#development-guidelines-review.
+title: Quick start for Internal Event Tracking
 ---
-
-# Quick start for Internal Event Tracking
 
 In an effort to provide a more efficient, scalable, and unified tracking API, GitLab is deprecating existing RedisHLL and Snowplow tracking. Instead, we're implementing a new `track_event` (Backend) and `trackEvent`(Frontend) method.
 With this approach, we can update both RedisHLL counters and send Snowplow events without worrying about the underlying implementation.
@@ -129,6 +128,12 @@ track_internal_event(
 
 Please add custom properties only in addition to the built-in properties. Additional properties can only have string or numeric values.
 
+{{< alert type="warning" >}}
+
+Make sure the additional properties don't contain any sensitive information. For more information, see the [Data Classification Standard](https://about.gitlab.com/handbook/security/data-classification-standard/).
+
+{{< /alert >}}
+
 #### Controller and API helpers
 
 There is a helper module `ProductAnalyticsTracking` for controllers you can use to track internal events for particular controller actions by calling `#track_internal_event`:
@@ -197,6 +202,7 @@ you can use the `internal_event_tracking` shared example.
 ```ruby
 it_behaves_like 'internal event tracking' do
   let(:event) { 'update_issue_severity' }
+  let(:category) { described_class.name }
   let(:project) { issue.project }
   let(:user) { issue.author }
   let(:additional_properties) { { label: issue.issueable_severity } }
@@ -228,13 +234,17 @@ it_behaves_like 'internal event tracking' do
 end
 ```
 
-These legacy options are now deprecated:
+If present in the context, the following legacy options will be respected by the shared example but are discouraged:
 
 - `label`
 - `property`
 - `value`
 
-Prefer using `additional_properties` instead.
+Prefer including these attributes via `additional_properties` instead.
+
+```ruby
+let(:additional_properties) { { label: "value" } }
+```
 
 #### Composable matchers
 
@@ -298,8 +308,6 @@ The `trigger_internal_events` matcher can also be used for testing [Haml with da
 ### Frontend tracking
 
 Any frontend tracking call automatically passes the values `user.id`, `namespace.id`, and `project.id` from the current context of the page.
-
-If you need to pass any further properties, such as `extra`, `context`, `label`, `property`, and `value`, you can use the [deprecated snowplow implementation](https://archives.docs.gitlab.com/16.4/ee/development/internal_analytics/snowplow/implementation.html). In this case, let us know about your specific use-case in our [feedback issue for Internal Events](https://gitlab.com/gitlab-org/analytics-section/analytics-instrumentation/internal/-/issues/690).
 
 #### Vue components
 
@@ -372,7 +380,7 @@ This attribute ensures that if we want to track GitLab internal events for a but
 
 #### Haml
 
-```haml
+```ruby
 = render Pajamas::ButtonComponent.new(button_options: { class: 'js-settings-toggle',  data: { event_tracking: 'click_previous_blame_on_blob_page' }}) do
 ```
 
@@ -380,7 +388,7 @@ This attribute ensures that if we want to track GitLab internal events for a but
 
 Sometimes we want to send internal events when the component is rendered or loaded. In these cases, we can add the `data-event-tracking-load="true"` attribute:
 
-```haml
+```ruby
 = render Pajamas::ButtonComponent.new(button_options: { data: { event_tracking_load: 'true', event_tracking: 'click_previous_blame_on_blob_page' } }) do
         = _("New project")
 ```
@@ -389,9 +397,12 @@ Sometimes we want to send internal events when the component is rendered or load
 
 You can include additional properties with events to save additional data. When included you must define each additional property in the `additional_properties` field. It is possible to send the three built-in additional properties with keys `label` (string), `property` (string) and `value`(numeric) and [custom additional properties](quick_start.md#additional-properties) if the built-in properties are not sufficient.
 
-NOTE:
+{{< alert type="note" >}}
+
 Do not pass the page URL or page path as an additional property because we already track the pseudonymized page URL for each event.
 Getting the URL from `window.location` does not pseudonymize project and namespace information [as documented](https://metrics.gitlab.com/identifiers).
+
+{{< /alert >}}
 
 For Vue Mixin:
 
@@ -428,7 +439,7 @@ For data-event attributes:
 
 For Haml:
 
-```haml
+```ruby
 = render Pajamas::ButtonComponent.new(button_options: { class: 'js-settings-toggle',  data: { event_tracking: 'action', event_label: 'group_runner_form', event_property: dynamic_property_var, event_value: 2, event_additional: '{"key1": "value1", "key2": "value2"}' }}) do
 ```
 
@@ -586,7 +597,7 @@ you can use the [`trigger_internal_events` matcher](#composable-matchers) to ass
 
 For example, if you need to test the below Haml,
 
-```haml
+```ruby
 %div{ data: { testid: '_testid_', event_tracking: 'some_event', event_label: 'some_label' } }
 ```
 

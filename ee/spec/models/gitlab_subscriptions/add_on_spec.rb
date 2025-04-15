@@ -19,14 +19,17 @@ RSpec.describe GitlabSubscriptions::AddOn, feature_category: :subscription_manag
 
   describe 'scopes' do
     describe '.duo_add_ons' do
-      let!(:duo_pro_add_on) { create(:gitlab_subscription_add_on, :code_suggestions) }
+      let!(:duo_pro_add_on) { create(:gitlab_subscription_add_on, :duo_pro) }
       let!(:duo_enterprise_add_on) { create(:gitlab_subscription_add_on, :duo_enterprise) }
+      let!(:duo_amazon_q_add_on) { create(:gitlab_subscription_add_on, :duo_amazon_q) }
+      let!(:duo_nano_add_on) { create(:gitlab_subscription_add_on, :duo_nano) }
       let!(:product_analytics_add_on) { create(:gitlab_subscription_add_on, :product_analytics) }
 
       subject(:duo_add_ons) { described_class.duo_add_ons }
 
       it 'only queries the duo add-ons' do
-        expect(duo_add_ons.map(&:id)).to contain_exactly(duo_pro_add_on.id, duo_enterprise_add_on.id)
+        expect(duo_add_ons.map(&:id))
+          .to contain_exactly(duo_pro_add_on.id, duo_enterprise_add_on.id, duo_amazon_q_add_on.id, duo_nano_add_on.id)
       end
     end
   end
@@ -89,6 +92,26 @@ RSpec.describe GitlabSubscriptions::AddOn, feature_category: :subscription_manag
         name: add_on_name.to_s,
         description: described_class.descriptions[add_on_name]
       )
+    end
+  end
+
+  describe '.seat_assignable?' do
+    using RSpec::Parameterized::TableSyntax
+
+    where(:add_on_name, :result) do
+      'code_suggestions'  | true
+      'product_analytics' | false
+      'duo_enterprise'    | true
+      'duo_amazon_q'      | false
+      'duo_nano'          | false
+    end
+
+    with_them do
+      it 'returns correct value for different add-ons' do
+        seat_assignable = described_class.seat_assignable?(add_on_name)
+
+        expect(seat_assignable).to eq(result)
+      end
     end
   end
 end

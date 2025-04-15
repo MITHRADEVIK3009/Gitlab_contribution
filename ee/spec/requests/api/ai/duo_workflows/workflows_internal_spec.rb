@@ -73,12 +73,88 @@ RSpec.describe API::Ai::DuoWorkflows::WorkflowsInternal, feature_category: :duo_
     end
   end
 
+  describe 'GET /ai/duo_workflows/workflows/:id/checkpoints/:checkpoint_id' do
+    it 'returns the checkpoint' do
+      checkpoint = create(:duo_workflows_checkpoint, workflow: workflow)
+      checkpoint_write = create(:duo_workflows_checkpoint_write, thread_ts: checkpoint.thread_ts,
+        workflow: checkpoint.workflow)
+      path = "/ai/duo_workflows/workflows/#{workflow.id}/checkpoints/#{checkpoint.id}"
+
+      get api(path, user)
+      expect(response).to have_gitlab_http_status(:ok)
+      expect(json_response['id']).to eq(checkpoint.id)
+      expect(json_response['thread_ts']).to eq(checkpoint.thread_ts)
+      expect(json_response['parent_ts']).to eq(checkpoint.parent_ts)
+      expect(json_response).to have_key('checkpoint')
+      expect(json_response).to have_key('metadata')
+      expect(json_response['checkpoint_writes'][0]['id']).to eq(checkpoint_write.id)
+    end
+
+    context 'when a checkpoint from a workflow belongs to a different user' do
+      it 'returns 404' do
+        workflow = create(:duo_workflows_workflow, project: project)
+        checkpoint = create(:duo_workflows_checkpoint, workflow: workflow)
+        create(:duo_workflows_checkpoint_write, thread_ts: checkpoint.thread_ts,
+          workflow: checkpoint.workflow)
+        path = "/ai/duo_workflows/workflows/#{workflow.id}/checkpoints/#{checkpoint.id}"
+        get api(path, user)
+
+        expect(response).to have_gitlab_http_status(:not_found)
+      end
+    end
+  end
+
+  describe 'POST /ai/duo_workflows/workflows/:id/checkpoint_writes_batch' do
+    let(:params) do
+      {
+        thread_ts: 'checkpoint_id',
+        checkpoint_writes: [task: 'id', idx: 0, channel: 'channel', write_type: 'type', data: 'data']
+      }
+    end
+
+    let(:path) { "/ai/duo_workflows/workflows/#{workflow.id}/checkpoint_writes_batch" }
+
+    it 'allows updating a workflow' do
+      post api(path, user), params: params
+
+      expect(response).to have_gitlab_http_status(:success)
+    end
+
+    context 'with a workflow belonging to a different user' do
+      let(:workflow) { create(:duo_workflows_workflow) }
+
+      it 'returns 404' do
+        post api(path, user), params: params
+
+        expect(response).to have_gitlab_http_status(:not_found)
+      end
+    end
+
+    context 'with invalid input' do
+      let(:params) do
+        {
+          thread_ts: 'checkpoint_id',
+          checkpoint_writes: [task: '', idx: 0, channel: 'channel', write_type: 'type', data: 'data']
+        }
+      end
+
+      it 'returns bad request' do
+        post api(path, user), params: params
+
+        expect(response).to have_gitlab_http_status(:bad_request)
+        expect(response.body).to eq({ message: "400 Bad request - Validation failed: Task can't be blank" }.to_json)
+      end
+    end
+  end
+
   describe 'POST /ai/duo_workflows/workflows/:id/events' do
     let(:path) { "/ai/duo_workflows/workflows/#{workflow.id}/events" }
+    let(:correlation_id) { nil }
     let(:params) do
       {
         event_type: 'message',
-        message: 'Hello, World!'
+        message: 'Hello, World!',
+        correlation_id: correlation_id
       }
     end
 
@@ -100,6 +176,28 @@ RSpec.describe API::Ai::DuoWorkflows::WorkflowsInternal, feature_category: :duo_
             post api(path, oauth_access_token: ai_workflows_oauth_token), params: params
             expect(response).to have_gitlab_http_status(:created)
           end.to change { workflow.events.count }.by(1)
+        end
+      end
+
+      context 'when correlation_id is provided' do
+        let(:correlation_id) { '123e4567-e89b-12d3-a456-426614174000' }
+
+        it 'creates an event with the provided correlation_id' do
+          expect do
+            post api(path, oauth_access_token: ai_workflows_oauth_token), params: params
+            expect(response).to have_gitlab_http_status(:created)
+          end.to change { workflow.events.count }.by(1)
+          expect(json_response['correlation_id']).to eq(correlation_id)
+        end
+      end
+
+      context 'when an invalid correlation_id is provided' do
+        let(:correlation_id) { 'invalid_id' }
+
+        it 'rejects an invalid correlation_id' do
+          post api(path, user), params: params
+          expect(response).to have_gitlab_http_status(:bad_request)
+          expect(json_response['error']).to include('correlation_id is invalid')
         end
       end
     end
@@ -240,6 +338,8 @@ RSpec.describe API::Ai::DuoWorkflows::WorkflowsInternal, feature_category: :duo_
       expect(json_response['project_id']).to eq(project.id)
       expect(json_response['agent_privileges']).to eq(workflow.agent_privileges)
       expect(json_response['agent_privileges_names']).to eq(["read_write_files"])
+      expect(json_response['allow_agent_to_request_user']).to be(true)
+      expect(json_response['status']).to eq("created")
     end
 
     context 'when authenticated with a token that has the ai_workflows scope' do

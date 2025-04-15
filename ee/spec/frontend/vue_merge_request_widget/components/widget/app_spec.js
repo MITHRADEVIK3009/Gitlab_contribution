@@ -44,7 +44,7 @@ describe('MR Widget App', () => {
       apolloProvider: mockApollo,
       propsData: {
         mr: {
-          securityConfigurationPath: '/help/user/application_security/index.md',
+          securityConfigurationPath: '/help/user/application_security/_index.md',
           sourceProjectFullPath: 'namespace/project',
           pipeline: {
             path: '/path/to/pipeline',
@@ -162,7 +162,12 @@ describe('MR Widget App', () => {
       `('when violations count is $violationsCount', ({ violationsCount, title, icon }) => {
         beforeEach(async () => {
           createComponent({
-            mr: { hasPolicies: true, iid: 1, targetProjectFullPath: 'gitlab-org' },
+            mr: {
+              hasPolicies: true,
+              iid: 1,
+              targetProjectFullPath: 'gitlab-org',
+              testResultsPath: '/test-results',
+            },
             mrReportsTab: true,
             violationsCount,
           });

@@ -14,11 +14,20 @@ module GitlabSubscriptions
 
     def new
       if general_params[:step] == GitlabSubscriptions::Trials::CreateService::TRIAL
-        render :step_namespace
-      else
-        set_group_name
+        track_event('render_trial_page')
 
-        render :step_lead
+        render GitlabSubscriptions::Trials::TrialFormComponent
+                 .new(eligible_namespaces: @eligible_namespaces, params: trial_form_params)
+      else
+        track_event('render_lead_page')
+
+        render GitlabSubscriptions::Trials::LeadFormComponent
+                 .new(
+                   user: current_user,
+                   namespace_id: general_params[:namespace_id],
+                   eligible_namespaces: @eligible_namespaces,
+                   submit_path: trial_submit_path
+                 )
       end
     end
 
@@ -42,23 +51,58 @@ module GitlabSubscriptions
         # namespace not found/not permitted to create
         render_404
       elsif @result.reason == GitlabSubscriptions::Trials::CreateService::LEAD_FAILED
-        set_group_name
-
-        render :step_lead_failed
+        render GitlabSubscriptions::Trials::LeadFormWithErrorsComponent
+                 .new(
+                   user: current_user,
+                   namespace_id: general_params[:namespace_id],
+                   eligible_namespaces: @eligible_namespaces,
+                   submit_path: trial_submit_path,
+                   form_params: lead_form_params,
+                   errors: @result.errors
+                 )
       elsif @result.reason == GitlabSubscriptions::Trials::CreateService::NAMESPACE_CREATE_FAILED
         # namespace creation failed
         params[:namespace_id] = @result.payload[:namespace_id] # rubocop:disable Rails/StrongParams -- Not working for assignment
 
-        render :step_namespace_failed
+        render GitlabSubscriptions::Trials::TrialFormComponent
+                 .new(
+                   eligible_namespaces: @eligible_namespaces,
+                   params: trial_form_params,
+                   namespace_create_errors: @result.errors.to_sentence
+                 )
       else
         # trial creation failed
         params[:namespace_id] = @result.payload[:namespace_id] # rubocop:disable Rails/StrongParams -- Not working for assignment
 
-        render :trial_failed
+        render GitlabSubscriptions::Trials::TrialFormWithErrorsComponent
+                 .new(
+                   # Sometimes there is a new group created here, so we'll need to recalculate the eligible namespaces.
+                   eligible_namespaces: eligible_namespaces,
+                   params: trial_form_params,
+                   reason: @result.reason,
+                   errors: @result.errors
+                 )
       end
     end
 
     private
+
+    def trial_submit_path
+      trials_path(
+        step: GitlabSubscriptions::Trials::CreateService::LEAD,
+        **params.permit(*::Onboarding::StatusPresenter::GLM_PARAMS, :namespace_id)
+      )
+    end
+
+    def lead_form_params
+      params.permit(
+        :first_name, :last_name, :company_name, :company_size, :phone_number, :country, :state
+      ).to_h.symbolize_keys
+    end
+
+    def trial_form_params
+      ::Onboarding::StatusPresenter.glm_tracking_params(params).merge(params.permit(:new_group_name, :namespace_id)) # rubocop:disable Rails/StrongParams -- method performs strong params
+    end
 
     def trial_success_path(namespace)
       if discover_group_security_flow?
@@ -79,11 +123,11 @@ module GitlabSubscriptions
 
     def trial_params
       params.permit(*::Onboarding::StatusPresenter::GLM_PARAMS, :new_group_name, :namespace_id)
-      .with_defaults(organization_id: Current.organization_id).to_h
+      .with_defaults(organization_id: Current.organization&.id).to_h
     end
 
     def eligible_namespaces
-      @eligible_namespaces = Namespaces::TrialEligibleFinder.new(user: current_user).execute
+      @eligible_namespaces = GitlabSubscriptions::Trials.eligible_namespaces_for_user(current_user)
     end
 
     def discover_group_security_flow?

@@ -187,16 +187,6 @@ RSpec.describe EE::AuthHelper do
         it 'returns basic list' do
           expect(password_rule_list(true)).to match_array([:length, :common, :user_info])
         end
-
-        context 'when display_password_requirements is disabled' do
-          before do
-            stub_feature_flags(display_password_requirements: false)
-          end
-
-          it 'returns an empty array' do
-            expect(password_rule_list(true)).to be_empty
-          end
-        end
       end
 
       context 'with all rules' do
@@ -325,6 +315,63 @@ RSpec.describe EE::AuthHelper do
       end
 
       it { is_expected.to eq(false) }
+    end
+  end
+
+  describe '#admin_service_accounts_data' do
+    before do
+      allow(helper).to receive_messages(
+        expires_at_field_data: { max_date: '2022-03-02',
+                                 min_date: '2022-03-02' }
+      )
+    end
+
+    it 'returns data for the service accounts UI' do
+      expect(helper.admin_service_accounts_data).to match(a_hash_including({
+        base_path: '/admin/application_settings/service_accounts',
+        is_group: 'false',
+        service_accounts: {
+          path: 'http://localhost/api/v4/service_accounts',
+          edit_path: 'http://localhost/api/v4/users',
+          delete_path: 'http://localhost/api/v4/users',
+          docs_path: '/help/user/profile/service_accounts.md'
+        },
+        access_token: {
+          max_date: '2022-03-02',
+          min_date: '2022-03-02',
+          create: '/api/v4/users/:id/personal_access_tokens',
+          revoke: '/api/v4/personal_access_tokens',
+          rotate: '/api/v4/personal_access_tokens',
+          show: '/api/v4/personal_access_tokens'
+        }
+      }))
+    end
+  end
+
+  describe '#groups_service_accounts_data', :freeze_time do
+    let_it_be(:settings) { build(:namespace_settings, service_access_tokens_expiration_enforced: false) }
+    let_it_be(:group) do
+      build_stubbed(:group, path: 'my-group-path', id: 4, namespace_settings: settings)
+    end
+
+    it 'returns data for the service accounts UI' do
+      expect(helper.groups_service_accounts_data(group)).to match(a_hash_including({
+        base_path: '/groups/my-group-path/-/settings/service_accounts',
+        is_group: 'true',
+        service_accounts: {
+          path: 'http://localhost/api/v4/groups/4/service_accounts',
+          edit_path: 'http://localhost/api/v4/groups/4/service_accounts',
+          delete_path: 'http://localhost/api/v4/groups/4/service_accounts',
+          docs_path: '/help/user/profile/service_accounts.md'
+        },
+        access_token: {
+          min_date: 1.day.from_now.iso8601,
+          create: '/api/v4/groups/4/service_accounts/:id/personal_access_tokens',
+          revoke: '/api/v4/groups/4/service_accounts/:id/personal_access_tokens',
+          rotate: '/api/v4/groups/4/service_accounts/:id/personal_access_tokens',
+          show: '/api/v4/groups/4/service_accounts/:id/personal_access_tokens'
+        }
+      }))
     end
   end
 end

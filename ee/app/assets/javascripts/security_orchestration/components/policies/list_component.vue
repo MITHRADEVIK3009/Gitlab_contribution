@@ -19,6 +19,7 @@ import getGroupProjectsCount from 'ee/security_orchestration/graphql/queries/get
 import {
   buildPolicyViolationList,
   exceedsActionLimit,
+  exceedsScheduleRulesLimit,
 } from 'ee/security_orchestration/components/policies/utils';
 import { getPolicyType } from '../../utils';
 import { checkForPerformanceRisk, isGroup, isPolicyInherited, policyHasNamespace } from '../utils';
@@ -89,6 +90,7 @@ export default {
     'namespaceType',
     'disableScanPolicyUpdate',
     'maxScanExecutionPolicyActions',
+    'maxScanExecutionPolicySchedules',
   ],
   props: {
     hasPolicyProject: {
@@ -220,7 +222,8 @@ export default {
         },
         {
           key: 'actions',
-          label: '',
+          label: __('Actions'),
+          thClass: 'gl-sr-only',
           tdAttr: { 'data-testid': 'policy-action-cell' },
         },
       ];
@@ -240,9 +243,7 @@ export default {
         {
           text: __('Delete'),
           action: () => this.handleDelete(policy),
-          extraAttrs: {
-            class: '!gl-text-danger',
-          },
+          variant: 'danger',
         },
       ];
     },
@@ -293,7 +294,12 @@ export default {
       return (
         (Boolean(BREAKING_CHANGES_POPOVER_CONTENTS[policyType]) &&
           deprecatedProperties?.length > 0) ||
-        this.exceedsActionLimit(policyType, yaml)
+        this.exceedsActionLimit(policyType, yaml) ||
+        exceedsScheduleRulesLimit({
+          policyType,
+          yaml,
+          maxScanExecutionPolicySchedules: this.maxScanExecutionPolicySchedules,
+        })
       );
     },
     policyListUrlArgs(source) {
@@ -373,6 +379,7 @@ export default {
         deprecatedProperties,
         yaml,
         maxScanExecutionPolicyActions: this.maxScanExecutionPolicyActions,
+        maxScanExecutionPolicySchedules: this.maxScanExecutionPolicySchedules,
       });
     },
   },
@@ -395,7 +402,7 @@ export default {
 
 <template>
   <div>
-    <div class="gl-bg-gray-10 gl-px-5 gl-pt-5">
+    <div class="gl-bg-subtle gl-px-5 gl-pt-5">
       <div class="row gl-items-center gl-justify-between">
         <div class="col-12 col-sm-8 col-md-6 col-lg-5 row">
           <type-filter

@@ -21,14 +21,14 @@ module EE
       include Elastic::MaintainElasticsearchOnGroupUpdate
       include ProductAnalyticsHelpers
 
-      ALLOWED_ACTIONS_TO_USE_FILTERING_OPTIMIZATION = [:read_epic, :read_confidential_epic].freeze
+      ALLOWED_ACTIONS_TO_USE_FILTERING_OPTIMIZATION = [:read_epic, :read_confidential_epic, :read_work_item, :read_confidential_issues].freeze
       EPIC_BATCH_SIZE = 500
 
       self.reactive_cache_work_type = :no_dependency
       self.reactive_cache_refresh_interval = 10.minutes
       self.reactive_cache_lifetime = 1.hour
 
-      add_authentication_token_field :saml_discovery_token, unique: false, token_generator: -> { Devise.friendly_token(8) } # rubocop:disable Gitlab/TokenWithoutPrefix -- wontfix; not used for authentication
+      add_authentication_token_field :saml_discovery_token, insecure: true, unique: false, token_generator: -> { Devise.friendly_token(8) } # rubocop:disable Gitlab/TokenWithoutPrefix -- wontfix; not used for authentication
 
       has_many :epics
       has_many :epic_boards, class_name: 'Boards::EpicBoard', inverse_of: :group
@@ -44,8 +44,12 @@ module EE
       accepts_nested_attributes_for :analytics_dashboards_pointer, allow_destroy: true
       accepts_nested_attributes_for :value_stream_dashboard_aggregation, update_only: true
       has_one :analytics_dashboards_configuration_project, through: :analytics_dashboards_pointer, source: :target_project
+      # rubocop:disable Cop/ActiveRecordDependent -- legacy usage
       has_one :index_status, class_name: 'Elastic::GroupIndexStatus', foreign_key: :namespace_id, dependent: :destroy
+      # rubocop:enable Cop/ActiveRecordDependent -- legacy usage
       has_one :google_cloud_platform_workload_identity_federation_integration, class_name: 'Integrations::GoogleCloudPlatform::WorkloadIdentityFederation'
+      has_one :amazon_q_integration, class_name: 'Integrations::AmazonQ'
+      has_one :vulnerability_namespace_statistic, class_name: 'Vulnerabilities::NamespaceStatistic', foreign_key: :namespace_id, inverse_of: :group
       has_many :external_audit_event_destinations, class_name: "AuditEvents::ExternalAuditEventDestination", foreign_key: 'namespace_id'
       has_many :external_audit_event_streaming_destinations, class_name: "AuditEvents::Group::ExternalStreamingDestination", foreign_key: 'group_id'
       has_many :google_cloud_logging_configurations, class_name: "AuditEvents::GoogleCloudLoggingConfiguration",
@@ -55,17 +59,14 @@ module EE
         foreign_key: 'namespace_id',
         inverse_of: :group
 
-      has_many :ldap_group_links, foreign_key: 'group_id', dependent: :destroy
+      has_many :ldap_group_links, foreign_key: 'group_id', dependent: :destroy # rubocop:disable Cop/ActiveRecordDependent -- legacy usage
       has_many :saml_group_links, foreign_key: 'group_id'
       has_many :hooks, class_name: 'GroupHook'
 
       has_many :allowed_email_domains, -> { order(id: :asc) }, autosave: true
 
-      # extra association can be removed with deletion of feature flag separate_group_scim_table
-      has_many :instance_scim_identities, class_name: 'ScimIdentity'
-      has_many :group_scim_identities
-      has_one :instance_scim_oauth_access_token, class_name: 'ScimOauthAccessToken'
-      has_one :group_scim_auth_access_token
+      has_many :scim_identities, class_name: 'GroupScimIdentity'
+      has_one :scim_auth_access_token, class_name: 'GroupScimAuthAccessToken'
 
       # We cannot simply set `has_many :audit_events, as: :entity, dependent: :destroy`
       # here since Group inherits from Namespace, the entity_type would be set to `Namespace`.
@@ -79,8 +80,6 @@ module EE
       has_many :provisioned_user_details, class_name: 'UserDetail', foreign_key: 'provisioned_by_group_id', inverse_of: :provisioned_by_group
       has_many :provisioned_users, through: :provisioned_user_details, source: :user
       has_one :group_merge_request_approval_setting, inverse_of: :group
-
-      has_one :deletion_schedule, class_name: 'GroupDeletionSchedule'
 
       has_one :group_wiki_repository
       has_many :repository_storage_moves, class_name: 'Groups::RepositoryStorageMove', inverse_of: :container
@@ -97,7 +96,11 @@ module EE
 
       has_many :security_exclusions, class_name: 'Security::GroupSecurityExclusion'
 
-      delegate :deleting_user, :marked_for_deletion_on, to: :deletion_schedule, allow_nil: true
+      # WIP v2 approval rules as part of https://gitlab.com/groups/gitlab-org/-/epics/12955
+      has_many :v2_approval_rules_groups, class_name: 'MergeRequests::ApprovalRulesGroup', inverse_of: :group
+      has_many :v2_approval_rules, through: :v2_approval_rules_groups, class_name: 'MergeRequests::ApprovalRule', source: :approval_rule
+
+      has_many :subscription_seat_assignments, class_name: 'GitlabSubscriptions::SeatAssignment', foreign_key: :namespace_id
 
       delegate :repository_read_only,
         :default_compliance_framework,
@@ -114,6 +117,8 @@ module EE
       delegate :wiki_access_level, :wiki_access_level=, to: :group_feature, allow_nil: true
       delegate :enable_auto_assign_gitlab_duo_pro_seats, :enable_auto_assign_gitlab_duo_pro_seats=, :enable_auto_assign_gitlab_duo_pro_seats_human_readable, :enable_auto_assign_gitlab_duo_pro_seats_human_readable=, to: :namespace_settings, allow_nil: true
 
+      delegate :extended_grat_expiry_webhooks_execute, :extended_grat_expiry_webhooks_execute=, to: :namespace_settings
+
       # Use +checked_file_template_project+ instead, which implements important
       # visibility checks
       private :file_template_project
@@ -126,16 +131,6 @@ module EE
         numericality: { only_integer: true, greater_than: 0, less_than_or_equal_to: :max_auth_lifetime }
 
       validate :custom_project_templates_group_allowed, if: :custom_project_templates_group_id_changed?
-
-      scope :aimed_for_deletion, ->(date) { joins(:deletion_schedule).where('group_deletion_schedules.marked_for_deletion_on <= ?', date) }
-      scope :not_aimed_for_deletion, -> { where.missing(:deletion_schedule) }
-      scope :with_deletion_schedule, -> { preload(deletion_schedule: :deleting_user) }
-      scope :with_deletion_schedule_only, -> { preload(:deletion_schedule) }
-
-      scope :by_marked_for_deletion_on, ->(marked_for_deletion_on) do
-        joins(:deletion_schedule)
-          .where(group_deletion_schedules: { marked_for_deletion_on: marked_for_deletion_on })
-      end
 
       scope :with_saml_provider, -> { preload(:saml_provider) }
       scope :with_saml_group_links, -> { joins(:saml_group_links) }
@@ -295,6 +290,10 @@ module EE
       licensed_feature_available?(:ai_features) || licensed_feature_available?(:ai_chat)
     end
 
+    def licensed_duo_nano_features_available?
+      licensed_feature_available?(:code_suggestions) || licensed_feature_available?(:ai_chat)
+    end
+
     override :namespace_work_items_enabled?
     def namespace_work_items_enabled?
       super || work_item_epics_enabled?
@@ -309,16 +308,18 @@ module EE
       ::Feature.enabled?(:work_item_epics_ssot, root_ancestor)
     end
 
-    def scim_identities
-      return group_scim_identities if ::Feature.enabled?(:separate_group_scim_table, self)
-
-      instance_scim_identities
+    def ai_review_merge_request_allowed?(user)
+      ::Feature.enabled?(:ai_review_merge_request, user) &&
+        Ability.allowed?(user, :access_ai_review_mr, self) &&
+        ::Gitlab::Llm::FeatureAuthorizer.new(
+          container: self,
+          feature_name: :review_merge_request,
+          user: user
+        ).allowed?
     end
 
-    def scim_oauth_access_token
-      return group_scim_auth_access_token if ::Feature.enabled?(:separate_group_scim_table, self)
-
-      instance_scim_oauth_access_token
+    def project_epics_enabled?
+      feature_flag_enabled_for_self_or_ancestor?(:project_work_item_epics, type: :beta)
     end
 
     class_methods do
@@ -342,6 +343,7 @@ module EE
 
       def can_use_epics_filtering_optimization?(groups, action)
         return false unless ALLOWED_ACTIONS_TO_USE_FILTERING_OPTIMIZATION.include?(action)
+
         return false unless groups.any?
 
         groups.first.use_traversal_ids?
@@ -372,11 +374,11 @@ module EE
 
       private
 
-      # Used when all groups that user is fetching epics for belongs to the same hierarchy.
+      # Used when all groups that user is fetching epics (or work item epics) for belongs to the same hierarchy.
       # It prevents doing one query to check user access for each group which causes
       # timeouts on big hierarchies.
       # Instead of iterating over all groups over policies we perform a union of queries
-      # to get all groups that users can read epics with:
+      # to get all groups that users can read epics / work item epics with:
       #
       #  1 fragment takes all groups via direct authorization
       #  1 fragment to take groups authorized by shares
@@ -391,7 +393,7 @@ module EE
         return ::Group.none unless top_level_group.feature_available?(:epics)
 
         access_level =
-          if action == :read_confidential_epic
+          if [:read_confidential_epic, :read_confidential_issues].include?(action)
             ::Gitlab::Access::PLANNER
           else
             ::Gitlab::Access::GUEST
@@ -402,7 +404,7 @@ module EE
           hierarchy_group_ids_authorized_by_share(user, groups, access_level)
         ]
 
-        if action == :read_epic
+        if [:read_epic, :read_work_item].include?(action)
           queries_for_union << hierarchy_groups_authorized_by_project_membership(user, top_level_group)
 
           # Gets public and internal groups
@@ -556,7 +558,8 @@ module EE
     end
 
     def first_non_empty_project
-      projects.detect { |project| !project.empty_repo? }
+      all_children_projects = self.projects_for_group_and_its_subgroups_without_deleted
+      all_children_projects.detect { |project| !project.empty_repo? }
     end
 
     def root_ancestor_ip_restrictions
@@ -602,31 +605,8 @@ module EE
 
     override :block_seat_overages?
     def block_seat_overages?
-      ::Feature.enabled?(:block_seat_overages, self, type: :beta) &&
-        ::Gitlab::Saas.feature_available?(:gitlab_com_subscriptions) &&
+      ::Gitlab::Saas.feature_available?(:gitlab_com_subscriptions) &&
         namespace_settings.seat_control_block_overages?
-    end
-
-    def seats_available_for?(invites, access_level, member_role_id)
-      return true unless gitlab_subscription
-
-      nonbillable = if member_role_id
-                      custom_role = MemberRole.find_by_id(member_role_id)
-                      custom_role && !custom_role.occupies_seat?
-                    else
-                      access_level == ::Gitlab::Access::MINIMAL_ACCESS ||
-                        (access_level == ::Gitlab::Access::GUEST && exclude_guests?)
-                    end
-
-      return true if nonbillable
-
-      billable_ids = billed_user_ids[:user_ids].map(&:to_s)
-
-      new_invites = invites.map(&:to_s) - billable_ids
-
-      return true if new_invites.empty?
-
-      gitlab_subscription.seats >= (billable_ids.count + new_invites.count)
     end
 
     def seat_overage?
@@ -680,13 +660,16 @@ module EE
       ).any?
     end
 
+    override :marked_for_deletion?
     def marked_for_deletion?
-      marked_for_deletion_on.present? &&
-        feature_available?(:adjourned_deletion_for_projects_and_groups)
+      return super unless feature_available?(:adjourned_deletion_for_projects_and_groups)
+
+      marked_for_deletion_on.present?
     end
 
+    override :self_or_ancestor_marked_for_deletion
     def self_or_ancestor_marked_for_deletion
-      return unless feature_available?(:adjourned_deletion_for_projects_and_groups)
+      return super unless feature_available?(:adjourned_deletion_for_projects_and_groups)
 
       self_and_ancestors(hierarchy_order: :asc)
         .joins(:deletion_schedule).first
@@ -694,12 +677,9 @@ module EE
 
     override :adjourned_deletion?
     def adjourned_deletion?
-      feature_available?(:adjourned_deletion_for_projects_and_groups) &&
-        ::Gitlab::CurrentSettings.deletion_adjourned_period > 0
-    end
+      return super unless feature_available?(:adjourned_deletion_for_projects_and_groups)
 
-    def permanent_deletion_date(date)
-      ::Gitlab::CurrentSettings.deletion_adjourned_period.days.since(date)
+      ::Gitlab::CurrentSettings.deletion_adjourned_period > 0
     end
 
     def vulnerabilities
@@ -715,22 +695,24 @@ module EE
     end
 
     def vulnerability_scanners
-      if ::Feature.enabled?(:group_vulnerability_scanners_using_statistics, self)
+      # Disabling this feature flag would break GitLab.com post Secure Decomposition, so we are ensuring it's
+      # always active for GitLab.com. See https://gitlab.com/gitlab-org/gitlab/-/issues/523212 for more info.
+      # rubocop:disable Gitlab/AvoidGitlabInstanceChecks -- Intentional Platform disable
+      if ::Feature.enabled?(:group_vulnerability_scanners_using_statistics, self) || ::Gitlab.com?
         return ::Vulnerabilities::Scanner.where(project: Vulnerabilities::Statistic.by_group(self).unarchived.select(:project_id))
       end
+      # rubocop:enable Gitlab/AvoidGitlabInstanceChecks
 
       ::Vulnerabilities::Scanner.where(project: projects_for_group_and_its_subgroups_without_deleted)
         .allow_cross_joins_across_databases(url: 'https://gitlab.com/gitlab-org/gitlab/-/issues/514673')
     end
 
     def vulnerability_historical_statistics
-      if ::Feature.enabled?(:use_namespace_historical_statistics_for_group_security_dashboard, self)
-        ::Vulnerabilities::NamespaceHistoricalStatistic.for_namespace_and_descendants(self)
-      else
-        # We'll remove this cross join when we remove the feature flag.
-        ::Vulnerabilities::HistoricalStatistic.for_project(projects_for_group_and_its_subgroups_without_deleted)
-          .allow_cross_joins_across_databases(url: 'https://gitlab.com/gitlab-org/gitlab/-/issues/507551')
-      end
+      ::Vulnerabilities::NamespaceHistoricalStatistic.for_namespace_and_descendants(self)
+    end
+
+    def vulnerability_namespace_statistic
+      super || build_vulnerability_namespace_statistic
     end
 
     def max_personal_access_token_lifetime_from_now
@@ -840,10 +822,19 @@ module EE
 
       return unless feature_available?(:group_webhooks)
 
-      self_and_ancestor_hooks = GroupHook.where(group_id: self_and_ancestors)
-      self_and_ancestor_hooks.hooks_for(hooks_scope).each do |hook|
-        hook.async_execute(data, hooks_scope.to_s)
-      end
+      # By default the webhook resource_access_token_hooks will execute for
+      # seven_days interval but we have a setting to allow webhook execution
+      # for thirty_days and sixty_days_plus interval too.
+      is_extended_expiry_webhook = hooks_scope == :resource_access_token_hooks &&
+        data[:interval] != :seven_days
+
+      group_hooks = if is_extended_expiry_webhook
+                      GroupHook.where(group_id: groups_for_extended_webhook_execution_on_token_expiry)
+                    else
+                      GroupHook.where(group_id: self_and_ancestors)
+                    end
+
+      execute_async_hooks(group_hooks, hooks_scope, data)
     end
 
     override :git_transfer_in_progress?
@@ -912,10 +903,6 @@ module EE
 
     def enforce_free_user_cap?
       ::Namespaces::FreeUserCap::Enforcement.new(self).enforce_cap?
-    end
-
-    def cluster_agents
-      ::Clusters::Agent.for_projects(all_projects)
     end
 
     # Members belonging directly to Group or its subgroups
@@ -1093,7 +1080,7 @@ module EE
     def can_manage_extensions_marketplace_for_enterprise_users?
       root? &&
         licensed_feature_available?(:disable_extensions_marketplace_for_enterprise_users) &&
-        ::WebIde::ExtensionsMarketplace.feature_enabled_for_any_user?
+        ::WebIde::ExtensionMarketplace.feature_enabled_for_any_user?
     end
 
     def enterprise_users_extensions_marketplace_enabled?
@@ -1109,6 +1096,11 @@ module EE
         namespace_settings.disable_personal_access_tokens?
     end
 
+    def extended_grat_expiry_webhooks_execute?
+      licensed_feature_available?(:group_webhooks) &&
+        namespace_settings&.extended_grat_expiry_webhooks_execute?
+    end
+
     def active_compliance_frameworks?
       # test default framework first since it is most likely to have projects assigned
       [[default_compliance_framework] + compliance_management_frameworks].flatten.compact.uniq.any? do |framework|
@@ -1122,7 +1114,23 @@ module EE
       namespace_settings.enable_auto_assign_gitlab_duo_pro_seats? if namespace_settings
     end
 
+    def groups_for_extended_webhook_execution_on_token_expiry
+      self_and_ancestors
+        .joins(:namespace_settings)
+        .where(namespace_settings: { extended_grat_expiry_webhooks_execute: true })
+    end
+
+    def virtual_registry_policy_subject
+      ::VirtualRegistries::Packages::Policies::Group.new(self)
+    end
+
     private
+
+    def execute_async_hooks(group_hooks, hooks_scope, data)
+      group_hooks.hooks_for(hooks_scope).each do |hook|
+        hook.async_execute(data, hooks_scope.to_s)
+      end
+    end
 
     def active_project_tokens_of_root_ancestor
       root_ancestor_and_descendants_project_bots = ::User

@@ -1,8 +1,11 @@
 import { convertToGraphQLId } from '~/graphql_shared/utils';
 import { TYPENAME_GROUP, TYPENAME_PROJECT } from '~/graphql_shared/constants';
+import { DEFAULT_SKIP_SI_CONFIGURATION } from 'ee/security_orchestration/components/constants';
 
 export const actionId = 'action_0';
 export const ruleId = 'rule_0';
+
+export const invalidYaml = 'variable: true:';
 
 export const unsupportedManifest = `---
 name: This policy has an unsupported attribute
@@ -22,6 +25,28 @@ export const unsupportedManifestObject = {
   UNSUPPORTED: 'ATTRIBUTE',
   rules: [{ type: 'pipeline', branches: ['main'], id: ruleId }],
   actions: [{ scan: 'sast', id: actionId }],
+};
+
+export const unsupportedManifestObjectScanExecution = {
+  name: 'This policy has an unsupported attribute',
+  enabled: false,
+  UNSUPPORTED: 'ATTRIBUTE',
+  rules: [{ type: 'pipeline', branches: ['main'], id: ruleId }],
+  actions: [{ scan: 'sast', id: actionId }],
+  type: 'scan_execution_policy',
+};
+
+export const invalidPolicyRules = {
+  name: 'This policy has invalid properties',
+  enabled: true,
+  rules: [{ type: 'pipeline', branches: ['main'], id: ruleId, branch_type: 'invalid' }],
+  actions: [{ scan: 'sast', id: actionId }],
+};
+export const invalidPolicyActions = {
+  name: 'This policy has invalid properties',
+  enabled: true,
+  rules: [{ type: 'pipeline', branches: ['main'], id: ruleId }],
+  actions: [{ scan: 'invalid', id: actionId }],
 };
 
 export const RUNNER_TAG_LIST_MOCK = [
@@ -72,6 +97,7 @@ export const SCAN_EXECUTION_DEFAULT_POLICY = {
   enabled: true,
   rules: [{ type: 'pipeline', branches: ['*'], id: 'rule_0' }],
   actions: [{ scan: 'secret_detection', id: 'action_0' }],
+  skip_ci: DEFAULT_SKIP_SI_CONFIGURATION,
 };
 
 export const SCAN_EXECUTION_DEFAULT_POLICY_WITH_SCOPE = {

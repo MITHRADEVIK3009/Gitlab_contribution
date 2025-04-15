@@ -14,7 +14,6 @@ module EE
 
             insert_item_after(:general_settings, service_accounts_menu_item)
             insert_item_after(:service_accounts, roles_and_permissions_menu_item)
-            insert_item_after(:roles_and_permissions, advanced_search_menu_item)
             insert_item_after(:admin_reporting, templates_menu_item)
             insert_item_after(:admin_ci_cd, security_and_compliance_menu_item)
             insert_item_after(:security_and_compliance_menu_item, analytics_menu_item)
@@ -53,20 +52,6 @@ module EE
           def service_accounts_available?
             ::Feature.enabled?(:service_accounts_crud, current_user) && can?(current_user, :admin_service_accounts) &&
               !gitlab_com_subscription?
-          end
-
-          def advanced_search_menu_item
-            unless ::License.feature_available?(:elastic_search)
-              return ::Sidebars::NilMenuItem.new(item_id: :advanced_search)
-            end
-
-            ::Sidebars::MenuItem.new(
-              title: _('Search'),
-              link: advanced_search_admin_application_settings_path,
-              active_routes: { path: 'admin/application_settings#advanced_search' },
-              item_id: :advanced_search,
-              container_html_options: { testid: 'admin-settings-advanced-search-link' }
-            )
           end
 
           def templates_menu_item

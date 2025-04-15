@@ -18,16 +18,16 @@ module EE
       SEAT_CONTROL_USER_CAP = 1
       SEAT_CONTROL_BLOCK_OVERAGES = 2
 
-      belongs_to :file_template_project, class_name: "Project"
+      ERROR_NO_SEATS_AVAILABLE = 'NO_SEATS_AVAILABLE'
 
-      jsonb_accessor :clickhouse,
-        use_clickhouse_for_analytics: [:boolean, { default: false }]
+      belongs_to :file_template_project, class_name: "Project"
 
       jsonb_accessor :search,
         global_search_code_enabled: [:boolean, { default: true }],
         global_search_commits_enabled: [:boolean, { default: true }],
         global_search_epics_enabled: [:boolean, { default: true }],
-        global_search_wiki_enabled: [:boolean, { default: true }]
+        global_search_wiki_enabled: [:boolean, { default: true }],
+        global_search_limited_indexing_enabled: [:boolean, { default: false }]
 
       jsonb_accessor :zoekt_settings,
         zoekt_auto_delete_lost_nodes: [:boolean, { default: true }],
@@ -35,11 +35,22 @@ module EE
         zoekt_indexing_paused: [:boolean, { default: false }],
         zoekt_search_enabled: [:boolean, { default: false }],
         zoekt_auto_index_root_namespace: [:boolean, { default: false }],
-        zoekt_cpu_to_tasks_ratio: [:float, { default: 1.0 }]
+        zoekt_cpu_to_tasks_ratio: [:float, { default: 1.0 }],
+        zoekt_rollout_batch_size: [:integer, { default: 32 }]
 
       jsonb_accessor :code_creation, disabled_direct_code_suggestions: [:boolean, { default: false }]
 
       jsonb_accessor :duo_workflow, duo_workflow_oauth_application_id: [:integer]
+
+      jsonb_accessor :duo_chat,
+        duo_chat_expiration_days: [:integer, { default: 30 }],
+        duo_chat_expiration_column: [:string, { default: 'last_updated_at' }]
+
+      validates :duo_chat, json_schema: { filename: "application_setting_duo_chat" }
+      validates :duo_chat_expiration_column, inclusion: {
+        in: Ai::Conversation::Thread::EXPIRATION_COLUMNS,
+        message: "must be one of: #{Ai::Conversation::Thread::EXPIRATION_COLUMNS.join(', ')}"
+      }
 
       jsonb_accessor :integrations,
         allow_all_integrations: [:boolean, { default: true }],
@@ -51,6 +62,7 @@ module EE
         elasticsearch_indexing: [:boolean, { default: false }],
         elasticsearch_username: [:string],
         elasticsearch_aws_region: [:string, { default: 'us-east-1' }],
+        elasticsearch_aws_role_arn: [:string],
         elasticsearch_aws_access_key: [:string],
         elasticsearch_limit_indexing: [:boolean, { default: false }],
         elasticsearch_pause_indexing: [:boolean, { default: false }],
@@ -68,29 +80,31 @@ module EE
         elasticsearch_indexed_file_size_limit_kb: [:integer, { default: 1024 }],
         elasticsearch_max_code_indexing_concurrency: [:integer, { default: 30 }]
 
-      validates :clickhouse, json_schema: { filename: "application_setting_clickhouse" }
-      validates :search, json_schema: { filename: 'application_setting_search' }
+      validates :search, json_schema: { filename: 'application_setting_ee_search' }
       validates :duo_workflow, json_schema: { filename: "application_setting_duo_workflow" }
       validates :integrations, json_schema: { filename: "application_setting_integrations" }
       validates :elasticsearch, json_schema: { filename: "application_setting_elasticsearch" }
 
-      jsonb_accessor :cluster_agents,
-        receptive_cluster_agents_enabled: [:boolean, { default: false }]
+      jsonb_accessor :rate_limits, rate_limits_definition
 
       jsonb_accessor :identity_verification_settings,
-        soft_phone_verification_transactions_daily_limit: [:integer, { default: 16_000 }],
-        hard_phone_verification_transactions_daily_limit: [:integer, { default: 20_000 }],
-        unverified_account_group_creation_limit: [:integer, { default: 2 }],
-        phone_verification_enabled: [:boolean, { default: true }],
-        ci_requires_identity_verification_on_free_plan: [:boolean, { default: true }],
-        telesign_intelligence_enabled: [:boolean, { default: true }],
-        credit_card_verification_enabled: [:boolean, { default: true }],
-        arkose_labs_enabled: [:boolean, { default: true }],
-        arkose_labs_data_exchange_enabled: [:boolean, { default: true }]
+        soft_phone_verification_transactions_daily_limit: [::Gitlab::Database::Type::JsonbInteger.new,
+          { default: 16_000 }],
+        hard_phone_verification_transactions_daily_limit: [::Gitlab::Database::Type::JsonbInteger.new,
+          { default: 20_000 }],
+        unverified_account_group_creation_limit: [::Gitlab::Database::Type::JsonbInteger.new, { default: 2 }],
+        phone_verification_enabled: [::Gitlab::Database::Type::JsonbBoolean.new, { default: true }],
+        ci_requires_identity_verification_on_free_plan: [::Gitlab::Database::Type::JsonbBoolean.new, { default: true }],
+        telesign_intelligence_enabled: [::Gitlab::Database::Type::JsonbBoolean.new, { default: true }],
+        credit_card_verification_enabled: [::Gitlab::Database::Type::JsonbBoolean.new, { default: true }],
+        arkose_labs_enabled: [::Gitlab::Database::Type::JsonbBoolean.new, { default: true }],
+        arkose_labs_data_exchange_enabled: [::Gitlab::Database::Type::JsonbBoolean.new, { default: true }]
 
-      validates :identity_verification_settings, json_schema: { filename: "identity_verification_settings" }
+      validates :identity_verification_settings,
+        json_schema: { filename: "identity_verification_settings", detail_errors: true }
 
-      validates :cluster_agents, json_schema: { filename: 'application_setting_cluster_agents' }
+      jsonb_accessor :cluster_agents,
+        receptive_cluster_agents_enabled: [:boolean, { default: false }]
 
       jsonb_accessor :user_seat_management,
         seat_control: [:integer, { default: SEAT_CONTROL_OFF }]
@@ -206,6 +220,7 @@ module EE
         :repository_size_limit,
         :elasticsearch_indexed_field_length_limit,
         :elasticsearch_client_request_timeout,
+        :virtual_registries_endpoints_api_limit,
         numericality: { only_integer: true, greater_than_or_equal_to: 0 }
 
       validates :dashboard_limit_enabled, inclusion: { in: [true, false], message: 'must be a boolean value' }
@@ -244,6 +259,15 @@ module EE
       validates :security_policies, json_schema: { filename: "application_setting_security_policies" }
 
       jsonb_accessor :security_policies, scan_execution_policies_action_limit: [:integer, { default: 10 }]
+      jsonb_accessor :security_policies, scan_execution_policies_schedule_limit: [:integer, { default: 0 }]
+      jsonb_accessor :security_policies, pipeline_execution_policies_per_configuration_limit: [:integer, { default: 5 }]
+
+      validates :scan_execution_policies_action_limit,
+        numericality: { only_integer: true, greater_than_or_equal_to: 0, less_than_or_equal_to: 20 }
+      validates :scan_execution_policies_schedule_limit,
+        numericality: { only_integer: true, greater_than_or_equal_to: 0, less_than_or_equal_to: 20 }
+      validates :pipeline_execution_policies_per_configuration_limit,
+        numericality: { only_integer: true, greater_than_or_equal_to: 0, less_than_or_equal_to: 20 }
 
       validates :product_analytics_data_collector_host,
         length: { maximum: 255 },
@@ -272,7 +296,7 @@ module EE
         numericality: { only_integer: true, greater_than: proc { Devise.allow_unconfirmed_access_for.in_days.to_i } },
         if: :email_confirmation_setting_soft?
 
-      validates :pre_receive_secret_detection_enabled,
+      validates :secret_push_protection_available,
         inclusion: { in: [true, false], message: N_('must be a boolean value') },
         if: :gitlab_dedicated_instance
 
@@ -282,6 +306,7 @@ module EE
 
       validates :zoekt_settings, json_schema: { filename: 'application_setting_zoekt_settings' }
       validates :zoekt_cpu_to_tasks_ratio, numericality: { greater_than: 0.0 }
+      validates :zoekt_rollout_batch_size, numericality: { greater_than: 0 }
 
       validates :code_creation, json_schema: { filename: 'application_setting_code_creation' }
 
@@ -290,6 +315,7 @@ module EE
         inclusion: { in: [true, false], message: N_('must be a boolean value') }
 
       after_commit :update_personal_access_tokens_lifetime, if: :saved_change_to_max_personal_access_token_lifetime?
+      after_commit :trigger_clickhouse_for_analytics_enabled_event
     end
 
     class_methods do
@@ -362,6 +388,13 @@ module EE
           search_max_shard_size_gb: 1,
           search_max_docs_denominator: 100,
           search_min_docs_before_rollover: 50
+        )
+      end
+
+      override :rate_limits_definition
+      def rate_limits_definition
+        super.merge(
+          virtual_registries_endpoints_api_limit: [:integer, { default: 1000 }]
         )
       end
     end
@@ -472,7 +505,7 @@ module EE
       when Array
         scope.any? { |project| elasticsearch_indexes_project?(project) }
       else
-        ::Feature.enabled?(:advanced_global_search_for_limited_indexing, type: :ops)
+        ::Gitlab::CurrentSettings.global_search_limited_indexing_enabled?
       end
     end
 
@@ -516,6 +549,7 @@ module EE
         aws_access_key: elasticsearch_aws_access_key,
         aws_secret_access_key: elasticsearch_aws_secret_access_key,
         aws_region: elasticsearch_aws_region,
+        aws_role_arn: elasticsearch_aws_role_arn,
         max_bulk_size_bytes: elasticsearch_max_bulk_size_mb.megabytes,
         max_bulk_concurrency: elasticsearch_max_bulk_concurrency,
         client_request_timeout: (client_request_timeout if client_request_timeout > 0)
@@ -616,6 +650,18 @@ module EE
       end
     end
 
+    def duo_never_on?
+      duo_availability == :never_on
+    end
+
+    def enabled_expanded_logging
+      ::Ai::Setting.instance.enabled_instance_verbose_ai_logs
+    end
+
+    def enabled_expanded_logging=(value)
+      ::Ai::Setting.instance.update!(enabled_instance_verbose_ai_logs: value)
+    end
+
     def seat_control_user_cap?
       return false unless License.feature_available?(:seat_control) # rubocop:disable Gitlab/LicenseAvailableUsage -- Does not have cyclical dependency as it's not used for Registration features
 
@@ -694,6 +740,14 @@ module EE
       return if unknown_integrations.blank?
 
       errors.add(:allowed_integrations, 'contains unknown integration names')
+    end
+
+    def trigger_clickhouse_for_analytics_enabled_event
+      return if !saved_change_to_use_clickhouse_for_analytics? || !use_clickhouse_for_analytics?
+
+      ::Gitlab::EventStore.publish(
+        ::Analytics::ClickHouseForAnalyticsEnabledEvent.new(data: { enabled_at: updated_at.iso8601 })
+      )
     end
   end
 end

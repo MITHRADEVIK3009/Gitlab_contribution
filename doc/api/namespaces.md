@@ -1,22 +1,28 @@
 ---
-stage: Software Supply Chain Security
-group: Authentication
+stage: Tenant Scale
+group: Organizations
 info: To determine the technical writer assigned to the Stage/Group associated with this page, see https://handbook.gitlab.com/handbook/product/ux/technical-writing/#assignments
+title: Namespaces API
 ---
 
-# Namespaces API
+{{< details >}}
 
-DETAILS:
-**Tier:** Free, Premium, Ultimate
-**Offering:** GitLab.com, GitLab Self-Managed, GitLab Dedicated
+- Tier: Free, Premium, Ultimate
+- Offering: GitLab.com, GitLab Self-Managed, GitLab Dedicated
 
-Use this API to interact with namespaces, a special resource category used to organize users and groups. For more information, see [Namespaces](../user/namespace/index.md).
+{{< /details >}}
 
-This API uses [Pagination](rest/index.md#pagination) to filter results.
+Use this API to interact with namespaces, a special resource category used to organize users and groups. For more information, see [namespaces](../user/namespace/_index.md).
+
+This API uses [Pagination](rest/_index.md#pagination) to filter results.
 
 ## List all namespaces
 
-> - `top_level_only` [introduced](https://gitlab.com/gitlab-org/customers-gitlab-com/-/issues/7600) in GitLab 16.8.
+{{< history >}}
+
+- `top_level_only` [introduced](https://gitlab.com/gitlab-org/customers-gitlab-com/-/issues/7600) in GitLab 16.8.
+
+{{< /history >}}
 
 Lists all namespaces available to the current user. If the user is an
 administrator, this endpoint returns all namespaces in the instance.
@@ -27,7 +33,7 @@ GET /namespaces
 
 | Attribute        | Type    | Required | Description |
 | ---------------- | ------- | -------- | ----------- |
-| `search`         | string  | no       | Only returns namespaces accessible by the current user. |
+| `search`         | string  | no       | Returns only namespaces that contain the specified value in their name or path. |
 | `owned_only`     | boolean | no       | If `true`, only returns namespaces by the current user. |
 | `top_level_only` | boolean | no       | In GitLab 16.8 and later, if `true`, only returns top-level namespaces. |
 
@@ -126,7 +132,7 @@ GET /namespaces/:id
 
 | Attribute | Type           | Required | Description |
 | --------- | -------------- | -------- | ----------- |
-| `id`      | integer/string | yes      | ID or [URL-encoded path](rest/index.md#namespaced-paths) of the namespace. |
+| `id`      | integer/string | yes      | ID or [URL-encoded path](rest/_index.md#namespaced-paths) of the namespace. |
 
 Example request:
 

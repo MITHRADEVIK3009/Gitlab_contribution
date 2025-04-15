@@ -1,9 +1,8 @@
 <script>
 import { GlLoadingIcon } from '@gitlab/ui';
 // eslint-disable-next-line no-restricted-imports
-import { mapState, mapActions } from 'vuex';
-import { generateInitialStageData } from 'ee/analytics/cycle_analytics/components/create_value_stream_form/utils';
-import { mergeUrlParams } from '~/lib/utils/url_utility';
+import { mapState } from 'vuex';
+import { generateInitialStageData } from '../utils';
 import ValueStreamFormContent from './value_stream_form_content.vue';
 
 export default {
@@ -12,11 +11,7 @@ export default {
     ValueStreamFormContent,
     GlLoadingIcon,
   },
-  inject: {
-    vsaPath: {
-      default: null,
-    },
-  },
+  inject: ['valueStream', 'defaultStages'],
   props: {
     isEditing: {
       type: Boolean,
@@ -25,67 +20,26 @@ export default {
     },
   },
   computed: {
-    ...mapState({
-      selectedValueStream: 'selectedValueStream',
-      selectedValueStreamStages: 'stages',
-      initialFormErrors: 'createValueStreamErrors',
-      defaultStageConfig: 'defaultStageConfig',
-      defaultGroupLabels: 'defaultGroupLabels',
-      isFetchingGroupStagesAndEvents: 'isFetchingGroupStagesAndEvents',
-      isFetchingGroupLabels: 'isFetchingGroupLabels',
-      isValueStreamLoading: 'isLoading',
-    }),
-    isLoading() {
-      return (
-        this.isValueStreamLoading ||
-        this.isFetchingGroupLabels ||
-        this.isFetchingGroupStagesAndEvents
-      );
-    },
+    ...mapState(['stages', 'isFetchingGroupStages', 'isLoading']),
     initialData() {
       return this.isEditing
         ? {
-            ...this.selectedValueStream,
-            stages: generateInitialStageData(
-              this.defaultStageConfig,
-              this.selectedValueStreamStages,
-            ),
+            ...this.valueStream,
+            stages: generateInitialStageData(this.defaultStages, this.stages),
           }
         : {
             name: '',
             stages: [],
           };
     },
-    valueStreamPath() {
-      const { selectedValueStream, vsaPath } = this;
-
-      return selectedValueStream
-        ? mergeUrlParams({ value_stream_id: selectedValueStream.id }, vsaPath)
-        : vsaPath;
-    },
-  },
-  created() {
-    if (!this.defaultGroupLabels) {
-      this.fetchGroupLabels();
-    }
-  },
-  methods: {
-    ...mapActions(['fetchGroupLabels']),
   },
 };
 </script>
 <template>
   <div>
-    <div v-if="isLoading" class="gl-pt-7 gl-text-center">
+    <div v-if="isLoading || isFetchingGroupStages" class="gl-pt-7 gl-text-center">
       <gl-loading-icon size="lg" />
     </div>
-    <value-stream-form-content
-      v-else
-      :initial-data="initialData"
-      :initial-form-errors="initialFormErrors"
-      :default-stage-config="defaultStageConfig"
-      :is-editing="isEditing"
-      :value-stream-path="valueStreamPath"
-    />
+    <value-stream-form-content v-else :initial-data="initialData" :is-editing="isEditing" />
   </div>
 </template>

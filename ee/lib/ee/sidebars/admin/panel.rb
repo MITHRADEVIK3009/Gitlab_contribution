@@ -31,23 +31,28 @@ module EE
             ::Sidebars::Admin::Menus::SubscriptionMenu.new(context)
           )
 
-          insert_gilab_duo_menu
+          insert_gitlab_duo_menu
+
+          insert_menu_after(
+            ::Sidebars::Admin::Menus::MessagesMenu,
+            ::Sidebars::Admin::Menus::TargetedMessagesMenu.new(context)
+          )
         end
 
         private
 
-        def insert_gilab_duo_menu
-          return unless !gitlab_com_subscription? && License.current&.paid?
+        def insert_gitlab_duo_menu
+          return unless License.current&.paid?
 
           insert_menu_after(
             ::Sidebars::Admin::Menus::SubscriptionMenu,
-            ::Sidebars::Admin::Menus::CodeSuggestionsMenu.new(context)
+            ::Sidebars::Admin::Menus::DuoSettingsMenu.new(context)
           )
 
           return unless Ability.allowed?(context.current_user, :manage_self_hosted_models_settings)
 
           insert_menu_after(
-            ::Sidebars::Admin::Menus::CodeSuggestionsMenu,
+            ::Sidebars::Admin::Menus::DuoSettingsMenu,
             ::Sidebars::Admin::Menus::SelfHostedModelsMenu.new(context)
           )
         end

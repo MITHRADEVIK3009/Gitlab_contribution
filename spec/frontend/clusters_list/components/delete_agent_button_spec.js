@@ -16,8 +16,7 @@ import { clusterAgentsResponse } from './mock_data';
 
 Vue.use(VueApollo);
 
-const projectPath = 'path/to/project';
-const defaultBranchName = 'default';
+const fullPath = 'path/to/project';
 const agent = {
   id: 'agent-id',
   name: 'agent-name',
@@ -52,8 +51,8 @@ describe('DeleteAgentButton', () => {
     apolloProvider.clients.defaultClient.cache.writeQuery({
       query: getAgentsQuery,
       variables: {
-        projectPath,
-        defaultBranchName,
+        fullPath,
+        isGroup: false,
       },
       data: clusterAgentsResponse.data,
     });
@@ -65,11 +64,11 @@ describe('DeleteAgentButton', () => {
   } = {}) => {
     apolloProvider = createMockApolloProvider({ mutationResponse });
     const defaultProvide = {
-      projectPath,
+      fullPath,
       canAdminCluster: true,
+      isGroup: false,
     };
     const propsData = {
-      defaultBranchName,
       agent,
     };
 

@@ -18,8 +18,8 @@ module Gitlab
         )
       end
 
-      def cell_name
-        @cell_name ||= Gitlab.config.cell.name
+      def cell_id
+        @cell_id ||= Gitlab.config.cell.id
       end
 
       def service_credentials
@@ -28,11 +28,11 @@ module Gitlab
       end
 
       def topology_service_address
-        Gitlab.config.topology_service.address
+        Gitlab.config.cell.topology_service_client.address
       end
 
       def enabled?
-        Gitlab.config.topology_service_enabled?
+        Gitlab.config.cell.enabled
       end
     end
   end

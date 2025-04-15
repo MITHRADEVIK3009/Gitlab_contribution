@@ -80,43 +80,28 @@ RSpec.describe Security::Ingestion::MarkAsResolvedService, feature_category: :vu
           expect(second_vulnerability.reload).to be_resolved_on_default_branch
         end
 
-        context 'when the representation_information feature flag is enabled' do
-          it 'creates a RepresentationInformation record for the resolved vulnerability' do
-            vulnerability = create(
-              :vulnerability,
-              :sast,
-              project: project,
-              present_on_default_branch: true,
-              resolved_on_default_branch: false,
-              findings: [create(:vulnerabilities_finding, :with_pipeline, project: project,
-                scanner: scanner)]
-            )
+        it 'creates a RepresentationInformation record for the resolved vulnerability' do
+          vulnerability = create(
+            :vulnerability,
+            :sast,
+            project: project,
+            present_on_default_branch: true,
+            resolved_on_default_branch: false,
+            findings: [create(:vulnerabilities_finding, :with_pipeline, project: project,
+              scanner: scanner)]
+          )
 
-            command.execute
+          command.execute
 
-            expect(vulnerability.reload).to be_resolved_on_default_branch
-            representation_info = Vulnerabilities::RepresentationInformation
-                                    .find_or_initialize_by(vulnerability_id: vulnerability.id)
-            representation_info.update!(
-              project_id: vulnerability.project_id,
-              resolved_in_commit_sha: vulnerability.findings.first.sha
-            )
-            expect(representation_info.project_id).to eq(vulnerability.project_id)
-            expect(representation_info.resolved_in_commit_sha).to eq(vulnerability.findings.first.sha)
-          end
-        end
-
-        context 'when the representation_information feature flag is disabled' do
-          before do
-            stub_feature_flags(vulnerability_representation_information: false)
-          end
-
-          it 'does not create a RepresentationInformation record for the resolved vulnerability' do
-            command.execute
-
-            expect(vulnerability.reload).to be_resolved_on_default_branch
-            expect(vulnerability.representation_information).to be_nil
-          end
+          expect(vulnerability.reload).to be_resolved_on_default_branch
+          representation_info = Vulnerabilities::RepresentationInformation
+                                  .find_or_initialize_by(vulnerability_id: vulnerability.id)
+          representation_info.update!(
+            project_id: vulnerability.project_id,
+            resolved_in_commit_sha: vulnerability.findings.first.sha
+          )
+          expect(representation_info.project_id).to eq(vulnerability.project_id)
+          expect(representation_info.resolved_in_commit_sha).to eq(vulnerability.findings.first.sha)
         end
       end
 
@@ -279,6 +264,38 @@ RSpec.describe Security::Ingestion::MarkAsResolvedService, feature_category: :vu
             expect(cvs_cs_vulnerability.reload).not_to be_resolved_on_default_branch
             expect(cvs_ds_vulnerability.reload).not_to be_resolved_on_default_branch
           end
+        end
+      end
+
+      context 'when the report type is specified' do
+        let_it_be(:sbom_scanner) do
+          create(:vulnerabilities_scanner, :sbom_scanner, project: project)
+        end
+
+        let(:command) { described_class.new(pipeline, sbom_scanner, ingested_ids, :dependency_scanning) }
+
+        let_it_be(:ds_vulnerability) do
+          create(:vulnerability, :dependency_scanning, :with_scanner,
+            project: project,
+            present_on_default_branch: true,
+            resolved_on_default_branch: false,
+            scanner: sbom_scanner)
+        end
+
+        let_it_be(:cs_vulnerability) do
+          create(:vulnerability, :container_scanning, :with_scanner,
+            project: project,
+            present_on_default_branch: true,
+            resolved_on_default_branch: false,
+            scanner: sbom_scanner)
+        end
+
+        it 'resolve vulnerabilities with the corresponding report type' do
+          expect { command.execute }.to change { ds_vulnerability.reload.resolved_on_default_branch }.to(true)
+        end
+
+        it 'does not resolve vulnerabilities with a different report type' do
+          expect { command.execute }.not_to change { cs_vulnerability.reload.resolved_on_default_branch }.from(false)
         end
       end
     end

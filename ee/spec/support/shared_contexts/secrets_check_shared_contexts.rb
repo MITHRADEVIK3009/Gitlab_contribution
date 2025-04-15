@@ -93,6 +93,7 @@ RSpec.shared_context 'secrets check context' do
   let(:logger) { Gitlab::Checks::TimedLogger.new(timeout: timeout) }
   let(:user_access) { Gitlab::UserAccess.new(user, container: project) }
   let(:push_options) { nil }
+  let(:gitaly_context) { {} }
 
   let(:changes_access) do
     Gitlab::Checks::ChangesAccess.new(
@@ -101,7 +102,8 @@ RSpec.shared_context 'secrets check context' do
       user_access: user_access,
       protocol: protocol,
       logger: logger,
-      push_options: push_options
+      push_options: push_options,
+      gitaly_context: gitaly_context
     )
   end
 
@@ -112,7 +114,20 @@ RSpec.shared_context 'secrets check context' do
       user_access: user_access,
       protocol: 'web',
       logger: logger,
-      push_options: push_options
+      push_options: push_options,
+      gitaly_context: gitaly_context
+    )
+  end
+
+  let(:changes_access_web_secrets_check_enabled) do
+    Gitlab::Checks::ChangesAccess.new(
+      changes,
+      project: project,
+      user_access: user_access,
+      protocol: 'web',
+      logger: logger,
+      push_options: push_options,
+      gitaly_context: { 'enable_secrets_check' => true }
     )
   end
 
@@ -123,7 +138,8 @@ RSpec.shared_context 'secrets check context' do
       user_access: user_access,
       protocol: protocol,
       logger: logger,
-      push_options: push_options
+      push_options: push_options,
+      gitaly_context: gitaly_context
     )
   end
 
@@ -146,8 +162,25 @@ RSpec.shared_context 'secrets check context' do
   # Used for mocking calls to logger.
   let(:secret_detection_logger) { instance_double(::Gitlab::SecretDetectionLogger) }
 
+  # Used for the flags or state necessary to use the SDS - used to test logging
+  let(:sds_ff_enabled) { false }
+  let(:saas_feature_enabled) { true }
+  let(:is_dedicated) { false }
+
+  # used for checking logged messages
+  let(:log_levels) { %i[info debug warn error fatal unknown] }
+  let(:logged_messages) { Hash.new { |hash, key| hash[key] = [] } }
+
   before do
     allow(::Gitlab::SecretDetectionLogger).to receive(:build).and_return(secret_detection_logger)
+
+    # allow the logger to receive messages of different levels
+    log_levels.each do |level|
+      allow(secret_detection_logger).to receive(level) { |msg| logged_messages[level] << msg }
+    end
+
+    # The SDS is not the primary use case currently so we don't need to call it by default
+    stub_feature_flags(use_secret_detection_service: false)
 
     # This fixes a regression when testing locally because scanning in subprocess using the
     # parallel gem calls `Kernel.at_exit` hook in gitaly_setup.rb when a subprocess is killed
@@ -183,10 +216,10 @@ RSpec.shared_context 'secret detection error and log messages context' do
   # Log messages with formatting
   let(:finding_path) { '.env' }
   let(:finding_line_number) { 1 }
-  let(:finding_description) { 'GitLab Personal Access Token' }
+  let(:finding_description) { 'GitLab personal access token' }
   let(:another_finding_path) { 'test.txt' }
   let(:another_finding_line_number) { 2 }
-  let(:another_finding_description) { 'GitLab Runner Authentication Token' }
+  let(:another_finding_description) { 'GitLab runner authentication token' }
   let(:finding_message_header) { format(log_messages[:finding_message_occurrence_header], { sha: new_commit }) }
   let(:another_finding_message_header) do
     format(log_messages[:finding_message_occurrence_header], { sha: another_new_commit })
@@ -295,8 +328,8 @@ RSpec.shared_context 'secret detection error and log messages context' do
       log_messages[:found_secrets_docs_link],
       {
         path: Rails.application.routes.url_helpers.help_page_url(
-          Gitlab::Checks::SecretsCheck::DOCUMENTATION_PATH,
-          anchor: Gitlab::Checks::SecretsCheck::DOCUMENTATION_PATH_ANCHOR
+          'user/application_security/secret_detection/secret_push_protection/_index.md',
+          anchor: 'resolve-a-blocked-push'
         )
       }
     )

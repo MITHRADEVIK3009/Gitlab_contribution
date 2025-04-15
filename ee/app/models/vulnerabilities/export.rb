@@ -5,11 +5,13 @@ module Vulnerabilities
     include Gitlab::Utils::StrongMemoize
     include FileStoreMounter
     include SafelyChangeColumnDefault
+    include EachBatch
 
     columns_changing_default :organization_id
 
     EXPORTER_CLASS = VulnerabilityExports::ExportService
     MAX_EXPORT_DURATION = 24.hours
+    EXPIRES_AFTER = 7.days
 
     self.table_name = "vulnerability_exports"
 
@@ -19,7 +21,7 @@ module Vulnerabilities
     belongs_to :organization, class_name: 'Organizations::Organization'
 
     has_many :export_parts, class_name: 'Vulnerabilities::Export::Part', foreign_key: 'vulnerability_export_id',
-      dependent: :destroy, inverse_of: :vulnerability_export
+      dependent: :destroy, inverse_of: :vulnerability_export # rubocop:disable Cop/ActiveRecordDependent -- legacy usage
 
     mount_file_store_uploader AttachmentUploader
 
@@ -31,6 +33,8 @@ module Vulnerabilities
     validates :format, presence: true
     validates :file, presence: true, if: :finished?
     validate :only_one_exportable
+
+    scope :expired, -> { where(expires_at: ..Time.zone.now) }
 
     state_machine :status, initial: :created do
       event :start do
@@ -93,7 +97,7 @@ module Vulnerabilities
     end
 
     def schedule_export_deletion
-      VulnerabilityExports::ExportDeletionWorker.perform_in(1.hour, id)
+      update!(expires_at: EXPIRES_AFTER.from_now)
     end
 
     def timed_out?
@@ -102,6 +106,12 @@ module Vulnerabilities
 
     def uploads_sharding_key
       { organization_id: organization_id }
+    end
+
+    def send_completion_email!
+      return unless send_email?
+
+      Vulnerabilities::ExportMailer.completion_email(self).deliver_now
     end
 
     private

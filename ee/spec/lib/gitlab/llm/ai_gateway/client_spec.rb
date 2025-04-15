@@ -162,7 +162,7 @@ RSpec.describe Gitlab::Llm::AiGateway::Client, feature_category: :ai_abstraction
     end
 
     context 'when calling AI Gateway with Claude 2.1 model' do
-      let(:model) { Gitlab::Llm::Concerns::AvailableModels::CLAUDE_2_1 }
+      let(:model) { Gitlab::Llm::Concerns::AvailableModels::CLAUDE_3_5_SONNET }
       let(:options) { { model: model } }
 
       it 'returns expected response' do
@@ -171,6 +171,32 @@ RSpec.describe Gitlab::Llm::AiGateway::Client, feature_category: :ai_abstraction
           .and_call_original
         expect(complete.parsed_response).to eq(expected_response)
       end
+    end
+  end
+
+  describe '#complete_prompt' do
+    subject(:complete_prompt) do
+      ai_client.complete_prompt(
+        base_url: ::Gitlab::AiGateway.url,
+        prompt_name: 'test_prompt_name',
+        inputs: { 'test' => 'Hello' },
+        timeout: 10,
+        prompt_version: '5.0.0',
+        model_metadata: { name: 'mistral' }
+      )
+    end
+
+    it 'completes with the correct values' do
+      expected_body = {
+        'inputs' => { 'test' => 'Hello' },
+        'prompt_version' => '5.0.0',
+        'model_metadata' => { name: 'mistral' }
+      }
+      expected_url = "#{::Gitlab::AiGateway.url}/v1/prompts/test_prompt_name"
+
+      expect(ai_client).to receive(:complete).with(url: expected_url, body: expected_body, timeout: 10)
+
+      complete_prompt
     end
   end
 

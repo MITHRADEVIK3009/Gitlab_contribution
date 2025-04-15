@@ -42,6 +42,12 @@ RSpec.describe 'Scoped issue boards', :js, feature_category: :portfolio_manageme
       resize_window(1920, 1080)
       visit project_boards_path(project)
       wait_for_requests
+
+      # TODO: remove threshold once https://gitlab.com/gitlab-org/gitlab/-/issues/512056 is resolved
+      # Incidents:
+      # - https://gitlab.com/gitlab-org/quality/engineering-productivity/master-broken-incidents/-/issues/11282
+      # - https://gitlab.com/gitlab-org/quality/engineering-productivity/master-broken-incidents/-/issues/11441
+      allow(Gitlab::QueryLimiting::Transaction).to receive(:threshold).and_return(110)
     end
 
     after do

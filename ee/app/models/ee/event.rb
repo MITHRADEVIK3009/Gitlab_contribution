@@ -18,6 +18,10 @@ module EE
 
         where("target_type IN ('Epic') AND action IN (?)", target_contribution_actions)
       end
+
+      scope :group_note_contributions, -> do
+        where(target_type: 'Note', project_id: nil, action: actions[:commented])
+      end
     end
 
     EPIC_ACTIONS = [:created, :closed, :reopened].freeze

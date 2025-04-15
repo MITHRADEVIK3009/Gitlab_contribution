@@ -11,15 +11,6 @@ module EE
         @subject.target_project&.can_override_approvers?
       end
 
-      condition(:summarize_draft_code_review_enabled) do
-        ::Feature.enabled?(:summarize_my_code_review, @user) &&
-          ::Gitlab::Llm::FeatureAuthorizer.new(
-            container: @subject.project,
-            feature_name: :summarize_review,
-            user: @user
-          ).allowed?
-      end
-
       condition(:external_status_checks_enabled) do
         @subject.target_project&.licensed_feature_available?(:external_status_checks)
       end
@@ -54,6 +45,14 @@ module EE
         can?(:reporter_access, @subject.target_project)
       end
 
+      condition(:target_project_internal) do
+        @subject.target_project&.internal?
+      end
+
+      condition(:user_allowed_to_read_target_project_merge_requests) do
+        can?(:read_merge_request, @subject.target_project)
+      end
+
       with_scope :subject
       condition(:custom_roles_allowed) do
         subject&.project&.custom_roles_enabled?
@@ -65,6 +64,17 @@ module EE
 
       condition(:user_allowed_to_use_generate_commit_message) do
         @user.allowed_to_use?(:generate_commit_message, licensed_feature: :generate_commit_message)
+      end
+
+      condition(:summarize_review_enabled) do
+        subject.project.project_setting.duo_features_enabled? &&
+          ::Feature.enabled?(:summarize_my_code_review, @user) &&
+          ::Gitlab::Llm::FeatureAuthorizer.new(
+            container: @subject.project,
+            feature_name: :summarize_review,
+            user: @user,
+            licensed_feature: :summarize_review
+          ).allowed?
       end
 
       def read_only?
@@ -89,6 +99,13 @@ module EE
         enable :read_external_status_check_response
       end
 
+      rule do
+        external_status_checks_enabled &
+          target_project_internal &
+          ~external_user &
+          user_allowed_to_read_target_project_merge_requests
+      end.enable :read_external_status_check_response
+
       rule { external_status_checks_enabled & target_project_developer }.policy do
         enable :provide_status_check_response
         enable :retry_failed_status_checks
@@ -105,13 +122,13 @@ module EE
       end
 
       rule do
-        summarize_draft_code_review_enabled & can?(:read_merge_request)
-      end.enable :summarize_draft_code_review
-
-      rule do
         generate_commit_message_enabled &
           user_allowed_to_use_generate_commit_message
       end.enable :access_generate_commit_message
+
+      rule do
+        summarize_review_enabled & can?(:read_merge_request)
+      end.enable :access_summarize_review
     end
 
     private
@@ -121,10 +138,6 @@ module EE
       return can?(:developer_access) if read_only?
 
       super
-    end
-
-    def generate_commit_message_data
-      CloudConnector::AvailableServices.find_by_name(:generate_commit_message)
     end
   end
 end

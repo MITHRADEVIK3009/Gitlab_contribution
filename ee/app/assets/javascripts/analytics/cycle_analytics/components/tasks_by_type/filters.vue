@@ -1,9 +1,8 @@
 <script>
 import { GlCollapsibleListbox, GlSegmentedControl } from '@gitlab/ui';
 // eslint-disable-next-line no-restricted-imports
-import { mapState, mapGetters } from 'vuex';
+import { mapGetters } from 'vuex';
 import { difference, debounce } from 'lodash';
-import { removeFlash } from '~/analytics/shared/utils';
 import { createAlert, VARIANT_INFO } from '~/alert';
 import { __, s__, n__, sprintf } from '~/locale';
 import { getGroupLabels } from 'ee/api/analytics_api';
@@ -38,10 +37,10 @@ export default {
       searching: false,
       loading: false,
       debouncedSearch: null,
+      maxLabelsAlert: null,
     };
   },
   computed: {
-    ...mapState(['defaultGroupLabels']),
     ...mapGetters(['namespaceRestApiRequestPath']),
     subjectFilterOptions() {
       return Object.entries(TASKS_BY_TYPE_SUBJECT_FILTER_OPTIONS).map(([value, text]) => ({
@@ -88,13 +87,9 @@ export default {
   async mounted() {
     this.debouncedSearch = debounce(this.search, DATA_REFETCH_DELAY);
 
-    if (!this.defaultGroupLabels?.length) {
-      this.loading = true;
-      await this.fetchLabels();
-      this.loading = false;
-    } else {
-      this.labels = this.defaultGroupLabels;
-    }
+    this.loading = true;
+    await this.fetchLabels();
+    this.loading = false;
   },
   methods: {
     async fetchLabels() {
@@ -120,12 +115,12 @@ export default {
       return this.labels.find((label) => label.title === title);
     },
     toggleLabel(title) {
-      removeFlash('notice');
       if (this.maxLabelsSelected && !this.selectedLabelNames.includes(title)) {
         this.createMaxLabelsSelectedAlert();
         return;
       }
 
+      this.maxLabelsAlert?.dismiss();
       this.$emit('toggle-label', this.findLabel(title));
     },
     createMaxLabelsSelectedAlert() {
@@ -134,7 +129,7 @@ export default {
         s__('CycleAnalytics|Only %{maxLabels} labels can be selected at this time'),
         { maxLabels },
       );
-      createAlert({ message, variant: VARIANT_INFO });
+      this.maxLabelsAlert = createAlert({ message, variant: VARIANT_INFO });
     },
     setSearchTerm(value) {
       this.searchTerm = value;

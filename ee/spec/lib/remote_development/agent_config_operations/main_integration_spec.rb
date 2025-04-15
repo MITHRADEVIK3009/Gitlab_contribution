@@ -2,6 +2,7 @@
 
 require 'spec_helper'
 
+# noinspection RubyArgCount -- Rubymine detecting wrong types, it thinks some #create are from Minitest, not FactoryBot
 RSpec.describe ::RemoteDevelopment::AgentConfigOperations::Main, "Integration", feature_category: :workspaces do
   let(:enabled) { true }
   let(:dns_zone) { 'my-awesome-domain.me' }
@@ -19,10 +20,6 @@ RSpec.describe ::RemoteDevelopment::AgentConfigOperations::Main, "Integration", 
 
   subject(:response) do
     described_class.main(context)
-  end
-
-  before do
-    allow(License).to receive(:feature_available?).with(:remote_development).and_return(true)
   end
 
   context "when a workspaces_agent_config record does not already exist" do

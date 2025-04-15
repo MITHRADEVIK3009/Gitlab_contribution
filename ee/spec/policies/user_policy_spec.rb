@@ -142,12 +142,37 @@ RSpec.describe UserPolicy do
   describe ':create_user_personal_access_token' do
     subject { described_class.new(current_user, current_user) }
 
-    context 'when personal access tokens are disabled' do
+    context 'when personal access tokens are disabled on instance level' do
       before do
         stub_ee_application_setting(personal_access_tokens_disabled?: true)
       end
 
       it { is_expected.to be_disallowed(:create_user_personal_access_token) }
+    end
+
+    context 'when personal access tokens are disabled by enterprise group' do
+      let_it_be(:enterprise_group) do
+        create(:group, namespace_settings: create(:namespace_settings, disable_personal_access_tokens: true))
+      end
+
+      let_it_be(:enterprise_user_of_the_group) { create(:enterprise_user, enterprise_group: enterprise_group) }
+      let_it_be(:enterprise_user_of_another_group) { create(:enterprise_user) }
+
+      before do
+        stub_licensed_features(disable_personal_access_tokens: true)
+      end
+
+      context 'for non-enterprise users of the group' do
+        let(:current_user) { enterprise_user_of_another_group }
+
+        it { is_expected.to be_allowed(:create_user_personal_access_token) }
+      end
+
+      context 'for enterprise users of the group' do
+        let(:current_user) { enterprise_user_of_the_group }
+
+        it { is_expected.to be_disallowed(:create_user_personal_access_token) }
+      end
     end
   end
 
@@ -194,6 +219,34 @@ RSpec.describe UserPolicy do
       end
 
       it_behaves_like 'changing a user', :make_profile_private
+    end
+  end
+
+  describe ':read_user_profile' do
+    using RSpec::Parameterized::TableSyntax
+
+    let_it_be(:user_public_profile) { create(:user, private_profile: false) }
+    let_it_be(:user_private_profile) { create(:user, private_profile: true) }
+
+    where(:user, :disable_private_profiles?, :make_profile_private?, :allowed?) do
+      ref(:user_private_profile) | true  | true  | false
+      ref(:user_private_profile) | true  | false | true
+      ref(:user_private_profile) | false | true  | false
+      ref(:user_private_profile) | false | false | false
+
+      ref(:user_public_profile)  | true  | true  | true
+      ref(:user_public_profile)  | true  | false | true
+      ref(:user_public_profile)  | false | true  | true
+      ref(:user_public_profile)  | false | false | true
+    end
+
+    with_them do
+      before do
+        stub_licensed_features(disable_private_profiles: disable_private_profiles?)
+        stub_application_setting(make_profile_private: make_profile_private?)
+      end
+
+      it { is_expected.to(allowed? ? be_allowed(:read_user_profile) : be_disallowed(:read_user_profile)) }
     end
   end
 end

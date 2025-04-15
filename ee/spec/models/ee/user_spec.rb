@@ -62,6 +62,7 @@ RSpec.describe User, feature_category: :system_access do
   describe 'associations' do
     subject { build(:user) }
 
+    it { is_expected.to have_one(:admin_role).class_name('Authz::AdminRole') }
     it { is_expected.to have_many(:vulnerability_feedback) }
     it { is_expected.to have_many(:path_locks).dependent(:destroy) }
     it { is_expected.to have_many(:users_security_dashboard_projects) }
@@ -80,14 +81,19 @@ RSpec.describe User, feature_category: :system_access do
     it { is_expected.to have_many(:namespace_bans).class_name('Namespaces::NamespaceBan') }
     it { is_expected.to have_many(:dependency_list_exports).class_name('Dependencies::DependencyListExport') }
     it { is_expected.to have_many(:elevated_members).class_name('Member') }
-    it { is_expected.to have_many(:assigned_add_ons).class_name('GitlabSubscriptions::UserAddOnAssignment').inverse_of(:user) }
+    it { is_expected.to have_many(:assigned_add_ons).class_name('GitlabSubscriptions::UserAddOnAssignment').inverse_of(:user).dependent(:destroy) }
     it { is_expected.to have_many(:country_access_logs).class_name('Users::CountryAccessLog').inverse_of(:user) }
     it { is_expected.to have_many(:group_saml_identities).class_name('::Identity') }
     it { is_expected.to have_many(:group_saml_providers).through(:group_saml_identities).source(:saml_provider) }
     it { is_expected.to have_many(:project_deletion_schedules).class_name('::Projects::DeletionSchedule').inverse_of(:deleting_user) }
-
+    it { is_expected.to have_many(:requested_member_approvals).class_name('::GitlabSubscriptions::MemberManagement::MemberApproval').with_foreign_key(:requested_by_id) }
+    it { is_expected.to have_many(:reviewed_member_approvals).class_name('::GitlabSubscriptions::MemberManagement::MemberApproval').with_foreign_key(:reviewed_by_id) }
     it { is_expected.to have_one(:pipl_user).class_name('ComplianceManagement::PiplUser') }
     it { is_expected.to have_many(:user_member_roles) }
+    it { is_expected.to have_many(:group_scim_identities).class_name('GroupScimIdentity') }
+    it { is_expected.to have_many(:instance_scim_identities).class_name('ScimIdentity') }
+    it { is_expected.to have_many(:user_group_member_roles).class_name('Authz::UserGroupMemberRole') }
+    it { is_expected.to have_many(:subscription_seat_assignments).class_name('GitlabSubscriptions::SeatAssignment') }
   end
 
   describe 'nested attributes' do
@@ -252,7 +258,7 @@ RSpec.describe User, feature_category: :system_access do
       end
     end
 
-    describe '.excluding_guests_and_optionally_requests' do
+    describe '.excluding_guests_and_requests' do
       let!(:user_without_membership) { create(:user).id }
       let!(:project_guest_user)      { create(:project_member, :guest).user_id }
       let!(:project_reporter_user)   { create(:project_member, :reporter).user_id }
@@ -261,7 +267,7 @@ RSpec.describe User, feature_category: :system_access do
       let_it_be(:requested_user)     { create(:group_member, :reporter, :access_request).user_id }
 
       it 'exclude users with a Guest role in a Project/Group' do
-        user_ids = described_class.excluding_guests_and_optionally_requests.pluck(:id)
+        user_ids = described_class.excluding_guests_and_requests.pluck(:id)
 
         expect(user_ids).to include(project_reporter_user)
         expect(user_ids).to include(group_reporter_user)
@@ -270,13 +276,6 @@ RSpec.describe User, feature_category: :system_access do
         expect(user_ids).not_to include(project_guest_user)
         expect(user_ids).not_to include(group_guest_user)
         expect(user_ids).not_to include(requested_user)
-      end
-
-      context 'when include_requests is true' do
-        it 'excludes only guest users' do
-          user_ids = described_class.excluding_guests_and_optionally_requests(true).pluck(:id)
-          expect(user_ids).to include(requested_user, project_reporter_user, group_reporter_user)
-        end
       end
     end
 
@@ -294,8 +293,8 @@ RSpec.describe User, feature_category: :system_access do
 
     describe '.guests_with_elevating_role' do
       let(:group) { create(:group) }
-      let(:member_role_elevating) { create(:member_role, :guest, :admin_vulnerability, namespace: group) }
-      let(:member_role_basic) { create(:member_role, :guest, :read_code, namespace: group) }
+      let(:member_role_elevating) { create(:member_role, :billable, namespace: group) }
+      let(:member_role_basic) { create(:member_role, :non_billable, namespace: group) }
       let(:expected_user) { create(:group_member, :guest, source: group, member_role: member_role_elevating).user }
 
       before do
@@ -391,7 +390,7 @@ RSpec.describe User, feature_category: :system_access do
       subject(:with_saml_provider) { described_class.with_saml_provider(saml_provider) }
 
       it 'does not find users without a SAML identity' do
-        expect(with_saml_provider).to match_array([])
+        expect(with_saml_provider).to be_empty
       end
 
       context 'when users have a SAML identity tied to the provider' do
@@ -404,7 +403,44 @@ RSpec.describe User, feature_category: :system_access do
         it 'does not find users with a different SAML provider' do
           provider = create(:saml_provider)
 
-          expect(described_class.with_saml_provider(provider)).to match_array([])
+          expect(described_class.with_saml_provider(provider)).to be_empty
+        end
+      end
+    end
+
+    describe '.expired_sso_session_saml_providers_with_access_restricted' do
+      let_it_be(:user) { create(:user) }
+      let_it_be(:saml_provider) { create(:saml_provider) }
+
+      before do
+        allow(user).to receive(:expired_sso_session_saml_providers).and_return([saml_provider])
+      end
+
+      subject(:expired_sso_session_saml_providers_with_access_restricted) do
+        user.expired_sso_session_saml_providers_with_access_restricted
+      end
+
+      context 'when SAML provider has access restricted' do
+        before do
+          allow_next_instance_of(::Gitlab::Auth::GroupSaml::SsoEnforcer) do |sso_enforcer|
+            allow(sso_enforcer).to receive(:access_restricted?).and_return(true)
+          end
+        end
+
+        it 'returns array including SAML provider' do
+          expect(expired_sso_session_saml_providers_with_access_restricted).to include(saml_provider)
+        end
+      end
+
+      context 'when SAML provider does not have access restricted' do
+        before do
+          allow_next_instance_of(::Gitlab::Auth::GroupSaml::SsoEnforcer) do |sso_enforcer|
+            allow(sso_enforcer).to receive(:access_restricted?).and_return(false)
+          end
+        end
+
+        it 'returns array excluding SAML provider' do
+          expect(expired_sso_session_saml_providers_with_access_restricted).not_to include(saml_provider)
         end
       end
     end
@@ -432,16 +468,34 @@ RSpec.describe User, feature_category: :system_access do
           end
         end
 
-        context 'when there are an active SAML sessions' do
-          before do
+        context 'when there are an active SAML sessions', :freeze_time do
+          it 'returns SAML providers with no session' do
             active_saml_sessions = { saml_provider1.id => Time.current }
             allow(::Gitlab::Auth::GroupSaml::SsoState).to receive(:active_saml_sessions).and_return(active_saml_sessions)
-          end
 
-          it 'returns the expired SAML providers where the session is expired' do
             expect(expired_sso_session_saml_providers).to contain_exactly(saml_provider2)
           end
         end
+
+        context 'when there are expired SAML sessions', :freeze_time do
+          it 'returns the expired SAML providers and SAML providers with no session' do
+            active_saml_sessions = { saml_provider1.id => Time.current - 2.days }
+            allow(::Gitlab::Auth::GroupSaml::SsoState).to receive(:active_saml_sessions).and_return(active_saml_sessions)
+
+            expect(expired_sso_session_saml_providers).to contain_exactly(saml_provider1, saml_provider2)
+          end
+        end
+      end
+    end
+
+    describe '.active_sso_sessions_saml_provider_ids', :freeze_time do
+      subject(:active_sso_sessions_saml_provider_ids) { user.active_sso_sessions_saml_provider_ids }
+
+      it 'returns provider ids of active SAML sessions' do
+        active_saml_sessions = { 1 => Time.current, 2 => Time.current - 2.days }
+        allow(::Gitlab::Auth::GroupSaml::SsoState).to receive(:active_saml_sessions).and_return(active_saml_sessions)
+
+        expect(active_sso_sessions_saml_provider_ids).to contain_exactly(1)
       end
     end
 
@@ -452,7 +506,7 @@ RSpec.describe User, feature_category: :system_access do
       subject(:with_provisioning_group) { described_class.with_provisioning_group(group) }
 
       it 'does not find users without a provisioning group' do
-        expect(with_provisioning_group).to match_array([])
+        expect(with_provisioning_group).to be_empty
       end
 
       context 'when users have a provisioning group' do
@@ -468,7 +522,7 @@ RSpec.describe User, feature_category: :system_access do
         it 'does not find users with a different SAML provider' do
           group = create(:group)
 
-          expect(described_class.with_provisioning_group(group)).to match_array([])
+          expect(described_class.with_provisioning_group(group)).to be_empty
         end
       end
     end
@@ -845,18 +899,20 @@ RSpec.describe User, feature_category: :system_access do
   end
 
   describe '#forget_me!' do
-    subject { create(:user, remember_created_at: Time.current) }
+    subject { create(:user) }
 
-    it 'clears remember_created_at' do
+    it 'calls save on the user' do
+      expect(subject).to receive(:save)
+
       subject.forget_me!
-
-      expect(subject.reload.remember_created_at).to be_nil
     end
 
-    it 'does not clear remember_created_at when in a GitLab read-only instance' do
+    it 'does not call save when in a GitLab read-only instance' do
       allow(Gitlab::Database).to receive(:read_only?) { true }
 
-      expect { subject.forget_me! }.not_to change(subject, :remember_created_at)
+      expect(subject).not_to receive(:save)
+
+      subject.forget_me!
     end
   end
 
@@ -1052,8 +1108,8 @@ RSpec.describe User, feature_category: :system_access do
       context 'when a user is not a member of the groups' do
         subject(:available_subgroups) { user.available_subgroups_with_custom_project_templates }
 
-        it 'does not return any templates' do
-          expect(available_subgroups).to match_array([])
+        it 'only templates in publicly visible groups with projects are available' do
+          expect(available_subgroups).to match_array([subgroup_1, subsubgroup_1, subsubgroup_4])
         end
 
         context 'when feature flag "project_templates_without_min_access" is disabled' do
@@ -1099,39 +1155,9 @@ RSpec.describe User, feature_category: :system_access do
           end
         end
 
-        context 'when the access level is reporter' do
-          where(:access_level) do
-            [:reporter]
-          end
-
-          with_them do
-            before do
-              stub_feature_flags(project_templates_without_min_access: false)
-              group_1.add_member(user, access_level)
-              group_2.add_member(user, access_level)
-              group_3.add_member(user, access_level)
-              group_4.add_member(user, access_level)
-            end
-
-            it 'the templates in groups with projects are available' do
-              expect(available_subgroups).to match_array([subgroup_1, subgroup_2, subsubgroup_1, subsubgroup_4])
-            end
-
-            context 'when feature flag "project_templates_reporter_access" is disabled' do
-              before do
-                stub_feature_flags(project_templates_reporter_access: false)
-              end
-
-              it 'returns an empty collection' do
-                expect(available_subgroups).to be_empty
-              end
-            end
-          end
-        end
-
         context 'when the access level is enough' do
           where(:access_level) do
-            [:developer, :maintainer, :owner]
+            [:reporter, :developer, :maintainer, :owner]
           end
 
           with_them do
@@ -1319,8 +1345,8 @@ RSpec.describe User, feature_category: :system_access do
     let_it_be(:project_reporter_user) { create(:project_member, :reporter).user }
     let_it_be(:project_guest_user) { create(:project_member, :guest).user }
     let_it_be(:group) { create(:group) }
-    let_it_be(:member_role_elevating) { create(:member_role, :guest, :admin_vulnerability, namespace: group) }
-    let_it_be(:member_role_basic) { create(:member_role, :guest, :read_code, namespace: group) }
+    let_it_be(:member_role_elevating) { create(:member_role, :billable, namespace: group) }
+    let_it_be(:member_role_basic) { create(:member_role, :non_billable, namespace: group) }
     let_it_be(:guest_with_elevated_role) { create(:group_member, :guest, source: group, member_role: member_role_elevating).user }
     let_it_be(:guest_without_elevated_role) { create(:group_member, :guest, source: group, member_role: member_role_basic).user }
     let_it_be(:users_select) { 'SELECT "users".* FROM "users"' }
@@ -1405,8 +1431,8 @@ RSpec.describe User, feature_category: :system_access do
   end
 
   describe '.non_billable_users_for_billable_management' do
-    let_it_be(:non_billable_role) { create(:member_role, :guest, :instance, read_code: true) }
-    let_it_be(:billable_role) { create(:member_role, :guest, :instance, read_vulnerability: true) }
+    let_it_be(:non_billable_role) { create(:member_role, :non_billable, :instance) }
+    let_it_be(:billable_role) { create(:member_role, :billable, :instance) }
 
     let_it_be(:billable_member) do
       create(:group_member, access_level: Gitlab::Access::DEVELOPER)
@@ -1454,15 +1480,8 @@ RSpec.describe User, feature_category: :system_access do
       end
 
       context 'with requested members' do
-        it 'does not return > GUEST request membership users' do
-          user_ids << create(:group_member, :developer, :access_request).user_id
-          users = described_class.non_billable_users_for_billable_management(user_ids)
-
-          expect(users.pluck(:id)).to match_array(non_billable_user_ids)
-        end
-
-        it 'returns <= GUEST request membership users' do
-          requested_user_id = create(:group_member, :guest, :access_request).user_id
+        it 'considers requested user as non billable' do
+          requested_user_id = create(:group_member, :developer, :access_request).user_id
           user_ids << requested_user_id
           users = described_class.non_billable_users_for_billable_management(user_ids)
 
@@ -2119,7 +2138,7 @@ RSpec.describe User, feature_category: :system_access do
       end
 
       context 'when user is assigned to a duo pro seat on namespace' do
-        let(:subscription_purchase) { create(:gitlab_subscription_add_on_purchase, :gitlab_duo_pro, namespace: namespace) }
+        let(:subscription_purchase) { create(:gitlab_subscription_add_on_purchase, :duo_pro, namespace: namespace) }
 
         before do
           create(
@@ -2151,7 +2170,7 @@ RSpec.describe User, feature_category: :system_access do
       end
 
       context 'when user is assigned to a duo pro seat on instance' do
-        let(:subscription_purchase) { create(:gitlab_subscription_add_on_purchase, :gitlab_duo_pro, :self_managed) }
+        let(:subscription_purchase) { create(:gitlab_subscription_add_on_purchase, :duo_pro, :self_managed) }
 
         before do
           create(
@@ -2162,6 +2181,25 @@ RSpec.describe User, feature_category: :system_access do
         end
 
         it { is_expected.to eq(true) }
+      end
+    end
+  end
+
+  describe '#can_access_admin_area?' do
+    let_it_be_with_refind(:user) { create(:user) }
+
+    context 'for user without admin custom permissions' do
+      it 'returns false' do
+        expect(user.can_access_admin_area?).to be_falsey
+      end
+    end
+
+    context 'for user with admin custom permissions' do
+      let_it_be(:admin_role) { create(:member_role, :admin) }
+      let_it_be(:user_member_role) { create(:user_member_role, member_role: admin_role, user: user) }
+
+      it 'returns true' do
+        expect(user.can_access_admin_area?).to be_truthy
       end
     end
   end
@@ -2260,7 +2298,7 @@ RSpec.describe User, feature_category: :system_access do
       end
 
       it 'returns empty array if there are user is not have access of reporter or above' do
-        expect(user.zoekt_indexed_namespaces).to match_array([])
+        expect(user.zoekt_indexed_namespaces).to be_empty
       end
     end
 
@@ -2941,34 +2979,6 @@ RSpec.describe User, feature_category: :system_access do
     end
   end
 
-  describe '#private_profile?' do
-    using RSpec::Parameterized::TableSyntax
-
-    let_it_be(:user_public_profile) { create(:user, private_profile: false) }
-    let_it_be(:user_private_profile) { create(:user, private_profile: true) }
-
-    where(:user, :disable_private_profiles?, :make_profile_private?, :private_profile?) do
-      ref(:user_private_profile) | true  | true  | true
-      ref(:user_public_profile)  | true  | true  | false
-      ref(:user_private_profile) | true  | false | false
-      ref(:user_public_profile)  | true  | false | false
-
-      ref(:user_private_profile) | false | true  | true
-      ref(:user_public_profile)  | false | true  | false
-      ref(:user_private_profile) | false | false | true
-      ref(:user_public_profile)  | false | false | false
-    end
-
-    with_them do
-      before do
-        stub_application_setting(make_profile_private: make_profile_private?)
-        stub_licensed_features(disable_private_profiles: disable_private_profiles?)
-      end
-
-      specify { expect(user.private_profile?).to eq(private_profile?) }
-    end
-  end
-
   describe "#privatized_by_abuse_automation?" do
     let(:user) { build(:user, private_profile: true, name: 'ghost-123-456') }
 
@@ -3634,6 +3644,57 @@ RSpec.describe User, feature_category: :system_access do
     end
   end
 
+  describe '#contributed_note_groups' do
+    subject { user.contributed_note_groups }
+
+    let_it_be(:user) { create(:user) }
+
+    let_it_be(:group_with_wiki) { create(:group) }
+    let_it_be(:group_with_epic) { create(:group) }
+    let_it_be(:group_aimed_for_deletion) do
+      create(:group).tap { |group| create(:group_deletion_schedule, group: group, deleting_user: user) }
+    end
+
+    let_it_be(:wiki_page_meta) { create(:wiki_page_meta, :for_wiki_page, container: group_with_wiki) }
+    let_it_be(:wiki_note) { create(:note, author: user, project: nil, noteable: wiki_page_meta) }
+    let_it_be(:epic_note) { create(:note, author: user, project: nil, noteable: create(:epic, group: group_with_epic)) }
+
+    before do
+      [group_with_wiki, group_with_epic, group_aimed_for_deletion].each { |group| group.add_maintainer(user) }
+
+      create(
+        :event,
+        group: group_with_wiki,
+        project: nil,
+        author: user,
+        target: wiki_note,
+        action: :commented
+      )
+
+      create(
+        :event,
+        group: group_aimed_for_deletion,
+        project: nil,
+        author: user,
+        target: wiki_note,
+        action: :commented
+      )
+
+      create(
+        :event,
+        group: group_with_epic,
+        project: nil,
+        author: user,
+        target: epic_note,
+        action: :commented
+      )
+    end
+
+    it 'returns groups not aimed for deletion where note events occured' do
+      expect(subject).to contain_exactly(group_with_wiki, group_with_epic)
+    end
+  end
+
   describe '#ldap_sync_time' do
     let(:user) { build(:user) }
 
@@ -3742,14 +3803,8 @@ RSpec.describe User, feature_category: :system_access do
             create(:group_member, :guest, member_role: role, source: source, user: user)
           end
 
-          it { is_expected.to match_array(expected_runners) }
-
-          context 'with `owned_runners_via_admin_runners` disabled' do
-            before do
-              stub_feature_flags(owned_runners_via_admin_runners: false)
-            end
-
-            it { is_expected.to be_empty }
+          it "returns the expected runners", pending: 'Related to: https://gitlab.com/gitlab-org/gitlab/-/issues/477585' do
+            is_expected.to match_array(expected_runners)
           end
         end
       end
@@ -3761,7 +3816,7 @@ RSpec.describe User, feature_category: :system_access do
           create(:group_member, :guest, member_role: admin_runners_a, source: group_aa, user: user)
         end
 
-        it 'does not include ancestor groups of other project' do
+        it 'does not include ancestor groups of other project', pending: 'Related to: https://gitlab.com/gitlab-org/gitlab/-/issues/477585' do
           is_expected.to contain_exactly(group_aa_runner, group_aaa_runner)
         end
       end
@@ -3780,69 +3835,6 @@ RSpec.describe User, feature_category: :system_access do
     end
   end
 
-  describe '#scim_identities' do
-    context "For instance scim" do
-      let(:scim_identity_instance) { create(:scim_identity) }
-      let(:user) { scim_identity_instance.user }
-
-      it "returns instance scim identities" do
-        expect(user.scim_identities).to match_array([scim_identity_instance])
-      end
-    end
-
-    context "In SaaS", :saas do
-      let(:group_scim_identity) { create(:group_scim_identity) }
-      let(:user) { group_scim_identity.user }
-
-      it "returns instance scim identities" do
-        expect(user.scim_identities).to match_array([group_scim_identity])
-      end
-
-      context "when the feature flag separate_group_scim_table is disabled", :sidekiq_inline do
-        let(:user) { create(:user) }
-        let(:group_1) { create(:group) }
-        let(:group_2) { create(:group) }
-
-        let!(:group_scim_identity) { create(:group_scim_identity, user: user, group: group_1) }
-        let!(:instance_scim_identity) { create(:scim_identity, user: user, group: group_2) }
-
-        before do
-          group_1.add_developer(user)
-          group_2.add_developer(user)
-          stub_feature_flags(separate_group_scim_table: group_1)
-        end
-
-        it "returns scim identities" do
-          expected_identities = [
-            {
-              "user_id" => group_scim_identity.user_id,
-              "active" => group_scim_identity.active,
-              "group_id" => group_scim_identity.group_id,
-              "extern_uid" => group_scim_identity.extern_uid
-            },
-            {
-              "user_id" => instance_scim_identity.user_id,
-              "active" => instance_scim_identity.active,
-              "group_id" => instance_scim_identity.group_id,
-              "extern_uid" => instance_scim_identity.extern_uid
-            }
-          ]
-
-          actual_identities = user.scim_identities.map do |identity|
-            {
-              "user_id" => identity.user_id,
-              "active" => identity.active,
-              "group_id" => identity.group_id,
-              "extern_uid" => identity.extern_uid
-            }
-          end
-
-          expect(actual_identities).to match_array(expected_identities)
-        end
-      end
-    end
-  end
-
   context 'normalized email reuse check' do
     let(:error_message) { 'Email is not allowed. Please enter a different email address and try again.' }
     let(:tumbled_email) { 'user+inbox1@test.com' }
@@ -3851,6 +3843,7 @@ RSpec.describe User, feature_category: :system_access do
     subject(:new_user) { build(:user, email: tumbled_email).tap(&:valid?) }
 
     before do
+      stub_application_setting(enforce_email_subaddress_restrictions: true)
       stub_const("::AntiAbuse::UniqueDetumbledEmailValidator::NORMALIZED_EMAIL_ACCOUNT_LIMIT", 1)
       create(:user, email: normalized_email)
     end
@@ -3914,6 +3907,12 @@ RSpec.describe User, feature_category: :system_access do
       it 'does not check domain verification' do
         expect(::PagesDomain).not_to receive(:verified)
       end
+    end
+  end
+
+  describe '#destroy' do
+    it_behaves_like 'create audits for user add-on assignments' do
+      let(:entity) { user }
     end
   end
 end

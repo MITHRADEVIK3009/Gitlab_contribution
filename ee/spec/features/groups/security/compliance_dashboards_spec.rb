@@ -6,19 +6,19 @@ RSpec.describe 'Compliance Dashboard', :js, feature_category: :compliance_manage
   let_it_be(:current_user) { create(:user) }
   let_it_be(:user) { current_user }
   let_it_be(:group) { create(:group) }
-  let_it_be(:subgroup) { create(:group, parent: group) }
+  let_it_be(:subgroup) { create(:group, parent: group, path: 'c-subgroup') }
 
   let_it_be(:framework1) { create(:compliance_framework) }
   let_it_be(:framework2) { create(:compliance_framework) }
 
-  let_it_be(:subgroup_project) { create(:project, namespace: subgroup, compliance_framework_settings: [create(:compliance_framework_project_setting, compliance_management_framework: framework1)]) }
-  let_it_be(:project) { create(:project, :repository, :public, namespace: group, compliance_framework_settings: [create(:compliance_framework_project_setting, compliance_management_framework: framework2)]) }
-  let_it_be(:project_2) { create(:project, :repository, :public, namespace: group) }
-
-  let(:compliance_framework_ff) { false }
+  let_it_be(:subgroup_project) { create(:project, namespace: subgroup, path: 'project', compliance_framework_settings: [create(:compliance_framework_project_setting, compliance_management_framework: framework1)]) }
+  let_it_be(:project) { create(:project, :repository, :public, namespace: group, path: 'b-project', compliance_framework_settings: [create(:compliance_framework_project_setting, compliance_management_framework: framework2)]) }
+  let_it_be(:project_2) { create(:project, :repository, :public, namespace: group, path: 'a-project') }
 
   before do
     stub_licensed_features(
+      compliance_framework: true,
+      custom_compliance_frameworks: true,
       group_level_compliance_dashboard: true,
       group_level_compliance_adherence_report: true,
       group_level_compliance_violations_report: true)
@@ -32,9 +32,9 @@ RSpec.describe 'Compliance Dashboard', :js, feature_category: :compliance_manage
       wait_for_all_requests
     end
 
-    it 'has the `Standards Adherence` tab selected by default' do
+    it 'has the `Compliance status` tab selected by default' do
       page.within('.gl-tabs') do
-        expect(find('[aria-selected="true"]').text).to eq('Standards Adherence')
+        expect(find('[aria-selected="true"]').text).to eq('Compliance status')
       end
     end
 
@@ -91,14 +91,14 @@ RSpec.describe 'Compliance Dashboard', :js, feature_category: :compliance_manage
     end
   end
 
-  context 'standards adherence tab' do
+  context 'compliance status tab' do
     let(:expected_path) { group_security_compliance_dashboard_path(group, vueroute: :standards_adherence) }
 
     before do
       visit group_security_compliance_dashboard_path(group)
     end
 
-    it 'shows the standards adherence tab by default' do
+    it 'shows the compliance status tab by default' do
       expect(page).to have_current_path(expected_path)
     end
   end

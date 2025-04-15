@@ -213,6 +213,40 @@ RSpec.describe NamespaceSetting, feature_category: :groups_and_projects, type: :
       end
     end
 
+    describe 'duo_nano_features_enabled' do
+      describe 'new record' do
+        it 'returns nil as default value' do
+          expect(settings.duo_nano_features_enabled).to be_nil
+        end
+
+        it 'returns nil as default value for sub-group' do
+          settings = create(:group, parent: group).namespace_settings
+
+          expect(settings.duo_nano_features_enabled).to be_nil
+        end
+      end
+
+      describe 'existing record' do
+        it 'accepts only boolean values for update' do
+          settings.update!(duo_nano_features_enabled: true)
+          expect(settings).to be_valid
+
+          settings.update!(duo_nano_features_enabled: false)
+          expect(settings).to be_valid
+
+          settings.duo_nano_features_enabled = nil
+          expect(settings).to be_invalid
+        end
+
+        it 'does not allow update for non root group' do
+          settings = create(:group, parent: group).namespace_settings
+
+          settings.duo_nano_features_enabled = true
+          expect(settings).to be_invalid
+        end
+      end
+    end
+
     describe 'remove_dormant_members' do
       let(:subgroup) { create(:group, :nested) }
 
@@ -329,6 +363,28 @@ RSpec.describe NamespaceSetting, feature_category: :groups_and_projects, type: :
     end
   end
 
+  describe '#require_dpop_for_manage_api_endpoints?' do
+    context 'when require_dpop_for_manage_api_endpoints = true' do
+      before do
+        setting.require_dpop_for_manage_api_endpoints = true
+      end
+
+      it 'returns true' do
+        expect(setting.require_dpop_for_manage_api_endpoints?).to eq(true)
+      end
+    end
+
+    context 'when require_dpop_for_manage_api_endpoints = false' do
+      before do
+        setting.require_dpop_for_manage_api_endpoints = false
+      end
+
+      it 'returns false' do
+        expect(setting.require_dpop_for_manage_api_endpoints?).to eq(false)
+      end
+    end
+  end
+
   describe '#user_cap_enabled?', feature_category: :consumables_cost_management do
     where(:seat_control, :new_user_signups_cap, :root_namespace, :expectation) do
       :off      | nil | false | false
@@ -427,7 +483,8 @@ RSpec.describe NamespaceSetting, feature_category: :groups_and_projects, type: :
 
       it 'returns the expected response' do
         expect(setting.valid?).to be expectation
-        expect(setting.errors.messages[:new_user_signups_cap]).to include("cannot be enabled") unless expectation
+
+        expect(setting.errors.messages[:seat_control]).to include("cannot be set to user cap") unless expectation
       end
     end
 
@@ -444,7 +501,7 @@ RSpec.describe NamespaceSetting, feature_category: :groups_and_projects, type: :
       shared_examples 'user cap is not available' do
         it 'is invalid' do
           expect(setting.valid?).to be false
-          expect(setting.errors.messages[:new_user_signups_cap]).to include("cannot be enabled")
+          expect(setting.errors.messages[:seat_control]).to include("cannot be set to user cap")
         end
       end
 
@@ -563,6 +620,9 @@ RSpec.describe NamespaceSetting, feature_category: :groups_and_projects, type: :
           unique_project_download_limit
           unique_project_download_limit_interval_in_seconds
           unique_project_download_limit_allowlist
+          duo_nano_features_enabled
+          duo_features_enabled
+          lock_duo_features_enabled
         ])
     end
   end

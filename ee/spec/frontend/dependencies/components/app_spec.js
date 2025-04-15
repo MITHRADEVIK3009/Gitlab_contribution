@@ -6,14 +6,10 @@ import { extendedWrapper } from 'helpers/vue_test_utils_helper';
 import DependenciesApp from 'ee/dependencies/components/app.vue';
 import DependenciesActions from 'ee/dependencies/components/dependencies_actions.vue';
 import SbomReportsErrorsAlert from 'ee/dependencies/components/sbom_reports_errors_alert.vue';
+import DependencyExportDropdown from 'ee/dependencies/components/dependency_export_dropdown.vue';
 import PaginatedDependenciesTable from 'ee/dependencies/components/paginated_dependencies_table.vue';
 import createStore from 'ee/dependencies/store';
-import { DEPENDENCY_LIST_TYPES } from 'ee/dependencies/store/constants';
-import {
-  NAMESPACE_GROUP,
-  NAMESPACE_ORGANIZATION,
-  NAMESPACE_PROJECT,
-} from 'ee/dependencies/constants';
+import { NAMESPACE_ORGANIZATION, NAMESPACE_GROUP } from 'ee/dependencies/constants';
 import { TEST_HOST } from 'helpers/test_constants';
 import { getDateInPast } from '~/lib/utils/datetime_utility';
 import axios from '~/lib/utils/axios_utils';
@@ -22,8 +18,6 @@ describe('DependenciesApp component', () => {
   let store;
   let wrapper;
   let mock;
-
-  const { namespace: allNamespace } = DEPENDENCY_LIST_TYPES.all;
 
   const basicAppProvides = {
     hasDependencies: true,
@@ -36,13 +30,14 @@ describe('DependenciesApp component', () => {
     vulnerabilitiesEndpoint: `/vulnerabilities`,
     latestSuccessfulScanPath: '/group/project/-/pipelines/1',
     scanFinishedAt: getDateInPast(new Date(), 7),
+    fullPath: '/group/project',
   };
 
   const basicProps = {
     sbomReportsErrors: [],
   };
 
-  const factory = ({ provide, props } = {}) => {
+  const factory = ({ provide, props, glFeatures = { projectDependenciesGraphql: true } } = {}) => {
     store = createStore();
     jest.spyOn(store, 'dispatch').mockImplementation();
 
@@ -52,7 +47,7 @@ describe('DependenciesApp component', () => {
       mount(DependenciesApp, {
         store,
         stubs,
-        provide: { ...basicAppProvides, ...provide },
+        provide: { ...basicAppProvides, ...provide, glFeatures },
         propsData: { ...basicProps, ...props },
       }),
     );
@@ -60,20 +55,20 @@ describe('DependenciesApp component', () => {
 
   const setStateLoaded = () => {
     const total = 2;
-    Object.assign(store.state[allNamespace], {
+    Object.assign(store.state, {
       initialized: true,
       isLoading: false,
       dependencies: Array(total)
         .fill(null)
         .map((_, id) => ({ id })),
     });
-    store.state[allNamespace].pageInfo.total = total;
+    store.state.pageInfo.total = total;
   };
 
   const findDependenciesTables = () => wrapper.findAllComponents(PaginatedDependenciesTable);
 
   const findHeader = () => wrapper.find('section > header');
-  const findExportButton = () => wrapper.findByTestId('export');
+  const findExportMenu = () => wrapper.findComponent(DependencyExportDropdown);
   const findHeaderHelpLink = () => findHeader().findComponent(GlLink);
   const findHeaderScanLink = () => wrapper.findComponent({ ref: 'scanLink' });
   const findTimeAgoMessage = () => wrapper.findByTestId('time-ago-message');
@@ -108,7 +103,6 @@ describe('DependenciesApp component', () => {
   const expectDependenciesTable = () => {
     const tables = findDependenciesTables();
     expect(tables).toHaveLength(1);
-    expect(tables.at(0).props()).toEqual({ namespace: allNamespace });
   };
 
   const expectHeader = () => {
@@ -127,13 +121,25 @@ describe('DependenciesApp component', () => {
 
     it('dispatches the correct initial actions', () => {
       expect(store.dispatch.mock.calls).toEqual([
+        ['setFullPath', basicAppProvides.fullPath],
         ['setDependenciesEndpoint', basicAppProvides.endpoint],
         ['setExportDependenciesEndpoint', basicAppProvides.exportEndpoint],
         ['setNamespaceType', basicAppProvides.namespaceType],
         ['setPageInfo', expect.anything()],
         ['setSortField', 'severity'],
+        ['fetchDependenciesViaGraphQL'],
       ]);
     });
+
+    it.each([NAMESPACE_GROUP, NAMESPACE_ORGANIZATION])(
+      'always fetches dependencies via REST when the given namespace is %s',
+      (namespaceType) => {
+        factory({ provide: { namespaceType } });
+
+        expect(store.dispatch).toHaveBeenCalledWith('fetchDependencies', { page: 1 });
+        expect(store.dispatch).not.toHaveBeenCalledWith('fetchDependenciesViaGraphQL');
+      },
+    );
 
     describe('without export endpoint', () => {
       beforeEach(async () => {
@@ -144,7 +150,7 @@ describe('DependenciesApp component', () => {
       });
 
       it('removes the export button', () => {
-        expect(findExportButton().exists()).toBe(false);
+        expect(findExportMenu().exists()).toBe(false);
       });
     });
 
@@ -210,46 +216,10 @@ describe('DependenciesApp component', () => {
         expectDependenciesTable();
       });
 
-      describe('export functionality', () => {
-        it('has a button to perform an async export of the dependency list', () => {
-          expect(findExportButton().attributes('icon')).toBe('export');
-
-          findExportButton().vm.$emit('click');
-
-          expect(store.dispatch).toHaveBeenCalledWith(`${allNamespace}/fetchExport`);
-        });
-
-        describe.each`
-          namespaceType             | expectedTooltip
-          ${NAMESPACE_ORGANIZATION} | ${'Export as CSV'}
-          ${NAMESPACE_PROJECT}      | ${'Export as JSON'}
-          ${NAMESPACE_GROUP}        | ${'Export as JSON'}
-        `('with namespaceType set to $namespaceType', ({ namespaceType, expectedTooltip }) => {
-          beforeEach(async () => {
-            factory({
-              provide: { namespaceType },
-            });
-            setStateLoaded();
-            await nextTick();
-          });
-
-          it('shows a tooltip for a CSV export', () => {
-            expect(findExportButton().attributes('title')).toBe(expectedTooltip);
-          });
-        });
-
-        describe('with fetching in progress', () => {
-          beforeEach(() => {
-            store.state[allNamespace].fetchingInProgress = true;
-          });
-
-          it('sets the icon to match the loading icon', () => {
-            expect(findExportButton().attributes()).toMatchObject({
-              icon: '',
-              loading: 'true',
-            });
-          });
-        });
+      it('renders export button', () => {
+        const exportMenu = findExportMenu();
+        expect(exportMenu.exists()).toBe(true);
+        expect(exportMenu.props()).toHaveProperty('container', basicAppProvides.namespaceType);
       });
 
       describe('with namespaceType set to group', () => {
@@ -281,7 +251,7 @@ describe('DependenciesApp component', () => {
       });
 
       it('passes the correct namespace to dependencies actions component', () => {
-        expectComponentWithProps(DependenciesActions, { namespace: allNamespace });
+        expectComponentWithProps(DependenciesActions);
       });
 
       describe('where there is no pipeline info', () => {
@@ -330,6 +300,25 @@ describe('DependenciesApp component', () => {
       });
 
       it('shows the dependencies table with the correct props', expectDependenciesTable);
+    });
+  });
+
+  describe('with "projectDependenciesGraphQL" feature flag disabled', () => {
+    beforeEach(() => {
+      mock = new MockAdapter(axios);
+      factory({ glFeatures: { projectDependenciesGraphql: false } });
+    });
+
+    it('dispatches the correct initial actions', () => {
+      expect(store.dispatch.mock.calls).toEqual([
+        ['setFullPath', basicAppProvides.fullPath],
+        ['setDependenciesEndpoint', basicAppProvides.endpoint],
+        ['setExportDependenciesEndpoint', basicAppProvides.exportEndpoint],
+        ['setNamespaceType', basicAppProvides.namespaceType],
+        ['setPageInfo', expect.anything()],
+        ['setSortField', 'severity'],
+        ['fetchDependencies', { page: 1 }],
+      ]);
     });
   });
 });

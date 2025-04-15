@@ -3,6 +3,7 @@
 module EE
   module Epic
     extend ActiveSupport::Concern
+    extend ::Gitlab::Utils::Override
 
     prepended do
       include AtomicInternalId
@@ -23,7 +24,7 @@ module EE
       include EachBatch
       include ::Exportable
       include Epics::MetadataCacheUpdate
-      include ::Search::Elastic::EpicsSearch
+      include ::Elastic::ApplicationVersionedSearch
       include Elastic::UpdateAssociatedEpicsOnDateChange
 
       # we'd need to make sure these override the existing associations so we prepend this.
@@ -69,14 +70,18 @@ module EE
       belongs_to :due_date_sourcing_epic, class_name: 'Epic'
       belongs_to :parent, class_name: "Epic"
       has_many :children, class_name: "Epic", foreign_key: :parent_id
+      # rubocop:disable Cop/ActiveRecordDependent -- legacy usage
       belongs_to :work_item, foreign_key: 'issue_id', inverse_of: :synced_epic, dependent: :destroy
+      # rubocop:enable Cop/ActiveRecordDependent -- legacy usage
       belongs_to :sync_object, foreign_key: 'issue_id', class_name: 'WorkItem', inverse_of: :sync_object
 
       has_internal_id :iid, scope: :group
 
       has_many :epic_issues
       has_many :issues, through: :epic_issues
+      # rubocop:disable Cop/ActiveRecordDependent -- legacy usage
       has_many :user_mentions, class_name: "EpicUserMention", dependent: :delete_all
+      # rubocop:enable Cop/ActiveRecordDependent -- legacy usage
       has_many :boards_epic_user_preferences, class_name: 'Boards::EpicUserPreference', inverse_of: :epic
       has_many :epic_board_positions, class_name: 'Boards::EpicBoardPosition', foreign_key: :epic_id, inverse_of: :epic
 
@@ -558,6 +563,15 @@ module EE
       group.use_elasticsearch?
     end
 
+    def es_parent
+      "group_#{group.root_ancestor.id}"
+    end
+
+    override :elastic_reference
+    def elastic_reference
+      ::Search::Elastic::References::WorkItem.new(issue_id, es_parent).serialize
+    end
+
     def issues_readable_by(current_user, preload: nil)
       related_issues = self.class.related_issues(ids: id, preload: preload)
 
@@ -612,10 +626,10 @@ module EE
 
       select_for_related_epics =
         ::Epic.select(['epics.*', 'related_epic_links.id AS related_epic_link_id',
-                       'related_epic_links.link_type as related_epic_link_type_value',
-                       'related_epic_links.target_id as related_epic_link_source_id',
-                       'related_epic_links.created_at as related_epic_link_created_at',
-                       'related_epic_links.updated_at as related_epic_link_updated_at'])
+          'related_epic_links.link_type as related_epic_link_type_value',
+          'related_epic_links.target_id as related_epic_link_source_id',
+          'related_epic_links.created_at as related_epic_link_created_at',
+          'related_epic_links.updated_at as related_epic_link_updated_at'])
 
       target_epics = select_for_related_epics
         .joins("INNER JOIN related_epic_links ON related_epic_links.target_id = epics.id")
@@ -705,8 +719,8 @@ module EE
       return true if destroyed?
 
       attrs = %w[total_opened_issue_weight total_closed_issue_weight
-                 total_opened_issue_count total_closed_issue_count
-                 parent_id]
+        total_opened_issue_count total_closed_issue_count
+        parent_id]
 
       (previous_changes.keys & attrs).any?
     end

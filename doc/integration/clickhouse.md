@@ -2,20 +2,35 @@
 stage: none
 group: unassigned
 info: To determine the technical writer assigned to the Stage/Group associated with this page, see https://handbook.gitlab.com/handbook/product/ux/technical-writing/#assignments
+title: ClickHouse integration guidelines
 ---
 
-# ClickHouse integration guidelines
+{{< details >}}
 
-DETAILS:
-**Status:** Experiment
+- Tier: Free, Premium, Ultimate
+- Offering: GitLab.com, GitLab Self-Managed
+- Status: Beta on GitLab Self-Managed
 
-This feature is an [experiment](../policy/development_stages_support.md).
+{{< /details >}}
 
-Instructions about how to set up integration between GitLab and ClickHouse database.
+{{< alert type="note" >}}
 
-## Setup
+For more information on plans for ClickHouse support for GitLab Self-Managed, see [this epic](https://gitlab.com/groups/gitlab-com/gl-infra/data-access/dbo/-/epics/29).
 
-To set up ClickHouse as the GitLab data storage:
+{{< /alert >}}
+
+[ClickHouse](https://clickhouse.com) is an open-source column-oriented database management system. It can efficiently filter, aggregate, and query across large data sets.
+
+ClickHouse is a secondary data store for GitLab. Only specific data is stored in ClickHouse for advanced analytical features such as [AI impact analytics](../user/analytics/ai_impact_analytics.md) and [CI Analytics](../ci/runners/runner_fleet_dashboard.md#enable-more-ci-analytics-features-with-clickhouse).
+
+You can connect ClickHouse to GitLab either:
+
+- Recommended. With [ClickHouse Cloud](https://clickhouse.com/cloud).
+- By [bringing your own ClickHouse](https://clickhouse.com/docs/en/install). For more information, see [ClickHouse recommendations for GitLab Self-Managed](https://clickhouse.com/docs/en/install#recommendations-for-self-managed-clickhouse).
+
+## Set up ClickHouse
+
+To set up ClickHouse with GitLab:
 
 1. [Run ClickHouse Cluster and configure database](#run-and-configure-clickhouse).
 1. [Configure GitLab connection to ClickHouse](#configure-the-gitlab-connection-to-clickhouse).
@@ -23,18 +38,11 @@ To set up ClickHouse as the GitLab data storage:
 
 ### Run and configure ClickHouse
 
-The most straightforward way to run ClickHouse is with [ClickHouse Cloud](https://clickhouse.cloud/).
-You can also [run ClickHouse on your own server](https://clickhouse.com/docs/en/install). Refer to the ClickHouse
-documentation regarding [recommendations for self-managed instances](https://clickhouse.com/docs/en/install#recommendations-for-self-managed-clickhouse).
-
 When you run ClickHouse on a hosted server, various data points might impact the resource consumption, like the number
 of builds that run on your instance each month, the selected hardware, the data center choice to host ClickHouse, and more.
 Regardless, the cost should not be significant.
 
-NOTE:
-ClickHouse is a secondary data store for GitLab. Only specific data is stored in ClickHouse for analytics purposes.
-
-To create necessary user and database objects:
+To create the necessary user and database objects:
 
 1. Generate a secure password and save it.
 1. Sign in to the ClickHouse SQL console.
@@ -51,9 +59,9 @@ To create necessary user and database objects:
 
 ### Configure the GitLab connection to ClickHouse
 
-::Tabs
+{{< tabs >}}
 
-:::TabTitle Linux package
+{{< tab title="Linux package" >}}
 
 To provide GitLab with ClickHouse credentials:
 
@@ -72,7 +80,9 @@ To provide GitLab with ClickHouse credentials:
    sudo gitlab-ctl reconfigure
    ```
 
-:::TabTitle Helm chart (Kubernetes)
+{{< /tab >}}
+
+{{< tab title="Helm chart (Kubernetes)" >}}
 
 1. Save the ClickHouse password as a Kubernetes Secret:
 
@@ -107,7 +117,9 @@ To provide GitLab with ClickHouse credentials:
    helm upgrade -f gitlab_values.yaml gitlab gitlab/gitlab
    ```
 
-::EndTabs
+{{< /tab >}}
+
+{{< /tabs >}}
 
 To verify that your connection is set up successfully:
 

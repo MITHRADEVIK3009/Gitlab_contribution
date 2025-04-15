@@ -6,14 +6,45 @@ module EE
       module Menus
         module AdminOverviewMenu
           extend ::Gitlab::Utils::Override
+          override :configure_menu_items
+          def configure_menu_items
+            return false unless current_user
+            return super if administrator?
 
-          override :render?
-          def render?
-            return super unless ::Feature.enabled?(:custom_ability_read_admin_dashboard, context.current_user)
+            add_item(dashboard_menu_item)
+            add_item(users_menu_item)
+            add_item(gitaly_servers_menu_item)
+          end
 
-            return true if context.current_user&.can?(:access_admin_area)
+          private
 
-            super
+          override :render_with_abilities
+          def render_with_abilities
+            super + %i[read_admin_dashboard read_admin_users]
+          end
+
+          override :dashboard_menu_item
+          def dashboard_menu_item
+            set_menu_item_render(super, :read_admin_dashboard)
+          end
+
+          override :users_menu_item
+          def users_menu_item
+            set_menu_item_render(super, :read_admin_users)
+          end
+
+          override :gitaly_servers_menu_item
+          def gitaly_servers_menu_item
+            set_menu_item_render(super, :read_admin_gitaly_servers)
+          end
+
+          def administrator?
+            can?(current_user, :admin_all_resources)
+          end
+
+          def set_menu_item_render(menu_item, render_with_ability)
+            menu_item.render = current_user.can?(render_with_ability) unless administrator?
+            menu_item
           end
         end
       end

@@ -38,9 +38,8 @@ RSpec.describe Security::Ingestion::IngestReportsService, feature_category: :vul
       expect(Security::Ingestion::IngestReportService).to have_received(:execute).once.with(security_scan_3)
     end
 
-    it 'sets the resolved vulnerabilities, latest pipeline ID and has_vulnerabilities flag' do
-      expect { ingest_reports }.to change { project.reload.project_setting&.has_vulnerabilities }.to(true)
-        .and change { project.reload.vulnerability_statistic&.latest_pipeline_id }.to(pipeline.id)
+    it_behaves_like 'schedules synchronization of vulnerability statistic' do
+      let(:latest_pipeline) { pipeline }
     end
 
     context 'when ingested reports are empty' do
@@ -85,45 +84,10 @@ RSpec.describe Security::Ingestion::IngestReportsService, feature_category: :vul
         expect(Security::Ingestion::IngestReportService).to have_received(:execute).with(scan_1)
         expect(Security::Ingestion::IngestReportService).to have_received(:execute).with(scan_2)
       end
-
-      context 'with dependency_scanning_for_pipelines_with_cyclonedx_reports disabled' do
-        before do
-          stub_feature_flags(dependency_scanning_for_pipelines_with_cyclonedx_reports: false)
-        end
-
-        it 'ingests the scan not only from both child pipelines, but also from the parent pipeline' do
-          service_object.execute
-
-          expect(Security::Ingestion::IngestReportService).to have_received(:execute).with(parent_scan)
-          expect(Security::Ingestion::IngestReportService).to have_received(:execute).with(scan_1)
-          expect(Security::Ingestion::IngestReportService).to have_received(:execute).with(scan_2)
-        end
-      end
     end
 
-    describe 'scheduling the SyncFindingsToApprovalRulesWorker background job' do
-      before do
-        allow(Security::ScanResultPolicies::SyncFindingsToApprovalRulesWorker).to receive(:perform_async)
-        stub_licensed_features(security_orchestration_policies: security_orchestration_policies_enabled)
-
-        ingest_reports
-      end
-
-      context 'when the security_orchestration_policies is not licensed for the project' do
-        let(:security_orchestration_policies_enabled) { false }
-
-        it 'does not schedule the background job' do
-          expect(Security::ScanResultPolicies::SyncFindingsToApprovalRulesWorker).not_to have_received(:perform_async)
-        end
-      end
-
-      context 'when the security_orchestration_policies is licensed for the project' do
-        let(:security_orchestration_policies_enabled) { true }
-
-        it 'schedules the background job' do
-          expect(Security::ScanResultPolicies::SyncFindingsToApprovalRulesWorker).to have_received(:perform_async).with(pipeline.id)
-        end
-      end
+    it_behaves_like 'schedules synchronization of findings to approval rules' do
+      let(:latest_pipeline) { pipeline }
     end
 
     context 'when scheduling the SBOM ingestion' do

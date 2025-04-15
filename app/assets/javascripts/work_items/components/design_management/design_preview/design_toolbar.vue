@@ -31,10 +31,6 @@ export default {
     GlTooltip: GlTooltipDirective,
   },
   props: {
-    workItemTitle: {
-      type: String,
-      required: true,
-    },
     design: {
       type: Object,
       required: true,
@@ -79,16 +75,16 @@ export default {
 
 <template>
   <header
-    class="js-design-header gl-border-b gl-flex gl-max-w-full gl-flex-col gl-justify-between gl-bg-white gl-py-4 gl-pl-5 md:gl-flex-row md:gl-items-center"
+    class="js-design-header gl-border-b gl-flex gl-max-w-full gl-flex-col gl-justify-between gl-bg-overlap gl-py-4 gl-pl-5 md:gl-flex-row md:gl-items-center"
   >
     <div class="gl-mb-3 gl-flex gl-flex-row gl-items-center gl-overflow-hidden md:gl-mb-0">
       <div class="gl-mr-3 gl-flex gl-overflow-hidden">
         <gl-skeleton-loader v-if="isLoading" :lines="1" />
         <h2 v-else class="gl-m-0 gl-flex gl-items-center gl-overflow-hidden gl-text-base">
           <span class="gl-truncate gl-text-heading gl-no-underline">
-            {{ workItemTitle }}
+            {{ design.issue.title }}
           </span>
-          <gl-icon name="chevron-right" class="gl-shrink-0" variant="disabled" />
+          <gl-icon name="chevron-right" class="gl-shrink-0" variant="subtle" />
           <span class="gl-truncate gl-font-normal">{{ design.filename }}</span>
           <imported-badge
             v-if="design.imported"

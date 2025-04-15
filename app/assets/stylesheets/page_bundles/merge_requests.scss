@@ -215,11 +215,7 @@
 
 .diff-tr {
   .timeline-discussion-body {
-    clear: left;
-
-    .note-body {
-      padding: 0 $gl-padding-8 $gl-padding-8 $gl-padding-32;
-    }
+    padding: 0 0 $gl-padding-4 $gl-padding-32;
   }
 
   .timeline-entry img.avatar {
@@ -238,16 +234,17 @@
   }
 }
 
+// This 11px value should match the additional value found in
+//      /assets/stylesheets/framework/diffs.scss
+// for the $mr-file-header-top SCSS variable within the
+//      .file-title,
+//      .file-title-flex-parent {
+// rule.
+// If they don't match, the file tree and the diff files stick
+// to the top at different heights, which is a bad-looking defect
+$diff-file-header-top: 11px;
+
 .diff-tree-list {
-  // This 11px value should match the additional value found in
-  //      /assets/stylesheets/framework/diffs.scss
-  // for the $mr-file-header-top SCSS variable within the
-  //      .file-title,
-  //      .file-title-flex-parent {
-  // rule.
-  // If they don't match, the file tree and the diff files stick
-  // to the top at different heights, which is a bad-looking defect
-  $diff-file-header-top: 11px;
 
   position: sticky;
   top: calc(#{$calc-application-header-height} + #{$mr-sticky-header-height} + #{$diff-file-header-top});
@@ -258,6 +255,35 @@
   .drag-handle {
     bottom: 16px;
   }
+}
+
+.diff-tree-list-floating {
+  z-index: 9;
+}
+
+.diff-tree-list-floating-wrapper {
+  position: relative;
+  height: 100%;
+}
+
+.diff-tree-list-floating .diff-tree-list-floating-wrapper {
+  position: fixed;
+  background-color: var(--gl-background-color-default);
+  box-shadow: $gl-spacing-scale-4 0 var(--gl-background-color-default);
+}
+
+.diff-tree-list-resizer {
+  $drag-handle-width: 4px;
+  right: calc(($gl-spacing-scale-4 + $drag-handle-width / 2) * -1) !important;
+}
+
+.diff-tree-list-resizer::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -4px;
+  right: -4px;
 }
 
 .tree-list-holder {
@@ -355,12 +381,20 @@
   }
 
   &:not(:last-child) {
-    border-bottom: 1px solid var(--gl-border-color-default);
+    @apply gl-border-b gl-border-b-section;
   }
 }
 
+.diff-file-row {
+  transition: color 0.2s ease-in-out;
+}
+
 .diff-file-row.is-active {
-  background-color: var(--gray-50, $gray-50);
+  @apply gl-bg-strong;
+}
+
+.diff-file-row.is-loading {
+  @apply gl-text-disabled;
 }
 
 .mr-info-list {
@@ -576,7 +610,7 @@
     }
 
     .danger {
-      color: var(--red-500, $red-500);
+      @apply gl-text-danger;
     }
 
     .dropdown-menu {
@@ -613,7 +647,7 @@
       border: 1px solid var(--gl-border-color-default);
 
       .circle-icon-container {
-        color: var(--gray-100, $gray-100);
+        color: var(--gl-border-color-default);
       }
     }
   }
@@ -753,7 +787,8 @@
   }
 }
 
-.container-fluid:not(.container-limited) {
+.container-fluid:not(.container-limited),
+.container-fluid.rd-page-container {
   .detail-page-header,
   .detail-page-description,
   .merge-request-tabs-container {
@@ -848,8 +883,7 @@
 }
 
 .memory-graph-container {
-  background: var(--white, $white);
-  border: 1px solid var(--gray-100, $gray-100);
+  @apply gl-bg-default gl-border;
 }
 
 .review-bar-component {
@@ -961,7 +995,7 @@
   }
 
   .note-discussion {
-    border-bottom: 1px solid var(--gray-100, $gray-100) !important;
+    @apply gl-border-b #{!important};
   }
 
   .discussion-collapsible {

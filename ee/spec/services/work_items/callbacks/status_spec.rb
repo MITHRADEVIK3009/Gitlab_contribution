@@ -4,118 +4,148 @@ require 'spec_helper'
 
 RSpec.describe WorkItems::Callbacks::Status, feature_category: :team_planning do
   let_it_be(:user) { create(:user) }
-  let_it_be(:project) { create(:project) }
-  let_it_be_with_reload(:work_item) { create(:work_item, :requirement, project: project, author: user) }
+  let_it_be(:reporter) { create(:user) }
+  let_it_be(:group) { create(:group) }
+  let_it_be(:project) { create(:project, group: group) }
+  let_it_be_with_reload(:work_item) { create(:work_item, :task, project: project) }
+  let_it_be_with_reload(:unsupported_work_item) { create(:work_item, :ticket, project: project) }
 
-  let(:callback) { described_class.new(issuable: work_item, current_user: user, params: params) }
+  let_it_be(:error_class) { ::Issuable::Callbacks::Base::Error }
 
-  def work_item_status
-    state = work_item.reload.requirement&.last_test_report_state
-    ::WorkItems::Widgets::Status::STATUS_MAP[state]
+  let(:original_status) { ::WorkItems::Statuses::SystemDefined::Status.find(1) }
+  let(:target_status) { ::WorkItems::Statuses::SystemDefined::Status.find(2) }
+
+  let(:current_user) { reporter }
+  let(:params) { {} }
+  let(:callback) { described_class.new(issuable: work_item, current_user: current_user, params: params) }
+
+  before_all do
+    project.add_reporter(reporter)
   end
 
-  describe '#before_update' do
-    subject(:before_update_callback) { callback.before_update }
+  def work_item_status
+    work_item.reload.current_status&.status
+  end
 
-    shared_examples 'work item and status is unchanged' do
-      it 'does not change work item status value' do
-        expect { subject }
-          .to not_change { work_item_status }
-          .and not_change { work_item }
-      end
+  shared_examples 'work item and status is unchanged' do
+    it 'does not change work item status value' do
+      expect { subject }
+        .to not_change { work_item_status }
+        .and not_change { work_item.updated_at }
+    end
+  end
+
+  shared_examples 'raises a callback error' do
+    it { expect { subject }.to raise_error(error_class, message) }
+  end
+
+  shared_examples 'when status feature is licensed' do
+    before do
+      stub_licensed_features(work_item_status: true)
     end
 
-    shared_examples 'status is updated' do |new_value|
+    context 'when status param is present and valid' do
+      let(:params) { { status: target_status } }
+
       it 'updates work item status value' do
-        expect { subject }
-          .to change { work_item_status }.to(new_value)
+        expect { subject }.to change { work_item_status }.to(target_status)
+      end
+
+      context 'when work item type does not have lifecycle' do
+        let(:callback) do
+          described_class.new(issuable: unsupported_work_item, current_user: current_user, params: params)
+        end
+
+        it_behaves_like 'raises a callback error' do
+          let(:message) { "System defined status not allowed for this work item type" }
+        end
       end
     end
 
-    context 'when status feature is licensed' do
-      before do
-        stub_licensed_features(requirements: true)
-      end
+    context 'when status param is not present' do
+      let(:params) { {} }
 
-      context 'when user cannot update work item' do
-        let(:params) { { status: "failed" } }
+      it_behaves_like 'work item and status is unchanged'
 
-        before_all do
-          project.add_guest(user)
+      context 'when widget does not exist in type' do
+        before do
+          allow(callback).to receive(:excluded_in_new_type?).and_return(true)
         end
 
         it_behaves_like 'work item and status is unchanged'
       end
+    end
 
-      context 'when user can update work item' do
-        before_all do
-          project.add_reporter(user)
-        end
+    context 'when status param is of invalid type' do
+      let(:params) { { status: 'In progress' } }
 
-        context 'when status param is present' do
-          context 'when status param is valid' do
-            let(:params) { { status: 'failed' } }
+      it_behaves_like 'work item and status is unchanged'
+    end
 
-            it_behaves_like 'status is updated', 'failed'
-          end
+    context 'when status param is is invalid status' do
+      let(:params) do
+        { status: ::WorkItems::Statuses::SystemDefined::Status.new(id: 99, name: 'Invalid') }
+      end
 
-          context 'when status param is equivalent' do
-            let(:params) { { status: 'passed' } }
+      it_behaves_like 'raises a callback error' do
+        let(:message) { "System defined status not provided or references non-existent system defined status" }
+      end
+    end
 
-            it_behaves_like 'status is updated', 'satisfied'
-          end
+    context 'when user cannot admin_work_item' do
+      let(:current_user) { user }
+      let(:params) { { status: target_status } }
 
-          context 'when status param is invalid' do
-            where(:new_status) do
-              %w[unverified nonsense satisfied]
-            end
+      it_behaves_like 'work item and status is unchanged'
+    end
+  end
 
-            with_them do
-              let(:params) { { status: new_status } }
+  shared_examples 'when status feature is unlicensed' do
+    before do
+      stub_licensed_features(work_item_status: false)
+    end
 
-              it 'errors' do
-                expect { before_update_callback }.to raise_error(ArgumentError, /is not a valid state/)
-              end
-            end
-          end
-        end
+    it_behaves_like 'work item and status is unchanged'
+  end
 
-        context 'when widget does not exist in new type' do
-          let(:params) { {} }
+  describe '#after_initialize' do
+    subject(:after_initialize_callback) { callback.after_initialize }
 
-          let_it_be(:test_report1) { create(:test_report, requirement_issue: work_item) }
-          let_it_be(:test_report2) { create(:test_report, requirement_issue: work_item) }
-          let_it_be(:other_test_report) do
-            create(:test_report, requirement_issue: create(:work_item, :requirement, project: project))
-          end
+    it_behaves_like 'when status feature is licensed'
+    it_behaves_like 'when status feature is unlicensed'
 
-          before do
-            allow(callback).to receive(:excluded_in_new_type?).and_return(true)
-          end
+    context 'when current status exists' do
+      let_it_be_with_reload(:current_status) do
+        create(:work_item_current_status, work_item: work_item, system_defined_status_id: 1)
+      end
 
-          it "deletes the associated test report and requirement" do
-            requirement = work_item.requirement
+      it_behaves_like 'when status feature is licensed'
+      it_behaves_like 'when status feature is unlicensed'
+    end
+  end
 
-            expect { before_update_callback }.to change { work_item.test_reports.count }.from(2).to(0)
+  describe '#after_save' do
+    subject(:after_save_callback) { callback.after_save }
 
-            expect(RequirementsManagement::TestReport.exists?(test_report1.id)).to eq(false)
-            expect(RequirementsManagement::TestReport.exists?(test_report2.id)).to eq(false)
-            expect(RequirementsManagement::Requirement.exists?(requirement.id)).to eq(false)
-            expect(RequirementsManagement::TestReport.exists?(other_test_report.id)).to eq(true)
-          end
-        end
+    let_it_be_with_reload(:current_status) do
+      create(:work_item_current_status, work_item: work_item, system_defined_status_id: 2)
+    end
 
-        context 'when status param is not present' do
-          let(:params) { {} }
+    it "does not create system notes when status didn't change" do
+      expect { after_save_callback }.to not_change { work_item.notes.count }
+    end
 
-          it_behaves_like 'work item and status is unchanged'
-        end
+    context 'when status was updated' do
+      before do
+        allow(work_item.current_status).to receive_message_chain(:previous_changes, :include?).and_return(true)
+      end
 
-        context 'when status param is nil' do
-          let(:params) { { status: nil } }
+      it 'creates system note' do
+        expect { after_save_callback }.to change { work_item.notes.count }.by(1)
 
-          it_behaves_like 'work item and status is unchanged'
-        end
+        note = work_item.notes.first
+        expect(note.note).to eq(format("set status to **%{status_name}**", status_name: target_status.name))
+        expect(note.system_note_metadata.action).to eq('work_item_status')
       end
     end
   end

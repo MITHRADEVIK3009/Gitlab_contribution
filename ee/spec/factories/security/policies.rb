@@ -74,10 +74,20 @@ FactoryBot.define do
       content { { actions: [{ type: 'require_approval', approvals_required: 1, user_approvers: %w[owner] }] } }
     end
 
+    trait :warn_mode do
+      content do
+        { actions: [
+          { type: 'require_approval', approvals_required: 0, user_approvers: %w[owner] },
+          { type: 'send_bot_message', enabled: true }
+        ] }
+      end
+    end
+
     trait :with_approval_settings do
       content { { approval_settings: { prevent_approval_by_author: true } } }
     end
 
+    trait :approval_policy
     trait :scan_execution_policy do
       type { Security::Policy.types[:scan_execution_policy] }
       content { { actions: [{ scan: 'secret_detection' }], skip_ci: { allowed: true } } }
@@ -108,7 +118,9 @@ FactoryBot.define do
       content do
         {
           content: { include: [{ project: 'compliance-project', file: "compliance-pipeline.yml" }] },
-          schedule: { cadence: '0 0 * * *' }
+          schedules: [
+            { type: "daily", start_time: "00:00", time_window: { value: 4000, distribution: 'random' } }
+          ]
         }
       end
     end
@@ -268,6 +280,10 @@ FactoryBot.define do
       pipeline_config_strategy { 'override_project_ci' }
     end
 
+    trait :inject_policy do
+      pipeline_config_strategy { 'inject_policy' }
+    end
+
     trait :suffix_on_conflict do
       suffix { 'on_conflict' }
     end
@@ -301,7 +317,7 @@ FactoryBot.define do
   end
 
   factory :pipeline_execution_schedule_policy,
-    class: Struct.new(:name, :description, :enabled, :content, :schedule, :policy_scope, :metadata) do
+    class: Struct.new(:name, :description, :enabled, :content, :schedules, :policy_scope, :metadata) do
     skip_create
 
     initialize_with do
@@ -309,11 +325,11 @@ FactoryBot.define do
       description = attributes[:description]
       enabled = attributes[:enabled]
       content = attributes[:content]
-      schedule = attributes[:schedule]
+      schedules = attributes[:schedules]
       policy_scope = attributes[:policy_scope]
       metadata = attributes[:metadata]
 
-      new(name, description, enabled, content, schedule, policy_scope, metadata).to_h
+      new(name, description, enabled, content, schedules, policy_scope, metadata).to_h
     end
 
     sequence(:name) { |n| "test-pipeline-execution-schedule-policy-#{n}" }
@@ -322,7 +338,7 @@ FactoryBot.define do
     sequence(:content) { |n| { include: [{ project: 'compliance-project', file: "compliance-pipeline-#{n}.yml" }] } }
     policy_scope { {} }
     metadata { {} }
-    schedule { { cadence: '0 0 * * *' } }
+    schedules { [{ type: "daily", start_time: "00:00", time_window: { value: 4000, distribution: 'random' } }] }
 
     trait :with_policy_scope do
       policy_scope do

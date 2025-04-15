@@ -12,10 +12,10 @@ module Search
 
       has_many :indices, class_name: '::Search::Zoekt::Index',
         foreign_key: :zoekt_enabled_namespace_id, inverse_of: :zoekt_enabled_namespace,
-        dependent: :nullify
+        dependent: :nullify # rubocop:disable Cop/ActiveRecordDependent -- legacy usage
       has_many :nodes, through: :indices
 
-      has_many :replicas, dependent: :destroy,
+      has_many :replicas, dependent: :destroy, # rubocop:disable Cop/ActiveRecordDependent -- legacy usage
         foreign_key: :zoekt_enabled_namespace_id, inverse_of: :zoekt_enabled_namespace
 
       validate :only_root_namespaces_can_be_indexed
@@ -24,8 +24,15 @@ module Search
       scope :preload_storage_statistics, -> { includes(namespace: :root_storage_statistics) }
       scope :recent, -> { order(id: :desc) }
       scope :search_enabled, -> { where(search: true) }
+      scope :search_disabled, -> { where(search: false) }
       scope :with_limit, ->(maximum) { limit(maximum) }
       scope :with_missing_indices, -> { left_joins(:indices).where(zoekt_indices: { zoekt_enabled_namespace_id: nil }) }
+      scope :with_rollout_blocked, -> do
+        where("zoekt_enabled_namespaces.metadata->>'last_rollout_failed_at' IS NOT NULL")
+      end
+      scope :with_rollout_allowed, -> do
+        where("zoekt_enabled_namespaces.metadata->>'last_rollout_failed_at' IS NULL")
+      end
       scope :with_all_ready_indices, -> do
         raw_sql = 'min(zoekt_indices.state) = :state AND max(zoekt_indices.state) = :state'
         joins(:indices).group(:id).having(raw_sql, state: Search::Zoekt::Index.states[:ready])

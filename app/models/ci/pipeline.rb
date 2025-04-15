@@ -18,12 +18,16 @@ module Ci
     include UpdatedAtFilterable
     include EachBatch
     include FastDestroyAll::Helpers
+    include Gitlab::InternalEventsTracking
 
     self.table_name = :p_ci_pipelines
     self.primary_key = :id
     self.sequence_name = :ci_pipelines_id_seq
 
     MAX_OPEN_MERGE_REQUESTS_REFS = 4
+    YAML_ERRORS_MAX_LENGTH = 100.kilobytes
+    MAX_SHA_LENGTH = 64
+    MAX_REF_LENGTH = 300
 
     PROJECT_ROUTE_AND_NAMESPACE_ROUTE = {
       project: [:project_feature, :route, { namespace: :route }]
@@ -176,7 +180,15 @@ module Ci
     validates :source, exclusion: { in: %w[unknown], unless: :importing? }, on: :create
     validates :project, presence: true
 
+    validates :ref, length: { maximum: MAX_REF_LENGTH }, if: :ref_changed?
+    validates :sha, length: { maximum: MAX_SHA_LENGTH }, if: :sha_changed?
+    validates :before_sha, length: { maximum: MAX_SHA_LENGTH }, if: :before_sha_changed?
+    validates :source_sha, length: { maximum: MAX_SHA_LENGTH }, if: :source_sha_changed?
+    validates :target_sha, length: { maximum: MAX_SHA_LENGTH }, if: :target_sha_changed?
+    validates :yaml_errors, bytesize: { maximum: -> { YAML_ERRORS_MAX_LENGTH } }, if: :yaml_errors_changed?
+
     after_create :keep_around_commits, unless: :importing?
+    after_commit :trigger_pipeline_status_change_subscription, if: :saved_change_to_status?
     after_commit :track_ci_pipeline_created_event, on: :create, if: :internal_pipeline?
     after_find :observe_age_in_minutes, unless: :importing?
 
@@ -329,13 +341,7 @@ module Ci
 
       after_transition any => ::Ci::Pipeline.completed_statuses do |pipeline|
         pipeline.run_after_commit do
-          if Feature.enabled?(:auto_merge_process_worker_pipeline, pipeline.project)
-            AutoMergeProcessWorker.perform_async({ 'pipeline_id' => self.id })
-          else
-            pipeline.all_merge_requests.with_auto_merge_enabled.each do |merge_request|
-              AutoMergeProcessWorker.perform_async(merge_request.id)
-            end
-          end
+          AutoMergeProcessWorker.perform_async({ 'pipeline_id' => self.id })
 
           if pipeline.auto_devops_source?
             self.class.auto_devops_pipelines_completed_total.increment(status: pipeline.status)
@@ -367,19 +373,22 @@ module Ci
       after_transition any => ::Ci::Pipeline.completed_statuses do |pipeline|
         pipeline.run_after_commit do
           ::Ci::JobArtifacts::TrackArtifactReportWorker.perform_async(pipeline.id)
+
+          track_internal_event(
+            'completed_pipeline_execution',
+            project: pipeline.project,
+            user: pipeline.user,
+            additional_properties: {
+              label: pipeline.status
+            }
+          )
         end
       end
 
       # This needs to be kept in sync with `Ci::PipelineRef#should_delete?`
       after_transition any => ::Ci::Pipeline.stopped_statuses do |pipeline|
         pipeline.run_after_commit do
-          if Feature.enabled?(:pipeline_delete_gitaly_refs_in_batches, pipeline.project)
-            pipeline.persistent_ref.async_delete
-          elsif Feature.enabled?(:pipeline_cleanup_ref_worker_async, pipeline.project)
-            ::Ci::PipelineCleanupRefWorker.perform_async(pipeline.id)
-          else
-            pipeline.persistent_ref.delete
-          end
+          Ci::Pipelines::ClearPersistentRefService.new(pipeline).execute # rubocop: disable CodeReuse/ServiceClass
         end
       end
 
@@ -451,6 +460,7 @@ module Ci
     scope :before_pipeline, ->(pipeline) { created_before_id(pipeline.id).outside_pipeline_family(pipeline) }
     scope :with_pipeline_source, ->(source) { where(source: source) }
     scope :preload_pipeline_metadata, -> { preload(:pipeline_metadata) }
+    scope :not_ref_protected, -> { where("#{quoted_table_name}.protected IS NOT true") }
 
     scope :outside_pipeline_family, ->(pipeline) do
       where.not(id: pipeline.same_family_pipeline_ids)
@@ -603,6 +613,10 @@ module Ci
       :ci_pipelines
     end
 
+    def trigger_pipeline_status_change_subscription
+      GraphqlTriggers.ci_pipeline_status_updated(self)
+    end
+
     def uses_needs?
       processables.where(scheduling_type: :dag).any?
     end
@@ -616,11 +630,11 @@ module Ci
     end
 
     def tags_count
-      Ci::Tagging.where(taggable: builds).count
+      Ci::BuildTag.in_partition(self).where(build: builds).count
     end
 
     def distinct_tags_count
-      Ci::Tagging.where(taggable: builds).count('distinct(tag_id)')
+      Ci::BuildTag.in_partition(self).where(build: builds).count('distinct(tag_id)')
     end
 
     def stages_names
@@ -710,7 +724,14 @@ module Ci
     end
 
     def retryable?
+      return false if archived?
+
       retryable_builds.any?
+    end
+
+    def archived?
+      archive_builds_older_than = Gitlab::CurrentSettings.current_application_settings.archive_builds_older_than
+      archive_builds_older_than.present? && created_at < archive_builds_older_than
     end
 
     def cancelable?
@@ -750,7 +771,7 @@ module Ci
     end
 
     def coverage
-      coverage_array = latest_statuses.map(&:coverage).compact
+      coverage_array = latest_statuses.filter_map(&:coverage)
       coverage_array.sum / coverage_array.size if coverage_array.size >= 1
     end
 
@@ -1284,6 +1305,24 @@ module Ci
       merge_request? && target_sha.present?
     end
 
+    def tag_pipeline?
+      tag?
+    end
+
+    def type
+      if merge_train_pipeline?
+        'merge_train'
+      elsif merged_result_pipeline?
+        'merged_result'
+      elsif merge_request?
+        'merge_request'
+      elsif tag_pipeline?
+        'tag'
+      else
+        'branch'
+      end
+    end
+
     def merge_request_ref?
       MergeRequest.merge_request_ref?(ref)
     end
@@ -1336,6 +1375,10 @@ module Ci
       Enums::Ci::Pipeline.dangling_sources.key?(source.to_sym)
     end
 
+    def only_workload_variables?
+      Enums::Ci::Pipeline.workload_sources.key?(source.to_sym)
+    end
+
     def source_ref_path
       if branch? || merge_request?
         Gitlab::Git::BRANCH_REF_PREFIX + source_ref.to_s
@@ -1355,9 +1398,7 @@ module Ci
     end
 
     def ensure_persistent_ref
-      return if persistent_ref.exist?
-
-      persistent_ref.create
+      Pipelines::CreatePersistentRefService.new(self).execute # rubocop: disable CodeReuse/ServiceClass
     end
 
     # For dependent bridge jobs we reset the upstream bridge recursively

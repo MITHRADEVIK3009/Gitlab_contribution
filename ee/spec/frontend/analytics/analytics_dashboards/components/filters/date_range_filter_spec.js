@@ -3,9 +3,10 @@ import { shallowMountExtended } from 'helpers/vue_test_utils_helper';
 import { createMockDirective, getBinding } from 'helpers/vue_mock_directive';
 import DateRangeFilter from 'ee/analytics/analytics_dashboards/components/filters/date_range_filter.vue';
 import {
+  DEFAULT_DATE_RANGE_OPTIONS,
   DATE_RANGE_OPTIONS,
-  DEFAULT_SELECTED_OPTION_INDEX,
   TODAY,
+  DEFAULT_SELECTED_DATE_RANGE_OPTION,
 } from 'ee/analytics/analytics_dashboards/components/filters/constants';
 import { dateRangeOptionToFilter } from 'ee/analytics/analytics_dashboards/components/filters/utils';
 
@@ -13,8 +14,9 @@ describe('DateRangeFilter', () => {
   /** @type {import('helpers/vue_test_utils_helper').ExtendedWrapper} */
   let wrapper;
 
-  const dateRangeOption = DATE_RANGE_OPTIONS.find((option) => !option.showDateRangePicker);
-  const customRangeOption = DATE_RANGE_OPTIONS.find((option) => option.showDateRangePicker);
+  const AVAILABLE_OPTIONS = DEFAULT_DATE_RANGE_OPTIONS.map((key) => DATE_RANGE_OPTIONS[key]);
+  const dateRangeOption = AVAILABLE_OPTIONS.find((option) => !option.showDateRangePicker);
+  const customRangeOption = AVAILABLE_OPTIONS.find((option) => option.showDateRangePicker);
 
   const createWrapper = (props = {}) => {
     wrapper = shallowMountExtended(DateRangeFilter, {
@@ -38,12 +40,12 @@ describe('DateRangeFilter', () => {
 
     it('renders a dropdown with the value set to the default selected option', () => {
       expect(findCollapsibleListBox().props().selected).toBe(
-        DATE_RANGE_OPTIONS[DEFAULT_SELECTED_OPTION_INDEX].key,
+        DATE_RANGE_OPTIONS[DEFAULT_SELECTED_DATE_RANGE_OPTION].key,
       );
     });
 
     it('renders a dropdown item for each option', () => {
-      DATE_RANGE_OPTIONS.forEach((option, idx) => {
+      AVAILABLE_OPTIONS.forEach((option, idx) => {
         expect(findCollapsibleListBox().props('items').at(idx).text).toBe(option.text);
       });
     });
@@ -60,7 +62,7 @@ describe('DateRangeFilter', () => {
 
       expect(helpIcon.props('name')).toBe('information-o');
       expect(helpIcon.attributes('title')).toBe(
-        'Dates and times are displayed in the UTC timezone',
+        'Dates and times are displayed in the UTC timezone.',
       );
       expect(tooltip).toBeDefined();
     });
@@ -80,9 +82,32 @@ describe('DateRangeFilter', () => {
     });
   });
 
+  describe('options', () => {
+    it('overrides the default options', () => {
+      const options = ['7d', 'today'];
+      createWrapper({ options });
+
+      const res = findCollapsibleListBox()
+        .props('items')
+        .map(({ value }) => value);
+
+      expect(res).toEqual(options);
+    });
+
+    it('filters out invalid options', () => {
+      createWrapper({ options: [...DEFAULT_DATE_RANGE_OPTIONS, '25d'] });
+
+      expect(
+        findCollapsibleListBox()
+          .props('items')
+          .map(({ value }) => value),
+      ).not.toContain('25d');
+    });
+  });
+
   describe('date range picker', () => {
     describe('by default', () => {
-      const { startDate, endDate } = DATE_RANGE_OPTIONS[DEFAULT_SELECTED_OPTION_INDEX];
+      const { startDate, endDate } = DATE_RANGE_OPTIONS[DEFAULT_SELECTED_DATE_RANGE_OPTION];
 
       beforeEach(() => {
         createWrapper({ startDate, endDate });
@@ -108,7 +133,7 @@ describe('DateRangeFilter', () => {
         expect(findDateRangePicker().props()).toMatchObject({
           toLabel: 'To',
           fromLabel: 'From',
-          tooltip: null,
+          tooltip: '',
           defaultMaxDate: TODAY,
           maxDateRange: 0,
           value: {
@@ -122,10 +147,22 @@ describe('DateRangeFilter', () => {
     });
 
     describe.each([
-      { dateRangeLimit: 0, expectedTooltip: null },
-      { dateRangeLimit: 1, expectedTooltip: 'Date range limited to 1 day' },
-      { dateRangeLimit: 12, expectedTooltip: 'Date range limited to 12 days' },
-      { dateRangeLimit: 31, expectedTooltip: 'Date range limited to 31 days' },
+      { dateRangeLimit: 0, expectedTooltip: 'Dates and times are displayed in the UTC timezone.' },
+      {
+        dateRangeLimit: 1,
+        expectedTooltip:
+          'Dates and times are displayed in the UTC timezone. Date range is limited to 1 day.',
+      },
+      {
+        dateRangeLimit: 12,
+        expectedTooltip:
+          'Dates and times are displayed in the UTC timezone. Date range is limited to 12 days.',
+      },
+      {
+        dateRangeLimit: 31,
+        expectedTooltip:
+          'Dates and times are displayed in the UTC timezone. Date range is limited to 31 days.',
+      },
     ])(
       'when given a date range limit of $dateRangeLimit',
       ({ dateRangeLimit, expectedTooltip }) => {
@@ -139,9 +176,9 @@ describe('DateRangeFilter', () => {
           await findCollapsibleListBox().vm.$emit('select', customRangeOption.key);
 
           expect(findDateRangePicker().props()).toMatchObject({
-            tooltip: expectedTooltip,
             maxDateRange: dateRangeLimit,
           });
+          expect(findHelpIcon().attributes('title')).toBe(expectedTooltip);
         });
       },
     );

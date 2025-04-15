@@ -1,22 +1,23 @@
 ---
 stage: none
 group: unassigned
-info: Any user with at least the Maintainer role can merge updates to this content. For details, see https://docs.gitlab.com/ee/development/development_processes.html#development-guidelines-review.
+info: Any user with at least the Maintainer role can merge updates to this content. For details, see https://docs.gitlab.com/development/development_processes/#development-guidelines-review.
+title: ClickHouse within GitLab
 ---
-
-# ClickHouse within GitLab
 
 This document gives a high-level overview of how to develop features using ClickHouse in the GitLab Rails application.
 
-NOTE:
+{{< alert type="note" >}}
+
 Most of the tooling and APIs are considered unstable.
+
+{{< /alert >}}
 
 ## GDK setup
 
 ### Setup ClickHouse server
 
 1. Install ClickHouse locally as described in [ClickHouse installation documentation](https://clickhouse.com/docs/en/install). If you use QuickInstall it will be installed in current directory, if you use Homebrew it will be installed to `/opt/homebrew/bin/clickhouse`
-1. Enable experimental services with `gdk config set gdk.experimental.ruby_services true`
 1. Add ClickHouse section to your `gdk.yml`. See [`gdk.example.yml`](https://gitlab.com/gitlab-org/gitlab-development-kit/-/blob/main/gdk.example.yml)
 1. Adjust the `gdk.yml` ClickHouse configuration file to point to your local ClickHouse installation and local data storage. E.g.
 
@@ -41,10 +42,10 @@ Most of the tooling and APIs are considered unstable.
    cp config/click_house.yml.example config/click_house.yml
    ```
 
-1. Create the database using the `clickhouse-client` CLI tool:
+1. Create the database using the bundled `clickhouse client`:
 
    ```shell
-   clickhouse client --port 9001
+   gdk clickhouse
    ```
 
    ```sql
@@ -62,6 +63,12 @@ ClickHouse::Client.select('SELECT 1', :main)
 ```
 
 ## Database schema and migrations
+
+To generate a ClickHouse database migration, execute:
+
+``` shell
+bundle exec rails generate gitlab:click_house:migration MIGRATION_CLASS_NAME
+```
 
 To run database migrations, execute:
 
@@ -224,8 +231,11 @@ CsvBuilder::Gzip.new(iterator, column_mapping).render do |tempfile|
 end
 ```
 
-NOTE:
+{{< alert type="note" >}}
+
 It's important to test and verify efficient batching of database records from PostgreSQL. Consider using the techniques described in the [Iterating tables in batches](../iterating_tables_in_batches.md).
+
+{{< /alert >}}
 
 ## Iterating over tables
 

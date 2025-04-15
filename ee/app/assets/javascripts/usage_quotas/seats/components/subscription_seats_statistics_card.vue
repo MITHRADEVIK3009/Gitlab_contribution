@@ -1,9 +1,7 @@
 <script>
-// eslint-disable-next-line no-restricted-imports
-import { mapGetters, mapState } from 'vuex';
 import { GlLink, GlTooltipDirective, GlSkeletonLoader } from '@gitlab/ui';
 import { PROMO_URL } from '~/constants';
-import { __, s__, sprintf } from '~/locale';
+import { __, s__, n__, sprintf } from '~/locale';
 import HelpIcon from '~/vue_shared/components/help_icon/help_icon.vue';
 import { getSubscriptionPermissionsData } from 'ee/fulfillment/shared_queries/subscription_actions_reason.customer.query.graphql';
 import UsageStatistics from 'ee/usage_quotas/components/usage_statistics.vue';
@@ -16,8 +14,24 @@ export default {
   directives: {
     GlTooltip: GlTooltipDirective,
   },
+  inject: ['hasNoSubscription', 'maxFreeNamespaceSeats', 'namespaceId', 'hasLimitedFreePlan'],
   props: {
     billableMembersCount: {
+      type: Number,
+      required: false,
+      default: 0,
+    },
+    hasFreePlan: {
+      type: Boolean,
+      required: false,
+      default: false,
+    },
+    activeTrial: {
+      type: Boolean,
+      required: false,
+      default: false,
+    },
+    seatsInSubscription: {
       type: Number,
       required: false,
       default: 0,
@@ -46,15 +60,6 @@ export default {
     },
   },
   computed: {
-    ...mapGetters(['hasFreePlan', 'isLoading']),
-    ...mapState([
-      'activeTrial',
-      'hasLimitedFreePlan',
-      'hasNoSubscription',
-      'maxFreeNamespaceSeats',
-      'namespaceId',
-      'seatsInSubscription',
-    ]),
     freeNamespaceSeatsLimitText() {
       return sprintf(s__('Billings|Free groups are limited to %{number} seats.'), {
         number: this.maxFreeNamespaceSeats,
@@ -63,13 +68,8 @@ export default {
     hasNoSeatsInSubscription() {
       return this.totalSeatsUsed == null;
     },
-    isDataLoading() {
-      return this.isLoading || this.$apollo.loading;
-    },
     percentage() {
-      if (this.hasFreePlan || this.hasNoSeatsInSubscription || this.activeTrial) {
-        return null;
-      }
+      if (this.hasFreePlan || this.hasNoSeatsInSubscription || this.activeTrial) return null;
       return Math.round((this.billableMembersCount * 100) / this.totalSeatsUsed);
     },
     seatsStatisticsText() {
@@ -78,8 +78,8 @@ export default {
       if (this.hasLimitedFreePlan) return s__('Billings|Seats in use / Seats available');
       return s__('Billings|Seats in use / Seats in subscription');
     },
-    shouldDisplayUnlimitedSeatText() {
-      return this.hasFreePlan;
+    shouldDisplayLimitedSeatText() {
+      return this.hasFreePlan || this.hasLimitedFreePlan || this.activeTrial;
     },
     totalSeatsUsed() {
       if (this.hasNoSubscription) {
@@ -108,16 +108,27 @@ export default {
         );
       return this.freeNamespaceSeatsLimitText;
     },
+    additionalInfo() {
+      if (this.maxFreeNamespaceSeats && (this.hasLimitedFreePlan || this.activeTrial)) {
+        return n__(
+          'Billings|Groups in the Free tier are limited to %d seat',
+          'Billings|Groups in the Free tier are limited to %d seats',
+          this.maxFreeNamespaceSeats,
+        );
+      }
+
+      return s__('Billings|You have unlimited seat count.');
+    },
   },
 };
 </script>
 
 <template>
   <div
-    class="gl-border gl-rounded-base gl-border-section gl-bg-section gl-p-5"
+    class="gl-border gl-rounded-base gl-border-section gl-bg-section gl-p-6"
     data-testid="container"
   >
-    <div v-if="isDataLoading">
+    <div v-if="$apollo.loading">
       <gl-skeleton-loader :height="64">
         <rect width="140" height="30" x="5" y="0" rx="4" />
         <rect width="240" height="10" x="5" y="40" rx="4" />
@@ -145,8 +156,8 @@ export default {
               <help-icon />
             </gl-link>
           </p>
-          <p v-if="shouldDisplayUnlimitedSeatText" class="border-top pt-3 gl-mt-5">
-            {{ s__('Billings|You have unlimited seat count.') }}
+          <p v-if="shouldDisplayLimitedSeatText" class="border-top pt-3 gl-mt-5">
+            {{ additionalInfo }}
           </p>
         </template>
       </usage-statistics>

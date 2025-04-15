@@ -11,10 +11,11 @@ module SecurityHelper
       instance_dashboard_settings_path: settings_security_dashboard_path,
       vulnerabilities_export_endpoint: expose_path(api_v4_security_vulnerability_exports_path),
       can_admin_vulnerability: can_admin_vulnerability?,
-      false_positive_doc_url: help_page_path('user/application_security/vulnerabilities/index.md'),
+      false_positive_doc_url: help_page_path('user/application_security/vulnerabilities/_index.md'),
       can_view_false_positive: can_view_false_positive?,
       has_projects: instance_security_dashboard.has_projects?.to_s,
-      dismissal_descriptions: dismissal_descriptions.to_json
+      dismissal_descriptions: dismissal_descriptions.to_json,
+      show_retention_alert: ::Gitlab.com?.to_s # rubocop:disable Gitlab/AvoidGitlabInstanceChecks -- reason: only needed to show the banner for .com users temporarily
     }
   end
 

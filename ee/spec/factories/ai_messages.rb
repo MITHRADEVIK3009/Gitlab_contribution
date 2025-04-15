@@ -16,6 +16,7 @@ FactoryBot.define do
     client_subscription_id { nil }
     type { nil }
     chunk_id { nil }
+    thread { nil }
     agent_version_id { nil }
     add_attribute(:context) { {} }
 
@@ -63,6 +64,10 @@ FactoryBot.define do
 
     trait :generate_commit_message do
       ai_action { :generate_commit_message }
+    end
+
+    trait :description_composer do
+      ai_action { :description_composer }
     end
 
     trait :summarize_review do

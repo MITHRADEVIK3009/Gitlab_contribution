@@ -83,11 +83,19 @@ RSpec.configure do |config|
       # (which affects tests within that page) but it will eventually be moved to its own page for the MVC.
       # See https://gitlab.com/groups/gitlab-org/-/epics/14243.
       stub_feature_flags(ci_tanukey_ui: false)
+
+      # Model/Table extraction will span multiple MRs and milestones, will remove this when we're
+      # close to finished. See https://gitlab.com/groups/gitlab-org/-/epics/17390 for refactor plan.
+      stub_feature_flags(extract_admin_roles_from_member_roles: false)
     end
   end
 
   config.before(:example, :gitlab_secrets_manager) do
-    SecretsManagement::OpenbaoTestSetup.start_server_and_proxy
+    rsa_key = OpenSSL::PKey::RSA.generate(3072)
+    stub_application_setting(ci_jwt_signing_key: rsa_key.to_s)
+
+    SecretsManagement::OpenbaoTestSetup.start_server
+    SecretsManagement::OpenbaoTestSetup.configure_jwt_auth(rsa_key.public_key.to_s)
   end
 
   config.after(:example, :gitlab_secrets_manager) do
@@ -95,6 +103,7 @@ RSpec.configure do |config|
     # all we're handling in the secrets manager for now. We can add more
     # things to clean up here later on as we add more features.
     clean_all_kv_secrets_engines
+    clean_all_pipeline_jwt_engines
     clean_all_policies
   end
 end

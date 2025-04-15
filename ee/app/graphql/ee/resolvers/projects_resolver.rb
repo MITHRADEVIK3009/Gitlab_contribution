@@ -7,31 +7,23 @@ module EE
       extend ::Gitlab::Utils::Override
 
       prepended do
-        argument :aimed_for_deletion, GraphQL::Types::Boolean,
-          required: false,
-          description: 'Return only projects marked for deletion.'
         argument :include_hidden, GraphQL::Types::Boolean,
           required: false,
           description: 'Include hidden projects.'
-        argument :marked_for_deletion_on, ::Types::DateType,
-          required: false,
-          description: 'Date when the project was marked for deletion.'
+
+        before_connection_authorization do |projects, current_user|
+          ::Preloaders::UserMaxAccessLevelInProjectsPreloader.new(projects, current_user).execute
+          ::Preloaders::UserMemberRolesInProjectsPreloader.new(projects: projects, user: current_user).execute
+        end
       end
 
       private
 
-      override :preloads
-      def preloads
-        super.merge(
-          has_jira_vulnerability_issue_creation_enabled: [:jira_imports, :jira_integration],
-          merge_requests_disable_committers_approval: [{ group: :group_merge_request_approval_setting }],
-          ai_xray_reports: [:xray_reports]
-        )
-      end
-
       override :finder_params
       def finder_params(args)
-        super(args).merge(args.slice(:aimed_for_deletion, :include_hidden, :marked_for_deletion_on))
+        super(args)
+          .merge(args.slice(:include_hidden))
+          .merge(filter_expired_saml_session_projects: true)
       end
     end
   end

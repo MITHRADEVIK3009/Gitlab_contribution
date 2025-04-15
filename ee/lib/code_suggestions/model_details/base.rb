@@ -20,11 +20,16 @@ module CodeSuggestions
       end
 
       def feature_name
-        if self_hosted?
-          :self_hosted_models
-        else
-          :code_suggestions
-        end
+        return :amazon_q_integration if ::Ai::AmazonQ.connected?
+        return :self_hosted_models if self_hosted?
+
+        :code_suggestions
+      end
+
+      def licensed_feature
+        return :amazon_q if ::Ai::AmazonQ.connected?
+
+        :ai_features
       end
 
       def feature_disabled?

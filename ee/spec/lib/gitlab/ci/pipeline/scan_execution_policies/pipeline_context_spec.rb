@@ -73,7 +73,9 @@ RSpec.describe Gitlab::Ci::Pipeline::ScanExecutionPolicies::PipelineContext, fea
       it { is_expected.to be(false) }
     end
 
-    context 'when no scan execution policies are associated with the project in the database' do
+    # TODO: Enable this after https://gitlab.com/gitlab-org/gitlab/-/issues/515866 is fixed
+    context 'when no scan execution policies are associated with the project in the database',
+      skip: 'Temporarily skipped due to inconsistent database state' do
       let!(:db_policies) { [] }
 
       it { is_expected.to be(false) }
@@ -105,8 +107,69 @@ RSpec.describe Gitlab::Ci::Pipeline::ScanExecutionPolicies::PipelineContext, fea
   end
 
   describe '#active_scan_execution_actions' do
-    it 'returns the active scan execution actions' do
-      expect(context.active_scan_execution_actions).to match_array(policy[:actions])
+    subject(:actions) { context.active_scan_execution_actions }
+
+    it { is_expected.to match_array(policy[:actions]) }
+
+    describe 'action limits' do
+      let(:policies) { [policy, other_policy] }
+      let(:other_policy) do
+        build(:scan_execution_policy, actions: [
+          { scan: 'sast' },
+          { scan: 'sast_iac' },
+          { scan: 'container_scanning' }
+        ])
+      end
+
+      let(:action_limit) { 2 }
+
+      let(:all_actions) { policy[:actions] + other_policy[:actions] }
+      let(:limited_actions) { policy[:actions].first(action_limit) + other_policy[:actions].first(action_limit) }
+
+      before do
+        allow(Gitlab::CurrentSettings).to receive(:scan_execution_policies_action_limit).and_return(action_limit)
+      end
+
+      it { is_expected.to match_array(limited_actions) }
+
+      context 'when feature flag "scan_execution_policy_action_limit" is disabled' do
+        before do
+          stub_feature_flags(scan_execution_policy_action_limit: false)
+        end
+
+        it { is_expected.to match_array(all_actions) }
+      end
+    end
+
+    context 'when source is defined in the policy' do
+      let(:policies) { [policy] }
+      let(:policy) do
+        build(:scan_execution_policy,
+          actions: [
+            { scan: 'dast', site_profile: 'Site Profile', scanner_profile: 'Scanner Profile' },
+            { scan: 'secret_detection' },
+            { scan: 'dependency_scanning' }
+          ],
+          rules: [
+            { type: 'pipeline', branches: %w[master], pipeline_sources: { including: [policy_pipeline_source] } }
+          ])
+      end
+
+      context 'when matches pipeline source' do
+        let(:policy_pipeline_source) { source }
+
+        it 'returns the active scan execution actions' do
+          expect(context.active_scan_execution_actions).to match_array(policy[:actions])
+        end
+      end
+
+      context 'when does not match pipeline source' do
+        let(:policy_pipeline_source) { 'api' }
+
+        it 'returns empty array' do
+          expect(context.active_scan_execution_actions).to be_empty
+        end
+      end
     end
   end
 
@@ -156,6 +219,16 @@ RSpec.describe Gitlab::Ci::Pipeline::ScanExecutionPolicies::PipelineContext, fea
       end
 
       it { is_expected.to be(false) }
+    end
+  end
+
+  describe '#job_injected?' do
+    it 'stores array of job names' do
+      context.collect_injected_job_names([:job1, "job-2"])
+
+      expect(context.job_injected?(instance_double(::Ci::Build, name: 'job1'))).to be(true)
+      expect(context.job_injected?(instance_double(::Ci::Build, name: 'job-2'))).to be(true)
+      expect(context.job_injected?(instance_double(::Ci::Build, name: 'job3'))).to be(false)
     end
   end
 end

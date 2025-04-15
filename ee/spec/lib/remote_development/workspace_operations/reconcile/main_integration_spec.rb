@@ -8,9 +8,21 @@ RSpec.describe RemoteDevelopment::WorkspaceOperations::Reconcile::Main, "Integra
 
   shared_examples 'workspace lifecycle management expectations' do |expected_desired_state:|
     it "sets desired_state to #{expected_desired_state}" do
-      response = subject
       expect(response[:message]).to be_nil
-      expect(response.dig(:payload, :workspace_rails_infos)).not_to be_nil
+
+      response => {
+        payload: {
+          workspace_rails_infos: [
+            *_,
+            {
+              desired_state: actual_desired_state
+            },
+            *_
+          ]
+        }
+      }
+
+      expect(actual_desired_state).to eq(expected_desired_state)
 
       expect(workspace.reload.desired_state).to eq(expected_desired_state)
     end
@@ -18,7 +30,6 @@ RSpec.describe RemoteDevelopment::WorkspaceOperations::Reconcile::Main, "Integra
 
   shared_examples 'includes settings in payload' do
     it 'returns expected settings' do
-      response = subject
       settings = response.fetch(:payload).fetch(:settings)
 
       expect(settings[:full_reconciliation_interval_seconds]).to eq full_reconciliation_interval_seconds
@@ -34,11 +45,37 @@ RSpec.describe RemoteDevelopment::WorkspaceOperations::Reconcile::Main, "Integra
     end
 
     it 'uses versioned config values' do
-      config_to_apply =
-        YAML.load_stream(response.dig(:payload, :workspace_rails_infos, 0, :config_to_apply))
+      # Verify that the new versioned value is used in the workspace. This is an attempt to avoid an occasional flake
+      # where the tests seem to not detect the existence of the new paper_trail reified version. These assertions
+      # will help narrow down if there is some race condition or caching issue with the versioning logic.
+      expect(workspaces_agent_config.dns_zone).to eq(new_dns_zone)
+      expect(agent.workspaces.first.workspaces_agent_config.dns_zone).to eq(dns_zone)
 
-      service = config_to_apply.find { |config| config["kind"] == "Service" }.to_h
-      host_template_annotation = service.dig("metadata", "annotations", "workspaces.gitlab.com/host-template")
+      response => {
+        payload: {
+          workspace_rails_infos: [
+            {
+              config_to_apply: config_to_apply_yaml_stream
+            },
+            *_
+          ]
+        }
+      }
+
+      config_to_apply = yaml_safe_load_stream_symbolized(config_to_apply_yaml_stream)
+
+      config_to_apply => [
+        *_,
+        {
+          kind: "Service",
+          metadata: {
+            annotations: {
+              "workspaces.gitlab.com/host-template": host_template_annotation
+            }
+          }
+        },
+        *_
+      ]
 
       expect(host_template_annotation).to include(dns_zone)
       expect(host_template_annotation).not_to include(new_dns_zone)
@@ -47,7 +84,9 @@ RSpec.describe RemoteDevelopment::WorkspaceOperations::Reconcile::Main, "Integra
 
   let_it_be(:image_pull_secrets) { [{ name: "secret-name", namespace: "secret-namespace" }] }
   let_it_be(:dns_zone) { 'workspaces.localdev.me' }
+  # noinspection RubyArgCount --https://handbook.gitlab.com/handbook/tools-and-tips/editors-and-ides/jetbrains-ides/tracked-jetbrains-issues/#ruby-31542
   let_it_be(:user) { create(:user) }
+  # noinspection RubyArgCount --https://handbook.gitlab.com/handbook/tools-and-tips/editors-and-ides/jetbrains-ides/tracked-jetbrains-issues/#ruby-31542
   let_it_be(:agent, refind: true) { create(:cluster_agent) }
   let_it_be(:workspaces_agent_config, refind: true) do
     create(:workspaces_agent_config, dns_zone: dns_zone, agent: agent, image_pull_secrets: image_pull_secrets)
@@ -131,7 +170,7 @@ RSpec.describe RemoteDevelopment::WorkspaceOperations::Reconcile::Main, "Integra
       let(:expected_desired_state) { desired_state }
       let(:expected_actual_state) { actual_state }
       let(:expected_deployment_resource_version) { deployment_resource_version_from_agent }
-      let(:expected_config_to_apply) { nil }
+      let(:expected_config_to_apply_yaml_stream) { "" }
       let(:error_from_agent) { nil }
 
       let(:workspace_agent_info) do
@@ -154,7 +193,7 @@ RSpec.describe RemoteDevelopment::WorkspaceOperations::Reconcile::Main, "Integra
           desired_state: expected_desired_state,
           actual_state: expected_actual_state,
           deployment_resource_version: expected_deployment_resource_version,
-          config_to_apply: expected_config_to_apply,
+          config_to_apply: expected_config_to_apply_yaml_stream,
           image_pull_secrets: image_pull_secrets
         }
       end
@@ -189,6 +228,7 @@ RSpec.describe RemoteDevelopment::WorkspaceOperations::Reconcile::Main, "Integra
             force_include_all_resources: false
           )
           workspace.update!(desired_state_updated_at: desired_state_updated_at)
+          workspace.update!(actual_state_updated_at: actual_state_updated_at)
           workspace
         end
 
@@ -196,7 +236,8 @@ RSpec.describe RemoteDevelopment::WorkspaceOperations::Reconcile::Main, "Integra
           let(:desired_state) { RemoteDevelopment::WorkspaceOperations::States::RUNNING }
           let(:actual_state) { RemoteDevelopment::WorkspaceOperations::States::RUNNING }
           let(:created_at) { max_hours_before_termination.hours.ago + 1.minute }
-          let(:desired_state_updated_at) { workspaces_agent_config.max_active_hours_before_stop.hours.ago - 1.minute }
+          let(:desired_state_updated_at) { workspaces_agent_config.max_active_hours_before_stop.hours.ago - 70.seconds }
+          let(:actual_state_updated_at) { workspaces_agent_config.max_active_hours_before_stop.hours.ago - 1.minute }
 
           it_behaves_like 'workspace lifecycle management expectations',
             expected_desired_state: RemoteDevelopment::WorkspaceOperations::States::STOPPED
@@ -207,6 +248,10 @@ RSpec.describe RemoteDevelopment::WorkspaceOperations::Reconcile::Main, "Integra
           let(:actual_state) { RemoteDevelopment::WorkspaceOperations::States::STOPPED }
           let(:created_at) { max_hours_before_termination.hours.ago + 1.minute }
           let(:desired_state_updated_at) do
+            workspaces_agent_config.max_stopped_hours_before_termination.hours.ago - 70.seconds
+          end
+
+          let(:actual_state_updated_at) do
             workspaces_agent_config.max_stopped_hours_before_termination.hours.ago - 1.minute
           end
 
@@ -238,6 +283,18 @@ RSpec.describe RemoteDevelopment::WorkspaceOperations::Reconcile::Main, "Integra
           )
         end
 
+        let(:expected_config_to_apply_yaml_stream) do
+          create_config_to_apply_yaml_stream(
+            workspace: workspace,
+            started: true,
+            include_all_resources: true,
+            egress_ip_rules: egress_ip_rules,
+            max_resources_per_workspace: max_resources_per_workspace,
+            default_resources_per_workspace_container: default_resources_per_workspace_container,
+            image_pull_secrets: workspace.workspaces_agent_config.image_pull_secrets
+          )
+        end
+
         it 'returns proper workspace_rails_info entry with no config to apply' do
           # verify initial states in db (sanity check of match between factory and fixtures)
           expect(workspace.desired_state).to eq(desired_state)
@@ -258,8 +315,9 @@ RSpec.describe RemoteDevelopment::WorkspaceOperations::Reconcile::Main, "Integra
           # test the config to apply first to get a more specific diff if it fails
           provisioned_workspace_rails_info =
             workspace_rails_infos.detect { |info| info.fetch(:name) == workspace.name }
-          # Since the workspace is now in Error state, the config should not be returned to the agent
-          expect(provisioned_workspace_rails_info.fetch(:config_to_apply)).to be_nil
+          # Even though the workspace is now in Error state, we will continue returning the config to the agent
+          # if it would have been returned in the normal case, in case the error is transient
+          expect(provisioned_workspace_rails_info.fetch(:config_to_apply)).to eq(expected_config_to_apply_yaml_stream)
 
           # then test everything in the infos
           expect(workspace_rails_infos).to eq(expected_workspace_rails_infos)
@@ -276,7 +334,7 @@ RSpec.describe RemoteDevelopment::WorkspaceOperations::Reconcile::Main, "Integra
             agent: agent, user: user, force_include_all_resources: false)
         end
 
-        let(:invalid_devfile_yaml) { read_devfile_yaml('example.invalid-extra-field-devfile.yaml') }
+        let(:invalid_devfile_yaml) { read_devfile_yaml('example.invalid-extra-field-devfile.yaml.erb') }
 
         let(:workspace2_agent_info) do
           create_workspace_agent_info_hash(
@@ -299,7 +357,7 @@ RSpec.describe RemoteDevelopment::WorkspaceOperations::Reconcile::Main, "Integra
             desired_state: expected_desired_state,
             actual_state: expected_actual_state,
             deployment_resource_version: expected_deployment_resource_version,
-            config_to_apply: nil,
+            config_to_apply: "",
             image_pull_secrets: image_pull_secrets
           }
         end
@@ -322,7 +380,7 @@ RSpec.describe RemoteDevelopment::WorkspaceOperations::Reconcile::Main, "Integra
 
           workspace2_rails_info =
             workspace_rails_infos.detect { |info| info.fetch(:name) == workspace2.name }
-          expect(workspace2_rails_info.fetch(:config_to_apply)).to be_nil
+          expect(workspace2_rails_info.fetch(:config_to_apply)).to eq("")
 
           # then test everything in the infos
           expect(workspace_rails_infos).to eq(expected_workspace_rails_infos)
@@ -332,29 +390,29 @@ RSpec.describe RemoteDevelopment::WorkspaceOperations::Reconcile::Main, "Integra
       context 'with timestamp precondition checks' do
         # rubocop:disable RSpec/ExpectInHook -- We want it this way - this before/after expectation structure reads clearly and cohesively for checking the timestamps before and after
         before do
-          # Ensure that both desired_state_updated_at and responded_to_agent_at are before Time.current,
-          # so that we can test for any necessary differences after processing updates them
+          # Ensure that both desired_state_updated_at, actual_stated_updated_at, and responded_to_agent_at are
+          # before Time.current, so that we can test for any necessary differences after processing updates them
           # noinspection RubyResolve - https://handbook.gitlab.com/handbook/tools-and-tips/editors-and-ides/jetbrains-ides/tracked-jetbrains-issues/#ruby-31542
           expect(workspace.desired_state_updated_at).to be_before(Time.current)
+          expect(workspace.actual_state_updated_at).to be_before(Time.current)
           # noinspection RubyResolve - https://handbook.gitlab.com/handbook/tools-and-tips/editors-and-ides/jetbrains-ides/tracked-jetbrains-issues/#ruby-31542
           expect(workspace.responded_to_agent_at).to be_before(Time.current)
         end
 
+        # noinspection RubyResolve - https://handbook.gitlab.com/handbook/tools-and-tips/editors-and-ides/jetbrains-ides/tracked-jetbrains-issues/#ruby-31542
         after do
           # After processing, the responded_to_agent_at should always have been updated
           workspace.reload
-          # noinspection RubyResolve - https://handbook.gitlab.com/handbook/tools-and-tips/editors-and-ides/jetbrains-ides/tracked-jetbrains-issues/#ruby-31542
-          expect(workspace.responded_to_agent_at)
-            .not_to be_before(workspace.desired_state_updated_at)
+          expect(workspace.responded_to_agent_at).not_to be_before(workspace.desired_state_updated_at)
+          expect(workspace.responded_to_agent_at).not_to be_before(workspace.actual_state_updated_at)
         end
         # rubocop:enable RSpec/ExpectInHook
 
         context 'when desired_state matches actual_state' do
           # rubocop:todo RSpec/ExpectInHook -- This could be moved to a shared example
           before do
-            # noinspection RubyResolve - https://handbook.gitlab.com/handbook/tools-and-tips/editors-and-ides/jetbrains-ides/tracked-jetbrains-issues/#ruby-31542
-            expect(workspace.responded_to_agent_at)
-              .to be_after(workspace.desired_state_updated_at)
+            expect(workspace.responded_to_agent_at).to be_after(workspace.desired_state_updated_at)
+            expect(workspace.responded_to_agent_at).to be_after(workspace.actual_state_updated_at)
           end
           # rubocop:enable RSpec/ExpectInHook
 
@@ -409,11 +467,13 @@ RSpec.describe RemoteDevelopment::WorkspaceOperations::Reconcile::Main, "Integra
 
         context 'when desired_state does not match actual_state' do
           let(:deployment_resource_version_from_agent) { workspace.deployment_resource_version }
+          let(:expected_value_for_desired_state_is_terminated) { false }
 
-          let(:expected_config_to_apply) do
-            create_config_to_apply(
+          let(:expected_config_to_apply_yaml_stream) do
+            create_config_to_apply_yaml_stream(
               workspace: workspace,
               started: expected_value_for_started,
+              desired_state_is_terminated: expected_value_for_desired_state_is_terminated,
               egress_ip_rules: egress_ip_rules,
               max_resources_per_workspace: max_resources_per_workspace,
               default_resources_per_workspace_container: default_resources_per_workspace_container,
@@ -426,8 +486,8 @@ RSpec.describe RemoteDevelopment::WorkspaceOperations::Reconcile::Main, "Integra
           # rubocop:disable RSpec/ExpectInHook -- This could be moved to a shared example
           before do
             # noinspection RubyResolve - https://handbook.gitlab.com/handbook/tools-and-tips/editors-and-ides/jetbrains-ides/tracked-jetbrains-issues/#ruby-31542
-            expect(workspace.responded_to_agent_at)
-              .to be_before(workspace.desired_state_updated_at)
+            expect(workspace.responded_to_agent_at).to be_before(workspace.desired_state_updated_at)
+            expect(workspace.responded_to_agent_at).to be_after(workspace.actual_state_updated_at)
           end
           # rubocop:enable RSpec/ExpectInHook
 
@@ -449,10 +509,12 @@ RSpec.describe RemoteDevelopment::WorkspaceOperations::Reconcile::Main, "Integra
                 .to eq(expected_deployment_resource_version)
 
               # test the config to apply first to get a more specific diff if it fails
-              provisioned_workspace_rails_info =
-                workspace_rails_infos.detect { |info| info.fetch(:name) == workspace.name }
-              expect(provisioned_workspace_rails_info.fetch(:config_to_apply))
-                .to eq(expected_workspace_rails_info.fetch(:config_to_apply))
+              actual_workspace_rails_info = workspace_rails_infos.detect { |info| info.fetch(:name) == workspace.name }
+              actual_config_to_apply =
+                yaml_safe_load_stream_symbolized(actual_workspace_rails_info.fetch(:config_to_apply))
+              expected_config_to_apply =
+                yaml_safe_load_stream_symbolized(expected_workspace_rails_info.fetch(:config_to_apply))
+              expect(actual_config_to_apply).to eq(expected_config_to_apply)
 
               # then test everything in the infos
               expect(workspace_rails_infos).to eq(expected_workspace_rails_infos)
@@ -462,6 +524,7 @@ RSpec.describe RemoteDevelopment::WorkspaceOperations::Reconcile::Main, "Integra
           context 'when desired_state is Terminated' do
             let(:desired_state) { RemoteDevelopment::WorkspaceOperations::States::TERMINATED }
             let(:expected_value_for_started) { false }
+            let(:expected_value_for_desired_state_is_terminated) { true }
 
             it 'returns proper workspace_rails_info entry with config_to_apply' do
               # verify initial states in db (sanity check of match between factory and fixtures)
@@ -520,8 +583,8 @@ RSpec.describe RemoteDevelopment::WorkspaceOperations::Reconcile::Main, "Integra
             let(:expected_actual_state) { RemoteDevelopment::WorkspaceOperations::States::UNKNOWN }
             let(:expected_value_for_started) { false }
 
-            let(:expected_config_to_apply) do
-              create_config_to_apply(
+            let(:expected_config_to_apply_yaml_stream) do
+              create_config_to_apply_yaml_stream(
                 workspace: workspace,
                 started: expected_value_for_started,
                 egress_ip_rules: egress_ip_rules,
@@ -542,10 +605,11 @@ RSpec.describe RemoteDevelopment::WorkspaceOperations::Reconcile::Main, "Integra
               config_to_apply_hash = YAML.safe_load(
                 response[:payload].fetch(:workspace_rails_infos)[0][:config_to_apply]
               )
-              expected_config_to_apply_hash = YAML.safe_load(expected_config_to_apply)
+              expected_config_to_apply_hash = YAML.safe_load(expected_config_to_apply_yaml_stream)
               expect(config_to_apply_hash).to eq(expected_config_to_apply_hash)
 
-              expect(response[:payload][:workspace_rails_infos][0][:config_to_apply]).to eq(expected_config_to_apply)
+              expect(response[:payload][:workspace_rails_infos][0][:config_to_apply])
+                .to eq(expected_config_to_apply_yaml_stream)
 
               expect(response[:payload][:workspace_rails_infos]).to eq(expected_workspace_rails_infos)
             end
@@ -571,7 +635,8 @@ RSpec.describe RemoteDevelopment::WorkspaceOperations::Reconcile::Main, "Integra
           current_actual_state: RemoteDevelopment::WorkspaceOperations::States::STOPPED,
           workspace_exists: false,
           workspace_variables_environment: {},
-          workspace_variables_file: {}
+          workspace_variables_file: {},
+          workspace_variables_additional_data: {}
         )
       end
 
@@ -600,13 +665,14 @@ RSpec.describe RemoteDevelopment::WorkspaceOperations::Reconcile::Main, "Integra
       let(:actual_state) { RemoteDevelopment::WorkspaceOperations::States::CREATION_REQUESTED }
 
       let_it_be(:unprovisioned_workspace) do
+        # noinspection RubyArgCount --https://handbook.gitlab.com/handbook/tools-and-tips/editors-and-ides/jetbrains-ides/tracked-jetbrains-issues/#ruby-31542
         create(:workspace, :unprovisioned, agent: agent, user: user)
       end
 
       let(:workspace_agent_infos) { [] }
 
-      let(:expected_config_to_apply) do
-        create_config_to_apply(
+      let(:expected_config_to_apply_yaml_stream) do
+        create_config_to_apply_yaml_stream(
           workspace: unprovisioned_workspace,
           started: expected_value_for_started,
           include_all_resources: true,
@@ -624,7 +690,7 @@ RSpec.describe RemoteDevelopment::WorkspaceOperations::Reconcile::Main, "Integra
           desired_state: desired_state,
           actual_state: actual_state,
           deployment_resource_version: nil,
-          config_to_apply: expected_config_to_apply,
+          config_to_apply: expected_config_to_apply_yaml_stream,
           image_pull_secrets: image_pull_secrets
         }
       end

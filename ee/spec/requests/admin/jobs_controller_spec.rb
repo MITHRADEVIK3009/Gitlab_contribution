@@ -18,14 +18,13 @@ RSpec.describe Admin::JobsController, feature_category: :fleet_visibility do
       get admin_jobs_path
     end
 
-    context 'with a non-admin user' do
-      let_it_be(:user) { non_admin_user }
+    context 'with a non-admin user', :enable_admin_mode do
+      let_it_be_with_refind(:user) { non_admin_user }
 
       it { is_expected.to have_gitlab_http_status(:not_found) }
 
       context 'when assigned an admin custom role with read_admin_cicd enabled' do
-        let_it_be(:role) { create(:member_role, :admin, :read_admin_cicd) }
-        let_it_be(:user_member_role) { create(:user_member_role, member_role: role, user: user) }
+        let_it_be(:role) { create(:admin_member_role, :read_admin_cicd, user: user) }
 
         it { is_expected.to have_gitlab_http_status(:ok) }
       end

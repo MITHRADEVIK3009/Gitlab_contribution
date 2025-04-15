@@ -25,7 +25,7 @@ RSpec.describe Admin::GitlabDuoController, :cloud_licenses, feature_category: :a
       end
 
       context 'when duo pro addon is purchased' do
-        let_it_be(:add_on_purchase) { create(:gitlab_subscription_add_on_purchase, :gitlab_duo_pro, :active) }
+        let_it_be(:add_on_purchase) { create(:gitlab_subscription_add_on_purchase, :duo_pro, :active) }
 
         it 'renders the activation form' do
           get admin_gitlab_duo_path
@@ -95,41 +95,31 @@ RSpec.describe Admin::GitlabDuoController, :cloud_licenses, feature_category: :a
 
       context 'when instance is on GitLab.com' do
         before do
-          allow(Gitlab).to receive(:com?).and_return(true)
+          stub_saas_features(gitlab_com_subscriptions: true)
         end
 
-        it_behaves_like 'hides gitlab duo path'
-      end
-
-      context 'for AmazonQ banner' do
-        using RSpec::Parameterized::TableSyntax
-
-        let_it_be(:amazon_q_banner) { s_('AmazonQ|Configure GitLab Duo with Amazon Q (Beta)') }
-
-        where(:amazon_q_available, :amazon_q_connected, :expected_banner) do
-          true   | true   | false
-          true   | false  | true
-          false  | true   | false
-          false  | false  | false
-        end
-
-        with_them do
+        context 'when the license is paid' do
           before do
-            allow(::Ai::AmazonQ).to receive_messages(
-              feature_available?: amazon_q_available,
-              connected?: amazon_q_connected
-            )
+            allow(License).to receive(:current).and_return(build(:license, plan: License::PREMIUM_PLAN))
           end
 
-          it 'displays banner only when amazon q is available and connected' do
-            get admin_gitlab_duo_path
+          it_behaves_like 'renders the activation form'
+        end
 
-            if expected_banner
-              expect(response.body).to include(amazon_q_banner)
-            else
-              expect(response.body).not_to include(amazon_q_banner)
-            end
+        context 'when the instance has a non-paid license' do
+          before do
+            allow(License).to receive(:current).and_return(build(:license, plan: License::LEGACY_LICENSE_TYPE))
           end
+
+          it_behaves_like 'hides gitlab duo path'
+        end
+
+        context 'when the instance does not have a license' do
+          before do
+            allow(License).to receive(:current).and_return(nil)
+          end
+
+          it_behaves_like 'hides gitlab duo path'
         end
       end
     end

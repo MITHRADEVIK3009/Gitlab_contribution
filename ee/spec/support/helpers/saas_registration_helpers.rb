@@ -243,6 +243,7 @@ module SaasRegistrationHelpers
   end
 
   def expect_to_see_import_form
+    stub_feature_flags(new_project_creation_form: false)
     expect_to_see_group_and_project_creation_form
     expect(page).to have_content('GitLab export')
   end
@@ -431,7 +432,6 @@ module SaasRegistrationHelpers
       state: 'FL',
       website_url: 'https://gitlab.com',
       # these are the passed through params
-      role: 'software_developer',
       registration_objective: 'other',
       jobs_to_be_done_other: 'My reason'
     ).permit!

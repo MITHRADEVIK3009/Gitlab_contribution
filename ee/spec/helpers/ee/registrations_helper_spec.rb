@@ -46,53 +46,11 @@ RSpec.describe EE::RegistrationsHelper, feature_category: :user_management do
       })
     end
 
-    context 'when fetch_arkose_data_exchange_payload feature flag is disabled' do
-      it 'does not include data_exchange_payload_path' do
-        stub_feature_flags(fetch_arkose_data_exchange_payload: false)
-
-        expect(data.keys).not_to include(:data_exchange_payload_path)
-      end
-    end
-
     context 'when data exchange payload is nil' do
       let(:data_exchange_payload) { nil }
 
       it 'does not include data_exchange_payload' do
         expect(data.keys).not_to include(:data_exchange_payload)
-      end
-    end
-  end
-
-  describe '#display_password_requirements?' do
-    subject(:display_password_requirements?) { helper.display_password_requirements? }
-
-    context 'when password complexity feature is not available' do
-      it { is_expected.to be(false) }
-    end
-
-    context 'when password complexity feature is available' do
-      before do
-        stub_licensed_features(password_complexity: true)
-      end
-
-      it { is_expected.to be(true) }
-    end
-
-    context 'when display_password_requirements is disabled' do
-      before do
-        stub_feature_flags(display_password_requirements: false)
-      end
-
-      context 'when password complexity feature is not available' do
-        it { is_expected.to be(false) }
-      end
-
-      context 'when password complexity feature is available' do
-        before do
-          stub_licensed_features(password_complexity: true)
-        end
-
-        it { is_expected.to be(false) }
       end
     end
   end

@@ -67,6 +67,106 @@ RSpec.describe ApprovalMergeRequestRule, factory_default: :keep, feature_categor
       end
     end
 
+    context 'name uniqueness' do
+      context 'when not from scan result policy' do
+        it 'validates uniqueness of name scoped to merge_request_id and rule_type' do
+          create(:approval_merge_request_rule, merge_request: merge_request, name: 'Test Rule')
+          duplicate_rule = build(:approval_merge_request_rule, merge_request: merge_request, name: 'Test Rule')
+
+          expect(duplicate_rule).to be_invalid
+          expect(duplicate_rule.errors[:name]).to include('has already been taken')
+        end
+      end
+
+      context 'when from scan result policy' do
+        let_it_be(:policy_configuration) { create(:security_orchestration_policy_configuration) }
+        let_it_be(:policy_idx) { 1 }
+        let_it_be(:action_idx) { 0 }
+
+        it 'validates uniqueness of name scoped to merge_request_id, rule_type, policy_configuration_id, policy_idx, and action_idx' do
+          create(:approval_merge_request_rule, :any_merge_request,
+            merge_request: merge_request,
+            name: 'Test Rule',
+            security_orchestration_policy_configuration: policy_configuration,
+            orchestration_policy_idx: policy_idx,
+            approval_policy_action_idx: action_idx
+          )
+
+          duplicate_rule = build(:approval_merge_request_rule, :any_merge_request,
+            merge_request: merge_request,
+            name: 'Test Rule',
+            security_orchestration_policy_configuration: policy_configuration,
+            orchestration_policy_idx: policy_idx,
+            approval_policy_action_idx: action_idx
+          )
+
+          expect(duplicate_rule).to be_invalid
+          expect(duplicate_rule.errors[:name]).to include('has already been taken')
+        end
+
+        it 'allows same name with different policy configuration' do
+          policy_configuration2 = create(:security_orchestration_policy_configuration, :namespace)
+          create(:approval_merge_request_rule, :any_merge_request,
+            merge_request: merge_request,
+            name: 'Test Rule',
+            security_orchestration_policy_configuration: policy_configuration,
+            orchestration_policy_idx: policy_idx,
+            approval_policy_action_idx: action_idx
+          )
+
+          rule2 = build(:approval_merge_request_rule, :any_merge_request,
+            merge_request: merge_request,
+            name: 'Test Rule',
+            security_orchestration_policy_configuration: policy_configuration2,
+            orchestration_policy_idx: policy_idx,
+            approval_policy_action_idx: action_idx
+          )
+
+          expect(rule2).to be_valid
+        end
+
+        it 'allows same name with different policy index' do
+          create(:approval_merge_request_rule, :any_merge_request,
+            merge_request: merge_request,
+            name: 'Test Rule',
+            security_orchestration_policy_configuration: policy_configuration,
+            orchestration_policy_idx: policy_idx,
+            approval_policy_action_idx: action_idx
+          )
+
+          rule2 = build(:approval_merge_request_rule, :any_merge_request,
+            merge_request: merge_request,
+            name: 'Test Rule',
+            security_orchestration_policy_configuration: policy_configuration,
+            orchestration_policy_idx: policy_idx + 1,
+            approval_policy_action_idx: action_idx
+          )
+
+          expect(rule2).to be_valid
+        end
+
+        it 'allows same name with different action index' do
+          create(:approval_merge_request_rule, :any_merge_request,
+            merge_request: merge_request,
+            name: 'Test Rule',
+            security_orchestration_policy_configuration: policy_configuration,
+            orchestration_policy_idx: policy_idx,
+            approval_policy_action_idx: action_idx
+          )
+
+          rule2 = build(:approval_merge_request_rule, :any_merge_request,
+            merge_request: merge_request,
+            name: 'Test Rule',
+            security_orchestration_policy_configuration: policy_configuration,
+            orchestration_policy_idx: policy_idx,
+            approval_policy_action_idx: action_idx + 1
+          )
+
+          expect(rule2).to be_valid
+        end
+      end
+    end
+
     context 'approval_project_rule is set' do
       let(:approval_project_rule) { build(:approval_project_rule, project: build(:project)) }
       let(:merge_request_rule) { build(:approval_merge_request_rule, merge_request: merge_request, approval_project_rule: approval_project_rule) }
@@ -260,7 +360,7 @@ RSpec.describe ApprovalMergeRequestRule, factory_default: :keep, feature_categor
         end
 
         context "when the existing rule matches name but not section" do
-          let(:entry) { Gitlab::CodeOwners::Entry.new("*.rb", "@user", "example_section") }
+          let(:entry) { Gitlab::CodeOwners::Entry.new("*.rb", "@user", section: "example_section") }
 
           it "creates a new rule" do
             expect(rule).not_to eq(existing_code_owner_rule)
@@ -273,14 +373,14 @@ RSpec.describe ApprovalMergeRequestRule, factory_default: :keep, feature_categor
           create(:code_owner_rule, name: '*.rb', merge_request: merge_request, approvals_required: 2)
         end
 
-        let(:entry) { Gitlab::CodeOwners::Entry.new("*.rb", "@user", "codeowners", false, 2) }
+        let(:entry) { Gitlab::CodeOwners::Entry.new("*.rb", "@user", section: "codeowners", optional: false, approvals_required: 2) }
 
         it 'finds the existing rule' do
           expect(rule).to eq(existing_code_owner_rule)
         end
 
         context "when the existing rule matches name but not section" do
-          let(:entry) { Gitlab::CodeOwners::Entry.new("*.rb", "@user", "example_section", false, 2) }
+          let(:entry) { Gitlab::CodeOwners::Entry.new("*.rb", "@user", section: "example_section", optional: false, approvals_required: 2) }
 
           it "creates a new rule" do
             expect(rule).not_to eq(existing_code_owner_rule)
@@ -313,7 +413,7 @@ RSpec.describe ApprovalMergeRequestRule, factory_default: :keep, feature_categor
     end
 
     context "when section is present" do
-      let(:entry) { Gitlab::CodeOwners::Entry.new("*.js", "@user", "Test Section") }
+      let(:entry) { Gitlab::CodeOwners::Entry.new("*.js", "@user", section: "Test Section") }
 
       it "creates a new rule and saves section when present" do
         expect(subject.section).to eq(entry.section)
@@ -642,6 +742,13 @@ RSpec.describe ApprovalMergeRequestRule, factory_default: :keep, feature_categor
           end
         end
       end
+    end
+  end
+
+  context 'with loose foreign key on approval_merge_request_rules.approval_policy_rule_id' do
+    it_behaves_like 'cleanup by a loose foreign key' do
+      let_it_be(:parent) { create(:approval_policy_rule) }
+      let_it_be(:model) { create(:approval_merge_request_rule, approval_policy_rule: parent) }
     end
   end
 end

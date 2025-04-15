@@ -11,7 +11,11 @@ RSpec.describe ::Search::Zoekt::SearchResults, :zoekt, feature_category: :global
   let(:limit_projects) { Project.id_in(project_1.id) }
   let(:node_id) { ::Search::Zoekt::Node.last.id }
   let(:filters) { {} }
-  let(:results) { described_class.new(user, query, limit_projects, node_id: node_id, filters: filters) }
+  let(:multi_match_enabled) { false }
+  let(:results) do
+    described_class.new(user, query, limit_projects, search_level: :group, node_id: node_id, filters: filters,
+      multi_match_enabled: multi_match_enabled, modes: { regex: true })
+  end
 
   before do
     zoekt_ensure_project_indexed!(project_1)
@@ -30,24 +34,48 @@ RSpec.describe ::Search::Zoekt::SearchResults, :zoekt, feature_category: :global
     end
 
     it 'sets file_count on the instance equal to the count of files with matches' do
-      results.objects('blobs')
-
+      objects
       expect(results).to have_attributes(file_count: 2)
     end
 
-    it 'instantiates zoekt cache with correct arguments' do
-      expect(Search::Zoekt::Cache).to receive(:new).with(
-        query,
-        current_user: user,
-        page: 1,
-        per_page: described_class::DEFAULT_PER_PAGE,
-        project_ids: [project_1.id],
-        max_per_page: described_class::DEFAULT_PER_PAGE * 2,
-        search_mode: :exact,
-        multi_match: false
-      ).and_call_original
+    describe 'caching' do
+      context 'when multi_match is false' do
+        let(:multi_match_enabled) { false }
 
-      objects
+        it 'instantiates zoekt cache with correct arguments' do
+          expect(Search::Zoekt::Cache).to receive(:new).with(
+            query,
+            current_user: user,
+            page: 1,
+            per_page: described_class::DEFAULT_PER_PAGE,
+            project_ids: [project_1.id],
+            max_per_page: described_class::DEFAULT_PER_PAGE * 2,
+            search_mode: :regex,
+            multi_match: nil
+          ).and_call_original
+
+          objects
+        end
+      end
+
+      context 'when multi_match is true' do
+        let(:multi_match_enabled) { true }
+
+        it 'instantiates zoekt cache with correct arguments' do
+          expect(Search::Zoekt::Cache).to receive(:new).with(
+            query,
+            current_user: user,
+            page: 1,
+            per_page: described_class::DEFAULT_PER_PAGE,
+            project_ids: [project_1.id],
+            max_per_page: described_class::DEFAULT_PER_PAGE * 2,
+            search_mode: :regex,
+            multi_match: an_instance_of(Search::Zoekt::MultiMatch)
+          ).and_call_original
+
+          objects
+        end
+      end
     end
 
     it 'correctly handles pagination' do
@@ -116,8 +144,40 @@ RSpec.describe ::Search::Zoekt::SearchResults, :zoekt, feature_category: :global
             search_mode: search_mode_sent_to_client
           ).and_call_original
 
-          described_class.new(user, query, limit_projects, node_id: node_id,
+          described_class.new(user, query, limit_projects, search_level: :group, node_id: node_id,
             modes: { regex: param_regex_mode }).objects('blobs')
+        end
+
+        context 'when a node id is not specified' do
+          let(:stubbed_response) do
+            instance_double(Gitlab::Search::Zoekt::Response, error_message: 'noop', failure?: true)
+          end
+
+          it 'calls search on Gitlab::Search::Zoekt::Client with correct parameters' do
+            expect(Gitlab::Search::Zoekt::Client).to receive(:search_multi_node).with(
+              query,
+              hash_including(use_proxy: true, search_mode: search_mode_sent_to_client)
+            ).and_return(stubbed_response)
+
+            described_class.new(user, query, limit_projects, search_level: :group,
+              modes: { regex: param_regex_mode }).objects('blobs')
+          end
+
+          context 'when feature flag "zoekt_search_proxy" is disabled' do
+            before do
+              stub_feature_flags(zoekt_search_proxy: false)
+            end
+
+            it 'does not use proxy' do
+              expect(Gitlab::Search::Zoekt::Client).to receive(:search_multi_node).with(
+                query,
+                hash_including(use_proxy: false, search_mode: search_mode_sent_to_client)
+              ).and_return(stubbed_response)
+
+              described_class.new(user, query, limit_projects, search_level: :group,
+                modes: { regex: param_regex_mode }).objects('blobs')
+            end
+          end
         end
       end
 
@@ -130,7 +190,7 @@ RSpec.describe ::Search::Zoekt::SearchResults, :zoekt, feature_category: :global
             node_id: node_id,
             search_mode: :exact
           ).and_call_original
-          described_class.new(user, query, limit_projects, node_id: node_id).objects('blobs')
+          described_class.new(user, query, limit_projects, search_level: :group, node_id: node_id).objects('blobs')
         end
       end
     end
@@ -196,8 +256,8 @@ RSpec.describe ::Search::Zoekt::SearchResults, :zoekt, feature_category: :global
             examples.each do |search_term, file_content|
               file_name = Digest::SHA256.hexdigest(file_content)
 
-              search_results_instance = described_class.new(user, search_term, limit_projects, node_id: node_id,
-                modes: { regex: true }, multi_match_enabled: multi_match)
+              search_results_instance = described_class.new(user, search_term, limit_projects, search_level: :group,
+                node_id: node_id, modes: { regex: true }, multi_match_enabled: multi_match)
 
               results = search_results_instance.objects('blobs').map(&:path)
               expect(results).to include(file_name)
@@ -208,18 +268,20 @@ RSpec.describe ::Search::Zoekt::SearchResults, :zoekt, feature_category: :global
     end
 
     context 'when multi_match_enabled is passed as true' do
+      let(:multi_match_enabled) { true }
+
       it 'returns just one blob of kind Search::FoundMultiLineBlob' do
-        instance = described_class.new(nil, 'test', limit_projects, multi_match_enabled: true)
-        results = instance.objects('blobs', per_page: 1)
-        expect(results).to contain_exactly(a_kind_of(Search::FoundMultiLineBlob))
+        expect(results.objects('blobs', per_page: 1)).to contain_exactly(a_kind_of(Search::FoundMultiLineBlob))
       end
 
-      it 'removes the results from the deleted projects' do
-        projects = limit_projects.or(Project.where(id: project_2.id))
-        instance = described_class.new(nil, 'test', projects, multi_match_enabled: true)
-        project_2.destroy!
-        results = instance.objects
-        expect(results.map(&:project_path).uniq).to contain_exactly(project_1.full_path)
+      context 'when projects are deleted' do
+        let(:limit_projects) { Project.where(id: [project_1.id, project_2.id]) }
+
+        it 'removes the results from the deleted projects' do
+          project_2.destroy!
+          results_project_paths = results.objects.map(&:project_path).uniq
+          expect(results_project_paths).to contain_exactly(project_1.full_path)
+        end
       end
     end
 
@@ -234,7 +296,8 @@ RSpec.describe ::Search::Zoekt::SearchResults, :zoekt, feature_category: :global
       let(:filters) { {} }
 
       subject(:search) do
-        described_class.new(user, query, limit_projects, node_id: node_id, filters: filters).objects('blobs')
+        described_class.new(user, query, limit_projects, search_level: :group, node_id: node_id,
+          filters: filters).objects('blobs')
       end
 
       shared_examples 'a non-filtered search' do
@@ -258,7 +321,8 @@ RSpec.describe ::Search::Zoekt::SearchResults, :zoekt, feature_category: :global
           collection = ::Project.id_in(projects.map(&:id))
 
           control = ActiveRecord::QueryRecorder.new(skip_cached: false) do
-            described_class.new(user, query, collection, node_id: node_id, filters: filters).objects('blobs')
+            described_class.new(user, query, collection, search_level: :group, node_id: node_id,
+              filters: filters).objects('blobs')
           end
 
           projects << create(:project, group: create(:group))
@@ -267,7 +331,8 @@ RSpec.describe ::Search::Zoekt::SearchResults, :zoekt, feature_category: :global
           collection = ::Project.id_in(projects.map(&:id))
 
           expect do
-            described_class.new(user, query, collection, node_id: node_id, filters: filters).objects('blobs')
+            described_class.new(user, query, collection, search_level: :group, node_id: node_id,
+              filters: filters).objects('blobs')
           end.not_to issue_same_number_of_queries_as(control)
         end
       end
@@ -389,24 +454,59 @@ RSpec.describe ::Search::Zoekt::SearchResults, :zoekt, feature_category: :global
         end
       end
     end
+
+    context 'when search_level is project and node_id is nil' do
+      let(:logger) { instance_double(Search::Zoekt::Logger) }
+      let(:results) { described_class.new(user, query, limit_projects, search_level: :project) }
+
+      before do
+        allow(Search::Zoekt::Logger).to receive(:build).and_return(logger)
+      end
+
+      context 'when project is empty_repo' do
+        let_it_be(:project_1) { create(:project, :public, :empty_repo) }
+
+        it 'returns empty results, does not log and does not index' do
+          expect(logger).not_to receive(:info).with({
+            'class' => described_class.to_s, 'query' => query, 'project_id' => limit_projects[0].id,
+            'message' => 'zoekt repository is not found for this search'
+          })
+          expect(Search::Zoekt).not_to receive(:index_async).with(limit_projects.first.id)
+          expect(objects).to eq []
+          expect(results).to have_attributes(file_count: 0)
+        end
+      end
+
+      context 'when project is non empty_repo' do
+        it 'returns empty results, logs and index the project' do
+          expect(logger).to receive(:info).with({
+            'class' => described_class.to_s, 'query' => query, 'project_id' => limit_projects[0].id,
+            'message' => 'zoekt repository is not found for this search'
+          })
+          expect(Search::Zoekt).to receive(:index_async).with(limit_projects.first.id)
+          expect(objects).to eq []
+          expect(results).to have_attributes(file_count: 0)
+        end
+      end
+    end
   end
 
   describe '#blobs_count' do
     using RSpec::Parameterized::TableSyntax
 
     where(:query, :multi_match, :regex_mode, :expected_count) do
-      'use.*egex' | true | false | 5
-      'use.*egex' | true | true  | 5
-      'use.*egex' | false | false | 5
+      'use.*egex' | true  | false | 0
+      'use.*egex' | true  | true  | 5
+      'use.*egex' | false | false | 0
       'use.*egex' | false | true  | 5
-      'asdfg' | true  | false   | 0
-      'asdfg' | true  | true    | 0
-      'asdfg' | false | false   | 0
-      'asdfg' | false | true    | 0
-      '# good' | true | false | 134
-      '# good' | true | true | 564
-      '# good' | false | false | 134
-      '# good' | false | true | 564
+      'asdfg'     | true  | false | 0
+      'asdfg'     | true  | true  | 0
+      'asdfg'     | false | false | 0
+      'asdfg'     | false | true  | 0
+      '# good'    | true  | false | 134
+      '# good'    | true  | true  | 564
+      '# good'    | false | false | 134
+      '# good'    | false | true  | 564
     end
 
     with_them do
@@ -414,6 +514,7 @@ RSpec.describe ::Search::Zoekt::SearchResults, :zoekt, feature_category: :global
         described_class.new(user,
           query,
           limit_projects,
+          search_level: :project,
           node_id: node_id,
           multi_match_enabled: multi_match,
           modes: { regex: regex_mode })
@@ -458,7 +559,7 @@ RSpec.describe ::Search::Zoekt::SearchResults, :zoekt, feature_category: :global
   describe '#failed?' do
     let(:scope) { 'blobs' }
 
-    subject(:results) { described_class.new(user, 'test', limit_projects, node_id: node_id) }
+    subject(:results) { described_class.new(user, 'test', limit_projects, search_level: :group, node_id: node_id) }
 
     context 'when no error raised by client' do
       it 'returns false' do
@@ -483,7 +584,7 @@ RSpec.describe ::Search::Zoekt::SearchResults, :zoekt, feature_category: :global
   describe '#error' do
     let(:scope) { 'blobs' }
 
-    subject(:results) { described_class.new(user, 'test', limit_projects, node_id: node_id) }
+    subject(:results) { described_class.new(user, 'test', limit_projects, search_level: :group, node_id: node_id) }
 
     context 'when no error raised by client' do
       it 'returns nil' do

@@ -1,10 +1,11 @@
 <script>
 import { GlTokenSelector, GlAlert } from '@gitlab/ui';
-import { debounce } from 'lodash';
+import { debounce, escape } from 'lodash';
 
 import { getIdFromGraphQLId } from '~/graphql_shared/utils';
 import { isNumeric } from '~/lib/utils/number_utils';
 import { DEFAULT_DEBOUNCE_AND_THROTTLE_MS } from '~/lib/utils/constants';
+import { s__ } from '~/locale';
 import SafeHtml from '~/vue_shared/directives/safe_html';
 import { isValidURL } from '~/lib/utils/url_utility';
 import { highlighter } from 'ee_else_ce/gfm_auto_complete';
@@ -13,13 +14,7 @@ import workItemAncestorsQuery from '../../graphql/work_item_ancestors.query.grap
 import groupWorkItemsQuery from '../../graphql/group_work_items.query.graphql';
 import projectWorkItemsQuery from '../../graphql/project_work_items.query.graphql';
 import workItemsByReferencesQuery from '../../graphql/work_items_by_references.query.graphql';
-import {
-  WORK_ITEMS_TYPE_MAP,
-  I18N_WORK_ITEM_SEARCH_INPUT_PLACEHOLDER,
-  I18N_WORK_ITEM_SEARCH_ERROR,
-  I18N_WORK_ITEM_NO_MATCHES_FOUND,
-  sprintfWorkItem,
-} from '../../constants';
+import { WORK_ITEMS_TYPE_MAP, I18N_WORK_ITEM_SEARCH_ERROR, sprintfWorkItem } from '../../constants';
 import { formatAncestors, isReference } from '../../utils';
 
 export default {
@@ -127,7 +122,7 @@ export default {
       error: '',
       textInputAttrs: {
         class: '!gl-min-w-fit',
-        'aria-label': I18N_WORK_ITEM_SEARCH_INPUT_PLACEHOLDER,
+        'aria-label': s__('WorkItem|Search existing items, paste URL, or enter reference ID'),
       },
     };
   },
@@ -208,11 +203,13 @@ export default {
       });
     },
     formatResults(input) {
+      const escapedInput = escape(input);
+
       if (!this.searchTerm) {
-        return input;
+        return escapedInput;
       }
 
-      return highlighter(`<span class="gl-text-default">${input}</span>`, this.searchTerm);
+      return highlighter(`<span class="gl-text-default">${escapedInput}</span>`, this.searchTerm);
     },
     unsetError() {
       this.error = '';
@@ -229,10 +226,7 @@ export default {
       );
     },
   },
-  i18n: {
-    noMatchesFoundMessage: I18N_WORK_ITEM_NO_MATCHES_FOUND,
-    addInputPlaceholder: I18N_WORK_ITEM_SEARCH_INPUT_PLACEHOLDER,
-  },
+  safeHtmlConfig: { ADD_TAGS: ['strong', 'span'] },
 };
 </script>
 <template>
@@ -245,7 +239,7 @@ export default {
       v-model="workItemsToAdd"
       :dropdown-items="availableWorkItems"
       :loading="isLoading"
-      :placeholder="$options.i18n.addInputPlaceholder"
+      :placeholder="s__('WorkItem|Search existing items, paste URL, or enter reference ID')"
       menu-class="gl-dropdown-menu-wide dropdown-reduced-height !gl-min-h-7"
       :container-class="tokenSelectorContainerClass"
       data-testid="work-item-token-select-input"
@@ -262,15 +256,18 @@ export default {
       <template #dropdown-item-content="{ dropdownItem }">
         <div class="gl-flex">
           <div
-            v-safe-html="formatResults(dropdownItem.iid)"
+            v-safe-html:[$options.safeHtmlConfig]="formatResults(dropdownItem.iid)"
             class="gl-mr-4 gl-text-sm gl-text-subtle"
           ></div>
-          <div v-safe-html="formatResults(dropdownItem.title)" class="gl-truncate"></div>
+          <div
+            v-safe-html:[$options.safeHtmlConfig]="formatResults(dropdownItem.title)"
+            class="gl-truncate"
+          ></div>
         </div>
       </template>
       <template #no-results-content>
         <span data-testid="no-match-found-namespace-message">{{
-          $options.i18n.noMatchesFoundMessage
+          s__('WorkItem|No matches found')
         }}</span>
       </template>
     </gl-token-selector>

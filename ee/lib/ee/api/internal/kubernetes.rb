@@ -43,8 +43,7 @@ module EE
 
                 ::RemoteDevelopment::CommonService.execute(
                   domain_main_class: ::RemoteDevelopment::AgentConfigOperations::Main,
-                  domain_main_class_args: domain_main_class_args,
-                  auth_ability: nil # NOTE: There is no user for this internal API, so we don't do any auth checks
+                  domain_main_class_args: domain_main_class_args
                 )
               end
 
@@ -76,6 +75,28 @@ module EE
                 end
 
                 route_setting :authentication, cluster_agent_token_allowed: true
+                post '/prerequisites', urgency: :low, feature_category: :workspaces do
+                  unless ::License.feature_available?(:remote_development)
+                    forbidden!('"remote_development" licensed feature is not available')
+                  end
+
+                  domain_main_class_args = {
+                    agent: agent
+                  }
+
+                  response = ::RemoteDevelopment::CommonService.execute(
+                    domain_main_class: ::RemoteDevelopment::AgentPrerequisitesOperations::Main,
+                    domain_main_class_args: domain_main_class_args
+                  )
+
+                  if response.success?
+                    response.payload
+                  else
+                    render_api_error!({ error: response.message }, response.http_status)
+                  end
+                end
+
+                route_setting :authentication, cluster_agent_token_allowed: true
                 post '/reconcile', urgency: :low, feature_category: :workspaces do
                   unless ::License.feature_available?(:remote_development)
                     forbidden!('"remote_development" licensed feature is not available')
@@ -88,8 +109,7 @@ module EE
 
                   response = ::RemoteDevelopment::CommonService.execute(
                     domain_main_class: ::RemoteDevelopment::WorkspaceOperations::Reconcile::Main,
-                    domain_main_class_args: domain_main_class_args,
-                    auth_ability: nil # NOTE: There is no user for this internal API, so we don't do any auth checks
+                    domain_main_class_args: domain_main_class_args
                   )
 
                   if response.success?

@@ -21,12 +21,7 @@ module CodeSuggestions
       end
 
       def prompt
-        if self_hosted?
-          CodeSuggestions::Prompts::CodeGeneration::AiGatewaySelfHostedMessages.new(
-            feature_setting: feature_setting, params: params, current_user: current_user)
-        else
-          CodeSuggestions::Prompts::CodeGeneration::AiGatewayMessages.new(params, current_user)
-        end
+        CodeSuggestions::Prompts::CodeGeneration::AiGatewayMessages.new(params, current_user, feature_setting)
       end
 
       strong_memoize_attr :prompt

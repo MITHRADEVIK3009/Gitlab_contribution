@@ -3,7 +3,7 @@
 require 'spec_helper'
 require './keeps/overdue_finalize_background_migration'
 
-MigrationRecord = Struct.new(:id, :finished_at, :updated_at)
+MigrationRecord = Struct.new(:id, :finished_at, :updated_at, :gitlab_schema)
 
 RSpec.describe Keeps::OverdueFinalizeBackgroundMigration, feature_category: :tooling do
   subject(:keep) { described_class.new }
@@ -11,7 +11,10 @@ RSpec.describe Keeps::OverdueFinalizeBackgroundMigration, feature_category: :too
   describe '#initialize_change' do
     let(:migration) { { 'feature_category' => 'shared' } }
     let(:feature_category) { migration['feature_category'] }
-    let(:migration_record) { MigrationRecord.new(id: 1, finished_at: "2020-04-01 12:00:01") }
+    let(:migration_record) do
+      MigrationRecord.new(id: 1, finished_at: "2020-04-01 12:00:01", gitlab_schema: 'gitlab_main')
+    end
+
     let(:job_name) { "test_background_migration" }
     let(:last_migration_file) { "db/post_migrate/20200331140101_queue_test_background_migration.rb" }
     let(:groups_helper) { instance_double(::Keeps::Helpers::Groups) }
@@ -41,9 +44,13 @@ RSpec.describe Keeps::OverdueFinalizeBackgroundMigration, feature_category: :too
   end
 
   describe '#change_description' do
-    let(:migration_record) { MigrationRecord.new(id: 1, finished_at: "2020-04-01 12:00:01") }
+    let(:migration_record) do
+      MigrationRecord.new(id: 1, finished_at: "2020-04-01 12:00:01", gitlab_schema: 'gitlab_main')
+    end
+
     let(:job_name) { "test_background_migration" }
     let(:last_migration_file) { "db/post_migrate/20200331140101_queue_test_background_migration.rb" }
+    let(:chatops_command) { %r{/chatops run batched_background_migrations status \d+ --database main} }
 
     subject(:description) { keep.change_description(migration_record, job_name, last_migration_file) }
 
@@ -54,6 +61,10 @@ RSpec.describe Keeps::OverdueFinalizeBackgroundMigration, feature_category: :too
 
       it 'does not contain a warning' do
         expect(description).not_to match(/^### Warning/)
+      end
+
+      it 'contains the database name' do
+        expect(description).to match(chatops_command)
       end
     end
 
@@ -68,49 +79,58 @@ RSpec.describe Keeps::OverdueFinalizeBackgroundMigration, feature_category: :too
     end
   end
 
-  describe '#each_change' do
-    let(:migration) do
-      { 'milestone' => '15.0', 'migration_job_name' => 'TestMigration', 'feature_category' => 'shared' }
+  describe '#truncate_migration_name' do
+    let(:migration_name) { 'FinalizeHKSomeLongMigrationNameThatIsLongerThanLimitMigrationNameThatIsLongerThanLimit' }
+
+    subject(:truncated_name) { keep.truncate_migration_name(migration_name) }
+
+    it 'returns truncated name' do
+      expect(truncated_name).to eq('FinalizeHKSomeLongMigrationNameThatIsLongerThanLimitMigrationName51841')
     end
 
-    let(:migration_record) { MigrationRecord.new(id: 1, finished_at: "2020-04-01 12:00:01") }
-    let(:queue_method_node) do
-      instance_double(RuboCop::AST::SendNode, children: [nil, nil, nil,
-        instance_double(RuboCop::AST::StrNode, source: 'table'),
-        instance_double(RuboCop::AST::StrNode, source: 'column')])
+    context 'when name is short enough' do
+      let(:migration_name) { 'FinalizeHKSomeShortMigrationName' }
+
+      it 'returns the name' do
+        expect(truncated_name).to eq(migration_name)
+      end
+    end
+  end
+
+  describe '#database_name' do
+    let(:migration_record) do
+      MigrationRecord.new(id: 1, finished_at: "2020-04-01 12:00:01", gitlab_schema: gitlab_schema)
     end
 
-    let(:generator) { instance_double(::PostDeploymentMigration::PostDeploymentMigrationGenerator) }
-    let(:groups_helper) { instance_double(::Keeps::Helpers::Groups) }
+    subject(:database_name) { keep.database_name(migration_record) }
 
-    before do
-      allow(keep).to receive_messages(batched_background_migrations: { 'path/to/migration.yml' => migration },
-        before_cuttoff_milestone?: true, migration_finalized?: false, fetch_migration_status: migration_record,
-        last_migration_for_job: 'path/to/last_migration.rb', find_queue_method_node: queue_method_node,
-        groups_helper: groups_helper
-      )
-      allow(groups_helper).to receive_messages(labels_for_feature_category: [],
-        pick_reviewer_for_feature_category: "reviewer")
-      allow(PostDeploymentMigration::PostDeploymentMigrationGenerator).to receive(:source_root)
+    context 'when schema is gitlab_main_cell' do
+      let(:gitlab_schema) { 'gitlab_main_cell' }
 
-      stub_request(:any, /.*/).to_return(status: 200, body: "", headers: {})
+      it 'returns the database name' do
+        expect(database_name).to eq('main')
+      end
     end
 
-    context 'when generator raises Rails::Generators::Error' do
+    context 'when schema is gitlab_main' do
+      let(:gitlab_schema) { 'gitlab_main' }
+
+      it 'returns the database name' do
+        expect(database_name).to eq('main')
+      end
+    end
+
+    context 'when using multiple databases' do
       before do
-        allow(::PostDeploymentMigration::PostDeploymentMigrationGenerator).to receive(:new)
-          .and_raise(Rails::Generators::Error)
+        skip_if_shared_database(:ci)
       end
 
-      it 'skips to the next iteration' do
-        changes = []
-        keep.each_change { |change| changes << change }
+      context 'when schema is gitlab_ci' do
+        let(:gitlab_schema) { 'gitlab_ci' }
 
-        expect(changes).to be_empty
-      end
-
-      it 'does not raise the error' do
-        expect { keep.each_change { |change| change } }.not_to raise_error
+        it 'returns the database name' do
+          expect(database_name).to eq('ci')
+        end
       end
     end
   end

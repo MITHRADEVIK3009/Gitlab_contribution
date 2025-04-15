@@ -141,6 +141,7 @@ RSpec.describe Security::SecurityOrchestrationPolicies::SyncProjectApprovalPolic
           scan_result_policy_read = project.scan_result_policy_reads.first
           expect(scan_result_policy_read.custom_roles).to match_array([custom_role.id])
           expect(scan_result_policy_read.role_approvers).to match_array([Gitlab::Access::DEVELOPER])
+          expect(scan_result_policy_read.approval_policy_rule_id).to be(approval_policy_rule.id)
         end
       end
 
@@ -413,30 +414,58 @@ RSpec.describe Security::SecurityOrchestrationPolicies::SyncProjectApprovalPolic
     end
 
     context 'with license_finding rule_type' do
-      let_it_be(:approval_policy_rule) do
-        create(:approval_policy_rule, :license_finding, security_policy: security_policy)
+      shared_examples_for 'creates approval_rules with valid params' do
+        it 'creates approval_rules with valid params' do
+          create_rules
+
+          approval_rule = project.approval_rules.first
+
+          expect(approval_rule.severity_levels).to be_empty
+        end
       end
 
-      it 'creates scan_result_policy_read' do
-        create_rules
+      context 'when approval_policy_rule does not contains the license_types attribute' do
+        let_it_be(:approval_policy_rule) do
+          create(:approval_policy_rule, :license_finding_with_allowed_licenses, security_policy: security_policy)
+        end
 
-        scan_result_policy_read = project.approval_rules.first.scan_result_policy_read
-        expect(scan_result_policy_read).to eq(Security::ScanResultPolicyRead.first)
-        expect(scan_result_policy_read.match_on_inclusion_license).to be_truthy
-        expect(scan_result_policy_read.license_states).to match_array(%w[newly_detected detected])
-        expect(scan_result_policy_read.rule_idx).to be(approval_policy_rule.rule_index)
+        it 'creates scan_result_policy_read' do
+          create_rules
+
+          scan_result_policy_read = project.approval_rules.first.scan_result_policy_read
+          expect(scan_result_policy_read).to eq(Security::ScanResultPolicyRead.first)
+          expect(scan_result_policy_read.licenses).to be_present
+          expect(scan_result_policy_read.license_states).to match_array(%w[newly_detected detected])
+          expect(scan_result_policy_read.rule_idx).to be(approval_policy_rule.rule_index)
+        end
+
+        it 'does not creates software_license_policies' do
+          expect { create_rules }.not_to change { project.software_license_policies.count }
+        end
+
+        it_behaves_like 'creates approval_rules with valid params'
       end
 
-      it 'creates software_license_policies' do
-        expect { create_rules }.to change { project.software_license_policies.count }.by(2)
-      end
+      context 'when approval_policy_rule contains the license_types attribute' do
+        let_it_be(:approval_policy_rule) do
+          create(:approval_policy_rule, :license_finding, security_policy: security_policy)
+        end
 
-      it 'creates approval_rules with valid params' do
-        create_rules
+        it 'creates scan_result_policy_read' do
+          create_rules
 
-        approval_rule = project.approval_rules.first
+          scan_result_policy_read = project.approval_rules.first.scan_result_policy_read
+          expect(scan_result_policy_read).to eq(Security::ScanResultPolicyRead.first)
+          expect(scan_result_policy_read.match_on_inclusion_license).to be_truthy
+          expect(scan_result_policy_read.license_states).to match_array(%w[newly_detected detected])
+          expect(scan_result_policy_read.rule_idx).to be(approval_policy_rule.rule_index)
+        end
 
-        expect(approval_rule.severity_levels).to be_empty
+        it 'creates software_license_policies' do
+          expect { create_rules }.to change { project.software_license_policies.count }.by(2)
+        end
+
+        it_behaves_like 'creates approval_rules with valid params'
       end
     end
 
@@ -468,6 +497,7 @@ RSpec.describe Security::SecurityOrchestrationPolicies::SyncProjectApprovalPolic
 
   describe '#delete_rules' do
     let_it_be(:approval_policy_rule) { create(:approval_policy_rule, security_policy: security_policy) }
+    let_it_be(:other_approval_policy_rule) { create(:approval_policy_rule, security_policy: security_policy) }
 
     let_it_be(:project_approval_rule) do
       create(:approval_project_rule, :scan_finding,
@@ -488,6 +518,25 @@ RSpec.describe Security::SecurityOrchestrationPolicies::SyncProjectApprovalPolic
 
     it 'deletes approval rules linked to project' do
       expect { delete_rules }.to change { project.approval_rules.count }.by(-1)
+    end
+
+    it 'schedules DeleteApprovalPolicyRulesWorker when rules are not linked to projects' do
+      expect(Security::DeleteApprovalPolicyRulesWorker).to receive(:perform_in)
+        .with(1.minute, [approval_policy_rule.id, other_approval_policy_rule.id])
+
+      delete_rules
+    end
+
+    context 'when rules are linked to projects' do
+      before do
+        create(:approval_policy_rule_project_link, approval_policy_rule: approval_policy_rule, project: project)
+      end
+
+      it 'does not schedule DeleteApprovalPolicyRulesWorker' do
+        expect(Security::DeleteApprovalPolicyRulesWorker).not_to receive(:perform_in)
+
+        delete_rules
+      end
     end
 
     it_behaves_like 'calls sync_merge_requests' do
@@ -548,6 +597,7 @@ RSpec.describe Security::SecurityOrchestrationPolicies::SyncProjectApprovalPolic
         expect(scan_result_policy_read.greater_than?).to be_truthy
         expect(scan_result_policy_read.day?).to be_truthy
         expect(scan_result_policy_read.age_value).to eq(1)
+        expect(scan_result_policy_read.approval_policy_rule_id).to be(approval_policy_rule.id)
       end
     end
 
@@ -599,7 +649,56 @@ RSpec.describe Security::SecurityOrchestrationPolicies::SyncProjectApprovalPolic
         expect(scan_result_policy_read.reload.match_on_inclusion_license).to be_truthy
         expect(scan_result_policy_read.license_states).to match_array(%w[newly_detected detected])
         expect(scan_result_policy_read.rule_idx).to be(approval_policy_rule.rule_index)
+        expect(scan_result_policy_read.approval_policy_rule_id).to be(approval_policy_rule.id)
       end
+    end
+  end
+
+  describe '#protected_branch_ids' do
+    let(:security_policy) { create(:security_policy) }
+    let(:service) { described_class.new(project: project, security_policy: security_policy) }
+    let(:policy_branches_service) { instance_double(Security::SecurityOrchestrationPolicies::PolicyBranchesService) }
+
+    let(:approval_policy_rule) do
+      build(:approval_policy_rule, content: {
+        branches: %w[main release],
+        branch_type: 'protected'
+      })
+    end
+
+    before do
+      allow(Security::SecurityOrchestrationPolicies::PolicyBranchesService)
+        .to receive(:new)
+        .with(project: project)
+        .and_return(policy_branches_service)
+    end
+
+    subject(:protected_branch_ids) do
+      service.protected_branch_ids(approval_policy_rule)
+    end
+
+    context 'when there are matching protected branches' do
+      let!(:protected_branch_main) { create(:protected_branch, project: project, name: 'main') }
+      let!(:protected_branch_release) { create(:protected_branch, project: project, name: 'release') }
+      let!(:protected_branch_dev) { create(:protected_branch, project: project, name: 'development') }
+
+      before do
+        allow(policy_branches_service)
+          .to receive(:scan_result_branches)
+          .and_return(%w[main release])
+      end
+
+      it { is_expected.to contain_exactly(protected_branch_main.id, protected_branch_release.id) }
+    end
+
+    context 'when there are no matching protected branches' do
+      before do
+        allow(policy_branches_service)
+          .to receive(:scan_result_branches)
+          .and_return(['feature'])
+      end
+
+      it { is_expected.to be_empty }
     end
   end
 end

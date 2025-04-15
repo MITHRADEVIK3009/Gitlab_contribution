@@ -16,12 +16,12 @@ import updateWorkItemMutation from '~/work_items/graphql/update_work_item.mutati
 import workItemByIidQuery from '~/work_items/graphql/work_item_by_iid.query.graphql';
 import workItemDescriptionTemplateQuery from '~/work_items/graphql/work_item_description_template.query.graphql';
 import { autocompleteDataSources, markdownPreviewPath, newWorkItemId } from '~/work_items/utils';
-import { ROUTES } from '~/work_items/constants';
+import { ROUTES, NEW_WORK_ITEM_IID, NEW_WORK_ITEM_GID } from '~/work_items/constants';
 import {
   updateWorkItemMutationResponse,
   workItemByIidResponseFactory,
   workItemQueryResponse,
-} from '../mock_data';
+} from 'ee_else_ce_jest/work_items/mock_data';
 
 jest.mock('~/lib/utils/confirm_via_gl_modal/confirm_via_gl_modal');
 jest.mock('~/lib/utils/autosave');
@@ -53,19 +53,18 @@ describe('WorkItemDescription', () => {
 
   const successfulTemplateHandler = jest.fn().mockResolvedValue({
     data: {
-      namespace: {
-        id: 'gid://gitlab/Namespaces::ProjectNamespace/34',
-        workItemDescriptionTemplates: {
-          __typename: 'WorkItemDescriptionTemplateConnection',
-          nodes: [{ name: 'example', content: 'A template' }],
-        },
-        __typename: 'Namespace',
+      workItemDescriptionTemplateContent: {
+        content: 'A template',
+        __typename: 'WorkItemDescriptionTemplate',
       },
     },
   });
 
+  const mockFullPath = 'test-project-path';
+
   const createComponent = async ({
     mutationHandler = mutationSuccessHandler,
+    isCreateFlow = false,
     canUpdate = true,
     workItemResponse = workItemByIidResponseFactory({ canUpdate }),
     workItemResponseHandler = jest.fn().mockResolvedValue(workItemResponse),
@@ -80,6 +79,8 @@ describe('WorkItemDescription', () => {
     descriptionTemplateHandler = successfulTemplateHandler,
     routeName = '',
     routeQuery = {},
+    fullPath = mockFullPath,
+    hideFullscreenMarkdownButton = false,
   } = {}) => {
     router = {
       replace: jest.fn(),
@@ -92,19 +93,18 @@ describe('WorkItemDescription', () => {
         [workItemDescriptionTemplateQuery, descriptionTemplateHandler],
       ]),
       propsData: {
-        fullPath: 'test-project-path',
+        fullPath,
         workItemId,
         workItemIid,
         workItemTypeId,
         workItemTypeName,
         editMode,
         showButtonsBelowField,
+        isCreateFlow,
+        hideFullscreenMarkdownButton,
       },
       provide: {
         isGroup,
-        glFeatures: {
-          workItemsAlpha: true,
-        },
       },
       mocks: {
         $route: {
@@ -181,6 +181,61 @@ describe('WorkItemDescription', () => {
           fullPath,
           iid,
           isGroup: true,
+        }),
+      });
+    });
+
+    it('passes correct autocompletion data sources when it is a new group work item', async () => {
+      const workItemResponse = workItemByIidResponseFactory({
+        iid: NEW_WORK_ITEM_IID,
+        id: NEW_WORK_ITEM_GID,
+      });
+
+      const newGroupWorkItem = {
+        data: {
+          workspace: {
+            __typename: 'Group',
+            id: 'gid://gitlab/Group/24',
+            workItem: {
+              ...workItemResponse.data.workspace.workItem,
+              namespace: {
+                id: 'gid://gitlab/Group/24',
+                fullPath: 'gitlab-org',
+                name: 'Gitlab Org',
+                fullName: 'Gitlab Org',
+                __typename: 'Namespace',
+              },
+            },
+          },
+        },
+      };
+
+      const {
+        namespace: { fullPath },
+      } = newGroupWorkItem.data.workspace.workItem;
+
+      createComponent({
+        isEditing: true,
+        isGroup: true,
+        workItemResponse: newGroupWorkItem,
+        workItemIid: NEW_WORK_ITEM_IID,
+        fullPath,
+      });
+
+      await waitForPromises();
+
+      expect(findMarkdownEditor().props()).toMatchObject({
+        supportsQuickActions: true,
+        renderMarkdownPath: markdownPreviewPath({
+          fullPath,
+          iid: NEW_WORK_ITEM_IID,
+          isGroup: true,
+        }),
+        autocompleteDataSources: autocompleteDataSources({
+          fullPath,
+          iid: NEW_WORK_ITEM_IID,
+          isGroup: true,
+          workItemTypeId: 'gid://gitlab/WorkItems::Type/5',
         }),
       });
     });
@@ -322,7 +377,11 @@ describe('WorkItemDescription', () => {
             isEditing: true,
             workItemId: newWorkItemId(workItemQueryResponse.data.workItem.workItemType.name),
           });
-          findDescriptionTemplateListbox().vm.$emit('selectTemplate', 'example');
+          findDescriptionTemplateListbox().vm.$emit('selectTemplate', {
+            name: 'example',
+            projectId: 1,
+            catagory: 'catagory',
+          });
           await nextTick();
           await waitForPromises();
         });
@@ -330,7 +389,7 @@ describe('WorkItemDescription', () => {
         it('queries for the template content when a template is selected', () => {
           expect(successfulTemplateHandler).toHaveBeenCalledWith({
             name: 'example',
-            fullPath: 'test-project-path',
+            projectId: 1,
           });
         });
 
@@ -395,13 +454,37 @@ describe('WorkItemDescription', () => {
             isEditing: true,
             descriptionTemplateHandler: jest.fn().mockRejectedValue(new Error()),
           });
-          findDescriptionTemplateListbox().vm.$emit('selectTemplate', 'example');
+          findDescriptionTemplateListbox().vm.$emit('selectTemplate', {
+            name: 'example',
+            projectId: 1,
+            category: 'category',
+          });
           await nextTick();
           await waitForPromises();
         });
 
         it('emits an error event', () => {
           expect(wrapper.emitted('error')).toEqual([['Unable to find selected template.']]);
+        });
+      });
+
+      describe('when there is a default template on the new work item route', () => {
+        beforeEach(async () => {
+          await createComponent({
+            routeName: ROUTES.new,
+            isEditing: true,
+            isCreateFlow: true,
+          });
+          await nextTick();
+          await waitForPromises();
+        });
+
+        it('sets selected template from URL on mount', () => {
+          expect(findDescriptionTemplateListbox().props().template).toMatchObject({
+            name: 'default',
+            category: null,
+            projectId: null,
+          });
         });
       });
 
@@ -413,15 +496,24 @@ describe('WorkItemDescription', () => {
                 routeName: ROUTES.new,
                 routeQuery: { description_template: 'bug', other_param: 'some_value' },
                 isEditing: true,
+                isCreateFlow: true,
               });
             });
 
             it('sets selected template from URL on mount', () => {
-              expect(findDescriptionTemplateListbox().props().template).toBe('bug');
+              expect(findDescriptionTemplateListbox().props().template).toMatchObject({
+                name: 'bug',
+                category: null,
+                projectId: null,
+              });
             });
 
             it('updates URL when applying template', async () => {
-              findDescriptionTemplateListbox().vm.$emit('selectTemplate', 'example-template');
+              findDescriptionTemplateListbox().vm.$emit('selectTemplate', {
+                name: 'example-template',
+                projectId: 1,
+                category: 'category',
+              });
               await nextTick();
               await waitForPromises();
 
@@ -436,7 +528,11 @@ describe('WorkItemDescription', () => {
             });
 
             it('removes template param (and not other params) from URL when canceling template', async () => {
-              findDescriptionTemplateListbox().vm.$emit('selectTemplate', 'example-template');
+              findDescriptionTemplateListbox().vm.$emit('selectTemplate', {
+                name: 'example-template',
+                projectId: 1,
+                category: 'category',
+              });
               await nextTick();
               await waitForPromises();
 
@@ -456,15 +552,24 @@ describe('WorkItemDescription', () => {
                 routeName: ROUTES.new,
                 routeQuery: { issuable_template: 'my issue template', other_param: 'some_value' },
                 isEditing: true,
+                isCreateFlow: true,
               });
             });
 
             it('sets selected template from old template param', () => {
-              expect(findDescriptionTemplateListbox().props().template).toBe('my issue template');
+              expect(findDescriptionTemplateListbox().props().template).toMatchObject({
+                name: 'my issue template',
+                category: null,
+                projectId: null,
+              });
             });
 
             it('removes old template param on apply', async () => {
-              findDescriptionTemplateListbox().vm.$emit('selectTemplate', 'example-template');
+              findDescriptionTemplateListbox().vm.$emit('selectTemplate', {
+                name: 'example-template',
+                projectId: 1,
+                category: 'category',
+              });
               await nextTick();
               await waitForPromises();
 
@@ -485,7 +590,11 @@ describe('WorkItemDescription', () => {
                 isEditing: true,
               });
 
-              findDescriptionTemplateListbox().vm.$emit('selectTemplate', 'example-template');
+              findDescriptionTemplateListbox().vm.$emit('selectTemplate', {
+                name: 'example-template',
+                projectId: 1,
+                category: 'category',
+              });
               await nextTick();
               await waitForPromises();
 
@@ -510,11 +619,15 @@ describe('WorkItemDescription', () => {
           });
 
           it('does not set selected template from URL on mount', () => {
-            expect(findDescriptionTemplateListbox().props().template).toBe('');
+            expect(findDescriptionTemplateListbox().props().template).toBe(null);
           });
 
           it('does not update URL when applying template', async () => {
-            findDescriptionTemplateListbox().vm.$emit('selectTemplate', 'example-template');
+            findDescriptionTemplateListbox().vm.$emit('selectTemplate', {
+              name: 'example-template',
+              projectId: 1,
+              category: 'category',
+            });
             await nextTick();
             await waitForPromises();
 
@@ -524,7 +637,11 @@ describe('WorkItemDescription', () => {
           });
 
           it('does not update URL when canceling template', async () => {
-            findDescriptionTemplateListbox().vm.$emit('selectTemplate', 'example-template');
+            findDescriptionTemplateListbox().vm.$emit('selectTemplate', {
+              name: 'example-template',
+              projectId: 1,
+              category: 'category',
+            });
             await nextTick();
             await waitForPromises();
 
@@ -639,4 +756,55 @@ describe('WorkItemDescription', () => {
       });
     });
   });
+
+  describe('when hideFullscreenMarkdownButton is true', () => {
+    it('does not show full screen button on markdown editor', async () => {
+      await createComponent({ hideFullscreenMarkdownButton: true, isEditing: true });
+
+      expect(findMarkdownEditor().props('restrictedToolBarItems')).toEqual(['full-screen']);
+    });
+  });
+
+  it.each`
+    namespaceId                | uploadsPath                            | namespaceType
+    ${'gid://gitlab/Group/24'} | ${`/groups/${mockFullPath}/-/uploads`} | ${'group'}
+    ${'123'}                   | ${`/${mockFullPath}/uploads`}          | ${'project'}
+  `(
+    'passes correct uploads path for markdown editor when namespace is $namespaceType',
+
+    async ({ namespaceId, uploadsPath }) => {
+      const workItemResponse = workItemByIidResponseFactory({
+        iid: NEW_WORK_ITEM_IID,
+        id: NEW_WORK_ITEM_GID,
+      });
+
+      const newGroupWorkItem = {
+        data: {
+          workspace: {
+            __typename: 'Group',
+            id: namespaceId,
+            workItem: {
+              ...workItemResponse.data.workspace.workItem,
+              namespace: {
+                id: namespaceId,
+                fullPath: 'gitlab-org',
+                name: 'Gitlab Org',
+                fullName: 'Gitlab Org',
+                __typename: 'Namespace',
+              },
+            },
+          },
+        },
+      };
+
+      createComponent({
+        isEditing: true,
+        isGroup: true,
+        workItemResponse: newGroupWorkItem,
+      });
+      await waitForPromises();
+
+      expect(findMarkdownEditor().props('uploadsPath')).toBe(uploadsPath);
+    },
+  );
 });

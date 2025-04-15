@@ -25,14 +25,12 @@ module EE
       expire_content_cache
     end
 
-    def fetch_upstream(
-      url, forced: false, check_tags_changed: false)
+    def fetch_upstream(url, forced: false)
       fetch_remote(
         url,
         refmap: ["+refs/heads/*:refs/remotes/#{MIRROR_REMOTE}/*"],
         ssh_auth: project&.import_data,
-        forced: forced,
-        check_tags_changed: check_tags_changed
+        forced: forced
       )
     end
 
@@ -131,7 +129,7 @@ module EE
       root_ref = find_remote_root_ref(remote_url, authorization)
       change_head(root_ref) if root_ref.present?
     rescue ::Gitlab::Git::Repository::NoRepository => e
-      ::Gitlab::AppLogger.error("Error updating root ref for repository #{full_path} (#{container.id}): #{e.message}.")
+      ::Gitlab::AppLogger.info("Error updating root ref for repository #{full_path} (#{container.id}): #{e.message}.")
       nil
     end
 

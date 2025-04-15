@@ -33,8 +33,10 @@ module EE
                 :manage_merge_request_settings])
               add_menu_item_for_abilities(integrations_menu_item, :admin_integrations)
               add_menu_item_for_abilities(access_tokens_menu_item, :read_resource_access_tokens)
+              add_item(group_work_items_menu_item)
               add_menu_item_for_abilities(repository_menu_item, [:admin_push_rules, :manage_deploy_tokens])
-              add_menu_item_for_abilities(ci_cd_menu_item, [:admin_cicd_variables, :admin_runner])
+              add_menu_item_for_abilities(ci_cd_menu_item, [:admin_cicd_variables,
+                :admin_protected_environments, :admin_runner])
               add_menu_item_for_abilities(billing_menu_item, :read_billing)
               add_menu_item_for_abilities(workspaces_menu_item, :read_remote_development_cluster_agent_mapping)
             end
@@ -71,7 +73,8 @@ module EE
           def service_accounts_available?
             ::Feature.enabled?(:service_accounts_crud, context.group.root_ancestor) &&
               context.group.root? &&
-              can?(context.current_user, :admin_service_accounts, context.group)
+              can?(context.current_user, :create_service_account, context.group) &&
+              can?(context.current_user, :delete_service_account, context.group)
           end
 
           def custom_roles_enabled?
@@ -226,14 +229,14 @@ module EE
 
           def group_work_items_menu_item
             unless show_group_work_items_settings_menu_item?
-              return ::Sidebars::NilMenuItem.new(item_id: :group_work_items)
+              return ::Sidebars::NilMenuItem.new(item_id: :group_work_items_settings)
             end
 
             ::Sidebars::MenuItem.new(
               title: _('Issues'),
               link: group_settings_issues_path(context.group),
-              active_routes: { controller: :work_items },
-              item_id: :group_work_items
+              active_routes: { controller: 'groups/settings/work_items' },
+              item_id: :group_work_items_settings
             )
           end
 
@@ -241,7 +244,7 @@ module EE
             context.group.root? &&
               context.group.licensed_feature_available?(:custom_fields) &&
               can?(context.current_user, :admin_custom_field, context.group) &&
-              ::Feature.enabled?('custom_fields_feature', context.group)
+              ::Feature.enabled?(:custom_fields_feature, context.group)
           end
         end
       end

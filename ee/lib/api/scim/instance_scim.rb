@@ -22,6 +22,15 @@ module API
           unauthorized! unless token && ScimOauthAccessToken.token_matches_for_instance?(token)
         end
 
+        def check_instance_requirements!
+          not_found! if Gitlab.com?
+
+          # This is only for self-managed, we have only one organization
+          ::Current.organization = ::Organizations::Organization.first
+          check_instance_saml_configured
+          not_found! unless ::License.feature_available?(:instance_level_scim)
+        end
+
         def find_user_identity(extern_uid)
           ScimIdentity.for_instance.with_extern_uid(extern_uid).first
         end
@@ -57,14 +66,7 @@ module API
 
       namespace 'application' do
         resource :Users do
-          before do
-            # This is only for self-managed, we have only one organization
-            ::Current.organization = ::Organizations::Organization.first
-
-            not_found! if Gitlab.com?
-            check_instance_saml_configured
-            not_found! unless ::License.feature_available?(:instance_level_scim)
-          end
+          before { check_instance_requirements! }
 
           desc 'Get SCIM users' do
             success ::EE::API::Entities::Scim::Users
@@ -109,7 +111,7 @@ module API
             check_access!
             parser = ::EE::Gitlab::Scim::ParamsParser.new(params)
             result = ::EE::Gitlab::Scim::ProvisioningService.new(
-              parser.post_params.merge(organization_id: ::Current.organization_id)
+              parser.post_params.merge(organization_id: ::Current.organization&.id)
             ).execute
 
             case result.status
@@ -155,6 +157,117 @@ module API
             identity = find_user_identity(params[:id])
             scim_not_found!(message: "Resource #{params[:id]} not found") unless identity
             patch_deprovision(identity)
+            no_content!
+          end
+        end
+
+        resource :Groups do
+          helpers do
+            def check_groups_feature_enabled!
+              not_found! unless Feature.enabled?(:self_managed_scim_group_sync, :instance)
+            end
+
+            def find_group_link(scim_group_uid)
+              # We only need one group link since they'll all have the same name and SCIM ID.
+              # Multiple links can exist if the same SAML group is linked to different GitLab groups.
+              group_link = SamlGroupLink.first_by_scim_group_uid(scim_group_uid)
+
+              scim_not_found!(message: "Group #{scim_group_uid} not found") unless group_link
+              group_link
+            end
+          end
+
+          before do
+            check_groups_feature_enabled!
+            check_instance_requirements!
+          end
+
+          desc 'Create a SCIM group' do
+            detail 'Associates SCIM group ID with existing SAML group link'
+            success ::EE::API::Entities::Scim::Group
+          end
+          params do
+            requires :displayName, type: String, desc: 'Name of the group as configured in GitLab'
+            optional :externalId, type: String, desc: 'SCIM group ID'
+          end
+          post do
+            check_access!
+
+            result = ::EE::Gitlab::Scim::GroupSyncProvisioningService.new(
+              saml_group_name: params[:displayName],
+              scim_group_uid: params[:externalId] || SecureRandom.uuid
+            ).execute
+
+            case result.status
+            when :success
+              status 201
+              present result.group_link, with: ::EE::API::Entities::Scim::Group
+            when :error
+              scim_error!(message: result.message)
+            end
+          end
+
+          desc 'Get a SCIM group' do
+            detail 'Retrieves a SCIM group by its ID'
+            success ::EE::API::Entities::Scim::Group
+          end
+          params do
+            requires :id, type: String, desc: 'The SCIM group ID'
+          end
+          get ':id' do
+            check_access!
+
+            group_link = find_group_link(params[:id])
+            present group_link, with: ::EE::API::Entities::Scim::Group
+          end
+
+          desc 'Get SCIM groups' do
+            success ::EE::API::Entities::Scim::Groups
+          end
+          get do
+            check_access!
+
+            results = Authn::ScimGroupFinder.new.search(params)
+            response_page = scim_paginate(results)
+
+            excluded_attributes = (params[:excludedAttributes] || '').split(',').map(&:strip)
+
+            result_set = {
+              resources: response_page,
+              total_results: results.count,
+              items_per_page: per_page(params[:count]),
+              start_index: params[:startIndex]
+            }
+
+            status :ok
+            present result_set, with: ::EE::API::Entities::Scim::Groups, excluded_attributes: excluded_attributes
+          rescue Authn::ScimGroupFinder::UnsupportedFilter
+            scim_error!(message: 'Unsupported Filter')
+          end
+
+          desc 'Update a SCIM group'
+          params do
+            requires :id, type: String, desc: 'The SCIM group ID'
+            requires :schemas, type: Array, desc: 'SCIM schemas'
+            requires :Operations, type: Array, desc: 'Operations to perform' do
+              requires :op, type: String,
+                values: { value: ->(v) { %w[add].include?(v.to_s.downcase) } },
+                desc: 'Operation type'
+              optional :path, type: String, desc: 'Path to modify'
+              optional :value, types: [Array, String, Hash], desc: 'Value for the operation'
+            end
+          end
+          patch ':id' do
+            check_access!
+
+            saml_group_links = SamlGroupLink.by_scim_group_uid(params[:id])
+            scim_not_found!(message: "Group #{params[:id]} not found") if saml_group_links.empty?
+
+            ::EE::Gitlab::Scim::GroupSyncPatchService.new(
+              group_links: saml_group_links,
+              operations: params[:Operations]
+            ).execute
+
             no_content!
           end
         end

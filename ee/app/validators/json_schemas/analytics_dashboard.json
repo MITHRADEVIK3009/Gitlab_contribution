@@ -24,6 +24,7 @@
         "status": {
           "enum": [
             "beta",
+            "experiment",
             null
           ]
         },
@@ -65,7 +66,13 @@
           "$ref": "#/definitions/DashboardFilter"
         },
         "dateRange": {
+          "$ref": "#/definitions/DateRangeFilter"
+        },
+        "projects": {
           "$ref": "#/definitions/DashboardFilter"
+        },
+        "filteredSearch": {
+          "$ref": "#/definitions/FilteredSearchFilter"
         }
       },
       "title": "DashboardFilters"
@@ -76,6 +83,44 @@
       "properties": {
         "enabled": {
           "type": "boolean"
+        }
+      }
+    },
+    "DateRangeFilter": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "numberOfDaysLimit": {
+          "type": "number"
+        },
+        "options": {
+          "$ref": "#/definitions/DateRangeFilterOptions"
+        },
+        "defaultOption": {
+          "type": "string",
+          "oneOf": [
+            {
+              "$ref": "#/definitions/DateRangeFilterOptions/items"
+            }
+          ]
+        }
+      }
+    },
+    "FilteredSearchFilter": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "options": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/FilteredSearchFilterOption"
+          }
         }
       }
     },
@@ -90,7 +135,10 @@
           "$ref": "#/definitions/GridAttributes"
         },
         "visualization": {
-          "type": "string"
+          "type": [
+            "string",
+            "object"
+          ]
         },
         "queryOverrides": {
           "$ref": "#/definitions/QueryOverrides"
@@ -149,9 +197,7 @@
           "type": "integer"
         }
       },
-      "required": [
-
-      ],
+      "required": [],
       "title": "PanelOptions"
     },
     "QueryOverrides": {
@@ -168,9 +214,7 @@
           "$ref": "#/definitions/QueryFilters"
         }
       },
-      "required": [
-
-      ],
+      "required": [],
       "title": "QueryOverrides"
     },
     "TimeDimensions": {
@@ -209,10 +253,53 @@
           }
         }
       },
-      "required": [
-
-      ],
+      "required": [],
       "title": "Filters"
+    },
+    "DateRangeFilterOptions": {
+      "type": "array",
+      "items": {
+        "enum": [
+          "today",
+          "custom",
+          "7d",
+          "30d",
+          "60d",
+          "90d",
+          "180d"
+        ]
+      }
+    },
+    "FilteredSearchFilterOption": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "token": {
+          "enum": [
+            "assignee",
+            "author",
+            "label",
+            "milestone"
+          ]
+        },
+        "operator": {
+          "enum": [
+            "is",
+            "is_not",
+            "is_not_or"
+          ]
+        },
+        "unique": {
+          "type": "boolean"
+        },
+        "maxSuggestions": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "token"
+      ],
+      "title": "FilteredSearchFilterOption"
     }
   }
 }

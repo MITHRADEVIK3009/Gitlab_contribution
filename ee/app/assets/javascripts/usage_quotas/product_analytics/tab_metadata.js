@@ -1,8 +1,7 @@
 import { s__ } from '~/locale';
 import { parseBoolean } from '~/lib/utils/common_utils';
+import { createAsyncTabContentWrapper } from '~/usage_quotas/components/async_tab_content_wrapper';
 import apolloProvider from '../shared/provider';
-import { PRODUCT_ANALYTICS_TAB_METADATA_EL_SELECTOR } from '../constants';
-import ProductAnalyticsUsageQuotaApp from './components/product_analytics_usage_quota_app.vue';
 
 const parseProvideData = (el) => {
   const { namespacePath, emptyStateIllustrationPath, productAnalyticsEnabled } = el.dataset;
@@ -15,9 +14,16 @@ const parseProvideData = (el) => {
 };
 
 export const getProductAnalyticsTabMetadata = ({ includeEl = false } = {}) => {
-  const el = document.querySelector(PRODUCT_ANALYTICS_TAB_METADATA_EL_SELECTOR);
+  const el = document.querySelector('#js-product-analytics-usage-quota-app');
 
   if (!el) return false;
+
+  const ProductAnalyticsUsageQuotaApp = () => {
+    const component = import(
+      /* webpackChunkName: 'uq_product_analytics' */ './components/product_analytics_usage_quota_app.vue'
+    );
+    return createAsyncTabContentWrapper(component);
+  };
 
   const productAnalyticsTabMetadata = {
     title: s__('UsageQuota|Product analytics'),

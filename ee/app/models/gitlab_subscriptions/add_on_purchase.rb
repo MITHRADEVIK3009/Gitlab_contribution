@@ -12,7 +12,8 @@ module GitlabSubscriptions
     belongs_to :add_on, foreign_key: :subscription_add_on_id, inverse_of: :add_on_purchases
     belongs_to :namespace, optional: true
     belongs_to :organization, class_name: 'Organizations::Organization'
-    has_many :assigned_users, class_name: 'GitlabSubscriptions::UserAddOnAssignment', inverse_of: :add_on_purchase
+    has_many :assigned_users, class_name: 'GitlabSubscriptions::UserAddOnAssignment', inverse_of: :add_on_purchase,
+      dependent: :destroy # rubocop:disable Cop/ActiveRecordDependent -- legacy usage
     has_many :users, through: :assigned_users
 
     validates :add_on, :expires_on, presence: true
@@ -39,6 +40,8 @@ module GitlabSubscriptions
     scope :for_gitlab_duo_pro, -> { where(subscription_add_on_id: AddOn.code_suggestions.pick(:id)) }
     scope :for_product_analytics, -> { where(subscription_add_on_id: AddOn.product_analytics.pick(:id)) }
     scope :for_duo_enterprise, -> { where(subscription_add_on_id: AddOn.duo_enterprise.pick(:id)) }
+    scope :for_duo_amazon_q, -> { where(subscription_add_on_id: AddOn.duo_amazon_q.pick(:id)) }
+    scope :for_duo_nano, -> { where(subscription_add_on_id: AddOn.duo_nano.select(:id)) }
     # this executes 2 queries to the `AddOn` table, 1 for `code_suggestions` (duo pro), and 1 for `duo_enterprise`
     scope :for_duo_pro_or_duo_enterprise, -> { for_gitlab_duo_pro.or(for_duo_enterprise) }
     # this queries the `AddOn` table *once* for the duo add-ons (`code_suggestions` and `duo_enterprise`)
@@ -52,7 +55,7 @@ module GitlabSubscriptions
       # Fetches add_on_purchases whose assigned_users have not been refreshed in last 8 hours.
       # Used primarily by BulkRefreshUserAssignmentsWorker, which is scheduled every 4 hours
       # by ScheduleBulkRefreshUserAssignmentsWorker.
-      for_duo_pro_or_duo_enterprise
+      for_duo_add_ons
         .where("last_assigned_users_refreshed_at < ? OR last_assigned_users_refreshed_at is NULL", 8.hours.ago)
         .limit(limit)
     end
@@ -80,7 +83,7 @@ module GitlabSubscriptions
     end
 
     def self.maximum_duo_seat_count(namespace_ids: [])
-      scope = active.for_duo_pro_or_duo_enterprise
+      scope = active.for_duo_add_ons
       scope = scope.by_namespace(namespace_ids) if namespace_ids.any?
       scope.pluck(:quantity).max || 0
     end
@@ -124,6 +127,10 @@ module GitlabSubscriptions
       end
 
       deleted_assignments_count
+    end
+
+    def seat_assignable?
+      AddOn.seat_assignable?(add_on.name)
     end
 
     def lock_key_for_refreshing_user_assignments

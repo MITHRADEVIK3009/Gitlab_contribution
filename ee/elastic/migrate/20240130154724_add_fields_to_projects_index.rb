@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 class AddFieldsToProjectsIndex < Elastic::Migration
-  include Elastic::MigrationUpdateMappingsHelper
+  include ::Search::Elastic::MigrationUpdateMappingsHelper
 
   DOCUMENT_TYPE = Project
 
@@ -25,4 +25,4 @@ class AddFieldsToProjectsIndex < Elastic::Migration
   end
 end
 
-AddFieldsToProjectsIndex.prepend ::Elastic::MigrationObsolete
+AddFieldsToProjectsIndex.prepend ::Search::Elastic::MigrationObsolete

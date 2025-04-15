@@ -1,8 +1,12 @@
 <script>
 import { GlFormCheckbox } from '@gitlab/ui';
+import SafeHtml from '~/vue_shared/directives/safe_html';
 
 export default {
   components: { GlFormCheckbox },
+  directives: {
+    SafeHtml,
+  },
   props: {
     value: {
       type: String,
@@ -34,7 +38,7 @@ export default {
 </script>
 
 <template>
-  <div class="multiple-choice-selector-item gl-p-5">
+  <div class="multiple-choice-selector-item gl-p-5" :class="{ 'gl-bg-disabled': disabled }">
     <gl-form-checkbox :value="value" :disabled="disabled">
       <div class="multiple-choice-selector-click-area"></div>
       <div
@@ -44,9 +48,11 @@ export default {
           {{ title }}
         </slot>
       </div>
-      <p v-if="disabled && disabledMessage" class="help-text !gl-text-warning">
-        {{ disabledMessage }}
-      </p>
+      <p
+        v-if="disabled && disabledMessage"
+        v-safe-html="disabledMessage"
+        class="help-text !gl-text-warning"
+      ></p>
       <p v-if="description" class="help-text">
         {{ description }}
       </p>

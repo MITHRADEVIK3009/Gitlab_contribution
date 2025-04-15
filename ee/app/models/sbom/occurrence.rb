@@ -13,9 +13,6 @@ module Sbom
     belongs_to :source_package, optional: true, inverse_of: :occurrences
 
     has_many :occurrences_vulnerabilities,
-      -> {
-        allow_cross_joins_across_databases(url: 'https://gitlab.com/gitlab-org/gitlab/-/issues/474928')
-      },
       class_name: 'Sbom::OccurrencesVulnerability',
       foreign_key: :sbom_occurrence_id,
       inverse_of: :occurrence
@@ -64,32 +61,18 @@ module Sbom
       ))
     end
 
-    scope :by_licenses, ->(licenses, depth: 1) do
-      unknown, ids = licenses.partition { |id| id.casecmp?("unknown") }
+    scope :by_licenses, ->(spdx_identifiers, depth: 1) do
+      return none if depth < 0 || spdx_identifiers.blank?
 
-      id_filters = (0..depth).map do |index|
-        "(licenses#>'{#{index},spdx_identifier}' ?| array[:licenses])"
+      conditions = (0..depth).map do |depth_level|
+        "licenses#>>'{#{depth_level},spdx_identifier}' = ANY(ARRAY[:spdx_identifiers])"
       end
 
-      query_parts = []
-      query_parts.append(*id_filters) if ids.present?
-      query_parts.append("licenses = '[]'") if unknown.present?
-
-      return none unless query_parts.present?
-
-      where(query_parts.join(' OR '), licenses: Array(ids))
+      where(Arel.sql(conditions.join(" OR ")), spdx_identifiers: Array(spdx_identifiers).uniq)
     end
 
-    scope :by_primary_license, ->(license_ids) do
-      return none if license_ids.blank?
-
-      license_ids.map do |id|
-        if id.casecmp('unknown') == 0
-          where("licenses = '[]'")
-        else
-          where("(licenses -> 0 ->> 'spdx_identifier')::text = ?", id)
-        end
-      end.reduce(:or)
+    scope :by_primary_license, ->(spdx_identifiers) do
+      by_licenses(spdx_identifiers, depth: 0)
     end
 
     scope :unarchived, -> { where(archived: false) }
@@ -126,6 +109,15 @@ module Sbom
 
     scope :filter_by_component_ids, ->(component_ids) do
       where(component_id: component_ids)
+    end
+
+    scope :filter_by_component_version_ids, ->(component_version_ids) do
+      where(component_version_id: component_version_ids)
+    end
+
+    # This filter will be used with either project/group(traversal_ids) filter and component selected
+    scope :filter_by_non_component_version_ids, ->(component_version_ids) do
+      where.not(component_version_id: component_version_ids)
     end
 
     scope :filter_by_search_with_component_and_group, ->(search, component_id, group) do
@@ -184,6 +176,13 @@ module Sbom
         )
       ]))
     end
+    scope :filter_by_reachability, ->(reachability) do
+      where(reachability: reachability)
+    end
+    scope :filter_by_vulnerability_id, ->(vulnerability_id) do
+      joins(:occurrences_vulnerabilities)
+      .where(occurrences_vulnerabilities: { vulnerability_id: vulnerability_id })
+    end
 
     def self.arel_grouping_by_traversal_ids_and_id
       arel_table.grouping([arel_table['traversal_ids'], arel_table['id']])
@@ -193,16 +192,38 @@ module Sbom
       self.class.arel_table.grouping([database_serialized_traversal_ids, id])
     end
 
+    def purl
+      return unless purl_type
+
+      purl_namespace, _, purl_name = name.rpartition('/')
+
+      PackageUrl.new(
+        type: purl_type,
+        namespace: purl_namespace,
+        name: purl_name,
+        version: version
+      )
+    end
+
     def location
       {
         blob_path: input_file_blob_path,
         path: input_file_path,
-        top_level: false,
-        ancestors: ancestors
+        top_level: top_level?,
+        ancestors: ancestors,
+        dependency_paths: dependency_paths
       }
     end
 
     private
+
+    def dependency_paths
+      if Feature.enabled?(:dependency_paths, project)
+        Sbom::DependencyPath.find(occurrence_id: id, project_id: project.id)
+      else
+        []
+      end
+    end
 
     def input_file_blob_path
       return unless input_file_path.present?
@@ -222,5 +243,14 @@ module Sbom
                 .then { |serialized_array| self.class.connection.quote(serialized_array) }
                 .then { |quoted_array| Arel::Nodes::SqlLiteral.new(quoted_array) }
     end
+
+    # rubocop:disable Performance/AncestorsInclude -- ancestors here isn't hierarchy related but a model attribute
+    def top_level?
+      # This solution is to avoid adding a new column to sbom_occurrences.
+      # See https://gitlab.com/gitlab-org/security-products/analyzers/dependency-scanning/-/merge_requests/134#note_2369125306
+      # for more details.
+      ancestors.include?({})
+    end
+    # rubocop:enable Performance/AncestorsInclude
   end
 end

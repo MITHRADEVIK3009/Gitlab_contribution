@@ -3,7 +3,7 @@
 class AuthorizedProjectsWorker
   include ApplicationWorker
 
-  data_consistency :sticky, feature_flag: :change_data_consistency_for_permissions_workers
+  data_consistency :sticky
 
   sidekiq_options retry: 3
 
@@ -23,10 +23,6 @@ class AuthorizedProjectsWorker
 
     refresh_service = Users::RefreshAuthorizedProjectsService.new(user, source: self.class.name)
 
-    if Feature.enabled?(:drop_lease_usage_authorized_projects_worker, Feature.current_request)
-      refresh_service.execute_without_lease
-    else
-      refresh_service.execute
-    end
+    refresh_service.execute_without_lease
   end
 end

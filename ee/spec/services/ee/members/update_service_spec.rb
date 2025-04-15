@@ -88,10 +88,10 @@ RSpec.describe Members::UpdateService, feature_category: :groups_and_projects do
 
       context 'when ActiveRecord::RecordInvalid is raised' do
         it 'returns an error' do
-          allow(::Members::MemberApproval).to receive(:create_or_update_pending_approval)
+          allow(::GitlabSubscriptions::MemberManagement::MemberApproval).to receive(:create_or_update_pending_approval)
                                               .and_raise(ActiveRecord::RecordInvalid)
 
-          expect { update_members }.not_to change { ::Members::MemberApproval.count }
+          expect { update_members }.not_to change { ::GitlabSubscriptions::MemberManagement::MemberApproval.count }
           expect(update_members[:status]).to eq(:error)
           expect(update_members[:members].first.errors[:base].first).to eq(
             "Unable to send approval request to administrator."
@@ -102,12 +102,12 @@ RSpec.describe Members::UpdateService, feature_category: :groups_and_projects do
 
       context 'when current_user can update the given members' do
         it 'queues members requiring promotion management for approval and updates others' do
-          expect { update_members }.to change { ::Members::MemberApproval.count }.by(1)
+          expect { update_members }.to change { ::GitlabSubscriptions::MemberManagement::MemberApproval.count }.by(1)
           expect(update_members[:status]).to eq(:success)
           expect(update_members[:members]).to contain_exactly(members.second)
 
           members.first.reload
-          member_approval = ::Members::MemberApproval.last
+          member_approval = ::GitlabSubscriptions::MemberManagement::MemberApproval.last
           expect(member_approval.member).to eq(members.first)
           expect(member_approval.member_namespace).to eq(members.first.member_namespace)
           expect(member_approval.old_access_level).to eq(members.first.access_level)
@@ -133,7 +133,6 @@ RSpec.describe Members::UpdateService, feature_category: :groups_and_projects do
 
     before do
       allow(License).to receive(:current).and_return(ultimate_license)
-      stub_feature_flags(member_promotion_management: true)
       stub_application_setting(enable_member_promotion_management: true)
     end
 
@@ -202,6 +201,92 @@ RSpec.describe Members::UpdateService, feature_category: :groups_and_projects do
       result = described_class.new(user, params).execute([])
 
       expect(result[:status]).to eq(:success)
+    end
+
+    it 'allows bot users updates' do
+      bot_member = group.add_developer(create(:user, :bot))
+
+      params = { access_level: ::Gitlab::Access::MAINTAINER, source: group }
+
+      result = described_class.new(user, params).execute(bot_member)
+
+      expect(result[:status]).to eq(:success)
+      expect(bot_member.reload.access_level).to eq(::Gitlab::Access::MAINTAINER)
+    end
+  end
+
+  context 'with block seat overages enabled for self-managed' do
+    let_it_be(:user) { create(:user) }
+    let_it_be(:owner) { create(:user) }
+    let_it_be_with_refind(:group) { create(:group) }
+
+    let(:license) { create(:license, plan: License::ULTIMATE_PLAN) }
+    let(:available_seats) { 1 }
+    let(:seat_control_block_overages) { 2 }
+    let(:seat_control_off) { 0 }
+
+    let_it_be(:billable_custom_role) do
+      create(:member_role, :instance, :billable)
+    end
+
+    before_all do
+      group.add_owner(owner)
+    end
+
+    before do
+      stub_licensed_features(custom_roles: true)
+      stub_application_setting(seat_control: seat_control_block_overages)
+      allow(License).to receive(:current).and_return(license)
+      allow(License).to receive_message_chain(:current, :seats).and_return(available_seats)
+    end
+
+    it 'allows updating billable members even if there are no seats available' do
+      member = group.add_developer(create(:user))
+      params = { expires_at: 1.day.from_now, source: group }
+
+      result = described_class.new(owner, params).execute(member)
+
+      expect(result[:status]).to eq(:success)
+    end
+
+    it 'rejects promoting members to billable roles when no seats are available' do
+      member = group.add_guest(create(:user))
+      params = { access_level: Gitlab::Access::DEVELOPER, source: group }
+
+      result = described_class.new(owner, params).execute(member)
+
+      expect(result[:status]).to eq(:error)
+      expect(result[:message]).to eq("No seat available")
+      expect(member.reload.access_level).to eq(Gitlab::Access::GUEST)
+    end
+
+    context 'with custom roles' do
+      it 'rejects promoting to a billable custom role when there are no seats available' do
+        member = group.add_guest(create(:user))
+        params = { member_role_id: billable_custom_role.id, source: group }
+
+        result = described_class.new(owner, params).execute(member)
+
+        expect(result[:status]).to eq(:error)
+        expect(result[:message]).to eq("No seat available")
+        expect(member.reload.member_role).to be_nil
+      end
+    end
+
+    context 'when setting is disabled' do
+      before do
+        stub_application_setting(seat_control: seat_control_off)
+      end
+
+      it 'allows promoting members even when no seats are available' do
+        member = group.add_guest(create(:user))
+        params = { access_level: Gitlab::Access::DEVELOPER, source: group }
+
+        result = described_class.new(owner, params).execute(member)
+
+        expect(result[:status]).to eq(:success)
+        expect(member.reload.access_level).to eq(Gitlab::Access::DEVELOPER)
+      end
     end
   end
 

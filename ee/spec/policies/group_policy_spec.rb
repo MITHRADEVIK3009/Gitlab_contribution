@@ -103,7 +103,7 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
       let_it_be(:current_user) { Users::Internal.support_bot }
 
       before do
-        allow(Gitlab::ServiceDesk).to receive(:supported?).and_return(true)
+        allow(::ServiceDesk).to receive(:supported?).and_return(true)
       end
 
       context 'when group has at least one project with service desk enabled' do
@@ -405,7 +405,7 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
   describe ':read_pro_ai_analytics' do
     context 'when on SAAS', :saas do
       context 'with pro subscription' do
-        let(:subscription_purchase) { create(:gitlab_subscription_add_on_purchase, :gitlab_duo_pro, namespace: group) }
+        let(:subscription_purchase) { create(:gitlab_subscription_add_on_purchase, :duo_pro, namespace: group) }
 
         it_behaves_like 'ai permission to', :read_pro_ai_analytics
       end
@@ -419,7 +419,7 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
 
     context 'when on self-managed' do
       context 'with pro subscription' do
-        let(:subscription_purchase) { create(:gitlab_subscription_add_on_purchase, :gitlab_duo_pro, :self_managed) }
+        let(:subscription_purchase) { create(:gitlab_subscription_add_on_purchase, :duo_pro, :self_managed) }
 
         it_behaves_like 'ai permission to', :read_pro_ai_analytics
       end
@@ -2577,7 +2577,19 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
     end
 
     describe 'custom roles' do
-      describe ':admin_member_role' do
+      let(:license) { :custom_roles }
+
+      context 'when on self-managed' do
+        let(:current_user) { owner }
+
+        before do
+          stub_licensed_features(license => true)
+        end
+
+        it { is_expected.to be_disallowed(:admin_member_role) }
+      end
+
+      describe ':admin_member_role', :saas do
         using RSpec::Parameterized::TableSyntax
 
         where(:role, :allowed) do
@@ -2599,7 +2611,6 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
           end
 
           context 'custom roles license' do
-            let(:license) { :custom_roles }
             let(:permissions) { [:admin_member_role, :view_member_roles] }
 
             context 'when licensed feature is enabled' do
@@ -3808,6 +3819,7 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
     context 'for a member role with admin_group_member true' do
       let(:member_role_abilities) { { admin_group_member: true } }
       let(:allowed_abilities) { [:admin_group_member] }
+      let(:disallowed_abilities) { [:activate_group_member] }
 
       it_behaves_like 'custom roles abilities'
 
@@ -3888,6 +3900,13 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
       it_behaves_like 'custom roles abilities'
     end
 
+    context 'for a custom role with the `admin_protected_environments` ability' do
+      let(:member_role_abilities) { { admin_protected_environments: true } }
+      let(:allowed_abilities) { [:admin_protected_environments] }
+
+      it_behaves_like 'custom roles abilities'
+    end
+
     context 'for a member role with admin_compliance_framework true' do
       let(:member_role_abilities) { { read_compliance_dashboard: true, admin_compliance_framework: true } }
 
@@ -3904,6 +3923,7 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
       context 'when compliance framework feature is available' do
         let(:licensed_features) do
           {
+            compliance_framework: true,
             custom_compliance_frameworks: true,
             evaluate_group_level_compliance_pipeline: true,
             group_level_compliance_dashboard: true,
@@ -3951,6 +3971,27 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
             group_level_compliance_adherence_report: true,
             group_level_compliance_violations_report: true
           }
+        end
+
+        it_behaves_like 'custom roles abilities'
+      end
+
+      context 'for a custom role with the `admin_security_testing` ability' do
+        let(:member_role_abilities) { { admin_security_testing: true } }
+        let(:licensed_features) do
+          { security_dashboard: true,
+            secret_push_protection: true,
+            group_level_compliance_dashboard: true }
+        end
+
+        let(:allowed_abilities) do
+          [
+            :access_security_and_compliance,
+            :read_security_configuration,
+            :read_group_security_dashboard,
+            :read_security_resource,
+            :enable_secret_push_protection
+          ]
         end
 
         it_behaves_like 'custom roles abilities'
@@ -4337,21 +4378,21 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
     end
   end
 
-  describe 'enable_pre_receive_secret_detection' do
+  describe 'enable_secret_push_protection' do
     using RSpec::Parameterized::TableSyntax
 
     where(:current_user, :licensed, :match_expected_result) do
-      ref(:owner)      | true  | be_allowed(:enable_pre_receive_secret_detection)
-      ref(:maintainer) | true  | be_allowed(:enable_pre_receive_secret_detection)
-      ref(:developer)  | true  | be_disallowed(:enable_pre_receive_secret_detection)
-      ref(:owner)      | false | be_disallowed(:enable_pre_receive_secret_detection)
-      ref(:maintainer) | false | be_disallowed(:enable_pre_receive_secret_detection)
-      ref(:developer)  | false | be_disallowed(:enable_pre_receive_secret_detection)
+      ref(:owner)      | true  | be_allowed(:enable_secret_push_protection)
+      ref(:maintainer) | true  | be_allowed(:enable_secret_push_protection)
+      ref(:developer)  | true  | be_disallowed(:enable_secret_push_protection)
+      ref(:owner)      | false | be_disallowed(:enable_secret_push_protection)
+      ref(:maintainer) | false | be_disallowed(:enable_secret_push_protection)
+      ref(:developer)  | false | be_disallowed(:enable_secret_push_protection)
     end
 
     with_them do
       before do
-        stub_licensed_features(pre_receive_secret_detection: licensed)
+        stub_licensed_features(secret_push_protection: licensed)
       end
 
       it { is_expected.to match_expected_result }
@@ -4360,7 +4401,7 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
     describe 'when the group does not have the correct license' do
       let(:current_user) { owner }
 
-      it { is_expected.to be_disallowed(:enable_pre_receive_secret_detection) }
+      it { is_expected.to be_disallowed(:enable_secret_push_protection) }
     end
   end
 
@@ -4414,6 +4455,95 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
 
           it { is_expected.to be_disallowed(:bulk_admin_epic) }
         end
+      end
+    end
+  end
+
+  describe 'generate_description' do
+    context "when feature is authorized" do
+      before do
+        stub_licensed_features(epics: true)
+
+        allow_next_instance_of(::Gitlab::Llm::FeatureAuthorizer) do |instance|
+          allow(instance).to receive(:allowed?).and_return(true)
+        end
+      end
+
+      context 'with planner+' do
+        let(:current_user) { planner }
+
+        context 'when user can create issue' do
+          it { is_expected.to be_allowed(:generate_description) }
+        end
+      end
+
+      context 'with guest' do
+        let(:current_user) { guest }
+
+        it { is_expected.to be_disallowed(:generate_description) }
+      end
+    end
+
+    context "when feature is not authorized" do
+      let(:current_user) { owner }
+
+      before do
+        allow_next_instance_of(::Gitlab::Llm::FeatureAuthorizer) do |instance|
+          allow(instance).to receive(:allowed?).and_return(false)
+        end
+      end
+
+      it { is_expected.to be_disallowed(:generate_description) }
+    end
+  end
+
+  describe 'access_ai_review_mr' do
+    let(:current_user) { owner }
+
+    where(:duo_features_enabled, :allowed_to_use, :enabled_for_user) do
+      false  | false | be_disallowed(:access_ai_review_mr)
+      true   | false | be_disallowed(:access_ai_review_mr)
+      false  | true  | be_disallowed(:access_ai_review_mr)
+      true   | true  | be_allowed(:access_ai_review_mr)
+    end
+
+    with_them do
+      before do
+        allow(group).to receive(:duo_features_enabled).and_return(duo_features_enabled)
+
+        allow(current_user).to receive(:allowed_to_use?)
+          .with(:review_merge_request, licensed_feature: :ai_review_mr).and_return(allowed_to_use)
+      end
+
+      it { is_expected.to enabled_for_user }
+    end
+  end
+
+  describe 'admin custom roles', :enable_admin_mode do
+    let_it_be(:group) { create(:group, :private) }
+    let_it_be(:user) { create(:user) }
+
+    subject { described_class.new(user, group) }
+
+    before do
+      create(:admin_member_role, :read_admin_cicd, user: user)
+    end
+
+    context 'when user can read_admin_cicd' do
+      context 'when custom roles feature is unavailable' do
+        before do
+          stub_licensed_features(custom_roles: false)
+        end
+
+        it { is_expected.to be_disallowed(:read_group_metadata) }
+      end
+
+      context 'when custom roles feature is available' do
+        before do
+          stub_licensed_features(custom_roles: true)
+        end
+
+        it { is_expected.to be_allowed(:read_group_metadata) }
       end
     end
   end

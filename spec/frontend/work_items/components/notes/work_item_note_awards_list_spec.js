@@ -65,7 +65,6 @@ describe('Work Item Note Awards List', () => {
         fullPath,
         workItemIid,
         note,
-        isModal: false,
       },
       apolloProvider,
     });
@@ -73,6 +72,7 @@ describe('Work Item Note Awards List', () => {
 
   beforeEach(() => {
     window.gon.current_user_id = currentUserId;
+    window.gon.current_user_fullname = 'root';
   });
 
   describe('when not editing', () => {

@@ -2,11 +2,10 @@
 stage: Monitor
 group: Analytics Instrumentation
 info: To determine the technical writer assigned to the Stage/Group associated with this page, see https://handbook.gitlab.com/handbook/product/ux/technical-writing/#assignments
+title: Browser SDK
 ---
 
-# Browser SDK
-
-This SDK is for instrumenting web sites and applications to send data for the GitLab [product analytics functionality](../index.md).
+This SDK is for instrumenting web sites and applications to send data for the GitLab [product analytics functionality](../_index.md).
 
 ## How to use the Browser SDK
 
@@ -14,21 +13,25 @@ This SDK is for instrumenting web sites and applications to send data for the Gi
 
 Add the NPM package to your package JSON using your preferred package manager:
 
-::Tabs
+{{< tabs >}}
 
-:::TabTitle yarn
+{{< tab title="yarn" >}}
 
 ```shell
 yarn add @gitlab/application-sdk-browser
 ```
 
-:::TabTitle npm
+{{< /tab >}}
+
+{{< tab title="npm" >}}
 
 ```shell
 npm i @gitlab/application-sdk-browser
 ```
 
-::EndTabs
+{{< /tab >}}
+
+{{< /tabs >}}
 
 Then, for browser usage import the client SDK:
 
@@ -191,8 +194,11 @@ glClient.refreshLinkClickTracking();
 
 ### `trackError`
 
-NOTE:
+{{< alert type="note" >}}
+
 `trackError` is supported on the Browser SDK, but the resulting events are not used or available.
+
+{{< /alert >}}
 
 Used to capture errors. This works only when the `errorTracking` plugin is enabled. The [plugin](#plugins) is enabled by default.
 

@@ -5,6 +5,7 @@ module Dependencies
     include EachBatch
 
     MAX_EXPORT_DURATION = 24.hours
+    EXPIRES_AFTER = 7.days
 
     mount_file_store_uploader AttachmentUploader
 
@@ -14,7 +15,9 @@ module Dependencies
     belongs_to :pipeline, class_name: 'Ci::Pipeline'
     belongs_to :author, class_name: 'User', foreign_key: :user_id, inverse_of: :dependency_list_exports
 
+    # rubocop:disable Cop/ActiveRecordDependent -- legacy usage
     has_many :export_parts, class_name: 'Dependencies::DependencyListExport::Part', dependent: :destroy
+    # rubocop:enable Cop/ActiveRecordDependent -- legacy usage
 
     validates :status, presence: true
     validates :file, presence: true, if: :finished?
@@ -24,7 +27,10 @@ module Dependencies
 
     enum export_type: {
       dependency_list: 0,
-      sbom: 1
+      sbom: 1,
+      json_array: 2,
+      csv: 3,
+      cyclonedx_1_6_json: 10
     }
 
     scope :expired, -> { where(expires_at: ..Time.zone.now) }
@@ -52,6 +58,10 @@ module Dependencies
       end
     end
 
+    def completed?
+      finished? || failed?
+    end
+
     def retrieve_upload(_identifier, paths)
       Upload.find_by(model: self, path: paths)
     end
@@ -73,8 +83,6 @@ module Dependencies
         self.pipeline = value
         # `project_id` is used as sharding key for cells
         self.project = value.project
-      else
-        raise "Can not assign #{value.class} as exportable"
       end
     end
 
@@ -82,8 +90,14 @@ module Dependencies
       Dependencies::Export::SegmentedExportService.new(self) # rubocop:disable CodeReuse/ServiceClass -- This interface is expected by segmented export framework
     end
 
+    def send_completion_email!
+      return unless send_email?
+
+      Sbom::ExportMailer.completion_email(self).deliver_now
+    end
+
     def schedule_export_deletion
-      Dependencies::DestroyExportWorker.perform_in(1.hour, id)
+      update!(expires_at: EXPIRES_AFTER.from_now)
     end
 
     def timed_out?

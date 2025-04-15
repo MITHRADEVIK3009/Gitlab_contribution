@@ -3,6 +3,8 @@
 require 'spec_helper'
 
 RSpec.describe Dependencies::DependencyListExport, feature_category: :dependency_management do
+  using RSpec::Parameterized::TableSyntax
+
   let_it_be(:group) { create(:group) }
   let_it_be(:project) { create(:project, group: group) }
   let_it_be(:pipeline) { create(:ci_pipeline, project: project) }
@@ -34,8 +36,6 @@ RSpec.describe Dependencies::DependencyListExport, feature_category: :dependency
     end
 
     describe 'only one exportable can be set' do
-      using RSpec::Parameterized::TableSyntax
-
       let(:expected_error) { { error: 'Only one exportable is required' } }
 
       subject { export.errors.details[:base] }
@@ -145,6 +145,23 @@ RSpec.describe Dependencies::DependencyListExport, feature_category: :dependency
     end
   end
 
+  describe '#completed?' do
+    let(:export) { create(:dependency_list_export, status) }
+
+    where(:status, :expected) do
+      :created  | false
+      :running  | false
+      :finished | true
+      :failed   | true
+    end
+
+    with_them do
+      it 'returns expected value' do
+        expect(export.completed?).to eq(expected)
+      end
+    end
+  end
+
   describe '#retrieve_upload' do
     let(:dependency_list_export) { create(:dependency_list_export, :finished, project: project) }
     let(:relative_path) { dependency_list_export.file.url[1..] }
@@ -205,10 +222,6 @@ RSpec.describe Dependencies::DependencyListExport, feature_category: :dependency
       expect { export.exportable = pipeline }.to change { export.pipeline }.to(pipeline)
         .and change { export.project }.to(pipeline.project)
     end
-
-    it 'raises when exportable is an unknown type' do
-      expect { export.exportable = nil }.to raise_error(RuntimeError)
-    end
   end
 
   describe '#export_service' do
@@ -219,15 +232,39 @@ RSpec.describe Dependencies::DependencyListExport, feature_category: :dependency
     it { is_expected.to be_an_instance_of(Dependencies::Export::SegmentedExportService) }
   end
 
+  describe '#send_completion_email!' do
+    let_it_be(:export) { build_stubbed(:dependency_list_export) }
+
+    let(:message_delivery) { instance_double(ActionMailer::MessageDelivery) }
+
+    subject(:send_completion_email!) { export.send_completion_email! }
+
+    it 'does not send email' do
+      expect(Sbom::ExportMailer).not_to receive(:completion_email)
+
+      send_completion_email!
+    end
+
+    context 'when send_email is set to true' do
+      let_it_be(:export) { build_stubbed(:dependency_list_export, send_email: true) }
+
+      it 'delivers email using Sbom::ExportMailer' do
+        expect(Sbom::ExportMailer).to receive(:completion_email).with(export).and_return(message_delivery)
+        expect(message_delivery).to receive(:deliver_now)
+
+        send_completion_email!
+      end
+    end
+  end
+
   describe '#schedule_export_deletion' do
     let(:export) { create(:dependency_list_export) }
 
     subject(:schedule_export_deletion) { export.schedule_export_deletion }
 
-    it 'schedules the export deletion' do
-      expect(Dependencies::DestroyExportWorker).to receive(:perform_in).with(1.hour, export.id)
-
-      schedule_export_deletion
+    it 'sets `expires_at`', :freeze_time do
+      expect { schedule_export_deletion }.to change { export.reload.expires_at }
+        .from(nil).to(described_class::EXPIRES_AFTER.from_now)
     end
   end
 

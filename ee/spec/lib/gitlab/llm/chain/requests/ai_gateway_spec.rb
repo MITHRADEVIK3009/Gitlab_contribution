@@ -40,6 +40,7 @@ RSpec.describe Gitlab::Llm::Chain::Requests::AiGateway, feature_category: :duo_c
     end
   end
 
+  # rubocop:disable RSpec/MultipleMemoizedHelpers -- helpers are needed
   describe '#request' do
     let(:logger) { instance_double(Gitlab::Llm::Logger) }
     let(:ai_client) { double }
@@ -56,9 +57,11 @@ RSpec.describe Gitlab::Llm::Chain::Requests::AiGateway, feature_category: :duo_c
       }
     end
 
+    let(:prompt_version) { "2.0.0" }
     let(:user_prompt) { "some user request" }
     let(:options) { { model: model } }
     let(:prompt) { { prompt: user_prompt, options: options } }
+    let(:unit_primitive) { nil }
     let(:payload) do
       {
         content: user_prompt,
@@ -84,7 +87,7 @@ RSpec.describe Gitlab::Llm::Chain::Requests::AiGateway, feature_category: :duo_c
 
     let(:response) { 'Hello World' }
 
-    subject(:request) { instance.request(prompt) }
+    subject(:request) { instance.request(prompt, unit_primitive: unit_primitive) }
 
     before do
       allow(Gitlab::Llm::Logger).to receive(:build).and_return(logger)
@@ -147,8 +150,7 @@ RSpec.describe Gitlab::Llm::Chain::Requests::AiGateway, feature_category: :duo_c
 
     context 'when unit primitive is passed with no corresponding feature setting' do
       let(:endpoint) { "#{described_class::BASE_ENDPOINT}/test" }
-
-      subject(:request) { instance.request(prompt, unit_primitive: :test) }
+      let(:unit_primitive) { :test }
 
       it_behaves_like 'performing request to the AI Gateway'
     end
@@ -164,59 +166,6 @@ RSpec.describe Gitlab::Llm::Chain::Requests::AiGateway, feature_category: :duo_c
         before do
           allow(ai_client).to receive(:stream).with(url: url, body: body).and_return(response)
         end
-      end
-    end
-
-    context "when using the claude haiku model" do
-      let(:model) { ::Gitlab::Llm::Concerns::AvailableModels::CLAUDE_3_HAIKU }
-      let(:expected_model) { ::Gitlab::Llm::Concerns::AvailableModels::CLAUDE_3_5_HAIKU }
-      let(:expected_response) { "Hello World" }
-
-      it "calls ai gateway client with 3.5 haiku model" do
-        expect(ai_client).to receive(:stream).with(
-          hash_including(
-            body: hash_including(
-              prompt_components: array_including(
-                hash_including(
-                  payload: hash_including(
-                    model: expected_model
-                  )
-                )
-              )
-            )
-          )
-        ).and_return(response)
-
-        request
-
-        expect(response).to eq(expected_response)
-      end
-    end
-
-    context "when claude 3.5 feature flag is disabled" do
-      let(:model) { ::Gitlab::Llm::Concerns::AvailableModels::CLAUDE_3_HAIKU }
-      let(:expected_response) { "Hello World" }
-
-      before do
-        stub_feature_flags(claude_3_5_haiku_rollout: false)
-      end
-
-      it "calls ai gateway client with original model" do
-        expect(ai_client).to receive(:stream).with(
-          hash_including(
-            body: hash_including(
-              prompt_components: array_including(
-                hash_including(
-                  payload: hash_including(model: model)
-                )
-              )
-            )
-          )
-        ).and_return(response)
-
-        request
-
-        expect(response).to eq(expected_response)
       end
     end
 
@@ -274,13 +223,18 @@ RSpec.describe Gitlab::Llm::Chain::Requests::AiGateway, feature_category: :duo_c
       it_behaves_like 'performing request to the AI Gateway'
     end
 
-    context 'when request is sent to chat tools implemented via agents' do
-      let_it_be(:feature_setting) { create(:ai_feature_setting, feature: :duo_chat, provider: :self_hosted) }
+    context 'when user amazon q is connected' do
+      let_it_be(:add_on_purchase) { create(:gitlab_subscription_add_on_purchase, :duo_amazon_q) }
+
+      let(:unit_primitive) { :explain_code }
+      let(:endpoint) { "#{described_class::BASE_PROMPTS_CHAT_ENDPOINT}/#{unit_primitive}" }
+      let(:inputs) { { field: :test_field } }
 
       let(:options) do
         {
           use_ai_gateway_agent_prompt: true,
-          inputs: inputs
+          inputs: inputs,
+          prompt_version: '2.0.0'
         }
       end
 
@@ -288,24 +242,54 @@ RSpec.describe Gitlab::Llm::Chain::Requests::AiGateway, feature_category: :duo_c
         {
           stream: true,
           inputs: inputs,
-          model_metadata: model_metadata
+          model_metadata: {
+            provider: :amazon_q,
+            name: :amazon_q,
+            role_arn: 'role-arn'
+          },
+          prompt_version: "^1.0.0"
+        }
+      end
+
+      before do
+        stub_licensed_features(amazon_q: true)
+        Ai::Setting.instance.update!(amazon_q_ready: true, amazon_q_role_arn: 'role-arn')
+      end
+
+      it_behaves_like 'performing request to the AI Gateway'
+    end
+
+    context 'when request is sent to chat tools implemented via agents' do
+      let_it_be(:feature_setting) { create(:ai_feature_setting, feature: :duo_chat, provider: :self_hosted) }
+
+      let(:options) do
+        {
+          use_ai_gateway_agent_prompt: true,
+          inputs: inputs,
+          prompt_version: prompt_version
+        }
+      end
+
+      let(:body) do
+        {
+          stream: true,
+          inputs: inputs,
+          model_metadata: model_metadata,
+          prompt_version: "^1.0.0"
         }
       end
 
       let(:prompt) { { prompt: user_prompt, options: options } }
       let(:inputs) { { field: :test_field } }
 
+      let(:unit_primitive) { :test }
+      let(:endpoint) { "#{described_class::BASE_PROMPTS_CHAT_ENDPOINT}/#{unit_primitive}" }
       let(:model_metadata) do
         { api_key: "token", endpoint: "http://localhost:11434/v1", name: "mistral", provider: :openai, identifier: 'provider/some-model' }
       end
 
-      context 'with no unit primitive corresponding a feature setting' do
-        let(:unit_primitive) { :test }
-        let(:endpoint) { "#{described_class::BASE_PROMPTS_CHAT_ENDPOINT}/#{unit_primitive}" }
-
-        subject(:request) { instance.request(prompt, unit_primitive: unit_primitive) }
-
-        it_behaves_like 'performing request to the AI Gateway'
+      before_all do
+        create(:cloud_connector_keys)
       end
 
       context 'with a unit primitive corresponding a feature setting' do
@@ -317,7 +301,7 @@ RSpec.describe Gitlab::Llm::Chain::Requests::AiGateway, feature_category: :duo_c
             identifier: model_identifier)
         end
 
-        let_it_be(:sub_feature_setting) do
+        let_it_be(:self_hosted_sub_feature_setting) do
           create(
             :ai_feature_setting,
             feature: :duo_chat_explain_code,
@@ -326,18 +310,18 @@ RSpec.describe Gitlab::Llm::Chain::Requests::AiGateway, feature_category: :duo_c
           )
         end
 
+        let(:sub_feature_setting) { self_hosted_sub_feature_setting }
+
         let(:unit_primitive) { :explain_code }
 
         let(:endpoint) { "#{described_class::BASE_PROMPTS_CHAT_ENDPOINT}/#{unit_primitive}" }
-
-        subject(:request) { instance.request(prompt, unit_primitive: unit_primitive) }
 
         context 'when ai_duo_chat_sub_features_settings feature is disabled' do
           before do
             stub_feature_flags(ai_duo_chat_sub_features_settings: false)
           end
 
-          # it fallsback to the chat feature settings
+          # it fallback to the chat feature settings
           it_behaves_like 'performing request to the AI Gateway'
         end
 
@@ -347,9 +331,42 @@ RSpec.describe Gitlab::Llm::Chain::Requests::AiGateway, feature_category: :duo_c
               identifier: model_identifier }
           end
 
-          it_behaves_like 'performing request to the AI Gateway'
+          it 'fetches the right prompt version' do
+            expect(Gitlab::Llm::PromptVersions).to receive(:version_for_prompt).with('chat/explain_code', 'mistral')
+                                                                               .and_call_original
+
+            expect(ai_client).to receive(:stream).with(url: url, body: body).and_return(response)
+            expect(request).to eq(response)
+          end
+
+          context 'and feature setting is not set for self_hosted' do
+            let(:unit_primitive) { :fix_code }
+
+            let!(:sub_feature_setting) do
+              create(
+                :ai_feature_setting,
+                feature: :duo_chat_fix_code,
+                provider: :vendored,
+                self_hosted_model: self_hosted_model
+              )
+            end
+
+            let(:body) do
+              {
+                stream: true,
+                inputs: inputs,
+                prompt_version: "2.0.0"
+              }
+            end
+
+            it 'uses the passed prompt version' do
+              expect(ai_client).to receive(:stream).with(url: url, body: body).and_return(response)
+              expect(request).to eq(response)
+            end
+          end
         end
       end
     end
   end
+  # rubocop:enable RSpec/MultipleMemoizedHelpers
 end

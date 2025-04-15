@@ -1,12 +1,5 @@
 import { withVuexStore } from 'storybook_addons/vuex_store';
-import {
-  defaultStageConfig,
-  defaultGroupLabels,
-  formEvents,
-  selectedValueStream,
-  selectedValueStreamStages,
-  formSubmissionErrors as createValueStreamErrors,
-} from 'ee/analytics/cycle_analytics/vsa_settings/components/stories_constants';
+import { defaultStages, stageEvents, valueStream, valueStreamStages } from './stories_constants';
 import ValueStreamForm from './value_stream_form.vue';
 
 export default {
@@ -20,19 +13,17 @@ const createStoryWithState = ({ state = {} } = {}) => {
     components: { ValueStreamForm },
     provide: {
       vsaPath: '',
+      namespaceFullPath: '',
+      valueStream,
+      stageEvents,
+      defaultStages,
     },
     props: Object.keys(argTypes),
     template: '<value-stream-form v-bind="$props" />',
     store: createVuexStore({
       state: {
-        defaultStageConfig,
-        formEvents,
-        defaultGroupLabels,
-        isLoading: false,
+        isFetchingGroupStages: false,
         ...state,
-      },
-      actions: {
-        fetchGroupLabels: () => true,
       },
     }),
   });
@@ -45,8 +36,7 @@ export const Default = {
 export const EditValueStream = {
   render: createStoryWithState({
     state: {
-      selectedValueStream,
-      stages: selectedValueStreamStages(),
+      stages: valueStreamStages(),
     },
   }),
   args: {
@@ -57,8 +47,7 @@ export const EditValueStream = {
 export const EditValueStreamWithCustomStages = {
   render: createStoryWithState({
     state: {
-      selectedValueStream,
-      stages: selectedValueStreamStages({ addCustomStage: true }),
+      stages: valueStreamStages({ addCustomStage: true }),
     },
   }),
   args: {
@@ -69,42 +58,7 @@ export const EditValueStreamWithCustomStages = {
 export const EditValueStreamWithHiddenStages = {
   render: createStoryWithState({
     state: {
-      selectedValueStream,
-      stages: selectedValueStreamStages({ addCustomStage: true, hideStages: true }),
-    },
-  }),
-  args: {
-    isEditing: true,
-  },
-};
-
-export const SavingNewValueStream = {
-  render: createStoryWithState({
-    state: {
-      isCreatingValueStream: true,
-    },
-  }),
-};
-
-export const UpdatingValueStream = {
-  render: createStoryWithState({
-    state: {
-      selectedValueStream,
-      stages: selectedValueStreamStages(),
-      isEditingValueStream: true,
-    },
-  }),
-  args: {
-    isEditing: true,
-  },
-};
-
-export const WithFormSubmissionErrors = {
-  render: createStoryWithState({
-    state: {
-      selectedValueStream,
-      stages: selectedValueStreamStages({ addCustomStage: true }),
-      createValueStreamErrors,
+      stages: valueStreamStages({ addCustomStage: true, hideStages: true }),
     },
   }),
   args: {
@@ -115,7 +69,7 @@ export const WithFormSubmissionErrors = {
 export const Loading = {
   render: createStoryWithState({
     state: {
-      isLoading: true,
+      isFetchingGroupStages: true,
     },
   }),
 };

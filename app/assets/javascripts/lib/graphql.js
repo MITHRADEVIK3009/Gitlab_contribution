@@ -64,6 +64,9 @@ export const typePolicies = {
       },
     },
   },
+  GroupDora: {
+    merge: true,
+  },
   Dora: {
     merge: true,
   },
@@ -84,6 +87,15 @@ export const typePolicies = {
   },
   OrganizationUserConnection: {
     merge: true,
+  },
+  RepositoryBlob: {
+    keyFields: ({ id, path }) => {
+      if (path) {
+        return `${id}${encodeURIComponent(path)}`;
+      }
+
+      return id;
+    },
   },
 };
 

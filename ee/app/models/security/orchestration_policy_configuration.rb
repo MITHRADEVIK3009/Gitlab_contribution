@@ -24,9 +24,10 @@ module Security
     # json_schemer computes an $id fallback property for schemas lacking one.
     # But this schema is kept anonymous on purpose, so the $id is stripped.
     POLICY_SCHEMA_JSON = POLICY_SCHEMA.value.except('$id')
-    AVAILABLE_POLICY_TYPES = (%i[scan_execution_policy pipeline_execution_policy vulnerability_management_policy] +
+    AVAILABLE_POLICY_TYPES = (%i[scan_execution_policy pipeline_execution_policy pipeline_execution_schedule_policy vulnerability_management_policy] +
       Security::ScanResultPolicy::SCAN_RESULT_POLICY_TYPES).freeze
     JSON_SCHEMA_VALIDATION_TIMEOUT = 5.seconds
+    NAMESPACES_BATCH_SIZE = 1000
 
     belongs_to :project, inverse_of: :security_orchestration_policy_configuration, optional: true
     belongs_to :namespace, inverse_of: :security_orchestration_policy_configuration, optional: true
@@ -42,6 +43,7 @@ module Security
     validates :namespace, uniqueness: true, if: :namespace
     validates :namespace, presence: true, unless: :project
     validates :security_policy_management_project, presence: true
+    validates :experiments, json_schema: { filename: 'security_policy_experiments' }, allow_blank: true
 
     scope :for_project, ->(project_id) { where(project_id: project_id) }
     scope :for_namespace, ->(namespace_id) { where(namespace_id: namespace_id) }
@@ -189,6 +191,52 @@ module Security
       [new_policies, deleted_policies, policies_changes, rearranged_policies]
     end
 
+    def all_project_ids
+      if namespace?
+        project_ids = []
+        cursor = { current_id: namespace_id, depth: [namespace_id] }
+        iterator = ::Gitlab::Database::NamespaceEachBatch.new(namespace_class: Namespace, cursor: cursor)
+
+        iterator.each_batch(of: NAMESPACES_BATCH_SIZE) do |ids|
+          namespace_ids = Namespaces::ProjectNamespace.where(id: ids)
+          # rubocop:disable Database/AvoidUsingPluckWithoutLimit -- IDs will not be used in IN queries
+          project_ids.concat(Project.where(project_namespace_id: namespace_ids).pluck(:id))
+          # rubocop: enable Database/AvoidUsingPluckWithoutLimit
+        end
+        project_ids
+      else
+        Array.wrap(project_id)
+      end
+    end
+
+    def self_and_ancestor_configuration_ids
+      if project?
+        [*group_configurations_ids(project.namespace), id]
+      else
+        group_configurations_ids(namespace)
+      end
+    end
+
+    def enabled_experiments
+      return [] if experiments.blank?
+
+      experiments
+        .select { |_experiment, values| values['enabled'] == true }
+        .keys
+    end
+
+    def experiment_enabled?(experimental_feature_name)
+      return false if experiments.blank?
+
+      experiments.dig(experimental_feature_name.to_s, 'enabled') == true
+    end
+
+    def experiment_configuration(experimental_feature_name)
+      return {} if experiments.blank?
+
+      experiments.dig(experimental_feature_name.to_s, 'configuration') || {}
+    end
+
     private
 
     def yaml_differs_from_db?(policies_persisted_in_database, policies_in_policy_yaml)
@@ -230,6 +278,11 @@ module Security
       Gitlab::ErrorTracking.log_exception(e, action: action, security_orchestration_policy_configuration_id: id)
 
       nil
+    end
+
+    def group_configurations_ids(group)
+      parent_group_ids = group.self_and_ancestor_ids
+      self.class.for_namespace(parent_group_ids).pluck_primary_key
     end
   end
 end

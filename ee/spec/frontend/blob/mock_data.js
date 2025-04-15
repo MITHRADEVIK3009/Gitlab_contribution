@@ -5,7 +5,7 @@ export const propsMock = {
 };
 
 export const validateCodeownerFile = {
-  total: 6,
+  total: 10,
   validationErrors: [
     {
       code: 'invalid_entry_owner_format',
@@ -18,6 +18,11 @@ export const validateCodeownerFile = {
       __typename: 'RepositoryCodeownerError',
     },
     {
+      code: 'malformed_entry_owner',
+      lines: [9],
+      __typename: 'RepositoryCodeownerError',
+    },
+    {
       code: 'invalid_section_format',
       lines: [36],
       __typename: 'RepositoryCodeownerError',
@@ -25,6 +30,21 @@ export const validateCodeownerFile = {
     {
       code: 'invalid_section_owner_format',
       lines: [43],
+      __typename: 'RepositoryCodeownerError',
+    },
+    {
+      code: 'inaccessible_owner',
+      lines: [22],
+      __typename: 'RepositoryCodeownerError',
+    },
+    {
+      code: 'unqualified_group',
+      lines: [12],
+      __typename: 'RepositoryCodeownerError',
+    },
+    {
+      code: 'group_without_eligible_approvers',
+      lines: [19],
       __typename: 'RepositoryCodeownerError',
     },
   ],

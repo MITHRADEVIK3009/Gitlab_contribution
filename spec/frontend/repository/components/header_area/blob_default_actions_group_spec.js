@@ -1,10 +1,12 @@
 import { shallowMount } from '@vue/test-utils';
 import { GlDisclosureDropdownItem } from '@gitlab/ui';
 import BlobDefaultActionsGroup from '~/repository/components/header_area/blob_default_actions_group.vue';
+import { blobControlsDataMock } from '../../mock_data';
 
 const mockBlobHash = 'foo-bar';
 const mockEnvironmentName = 'my.testing.environment';
 const mockEnvironmentPath = 'https://my.testing.environment';
+const blobInfoMock = blobControlsDataMock.repository.blobs.nodes[0];
 
 describe('Blob Default Actions Group', () => {
   let wrapper;
@@ -12,13 +14,10 @@ describe('Blob Default Actions Group', () => {
   const createComponent = (props = {}, provide = {}) => {
     wrapper = shallowMount(BlobDefaultActionsGroup, {
       propsData: {
-        name: 'dummy.md',
-        path: 'foo/bar/dummy.md',
-        rawPath: 'https://testing.com/flightjs/flight/snippets/51/raw',
         blobHash: mockBlobHash,
         activeViewerType: 'simple',
         hasRenderError: false,
-        isBinary: false,
+        isBinaryFileType: false,
         isEmpty: false,
         canDownloadCode: true,
         overrideCopy: false,
@@ -27,6 +26,10 @@ describe('Blob Default Actions Group', () => {
       provide: {
         blobHash: mockBlobHash,
         canDownloadCode: true,
+        blobInfo: {
+          ...blobInfoMock,
+          ...provide.blobInfo,
+        },
         ...provide,
       },
     });
@@ -35,23 +38,24 @@ describe('Blob Default Actions Group', () => {
   const findDropdownItems = () => wrapper.findAllComponents(GlDisclosureDropdownItem);
   const findDropdownItemWithText = (text) =>
     findDropdownItems().wrappers.find((x) => x.props('item').text === text);
-  const findCopyFileContentItem = () => findDropdownItemWithText('Copy file contents');
+  const findCopyFileContentItem = () => findDropdownItemWithText('Copy contents');
   const findViewRawItem = () => findDropdownItemWithText('Open raw');
   const findDownloadItem = () => findDropdownItemWithText('Download');
-  const findEnvironmentItem = () => findDropdownItemWithText(`View on ${mockEnvironmentName}`);
+  const findEnvironmentItem = () =>
+    findDropdownItemWithText(`View on ${blobInfoMock.environmentFormattedExternalUrl}`);
 
   beforeEach(() => {
     createComponent();
   });
 
-  describe('Copy file contents', () => {
-    it('renders "Copy file contents" button as enabled if the viewer is Simple', () => {
+  describe('Copy contents', () => {
+    it('renders "Copy contents" button as enabled if the viewer is Simple', () => {
       expect(findCopyFileContentItem().props('item')).toMatchObject({
         extraAttrs: { disabled: false },
       });
     });
 
-    it('renders "Copy file contents" button as disabled if the viewer is Rich', () => {
+    it('renders "Copy contents" button as disabled if the viewer is Rich', () => {
       createComponent({ activeViewerType: 'rich' });
 
       expect(findCopyFileContentItem().props('item')).toMatchObject({
@@ -74,8 +78,8 @@ describe('Blob Default Actions Group', () => {
     });
   });
 
-  it('does not render the Copy and view Raw button if isBinary is set to true', () => {
-    createComponent({ isBinary: true });
+  it('does not render the Copy and view Raw button if isBinaryFileType is set to true', () => {
+    createComponent({ isBinaryFileType: true });
 
     expect(findCopyFileContentItem()).toBeUndefined();
     expect(findViewRawItem()).toBeUndefined();
@@ -106,7 +110,16 @@ describe('Blob Default Actions Group', () => {
       'when environmentName is $environmentName and environmentPath is $environmentPath',
       ({ environmentName, environmentPath, isVisible }) => {
         it(`${isVisible ? 'renders' : 'does not render'} the button`, () => {
-          createComponent({ environmentName, environmentPath });
+          createComponent(
+            {},
+            {
+              blobInfo: {
+                ...blobInfoMock,
+                environmentFormattedExternalUrl: environmentName,
+                environmentExternalUrlForRouteMap: environmentPath,
+              },
+            },
+          );
 
           expect(findEnvironmentItem()).toEqual(isVisible);
         });
@@ -114,10 +127,15 @@ describe('Blob Default Actions Group', () => {
     );
 
     it('renders the correct props', () => {
-      createComponent({
-        environmentName: mockEnvironmentName,
-        environmentPath: mockEnvironmentPath,
-      });
+      createComponent(
+        {},
+        {
+          blobInfo: {
+            environmentFormattedExternalUrl: mockEnvironmentName,
+            environmentExternalUrlForRouteMap: mockEnvironmentPath,
+          },
+        },
+      );
 
       expect(findEnvironmentItem().props('item')).toMatchObject({
         text: `View on ${mockEnvironmentName}`,

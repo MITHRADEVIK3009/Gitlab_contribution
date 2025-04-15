@@ -30,8 +30,10 @@ module Security
     def handle_create_event(policy)
       return unless policy.enabled
 
-      all_projects(policy) do |project|
-        ::Security::SyncProjectPolicyWorker.perform_async(project.id, policy.id, {})
+      sync_pipeline_execution_policy_metadata(policy)
+      sync_compliance_frameworks(policy)
+      all_project_ids(policy).each do |project_id|
+        ::Security::SyncProjectPolicyWorker.perform_async(project_id, policy.id, {})
       end
     end
 
@@ -40,24 +42,39 @@ module Security
         event_data[:diff], event_data[:rules_diff]
       )
 
+      sync_pipeline_execution_policy_metadata(policy) if policy_diff.content_changed?
+      sync_compliance_frameworks(policy, policy_diff) if policy_diff.scope_changed?
+
       return unless policy_diff.needs_refresh? || policy_diff.needs_rules_refresh?
 
-      all_projects(policy) do |project|
-        ::Security::SyncProjectPolicyWorker.perform_async(project.id, policy.id, event_data)
+      all_project_ids(policy).each do |project_id|
+        ::Security::SyncProjectPolicyWorker.perform_async(project_id, policy.id, event_data)
       end
     end
 
-    def all_projects(policy)
-      configuration = policy.security_orchestration_policy_configuration
-      projects = if configuration.namespace?
-                   configuration.namespace.all_project_ids
-                 else
-                   Project.id_in(configuration.project_id).select(:id)
-                 end
+    def all_project_ids(policy)
+      policy.security_orchestration_policy_configuration.all_project_ids
+    end
 
-      projects.find_each do |project|
-        yield(project)
-      end
+    def sync_compliance_frameworks(policy, policy_diff = nil)
+      Security::SecurityOrchestrationPolicies::ComplianceFrameworks::SyncService.new(
+        security_policy: policy,
+        policy_diff: policy_diff
+      ).execute
+    end
+
+    def sync_pipeline_execution_policy_metadata(policy)
+      return unless policy.type_pipeline_execution_policy?
+
+      config_project_id = policy.security_pipeline_execution_policy_config_link&.project_id
+      return unless config_project_id
+
+      ::Security::SyncPipelineExecutionPolicyMetadataWorker
+        .perform_async(
+          config_project_id,
+          policy.security_orchestration_policy_configuration.policy_last_updated_by&.id,
+          policy.content['content'],
+          [policy.id])
     end
   end
 end

@@ -61,6 +61,42 @@ RSpec.describe WorkItems::Type, feature_category: :team_planning do
             expect(returned_widgets.map(&:widget_class)).not_to include(::WorkItems::Widgets::Assignees)
           end
         end
+
+        context 'when work_items_alpha is enabled' do
+          it 'returns Milestone widget' do
+            expect(returned_widgets.map(&:widget_class)).to include(::WorkItems::Widgets::Milestone)
+          end
+        end
+
+        context 'when work_items_alpha is disabled' do
+          before do
+            stub_feature_flags(work_items_alpha: false)
+          end
+
+          it 'does not return Milestone widget' do
+            expect(returned_widgets.map(&:widget_class)).not_to include(::WorkItems::Widgets::Milestone)
+          end
+        end
+      end
+
+      context 'when custom_fields_feature is disabled' do
+        before do
+          stub_feature_flags(custom_fields_feature: false)
+        end
+
+        it 'does not return custom fields widget' do
+          expect(returned_widgets.map(&:widget_class)).not_to include(::WorkItems::Widgets::CustomFields)
+        end
+      end
+
+      context 'when work_item_status_feature_flag is disabled?' do
+        before do
+          stub_feature_flags(work_item_status_feature_flag: false)
+        end
+
+        it 'does not return status widget' do
+          expect(returned_widgets.map(&:widget_class)).not_to include(::WorkItems::Widgets::Status)
+        end
       end
     end
 
@@ -143,9 +179,17 @@ RSpec.describe WorkItems::Type, feature_category: :team_planning do
   end
 
   describe '#supported_conversion_types' do
-    let_it_be(:resource_parent) { create(:project) }
+    let_it_be(:root_group) { create(:group) }
+    let_it_be(:resource_parent) { create(:project, group: root_group) }
     let_it_be(:issue_type) { create(:work_item_type, :issue) }
     let(:work_item_type) { issue_type }
+    let_it_be(:developer_user) { create(:user) }
+    let_it_be(:guest_user) { create(:user) }
+
+    before_all do
+      resource_parent.add_guest(guest_user)
+      resource_parent.add_developer(developer_user)
+    end
 
     shared_examples 'licensed type availability' do |type, licensed_feature|
       let_it_be(:wi_type) { create(:work_item_type, type.to_sym) }
@@ -153,10 +197,12 @@ RSpec.describe WorkItems::Type, feature_category: :team_planning do
       context "when #{licensed_feature} is available" do
         before do
           stub_licensed_features(licensed_feature => true)
+          allow(Ability).to receive(:allowed?).with(developer_user, :create_epic,
+            resource_parent.group).and_return(true)
         end
 
         it "returns #{type} type in the supported types" do
-          expect(work_item_type.supported_conversion_types(resource_parent)).to include(wi_type)
+          expect(work_item_type.supported_conversion_types(resource_parent, developer_user)).to include(wi_type)
         end
       end
 
@@ -166,14 +212,14 @@ RSpec.describe WorkItems::Type, feature_category: :team_planning do
         end
 
         it "does not return #{type} type in the supported types" do
-          expect(work_item_type.supported_conversion_types(resource_parent)).not_to include(wi_type)
+          expect(work_item_type.supported_conversion_types(resource_parent, developer_user)).not_to include(wi_type)
         end
       end
     end
 
     shared_examples 'okrs types not included' do
       it 'does not return Objective and Key Result types in the supported types' do
-        expect(work_item_type.supported_conversion_types(resource_parent))
+        expect(work_item_type.supported_conversion_types(resource_parent, developer_user))
           .not_to include(objective, key_result)
       end
     end
@@ -208,7 +254,164 @@ RSpec.describe WorkItems::Type, feature_category: :team_planning do
       end
 
       it "does not return epic type in the supported types" do
-        expect(work_item_type.supported_conversion_types(resource_parent)).not_to include(epic)
+        expect(work_item_type.supported_conversion_types(resource_parent, developer_user)).not_to include(epic)
+      end
+    end
+
+    context 'when user does not have permission' do
+      let_it_be(:epic) { create(:work_item_type, :epic) }
+
+      before do
+        stub_feature_flags(work_item_epics: true)
+        stub_licensed_features(epics: true)
+        allow(Ability).to receive(:allowed?).with(guest_user, :create_epic,
+          resource_parent.group).and_return(false)
+      end
+
+      it "does not return epic type in the supported types" do
+        expect(work_item_type.supported_conversion_types(resource_parent, guest_user)).not_to include(epic)
+      end
+    end
+  end
+
+  describe '#allowed_child_types' do
+    let_it_be(:resource_parent) { create(:project) }
+    let_it_be(:issue_type) { described_class.find_by_name('Issue') }
+    let_it_be(:epic_type) { described_class.find_by_name('Epic') }
+    let_it_be(:task_type) { described_class.find_by_name('Task') }
+
+    subject { parent_type.allowed_child_types(authorize: authorized, resource_parent: resource_parent) }
+
+    shared_examples 'allowed child types' do
+      context 'when license authorization is required' do
+        let(:authorized) { true }
+
+        before do
+          stub_licensed_features(features)
+        end
+
+        it 'checks if licensed features are available for the child type' do
+          is_expected.to match_array(expected_child_types)
+        end
+      end
+
+      context 'when license authorization is not required' do
+        let(:authorized) { false }
+
+        it 'does not check for license availability' do
+          is_expected.to match_array(all_child_types)
+        end
+      end
+    end
+
+    context 'when parent type has licensed child types' do
+      let(:parent_type) { epic_type }
+      let(:all_child_types) { [epic_type, issue_type] }
+
+      it_behaves_like 'allowed child types' do
+        let(:features) { { epics: true, subepics: true } }
+        let(:expected_child_types) { [epic_type, issue_type] }
+      end
+
+      it_behaves_like 'allowed child types' do
+        let(:features) { { epics: false, subepics: true } }
+        let(:expected_child_types) { [epic_type] }
+      end
+
+      it_behaves_like 'allowed child types' do
+        let(:parent_type) { epic_type }
+        let(:features) { { epics: true, subepics: false } }
+        let(:expected_child_types) { [issue_type] }
+      end
+
+      it_behaves_like 'allowed child types' do
+        let(:features) { { epics: false, subepics: false } }
+        let(:expected_child_types) { [] }
+      end
+    end
+
+    context 'when parent type does not have licensed child types' do
+      let(:parent_type) { issue_type }
+      let(:all_child_types) { [task_type] }
+
+      it_behaves_like 'allowed child types' do
+        let(:features) { {} }
+        let(:expected_child_types) { all_child_types }
+      end
+    end
+  end
+
+  describe '#allowed_parent_types' do
+    let_it_be(:resource_parent) { create(:project) }
+    let_it_be(:issue_type) { described_class.find_by_name('Issue') }
+    let_it_be(:epic_type) { described_class.find_by_name('Epic') }
+    let_it_be(:task_type) { described_class.find_by_name('Task') }
+
+    subject { child_type.allowed_parent_types(authorize: authorized, resource_parent: resource_parent) }
+
+    shared_examples 'allowed parent types' do
+      context 'when license authorization is required' do
+        let(:authorized) { true }
+
+        before do
+          stub_licensed_features(feature)
+        end
+
+        it 'checks if licensed features are available for the parent type' do
+          is_expected.to match_array(expected_parent_types)
+        end
+      end
+
+      context 'when license authorization is not required' do
+        let(:authorized) { false }
+
+        it 'does not check for license availability' do
+          is_expected.to match_array(supported_parent_types)
+        end
+      end
+    end
+
+    context 'when child type has a licensed parent type' do
+      context 'when child type is issue' do
+        let(:child_type) { issue_type }
+        let(:supported_parent_types) { [epic_type] }
+
+        it_behaves_like 'allowed parent types' do
+          let(:feature) { { epics: true } }
+          let(:expected_parent_types) { supported_parent_types }
+        end
+
+        it_behaves_like 'allowed parent types' do
+          let(:feature) { { epics: false } }
+          let(:expected_parent_types) { [] }
+        end
+      end
+
+      context 'when child type is epic' do
+        let(:child_type) { epic_type }
+        let(:supported_parent_types) { [epic_type] }
+
+        it_behaves_like 'allowed parent types' do
+          let(:feature) { { subepics: true } }
+          let(:expected_parent_types) { supported_parent_types }
+        end
+
+        it_behaves_like 'allowed parent types' do
+          let(:feature) { { subepics: false } }
+          let(:expected_parent_types) { [] }
+        end
+      end
+    end
+
+    context 'when child type does not have a licensed parent type' do
+      let(:child_type) { task_type }
+      let(:supported_parent_types) do
+        [described_class.find_by_name('Incident'), issue_type, described_class.find_by_name('Ticket')]
+      end
+
+      it_behaves_like 'allowed parent types' do
+        let(:feature) { {} }
+        let(:expected_parent_types) { supported_parent_types }
       end
     end
   end

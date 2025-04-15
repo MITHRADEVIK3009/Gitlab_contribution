@@ -41,7 +41,7 @@ export default {
       return !this.hideFileStats && this.file.type === 'blob';
     },
     fileClasses() {
-      return this.file.type === 'blob' && !this.viewedFiles[this.file.fileHash]
+      return this.file.type === 'blob' && !this.viewedFiles[this.file.id]
         ? 'gl-font-bold'
         : 'gl-text-subtle';
     },
@@ -56,7 +56,7 @@ export default {
   <file-row
     :file="file"
     v-bind="$attrs"
-    :class="{ 'is-active': isActive }"
+    :class="{ 'is-active': isActive, 'is-loading': file.loading }"
     class="diff-file-row"
     truncate-middle
     :file-classes="fileClasses"

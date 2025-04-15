@@ -51,7 +51,7 @@ module Ai
               Lib.new(name: name, version: version)
             end
           rescue JSON::ParserError
-            raise ParsingError, 'content is not valid JSON'
+            raise ParsingErrors::DeserializationException, 'content is not valid JSON'
           end
         end
       end

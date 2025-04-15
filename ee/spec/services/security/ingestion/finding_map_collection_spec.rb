@@ -43,6 +43,26 @@ RSpec.describe Security::Ingestion::FindingMapCollection, feature_category: :vul
         expect(finding_maps).to have_received(:concat).exactly(3).times
         expect(finding_pairs).to eq(expected_finding_pairs)
       end
+
+      context 'with a cyclonedx related security finding' do
+        let_it_be(:sbom_scanner) { create(:vulnerabilities_scanner, :sbom_scanner, project: security_scan.project) }
+        let_it_be(:cyclonedx_finding) do
+          create(
+            :security_finding,
+            :with_finding_data,
+            deduplicated: true,
+            scan: security_scan,
+            scanner: sbom_scanner
+          )
+        end
+
+        it 'does not include cyclonedx related security findings' do
+          run_each_slice
+
+          expect(finding_maps).to have_received(:concat).exactly(3).times
+          expect(finding_pairs).to eq(expected_finding_pairs)
+        end
+      end
     end
   end
 end

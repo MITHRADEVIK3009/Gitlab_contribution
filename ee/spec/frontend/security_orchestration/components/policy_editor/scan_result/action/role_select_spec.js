@@ -1,6 +1,6 @@
 import Vue from 'vue';
 import VueApollo from 'vue-apollo';
-import { GlCollapsibleListbox } from '@gitlab/ui';
+import { GlCollapsibleListbox, GlIcon } from '@gitlab/ui';
 import { shallowMount } from '@vue/test-utils';
 import createMockApollo from 'helpers/mock_apollo_helper';
 import waitForPromises from 'helpers/wait_for_promises';
@@ -26,8 +26,33 @@ describe('RoleSelect component', () => {
   const defaultCustomRole = {
     id: 'gid://gitlab/MemberRole/1',
     name: 'Custom (Gitlab Org - 24)',
+    baseAccessLevel: { stringValue: 'REPORTER' },
+    enabledPermissions: { edges: [{ node: { value: 'ADMIN_MERGE_REQUEST' } }] },
     __typename: 'MemberRole',
   };
+
+  const multipleDefaultCustomRole = [
+    defaultCustomRole,
+    {
+      id: 'gid://gitlab/MemberRole/2',
+      name: 'Custom (Gitlab Org - 25)',
+      baseAccessLevel: { stringValue: 'REPORTER' },
+      enabledPermissions: { edges: [{ node: { value: 'ADMIN_PROTECTED_BRANCHES' } }] },
+      __typename: 'MemberRole',
+    },
+    {
+      id: 'gid://gitlab/MemberRole/3',
+      name: 'Custom (Gitlab Org - 26)',
+      baseAccessLevel: { stringValue: 'REPORTER' },
+      enabledPermissions: {
+        edges: [
+          { node: { value: 'ADMIN_PROTECTED_BRANCHES' } },
+          { node: { value: 'ADMIN_MERGE_REQUEST' } },
+        ],
+      },
+      __typename: 'MemberRole',
+    },
+  ];
 
   const createCustomRolesHandlerSuccess = ({ type = 'Project', nodes = [defaultCustomRole] }) =>
     jest.fn().mockResolvedValue({
@@ -45,6 +70,10 @@ describe('RoleSelect component', () => {
   const mockProjectCustomRolesHandlerEmpty = createCustomRolesHandlerSuccess({ nodes: [] });
 
   const mockGroupCustomRolesHandlerSuccess = createCustomRolesHandlerSuccess({ type: 'Group' });
+
+  const mockProjectMultipleCustomRolesHandlerSuccess = createCustomRolesHandlerSuccess({
+    nodes: multipleDefaultCustomRole,
+  });
 
   const createMockApolloProvider = (customHandlers) => {
     Vue.use(VueApollo);
@@ -66,7 +95,7 @@ describe('RoleSelect component', () => {
     wrapper = shallowMount(RoleSelect, {
       apolloProvider: createMockApolloProvider(handlers),
       propsData: {
-        existingApprovers: [],
+        selected: [],
         ...propsData,
       },
       provide: {
@@ -79,6 +108,7 @@ describe('RoleSelect component', () => {
   };
 
   const findListbox = () => wrapper.findComponent(GlCollapsibleListbox);
+  const findIcon = () => wrapper.findComponent(GlIcon);
 
   describe('default', () => {
     beforeEach(() => {
@@ -88,7 +118,7 @@ describe('RoleSelect component', () => {
     it('emits when a role is selected', async () => {
       const role = 'owner';
       await findListbox().vm.$emit('select', [role]);
-      expect(wrapper.emitted('updateSelectedApprovers')).toEqual([[[role]]]);
+      expect(wrapper.emitted('select-items')).toEqual([[{ role_approvers: [role] }]]);
     });
 
     it('displays the correct listbox toggle class', () => {
@@ -124,7 +154,7 @@ describe('RoleSelect component', () => {
     const role = { text: 'Developer', value: 'developer' };
 
     beforeEach(() => {
-      createComponent({ propsData: { existingApprovers: [role.value] } });
+      createComponent({ propsData: { selected: [role.value] } });
     });
 
     it('displays the correct toggle text', () => {
@@ -133,7 +163,7 @@ describe('RoleSelect component', () => {
 
     it('emits when a user is deselected', () => {
       findListbox().vm.$emit('select', []);
-      expect(wrapper.emitted('updateSelectedApprovers')).toEqual([[[]]]);
+      expect(wrapper.emitted('select-items')).toEqual([[{ role_approvers: [] }]]);
     });
 
     it('does not emit an error', () => {
@@ -146,111 +176,131 @@ describe('RoleSelect component', () => {
     const invalidRole = 'invalid';
 
     it('displays the correct toggle text', () => {
-      createComponent({ propsData: { existingApprovers: [invalidRole] } });
+      createComponent({ propsData: { selected: [invalidRole] } });
       expect(findListbox().props('toggleText')).toBe('Choose specific role');
     });
 
     it('emits an error when a user updates to an invalid role', async () => {
-      createComponent({ propsData: { existingApprovers: [validRole] } });
-      await wrapper.setProps({ existingApprovers: [invalidRole] });
+      createComponent({ propsData: { selected: [validRole] } });
+      await waitForPromises();
+      await wrapper.setProps({ selected: [invalidRole] });
       expect(wrapper.emitted('error')).toEqual([[]]);
     });
   });
 
   describe('custom roles', () => {
-    describe('without securityPolicyCustomRoles feature flag', () => {
-      it('does not retrieve custom roles', () => {
+    describe('default', () => {
+      it('shows the help icon', () => {
         createComponent();
-        expect(mockProjectCustomRolesHandlerSuccess).not.toHaveBeenCalled();
+        expect(findIcon().exists()).toBe(true);
+      });
+
+      it('retrieves the project custom roles', async () => {
+        createComponent();
+        await waitForPromises();
+        expect(mockProjectCustomRolesHandlerSuccess).toHaveBeenCalled();
         expect(mockGroupCustomRolesHandlerSuccess).not.toHaveBeenCalled();
+      });
+
+      it('retrieves the group custom roles', async () => {
+        createComponent({
+          provide: {
+            namespaceType: NAMESPACE_TYPES.GROUP,
+          },
+        });
+        await waitForPromises();
+        expect(mockProjectCustomRolesHandlerSuccess).not.toHaveBeenCalled();
+        expect(mockGroupCustomRolesHandlerSuccess).toHaveBeenCalled();
+      });
+
+      it('adds custom role section to items if custom roles exist', async () => {
+        createComponent();
+        await waitForPromises();
+        expect(findListbox().props('items')).toEqual([
+          { text: 'Standard roles', options: expect.any(Array) },
+          { text: 'Custom roles', options: expect.any(Array) },
+        ]);
+      });
+
+      it('does not add custom role section to items if custom roles do not exist', async () => {
+        createComponent({
+          handlers: { projectCustomRoles: mockProjectCustomRolesHandlerEmpty },
+        });
+        await waitForPromises();
+        expect(findListbox().props('items')).toEqual([
+          { text: 'Standard roles', options: expect.any(Array) },
+        ]);
+      });
+
+      it('only shows custom roles with approver permissions', async () => {
+        createComponent({
+          handlers: { projectCustomRoles: mockProjectMultipleCustomRolesHandlerSuccess },
+        });
+        await waitForPromises();
+        const customRolesWithApproverPermissions = findListbox()
+          .props('items')[1]
+          .options.map(({ text }) => text);
+        expect(customRolesWithApproverPermissions).toEqual([
+          'Custom (Gitlab Org - 24)',
+          'Custom (Gitlab Org - 26)',
+        ]);
       });
     });
 
-    describe('with securityPolicyCustomRoles feature flag', () => {
-      describe('default', () => {
-        it('retrieves the project custom roles', () => {
-          createComponent({ provide: { glFeatures: { securityPolicyCustomRoles: true } } });
-          expect(mockProjectCustomRolesHandlerSuccess).toHaveBeenCalled();
-          expect(mockGroupCustomRolesHandlerSuccess).not.toHaveBeenCalled();
-        });
+    describe('with valid approvers', () => {
+      const customRole = { id: 1, name: 'Custom (Gitlab Org - 24)' };
 
-        it('retrieves the group custom roles', () => {
-          createComponent({
-            provide: {
-              glFeatures: { securityPolicyCustomRoles: true },
-              namespaceType: NAMESPACE_TYPES.GROUP,
-            },
-          });
-          expect(mockProjectCustomRolesHandlerSuccess).not.toHaveBeenCalled();
-          expect(mockGroupCustomRolesHandlerSuccess).toHaveBeenCalled();
+      it('displays the correct toggle text for a custom role', async () => {
+        createComponent({
+          propsData: { selected: [customRole.id] },
         });
-
-        it('adds custom role section to items if custom roles exist', async () => {
-          createComponent({ provide: { glFeatures: { securityPolicyCustomRoles: true } } });
-          await waitForPromises();
-          expect(findListbox().props('items')).toEqual([
-            { text: 'Standard roles', options: expect.any(Array) },
-            { text: 'Custom roles', options: expect.any(Array) },
-          ]);
-        });
-
-        it('does not add custom role section to items if custom roles do not exist', async () => {
-          createComponent({
-            handlers: { projectCustomRoles: mockProjectCustomRolesHandlerEmpty },
-            provide: { glFeatures: { securityPolicyCustomRoles: true } },
-          });
-          await waitForPromises();
-          expect(findListbox().props('items')).toEqual([
-            { text: 'Standard roles', options: expect.any(Array) },
-          ]);
-        });
+        await waitForPromises();
+        expect(findListbox().props('toggleText')).toBe(customRole.name);
       });
 
-      describe('with valid approvers', () => {
-        const customRole = { id: 1, name: 'Custom (Gitlab Org - 24)' };
-
-        it('displays the correct toggle text for a custom role', async () => {
-          createComponent({
-            propsData: { existingApprovers: [customRole.id] },
-            provide: { glFeatures: { securityPolicyCustomRoles: true } },
-          });
-          await waitForPromises();
-          expect(findListbox().props('toggleText')).toBe(customRole.name);
-        });
-
-        it('does not emit an invalid role error for custom roles that exist', async () => {
-          createComponent({ provide: { glFeatures: { securityPolicyCustomRoles: true } } });
-          await waitForPromises();
-          await wrapper.setProps({ existingApprovers: [customRole.id] });
-          expect(wrapper.emitted('error')).toBeUndefined();
-        });
-
-        it('does not emit an invalid role error for custom roles that exist before the custom roles load', async () => {
-          createComponent({ provide: { glFeatures: { securityPolicyCustomRoles: true } } });
-          await wrapper.setProps({ existingApprovers: [customRole.id] });
-          expect(wrapper.emitted('error')).toBeUndefined();
-        });
+      it('does not emit an invalid role error for custom roles that exist', async () => {
+        createComponent();
+        await waitForPromises();
+        await wrapper.setProps({ selected: [customRole.id] });
+        expect(wrapper.emitted('error')).toBeUndefined();
       });
 
-      describe('with invalid approvers', () => {
-        const validStandardRole = { text: 'Developer', value: 'developer' };
-        const invalidCustomRole = { id: 999, name: 'Non-existent Custom Role' };
-
-        it('displays the correct toggle text', () => {
-          createComponent({
-            propsData: { existingApprovers: [invalidCustomRole, validStandardRole.value] },
-          });
-          expect(findListbox().props('toggleText')).toBe(validStandardRole.text);
-        });
-
-        it('emits an invalid role error for custom roles that do not exist', async () => {
-          createComponent({ provide: { glFeatures: { securityPolicyCustomRoles: true } } });
-          await waitForPromises();
-          await wrapper.setProps({ existingApprovers: [invalidCustomRole.id] });
-          expect(wrapper.emitted('error')).toEqual([[]]);
-          expect(findListbox().props('toggleText')).toBe('Choose specific role');
-        });
+      it('does not emit an invalid role error for custom roles that exist before the custom roles load', async () => {
+        createComponent();
+        await wrapper.setProps({ selected: [customRole.id] });
+        expect(wrapper.emitted('error')).toBeUndefined();
       });
+    });
+
+    describe('with invalid approvers', () => {
+      const validStandardRole = { text: 'Developer', value: 'developer' };
+      const invalidCustomRole = { id: 999, name: 'Non-existent Custom Role' };
+
+      it('displays the correct toggle text', () => {
+        createComponent({
+          propsData: { selected: [invalidCustomRole, validStandardRole.value] },
+        });
+        expect(findListbox().props('toggleText')).toBe(validStandardRole.text);
+      });
+
+      it('emits an invalid role error for custom roles that do not exist', async () => {
+        createComponent();
+        await waitForPromises();
+        await wrapper.setProps({ selected: [invalidCustomRole.id] });
+        expect(wrapper.emitted('error')).toEqual([[]]);
+        expect(findListbox().props('toggleText')).toBe('Choose specific role');
+      });
+    });
+  });
+
+  describe('reset roles', () => {
+    it('resets all selected roles', async () => {
+      createComponent({ propsData: { selected: ['developer'] } });
+      await waitForPromises();
+
+      findListbox().vm.$emit('reset');
+
+      expect(wrapper.emitted('select-items')).toEqual([[{ role_approvers: [] }]]);
     });
   });
 });

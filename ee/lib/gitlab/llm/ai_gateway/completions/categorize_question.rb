@@ -71,8 +71,15 @@ module Gitlab
             data.merge(Gitlab::Llm::ChatMessageAnalyzer.new(messages).execute)
           end
 
+          def valid?
+            messages.present?
+          rescue ActiveRecord::RecordNotFound
+            false
+          end
+
           def messages
-            ::Gitlab::Llm::ChatStorage.new(user).messages_up_to(options[:message_id])
+            message = ::Ai::Conversation::Message.find_for_user!(options[:message_id], user)
+            ::Gitlab::Llm::ChatStorage.new(user, nil, message.thread).messages_up_to(options[:message_id])
           end
           strong_memoize_attr :messages
 

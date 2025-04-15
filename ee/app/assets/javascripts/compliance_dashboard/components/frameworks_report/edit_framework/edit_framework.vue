@@ -18,8 +18,9 @@ import {
   getSubmissionParams,
   initialiseFormData,
 } from 'ee/groups/settings/compliance_frameworks/utils';
-import { fromYaml } from 'ee/security_orchestration/components/policy_editor/pipeline_execution/utils';
 import { getIdFromGraphQLId } from '~/graphql_shared/utils';
+import { fromYaml } from 'ee/security_orchestration/components/utils';
+import { POLICY_TYPE_COMPONENT_OPTIONS } from 'ee/security_orchestration/components/constants';
 import { ROUTE_NEW_FRAMEWORK_SUCCESS } from '../../../constants';
 import { convertFrameworkIdToGraphQl } from '../../../utils';
 import createComplianceFrameworkMutation from '../../../graphql/mutations/create_compliance_framework.mutation.graphql';
@@ -67,7 +68,7 @@ export default {
       formData: initialiseFormData(),
       requirements: [],
       originalName: '',
-      isBasicInformationValid: true,
+      showValidation: false,
       isSaving: false,
       isDeleting: false,
       hasMigratedPipeline: false,
@@ -87,21 +88,26 @@ export default {
           const { complianceRequirements, ...rest } = complianceFramework;
           this.formData = { ...rest };
           this.requirements = complianceRequirements?.nodes
-            ? [...complianceRequirements.nodes]
+            ? [...complianceRequirements.nodes].sort((a, b) => {
+                const idA = getIdFromGraphQLId(a.id);
+                const idB = getIdFromGraphQLId(b.id);
+                return Number(idA) - Number(idB);
+              })
             : [];
           this.originalName = complianceFramework.name;
           const policyBlob =
             data.namespace.securityPolicyProject?.repository?.blobs?.nodes?.[0]?.rawBlob;
           if (policyBlob) {
             const id = getIdFromGraphQLId(this.graphqlId);
-            const contents = fromYaml({ manifest: policyBlob }).policy;
+            const policy = fromYaml({
+              manifest: policyBlob,
+              type: POLICY_TYPE_COMPONENT_OPTIONS.pipelineExecution.urlParameter,
+              addIds: false,
+            });
+
             this.hasMigratedPipeline = Boolean(
-              contents?.pipeline_execution_policy?.find((policy) => {
-                return (
-                  policy?.policy_scope?.compliance_frameworks?.find((f) => f.id === id) &&
-                  policy?.metadata?.compliance_pipeline_migration
-                );
-              }),
+              policy?.policy_scope?.compliance_frameworks?.find((f) => f.id === id) &&
+                policy?.metadata?.compliance_pipeline_migration,
             );
           }
         } else {
@@ -127,7 +133,7 @@ export default {
     isDefaultFramework() {
       return this.formData.default;
     },
-    hasLinkedPolicies() {
+    policiesCount() {
       const {
         scanResultPolicies,
         scanExecutionPolicies,
@@ -142,7 +148,10 @@ export default {
         vulnerabilityManagementPolicies,
       ];
 
-      return Boolean(policies.some((policy) => policy?.pageInfo.startCursor));
+      return policies.reduce((total, policy) => total + (policy?.nodes?.length || 0), 0);
+    },
+    hasLinkedPolicies() {
+      return this.policiesCount > 0;
     },
     queryVariables() {
       return {
@@ -174,7 +183,11 @@ export default {
     title() {
       return this.isNewFramework
         ? this.$options.i18n.addFrameworkTitle
-        : sprintf(this.$options.i18n.editFrameworkTitle, { frameworkName: this.originalName });
+        : sprintf(
+            this.$options.i18n.editFrameworkTitle,
+            { frameworkName: this.originalName },
+            false,
+          );
     },
     saveButtonText() {
       return this.isNewFramework
@@ -183,9 +196,6 @@ export default {
     },
     graphqlId() {
       return this.$route.params.id ? convertFrameworkIdToGraphQl(this.$route.params.id) : null;
-    },
-    disableSubmitBtn() {
-      return !this.isBasicInformationValid;
     },
     shouldRenderPolicySection() {
       return !this.isNewFramework && this.featureSecurityPoliciesEnabled;
@@ -253,9 +263,15 @@ export default {
       }
     },
     async onSubmit() {
-      this.isSaving = true;
+      this.showValidation = true;
       this.errorMessage = '';
+
+      if (!this.$refs.basicInformation?.isValid) {
+        return;
+      }
+
       try {
+        this.isSaving = true;
         const params = getSubmissionParams(
           this.formData,
           this.pipelineConfigurationFullPathEnabled,
@@ -277,7 +293,7 @@ export default {
         this.isSaving = false;
       }
     },
-    naviagteNewFramework() {
+    navigateNewFramework() {
       this.$router.push({
         name: ROUTE_NEW_FRAMEWORK_SUCCESS,
       });
@@ -291,7 +307,7 @@ export default {
     },
     handleMutationSuccess() {
       if (this.isNewFramework) {
-        this.naviagteNewFramework();
+        this.navigateNewFramework();
       }
       this.showMigrationPopup = false;
     },
@@ -309,6 +325,18 @@ export default {
       await Promise.all(createRequirementPromises);
     },
     async createRequirementAtIndex(requirement, frameworkId, index = null) {
+      const controls = (
+        requirement.stagedControls ||
+        requirement.complianceRequirementsControls?.nodes ||
+        []
+      ).map((control) => ({
+        name: control.name,
+        controlType: control.controlType || 'internal',
+        externalUrl: control.externalUrl || '',
+        expression: control.expression || '',
+        ...(control.secretToken && { secretToken: control.secretToken }),
+      }));
+
       const { data } = await this.$apollo.mutate({
         mutation: createRequirementMutation,
         variables: {
@@ -317,8 +345,8 @@ export default {
             params: {
               name: requirement.name,
               description: requirement.description,
-              controlExpression: requirement.controlExpression,
             },
+            controls,
           },
         },
         ...(this.isNewFramework
@@ -365,6 +393,14 @@ export default {
       });
     },
     async updateRequirement(requirement) {
+      const controls = (requirement.stagedControls || []).map((control) => ({
+        name: control.name,
+        controlType: control.controlType || 'internal',
+        externalUrl: control.externalUrl || '',
+        expression: control.expression || '',
+        ...(control.secretToken && { secretToken: control.secretToken }),
+      }));
+
       const { data } = await this.$apollo.mutate({
         mutation: updateRequirementMutation,
         variables: {
@@ -373,8 +409,8 @@ export default {
             params: {
               name: requirement.name,
               description: requirement.description,
-              controlExpression: requirement.controlExpression,
             },
+            controls,
           },
         },
         update: (cache, result) => this.updateRequirementCacheOnUpdate(cache, result),
@@ -443,6 +479,23 @@ export default {
         try {
           if (requirement?.id) {
             await this.updateRequirement(requirement);
+            if (index !== null) {
+              const updatedRequirement = {
+                ...requirement,
+                complianceRequirementsControls: {
+                  nodes:
+                    requirement.stagedControls?.map((control) => ({
+                      id: control.id,
+                      name: control.name,
+                      controlType: control.controlType,
+                      expression: control.expression,
+                      __typename: 'ComplianceRequirementControl',
+                    })) || [],
+                  __typename: 'ComplianceRequirementControlConnection',
+                },
+              };
+              this.requirements.splice(index, 1, updatedRequirement);
+            }
           }
         } catch (error) {
           this.setError(error, error);
@@ -451,6 +504,10 @@ export default {
     },
     async handleDeleteRequirement(index) {
       const requirementToDelete = this.requirements[index];
+      if (!requirementToDelete) {
+        return;
+      }
+
       if (this.isNewFramework) {
         this.requirements.splice(index, 1);
         this.showUndoDeleteRequirementToast(requirementToDelete, index);
@@ -550,6 +607,12 @@ export default {
     onDelete() {
       this.$refs.deleteModal.show();
     },
+    updateProjects({ addProjects, removeProjects }) {
+      this.formData.projects = {
+        addProjects,
+        removeProjects,
+      };
+    },
   },
   modalId: 'warn-when-using-pipeline-modal',
   i18n,
@@ -593,10 +656,11 @@ export default {
       <gl-form @submit.prevent="onSubmit">
         <basic-information-section
           v-if="formData"
+          ref="basicInformation"
           v-model="formData"
           :is-expanded="isNewFramework"
           :has-migrated-pipeline="hasMigratedPipeline"
-          @valid="isBasicInformationValid = $event"
+          :show-validation="showValidation"
         />
 
         <requirements-section
@@ -610,12 +674,17 @@ export default {
 
         <policies-section
           v-if="shouldRenderPolicySection"
+          :count="policiesCount"
           :is-expanded="isNewFramework"
           :full-path="groupPath"
           :graphql-id="graphqlId"
         />
 
-        <projects-section v-if="!isNewFramework" :compliance-framework="formData" />
+        <projects-section
+          :compliance-framework="formData"
+          :group-path="groupPath"
+          @update:projects="updateProjects"
+        />
 
         <div class="gl-flex gl-gap-3 gl-px-5 gl-pt-6">
           <gl-button
@@ -623,7 +692,6 @@ export default {
             variant="confirm"
             class="js-no-auto-disable"
             data-testid="submit-btn"
-            :disabled="disableSubmitBtn"
           >
             {{ saveButtonText }}
           </gl-button>

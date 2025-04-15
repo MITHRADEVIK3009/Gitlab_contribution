@@ -755,7 +755,7 @@ describe('IssuableItem', () => {
         preventRedirect: true,
       });
 
-      expect(findIssuableItemWrapper().classes('gl-bg-blue-50')).toBe(false);
+      expect(findIssuableItemWrapper().classes('!gl-bg-feedback-info')).toBe(false);
     });
 
     it('applies highlghted class when item is active', () => {
@@ -764,7 +764,7 @@ describe('IssuableItem', () => {
         preventRedirect: true,
       });
 
-      expect(findIssuableItemWrapper().classes('gl-bg-blue-50')).toBe(true);
+      expect(findIssuableItemWrapper().classes('!gl-bg-feedback-info')).toBe(true);
     });
 
     it('enables item prefetching', () => {
@@ -781,18 +781,47 @@ describe('IssuableItem', () => {
 
     const testCases = [
       {
-        type: 'incident',
+        type: 'Work item incident',
         item: {
           ...mockIssuable,
           workItemType: { name: 'Incident' },
         },
       },
       {
-        type: 'Service Desk issue',
+        type: 'Work item Service Desk issue',
         item: {
           ...mockIssuable,
           workItemType: { name: 'Issue' },
           author: { username: 'support-bot' },
+        },
+      },
+      {
+        type: 'Work item test case',
+        item: {
+          ...mockIssuable,
+          workItemType: { name: 'Test Case' },
+        },
+      },
+      {
+        type: 'Legacy incident',
+        item: {
+          ...mockIssuable,
+          type: 'INCIDENT',
+        },
+      },
+      {
+        type: 'Legacy Service Desk issue',
+        item: {
+          ...mockIssuable,
+          type: 'ISSUE',
+          author: { username: 'support-bot' },
+        },
+      },
+      {
+        type: 'Legacy test case',
+        item: {
+          ...mockIssuable,
+          type: 'TEST_CASE',
         },
       },
     ];

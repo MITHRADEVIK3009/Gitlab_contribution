@@ -9,7 +9,13 @@ module Resolvers
 
       argument :id, ::Types::GlobalIDType[::MemberRole],
         required: false,
-        description: 'Global ID of the member role to look up.'
+        description: 'Global ID of the member role to look up.',
+        prepare: ->(global_id, _ctx) { global_id.model_id }
+
+      argument :ids, [::Types::GlobalIDType[::MemberRole]],
+        required: false,
+        description: 'Global IDs of the member role to look up.',
+        prepare: ->(global_ids, _ctx) { global_ids.filter_map(&:model_id) }
 
       argument :order_by, ::Types::MemberRoles::OrderByEnum,
         required: false,
@@ -19,14 +25,16 @@ module Resolvers
         required: false,
         description: 'Ordering column. Default is ASC.'
 
-      def resolve_with_lookahead(id: nil, order_by: nil, sort: nil)
+      def resolve_with_lookahead(id: nil, ids: [], order_by: nil, sort: nil)
+        ids.unshift(id) if id.present?
+
         params = {}
         params = { parent: object } if object
-        params[:id] = id.model_id if id.present?
+        params[:id] = ids if ids.present?
         params[:order_by] = order_by.presence || :name
         params[:sort] = sort.present? ? sort.to_sym : :asc
 
-        member_roles = ::MemberRoles::RolesFinder.new(current_user, params).execute
+        member_roles = roles_finder.new(current_user, params).execute
         member_roles = member_roles.with_members_count if selects_field?(:members_count)
         member_roles = member_roles.with_users_count if selects_field?(:users_count)
 
@@ -34,6 +42,10 @@ module Resolvers
       end
 
       private
+
+      def roles_finder
+        ::MemberRoles::RolesFinder
+      end
 
       def selected_fields
         node_selection.selections.map(&:name)

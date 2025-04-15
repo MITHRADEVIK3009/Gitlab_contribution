@@ -28,16 +28,25 @@ RSpec.describe Ai::AmazonQ, feature_category: :ai_abstraction_layer do
   end
 
   describe '#feature_available?' do
-    where(:add_on_purchase, :amazon_q_license_available, :result) do
-      nil                | true  | true
-      :product_analytics | true  | true
-      :gitlab_duo_pro    | true  | false
-      :duo_enterprise    | true  | false
-      nil                | false | false
+    where(:add_on_purchase, :amazon_q_license_available, :cut_off_date, :result) do
+      nil                | true  | 2.days.from_now | true
+      :product_analytics | true  | 2.days.from_now | true
+      :duo_amazon_q      | true  | 2.days.from_now | true
+      :duo_amazon_q      | true  | 2.days.ago      | true
+      :duo_pro           | true  | 2.days.from_now | false
+      :duo_enterprise    | true  | 2.days.from_now | false
+      :duo_pro           | true  | 2.days.from_now | false
+      nil                | false | 2.days.from_now | false
     end
 
     with_them do
       before do
+        create(:cloud_connector_access, data: {
+          available_services: [
+            { name: "amazon_q_integration", serviceStartTime: cut_off_date }
+          ]
+        })
+
         stub_licensed_features(amazon_q: amazon_q_license_available)
 
         create(:gitlab_subscription_add_on_purchase, add_on_purchase, namespace: nil) if add_on_purchase.present?

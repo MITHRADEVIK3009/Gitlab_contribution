@@ -12,10 +12,6 @@ import {
 } from 'ee/security_orchestration/components/utils';
 import OverloadWarningModal from 'ee/security_orchestration/components/overload_warning_modal.vue';
 import {
-  DEFAULT_SKIP_SI_CONFIGURATION,
-  POLICY_TYPE_COMPONENT_OPTIONS,
-} from 'ee/security_orchestration/components/constants';
-import {
   policyBodyToYaml,
   policyToYaml,
 } from 'ee/security_orchestration/components/policy_editor/utils';
@@ -38,10 +34,7 @@ import {
   buildScannerAction,
   buildDefaultPipeLineRule,
   createPolicyObject,
-  DEFAULT_SCAN_EXECUTION_POLICY,
-  DEFAULT_SCAN_EXECUTION_POLICY_WITH_SCOPE,
-  DEFAULT_SCAN_EXECUTION_POLICY_NEW_FORMAT,
-  DEFAULT_SCAN_EXECUTION_POLICY_WITH_SCOPE_NEW_FORMAT,
+  getPolicyYaml,
 } from './lib';
 import {
   DEFAULT_SCANNER,
@@ -141,30 +134,17 @@ export default {
       type: Boolean,
       required: true,
     },
+    selectedPolicyType: {
+      type: String,
+      required: true,
+    },
   },
   data() {
-    const { securityPoliciesNewYamlFormat } = this.glFeatures;
-
-    const defaultPolicy = securityPoliciesNewYamlFormat
-      ? DEFAULT_SCAN_EXECUTION_POLICY_NEW_FORMAT
-      : DEFAULT_SCAN_EXECUTION_POLICY;
-    const defaultPolicyWithScope = securityPoliciesNewYamlFormat
-      ? DEFAULT_SCAN_EXECUTION_POLICY_WITH_SCOPE_NEW_FORMAT
-      : DEFAULT_SCAN_EXECUTION_POLICY_WITH_SCOPE;
-
-    const newPolicyYaml = isGroup(this.namespaceType) ? defaultPolicyWithScope : defaultPolicy;
-
     const yamlEditorValue = this.existingPolicy
-      ? policyToYaml(this.existingPolicy, POLICY_TYPE_COMPONENT_OPTIONS.scanExecution.urlParameter)
-      : newPolicyYaml;
+      ? policyToYaml(this.existingPolicy, this.selectedPolicyType)
+      : getPolicyYaml({ isGroup: isGroup(this.namespaceType) });
 
     const { policy, parsingError } = createPolicyObject(yamlEditorValue);
-    const { hasParsingError } = parsingError;
-
-    const hasSkipCi = 'skip_ci' in policy;
-    if (!hasSkipCi && this.glFeatures.securityPoliciesSkipCi) {
-      policy.skip_ci = DEFAULT_SKIP_SI_CONFIGURATION;
-    }
 
     return {
       parsingError,
@@ -173,7 +153,6 @@ export default {
       dismissPerformanceWarningModal: false,
       policy,
       policyModificationAction: null,
-      hasParsingError,
       yamlEditorValue,
       mode: EDITOR_MODE_RULE,
       documentationPath: setUrlFragment(
@@ -184,8 +163,8 @@ export default {
     };
   },
   computed: {
-    hasSkipCiConfiguration() {
-      return this.glFeatures.securityPoliciesSkipCi;
+    hasNewSplitView() {
+      return this.glFeatures.securityPoliciesSplitView;
     },
     actionSectionError() {
       return this.specificActionSectionError || this.$options.i18n.ACTION_SECTION_DISABLE_ERROR;
@@ -227,6 +206,10 @@ export default {
     },
   },
   methods: {
+    areManifestsEqual(manifest) {
+      const policyManifest = policyToYaml(this.policy, this.selectedPolicyType);
+      return policyManifest === manifest && this.hasNewSplitView;
+    },
     addAction() {
       if (!this.policy.actions?.length) {
         this.policy = {
@@ -267,8 +250,7 @@ export default {
       this.mode = mode;
     },
     handleActionBuilderParsingError(key) {
-      this.hasParsingError = true;
-      this.parsingError = { ...this.parsingError, hasParsingError: true, actions: true };
+      this.parsingError = { ...this.parsingError, actions: true };
       this.specificActionSectionError = ERROR_MESSAGE_MAP[key] || '';
     },
     handleRemoveProperty(property) {
@@ -299,29 +281,27 @@ export default {
        * policy body is extracted
        * and policy type is added to a policy body
        */
-      const type = POLICY_TYPE_COMPONENT_OPTIONS.scanExecution.urlParameter;
-      const policy = extractPolicyContent({ manifest: this.yamlEditorValue, type, withType: true });
+      const policy = extractPolicyContent({
+        manifest: this.yamlEditorValue,
+        type: this.selectedPolicyType,
+        withType: true,
+      });
 
-      const payload = this.glFeatures.securityPoliciesNewYamlFormat
-        ? policyBodyToYaml(policy)
-        : this.yamlEditorValue;
-
-      this.$emit('save', { action, policy: payload });
+      this.$emit('save', { action, policy: policyBodyToYaml(policy) });
     },
     updateYaml(manifest) {
-      const { policy, parsingError } = createPolicyObject(manifest);
+      if (this.areManifestsEqual(manifest)) {
+        return;
+      }
 
+      const { policy, parsingError } = createPolicyObject(manifest);
       this.yamlEditorValue = manifest;
       this.policy = policy;
       this.parsingError = parsingError;
-      this.hasParsingError = parsingError.hasParsingError;
       this.specificActionSectionError = '';
     },
     updateYamlEditorValue(policy) {
-      this.yamlEditorValue = policyToYaml(
-        policy,
-        POLICY_TYPE_COMPONENT_OPTIONS.scanExecution.urlParameter,
-      );
+      this.yamlEditorValue = policyToYaml(policy, this.selectedPolicyType);
     },
   },
 };
@@ -337,7 +317,7 @@ export default {
     :policy="policy"
     :yaml-editor-value="yamlEditorValue"
     @remove-policy="handleModifyPolicy($options.SECURITY_POLICY_ACTIONS.REMOVE)"
-    @save-policy="handleModifyPolicy()"
+    @save-policy="handleModifyPolicy"
     @remove-property="handleRemoveProperty"
     @update-property="handleUpdateProperty"
     @update-yaml="updateYaml"
@@ -364,7 +344,7 @@ export default {
           @remove="removeActionOrRule($options.RULE, index)"
         />
 
-        <div class="gl-mb-5 gl-rounded-base gl-bg-gray-10 gl-p-5">
+        <div class="gl-mb-5 gl-rounded-base gl-bg-subtle gl-p-5">
           <gl-button variant="link" data-testid="add-rule" @click="addRule">
             {{ $options.i18n.ADD_CONDITION_LABEL }}
           </gl-button>
@@ -395,7 +375,7 @@ export default {
           @parsing-error="handleActionBuilderParsingError"
         />
 
-        <div class="gl-mb-5 gl-rounded-base gl-bg-gray-10 gl-p-5">
+        <div class="gl-mb-5 gl-rounded-base gl-bg-subtle gl-p-5">
           <span v-gl-tooltip :title="addActionButtonTitle" data-testid="add-action-wrapper">
             <gl-button
               :disabled="addActionButtonDisabled"
@@ -410,7 +390,7 @@ export default {
       </disabled-section>
     </template>
 
-    <template v-if="hasSkipCiConfiguration" #settings>
+    <template #settings>
       <disabled-section :disabled="false">
         <template #title>
           <h4>{{ $options.i18n.configurationTitle }}</h4>

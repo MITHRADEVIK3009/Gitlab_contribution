@@ -16,12 +16,6 @@ RSpec.describe Clusters::Agent, feature_category: :deployment_management do
       .inverse_of(:agent)
   end
 
-  describe '.for_projects' do
-    it 'return agents for selected projects' do
-      expect(described_class.for_projects([agent_1.project, agent_3.project])).to contain_exactly(agent_1, agent_3)
-    end
-  end
-
   describe 'unversioned_latest_workspaces_agent_config scopes' do
     let_it_be(:agent_with_remote_development_enabled) do
       create(:ee_cluster_agent, :with_existing_workspaces_agent_config).tap do |agent|
@@ -59,6 +53,48 @@ RSpec.describe Clusters::Agent, feature_category: :deployment_management do
           .to contain_exactly(agent_with_remote_development_enabled)
         expect(described_class.with_remote_development_enabled).not_to include(
           agent_1, agent_2, agent_3, agent_with_remote_development_config_disabled)
+      end
+    end
+
+    describe '#resource_management_enabled?' do
+      subject { agent_1.resource_management_enabled? }
+
+      context 'when feature flag is disabled' do
+        before do
+          stub_feature_flags(gitlab_managed_cluster_resources: false)
+        end
+
+        context 'when licensed feature is not available' do
+          before do
+            stub_licensed_features(agent_managed_resources: false)
+          end
+
+          it { is_expected.to be_falsey }
+        end
+
+        context 'when licensed feature is available' do
+          before do
+            stub_licensed_features(agent_managed_resources: true)
+          end
+
+          it { is_expected.to be_falsey }
+        end
+      end
+
+      context 'when licensed feature is not available' do
+        before do
+          stub_licensed_features(agent_managed_resources: false)
+        end
+
+        it { is_expected.to be_falsey }
+      end
+
+      context 'when licensed feature is available' do
+        before do
+          stub_licensed_features(agent_managed_resources: true)
+        end
+
+        it { is_expected.to be_truthy }
       end
     end
   end

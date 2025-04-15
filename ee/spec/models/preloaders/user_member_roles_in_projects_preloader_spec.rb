@@ -63,6 +63,16 @@ RSpec.describe Preloaders::UserMemberRolesInProjectsPreloader, feature_category:
               expect(result[project_2.id]).to match_array(expected_abilities_2)
             end
 
+            it 'logs the query' do
+              expect(Gitlab::AppLogger).to receive(:info).with({
+                class: described_class.name,
+                user_id: user.id,
+                projects_count: 2
+              })
+
+              result
+            end
+
             it 'avoids N+1 queries' do
               control = ActiveRecord::QueryRecorder.new(skip_cached: false) do
                 described_class.new(projects: [project], user: user).execute
@@ -113,6 +123,22 @@ RSpec.describe Preloaders::UserMemberRolesInProjectsPreloader, feature_category:
 
             it 'returns the project_id with a value array that includes the ability' do
               expect(result[project.id]).to match_array(expected_abilities)
+            end
+          end
+
+          context 'when nil projects are passed' do
+            let(:projects_list) { nil }
+
+            it 'returns an empty hash' do
+              expect(result).to eq({})
+            end
+          end
+
+          context 'when nil user is passed' do
+            let(:user) { nil }
+
+            it 'returns an empty hash' do
+              expect(result).to eq({})
             end
           end
         end

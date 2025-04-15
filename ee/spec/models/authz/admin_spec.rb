@@ -6,9 +6,7 @@ RSpec.describe Authz::Admin, feature_category: :permissions do
   subject(:instance_authorization) { described_class.new(user) }
 
   let_it_be(:user) { create(:user) }
-
-  let_it_be(:admin_role) { create(:member_role, :admin) }
-  let_it_be(:user_member_role) { create(:user_member_role, member_role: admin_role, user: user) }
+  let_it_be(:admin_role) { create(:admin_member_role, :read_admin_dashboard, user: user) }
 
   before do
     stub_licensed_features(custom_roles: true)
@@ -17,8 +15,32 @@ RSpec.describe Authz::Admin, feature_category: :permissions do
   describe "#permitted" do
     subject(:permitted) { instance_authorization.permitted }
 
-    it 'includes the ability' do
-      is_expected.to eq([:read_admin_dashboard])
+    context 'with admin mode enabled', :enable_admin_mode do
+      it 'includes the ability' do
+        is_expected.to eq([:read_admin_dashboard])
+      end
+    end
+
+    context 'with admin mode disabled' do
+      it 'returns an empty array' do
+        is_expected.to be_empty
+      end
+    end
+  end
+
+  describe "#available_permissions_for_user" do
+    subject(:permitted) { instance_authorization.available_permissions_for_user }
+
+    context 'with admin mode enabled', :enable_admin_mode do
+      it 'includes the ability' do
+        is_expected.to eq([:read_admin_dashboard])
+      end
+    end
+
+    context 'with admin mode disabled' do
+      it 'includes the ability' do
+        is_expected.to eq([:read_admin_dashboard])
+      end
     end
   end
 end

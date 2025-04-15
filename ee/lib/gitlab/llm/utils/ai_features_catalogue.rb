@@ -39,7 +39,7 @@ module Gitlab
             feature_category: :ai_abstraction_layer,
             execute_method: ::Llm::MergeRequests::SummarizeReviewService,
             maturity: :experimental,
-            self_managed: false,
+            self_managed: true,
             internal: false
           },
           measure_comment_temperature: {
@@ -61,12 +61,21 @@ module Gitlab
             internal: false
           },
           generate_commit_message: {
-            service_class: ::Gitlab::Llm::Completions::GenerateCommitMessage,
-            aigw_service_class: ::Gitlab::Llm::AiGateway::Completions::GenerateCommitMessage,
+            service_class: ::Gitlab::Llm::AiGateway::Completions::GenerateCommitMessage,
             prompt_class: ::Gitlab::Llm::Templates::GenerateCommitMessage,
             feature_category: :code_review_workflow,
             execute_method: ::Llm::GenerateCommitMessageService,
             maturity: :ga,
+            self_managed: true,
+            internal: false
+          },
+          description_composer: {
+            service_class: ::Gitlab::Llm::Anthropic::Completions::DescriptionComposer,
+            aigw_service_class: nil,
+            prompt_class: ::Gitlab::Llm::Anthropic::Templates::DescriptionComposer,
+            feature_category: :code_review_workflow,
+            execute_method: ::Llm::DescriptionComposerService,
+            maturity: :experimental,
             self_managed: true,
             internal: false
           },
@@ -85,8 +94,8 @@ module Gitlab
             prompt_class: ::Gitlab::Llm::Templates::SummarizeNewMergeRequest,
             feature_category: :code_review_workflow,
             execute_method: ::Llm::SummarizeNewMergeRequestService,
-            maturity: :experimental,
-            self_managed: false,
+            maturity: :beta,
+            self_managed: true,
             internal: false
           },
           generate_cube_query: {
@@ -112,8 +121,8 @@ module Gitlab
             prompt_class: ::Gitlab::Llm::Templates::ReviewMergeRequest,
             feature_category: :code_review_workflow,
             execute_method: ::Llm::ReviewMergeRequestService,
-            maturity: :experimental,
-            self_managed: false,
+            maturity: :beta,
+            self_managed: true,
             internal: true
           },
           glab_ask_git_command: {
@@ -171,6 +180,51 @@ module Gitlab
             maturity: :ga,
             self_managed: true,
             internal: true
+          },
+          ask_build: {
+            service_class: nil,
+            prompt_class: nil,
+            feature_category: :duo_chat,
+            execute_method: nil,
+            maturity: :ga,
+            self_managed: true,
+            internal: true
+          },
+          ask_issue: {
+            service_class: nil,
+            prompt_class: nil,
+            feature_category: :duo_chat,
+            execute_method: nil,
+            maturity: :ga,
+            self_managed: true,
+            internal: true
+          },
+          ask_epic: {
+            service_class: nil,
+            prompt_class: nil,
+            feature_category: :duo_chat,
+            execute_method: nil,
+            maturity: :ga,
+            self_managed: true,
+            internal: true
+          },
+          ask_merge_request: {
+            service_class: nil,
+            prompt_class: nil,
+            feature_category: :duo_chat,
+            execute_method: nil,
+            maturity: :ga,
+            self_managed: true,
+            internal: true
+          },
+          ask_commit: {
+            service_class: nil,
+            prompt_class: nil,
+            feature_category: :duo_chat,
+            execute_method: nil,
+            maturity: :ga,
+            self_managed: true,
+            internal: true
           }
         }.freeze
 
@@ -195,6 +249,7 @@ module Gitlab
         end
 
         def self.search_by_name(name)
+          return unless name
           return LIST[name] if LIST.key?(name)
 
           LIST.select { |_, v| v[:alternate_name] == name }.values.first

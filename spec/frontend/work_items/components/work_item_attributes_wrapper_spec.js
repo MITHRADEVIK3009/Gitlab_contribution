@@ -3,7 +3,7 @@ import VueApollo from 'vue-apollo';
 import { shallowMount } from '@vue/test-utils';
 import Participants from '~/sidebar/components/participants/participants.vue';
 import WorkItemAssignees from '~/work_items/components/work_item_assignees.vue';
-import WorkItemDueDate from '~/work_items/components/work_item_due_date.vue';
+import WorkItemDates from 'ee_else_ce/work_items/components/work_item_dates.vue';
 import WorkItemLabels from '~/work_items/components/work_item_labels.vue';
 import WorkItemMilestone from '~/work_items/components/work_item_milestone.vue';
 import WorkItemParent from '~/work_items/components/work_item_parent.vue';
@@ -13,7 +13,13 @@ import waitForPromises from 'helpers/wait_for_promises';
 import createMockApollo from 'helpers/mock_apollo_helper';
 import WorkItemAttributesWrapper from '~/work_items/components/work_item_attributes_wrapper.vue';
 import workItemParticipantsQuery from '~/work_items/graphql/work_item_participants.query.graphql';
-import { workItemResponseFactory, mockParticipantWidget } from '../mock_data';
+import getAllowedWorkItemParentTypes from '~/work_items/graphql/work_item_allowed_parent_types.query.graphql';
+import {
+  workItemResponseFactory,
+  mockParticipantWidget,
+  allowedParentTypesResponse,
+  allowedParentTypesEmptyResponse,
+} from 'ee_else_ce_jest/work_items/mock_data';
 
 describe('WorkItemAttributesWrapper component', () => {
   let wrapper;
@@ -42,8 +48,13 @@ describe('WorkItemAttributesWrapper component', () => {
     .mockResolvedValue(workItemParticipantsQueryResponse);
   const workItemParticipantsQueryFailureHandler = jest.fn().mockRejectedValue(new Error());
 
+  const allowedParentTypesSuccessHandler = jest.fn().mockResolvedValue(allowedParentTypesResponse);
+  const allowedParentTypesEmptyHandler = jest
+    .fn()
+    .mockResolvedValue(allowedParentTypesEmptyResponse);
+
   const findWorkItemAssignees = () => wrapper.findComponent(WorkItemAssignees);
-  const findWorkItemDueDate = () => wrapper.findComponent(WorkItemDueDate);
+  const findWorkItemDates = () => wrapper.findComponent(WorkItemDates);
   const findWorkItemLabels = () => wrapper.findComponent(WorkItemLabels);
   const findWorkItemMilestone = () => wrapper.findComponent(WorkItemMilestone);
   const findWorkItemParent = () => wrapper.findComponent(WorkItemParent);
@@ -56,10 +67,12 @@ describe('WorkItemAttributesWrapper component', () => {
     workItemsAlpha = false,
     groupPath = '',
     workItemParticipantsQueryHandler = workItemParticipantsQuerySuccessHandler,
+    allowedParentTypesHandler = allowedParentTypesSuccessHandler,
   } = {}) => {
     wrapper = shallowMount(WorkItemAttributesWrapper, {
       apolloProvider: createMockApollo([
         [workItemParticipantsQuery, workItemParticipantsQueryHandler],
+        [getAllowedWorkItemParentTypes, allowedParentTypesHandler],
       ]),
       propsData: {
         fullPath: 'group/project',
@@ -78,6 +91,7 @@ describe('WorkItemAttributesWrapper component', () => {
         WorkItemIteration: true,
         WorkItemHealthStatus: true,
         WorkItemParent: true,
+        WorkItemStatus: true,
       },
     });
   };
@@ -125,20 +139,20 @@ describe('WorkItemAttributesWrapper component', () => {
       ${'when widget is returned from API'}     | ${true}            | ${true}
       ${'when widget is not returned from API'} | ${false}           | ${false}
     `('$description', ({ datesWidgetPresent, exists }) => {
-      it(`${datesWidgetPresent ? 'renders' : 'does not render'} due date component`, () => {
+      it(`${datesWidgetPresent ? 'renders' : 'does not render'} dates component`, () => {
         const response = workItemResponseFactory({ datesWidgetPresent });
         createComponent({ workItem: response.data.workItem });
 
-        expect(findWorkItemDueDate().exists()).toBe(exists);
+        expect(findWorkItemDates().exists()).toBe(exists);
       });
     });
 
-    it('renders WorkItemDueDate', async () => {
+    it('renders WorkItemDates', async () => {
       createComponent();
 
       await waitForPromises();
 
-      expect(findWorkItemDueDate().exists()).toBe(true);
+      expect(findWorkItemDates().exists()).toBe(true);
     });
   });
 
@@ -171,6 +185,13 @@ describe('WorkItemAttributesWrapper component', () => {
       await waitForPromises();
 
       expect(findWorkItemParent().exists()).toBe(true);
+    });
+
+    it('does not render parent component if it is not supported by the license', async () => {
+      createComponent({ allowedParentTypesHandler: allowedParentTypesEmptyHandler });
+      await waitForPromises();
+
+      expect(findWorkItemParent().exists()).toBe(false);
     });
 
     it.each([true, false])(`renders parent component with hasParent %s`, async (hasParent) => {
@@ -210,30 +231,15 @@ describe('WorkItemAttributesWrapper component', () => {
   });
 
   describe('CRM contacts widget', () => {
-    describe('when workItemsAlpha FF is disabled', () => {
-      it.each`
-        description                                               | crmContactsWidgetPresent | exists
-        ${'renders when widget is returned from API'}             | ${true}                  | ${false}
-        ${'does not render when widget is not returned from API'} | ${false}                 | ${false}
-      `('$description', ({ crmContactsWidgetPresent, exists }) => {
-        const response = workItemResponseFactory({ crmContactsWidgetPresent });
-        createComponent({ workItem: response.data.workItem });
+    it.each`
+      description                                               | crmContactsWidgetPresent | exists
+      ${'renders when widget is returned from API'}             | ${true}                  | ${true}
+      ${'does not render when widget is not returned from API'} | ${false}                 | ${false}
+    `('$description', ({ crmContactsWidgetPresent, exists }) => {
+      const response = workItemResponseFactory({ crmContactsWidgetPresent });
+      createComponent({ workItem: response.data.workItem, workItemsAlpha: true });
 
-        expect(findWorkItemCrmContacts().exists()).toBe(exists);
-      });
-    });
-
-    describe('when workItemsAlpha FF is enabled', () => {
-      it.each`
-        description                                               | crmContactsWidgetPresent | exists
-        ${'renders when widget is returned from API'}             | ${true}                  | ${true}
-        ${'does not render when widget is not returned from API'} | ${false}                 | ${false}
-      `('$description', ({ crmContactsWidgetPresent, exists }) => {
-        const response = workItemResponseFactory({ crmContactsWidgetPresent });
-        createComponent({ workItem: response.data.workItem, workItemsAlpha: true });
-
-        expect(findWorkItemCrmContacts().exists()).toBe(exists);
-      });
+      expect(findWorkItemCrmContacts().exists()).toBe(exists);
     });
   });
 

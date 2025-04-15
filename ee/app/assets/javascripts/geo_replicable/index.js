@@ -8,10 +8,20 @@ Vue.use(Translate);
 
 export default () => {
   const el = document.getElementById('js-geo-replicable');
-  const { geoReplicableEmptySvgPath, geoCurrentSiteId, geoTargetSiteId } = el.dataset;
+  const { geoReplicableEmptySvgPath, geoCurrentSiteId, geoTargetSiteId, replicableBasePath } =
+    el.dataset;
 
-  const { titlePlural, graphqlFieldName, graphqlMutationRegistryClass, verificationEnabled } =
-    convertObjectPropsToCamelCase(JSON.parse(el.dataset.replicatorClassData));
+  const replicableTypes = convertObjectPropsToCamelCase(JSON.parse(el.dataset.replicableTypes), {
+    deep: true,
+  });
+
+  const {
+    titlePlural,
+    graphqlFieldName,
+    graphqlMutationRegistryClass,
+    graphqlRegistryClass,
+    verificationEnabled,
+  } = convertObjectPropsToCamelCase(JSON.parse(el.dataset.replicatorClassData));
 
   return new Vue({
     el,
@@ -23,6 +33,11 @@ export default () => {
       geoCurrentSiteId,
       geoTargetSiteId,
     }),
+    provide: {
+      replicableBasePath,
+      replicableTypes,
+      graphqlRegistryClass,
+    },
 
     render(createElement) {
       return createElement(GeoReplicableApp, {

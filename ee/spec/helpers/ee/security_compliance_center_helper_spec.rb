@@ -10,7 +10,13 @@ RSpec.describe EE::SecurityComplianceCenterHelper, feature_category: :security_p
     {
       root_ancestor_path: group.root_ancestor.full_path,
       root_ancestor_name: group.root_ancestor.name,
-      active_compliance_frameworks: "false"
+      group_path: group.full_path,
+      active_compliance_frameworks: "false",
+      feature_projects_report_enabled: "true",
+      can_admin_compliance_frameworks: "true",
+      can_access_root_ancestor_compliance_center: "true",
+      adherence_v2_enabled: "true",
+      policy_display_limit: 10
     }
   end
 
@@ -36,12 +42,18 @@ RSpec.describe EE::SecurityComplianceCenterHelper, feature_category: :security_p
         allow(helper).to receive(:current_user) { user }
         allow(helper).to receive(:can?).with(user, :read_compliance_adherence_report, project).and_return(true)
         allow(helper).to receive(:can?).with(user, :read_compliance_violations_report, project).and_return(true)
+        allow(helper).to receive(:can?).with(user, :admin_compliance_framework, project).and_return(true)
+        allow(helper).to receive(:can?).with(user, :read_compliance_dashboard, project.root_ancestor).and_return(true)
       end
 
       subject { helper.compliance_center_app_data(project) }
 
       it 'includes project path' do
         is_expected.to include(project_path: project.full_path)
+      end
+
+      it 'includes project id' do
+        is_expected.to include(project_id: project.id)
       end
 
       it_behaves_like 'includes compliance center app data'
@@ -61,6 +73,8 @@ RSpec.describe EE::SecurityComplianceCenterHelper, feature_category: :security_p
         allow(helper).to receive(:can?).with(user, :read_compliance_violations_report, group).and_return(true)
         allow(helper).to receive(:can?).with(user, :read_security_orchestration_policies, group).and_return(true)
         allow(helper).to receive(:can?).with(user, :admin_compliance_pipeline_configuration, group).and_return(true)
+        allow(helper).to receive(:can?).with(user, :admin_compliance_framework, group).and_return(true)
+        allow(helper).to receive(:can?).with(user, :read_compliance_dashboard, group).and_return(true)
         allow(helper).to receive(:can_modify_security_policy?).with(group).and_return(true)
       end
 
@@ -71,17 +85,34 @@ RSpec.describe EE::SecurityComplianceCenterHelper, feature_category: :security_p
       end
 
       it 'includes export paths' do
+        compliance_status_report_export_path =
+          group_security_compliance_dashboard_exports_compliance_status_report_path(group, format: :csv)
+
         is_expected.to include(
           violations_csv_export_path: group_security_compliance_violation_reports_path(group, format: :csv),
           project_frameworks_csv_export_path: group_security_compliance_project_framework_reports_path(group,
             format: :csv),
           adherences_csv_export_path: group_security_compliance_standards_adherence_reports_path(group, format: :csv),
           frameworks_csv_export_path: group_security_compliance_framework_reports_path(group, format: :csv),
-          merge_commits_csv_export_path: group_security_merge_commit_reports_path(group)
+          merge_commits_csv_export_path: group_security_merge_commit_reports_path(group),
+          compliance_status_report_export_path: compliance_status_report_export_path
         )
       end
 
       it_behaves_like 'includes compliance center app data'
+
+      context 'with enable_standards_adherence_dashboard_v2 off' do
+        before do
+          stub_feature_flags(enable_standards_adherence_dashboard_v2: false)
+        end
+
+        it 'returns the expected value for attribues based on ff' do
+          is_expected.to include(
+            compliance_status_report_export_path: nil,
+            adherence_v2_enabled: "false"
+          )
+        end
+      end
     end
   end
 end

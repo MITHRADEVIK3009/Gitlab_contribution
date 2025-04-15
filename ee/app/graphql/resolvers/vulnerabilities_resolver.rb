@@ -32,11 +32,8 @@ module Resolvers
 
     argument :identifier_name, GraphQL::Types::String,
       required: false,
-      experiment: { milestone: '17.6' },
-      description: 'Filter vulnerabilities by identifier name. Applicable on project ' \
-                   'level when feature flag `vulnerability_filtering_by_identifier` is ' \
-                   'enabled. Applicable on group level when feature flag `vulnerability_filtering_by_identifier_group` is enabled. Ignored when applied on instance security' \
-                   'dashboard queries.'
+      description: 'Filter vulnerabilities by identifier name. ' \
+                   'Ignored when applied on instance security dashboard queries.'
 
     argument :scanner, [GraphQL::Types::String],
       required: false,
@@ -102,12 +99,15 @@ module Resolvers
 
       args[:scanner_id] = resolve_gids(args[:scanner_id], ::Vulnerabilities::Scanner) if args[:scanner_id]
 
+      disabled_filters = context.response_extensions["disabled_filters"] ||= []
+      disabled_filters << :identifier_name unless search_by_identifier_allowed?(vulnerable: vulnerable)
+
       vulnerabilities(args)
         .with_findings_scanner_and_identifiers
     end
 
     def unconditional_includes
-      [{ vulnerability: [:findings, :vulnerability_read] }]
+      [{ vulnerability: [{ project: [:namespace, :group] }, :findings, :vulnerability_read] }]
     end
 
     def preloads
@@ -131,16 +131,18 @@ module Resolvers
     end
 
     def resolve_with_duo_filtering_enabled?
-      actor = case vulnerable
-              when ::InstanceSecurityDashboard
-                current_user
-              when Project
-                vulnerable.group
-              else
-                vulnerable
-              end
+      Feature.enabled?(:vulnerability_report_vr_filter, vulnerable_to_actor)
+    end
 
-      Feature.enabled?(:vulnerability_report_vr_filter, actor)
+    def vulnerable_to_actor
+      case vulnerable
+      when ::InstanceSecurityDashboard
+        current_user
+      when Project
+        vulnerable.group
+      else
+        vulnerable
+      end
     end
 
     def after_severity

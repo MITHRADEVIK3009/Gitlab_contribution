@@ -109,10 +109,6 @@ export default {
     clearEnvironment() {
       this.environmentToUnprotect = null;
     },
-    showAddForm() {
-      this.isAddFormVisible = true;
-      this.$refs.crud.showForm();
-    },
     hideAddForm() {
       this.isAddFormVisible = false;
       this.$refs.crud.hideForm();
@@ -197,7 +193,7 @@ export default {
           </gl-button>
           <gl-collapse
             :visible="isExpanded(environment)"
-            class="gl-flex gl-flex-col gl-rounded-b-base gl-bg-white gl-pb-5"
+            class="gl-flex gl-flex-col gl-rounded-b-base gl-bg-default gl-pb-5"
           >
             <slot :environment="environment"></slot>
             <gl-button

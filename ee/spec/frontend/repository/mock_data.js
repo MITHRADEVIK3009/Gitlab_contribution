@@ -40,11 +40,11 @@ export const headerAppInjected = {
   isReadmeView: false,
   isFork: false,
   needsToFork: true,
-  gitpodEnabled: false,
+  isGitpodEnabledForUser: false,
   isBlob: true,
   showEditButton: true,
   showWebIdeButton: true,
-  showGitpodButton: false,
+  isGitpodEnabledForInstance: false,
   showPipelineEditorUrl: true,
   webIdeUrl: 'https://gitlab.com/project/-/ide/',
   editUrl: 'https://gitlab.com/project/-/edit/main/',
@@ -66,6 +66,7 @@ export const headerAppInjected = {
     'https://gitlab.com/example-group/example-project/-/jobs/artifacts/main/download?job=build',
   ],
   isBinary: false,
+  rootRef: 'main',
 };
 
 export const userPermissionsMock = {
@@ -73,57 +74,45 @@ export const userPermissionsMock = {
   forkProject: true,
   downloadCode: true,
   createMergeRequestIn: true,
-  adminPathLocks: true,
+  createPathLock: true,
   __typename: 'ProjectPermissions',
 };
 
-const getProjectMembersWithAccessLevel = (accessLevel = 30) => {
-  return {
-    __typename: 'MemberInterfaceConnection',
-    nodes: [
-      {
-        __typename: 'ProjectMember',
-        id: 'gid://gitlab/ProjectMember/685',
-        accessLevel: {
-          __typename: 'AccessLevel',
-          integerValue: accessLevel,
-        },
-        user: {
-          __typename: 'UserCore',
-          id: 'gid://gitlab/User/1',
-        },
-      },
-    ],
-  };
-};
-
-export const getProjectMockWithSpecifiedAccessLevel = (accessLevel) => ({
+export const getProjectMockWithOverrides = ({
+  userPermissionsOverride = {},
+  pathLockNodesOverride = null,
+} = {}) => ({
   __typename: 'Project',
   id: 'gid://gitlab/Project/7',
-  userPermissions: userPermissionsMock,
+  userPermissions: { ...userPermissionsMock, ...userPermissionsOverride },
   pathLocks: {
     __typename: 'PathLockConnection',
-    nodes: [
-      {
-        __typename: 'PathLock',
-        id: 'gid://gitlab/PathLock/2',
-        path: 'some/path/locked_file.js',
-        user: {
-          id: 'gid://gitlab/User/1',
-          username: 'root',
-          name: 'Administrator',
-          __typename: 'UserCore',
-        },
-      },
-    ],
+    nodes:
+      pathLockNodesOverride !== null
+        ? pathLockNodesOverride
+        : [
+            {
+              __typename: 'PathLock',
+              id: 'gid://gitlab/PathLock/2',
+              path: 'some/file.js',
+              user: {
+                id: 'gid://gitlab/User/1',
+                username: 'root',
+                name: 'Administrator',
+                __typename: 'UserCore',
+              },
+              userPermissions: {
+                destroyPathLock: true,
+              },
+            },
+          ],
   },
   repository: {
     empty: false,
   },
-  projectMembers: getProjectMembersWithAccessLevel(accessLevel),
 });
 
-export const projectMock = getProjectMockWithSpecifiedAccessLevel();
+export const projectMock = getProjectMockWithOverrides();
 
 export const exactDirectoryLock = {
   __typename: 'PathLock',
@@ -134,6 +123,9 @@ export const exactDirectoryLock = {
     id: 'gid://gitlab/User/2',
     username: 'user2',
     name: 'User2',
+  },
+  userPermissions: {
+    destroyPathLock: true,
   },
 };
 
@@ -147,6 +139,9 @@ export const upstreamDirectoryLock = {
     username: 'user2',
     name: 'User2',
   },
+  userPermissions: {
+    destroyPathLock: true,
+  },
 };
 
 export const downstreamDirectoryLock = {
@@ -158,6 +153,9 @@ export const downstreamDirectoryLock = {
     id: 'gid://gitlab/User/2',
     username: 'user2',
     name: 'User2',
+  },
+  userPermissions: {
+    destroyPathLock: true,
   },
 };
 
@@ -197,3 +195,126 @@ export const lockPathMutationMock = {
     },
   },
 };
+
+export const blobControlsDataMock = {
+  __typename: 'Project',
+  id: '1234',
+  userPermissions: userPermissionsMock,
+  repository: {
+    __typename: 'Repository',
+    empty: false,
+    blobs: {
+      __typename: 'RepositoryBlobConnection',
+      nodes: [
+        {
+          __typename: 'RepositoryBlob',
+          id: '5678',
+          name: 'file.js',
+          blamePath: 'blame/file.js',
+          permalinkPath: 'permalink/file.js',
+          path: 'some/file.js',
+          storedExternally: false,
+          externalStorage: 'https://external-storage',
+          environmentFormattedExternalUrl: '',
+          environmentExternalUrlForRouteMap: '',
+          rawPath: 'https://testing.com/flightjs/flight/snippets/51/raw',
+          rawTextBlob: 'Example raw text content',
+          archived: false,
+          replacePath: 'some/replace/file.js',
+          webPath: 'some/file.js',
+          canCurrentUserPushToBranch: true,
+          canModifyBlob: true,
+          canModifyBlobWithWebIde: true,
+          forkAndViewPath: 'fork/view/path',
+          editBlobPath: 'https://edit/blob/path/file.js',
+          ideEditPath: 'https://ide/blob/path/file.js',
+          pipelineEditorPath: 'pipeline/editor/path/file.yml',
+          gitpodBlobUrl: 'gitpod/blob/url/file.js',
+          simpleViewer: {
+            __typename: 'BlobViewer',
+            collapsed: false,
+            loadingPartialName: 'loading',
+            renderError: null,
+            tooLarge: false,
+            type: 'simple',
+            fileType: 'rich',
+          },
+          richViewer: {
+            __typename: 'BlobViewer',
+            collapsed: false,
+            loadingPartialName: 'loading',
+            renderError: 'too big file',
+            tooLarge: false,
+            type: 'rich',
+            fileType: 'rich',
+          },
+        },
+      ],
+    },
+  },
+};
+
+export const currentUserDataMock = {
+  __typename: 'User',
+  id: '1234',
+  gitpodEnabled: true,
+  preferencesGitpodPath: 'preferences/gitpod/path',
+  profileEnableGitpodPath: 'profile/enable/gitpod/path',
+};
+
+export const simpleViewerMock = {
+  __typename: 'RepositoryBlob',
+  id: '1',
+  name: 'some_file.js',
+  size: 123,
+  rawSize: 123,
+  rawTextBlob: 'raw content',
+  fileType: 'text',
+  language: 'javascript',
+  path: 'some_file.js',
+  webPath: 'some_file.js',
+  blamePath: 'blame/file.js',
+  editBlobPath: 'some_file.js/edit',
+  gitpodBlobUrl: 'https://gitpod.io#path/to/blob.js',
+  ideEditPath: 'some_file.js/ide/edit',
+  forkAndEditPath: 'some_file.js/fork/edit',
+  ideForkAndEditPath: 'some_file.js/fork/ide',
+  forkAndViewPath: 'some_file.js/fork/view',
+  codeNavigationPath: '',
+  projectBlobPathRoot: '',
+  environmentFormattedExternalUrl: '',
+  environmentExternalUrlForRouteMap: '',
+  canModifyBlob: true,
+  canModifyBlobWithWebIde: true,
+  canCurrentUserPushToBranch: true,
+  archived: false,
+  storedExternally: false,
+  externalStorageUrl: '',
+  externalStorage: 'lfs',
+  rawPath: 'some_file.js',
+  replacePath: 'some_file.js/replace',
+  pipelineEditorPath: 'path/to/pipeline/editor',
+  simpleViewer: {
+    fileType: 'text',
+    tooLarge: false,
+    type: 'simple',
+    renderError: null,
+  },
+  richViewer: null,
+};
+
+export const richViewerMock = {
+  ...simpleViewerMock,
+  richViewer: {
+    fileType: 'markup',
+    tooLarge: false,
+    type: 'rich',
+    renderError: null,
+  },
+};
+
+export const propsMock = { path: 'some_file.js', projectPath: 'some/path' };
+
+export const axiosMockResponse = { html: 'text', binary: true };
+
+export const FILE_SIZE_3MB = 3000000;

@@ -65,24 +65,22 @@ module EE
         next false unless @user
         next true if @user.allowed_to_use?(:code_suggestions)
 
-        next false unless ::Ai::FeatureSetting.code_suggestions_self_hosted?
+        if ::Ai::FeatureSetting.code_suggestions_self_hosted?
+          next @user.allowed_to_use?(:code_suggestions, service_name: :self_hosted_models)
+        end
 
-        @user.allowed_to_use?(:code_suggestions, service_name: :self_hosted_models)
-      end
-
-      condition(:ai_features_enabled) do
-        ::Gitlab::CurrentSettings.duo_features_enabled?
+        false
       end
 
       condition(:ai_features_banned) do
-        ::Gitlab::CurrentSettings.lock_duo_features_enabled?
+        ::Gitlab::CurrentSettings.duo_never_on?
       end
 
       condition(:user_allowed_to_use_glab_ask_git_command) do
         @user.allowed_to_use?(:glab_ask_git_command, licensed_feature: :glab_ask_git_command)
       end
 
-      rule { ai_features_enabled & user_allowed_to_use_glab_ask_git_command }.policy do
+      rule { ~ai_features_banned & user_allowed_to_use_glab_ask_git_command }.policy do
         enable :access_glab_ask_git_command
       end
 
@@ -90,7 +88,7 @@ module EE
         if duo_chat_self_hosted?
           self_hosted_models_available_for?(@user)
         else
-          duo_chat.allowed_for?(@user)
+          user.allowed_to_use?(:duo_chat)
         end
       end
 
@@ -147,14 +145,16 @@ module EE
       end
 
       rule { admin }.policy do
-        enable :read_licenses
         enable :destroy_licenses
+        enable :manage_subscription
+        enable :read_admin_subscription
         enable :read_all_geo
         enable :read_all_workspaces
-        enable :manage_subscription
-        enable :read_jobs_statistics
-        enable :read_runner_usage
         enable :read_cloud_connector_status
+        enable :read_jobs_statistics
+        enable :read_licenses
+        enable :read_runner_usage
+        enable :manage_ldap_admin_links
       end
 
       rule { admin & user_allowed_to_manage_self_hosted_models_settings }.policy do
@@ -208,7 +208,7 @@ module EE
       end
 
       rule do
-        code_suggestions_licensed & ai_features_enabled & code_suggestions_enabled_for_user
+        code_suggestions_licensed & ~ai_features_banned & code_suggestions_enabled_for_user
       end.enable :access_code_suggestions
 
       rule { duo_chat_enabled_for_user & ~ai_features_banned }.enable :access_duo_chat
@@ -225,9 +225,24 @@ module EE
       end
 
       rule { custom_role_enables_read_admin_cicd }.policy do
-        enable :access_admin_area
         enable :read_admin_cicd
       end
+
+      rule { custom_role_enables_read_admin_monitoring }.policy do
+        enable :read_admin_audit_log
+        enable :read_admin_background_migrations
+        enable :read_admin_gitaly_servers
+        enable :read_admin_health_check
+        enable :read_admin_system_information
+      end
+
+      rule { custom_role_enables_read_admin_subscription }.policy do
+        enable :read_admin_subscription
+        enable :read_billable_member
+        enable :read_licenses
+      end
+
+      rule { custom_role_enables_read_admin_users }.enable :read_admin_users
     end
 
     def duo_chat

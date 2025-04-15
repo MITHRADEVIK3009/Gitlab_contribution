@@ -154,8 +154,8 @@ export default {
     issueAsWorkItem() {
       return (
         !this.isGroup &&
-        this.glFeatures.workItemsViewPreference &&
-        gon.current_user_use_work_items_view
+        (this.glFeatures.workItemViewForIssues ||
+          (this.glFeatures.workItemsViewPreference && gon.current_user_use_work_items_view))
       );
     },
     childItemUniqueId() {
@@ -166,7 +166,7 @@ export default {
     showScopedLabel(label) {
       return isScopedLabel(label) && this.allowsScopedLabels;
     },
-    handleTitleClick(e) {
+    handleItemClick(e) {
       const workItem = this.childItem;
       if (e.metaKey || e.ctrlKey) {
         return;
@@ -179,8 +179,8 @@ export default {
           isGroup: this.isGroup,
           issueAsWorkItem: this.issueAsWorkItem,
         });
-
-      if (shouldDefaultNavigate) {
+      const hasListRoute = this.$router.getRoutes().some((route) => route.name === 'workItem');
+      if (shouldDefaultNavigate || !hasListRoute) {
         this.$emit('click', e);
       } else {
         e.preventDefault();
@@ -200,6 +200,7 @@ export default {
   <div
     class="item-body work-item-link-child gl-relative gl-flex gl-min-w-0 gl-grow gl-gap-3 gl-hyphens-auto gl-break-words gl-rounded-base gl-p-3"
     data-testid="links-child"
+    @click="handleItemClick"
   >
     <div ref="stateIcon" class="gl-cursor-help">
       <work-item-type-icon
@@ -228,7 +229,6 @@ export default {
             :href="childItemWebUrl"
             :class="{ '!gl-text-subtle': !isChildItemOpen }"
             class="gl-hyphens-auto gl-break-words gl-font-semibold"
-            @click.exact.stop="handleTitleClick"
             @mouseover="$emit('mouseover')"
             @mouseout="$emit('mouseout')"
           >

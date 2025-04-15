@@ -129,12 +129,10 @@ fragment WorkItemWidgets on WorkItemWidget {
       }
     }
   }
-
   ... on WorkItemWidgetColor {
     color
     textColor
   }
-
   ... on WorkItemWidgetLinkedItems {
     linkedItems {
       nodes {
@@ -143,7 +141,6 @@ fragment WorkItemWidgets on WorkItemWidget {
       }
     }
   }
-
   ... on WorkItemWidgetCrmContacts {
     contacts {
       nodes {
@@ -158,6 +155,31 @@ fragment WorkItemWidgets on WorkItemWidget {
           name
           description
           defaultRate
+        }
+      }
+    }
+  }
+  ... on WorkItemWidgetErrorTracking {
+    identifier
+  }
+  ... on WorkItemWidgetCustomFields {
+    type
+    customFieldValues {
+      customField {
+        id
+        name
+        fieldType
+      }
+      ... on WorkItemNumberFieldValue {
+        value
+      }
+      ... on WorkItemTextFieldValue {
+        value
+      }
+      ... on WorkItemSelectFieldValue {
+        selectedOptions {
+          id
+          value
         }
       }
     }

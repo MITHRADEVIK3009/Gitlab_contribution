@@ -39,13 +39,13 @@ RSpec.describe ::Search::Zoekt::MetricsService, feature_category: :global_search
 
   describe '#node_metrics' do
     let(:metric) { :node_metrics }
+    let_it_be(:node) { create(:zoekt_node, :enough_free_space) }
 
     before do
       allow(logger).to receive(:info) # avoid a flaky test if there are multiple zoekt nodes
     end
 
     it 'logs zoekt metadata and tasks info for nodes' do
-      node = create(:zoekt_node, :enough_free_space)
       create(:zoekt_index, zoekt_enabled_namespace: create(:zoekt_enabled_namespace), node: node)
       create_list(:zoekt_task, 4, :pending, node: node)
       create(:zoekt_task, :done, node: node)
@@ -62,6 +62,28 @@ RSpec.describe ::Search::Zoekt::MetricsService, feature_category: :global_search
         'task_count_done' => 1,
         'task_count_orphaned' => 1,
         'metric' => :node_metrics
+      ))
+
+      execute
+    end
+  end
+
+  describe '#indices_metrics' do
+    let(:metric) { :indices_metrics }
+
+    before do
+      allow(logger).to receive(:info) # avoid a flaky test if there are multiple zoekt nodes
+    end
+
+    it 'logs info for zoekt indices' do
+      allow(::Search::Zoekt::Index).to receive_message_chain(
+        :with_stale_used_storage_bytes_updated_at, :count
+      ).and_return(8675309)
+
+      expect(logger).to receive(:info).with(a_hash_including(
+        'class' => described_class.name,
+        'meta.zoekt.with_stale_used_storage_bytes_updated_at' => 8675309,
+        'metric' => :indices_metrics
       ))
 
       execute

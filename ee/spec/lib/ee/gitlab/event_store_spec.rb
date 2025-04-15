@@ -19,7 +19,12 @@ RSpec.describe Gitlab::EventStore, feature_category: :shared do
         ::MergeRequests::UnblockedStateEvent,
         ::MergeRequests::OverrideRequestedChangesStateEvent,
         ::MergeRequests::DiscussionsResolvedEvent,
+        ::MergeRequests::MergeableEvent,
         ::MergeRequests::ViolationsUpdatedEvent,
+        ::MergeRequests::ClosedEvent,
+        ::MergeRequests::CreatedEvent,
+        ::MergeRequests::ReopenedEvent,
+        ::MergeRequests::UpdatedEvent,
         ::GitlabSubscriptions::RenewedEvent,
         ::Repositories::DefaultBranchChangedEvent,
         ::NamespaceSettings::AiRelatedSettingsChangedEvent,
@@ -51,8 +56,10 @@ RSpec.describe Gitlab::EventStore, feature_category: :shared do
         ::Milestones::MilestoneUpdatedEvent,
         ::WorkItems::BulkUpdatedEvent,
         ::Users::ActivityEvent,
+        Sbom::VulnerabilitiesCreatedEvent,
         Sbom::SbomIngestedEvent,
         Search::Zoekt::AdjustIndicesReservedStorageBytesEvent,
+        Search::Zoekt::ForceUpdateOverprovisionedIndexEvent,
         Search::Zoekt::IndexMarkedAsReadyEvent,
         Search::Zoekt::IndexMarkedAsToDeleteEvent,
         Search::Zoekt::IndexMarkPendingEvictionEvent,
@@ -67,10 +74,15 @@ RSpec.describe Gitlab::EventStore, feature_category: :shared do
         Search::Zoekt::RepoToIndexEvent,
         Search::Zoekt::TaskFailedEvent,
         Search::Zoekt::UpdateIndexUsedStorageBytesEvent,
+        Search::Zoekt::SaasRolloutEvent,
         Security::PolicyCreatedEvent,
         Security::PolicyUpdatedEvent,
         Security::PolicyDeletedEvent,
-        ::Members::MembershipModifiedByAdminEvent
+        ::Members::MembershipModifiedByAdminEvent,
+        Repositories::ProtectedBranchCreatedEvent,
+        Repositories::ProtectedBranchDestroyedEvent,
+        Vulnerabilities::BulkDismissedEvent,
+        ::Analytics::ClickHouseForAnalyticsEnabledEvent
       ])
     end
   end

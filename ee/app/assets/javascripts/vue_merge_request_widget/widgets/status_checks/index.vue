@@ -165,6 +165,7 @@ export default {
             },
             (statusCheck) => this.retryStatusCheck(statusCheck),
           );
+          this.$emit('loaded', this.collapsedData.failed.length);
         },
         errorCallback: (e) => {
           this.loadingState = undefined;
@@ -211,5 +212,7 @@ export default {
     :content="expandedData"
     data-testid="info-status-checks"
     is-collapsible
+    :label="$options.i18n.label"
+    path="status-checks"
   />
 </template>

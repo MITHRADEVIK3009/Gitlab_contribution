@@ -36,7 +36,7 @@ RSpec.describe Gitlab::Llm::ChatStorage::Postgresql, :clean_gitlab_redis_chat, f
       allow(SecureRandom).to receive(:uuid).and_return(uuid)
       expect(storage.messages).to be_empty
 
-      storage.add(message)
+      result = storage.add(message)
 
       last = storage.messages.last
       expect(last.id).to eq(uuid)
@@ -50,6 +50,9 @@ RSpec.describe Gitlab::Llm::ChatStorage::Postgresql, :clean_gitlab_redis_chat, f
       expect(last.timestamp).not_to be_nil
       expect(last.referer_url).to eq('http://127.0.0.1:3000')
       expect(last.extras['additional_context']).to eq(payload[:additional_context].to_a)
+
+      expect(result).to be_a(Ai::Conversation::Message)
+      expect(result.message_xid).to eq(last.id)
     end
 
     context 'when the content exceeds the text limit' do
@@ -88,6 +91,16 @@ RSpec.describe Gitlab::Llm::ChatStorage::Postgresql, :clean_gitlab_redis_chat, f
     it 'retrieves all stored messages' do
       expect(storage.messages.map(&:content)).to eq(%w[msg1 msg2])
     end
+
+    context 'when the count of messages exceed the limit' do
+      before do
+        stub_const('Gitlab::Llm::ChatStorage::Postgresql::MAX_MESSAGES', 1)
+      end
+
+      it 'retrieves messages within the max limit' do
+        expect(storage.messages.map(&:content)).to eq(%w[msg2])
+      end
+    end
   end
 
   describe '#clear!' do
@@ -102,23 +115,6 @@ RSpec.describe Gitlab::Llm::ChatStorage::Postgresql, :clean_gitlab_redis_chat, f
       expect { storage.clear! }.to change { user.ai_conversation_threads.count }.by(1)
 
       expect(storage.messages).to be_empty
-    end
-  end
-
-  describe '#update_message_extras' do
-    let(:message) { build(:ai_chat_message, payload) }
-    let(:extras) { { 'resource_content' => 'test content' } }
-
-    before do
-      storage.add(message)
-      message.extras.merge!(extras)
-    end
-
-    it 'updates message extras' do
-      storage.update_message_extras(message)
-
-      updated_message = storage.messages.find { |m| m.id == message.id }
-      expect(updated_message.extras['resource_content']).to eq('test content')
     end
   end
 
@@ -140,10 +136,20 @@ RSpec.describe Gitlab::Llm::ChatStorage::Postgresql, :clean_gitlab_redis_chat, f
 
           expect(current_thread).to be_an_instance_of ::Ai::Conversation::Thread
         end
+
+        context 'when thread_fallback is false' do
+          subject(:storage) { described_class.new(user, thread_fallback: false) }
+
+          it 'does not create a new thread' do
+            expect { current_thread }.not_to change { user.ai_conversation_threads.count }
+
+            expect(current_thread).to be_nil
+          end
+        end
       end
 
       context 'when a thread exists for the user' do
-        let!(:existing_thread) { create(:ai_conversation_thread, user: user) }
+        let!(:existing_thread) { create(:ai_conversation_thread, user: user, conversation_type: :duo_chat_legacy) }
 
         it 'returns the latest thread' do
           expect(current_thread).to eq(existing_thread)

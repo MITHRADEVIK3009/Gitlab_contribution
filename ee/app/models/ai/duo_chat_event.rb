@@ -3,6 +3,7 @@
 module Ai
   class DuoChatEvent < ApplicationRecord
     include PartitionedTable
+    include EachBatch
     include UsageEvent
 
     self.table_name = "ai_duo_chat_events"
@@ -11,18 +12,14 @@ module Ai
 
     partitioned_by :timestamp, strategy: :monthly, retain_for: 3.months
 
-    EVENTS = { 'request_duo_chat_response' => 1 }.freeze
-
-    PAYLOAD_ATTRIBUTES = [].freeze
-
     attribute :timestamp, :datetime, default: -> { DateTime.current }
 
-    enum event: EVENTS
+    enum event: { request_duo_chat_response: 1 }
 
     belongs_to :user
 
-    validates :user_id, :timestamp, :personal_namespace_id, presence: true
-    validates :payload, json_schema: { filename: "duo_chat_event" }
+    validates :user_id, :timestamp, :organization_id, :personal_namespace_id, presence: true
+    validates :payload, json_schema: { filename: "duo_chat_event" }, allow_blank: true
     validate :validate_recent_timestamp, on: :create
 
     before_validation :populate_sharding_key
@@ -37,6 +34,7 @@ module Ai
 
     def populate_sharding_key
       self.personal_namespace_id = user.namespace_id if user
+      self.organization_id ||= Gitlab::Current::Organization.new(user: user).organization&.id
     end
 
     def validate_recent_timestamp

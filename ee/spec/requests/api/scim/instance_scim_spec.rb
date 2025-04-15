@@ -524,4 +524,558 @@ RSpec.describe API::Scim::InstanceScim, feature_category: :system_access do
 
     it_behaves_like 'SCIM API endpoints'
   end
+
+  describe 'resource :Groups' do
+    before do
+      stub_feature_flags(self_managed_scim_group_sync: true)
+    end
+
+    shared_examples 'Groups feature flag check' do
+      context 'when self_managed_scim_group_sync feature flag is disabled' do
+        before do
+          stub_feature_flags(self_managed_scim_group_sync: false)
+        end
+
+        it 'returns not found' do
+          api_request
+
+          expect(response).to have_gitlab_http_status(:not_found)
+        end
+      end
+    end
+
+    describe 'POST api/scim/v2/application/Groups' do
+      let(:group_name) { 'Engineering' }
+      let(:scim_group_uid) { SecureRandom.uuid }
+      let!(:saml_group_link) { create(:saml_group_link, saml_group_name: group_name) }
+      let(:post_params) do
+        {
+          displayName: group_name,
+          externalId: scim_group_uid
+        }
+      end
+
+      subject(:api_request) do
+        post api('scim/v2/application/Groups', user, version: '', access_token: scim_token), params: post_params
+      end
+
+      it_behaves_like 'Groups feature flag check'
+      it_behaves_like 'Not available to SaaS customers'
+      it_behaves_like 'Instance level SCIM license required'
+      it_behaves_like 'SCIM token authenticated'
+      it_behaves_like 'SAML SSO must be enabled'
+      it_behaves_like 'sets current organization'
+
+      context 'with valid parameters' do
+        it 'responds with 201 and the group attributes' do
+          api_request
+
+          expect(response).to have_gitlab_http_status(:created)
+          expect(json_response['id']).to eq(scim_group_uid)
+          expect(json_response['displayName']).to eq(group_name)
+        end
+
+        it 'updates the existing group link with SCIM group uid' do
+          expect { api_request }.to change { saml_group_link.reload.scim_group_uid }.from(nil).to(scim_group_uid)
+        end
+
+        context 'with multiple matching group links' do
+          let!(:another_group_link) { create(:saml_group_link, saml_group_name: group_name) }
+
+          it 'updates all matching group links' do
+            api_request
+
+            expect(saml_group_link.reload.scim_group_uid).to eq(scim_group_uid)
+            expect(another_group_link.reload.scim_group_uid).to eq(scim_group_uid)
+          end
+        end
+
+        context 'when externalId is not provided' do
+          let(:post_params) { { displayName: group_name } }
+
+          it 'generates a UUID and creates the group' do
+            api_request
+
+            expect(response).to have_gitlab_http_status(:created)
+
+            expect(json_response['id']).to be_present
+            expect(json_response['displayName']).to eq(group_name)
+
+            expect(saml_group_link.reload.scim_group_uid).to eq(json_response['id'])
+          end
+        end
+      end
+
+      context 'when no matching SAML group exists' do
+        let(:post_params) do
+          {
+            displayName: 'nonexistent',
+            externalId: scim_group_uid
+          }
+        end
+
+        it 'returns a 412 precondition failed' do
+          api_request
+
+          expect(response).to have_gitlab_http_status(:precondition_failed)
+          expect(json_response['detail']).to include('No matching SAML group found')
+        end
+      end
+
+      context 'with invalid parameters' do
+        context 'when displayName is missing' do
+          let(:post_params) { { externalId: scim_group_uid } }
+
+          it 'returns a 400 bad request' do
+            api_request
+
+            expect(response).to have_gitlab_http_status(:bad_request)
+            expect(json_response['error']).to include('displayName is missing')
+          end
+        end
+
+        context 'when externalId is not a valid UUID' do
+          let(:post_params) { { displayName: group_name, externalId: 'not-a-valid-uuid' } }
+
+          it 'returns a 412 precondition failed' do
+            api_request
+
+            expect(response).to have_gitlab_http_status(:precondition_failed)
+            expect(json_response['detail']).to include('Invalid UUID for scim_group_uid')
+          end
+        end
+      end
+    end
+
+    describe 'GET api/scim/v2/application/Groups/:id' do
+      let(:scim_group_uid) { SecureRandom.uuid }
+      let!(:saml_group_link) do
+        create(:saml_group_link, saml_group_name: 'engineering', scim_group_uid: scim_group_uid)
+      end
+
+      subject(:api_request) do
+        get api("scim/v2/application/Groups/#{scim_group_uid}", user, version: '', access_token: scim_token)
+      end
+
+      it_behaves_like 'Groups feature flag check'
+      it_behaves_like 'Not available to SaaS customers'
+      it_behaves_like 'Instance level SCIM license required'
+      it_behaves_like 'SCIM token authenticated'
+      it_behaves_like 'SAML SSO must be enabled'
+      it_behaves_like 'sets current organization'
+
+      context 'with valid SCIM group ID' do
+        it 'responds with 200 and the group attributes' do
+          api_request
+
+          expect(response).to have_gitlab_http_status(:ok)
+          expect(json_response['id']).to eq(scim_group_uid)
+          expect(json_response['displayName']).to eq(saml_group_link.saml_group_name)
+          expect(json_response['schemas']).to eq(['urn:ietf:params:scim:schemas:core:2.0:Group'])
+          expect(json_response['meta']['resourceType']).to eq('Group')
+        end
+
+        it 'uses the by_scim_group_uid scope' do
+          expect(SamlGroupLink).to receive(:by_scim_group_uid).with(scim_group_uid).and_call_original
+
+          api_request
+        end
+
+        it 'returns a valid SCIM Group schema' do
+          api_request
+
+          expect(json_response).to include(
+            'schemas' => ['urn:ietf:params:scim:schemas:core:2.0:Group'],
+            'id' => scim_group_uid,
+            'displayName' => saml_group_link.saml_group_name,
+            'members' => [],
+            'meta' => { 'resourceType' => 'Group' }
+          )
+        end
+      end
+
+      context 'with non-existent SCIM group ID' do
+        let(:non_existent_scim_group) { 123456789 }
+
+        subject(:api_request) do
+          get api("scim/v2/application/Groups/#{non_existent_scim_group}", user, version: '', access_token: scim_token)
+        end
+
+        it 'returns a 404 not found' do
+          api_request
+
+          expect(response).to have_gitlab_http_status(:not_found)
+          expect(json_response['detail']).to include("Group #{non_existent_scim_group} not found")
+        end
+      end
+
+      context 'with special characters in SCIM group ID' do
+        shared_examples 'returns not found' do |uid|
+          subject(:api_request) do
+            get api("scim/v2/application/Groups/#{ERB::Util.url_encode(uid)}", user, version: '',
+              access_token: scim_token)
+          end
+
+          it 'returns 404 not found' do
+            api_request
+
+            expect(response).to have_gitlab_http_status(:not_found)
+            expect(json_response['detail']).to include("Group #{uid} not found")
+          end
+        end
+
+        it_behaves_like 'returns not found', 'group/with/slashes'
+        it_behaves_like 'returns not found', 'group with spaces'
+        it_behaves_like 'returns not found', 'group@with@special@chars'
+      end
+
+      context 'when multiple groups have the same SCIM group ID' do
+        let!(:another_group_link) { create(:saml_group_link, scim_group_uid: scim_group_uid) }
+
+        it 'returns the first matching group' do
+          api_request
+
+          expect(response).to have_gitlab_http_status(:ok)
+          expect(json_response['id']).to eq(scim_group_uid)
+        end
+      end
+
+      context 'with invalid SCIM group ID format' do
+        subject(:api_request) do
+          get api("scim/v2/application/Groups/invalid%20id", user, version: '', access_token: scim_token)
+        end
+
+        it 'returns a 404 not found' do
+          api_request
+
+          expect(response).to have_gitlab_http_status(:not_found)
+          expect(json_response['detail']).to include('Group invalid id not found')
+        end
+      end
+    end
+
+    describe 'GET api/scim/v2/application/Groups' do
+      let(:filter_query) { '' }
+
+      subject(:api_request) do
+        url = "scim/v2/application/Groups#{filter_query}"
+        get api(url, user, version: '', access_token: scim_token)
+      end
+
+      before do
+        stub_feature_flags(self_managed_scim_group_sync: true)
+      end
+
+      it_behaves_like 'Not available to SaaS customers'
+      it_behaves_like 'Instance level SCIM license required'
+      it_behaves_like 'SCIM token authenticated'
+      it_behaves_like 'SAML SSO must be enabled'
+      it_behaves_like 'sets current organization'
+      it_behaves_like 'Groups feature flag check'
+
+      context 'with groups' do
+        before do
+          create(:saml_group_link, saml_group_name: 'Engineering', scim_group_uid: SecureRandom.uuid)
+          create(:saml_group_link, saml_group_name: 'Marketing', scim_group_uid: SecureRandom.uuid)
+        end
+
+        it 'responds with groups' do
+          api_request
+
+          expect(response).to have_gitlab_http_status(:ok)
+          expect(json_response['Resources'].size).to eq(2)
+
+          group_names = json_response['Resources'].pluck('displayName')
+          expect(group_names).to match_array(%w[Engineering Marketing])
+
+          expect(json_response['Resources'].first).to include(
+            'id' => be_present,
+            'displayName' => be_present,
+            'schemas' => include('urn:ietf:params:scim:schemas:core:2.0:Group')
+          )
+        end
+
+        it 'sets values as required by the specification' do
+          api_request
+
+          expect(json_response['schemas']).to match_array(['urn:ietf:params:scim:api:messages:2.0:ListResponse'])
+          expect(json_response['itemsPerPage']).to be_present
+          expect(json_response['startIndex']).to eq(1)
+        end
+
+        context 'with filter parameter' do
+          let(:filter_query) { '?filter=displayName%20eq%20"Engineering"' }
+
+          it 'returns only matching groups' do
+            api_request
+
+            expect(response).to have_gitlab_http_status(:ok)
+            expect(json_response['Resources'].size).to eq(1)
+            expect(json_response['Resources'][0]['displayName']).to eq('Engineering')
+            expect(json_response['totalResults']).to eq(1)
+          end
+
+          context 'with unsupported filter format' do
+            let(:filter_query) { '?filter=unsupported%20filter' }
+
+            it 'returns an error for unsupported filter' do
+              api_request
+
+              expect(response).to have_gitlab_http_status(:precondition_failed)
+              expect(json_response['detail']).to eq('Unsupported Filter')
+            end
+          end
+        end
+
+        context 'with no matching groups' do
+          let(:filter_query) { '?filter=displayName%20eq%20"NonExistentGroup"' }
+
+          it 'returns empty resources array' do
+            api_request
+
+            expect(response).to have_gitlab_http_status(:ok)
+            expect(json_response['Resources']).to be_empty
+            expect(json_response['totalResults']).to eq(0)
+          end
+        end
+      end
+
+      context 'with excludedAttributes parameter' do
+        let(:filter_query) { '?excludedAttributes=members,meta' }
+
+        it 'passes excluded attributes to the presenter' do
+          expect(::EE::API::Entities::Scim::Groups).to receive(:represent)
+            .with(anything, hash_including(excluded_attributes: %w[members meta]))
+            .and_call_original
+
+          api_request
+        end
+      end
+    end
+
+    describe 'PATCH api/scim/v2/application/Groups/:id' do
+      let(:scim_group_uid) { SecureRandom.uuid }
+      let!(:saml_group_link) do
+        create(:saml_group_link, saml_group_name: 'engineering', scim_group_uid: scim_group_uid)
+      end
+
+      let!(:identity) { create(:scim_identity, user: create(:user), group: nil) }
+
+      let(:patch_params) do
+        {
+          schemas: ['urn:ietf:params:scim:api:messages:2.0:PatchOp'],
+          Operations: [
+            {
+              op: 'Add',
+              path: 'members',
+              value: [
+                { value: identity.extern_uid }
+              ]
+            }
+          ]
+        }
+      end
+
+      subject(:api_request) do
+        patch api("scim/v2/application/Groups/#{scim_group_uid}", user, version: '', access_token: scim_token),
+          params: patch_params
+      end
+
+      it_behaves_like 'Groups feature flag check'
+      it_behaves_like 'Not available to SaaS customers'
+      it_behaves_like 'Instance level SCIM license required'
+      it_behaves_like 'SCIM token authenticated'
+      it_behaves_like 'SAML SSO must be enabled'
+      it_behaves_like 'sets current organization'
+
+      context 'with valid parameters' do
+        it 'responds with 204 No Content' do
+          expect { api_request }.to change { saml_group_link.group.users.count }.by(1)
+
+          expect(response).to have_gitlab_http_status(:no_content)
+        end
+
+        it 'adds the user to the group' do
+          expect { api_request }.to change { saml_group_link.group.users.include?(identity.user) }.from(false).to(true)
+        end
+
+        context 'with case-insensitive operation matching' do
+          let(:patch_params) do
+            {
+              schemas: ['urn:ietf:params:scim:api:messages:2.0:PatchOp'],
+              Operations: [
+                {
+                  op: 'ADD',
+                  path: 'MEMBERS',
+                  value: [
+                    { value: identity.extern_uid }
+                  ]
+                }
+              ]
+            }
+          end
+
+          it 'matches operations case-insensitively' do
+            expect { api_request }.to change {
+              saml_group_link.group.users.include?(identity.user)
+            }.from(false).to(true)
+            expect(response).to have_gitlab_http_status(:no_content)
+          end
+        end
+      end
+
+      context 'with invalid operation parameters' do
+        context 'with missing operations array' do
+          let(:patch_params) do
+            {
+              schemas: ['urn:ietf:params:scim:api:messages:2.0:PatchOp']
+            }
+          end
+
+          it 'returns a 400 bad request with operation validation error' do
+            api_request
+            expect(response).to have_gitlab_http_status(:bad_request)
+            expect(json_response['error']).to include('Operations is missing')
+          end
+        end
+
+        context 'with empty operations array' do
+          let(:patch_params) do
+            {
+              schemas: ['urn:ietf:params:scim:api:messages:2.0:PatchOp'],
+              Operations: []
+            }
+          end
+
+          it 'returns a 400 bad request with operation validation error' do
+            api_request
+            expect(response).to have_gitlab_http_status(:bad_request)
+            expect(json_response['error']).to include('Operations[0][op] is missing')
+          end
+        end
+
+        context 'with invalid operation type' do
+          let(:patch_params) do
+            {
+              schemas: ['urn:ietf:params:scim:api:messages:2.0:PatchOp'],
+              Operations: [
+                {
+                  op: 'InvalidOperation',
+                  path: 'members',
+                  value: [
+                    { value: identity.extern_uid }
+                  ]
+                }
+              ]
+            }
+          end
+
+          it 'returns a 400 bad request with operation validation error' do
+            api_request
+
+            expect(response).to have_gitlab_http_status(:bad_request)
+            expect(json_response['error']).to include('Operations[0][op] does not have a valid value')
+          end
+        end
+
+        context 'with missing required parameters' do
+          let(:patch_params) do
+            {
+              schemas: ['urn:ietf:params:scim:api:messages:2.0:PatchOp'],
+              Operations: [
+                {
+                  path: 'members',
+                  value: [
+                    { value: identity.extern_uid }
+                  ]
+                }
+              ]
+            }
+          end
+
+          it 'returns a 400 bad request with missing parameter error' do
+            api_request
+
+            expect(response).to have_gitlab_http_status(:bad_request)
+            expect(json_response['error']).to include('Operations[0][op] is missing')
+          end
+        end
+      end
+
+      context 'with multiple group links sharing the same SCIM ID' do
+        let!(:another_group) { create(:group) }
+        let!(:another_group_link) do
+          create(:saml_group_link,
+            group: another_group,
+            saml_group_name: 'engineering',
+            scim_group_uid: scim_group_uid)
+        end
+
+        it 'adds the user to all linked groups' do
+          expect { api_request }.to change {
+            saml_group_link.group.users.include?(identity.user) &&
+              another_group.users.include?(identity.user)
+          }.from(false).to(true)
+        end
+      end
+
+      context 'with externalId operation' do
+        let(:patch_params) do
+          {
+            schemas: ['urn:ietf:params:scim:api:messages:2.0:PatchOp'],
+            Operations: [
+              {
+                op: 'Add',
+                path: 'externalId',
+                value: 'new-external-id'
+              }
+            ]
+          }
+        end
+
+        it 'responds with 204 No Content' do
+          expect { api_request }.not_to change { saml_group_link.group.users.count }
+
+          expect(response).to have_gitlab_http_status(:no_content)
+        end
+      end
+
+      context 'with non-existent SCIM group ID' do
+        subject(:api_request) do
+          patch api("scim/v2/application/Groups/non-existent-id", user, version: '', access_token: scim_token),
+            params: patch_params
+        end
+
+        it 'returns a 404 not found' do
+          api_request
+
+          expect(response).to have_gitlab_http_status(:not_found)
+          expect(json_response['detail']).to include('Group non-existent-id not found')
+        end
+      end
+
+      context 'with invalid user identity' do
+        let(:patch_params) do
+          {
+            schemas: ['urn:ietf:params:scim:api:messages:2.0:PatchOp'],
+            Operations: [
+              {
+                op: 'Add',
+                path: 'members',
+                value: [
+                  { value: 'non-existent-identity' }
+                ]
+              }
+            ]
+          }
+        end
+
+        it 'responds with 204 No Content but does not add any users' do
+          expect { api_request }.not_to change { saml_group_link.group.users.count }
+
+          expect(response).to have_gitlab_http_status(:no_content)
+        end
+      end
+    end
+  end
 end

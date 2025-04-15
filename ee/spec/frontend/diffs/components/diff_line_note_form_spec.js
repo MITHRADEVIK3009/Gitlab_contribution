@@ -2,6 +2,8 @@ import { shallowMount } from '@vue/test-utils';
 import Vue from 'vue';
 // eslint-disable-next-line no-restricted-imports
 import Vuex from 'vuex';
+import { createTestingPinia } from '@pinia/testing';
+import { PiniaVuePlugin } from 'pinia';
 import waitForPromises from 'helpers/wait_for_promises';
 import { sprintf } from '~/locale';
 import { createAlert } from '~/alert';
@@ -10,16 +12,23 @@ import note from 'jest/notes/mock_data';
 import DiffLineNoteForm from '~/diffs/components/diff_line_note_form.vue';
 import NoteForm from '~/notes/components/note_form.vue';
 import { SOMETHING_WENT_WRONG, SAVING_THE_COMMENT_FAILED } from '~/diffs/i18n';
+import { globalAccessorPlugin } from '~/pinia/plugins';
+import { useLegacyDiffs } from '~/diffs/stores/legacy_diffs';
+import { useNotes } from '~/notes/store/legacy_notes';
+import { useBatchComments } from '~/batch_comments/store';
+import { useMrNotes } from '~/mr_notes/store/legacy_mr_notes';
 
 Vue.use(Vuex);
+Vue.use(PiniaVuePlugin);
 jest.mock('~/alert');
 
 describe('EE DiffLineNoteForm', () => {
   let wrapper;
+  let pinia;
 
-  const saveDraft = jest.fn();
+  let saveDraft;
 
-  const createStoreOptions = (headSha) => {
+  const createStoreOptions = () => {
     const state = {
       notes: {
         notesData: { draftsPath: null },
@@ -36,32 +45,11 @@ describe('EE DiffLineNoteForm', () => {
     return {
       state,
       getters,
-      modules: {
-        diffs: {
-          namespaced: true,
-          state: { commit: headSha || null },
-          getters: {
-            getDiffFileByHash: jest.fn().mockReturnValue(() => ({
-              diff_refs: {
-                head_sha: headSha || null,
-              },
-              highlighted_diff_lines: [],
-            })),
-          },
-          actions: {
-            cancelCommentForm: jest.fn(),
-          },
-        },
-        batchComments: {
-          namespaced: true,
-          actions: { saveDraft },
-        },
-      },
     };
   };
 
-  const createComponent = (HEAD_SHA, props = {}) => {
-    const storeOptions = createStoreOptions(HEAD_SHA);
+  const createComponent = (props = {}) => {
+    const storeOptions = createStoreOptions();
     const store = new Vuex.Store(storeOptions);
 
     const diffFile = getDiffFileMock();
@@ -76,6 +64,7 @@ describe('EE DiffLineNoteForm', () => {
         ...props,
       },
       store,
+      pinia,
       mocks: {
         resetAutoSave: jest.fn(),
       },
@@ -84,7 +73,15 @@ describe('EE DiffLineNoteForm', () => {
 
   const submitNoteAddToReview = () =>
     wrapper.findComponent(NoteForm).vm.$emit('handleFormUpdateAddToReview', note);
-  const saveDraftCommitId = () => saveDraft.mock.calls[0][1].data.note.commit_id;
+  const saveDraftCommitId = () => saveDraft.mock.calls[0][0].data.note.commit_id;
+
+  beforeEach(() => {
+    pinia = createTestingPinia({ plugins: [globalAccessorPlugin] });
+    useLegacyDiffs().diffFiles = [getDiffFileMock()];
+    useNotes();
+    useMrNotes();
+    saveDraft = useBatchComments().saveDraft.mockImplementation(() => Promise.resolve());
+  });
 
   describe('when user submits note to review', () => {
     it('should call saveDraft action with commit_id === null when store has no commit', () => {
@@ -98,7 +95,15 @@ describe('EE DiffLineNoteForm', () => {
 
     it('should call saveDraft action with commit_id when store has commit', () => {
       const HEAD_SHA = 'abc123';
-      createComponent(HEAD_SHA);
+      useLegacyDiffs().commit = {};
+      useLegacyDiffs().diffFiles = [
+        {
+          file_hash: getDiffFileMock().file_hash,
+          diff_refs: { head_sha: HEAD_SHA },
+          highlighted_diff_lines: [],
+        },
+      ];
+      createComponent();
 
       submitNoteAddToReview();
 

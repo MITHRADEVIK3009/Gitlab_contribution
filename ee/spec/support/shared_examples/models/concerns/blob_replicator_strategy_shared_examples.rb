@@ -22,7 +22,7 @@ RSpec.shared_examples 'a blob replicator' do
   end
 
   it_behaves_like 'a replicator' do
-    let_it_be(:event_name) { ::Geo::BlobReplicatorStrategy::EVENT_CREATED }
+    let_it_be(:event_name) { ::Geo::ReplicatorEvents::EVENT_CREATED }
   end
 
   it_behaves_like 'a verifiable replicator'
@@ -89,9 +89,10 @@ RSpec.shared_examples 'a blob replicator' do
 
         expect(::Geo::Event.last.attributes).to include(
           "replicable_name" => replicator.replicable_name,
-          "event_name" => ::Geo::BlobReplicatorStrategy::EVENT_CREATED,
+          "event_name" => ::Geo::ReplicatorEvents::EVENT_CREATED,
           "payload" => {
-            "model_record_id" => replicator.model_record.id
+            "model_record_id" => replicator.model_record.id,
+            "correlation_id" => an_instance_of(String)
           }
         )
       end
@@ -143,7 +144,7 @@ RSpec.shared_examples 'a blob replicator' do
 
         expect(::Geo::Event.last.attributes).to include(
           "replicable_name" => replicator.replicable_name,
-          "event_name" => ::Geo::BlobReplicatorStrategy::EVENT_DELETED,
+          "event_name" => ::Geo::ReplicatorEvents::EVENT_DELETED,
           "payload" => {
             "model_record_id" => replicator.model_record.id,
             "uploader_class" => replicator.carrierwave_uploader.class.to_s,
@@ -413,6 +414,12 @@ RSpec.shared_examples 'a blob replicator' do
         .to change { ::Geo::Event.count }.from(0).to(4)
 
       expect(::Geo::EventLog.last.event).to be_present
+    end
+
+    it 'passes a valid JSON parameter to BatchEventCreateWorker' do
+      expect(Geo::BatchEventCreateWorker).to receive(:perform_async).with(param_containing_valid_native_json_types)
+
+      inherited_replicator_class.bulk_create_delete_events_async(upload_deleted_details)
     end
 
     it 'raises error when model_record_id is nil' do

@@ -33,11 +33,7 @@ RSpec.describe API::MavenPackages, feature_category: :package_registry do
   let(:sha1_checksum_header) { ::API::Helpers::Packages::Maven::SHA1_CHECKSUM_HEADER }
   let(:md5_checksum_header) { ::API::Helpers::Packages::Maven::MD5_CHECKSUM_HEADER }
 
-  let(:headers_with_deploy_token) do
-    headers.merge(
-      Gitlab::Auth::AuthFinders::DEPLOY_TOKEN_HEADER => deploy_token.token
-    )
-  end
+  let(:headers_with_deploy_token) { headers.merge(Gitlab::Auth::AuthFinders::DEPLOY_TOKEN_HEADER => deploy_token.token) }
 
   let(:version) { '1.0-SNAPSHOT' }
   let(:param_path) { "#{package_name}/#{version}" }
@@ -181,12 +177,7 @@ RSpec.describe API::MavenPackages, feature_category: :package_registry do
         end
       end
 
-      subject do
-        download_file(
-          file_name: package_file.file_name,
-          request_headers: headers
-        )
-      end
+      subject { download_file(file_name: package_file.file_name, request_headers: headers) }
 
       if params[:valid]
         it_behaves_like 'allowing the download'
@@ -205,15 +196,18 @@ RSpec.describe API::MavenPackages, feature_category: :package_registry do
   end
 
   shared_examples 'downloads with a job token' do
-    where(:valid, :sent_using) do
-      true  | :custom_params
-      false | :custom_params
-      true  | :basic_auth
-      false | :basic_auth
+    shared_examples 'invalid download' do
+      it_behaves_like 'not allowing the download with', :unauthorized
+    end
+
+    where(:token, :sent_using, :shared_example_name) do
+      lazy { job.token } | :custom_params | 'allowing the download'
+      'not_valid'        | :custom_params | 'invalid download'
+      lazy { job.token } | :basic_auth    | 'allowing the download'
+      'not_valid'        | :basic_auth    | 'invalid download'
     end
 
     with_them do
-      let(:token) { valid ? job.token : 'not_valid' }
       let(:headers) { basic_auth_header(::Gitlab::Auth::CI_JOB_USER, token) }
       let(:params) { { job_token: token } }
 
@@ -227,11 +221,7 @@ RSpec.describe API::MavenPackages, feature_category: :package_registry do
       end
 
       context 'with a running job' do
-        if params[:valid]
-          it_behaves_like 'allowing the download'
-        else
-          it_behaves_like 'not allowing the download with', :unauthorized
-        end
+        it_behaves_like params[:shared_example_name]
       end
 
       context 'with a finished job' do
@@ -479,7 +469,8 @@ RSpec.describe API::MavenPackages, feature_category: :package_registry do
         end
       end
 
-      it_behaves_like 'enforcing job token policies', :read_packages do
+      it_behaves_like 'enforcing job token policies', :read_packages,
+        allow_public_access_for_enabled_project_features: :package_registry do
         before_all do
           project.add_maintainer(user)
         end
@@ -653,7 +644,8 @@ RSpec.describe API::MavenPackages, feature_category: :package_registry do
         end
       end
 
-      it_behaves_like 'enforcing job token policies', :read_packages do
+      it_behaves_like 'enforcing job token policies', :read_packages,
+        allow_public_access_for_enabled_project_features: :package_registry do
         let(:request) do
           download_file(file_name: package_file.file_name, params: { job_token: target_job.token })
         end
@@ -846,7 +838,8 @@ RSpec.describe API::MavenPackages, feature_category: :package_registry do
 
       subject { download_file_with_token(file_name: package_file.file_name) }
 
-      it_behaves_like 'enforcing job token policies', :read_packages do
+      it_behaves_like 'enforcing job token policies', :read_packages,
+        allow_public_access_for_enabled_project_features: :package_registry do
         let(:request) do
           download_file(file_name: package_file.file_name, params: { job_token: target_job.token })
         end
@@ -979,17 +972,94 @@ RSpec.describe API::MavenPackages, feature_category: :package_registry do
     end
 
     context 'with basic auth' do
-      where(:token_type) do
-        %i[personal_access_token deploy_token job]
+      let(:user_username) { user.username }
+
+      where(:username, :password) do
+        ref(:user_username)         | lazy { personal_access_token.token }
+        ref(:user_username)         | lazy { deploy_token.token }
+        ::Gitlab::Auth::CI_JOB_USER | lazy { job.token }
       end
 
       with_them do
-        let(:token) { send(token_type).token }
-
-        it "authorizes upload with #{params[:token_type]} token" do
-          authorize_upload({}, headers.merge(basic_auth_header(token_type == :job ? ::Gitlab::Auth::CI_JOB_USER : user.username, token)))
+        it 'authorizes upload' do
+          authorize_upload({}, headers.merge(basic_auth_header(username, password)))
 
           expect(response).to have_gitlab_http_status(:ok)
+        end
+      end
+    end
+
+    context 'with package protection rule for different roles and package_name_patterns' do
+      let_it_be_with_reload(:package_protection_rule) do
+        create(:package_protection_rule, package_type: :maven, project: project)
+      end
+
+      let(:maven_package_name) { 'com/example/my-app' }
+      let(:maven_package_name_no_match) { 'other-scope/com/example/my-app' }
+
+      subject do
+        authorize_upload_with_token
+        response
+      end
+
+      before do
+        package_protection_rule.update!(
+          package_name_pattern: package_name_pattern,
+          minimum_access_level_for_push: minimum_access_level_for_push
+        )
+      end
+
+      shared_examples 'authorized package' do
+        it { is_expected.to have_gitlab_http_status(:ok) }
+      end
+
+      shared_examples 'protected package' do
+        it 'responds with forbidden' do
+          subject
+
+          expect(response).to have_gitlab_http_status(:forbidden)
+          expect(json_response['message']).to eq '403 Forbidden - Package protected.'
+        end
+      end
+
+      context 'for personal access token' do
+        let_it_be(:pat_project_developer) { create(:personal_access_token, user: user) }
+        let_it_be(:pat_project_maintainer) { create(:personal_access_token, user: create(:user, maintainer_of: project)) }
+        let_it_be(:pat_project_owner) { create(:personal_access_token, user: create(:user, owner_of: project)) }
+        let_it_be(:pat_with_scope_admin_mode) { create(:personal_access_token, user: create(:admin), scopes: [:api, :admin_mode]) }
+
+        where(:package_name_pattern, :minimum_access_level_for_push, :personal_access_token, :shared_examples_name) do
+          ref(:maven_package_name)          | :maintainer | ref(:pat_project_developer)     | 'protected package'
+          ref(:maven_package_name)          | :maintainer | ref(:pat_project_maintainer)    | 'authorized package'
+          ref(:maven_package_name)          | :owner      | ref(:pat_project_developer)     | 'protected package'
+          ref(:maven_package_name)          | :owner      | ref(:pat_project_owner)         | 'authorized package'
+          ref(:maven_package_name)          | :admin      | ref(:pat_project_owner)         | 'protected package'
+          ref(:maven_package_name)          | :admin      | ref(:pat_with_scope_admin_mode) | 'authorized package'
+          ref(:maven_package_name_no_match) | :maintainer | ref(:pat_project_developer)     | 'authorized package'
+          ref(:maven_package_name_no_match) | :maintainer | ref(:pat_project_maintainer)    | 'authorized package'
+          ref(:maven_package_name_no_match) | :admin      | ref(:pat_project_owner)         | 'authorized package'
+        end
+
+        with_them do
+          it_behaves_like params[:shared_examples_name]
+        end
+      end
+
+      context 'for deploy token' do
+        subject do
+          authorize_upload_with_token({}, headers_with_deploy_token)
+          response
+        end
+
+        where(:package_name_pattern, :minimum_access_level_for_push, :shared_examples_name) do
+          ref(:maven_package_name)          | :maintainer | 'protected package'
+          ref(:maven_package_name)          | :owner      | 'protected package'
+          ref(:maven_package_name)          | :admin      | 'protected package'
+          ref(:maven_package_name_no_match) | :maintainer | 'authorized package'
+        end
+
+        with_them do
+          it_behaves_like params[:shared_examples_name]
         end
       end
     end
@@ -1307,6 +1377,69 @@ RSpec.describe API::MavenPackages, feature_category: :package_registry do
         expect(lb_session).to receive(:use_primary).and_call_original
 
         allow(::Gitlab::Database::LoadBalancing::SessionMap).to receive(:current).and_return(lb_session)
+      end
+
+      context 'with package protection rule for different roles and package_name_patterns' do
+        let_it_be_with_reload(:package_protection_rule) do
+          create(:package_protection_rule, package_type: :maven, project: project)
+        end
+
+        let(:maven_package_name) { 'com/example/my-app' }
+        let(:maven_package_name_no_match) { 'other-scope/com/example/my-app' }
+
+        before do
+          package_protection_rule.update!(
+            package_name_pattern: package_name_pattern,
+            minimum_access_level_for_push: minimum_access_level_for_push
+          )
+        end
+
+        shared_examples 'protected package' do
+          it 'responds with forbidden' do
+            subject
+
+            expect(response).to have_gitlab_http_status(:forbidden)
+            expect(json_response['message']).to eq '403 Forbidden - Package protected.'
+          end
+        end
+
+        context 'for personal access token' do
+          let_it_be(:pat_project_developer) { create(:personal_access_token, user: user) }
+          let_it_be(:pat_project_maintainer) { create(:personal_access_token, user: create(:user, maintainer_of: project)) }
+          let_it_be(:pat_project_owner) { create(:personal_access_token, user: create(:user, owner_of: project)) }
+          let_it_be(:pat_with_scope_admin_mode) { create(:personal_access_token, user: create(:admin), scopes: [:api, :admin_mode]) }
+
+          where(:package_name_pattern, :minimum_access_level_for_push, :personal_access_token, :shared_examples_name) do
+            ref(:maven_package_name)          | :maintainer | ref(:pat_project_developer)     | 'protected package'
+            ref(:maven_package_name)          | :maintainer | ref(:pat_project_maintainer)    | 'package workhorse uploads'
+            ref(:maven_package_name)          | :owner      | ref(:pat_project_developer)     | 'protected package'
+            ref(:maven_package_name)          | :owner      | ref(:pat_project_owner)         | 'package workhorse uploads'
+            ref(:maven_package_name)          | :admin      | ref(:pat_project_owner)         | 'protected package'
+            ref(:maven_package_name)          | :admin      | ref(:pat_with_scope_admin_mode) | 'package workhorse uploads'
+            ref(:maven_package_name_no_match) | :maintainer | ref(:pat_project_developer)     | 'package workhorse uploads'
+            ref(:maven_package_name_no_match) | :maintainer | ref(:pat_project_maintainer)    | 'package workhorse uploads'
+            ref(:maven_package_name_no_match) | :admin      | ref(:pat_project_owner)         | 'package workhorse uploads'
+          end
+
+          with_them do
+            it_behaves_like params[:shared_examples_name]
+          end
+        end
+
+        context 'for deploy token' do
+          subject { upload_file_with_token(params: params, request_headers: headers_with_deploy_token) }
+
+          where(:package_name_pattern, :minimum_access_level_for_push, :shared_examples_name) do
+            ref(:maven_package_name)          | :maintainer | 'protected package'
+            ref(:maven_package_name)          | :owner      | 'protected package'
+            ref(:maven_package_name)          | :admin      | 'protected package'
+            ref(:maven_package_name_no_match) | :maintainer | 'package workhorse uploads'
+          end
+
+          with_them do
+            it_behaves_like params[:shared_examples_name]
+          end
+        end
       end
     end
 

@@ -56,7 +56,8 @@ RSpec.describe 'Change type action', :js, feature_category: :portfolio_managemen
 
       context 'when there is chance of data loss' do
         message = s_('Some fields are not present in %{type}. If you change type now, this information will be lost.')
-        it 'renders the warning about the data loss' do
+        it 'renders the warning about the data loss',
+          quarantine: 'https://gitlab.com/gitlab-org/gitlab/-/issues/516095' do
           within_testid 'work-item-milestone' do
             click_button 'Edit'
             send_keys "\"#{milestone.title}\""
@@ -112,7 +113,7 @@ RSpec.describe 'Change type action', :js, feature_category: :portfolio_managemen
       it 'redirects to an epic' do
         # TODO: restore threshold after epic-work item sync
         # issue: https://gitlab.com/gitlab-org/gitlab/-/issues/438295
-        allow(Gitlab::QueryLimiting::Transaction).to receive(:threshold).and_return(115)
+        allow(Gitlab::QueryLimiting::Transaction).to receive(:threshold).and_return(130)
         trigger_change_type('Epic (Promote to group)')
 
         # wait for epic widget definitions

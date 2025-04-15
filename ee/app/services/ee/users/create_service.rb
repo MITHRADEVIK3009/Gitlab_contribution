@@ -7,8 +7,7 @@ module EE
 
       override :execute
       def execute
-        message = _('There are no more seats left in your subscription. New users cannot be added to this instance.')
-        user.errors.add(:base, message) unless seats_available?
+        return error(EE::ApplicationSetting::ERROR_NO_SEATS_AVAILABLE, {}) unless seats_available?
 
         super
       end
@@ -51,7 +50,7 @@ module EE
         return true unless perform_seat_check?
         return true unless user.using_license_seat?
 
-        licensed_seats = License.current.restricted_user_count
+        licensed_seats = License.current.seats
 
         return true unless licensed_seats.present? && licensed_seats.nonzero?
 

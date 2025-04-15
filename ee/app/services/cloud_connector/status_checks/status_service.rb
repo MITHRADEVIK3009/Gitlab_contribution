@@ -17,7 +17,7 @@ module CloudConnector
       end
 
       def execute
-        probe_results = probes.map(&:execute)
+        probe_results = probes.flat_map(&:execute)
         success = probe_results.all?(&:success?)
         payload = { probe_results: probe_results }
 
@@ -29,12 +29,12 @@ module CloudConnector
       private
 
       def selected_probes
-        # An air-gapped instance, which requires that they run their own self-hosted AI Gateway,
-        # requires a different set of probes to be executed.
-        if ::Gitlab::Ai::SelfHosted::AiGateway.required?
+        if ::Ai::Setting.self_hosted?
           ::Gitlab::Ai::SelfHosted::AiGateway.probes(@user)
         elsif ::Gitlab::Utils.to_boolean(ENV['CLOUD_CONNECTOR_SELF_SIGN_TOKENS'])
-          self_hosted_probes
+          development_probes
+        elsif ::Ai::AmazonQ.connected?
+          default_probes + amazon_q_probes
         else
           default_probes
         end
@@ -51,10 +51,17 @@ module CloudConnector
         ]
       end
 
-      def self_hosted_probes
+      # Carries out minimal checks for development and testing purposes
+      def development_probes
         [
           CloudConnector::StatusChecks::Probes::HostProbe.new(::Gitlab::AiGateway.self_hosted_url),
           CloudConnector::StatusChecks::Probes::EndToEndProbe.new(@user)
+        ]
+      end
+
+      def amazon_q_probes
+        [
+          CloudConnector::StatusChecks::Probes::AmazonQ::EndToEndProbe.new(@user)
         ]
       end
     end

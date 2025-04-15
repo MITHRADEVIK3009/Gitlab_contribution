@@ -13,6 +13,7 @@ module ApprovalRuleLike
   NEWLY_DETECTED = 'newly_detected'
   NEW_NEEDS_TRIAGE = 'new_needs_triage'
   NEW_DISMISSED = 'new_dismissed'
+  NAME_LENGTH_LIMIT = 1024
 
   NEWLY_DETECTED_STATUSES = [NEW_NEEDS_TRIAGE, NEW_DISMISSED].freeze
   DEFAULT_VULNERABILITY_STATUSES = [NEW_NEEDS_TRIAGE, NEW_DISMISSED].freeze
@@ -46,6 +47,7 @@ module ApprovalRuleLike
     }
 
     validates :name, presence: true
+    validates :name, length: { maximum: NAME_LENGTH_LIMIT }, if: -> { new_record? || name_changed? }
     validates :approvals_required, numericality: { less_than_or_equal_to: APPROVALS_REQUIRED_MAX, greater_than_or_equal_to: 0 }
     validates :report_type, presence: true, if: :report_approver?
 
@@ -174,7 +176,10 @@ module ApprovalRuleLike
   def scan_result_policy_read_role_approvers
     return User.none unless scan_result_policy_read
 
-    project.team.members_with_access_levels(scan_result_policy_read.role_approvers)
+    project.team.members_with_access_level_or_custom_roles(
+      levels: scan_result_policy_read.role_approvers,
+      member_role_ids: scan_result_policy_read.custom_role_ids_with_permission
+    )
   end
 
   def filter_inactive_approvers(approvers)

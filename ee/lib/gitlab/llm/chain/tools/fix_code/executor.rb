@@ -52,6 +52,8 @@ module Gitlab
               )
             ].freeze
 
+            PROMPT_VERSION = '^1.0.0'
+
             SLASH_COMMANDS = {
               '/fix' => {
                 description: 'Fix any errors in the code',

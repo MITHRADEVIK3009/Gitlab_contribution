@@ -45,7 +45,6 @@ import { convertObjectPropsToCamelCase } from '~/lib/utils/common_utils';
 import { getDatesInRange } from '~/lib/utils/datetime_utility';
 
 export const endpoints = {
-  groupLabels: /groups\/[A-Z|a-z|\d|\-|_]+\/-\/labels.json/,
   durationData:
     /analytics\/value_stream_analytics\/value_streams\/\w+\/stages\/\w+\/average_duration_chart/,
   stageData: /analytics\/value_stream_analytics\/value_streams\/\w+\/stages\/\w+\/records/,
@@ -75,30 +74,6 @@ export const groupLabelNames = groupLabels.map(({ title }) => title);
 export const customizableStagesAndEvents = valueStreamAnalyticsStages;
 
 const dummyState = {};
-
-export const defaultStageConfig = [
-  {
-    name: 'issue',
-    custom: false,
-    relativePosition: 1,
-    startEventIdentifier: 'issue_created',
-    endEventIdentifier: 'issue_stage_end',
-  },
-  {
-    name: 'plan',
-    custom: false,
-    relativePosition: 2,
-    startEventIdentifier: 'plan_stage_start',
-    endEventIdentifier: 'issue_first_mentioned_in_commit',
-  },
-  {
-    name: 'code',
-    custom: false,
-    relativePosition: 3,
-    startEventIdentifier: 'code_stage_start',
-    endEventIdentifier: 'merge_request_created',
-  },
-];
 
 // prepare the raw stage data for our components
 mutations[types.RECEIVE_GROUP_STAGES_SUCCESS](dummyState, customizableStagesAndEvents.stages);

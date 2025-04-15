@@ -2,10 +2,10 @@ import { GlButton, GlLink, GlSprintf } from '@gitlab/ui';
 import { nextTick } from 'vue';
 import { VARIANT_DANGER, VARIANT_WARNING, VARIANT_INFO } from '~/alert';
 import * as Sentry from '~/sentry/sentry_browser_wrapper';
+import { cloneWithoutReferences } from '~/lib/utils/common_utils';
 import { HTTP_STATUS_BAD_REQUEST } from '~/lib/utils/http_status';
 import LineChart from 'ee/analytics/analytics_dashboards/components/visualizations/line_chart.vue';
 import { shallowMountExtended } from 'helpers/vue_test_utils_helper';
-import dataSources from 'ee/analytics/analytics_dashboards/data_sources';
 
 import waitForPromises from 'helpers/wait_for_promises';
 import AnalyticsDashboardPanel from 'ee/analytics/analytics_dashboards/components/analytics_dashboard_panel.vue';
@@ -37,6 +37,8 @@ describe('AnalyticsDashboardPanel', () => {
         rootNamespaceName: 'MEOW',
         rootNamespaceFullPath: 'namespace',
         isProject: true,
+        dataSourceClickhouse: true,
+        overviewCountsAggregationEnabled: true,
         ...provide,
       },
       propsData: {
@@ -45,7 +47,11 @@ describe('AnalyticsDashboardPanel', () => {
         queryOverrides: mockPanel.queryOverrides,
         ...props,
       },
-      stubs: { PanelsBase, GlSprintf },
+      stubs: {
+        PanelsBase,
+        GlSprintf,
+        LineChart,
+      },
     });
   };
 
@@ -89,8 +95,25 @@ describe('AnalyticsDashboardPanel', () => {
       });
     });
 
-    it('fetches from the data source', () => {
-      expect(dataSources.cube_analytics).toHaveBeenCalled();
+    it('fetches from the data source with the proper parameters', () => {
+      expect(mockFetch).toHaveBeenCalledWith(
+        expect.objectContaining({
+          title: 'Daily Active Users',
+          projectId: '1',
+          namespace: 'namespace/full/path',
+          isProject: true,
+          query: mockPanel.visualization.data.query,
+          queryOverrides: mockPanel.queryOverrides,
+          visualizationType: mockPanel.visualization.type,
+          visualizationOptions: mockPanel.visualization.options,
+          filters: {},
+          dataSourceClickhouse: true,
+          overviewCountsAggregationEnabled: true,
+          setAlerts: expect.any(Function),
+          onRequestDelayed: expect.any(Function),
+          setVisualizationOverrides: expect.any(Function),
+        }),
+      );
     });
   });
 
@@ -382,6 +405,22 @@ describe('AnalyticsDashboardPanel', () => {
           });
         });
       });
+
+      describe('updateQuery', () => {
+        it('refetches data with the overrides sent from the updateQuery event', async () => {
+          findVisualization().vm.$emit('updateQuery', { foo: 'bar' });
+
+          await waitForPromises();
+
+          expect(mockFetch).toHaveBeenCalledTimes(2);
+
+          expect(mockFetch).toHaveBeenCalledWith(
+            expect.objectContaining({
+              queryOverrides: { ...mockPanel.queryOverrides, foo: 'bar' },
+            }),
+          );
+        });
+      });
     });
 
     describe('and the result is empty', () => {
@@ -477,8 +516,8 @@ describe('AnalyticsDashboardPanel', () => {
     });
 
     describe('setVisualizationOverrides callback', () => {
+      const optionsClone = cloneWithoutReferences(mockPanel.visualization.options);
       const visualizationOptionOverrides = { description: 'found 10 items' };
-      const optsRes = { ...mockPanel.visualization.options, ...visualizationOptionOverrides };
 
       beforeEach(() => {
         mockFetch.mockImplementation(({ setVisualizationOverrides }) => {
@@ -491,7 +530,15 @@ describe('AnalyticsDashboardPanel', () => {
       });
 
       it('can update visualizationOptions', () => {
-        expect(findVisualization().props('options')).toEqual(optsRes);
+        expect(findVisualization().props('options')).toStrictEqual({
+          xAxis: { name: 'Time', type: 'time' },
+          yAxis: { name: 'Counts', type: 'time' },
+          description: 'found 10 items',
+        });
+      });
+
+      it('does not modify the original visualization options', () => {
+        expect(mockPanel.visualization.options).toStrictEqual(optionsClone);
       });
     });
   });

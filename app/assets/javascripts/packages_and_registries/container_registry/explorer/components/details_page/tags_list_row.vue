@@ -7,10 +7,12 @@ import {
   GlDisclosureDropdown,
   GlBadge,
   GlLink,
+  GlPopover,
 } from '@gitlab/ui';
 import { localeDateFormat, newDate } from '~/lib/utils/datetime_utility';
 import { numberToHumanSize } from '~/lib/utils/number_utils';
 import { n__ } from '~/locale';
+import glFeatureFlagsMixin from '~/vue_shared/mixins/gl_feature_flags_mixin';
 import ClipboardButton from '~/vue_shared/components/clipboard_button.vue';
 import DetailsRow from '~/vue_shared/components/registry/details_row.vue';
 import ListItem from '~/vue_shared/components/registry/list_item.vue';
@@ -31,6 +33,7 @@ import {
   SIGNATURE_BADGE_TOOLTIP,
   DOCKER_MEDIA_TYPE,
   OCI_MEDIA_TYPE,
+  MinimumAccessLevelText,
 } from '../../constants/index';
 import SignatureDetailsModal from './signature_details_modal.vue';
 
@@ -47,10 +50,12 @@ export default {
     TimeAgoTooltip,
     DetailsRow,
     SignatureDetailsModal,
+    GlPopover,
   },
   directives: {
     GlTooltip: GlTooltipDirective,
   },
+  mixins: [glFeatureFlagsMixin()],
   props: {
     tag: {
       type: Object,
@@ -95,8 +100,8 @@ export default {
       return [
         {
           text: this.$options.i18n.REMOVE_TAG_BUTTON_TITLE,
+          variant: 'danger',
           extraAttrs: {
-            class: '!gl-text-red-500',
             'data-testid': 'single-delete-button',
           },
           action: () => {
@@ -157,12 +162,30 @@ export default {
     isDockerOrOciMediaType() {
       return this.tag.mediaType === DOCKER_MEDIA_TYPE || this.tag.mediaType === OCI_MEDIA_TYPE;
     },
+    isProtected() {
+      return (
+        this.tag.protection?.minimumAccessLevelForDelete != null ||
+        this.tag.protection?.minimumAccessLevelForPush != null
+      );
+    },
+    isImmutable() {
+      return this.glFeatures.containerRegistryImmutableTags && this.tag.protection?.immutable;
+    },
+    tagRowId() {
+      return `${this.tag.name}_badge`;
+    },
+    accessLevelForDelete() {
+      return MinimumAccessLevelText[this.tag.protection?.minimumAccessLevelForDelete];
+    },
+    accessLevelForPush() {
+      return MinimumAccessLevelText[this.tag.protection?.minimumAccessLevelForPush];
+    },
   },
 };
 </script>
 
 <template>
-  <list-item v-bind="$attrs" :selected="selected" :disabled="disabled">
+  <list-item v-bind="$attrs" :selected="selected">
     <template #left-action>
       <gl-form-checkbox
         v-if="tag.userPermissions.destroyContainerRepositoryTag"
@@ -182,6 +205,48 @@ export default {
         >
           {{ tag.name }}
         </div>
+
+        <template v-if="isProtected">
+          <gl-badge
+            :id="tagRowId"
+            boundary="viewport"
+            class="gl-ml-4"
+            data-testid="protected-badge"
+          >
+            {{ __('protected') }}
+          </gl-badge>
+          <gl-popover :target="tagRowId" data-testid="protected-popover">
+            <strong>{{ s__('ContainerRegistry|This tag is protected') }}</strong>
+            <br />
+            <br />
+            <ul class="gl-m-0 gl-list-none gl-p-0">
+              <li>
+                <strong>{{ s__('ContainerRegistry|Minimum role to push: ') }}</strong>
+                {{ accessLevelForPush }}
+              </li>
+              <li>
+                <strong>{{ s__('ContainerRegistry|Minimum role to delete: ') }}</strong>
+                {{ accessLevelForDelete }}
+              </li>
+            </ul>
+          </gl-popover>
+        </template>
+
+        <template v-if="isImmutable">
+          <gl-badge
+            :id="tagRowId"
+            boundary="viewport"
+            class="gl-ml-4"
+            data-testid="immutable-badge"
+          >
+            {{ s__('ContainerRegistry|immutable') }}
+          </gl-badge>
+          <gl-popover :target="tagRowId" data-testid="immutable-popover">
+            {{
+              s__('ContainerRegistry|This container image tag cannot be overwritten or deleted.')
+            }}
+          </gl-popover>
+        </template>
 
         <clipboard-button
           v-if="tag.location"
@@ -204,7 +269,11 @@ export default {
     </template>
 
     <template v-if="signatures.length" #left-after-toggle>
-      <gl-badge v-gl-tooltip.d0="$options.i18n.SIGNATURE_BADGE_TOOLTIP" class="gl-ml-4">
+      <gl-badge
+        v-gl-tooltip.d0="$options.i18n.SIGNATURE_BADGE_TOOLTIP"
+        class="gl-ml-4"
+        data-testid="signed-badge"
+      >
         {{ s__('ContainerRegistry|Signed') }}
       </gl-badge>
     </template>

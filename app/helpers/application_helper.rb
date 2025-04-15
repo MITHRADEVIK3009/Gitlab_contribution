@@ -198,6 +198,8 @@ module ApplicationHelper
       class: css_classes.join(' '),
       title: l(time.to_time.in_time_zone, format: :timeago_tooltip),
       datetime: time.to_time.getutc.iso8601,
+      tabindex: '0',
+      aria: { label: l(time.to_time.in_time_zone, format: :timeago_tooltip) },
       data: {
         toggle: 'tooltip',
         placement: placement,
@@ -327,6 +329,18 @@ module ApplicationHelper
     class_names << system_message_class
 
     class_names
+  end
+
+  def disable_fixed_body_scroll
+    content_for :disable_fixed_body_scroll, true
+  end
+
+  def body_scroll_classes
+    return '' unless Feature.enabled?(:force_scrollbar, current_user, type: :beta)
+    return '' if content_for(:disable_fixed_body_scroll).present?
+
+    # Custom class is used instead of Tailwind so people can discover this, do not replace this with Tailwind analog
+    'body-fixed-scrollbar'
   end
 
   def system_message_class
@@ -498,7 +512,7 @@ module ApplicationHelper
     form_with(**args.merge({ builder: ::Gitlab::FormBuilders::GitlabUiFormBuilder }), &block)
   end
 
-  def hidden_resource_icon(resource, css_class: nil)
+  def hidden_resource_icon(resource, css_class: nil, variant: nil)
     issuable_title = _('This %{issuable} is hidden because its author has been banned.')
 
     case resource
@@ -506,14 +520,12 @@ module ApplicationHelper
       title = format(issuable_title, issuable: _('issue'))
     when MergeRequest
       title = format(issuable_title, issuable: _('merge request'))
-    when Project
-      title = _('This project is hidden because its creator has been banned')
     end
 
     return unless title
 
     content_tag(:span, class: 'has-tooltip', title: title) do
-      sprite_icon('spam', css_class: ['gl-align-text-bottom', css_class].compact_blank.join(' '))
+      sprite_icon('spam', css_class: ['gl-align-text-bottom', css_class].compact_blank.join(' '), variant: variant)
     end
   end
 

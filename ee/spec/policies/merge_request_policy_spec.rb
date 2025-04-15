@@ -18,6 +18,7 @@ RSpec.describe MergeRequestPolicy, :aggregate_failures, feature_category: :code_
   let_it_be(:fork_maintainer) { create(:user) }
 
   let(:project) { create(:project, :internal) }
+
   let(:owner) { project.owner }
   let(:forked_project) { fork_project(project) }
   let(:merge_request) { create(:merge_request, source_project: project, target_project: project) }
@@ -259,7 +260,7 @@ RSpec.describe MergeRequestPolicy, :aggregate_failures, feature_category: :code_
       :maintainer | false  | false
       :owner      | false  | false
       :admin      | false  | false
-      :guest      | true   | false
+      :guest      | true   | ref(:allowed_for_guest)
       :reporter   | true   | ref(:allowed_for_reporter)
       :developer  | true   | true
       :maintainer | true   | true
@@ -282,6 +283,7 @@ RSpec.describe MergeRequestPolicy, :aggregate_failures, feature_category: :code_
   describe 'retry_failed_status_checks' do
     let(:policy) { :retry_failed_status_checks }
     let(:allowed_for_reporter) { false }
+    let(:allowed_for_guest) { false }
 
     it_behaves_like 'external_status_check_access'
   end
@@ -290,12 +292,42 @@ RSpec.describe MergeRequestPolicy, :aggregate_failures, feature_category: :code_
     let(:policy) { :read_external_status_check_response }
     let(:allowed_for_reporter) { true }
 
-    it_behaves_like 'external_status_check_access'
+    context 'when project is internal' do
+      let(:project) { create(:project, :internal) }
+
+      context 'when user is external' do
+        let(:allowed_for_guest) { false }
+
+        before do
+          current_user.update!(external: true)
+        end
+
+        it_behaves_like 'external_status_check_access'
+      end
+
+      context 'when user is internal' do
+        let(:allowed_for_guest) { true }
+
+        before do
+          current_user.update!(external: false)
+        end
+
+        it_behaves_like 'external_status_check_access'
+      end
+    end
+
+    context 'when project is private' do
+      let(:project) { create(:project, :private) }
+      let(:allowed_for_guest) { false }
+
+      it_behaves_like 'external_status_check_access'
+    end
   end
 
   describe 'provide_status_check_response' do
     let(:policy) { :provide_status_check_response }
     let(:allowed_for_reporter) { false }
+    let(:allowed_for_guest) { false }
 
     it_behaves_like 'external_status_check_access'
   end
@@ -324,50 +356,6 @@ RSpec.describe MergeRequestPolicy, :aggregate_failures, feature_category: :code_
       end
 
       it { is_expected.to(allowed ? be_allowed(policy) : be_disallowed(policy)) }
-    end
-  end
-
-  describe "summarize_draft_code_review" do
-    let_it_be(:reviewer) { reporter }
-
-    let(:authorizer) { instance_double(::Gitlab::Llm::FeatureAuthorizer) }
-
-    subject { policy_for(reviewer) }
-
-    before do
-      allow(::Gitlab::Llm::FeatureAuthorizer).to receive(:new).and_return(authorizer)
-    end
-
-    context "when feature is authorized" do
-      before do
-        allow(authorizer).to receive(:allowed?).and_return(true)
-      end
-
-      context 'when user can read_merge_request' do
-        it { is_expected.to be_allowed(:summarize_draft_code_review) }
-      end
-
-      context 'when user cannot read_merge_request' do
-        let(:reviewer) { nil }
-
-        it { is_expected.to be_disallowed(:summarize_draft_code_review) }
-      end
-
-      context "when summarize_my_code_review feature flag is disabled" do
-        before do
-          stub_feature_flags(summarize_my_code_review: false)
-        end
-
-        it { is_expected.to be_disallowed(:summarize_draft_code_review) }
-      end
-    end
-
-    context "when feature is not authorized" do
-      before do
-        allow(authorizer).to receive(:allowed?).and_return(false)
-      end
-
-      it { is_expected.to be_disallowed(:summarize_draft_code_review) }
     end
   end
 
@@ -434,6 +422,39 @@ RSpec.describe MergeRequestPolicy, :aggregate_failures, feature_category: :code_
       end
 
       it { is_expected.to enabled_for_user }
+    end
+  end
+
+  describe 'access_summarize_review' do
+    let(:authorizer) { instance_double(::Gitlab::Llm::FeatureAuthorizer) }
+    let(:user) { can_read_mr ? reporter : nil }
+
+    where(:duo_features_enabled, :feature_flag_enabled, :llm_authorized, :can_read_mr, :expected_result) do
+      true  | true  | true  | true  | be_allowed(:access_summarize_review)
+      true  | true  | true  | false | be_disallowed(:access_summarize_review)
+      true  | false | true  | true  | be_disallowed(:access_summarize_review)
+      true  | true  | false | true  | be_disallowed(:access_summarize_review)
+      false | true  | true  | true  | be_disallowed(:access_summarize_review)
+    end
+
+    with_them do
+      subject { policy_for(user) }
+
+      before do
+        # Setup Duo features
+        allow(project)
+          .to receive_message_chain(:project_setting, :duo_features_enabled?)
+          .and_return(duo_features_enabled)
+
+        # Setup feature flag
+        stub_feature_flags(summarize_my_code_review: feature_flag_enabled)
+
+        # Setup LLM authorizer
+        allow(::Gitlab::Llm::FeatureAuthorizer).to receive(:new).and_return(authorizer)
+        allow(authorizer).to receive(:allowed?).and_return(llm_authorized)
+      end
+
+      it { is_expected.to expected_result }
     end
   end
 end

@@ -1,18 +1,22 @@
-import { WIDGET_TYPE_HIERARCHY } from '~/work_items/constants';
+import { cloneDeep } from 'lodash';
+import { WIDGET_TYPE_HIERARCHY, WIDGET_TYPE_CUSTOM_FIELDS } from '~/work_items/constants';
 import {
   addHierarchyChild,
   removeHierarchyChild,
   addHierarchyChildren,
   setNewWorkItemCache,
+  updateCacheAfterCreatingNote,
   updateCountsForParent,
 } from '~/work_items/graphql/cache_utils';
-import { findHierarchyWidgets } from '~/work_items/utils';
+import { findHierarchyWidget, findNotesWidget } from '~/work_items/utils';
 import getWorkItemTreeQuery from '~/work_items/graphql/work_item_tree.query.graphql';
 import waitForPromises from 'helpers/wait_for_promises';
 import { apolloProvider } from '~/graphql_shared/issuable_client';
 import {
-  workItemHierarchyResponse,
   childrenWorkItems,
+  createWorkItemNoteResponse,
+  mockWorkItemNotesByIidResponse,
+  workItemHierarchyResponse,
   workItemResponseFactory,
 } from '../mock_data';
 
@@ -25,6 +29,8 @@ describe('work items graphql cache utils', () => {
       widgets: [
         {
           type: WIDGET_TYPE_HIERARCHY,
+          hasChildren: true,
+          count: 1,
           children: {
             nodes: [
               {
@@ -121,6 +127,8 @@ describe('work items graphql cache utils', () => {
             widgets: [
               {
                 type: WIDGET_TYPE_HIERARCHY,
+                hasChildren: true,
+                count: 3,
                 children: {
                   nodes: [
                     childrenWorkItems[0],
@@ -264,13 +272,16 @@ describe('work items graphql cache utils', () => {
             },
             userPermissions: {
               __typename: 'WorkItemPermissions',
-              deleteWorkItem: true,
-              updateWorkItem: true,
               adminParentLink: true,
-              setWorkItemMetadata: true,
-              createNote: true,
               adminWorkItemLink: true,
+              createNote: true,
+              deleteWorkItem: true,
               markNoteAsInternal: true,
+              moveWorkItem: true,
+              reportSpam: true,
+              setWorkItemMetadata: true,
+              summarizeComments: true,
+              updateWorkItem: true,
             },
             widgets: [
               {
@@ -347,6 +358,11 @@ describe('work items graphql cache utils', () => {
                 timeEstimate: 0,
                 timelogs: { __typename: 'WorkItemTimelogConnection', nodes: [] },
                 totalTimeSpent: 0,
+              },
+              {
+                __typename: 'WorkItemWidgetCustomFields',
+                type: WIDGET_TYPE_CUSTOM_FIELDS,
+                customFieldValues: null,
               },
             ],
           },
@@ -436,6 +452,10 @@ describe('work items graphql cache utils', () => {
             editable: false,
             rollUp: true,
           },
+          {
+            __typename: 'WorkItemWidgetDefinitionCustomFields',
+            type: WIDGET_TYPE_CUSTOM_FIELDS,
+          },
         ],
         'EPIC',
         'gid://gitlab/WorkItems::Type/8 ',
@@ -446,9 +466,55 @@ describe('work items graphql cache utils', () => {
 
       expect(mockWriteQuery).toHaveBeenCalledWith(
         expect.objectContaining({
-          data: draftData,
+          data: expect.objectContaining({
+            workspace: expect.objectContaining({
+              workItem: expect.objectContaining({
+                title: draftData.workspace.workItem.title,
+              }),
+            }),
+          }),
         }),
       );
+    });
+  });
+
+  describe('updateCacheAfterCreatingNote', () => {
+    const findDiscussions = ({ workspace }) =>
+      findNotesWidget(workspace.workItem).discussions.nodes;
+
+    it('adds a new discussion to the notes widget', () => {
+      const currentNotes = mockWorkItemNotesByIidResponse.data;
+      const newNote = createWorkItemNoteResponse().data.createNote.note;
+
+      expect(findDiscussions(currentNotes)).toHaveLength(3);
+
+      const updatedNotes = updateCacheAfterCreatingNote(currentNotes, newNote);
+
+      expect(findDiscussions(updatedNotes)).toHaveLength(4);
+      expect(findDiscussions(updatedNotes).at(-1)).toBe(newNote.discussion);
+    });
+
+    it('does not modify notes widget when newNote is undefined', () => {
+      const currentNotes = mockWorkItemNotesByIidResponse.data;
+      const newNote = undefined;
+
+      expect(findDiscussions(currentNotes)).toHaveLength(3);
+
+      const updatedNotes = updateCacheAfterCreatingNote(currentNotes, newNote);
+
+      expect(findDiscussions(updatedNotes)).toHaveLength(3);
+    });
+
+    it('does not add duplicate discussions', () => {
+      const currentNotes = cloneDeep(mockWorkItemNotesByIidResponse.data);
+      const newNote = createWorkItemNoteResponse().data.createNote.note;
+      findDiscussions(currentNotes).push(newNote.discussion);
+
+      expect(findDiscussions(currentNotes)).toHaveLength(4);
+
+      const updatedNotes = updateCacheAfterCreatingNote(currentNotes, newNote);
+
+      expect(findDiscussions(updatedNotes)).toHaveLength(4);
     });
   });
 
@@ -461,7 +527,7 @@ describe('work items graphql cache utils', () => {
     const workItemType = 'Task';
 
     const getCounts = (data) =>
-      findHierarchyWidgets(data.workItem.widgets).rolledUpCountsByType.find(
+      findHierarchyWidget(data.workItem).rolledUpCountsByType.find(
         (i) => i.workItemType.name === workItemType,
       );
 

@@ -50,6 +50,8 @@ module Gitlab
               )
             ].freeze
 
+            PROMPT_VERSION = '^1.0.0'
+
             SLASH_COMMANDS = {
               '/tests' => {
                 description: 'Write tests for the code',

@@ -197,7 +197,6 @@ RSpec.describe API::Invitations, 'EE Invitations', :aggregate_failures, feature_
 
       before do
         stub_saas_features(gitlab_com_subscriptions: true)
-        stub_feature_flags(block_seat_overages: true)
         group.namespace_settings.update!(seat_control: :block_overages)
       end
 
@@ -234,22 +233,6 @@ RSpec.describe API::Invitations, 'EE Invitations', :aggregate_failures, feature_
           'reason' => 'seat_limit_exceeded_error'
         })
       end
-
-      context 'when the feature flag is disabled' do
-        before do
-          stub_feature_flags(block_seat_overages: false)
-        end
-
-        it 'adds the member even when there are not enough seats in the subscription' do
-          group.gitlab_subscription.update!(seats: 1)
-
-          post api(url, owner), params: { access_level: Member::DEVELOPER, user_id: user.id }
-
-          expect(group.members.map(&:user_id)).to contain_exactly(owner.id, user.id)
-          expect(response).to have_gitlab_http_status(:created)
-          expect(json_response).to eq({ 'status' => 'success' })
-        end
-      end
     end
 
     context 'when billable promotion management is enabled for the group' do
@@ -263,7 +246,6 @@ RSpec.describe API::Invitations, 'EE Invitations', :aggregate_failures, feature_
       before do
         source.add_owner(owner)
 
-        stub_feature_flags(member_promotion_management: true)
         stub_application_setting(enable_member_promotion_management: true)
         allow(License).to receive(:current).and_return(license)
       end
@@ -284,14 +266,6 @@ RSpec.describe API::Invitations, 'EE Invitations', :aggregate_failures, feature_
       end
 
       context 'on self managed' do
-        context 'when feature is disabled' do
-          before do
-            stub_feature_flags(member_promotion_management: false)
-          end
-
-          it_behaves_like "posts invitation successfully"
-        end
-
         context 'when setting is disabled' do
           before do
             stub_application_setting(enable_member_promotion_management: false)
@@ -366,10 +340,6 @@ RSpec.describe API::Invitations, 'EE Invitations', :aggregate_failures, feature_
       end
 
       context 'on saas', :saas do
-        before do
-          stub_feature_flags(block_seat_overages: false)
-        end
-
         it_behaves_like "posts invitation successfully"
       end
     end
@@ -431,7 +401,7 @@ RSpec.describe API::Invitations, 'EE Invitations', :aggregate_failures, feature_
           stub_ee_application_setting(dashboard_limit: 1)
         end
 
-        it 'creates one member and errors on the other member' do
+        it 'creates one member and errors on the other member', quarantine: 'https://gitlab.com/gitlab-org/gitlab/-/issues/448800' do
           expect do
             stranger = create(:user)
             stranger2 = create(:user)
@@ -532,7 +502,6 @@ RSpec.describe API::Invitations, 'EE Invitations', :aggregate_failures, feature_
 
       before do
         stub_saas_features(gitlab_com_subscriptions: true)
-        stub_feature_flags(block_seat_overages: true)
         group.namespace_settings.update!(seat_control: :block_overages)
       end
 
@@ -613,22 +582,6 @@ RSpec.describe API::Invitations, 'EE Invitations', :aggregate_failures, feature_
         expect(project.members.flat_map { |m| [m.user_id, m.access_level] }).to eq([user.id, Member::DEVELOPER])
         expect(response).to have_gitlab_http_status(:created)
         expect(json_response).to eq({ 'status' => 'success' })
-      end
-
-      context 'when the feature flag is disabled' do
-        before do
-          stub_feature_flags(block_seat_overages: false)
-        end
-
-        it 'adds the member even when there are not enough seats in the subscription' do
-          group.gitlab_subscription.update!(seats: 1)
-
-          post api(url, owner), params: { access_level: Member::DEVELOPER, user_id: user.id }
-
-          expect(project.members.map(&:user_id)).to contain_exactly(user.id)
-          expect(response).to have_gitlab_http_status(:created)
-          expect(json_response).to eq({ 'status' => 'success' })
-        end
       end
     end
 

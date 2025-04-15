@@ -10,14 +10,28 @@ RSpec.describe EE::ApplicationSettingsHelper, feature_category: :shared do
     end
 
     it 'contains duo_features_enabled parameters' do
-      expect(visible_attributes).to include(*%i[duo_features_enabled lock_duo_features_enabled duo_availability])
+      expect(visible_attributes)
+        .to include(*%i[duo_features_enabled lock_duo_features_enabled duo_availability enabled_expanded_logging])
+    end
+
+    it 'contains search parameters' do
+      expected_fields = %i[
+        global_search_code_enabled
+        global_search_commits_enabled
+        global_search_wiki_enabled
+        global_search_epics_enabled
+        global_search_snippet_titles_enabled
+        global_search_users_enabled
+        global_search_issues_enabled
+        global_search_merge_requests_enabled
+        global_search_block_anonymous_searches_enabled
+        global_search_limited_indexing_enabled
+      ]
+      expect(helper.visible_attributes).to include(*expected_fields)
     end
 
     it 'contains zoekt parameters' do
-      expected_fields = %i[
-        zoekt_auto_delete_lost_nodes zoekt_auto_index_root_namespace zoekt_indexing_enabled
-        zoekt_indexing_paused zoekt_search_enabled zoekt_cpu_to_tasks_ratio
-      ]
+      expected_fields = ::Search::Zoekt::Settings.all_settings.keys
       expect(visible_attributes).to include(*expected_fields)
     end
 
@@ -69,10 +83,13 @@ RSpec.describe EE::ApplicationSettingsHelper, feature_category: :shared do
   end
 
   describe '.possible_licensed_attributes' do
-    it 'contains pre_receive_secret_detection_enabled' do
-      expect(described_class.possible_licensed_attributes).to include(
-        :pre_receive_secret_detection_enabled
-      )
+    %i[
+      secret_push_protection_available
+      virtual_registries_endpoints_api_limit
+    ].each do |setting|
+      it "contains #{setting}" do
+        expect(described_class.possible_licensed_attributes).to include(setting)
+      end
     end
   end
 
@@ -126,7 +143,8 @@ RSpec.describe EE::ApplicationSettingsHelper, feature_category: :shared do
     let(:promotion_management_available) { true }
 
     before do
-      allow(helper).to receive(:member_promotion_management_feature_available?).and_return(promotion_management_available)
+      allow(helper).to receive(:member_promotion_management_feature_available?)
+        .and_return(promotion_management_available)
       application_setting.enable_member_promotion_management = true
       helper.instance_variable_set(:@application_setting, application_setting)
     end
@@ -146,7 +164,10 @@ RSpec.describe EE::ApplicationSettingsHelper, feature_category: :shared do
       context 'when promotion management is unavailable' do
         let(:promotion_management_available) { false }
 
-        it { is_expected.to match(hash_including({ promotion_management_available: promotion_management_available.to_s })) }
+        it 'includes promotion_management_available as false' do
+          is_expected.to match(hash_including({ promotion_management_available: promotion_management_available.to_s }))
+        end
+
         it { is_expected.to match(hash_excluding(:enable_member_promotion_management)) }
       end
     end
@@ -155,29 +176,15 @@ RSpec.describe EE::ApplicationSettingsHelper, feature_category: :shared do
       it { is_expected.to match(hash_including({ licensed_user_count: '' })) }
 
       context 'with a license' do
-        let(:active_user_count) { 10 }
+        let(:seats) { 10 }
 
         before do
-          create_current_license(plan: License::ULTIMATE_PLAN, restrictions: { active_user_count: active_user_count })
+          create_current_license(plan: License::ULTIMATE_PLAN, seats: seats)
         end
 
-        it { is_expected.to match(hash_including({ licensed_user_count: active_user_count.to_s })) }
+        it { is_expected.to match(hash_including({ licensed_user_count: seats.to_s })) }
       end
     end
-  end
-
-  describe '.deletion_protection_data' do
-    let_it_be(:application_setting) { build(:application_setting) }
-
-    before do
-      application_setting.deletion_adjourned_period = 1
-
-      helper.instance_variable_set(:@application_setting, application_setting)
-    end
-
-    subject { helper.deletion_protection_data }
-
-    it { is_expected.to eq({ deletion_adjourned_period: 1 }) }
   end
 
   describe '.git_abuse_rate_limit_data', feature_category: :insider_threat do
@@ -215,7 +222,8 @@ RSpec.describe EE::ApplicationSettingsHelper, feature_category: :shared do
     end
 
     it 'returns correctly checked purl type checkboxes' do
-      helper.gitlab_ui_form_for(application_setting, url: '/admin/application_settings/security_and_compliance') do |form|
+      helper.gitlab_ui_form_for(application_setting,
+        url: '/admin/application_settings/security_and_compliance') do |form|
         result = helper.sync_purl_types_checkboxes(form)
 
         expected = ::Enums::Sbom.purl_types.map do |name, num|
@@ -228,6 +236,57 @@ RSpec.describe EE::ApplicationSettingsHelper, feature_category: :shared do
 
         expect(result).to match_array(expected)
       end
+    end
+  end
+
+  describe '#global_search_settings_checkboxes', feature_category: :global_search do
+    let_it_be(:application_setting) { build(:application_setting) }
+
+    before do
+      application_setting.global_search_issues_enabled = true
+      application_setting.global_search_merge_requests_enabled = false
+      application_setting.global_search_snippet_titles_enabled = true
+      application_setting.global_search_users_enabled = false
+      application_setting.global_search_code_enabled = true
+      application_setting.global_search_commits_enabled = false
+      application_setting.global_search_epics_enabled = true
+      application_setting.global_search_wiki_enabled = true
+      application_setting.global_search_block_anonymous_searches_enabled = false
+      helper.instance_variable_set(:@application_setting, application_setting)
+    end
+
+    it 'returns correctly checked checkboxes' do
+      helper.gitlab_ui_form_for(application_setting, url: search_admin_application_settings_path) do |form|
+        result = helper.global_search_settings_checkboxes(form)
+        expect(result[0]).not_to have_checked_field('Enable blocking of anonymous global search requests', with: 1)
+        expect(result[1]).to have_checked_field('Enable issues tab in global search results', with: 1)
+        expect(result[2]).not_to have_checked_field('Enable merge requests tab in global search results', with: 1)
+        expect(result[3]).to have_checked_field('Enable snippet tab in global search results', with: 1)
+        expect(result[4]).not_to have_checked_field('Enable users tab in global search results', with: 1)
+        expect(result[5]).to have_checked_field('Enable code tab in global search results', with: 1)
+        expect(result[6]).not_to have_checked_field('Enable commits tab in global search results', with: 1)
+        expect(result[7]).to have_checked_field('Enable epics tab in global search results', with: 1)
+        expect(result[8]).to have_checked_field('Enable wiki tab in global search results', with: 1)
+      end
+    end
+  end
+
+  describe '#vscode_extension_marketplace_settings_description' do
+    using RSpec::Parameterized::TableSyntax
+
+    subject(:description) { helper.vscode_extension_marketplace_settings_description }
+
+    where(:remote_dev_license, :expected_description) do
+      false | _('Enable VS Code Extension Marketplace and configure the extensions registry for Web IDE.')
+      true  | _('Enable VS Code Extension Marketplace and configure the extensions registry for Web IDE and Workspaces.') # rubocop:disable -- The message extends past the line length
+    end
+
+    with_them do
+      before do
+        stub_licensed_features(remote_development: remote_dev_license)
+      end
+
+      it { is_expected.to be(expected_description) }
     end
   end
 
@@ -244,13 +303,14 @@ RSpec.describe EE::ApplicationSettingsHelper, feature_category: :shared do
     end
 
     it 'returns correctly checked checkboxes' do
-      helper.gitlab_ui_form_for(application_setting, url: advanced_search_admin_application_settings_path) do |form|
+      helper.gitlab_ui_form_for(application_setting, url: search_admin_application_settings_path) do |form|
         result = helper.zoekt_settings_checkboxes(form)
-        expect(result[0]).to have_checked_field("Delete offline nodes automatically after #{::Search::Zoekt::Node::LOST_DURATION_THRESHOLD.inspect}", with: 1)
-        expect(result[1]).not_to have_checked_field('Index all the namespaces', with: 1)
-        expect(result[2]).to have_checked_field('Enable indexing for exact code search', with: 1)
-        expect(result[3]).not_to have_checked_field('Pause indexing for exact code search', with: 1)
-        expect(result[4]).to have_checked_field('Enable exact code search', with: 1)
+        expect(result[0]).to have_checked_field('Enable indexing', with: 1)
+        expect(result[1]).to have_checked_field('Enable searching', with: 1)
+        expect(result[2]).not_to have_checked_field('Pause indexing', with: 1)
+        expect(result[3]).not_to have_checked_field('Index root namespaces automatically', with: 1)
+        expect(result[4]).to have_checked_field(
+          "Delete offline nodes after #{::Search::Zoekt::Node::LOST_DURATION_THRESHOLD.inspect}", with: 1)
       end
     end
   end
@@ -260,14 +320,123 @@ RSpec.describe EE::ApplicationSettingsHelper, feature_category: :shared do
 
     before do
       application_setting.zoekt_cpu_to_tasks_ratio = 1.5
+      application_setting.zoekt_rollout_batch_size = 100
       helper.instance_variable_set(:@application_setting, application_setting)
     end
 
     it 'returns correct inputs' do
-      helper.gitlab_ui_form_for(application_setting, url: advanced_search_admin_application_settings_path) do |form|
+      helper.gitlab_ui_form_for(application_setting, url: search_admin_application_settings_path) do |form|
         result = helper.zoekt_settings_inputs(form)
         expect(result[0]).to have_selector('label', text: 'Indexing CPU to tasks multiplier')
-        expect(result[1]).to have_selector('input[type="number"][name="application_setting[zoekt_cpu_to_tasks_ratio]"][value="1.5"]')
+        expect(result[1])
+          .to have_selector('input[type="number"][name="application_setting[zoekt_cpu_to_tasks_ratio]"][value="1.5"]')
+        expect(result[2]).to have_selector('label', text: 'Batch size of namespaces for initial indexing')
+        expect(result[3])
+          .to have_selector('input[type="number"][name="application_setting[zoekt_rollout_batch_size]"][value="100"]')
+      end
+    end
+
+    context 'with custom input options' do
+      before do
+        allow(::Search::Zoekt::Settings).to receive(:numeric_settings).and_return({
+          zoekt_cpu_to_tasks_ratio: {
+            label: -> { 'Custom Label' },
+            input_type: :number_field,
+            input_options: { min: 0, max: 10, step: 0.1 }
+          }
+        })
+      end
+
+      it 'includes the custom input options' do
+        helper.gitlab_ui_form_for(application_setting, url: search_admin_application_settings_path) do |form|
+          result = helper.zoekt_settings_inputs(form)
+          expect(result[0]).to have_selector('label', text: 'Custom Label')
+          expect(result[1]).to have_selector('input[type="number"][min="0"][max="10"][step="0.1"]')
+        end
+      end
+    end
+
+    context 'with an unknown input type' do
+      before do
+        # Mock Search::Zoekt::Settings to return our test configuration
+        allow(::Search::Zoekt::Settings).to receive(:numeric_settings).and_return({
+          zoekt_test_setting: {
+            label: -> { "Test Setting" },
+            input_type: :unknown_type
+          }
+        })
+
+        # Make application_setting respond to our test setting
+        allow(application_setting).to receive(:zoekt_test_setting).and_return(42)
+      end
+
+      it 'raises an ArgumentError for unknown input types' do
+        # Use a real form builder
+        helper.gitlab_ui_form_for(application_setting, url: search_admin_application_settings_path) do |form|
+          # This should execute the actual method including line 319
+          expect { helper.zoekt_settings_inputs(form) }.to raise_error(ArgumentError, /Unknown input_type:/)
+        end
+      end
+    end
+  end
+
+  describe '#identity_verification_attributes', feature_category: :user_management do
+    subject { helper.send(:identity_verification_attributes) }
+
+    context 'when identity verification is available' do
+      before do
+        stub_saas_features(identity_verification: true)
+      end
+
+      it 'returns the identity verification attributes' do
+        is_expected.to contain_exactly(
+          :arkose_labs_client_secret,
+          :arkose_labs_client_xid,
+          :arkose_labs_enabled,
+          :arkose_labs_data_exchange_enabled,
+          :arkose_labs_namespace,
+          :arkose_labs_private_api_key,
+          :arkose_labs_public_api_key,
+          :ci_requires_identity_verification_on_free_plan,
+          :credit_card_verification_enabled,
+          :phone_verification_enabled,
+          :telesign_api_key,
+          :telesign_customer_xid
+        )
+      end
+    end
+
+    context 'when identity verification is not available' do
+      before do
+        stub_saas_features(identity_verification: false)
+      end
+
+      it 'returns an empty array' do
+        is_expected.to eq([])
+      end
+    end
+  end
+
+  describe '#enable_promotion_management_attributes', feature_category: :user_management do
+    subject { helper.send(:enable_promotion_management_attributes) }
+
+    context 'when gitlab_com_subscriptions feature is available' do
+      before do
+        stub_saas_features(gitlab_com_subscriptions: true)
+      end
+
+      it 'returns an empty array' do
+        is_expected.to eq([])
+      end
+    end
+
+    context 'when gitlab_com_subscriptions feature is not available' do
+      before do
+        stub_saas_features(gitlab_com_subscriptions: false)
+      end
+
+      it 'returns the promotion management attributes' do
+        is_expected.to contain_exactly(:enable_member_promotion_management)
       end
     end
   end

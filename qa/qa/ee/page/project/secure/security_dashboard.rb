@@ -15,6 +15,11 @@ module QA
               element 'vulnerability-status-content'
             end
 
+            view 'ee/app/assets/javascripts/security_dashboard/components/shared/vulnerability_report/' \
+              'selection_summary.vue' do
+              element 'select-action-listbox'
+            end
+
             view 'ee/app/assets/javascripts/security_dashboard/components/shared/vulnerability_report/bulk_change_status.vue' do
               element 'status-listbox'
               element 'change-status-button'
@@ -52,6 +57,11 @@ module QA
 
             def change_state(status, dismissal_reason = "not_applicable")
               retry_until(max_attempts: 3, sleep_interval: 2, message: "Setting status and comment") do
+                if has_element?('select-action-listbox')
+                  click_element('select-action-listbox', wait: 2)
+                  click_element('listbox-item-status')
+                end
+
                 click_element('status-listbox', wait: 5)
                 click_element(:"listbox-item-#{status}", wait: 5)
                 has_element?('change-status-comment-textbox', wait: 2)
@@ -92,6 +102,11 @@ module QA
                 page.has_no_content?('No vulnerabilities to report')
               end
               raise QA::Page::Base::ElementNotFound, "Vulnerability page not loaded" unless vuln_report_page_exists?
+            end
+
+            def has_sent_via_email_alert?
+              wait_for_requests
+              page.has_content?("The report is being generated and will be sent to your email.")
             end
           end
         end

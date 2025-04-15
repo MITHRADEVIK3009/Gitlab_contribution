@@ -153,4 +153,25 @@ RSpec.describe Ai::Setting, feature_category: :ai_abstraction_layer do
 
     it { is_expected.to validate_length_of(:amazon_q_role_arn).is_at_most(2048).allow_nil }
   end
+
+  describe '.self_hosted?' do
+    subject(:setting) { described_class.self_hosted? }
+
+    context 'when self-hosted models exist' do
+      let!(:self_hosted_model) { create(:ai_self_hosted_model) }
+
+      it { is_expected.to be true }
+    end
+
+    context 'when no self-hosted models exist' do
+      it { is_expected.to be false }
+    end
+  end
+
+  describe "#instance" do
+    it 'updates defaults enabled_instance_verbose_ai_logs default' do
+      stub_feature_flags(expanded_ai_logging: true)
+      expect(described_class.instance.enabled_instance_verbose_ai_logs).to be true
+    end
+  end
 end

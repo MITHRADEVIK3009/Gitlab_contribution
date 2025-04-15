@@ -37,6 +37,8 @@ class ProjectSetting < ApplicationRecord
   validates :issue_branch_template, length: { maximum: Issue::MAX_BRANCH_TEMPLATE }
   validates :target_platforms, inclusion: { in: ALLOWED_TARGET_PLATFORMS }
   validates :suggested_reviewers_enabled, inclusion: { in: [true, false] }
+  validates :merge_request_title_regex, untrusted_regexp: true,
+    length: { maximum: Project::MAX_MERGE_REQUEST_TITLE_REGEX }
 
   validates :pages_unique_domain,
     uniqueness: { if: -> { pages_unique_domain.present? } },
@@ -79,6 +81,10 @@ class ProjectSetting < ApplicationRecord
 
   def pages_primary_domain=(value)
     super(value.presence) # Call the default setter to set the value
+  end
+
+  def branch_rule
+    ::Projects::AllBranchesRule.new(project)
   end
 
   private

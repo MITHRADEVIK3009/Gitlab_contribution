@@ -6,6 +6,7 @@ import glFeatureFlagMixin from '~/vue_shared/mixins/gl_feature_flags_mixin';
 import { TYPE_EPIC, TYPE_ISSUE } from '~/issues/constants';
 import {
   DETAIL_VIEW_QUERY_PARAM_NAME,
+  DETAIL_VIEW_DESIGN_VERSION_PARAM_NAME,
   INJECTION_LINK_CHILD_PREVENT_ROUTER_NAVIGATION,
 } from '~/work_items/constants';
 import * as Sentry from '~/sentry/sentry_browser_wrapper';
@@ -55,6 +56,11 @@ export default {
       required: false,
       default: null,
     },
+    newCommentTemplatePaths: {
+      type: Array,
+      required: false,
+      default: () => [],
+    },
   },
   data() {
     return {
@@ -75,8 +81,8 @@ export default {
     issueAsWorkItem() {
       return (
         !this.isGroup &&
-        this.glFeatures.workItemsViewPreference &&
-        gon.current_user_use_work_items_view
+        (this.glFeatures.workItemViewForIssues ||
+          (this.glFeatures.workItemsViewPreference && gon.current_user_use_work_items_view))
       );
     },
   },
@@ -165,7 +171,9 @@ export default {
       });
     },
     handleClose(isClickedOutside) {
-      updateHistory({ url: removeParams([DETAIL_VIEW_QUERY_PARAM_NAME]) });
+      updateHistory({
+        url: removeParams([DETAIL_VIEW_QUERY_PARAM_NAME, DETAIL_VIEW_DESIGN_VERSION_PARAM_NAME]),
+      });
 
       if (!isClickedOutside) {
         document
@@ -212,6 +220,7 @@ export default {
     '#create-timelog-modal',
     '#set-time-estimate-modal',
     '[id^="insert-comment-template-modal"]',
+    'input[type="file"]',
     '.pika-single',
     '.atwho-container',
     '.item-title',
@@ -223,6 +232,7 @@ export default {
     '.work-item-link-child',
     '.modal-content',
     '#create-merge-request-modal',
+    '#b-toaster-bottom-left',
   ],
 };
 </script>
@@ -255,7 +265,6 @@ export default {
           data-testid="work-item-drawer-copy-button"
           :title="copyTooltipText"
           category="tertiary"
-          class="gl-text-subtle"
           icon="link"
           size="small"
           :aria-label="$options.i18n.copyTooltipText"
@@ -268,7 +277,6 @@ export default {
           :href="activeItem.webUrl"
           :title="$options.i18n.openTooltipText"
           category="tertiary"
-          class="gl-text-subtle"
           icon="maximize"
           size="small"
           :aria-label="$options.i18n.openTooltipText"
@@ -282,6 +290,7 @@ export default {
         :work-item-iid="activeItem.iid"
         :modal-work-item-full-path="activeItemFullPath"
         :modal-is-group="modalIsGroup"
+        :new-comment-template-paths="newCommentTemplatePaths"
         is-drawer
         class="work-item-drawer !gl-pt-0 xl:!gl-px-6"
         @deleteWorkItem="deleteWorkItem"

@@ -5,11 +5,14 @@ module EE
     extend ActiveSupport::Concern
     extend ::Gitlab::Utils::Override
 
+    EE_COMMON_QUICK_ACTIONS_COMMANDS = [:q].freeze
+
     prepended do
       include FilterableByTestReports
 
       has_one :progress, class_name: 'WorkItems::Progress', foreign_key: 'issue_id', inverse_of: :work_item
       has_one :color, class_name: 'WorkItems::Color', foreign_key: 'issue_id', inverse_of: :work_item
+      has_one :current_status, class_name: 'WorkItems::Statuses::CurrentStatus'
 
       delegate :reminder_frequency, to: :progress, allow_nil: true
 
@@ -33,21 +36,35 @@ module EE
       scope :grouped_by_work_item, -> { group(:id) }
 
       scope :preload_indexing_data, -> do
-        preloaded_data = includes(:namespace,
+        preloaded_data = includes(
+          :dates_source,
+          :author,
           :sync_object,
-          ::Gitlab::Issues::TypeAssociationGetter.call,
-          project: :project_feature)
+          :work_item_type,
+          :assignees,
+          :labels,
+          :namespace,
+          project: :project_feature
+        )
+
+        preloaded_data.each(&:lazy_labels)
+        ::Namespaces::Preloaders::NamespaceRootAncestorPreloader.new(preloaded_data.map(&:namespace)).execute
 
         if ::Feature.enabled?(:search_work_items_index_notes, ::Feature.current_request)
-          preloaded_data = preloaded_data.includes(:notes)
+          preloaded_data.each(&:lazy_user_notes)
         end
 
         preloaded_data
+      end
+
+      scope :glql_from_es_results, ->(results) do
+        id_in(results.map(&:id)).order(id: :desc)
       end
     end
 
     class_methods do
       extend ::Gitlab::Utils::Override
+      include ::Gitlab::Utils::StrongMemoize
 
       def with_api_entity_associations
         super.preload(:sync_object)
@@ -58,12 +75,20 @@ module EE
         return super unless work_item.epic_work_item? && !work_item.namespace.licensed_feature_available?(:subepics)
 
         non_epic_children = work_item.work_item_children.where.not(
-          correct_work_item_type_id: ::WorkItems::Type.default_by_type(:epic).correct_id
+          work_item_type_id: ::WorkItems::Type.default_by_type(:epic).id
         )
         keyset_order = ::WorkItem.work_item_children_keyset_order_config
 
         keyset_order.apply_cursor_conditions(non_epic_children.includes(:parent_link)).reorder(keyset_order)
       end
+
+      override :available_features_for_issue_types
+      def available_features_for_issue_types
+        super.tap do |available_features|
+          available_features[:move_and_clone] += %w[epic]
+        end
+      end
+      strong_memoize_attr :available_features_for_issue_types
     end
 
     def average_progress_of_children
@@ -76,24 +101,53 @@ module EE
 
     override :skip_metrics?
     def skip_metrics?
-      super || epic_work_item?
+      super || group_epic_work_item?
     end
 
     override :use_elasticsearch?
     def use_elasticsearch?
+      return project.use_elasticsearch? unless project.nil?
+
       namespace.use_elasticsearch?
     end
 
-    def epic_work_item?
-      work_item_type.epic?
+    override :supported_quick_action_commands
+    def supported_quick_action_commands
+      super + EE_COMMON_QUICK_ACTIONS_COMMANDS
     end
 
-    def es_parent
-      "group_#{namespace.root_ancestor.id}"
+    def lazy_user_notes
+      BatchLoader.for(id).batch(default_value: []) do |work_item_ids, loader|
+        legacy_epic_ids = ::Epic.where(issue_id: work_item_ids).select(:id)
+        epic_user_notes = ::Note.where(noteable_type: 'Epic', noteable_id: legacy_epic_ids)
+        epic_user_notes.each_batch do |batch|
+          batch.user.preload(:noteable).each do |note| # rubocop:disable Rails/FindEach -- Already operates on a sub batch
+            loader.call(note.noteable.issue_id) { |notes| notes << note }
+          end
+        end
+
+        issue_user_notes = ::Note.where(noteable_type: 'Issue', noteable_id: work_item_ids)
+        issue_user_notes.each_batch do |batch|
+          batch.user.each do |note|
+            loader.call(note.noteable_id) { |notes| notes << note }
+          end
+        end
+      end
     end
 
-    def elastic_reference
-      ::Search::Elastic::References::WorkItem.serialize(self)
+    override :supports_parent?
+    def supports_parent?
+      return false if work_item_type.issue? && !licensed_feature_available?(:epics)
+      return false if work_item_type.epic? && !licensed_feature_available?(:subepics)
+
+      hierarchy_supports_parent?
+    end
+
+    override :custom_notification_target_name
+    def custom_notification_target_name
+      return 'epic' if work_item_type.epic?
+
+      super
     end
 
     private
@@ -137,7 +191,7 @@ module EE
     end
 
     def previous_type_was_epic?
-      changes["correct_work_item_type_id"].first == ::WorkItems::Type.default_by_type(:epic).correct_id
+      changes["work_item_type_id"].first == ::WorkItems::Type.default_by_type(:epic).id
     end
 
     override :validate_due_date?

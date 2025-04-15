@@ -2,6 +2,7 @@
 
 require 'spec_helper'
 
+# rubocop:disable RSpec/MultipleMemoizedHelpers -- there are lots of parameters at play
 RSpec.describe Gitlab::Llm::Completions::Chat, feature_category: :duo_chat do
   include FakeBlobHelpers
 
@@ -18,6 +19,7 @@ RSpec.describe Gitlab::Llm::Completions::Chat, feature_category: :duo_chat do
   let(:ai_request) { instance_double(Gitlab::Llm::Chain::Requests::AiGateway) }
   let(:blob) { fake_blob(path: 'file.md') }
   let(:extra_resource) { { blob: blob } }
+  let(:started_at) { Gitlab::Utils::System.real_time }
   let(:current_file) do
     {
       file_name: 'test.py',
@@ -39,6 +41,7 @@ RSpec.describe Gitlab::Llm::Completions::Chat, feature_category: :duo_chat do
       extra_resource: extra_resource,
       current_file: current_file,
       agent_version_id: agent_version.id,
+      started_at: started_at,
       additional_context: additional_context
     }
   end
@@ -69,8 +72,9 @@ RSpec.describe Gitlab::Llm::Completions::Chat, feature_category: :duo_chat do
   let(:response_handler) { instance_double(Gitlab::Llm::ResponseService) }
   let(:stream_response_handler) { nil }
 
+  let(:thread) { create(:ai_conversation_thread, user: user) }
   let(:prompt_message) do
-    build(:ai_chat_message, user: user, resource: resource, request_id: 'uuid', content: content)
+    build(:ai_chat_message, user: user, resource: resource, request_id: 'uuid', content: content, thread: thread)
   end
 
   let(:tools) do
@@ -79,7 +83,8 @@ RSpec.describe Gitlab::Llm::Completions::Chat, feature_category: :duo_chat do
       ::Gitlab::Llm::Chain::Tools::IssueReader,
       ::Gitlab::Llm::Chain::Tools::GitlabDocumentation,
       ::Gitlab::Llm::Chain::Tools::EpicReader,
-      ::Gitlab::Llm::Chain::Tools::MergeRequestReader
+      ::Gitlab::Llm::Chain::Tools::MergeRequestReader,
+      ::Gitlab::Llm::Chain::Tools::CommitReader
     ]
   end
 
@@ -89,6 +94,7 @@ RSpec.describe Gitlab::Llm::Completions::Chat, feature_category: :duo_chat do
     it 'calls the SingleAction Agent with the right parameters', :snowplow do
       expected_params = [
         user_input: content,
+        thread: thread,
         tools: match_array(tools),
         context: context,
         response_handler: response_handler,
@@ -100,11 +106,13 @@ RSpec.describe Gitlab::Llm::Completions::Chat, feature_category: :duo_chat do
       end
 
       expect(response_handler).to receive(:execute)
-      expect(::Gitlab::Llm::ResponseService).to receive(:new).with(context, { request_id: 'uuid', ai_action: :chat })
+      expect(::Gitlab::Llm::ResponseService).to receive(:new)
+        .with(context, { request_id: 'uuid', ai_action: :chat, thread: thread })
         .and_return(response_handler)
       expect(::Gitlab::Llm::Chain::GitlabContext).to receive(:new)
         .with(current_user: user, container: expected_container, resource: resource, ai_request: ai_request,
           extra_resource: extra_resource, request_id: 'uuid', current_file: current_file, agent_version: agent_version,
+          started_at: started_at,
           additional_context: additional_context)
         .and_return(context)
       expect(categorize_service).to receive(:execute)
@@ -127,7 +135,7 @@ RSpec.describe Gitlab::Llm::Completions::Chat, feature_category: :duo_chat do
 
     context 'when client_subscription_id is set' do
       let(:prompt_message) do
-        build(:ai_chat_message, user: user, resource: resource,
+        build(:ai_chat_message, user: user, resource: resource, thread: thread,
           request_id: 'uuid', client_subscription_id: 'someid', content: content)
       end
 
@@ -136,6 +144,7 @@ RSpec.describe Gitlab::Llm::Completions::Chat, feature_category: :duo_chat do
       it 'correctly initializes response handlers' do
         expected_params = [
           user_input: content,
+          thread: thread,
           tools: an_instance_of(Array),
           context: an_instance_of(Gitlab::Llm::Chain::GitlabContext),
           response_handler: response_handler,
@@ -148,12 +157,12 @@ RSpec.describe Gitlab::Llm::Completions::Chat, feature_category: :duo_chat do
 
         expect(response_handler).to receive(:execute)
         expect(::Gitlab::Llm::ResponseService).to receive(:new).with(
-          an_instance_of(Gitlab::Llm::Chain::GitlabContext), { request_id: 'uuid', ai_action: :chat }
+          an_instance_of(Gitlab::Llm::Chain::GitlabContext), { request_id: 'uuid', ai_action: :chat, thread: thread }
         ).and_return(response_handler)
 
         expect(::Gitlab::Llm::ResponseService).to receive(:new).with(
-          an_instance_of(Gitlab::Llm::Chain::GitlabContext), { request_id: 'uuid', ai_action: :chat,
-client_subscription_id: 'someid' }
+          an_instance_of(Gitlab::Llm::Chain::GitlabContext),
+          { request_id: 'uuid', ai_action: :chat, client_subscription_id: 'someid', thread: thread }
         ).and_return(stream_response_handler).twice
         expect(stream_response_handler).to receive(:execute).with(response: anything, save_message: false)
         expect(categorize_service).to receive(:execute)
@@ -213,7 +222,6 @@ client_subscription_id: 'someid' }
       allow(Gitlab::Llm::Chain::Requests::AiGateway).to receive(:new).and_return(ai_request)
       allow(context).to receive(:tools_used).and_return([Gitlab::Llm::Chain::Tools::IssueReader::Executor])
       stub_saas_features(duo_chat_categorize_question: true)
-      stub_feature_flags(ai_commit_reader_for_chat: false)
     end
 
     context 'when resource is an issue' do
@@ -235,39 +243,6 @@ client_subscription_id: 'someid' }
       it_behaves_like 'success'
     end
 
-    shared_examples_for 'tool behind a feature flag' do
-      it 'calls zero shot agent with selected tools' do
-        expected_params = [
-          user_input: content,
-          tools: match_array(tools),
-          context: context,
-          response_handler: response_handler,
-          stream_response_handler: stream_response_handler
-        ]
-
-        expect_next_instance_of(::Gitlab::Duo::Chat::ReactExecutor, *expected_params) do |instance|
-          expect(instance).to receive(:execute).and_return(answer)
-        end
-        expect(response_handler).to receive(:execute)
-        expect(::Gitlab::Llm::ResponseService).to receive(:new).with(context, { ai_action: :chat, request_id: 'uuid' })
-          .and_return(response_handler)
-        expect(::Gitlab::Llm::Chain::GitlabContext).to receive(:new)
-          .with(current_user: user, container: expected_container, resource: resource,
-            ai_request: ai_request, extra_resource: extra_resource, request_id: 'uuid',
-            current_file: current_file, agent_version: agent_version, additional_context: additional_context)
-          .and_return(context)
-        # This is temporarily commented out due to the following production issue:
-        # https://gitlab.com/gitlab-com/gl-infra/production/-/issues/18191
-        # Since the `#response_post_processing` call is commented out, this should be too.
-        # expect(categorize_service).to receive(:execute)
-        # expect(Llm::ExecuteMethodService).to receive(:new)
-        #   .with(user, user, :categorize_question, categorize_service_params)
-        #   .and_return(categorize_service)
-
-        subject
-      end
-    end
-
     context 'when on self-managed cloud-connected instance' do
       before do
         allow(::CloudConnector).to receive(:self_managed_cloud_connected?).and_return(true)
@@ -279,41 +254,6 @@ client_subscription_id: 'someid' }
         end
 
         expect(::Gitlab::AiGateway).not_to receive(:push_feature_flag).with(:expanded_ai_logging, user)
-
-        subject
-      end
-    end
-
-    context 'with commit reader allowed' do
-      before do
-        stub_feature_flags(ai_commit_reader_for_chat: true)
-        allow(ai_request).to receive(:request)
-        allow(::Gitlab::AiGateway).to receive(:push_feature_flag)
-        allow(::CloudConnector).to receive(:self_managed_cloud_connected?).and_return(false)
-      end
-
-      let(:tools) do
-        [
-          ::Gitlab::Llm::Chain::Tools::BuildReader,
-          ::Gitlab::Llm::Chain::Tools::IssueReader,
-          ::Gitlab::Llm::Chain::Tools::GitlabDocumentation,
-          ::Gitlab::Llm::Chain::Tools::EpicReader,
-          ::Gitlab::Llm::Chain::Tools::MergeRequestReader,
-          ::Gitlab::Llm::Chain::Tools::CommitReader
-        ]
-      end
-
-      it_behaves_like 'tool behind a feature flag'
-
-      it 'pushes feature flag to AI Gateway' do
-        allow_next_instance_of(::Gitlab::Duo::Chat::ReactExecutor) do |instance|
-          allow(instance).to receive(:execute).and_return(answer)
-        end
-
-        expect(::Gitlab::AiGateway).to receive(:push_feature_flag)
-          .with(:ai_commit_reader_for_chat, user).and_return(:ai_commit_reader_for_chat)
-        expect(::Gitlab::AiGateway).to receive(:push_feature_flag)
-         .with(:expanded_ai_logging, user).and_return(:expanded_ai_logging)
 
         subject
       end
@@ -423,6 +363,7 @@ client_subscription_id: 'someid' }
       it 'does not execute question categorization' do
         expected_params = [
           user_input: content,
+          thread: thread,
           tools: match_array(tools),
           context: context,
           response_handler: response_handler,
@@ -434,11 +375,13 @@ client_subscription_id: 'someid' }
         end
 
         allow(response_handler).to receive(:execute)
-        allow(::Gitlab::Llm::ResponseService).to receive(:new).with(context, { request_id: 'uuid', ai_action: :chat })
+        allow(::Gitlab::Llm::ResponseService).to receive(:new)
+          .with(context, { request_id: 'uuid', ai_action: :chat, thread: thread })
           .and_return(response_handler)
         allow(::Gitlab::Llm::Chain::GitlabContext).to receive(:new)
           .with(current_user: user, container: expected_container, resource: resource, ai_request: ai_request,
             extra_resource: extra_resource, request_id: 'uuid', current_file: current_file,
+            started_at: started_at,
             agent_version: agent_version, additional_context: additional_context)
           .and_return(context)
 
@@ -473,31 +416,6 @@ client_subscription_id: 'someid' }
         subject
       end
     end
-
-    describe "prompt conciseness feature flag" do
-      before do
-        allow(::Gitlab::AiGateway).to receive(:push_feature_flag)
-
-        allow_next_instance_of(::Gitlab::Duo::Chat::ReactExecutor) do |instance|
-          allow(instance).to receive(:execute).and_return(answer)
-        end
-      end
-
-      it 'pushes conciseness FF to AI Gateway when enabled' do
-        stub_feature_flags(conciseness_prompt_change: true)
-
-        expect(::Gitlab::AiGateway).to receive(:push_feature_flag).with(:conciseness_prompt_change, user)
-
-        subject
-      end
-
-      it "doesn't push conciseness FF to AI Gateway when disabled" do
-        stub_feature_flags(conciseness_prompt_change: false)
-
-        expect(::Gitlab::AiGateway).not_to receive(:push_feature_flag).with(:conciseness_prompt_change, user)
-
-        subject
-      end
-    end
   end
 end
+# rubocop:enable RSpec/MultipleMemoizedHelpers

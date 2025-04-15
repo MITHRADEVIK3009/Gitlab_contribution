@@ -54,11 +54,8 @@ module Search
 
           perform_at = Time.current
           perform_at += delay if delay
-          ApplicationRecord.transaction do
-            Repository.create_tasks(
-              project_id: project_id, zoekt_index: idx, task_type: current_task_type, perform_at: perform_at
-            )
-          end
+          zoekt_repo = idx.find_or_create_repository_by_project!(project_id, project)
+          Repository.id_in(zoekt_repo).create_bulk_tasks(task_type: current_task_type, perform_at: perform_at)
         end
       end
 
@@ -90,13 +87,9 @@ module Search
       def random_force_reindexing?
         return true if task_type == :force_index_repo
 
-        eligible_for_force_reindexing? && (rand * 100 <= REINDEXING_CHANCE_PERCENTAGE)
+        task_type == :index_repo && (rand * 100 <= REINDEXING_CHANCE_PERCENTAGE)
       end
       strong_memoize_attr :random_force_reindexing?
-
-      def eligible_for_force_reindexing?
-        task_type == :index_repo && Feature.enabled?(:zoekt_random_force_reindexing, project, type: :ops)
-      end
 
       def index_circuit_broken?(idx)
         # Note: we skip indexing tasks depending on storage watermark levels.

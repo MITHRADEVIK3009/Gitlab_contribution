@@ -4,19 +4,19 @@ module Groups
   module Security
     class PoliciesController < Groups::ApplicationController
       include GovernUsageGroupTracking
+      include SecurityPoliciesPermissions
 
-      before_action :authorize_group_security_policies!, except: :edit
+      before_action :authorize_read_security_orchestration_policies!, except: :edit
+      before_action :ensure_security_policy_project_is_available!, only: :edit
       before_action :authorize_modify_security_policy!, only: :edit
       before_action :validate_policy_configuration, only: :edit
 
       before_action do
         push_frontend_feature_flag(:scan_execution_policy_action_limit_group, group)
-        push_frontend_feature_flag(:security_policies_new_yaml_format, group)
         push_frontend_feature_flag(:exclude_license_packages, group)
-        push_frontend_feature_flag(:security_policy_custom_roles, group)
         push_frontend_feature_flag(:security_policies_split_view, group)
-        push_frontend_feature_flag(:security_policies_skip_ci, group)
         push_frontend_feature_flag(:security_policy_approval_warn_mode, group)
+        push_frontend_feature_flag(:scheduled_pipeline_execution_policies, group)
       end
 
       feature_category :security_policy_management
@@ -33,8 +33,6 @@ module Groups
         @policy = policy
 
         render_404 if @policy.nil?
-
-        @approvers = approvers
       end
 
       def index
@@ -46,6 +44,10 @@ module Groups
       end
 
       private
+
+      def container
+        group
+      end
 
       def policy_params
         params.permit(:type, :id)
@@ -83,12 +85,8 @@ module Groups
         end
       end
 
-      def group_security_policy_available?
-        can?(current_user, :read_security_orchestration_policies, group)
-      end
-
-      def authorize_group_security_policies!
-        render_404 unless group_security_policy_available?
+      def ensure_security_policy_project_is_available!
+        render_404 if policy_configuration.blank?
       end
 
       def policy
@@ -103,20 +101,6 @@ module Groups
 
       def policy_configuration
         @policy_configuration ||= group.security_orchestration_policy_configuration
-      end
-
-      def approvers
-        return unless ::Security::ScanResultPolicy::SCAN_RESULT_POLICY_TYPES.include?(@policy_type)
-
-        result = ::Security::SecurityOrchestrationPolicies::FetchPolicyApproversService.new(
-          policy: @policy,
-          container: group,
-          current_user: @current_user
-        ).execute
-
-        return unless result[:status] == :success
-
-        API::Entities::PolicyApprovers.represent(result[:approvers])
       end
     end
   end

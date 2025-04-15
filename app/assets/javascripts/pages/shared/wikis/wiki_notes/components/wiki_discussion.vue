@@ -83,6 +83,16 @@ export default {
         this.populateReplies();
       },
     },
+    replies: {
+      handler() {
+        // for the first reply on a new note, when added in the same
+        // session as the note it is replying to, the creating-note:success event
+        // is not fired for some reason so this is a bit of a workaround
+        if (this.isReplying) {
+          this.updateNote();
+        }
+      },
+    },
   },
   mounted() {
     if (getDraft(this.autosaveKey)?.trim()) {
@@ -128,7 +138,7 @@ export default {
       <template v-if="replies.length || isReplying" #note-footer>
         <div
           data-testid="wiki-note-footer"
-          class="gl-border-t-1 gl-border-t-[#dcdcde] gl-bg-subtle gl-border-t-solid"
+          class="gl-border-t gl-rounded-b-base gl-border-t-subtle gl-bg-subtle dark:gl-border-t-section"
         >
           <toggle-replies-widget
             v-if="replies.length"
@@ -139,7 +149,7 @@ export default {
 
           <div
             v-if="!collapsed"
-            class="note-footer discussion-reply-holder clearfix gl-px-5 gl-py-4"
+            class="note-footer discussion-reply-holder clearfix gl-px-5 gl-pb-4 gl-pt-2"
           >
             <div v-for="reply in replies" :key="reply.id">
               <wiki-note

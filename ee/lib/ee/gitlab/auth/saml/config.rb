@@ -15,6 +15,10 @@ module EE
             Array(options[:required_groups])
           end
 
+          def duo_add_on_groups
+            Array(options[:duo_add_on_groups])
+          end
+
           def group_sync_enabled?
             self.class.enabled? && groups.present? && ::License.feature_available?(:saml_group_sync)
           end
@@ -29,8 +33,7 @@ module EE
             # This method is not provider-specific.
             # Ensure at least one SAML provider is enabled and feature is licensed
             def microsoft_group_sync_enabled?
-              ::Feature.enabled?(:microsoft_azure_group_sync) &&
-                enabled? && ::License.feature_available?(:microsoft_group_sync)
+              enabled? && ::License.feature_available?(:microsoft_group_sync)
             end
           end
         end

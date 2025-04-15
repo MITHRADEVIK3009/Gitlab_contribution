@@ -89,6 +89,7 @@ module MergeRequests
       trigger_merge_request_reviewers_updated(merge_request)
 
       set_first_reviewer_assigned_at_metrics(merge_request) if new_reviewers.any?
+      trigger_user_merge_request_updated(merge_request)
     end
 
     def cleanup_environments(merge_request)
@@ -232,17 +233,14 @@ module MergeRequests
 
     def create_pipeline_for(merge_request, user, async: false, allow_duplicate: false)
       create_pipeline_params = params.slice(:push_options).merge(allow_duplicate: allow_duplicate)
+      service = MergeRequests::CreatePipelineService.new(
+        project: project, current_user: user, params: create_pipeline_params
+      )
 
       if async
-        MergeRequests::CreatePipelineWorker.perform_async(
-          project.id,
-          user.id,
-          merge_request.id,
-          create_pipeline_params.deep_stringify_keys)
+        service.execute_async(merge_request)
       else
-        MergeRequests::CreatePipelineService
-          .new(project: project, current_user: user, params: create_pipeline_params)
-          .execute(merge_request)
+        service.execute(merge_request)
       end
     end
 
@@ -279,6 +277,12 @@ module MergeRequests
 
     def trigger_merge_request_approval_state_updated(merge_request)
       GraphqlTriggers.merge_request_approval_state_updated(merge_request)
+    end
+
+    def trigger_user_merge_request_updated(merge_request)
+      [merge_request.assignees, merge_request.reviewers].flatten.uniq.each do |user|
+        GraphqlTriggers.user_merge_request_updated(user, merge_request)
+      end
     end
 
     def set_first_reviewer_assigned_at_metrics(merge_request)

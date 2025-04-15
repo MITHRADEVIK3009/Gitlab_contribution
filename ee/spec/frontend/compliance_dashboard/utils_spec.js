@@ -257,6 +257,73 @@ describe('compliance report utils', () => {
     });
   });
 
+  describe('checkGraphQLFilterForChange', () => {
+    it('returns false when both filters are empty', () => {
+      expect(utils.checkGraphQLFilterForChange({ currentFilters: {}, newFilters: {} })).toBe(false);
+    });
+
+    it('returns true when current filters are empty', () => {
+      const currentFilters = {};
+      const newFilters = { project: 'new-project' };
+      expect(utils.checkGraphQLFilterForChange({ currentFilters, newFilters })).toBe(true);
+    });
+
+    it('returns true when new filters are empty', () => {
+      const currentFilters = { project: 'old-project' };
+      const newFilters = {};
+      expect(utils.checkGraphQLFilterForChange({ currentFilters, newFilters })).toBe(true);
+    });
+
+    it('returns true when project filter has changed', () => {
+      const currentFilters = { project: 'old-project' };
+      const newFilters = { project: 'new-project' };
+      expect(utils.checkGraphQLFilterForChange({ currentFilters, newFilters })).toBe(true);
+    });
+
+    it('returns true when frameworks filter has changed', () => {
+      const currentFilters = { frameworks: ['old-framework'] };
+      const newFilters = { frameworks: ['new-framework'] };
+      expect(utils.checkGraphQLFilterForChange({ currentFilters, newFilters })).toBe(true);
+    });
+
+    it('returns true when frameworksNot filter has changed', () => {
+      const currentFilters = { frameworksNot: ['old-framework'] };
+      const newFilters = { frameworksNot: ['new-framework'] };
+      expect(utils.checkGraphQLFilterForChange({ currentFilters, newFilters })).toBe(true);
+    });
+
+    it('returns true when group filter has changed', () => {
+      const currentFilters = { group: 'old-group' };
+      const newFilters = { group: 'new-group' };
+      expect(utils.checkGraphQLFilterForChange({ currentFilters, newFilters })).toBe(true);
+    });
+
+    it('returns false when filters have not changed', () => {
+      const currentFilters = {
+        project: 'same-project',
+        frameworks: ['same-framework'],
+        frameworksNot: ['same-framework-not'],
+        group: 'same-group',
+      };
+      const newFilters = { ...currentFilters };
+      expect(utils.checkGraphQLFilterForChange({ currentFilters, newFilters })).toBe(false);
+    });
+
+    it('returns false when non-relevant filters have changed', () => {
+      const currentFilters = {
+        project: 'same-project',
+        frameworks: ['same-framework'],
+        otherFilter: 'old-value',
+      };
+      const newFilters = {
+        project: 'same-project',
+        frameworks: ['same-framework'],
+        otherFilter: 'new-value',
+      };
+      expect(utils.checkGraphQLFilterForChange({ currentFilters, newFilters })).toBe(false);
+    });
+  });
+
   describe('isGraphqlFieldMissingError', () => {
     const graphqlError = new ApolloError({
       graphQLErrors: [
@@ -275,6 +342,202 @@ describe('compliance report utils', () => {
     });
     it('returns false for other errors', () => {
       expect(utils.isGraphqlFieldMissingError(new Error('test'), 'foo')).toBe(false);
+    });
+  });
+
+  describe('getControls', () => {
+    it.each([[], null, undefined])(
+      'returns empty array when requirementControlNodes is %p',
+      (requirementControlNodes) => {
+        expect(utils.getControls(requirementControlNodes, [])).toEqual([]);
+      },
+    );
+
+    it('filters out controls with unsupported control types', () => {
+      const requirementControlNodes = [
+        { name: 'control1', controlType: 'internal' },
+        { name: 'control2', controlType: 'unsupported' },
+        { name: 'control3', controlType: 'external', externalUrl: 'https://example.com' },
+      ];
+      const complianceRequirementControls = [];
+
+      const result = utils.getControls(requirementControlNodes, complianceRequirementControls);
+
+      expect(result.length).toBe(2);
+      expect(result[0].name).toBe('control1');
+      expect(result[1].name).toBe('control3');
+    });
+
+    it('sets displayValue to external control URL label for external controls', () => {
+      const externalUrl = 'https://example.com';
+      const requirementControlNodes = [{ name: 'control1', controlType: 'external', externalUrl }];
+      const complianceRequirementControls = [];
+
+      const result = utils.getControls(requirementControlNodes, complianceRequirementControls);
+
+      expect(result[0].displayValue).toBe(`Send via: ${externalUrl}`);
+    });
+
+    it('sets displayValue to matching GitLab control name for internal controls', () => {
+      const controlName = 'control-id';
+      const gitLabControlName = 'GitLab Control Name';
+      const requirementControlNodes = [{ name: controlName, controlType: 'internal' }];
+      const complianceRequirementControls = [{ id: controlName, name: gitLabControlName }];
+
+      const result = utils.getControls(requirementControlNodes, complianceRequirementControls);
+
+      expect(result[0].displayValue).toBe(gitLabControlName);
+    });
+
+    it('sets displayValue to unknown label when no matching GitLab control found', () => {
+      const requirementControlNodes = [{ name: 'nonexistent-control', controlType: 'internal' }];
+      const complianceRequirementControls = [
+        { id: 'different-control', name: 'Different Control' },
+      ];
+
+      const result = utils.getControls(requirementControlNodes, complianceRequirementControls);
+
+      expect(result[0].displayValue).toBe('Unknown');
+    });
+
+    it('returns empty array when an error occurs', () => {
+      const requirementControlNodes = 'not-an-array'; // This will cause an error
+      const complianceRequirementControls = [];
+
+      expect(utils.getControls(requirementControlNodes, complianceRequirementControls)).toEqual([]);
+    });
+
+    it('handles mixed internal and external controls correctly', () => {
+      const internalControlId = 'internal-control';
+      const internalControlName = 'Internal Control';
+      const externalUrl = 'https://example.com';
+
+      const requirementControlNodes = [
+        { name: internalControlId, controlType: 'internal' },
+        { name: 'external-control', controlType: 'external', externalUrl },
+        { name: 'unknown-internal', controlType: 'internal' },
+      ];
+
+      const complianceRequirementControls = [{ id: internalControlId, name: internalControlName }];
+
+      const result = utils.getControls(requirementControlNodes, complianceRequirementControls);
+
+      expect(result.length).toBe(3);
+      expect(result[0].displayValue).toBe(internalControlName);
+      expect(result[1].displayValue).toBe(`Send via: ${externalUrl}`);
+      expect(result[2].displayValue).toBe('Unknown');
+    });
+  });
+
+  describe('mapFiltersToGraphQLVariables', () => {
+    it('returns an empty object when no filters are provided', () => {
+      expect(utils.mapFiltersToGraphQLVariables([])).toStrictEqual({});
+    });
+
+    it('correctly processes project filter', () => {
+      const filters = [
+        {
+          type: FRAMEWORKS_FILTER_TYPE_PROJECT,
+          value: { data: 'project-1' },
+        },
+      ];
+
+      expect(utils.mapFiltersToGraphQLVariables(filters)).toStrictEqual({
+        project: 'project-1',
+      });
+    });
+
+    it('correctly processes group filter', () => {
+      const filters = [
+        {
+          type: FRAMEWORKS_FILTER_TYPE_GROUP,
+          value: { data: 'group-1' },
+        },
+      ];
+
+      expect(utils.mapFiltersToGraphQLVariables(filters)).toStrictEqual({
+        group: 'group-1',
+      });
+    });
+
+    it('correctly processes framework include filters', () => {
+      const filters = [
+        {
+          type: FRAMEWORKS_FILTER_TYPE_FRAMEWORK,
+          value: { data: 'framework-1', operator: '=' },
+        },
+        {
+          type: FRAMEWORKS_FILTER_TYPE_FRAMEWORK,
+          value: { data: 'framework-2', operator: '=' },
+        },
+      ];
+
+      expect(utils.mapFiltersToGraphQLVariables(filters)).toStrictEqual({
+        frameworks: ['framework-1', 'framework-2'],
+      });
+    });
+
+    it('correctly processes framework exclude filters', () => {
+      const filters = [
+        {
+          type: FRAMEWORKS_FILTER_TYPE_FRAMEWORK,
+          value: { data: 'framework-1', operator: '!=' },
+        },
+        {
+          type: FRAMEWORKS_FILTER_TYPE_FRAMEWORK,
+          value: { data: 'framework-2', operator: '!=' },
+        },
+      ];
+
+      expect(utils.mapFiltersToGraphQLVariables(filters)).toStrictEqual({
+        frameworksNot: ['framework-1', 'framework-2'],
+      });
+    });
+
+    it('correctly processes mixed framework filters', () => {
+      const filters = [
+        {
+          type: FRAMEWORKS_FILTER_TYPE_FRAMEWORK,
+          value: { data: 'framework-1', operator: '=' },
+        },
+        {
+          type: FRAMEWORKS_FILTER_TYPE_FRAMEWORK,
+          value: { data: 'framework-2', operator: '!=' },
+        },
+      ];
+
+      expect(utils.mapFiltersToGraphQLVariables(filters)).toStrictEqual({
+        frameworks: ['framework-1'],
+        frameworksNot: ['framework-2'],
+      });
+    });
+
+    it('correctly processes all filter types together', () => {
+      const filters = [
+        {
+          type: FRAMEWORKS_FILTER_TYPE_PROJECT,
+          value: { data: 'project-1' },
+        },
+        {
+          type: FRAMEWORKS_FILTER_TYPE_GROUP,
+          value: { data: 'group-1' },
+        },
+        {
+          type: FRAMEWORKS_FILTER_TYPE_FRAMEWORK,
+          value: { data: 'framework-1', operator: '=' },
+        },
+        {
+          type: FRAMEWORKS_FILTER_TYPE_FRAMEWORK,
+          value: { data: 'framework-2', operator: '!=' },
+        },
+      ];
+
+      expect(utils.mapFiltersToGraphQLVariables(filters)).toStrictEqual({
+        project: 'project-1',
+        group: 'group-1',
+        frameworks: ['framework-1'],
+        frameworksNot: ['framework-2'],
+      });
     });
   });
 });

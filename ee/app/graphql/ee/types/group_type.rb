@@ -77,12 +77,16 @@ module EE
 
         field :vulnerability_identifier_search,
           [GraphQL::Types::String],
-          experiment: { milestone: '17.8' },
           resolver: ::Resolvers::Vulnerabilities::IdentifierSearchResolver,
           null: true,
-          description: 'Search for vulnerabilities by identifier. ' \
-                     'Feature flag `vulnerability_filtering_by_identifier_group` ' \
-                     'has to be enabled for the group.'
+          description: 'Search for vulnerabilities by identifier.'
+
+        field :vulnerability_namespace_statistic, ::Types::Security::VulnerabilityNamespaceStatisticType,
+          null: true,
+          description: 'Counts for each vulnerability severity in the group and its subgroups.',
+          authorize: :read_vulnerability_statistics,
+          skip_type_authorization: :read_vulnerability_statistics,
+          experiment: { milestone: '18.0' }
 
         field :vulnerability_severities_count, ::Types::VulnerabilitySeveritiesCountType,
           null: true,
@@ -119,14 +123,14 @@ module EE
               description: 'Plan from which to get billable members.'
           end
 
-        field :dora, ::Types::DoraType,
+        field :dora, ::Types::Analytics::Dora::GroupDoraType,
           null: true,
           method: :itself,
           description: "Group's DORA metrics."
 
-        field :dora_performance_score_counts, ::Types::Dora::PerformanceScoreCountType.connection_type,
+        field :dora_performance_score_counts, ::Types::Analytics::Dora::PerformanceScoreCountType.connection_type,
           null: true,
-          resolver: ::Resolvers::Dora::PerformanceScoresCountResolver, complexity: 10,
+          resolver: ::Resolvers::Analytics::Dora::PerformanceScoresCountResolver, complexity: 10,
           description: "Group's DORA scores for all projects by DORA key metric for the last complete month."
 
         field :external_audit_event_destinations,
@@ -160,13 +164,6 @@ module EE
           null: false,
           description: 'Indicates whether to regularly prune stale group runners. Defaults to false.',
           method: :allow_stale_runner_pruning?
-
-        field :cluster_agents,
-          ::Types::Clusters::AgentType.connection_type,
-          extras: [:lookahead],
-          null: true,
-          description: 'Cluster agents associated with projects in the group and its subgroups.',
-          resolver: ::Resolvers::Clusters::AgentsResolver
 
         field :enforce_free_user_cap,
           ::GraphQL::Types::Boolean,
@@ -313,22 +310,6 @@ module EE
           experiment: { milestone: '16.10' },
           description: 'Indicates if the GitLab Duo features enabled setting is enforced for all subgroups.'
 
-        field :marked_for_deletion_on, ::Types::TimeType,
-          null: true,
-          description: 'Date when group was scheduled to be deleted.',
-          experiment: { milestone: '16.11' }
-
-        field :is_adjourned_deletion_enabled, GraphQL::Types::Boolean,
-          null: false,
-          description: 'Indicates if delayed group deletion is enabled.',
-          method: :adjourned_deletion?,
-          experiment: { milestone: '16.11' }
-
-        field :permanent_deletion_date, GraphQL::Types::String,
-          null: true,
-          description: 'Date when group will be deleted if delayed group deletion is enabled.',
-          experiment: { milestone: '16.11' }
-
         field :pending_member_approvals,
           EE::Types::GitlabSubscriptions::MemberManagement::MemberApprovalType.connection_type,
           null: true,
@@ -363,6 +344,14 @@ module EE
           resolver: ::Resolvers::Issuables::CustomFieldResolver,
           experiment: { milestone: '17.6' }
 
+        field :project_compliance_requirements_status,
+          ::Types::ComplianceManagement::ComplianceFramework::ProjectRequirementStatusType.connection_type,
+          null: true,
+          description: 'Compliance standards adherence for the projects in a group and its subgroups.',
+          resolver: ::Resolvers::ComplianceManagement::ComplianceFramework::GroupProjectRequirementStatusResolver,
+          authorize: :read_compliance_adherence_report,
+          experiment: { milestone: '17.10' }
+
         def epics_enabled
           object.licensed_feature_available?(:epics)
         end
@@ -379,16 +368,11 @@ module EE
           }
         end
 
-        def marked_for_deletion_on
-          return unless group.adjourned_deletion?
+        def vulnerability_namespace_statistic
+          return unless ::Feature.enabled?(:security_inventory_dashboard, object)
+          return unless object.licensed_feature_available?(:security_inventory)
 
-          group.marked_for_deletion_on
-        end
-
-        def permanent_deletion_date
-          return unless group.adjourned_deletion?
-
-          group.permanent_deletion_date(Time.now.utc).strftime('%F')
+          object.vulnerability_namespace_statistic
         end
       end
     end

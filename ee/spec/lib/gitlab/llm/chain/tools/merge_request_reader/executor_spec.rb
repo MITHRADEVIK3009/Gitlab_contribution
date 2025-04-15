@@ -128,10 +128,6 @@ RSpec.describe Gitlab::Llm::Chain::Tools::MergeRequestReader::Executor, feature_
           let(:resource) { merge_request1 }
 
           it_behaves_like 'success response'
-          it_behaves_like 'updating chat storage message extras' do
-            let(:key) { 'resource_content' }
-            let(:expected_message_value) { 'Please use this information about identified merge request:' }
-          end
         end
 
         context 'when merge request is identified by iid' do
@@ -294,6 +290,7 @@ RSpec.describe Gitlab::Llm::Chain::Tools::MergeRequestReader::Executor, feature_
         it_behaves_like 'uses ai gateway agent prompt' do
           let(:prompt_class) { Gitlab::Llm::Chain::Tools::MergeRequestReader::Prompts::Anthropic }
           let(:unit_primitive) { 'merge_request_reader' }
+          let(:prompt_version) { '^1.0.0' }
         end
       end
     end

@@ -6,8 +6,6 @@ import CsvExportButton from 'ee/security_dashboard/components/shared/csv_export_
 import { TEST_HOST } from 'helpers/test_constants';
 import { createAlert } from '~/alert';
 import axios from '~/lib/utils/axios_utils';
-import { formatDate } from '~/lib/utils/datetime_utility';
-import downloader from '~/lib/utils/downloader';
 import {
   HTTP_STATUS_ACCEPTED,
   HTTP_STATUS_NOT_FOUND,
@@ -17,24 +15,23 @@ import {
 jest.mock('~/alert');
 jest.mock('~/lib/utils/downloader');
 
-const mockReportDate = formatDate(new Date(), 'isoDateTime');
 const vulnerabilitiesExportEndpoint = `${TEST_HOST}/vulnerability_findings.csv`;
 
-describe('Csv Button Export', () => {
-  let mock;
+describe('CsvExportButton', () => {
   let wrapper;
+  let mock;
 
-  const findCsvExportButton = () => wrapper.findComponent(GlButton);
+  const findButton = () => wrapper.findComponent(GlButton);
 
   const createComponent = () => {
-    return shallowMount(CsvExportButton, {
+    wrapper = shallowMount(CsvExportButton, {
       provide: {
         vulnerabilitiesExportEndpoint,
       },
     });
   };
 
-  const mockCsvExportRequest = (download, status = 'finished') => {
+  const mockSyncExportRequest = (download, status = 'finished') => {
     mock
       .onPost(vulnerabilitiesExportEndpoint)
       .reply(HTTP_STATUS_ACCEPTED, { _links: { self: 'status/url' } });
@@ -42,68 +39,112 @@ describe('Csv Button Export', () => {
     mock.onGet('status/url').reply(HTTP_STATUS_OK, { _links: { download }, status });
   };
 
-  describe('when the user sees the button for the first time', () => {
+  const mockAsyncExportRequest = (status = HTTP_STATUS_ACCEPTED) => {
+    mock.onPost(vulnerabilitiesExportEndpoint, { send_email: true }).reply(status);
+  };
+
+  beforeEach(() => {
+    mock = new MockAdapter(axios);
+  });
+
+  afterEach(() => {
+    mock.restore();
+  });
+
+  describe('asynchronous export', () => {
+    describe.each`
+      entity
+      ${'group'}
+      ${'project'}
+    `('CsvExportButton for $entity dashboard', ({ entity }) => {
+      beforeEach(() => {
+        createComponent();
+      });
+
+      it(`sends async export request and shows success alert for ${entity}`, async () => {
+        mockAsyncExportRequest();
+
+        findButton().vm.$emit('click');
+        await axios.waitForAll();
+
+        expect(mock.history.post[0].data).toBe(JSON.stringify({ send_email: true }));
+        expect(createAlert).toHaveBeenCalledWith({
+          message: 'The report is being generated and will be sent to your email.',
+          variant: 'info',
+          dismissible: true,
+        });
+      });
+
+      it(`shows error alert when async export fails for ${entity}`, async () => {
+        mockAsyncExportRequest(HTTP_STATUS_NOT_FOUND);
+
+        findButton().vm.$emit('click');
+        await axios.waitForAll();
+
+        expect(createAlert).toHaveBeenCalledWith({
+          message: 'There was an error while generating the report.',
+          variant: 'danger',
+          dismissible: true,
+        });
+      });
+    });
+  });
+
+  describe('button loading state', () => {
     beforeEach(() => {
-      mock = new MockAdapter(axios);
-      wrapper = createComponent();
+      createComponent();
     });
 
-    it('renders correctly', () => {
-      expect(findCsvExportButton().text()).toBe('Export');
-    });
-
-    it('will start the download when clicked', async () => {
+    it('toggles loading and icon correctly', async () => {
       const url = 'download/url';
-      mockCsvExportRequest(url);
+      mockSyncExportRequest(url);
 
-      findCsvExportButton().vm.$emit('click');
-      await axios.waitForAll();
-
-      expect(mock.history.post).toHaveLength(1); // POST is the create report endpoint.
-      expect(mock.history.get).toHaveLength(1); // GET is the poll endpoint.
-      expect(downloader).toHaveBeenCalledTimes(1);
-      expect(downloader).toHaveBeenCalledWith({
-        fileName: `csv-export-${mockReportDate}.csv`,
-        url,
-      });
-    });
-
-    it('shows the alert error when the export job status is failed', async () => {
-      mockCsvExportRequest('', 'failed');
-
-      findCsvExportButton().vm.$emit('click');
-      await axios.waitForAll();
-
-      expect(downloader).not.toHaveBeenCalled();
-      expect(createAlert).toHaveBeenCalledWith({
-        message: 'There was an error while generating the report.',
-      });
-    });
-
-    it('shows the alert error when backend fails to generate the export', async () => {
-      mock.onPost(vulnerabilitiesExportEndpoint).reply(HTTP_STATUS_NOT_FOUND, {});
-
-      findCsvExportButton().vm.$emit('click');
-      await axios.waitForAll();
-
-      expect(createAlert).toHaveBeenCalledWith({
-        message: 'There was an error while generating the report.',
-      });
-    });
-
-    it('displays the export icon when not loading and the loading icon when loading', async () => {
-      expect(findCsvExportButton().props()).toMatchObject({
-        icon: 'export',
-        loading: false,
-      });
-
-      findCsvExportButton().vm.$emit('click');
+      findButton().vm.$emit('click');
       await nextTick();
 
-      expect(findCsvExportButton().props()).toMatchObject({
-        icon: '',
+      expect(findButton().props()).toMatchObject({
         loading: true,
+        icon: '',
       });
+
+      await axios.waitForAll();
+
+      expect(findButton().props()).toMatchObject({
+        loading: false,
+        icon: 'export',
+      });
+    });
+  });
+
+  describe('tooltip', () => {
+    describe.each`
+      entity
+      ${'group'}
+      ${'project'}
+    `('when async export is enabled for $entity', ({ entity }) => {
+      it(`shows "Send as CSV to email" for ${entity}`, () => {
+        createComponent();
+
+        expect(findButton().attributes('title')).toBe('Send as CSV to email');
+      });
+    });
+  });
+
+  describe('button disabled state', () => {
+    it('enables the button when vulnerabilitiesExportEndpoint is provided', () => {
+      createComponent();
+
+      expect(findButton().props('disabled')).toBe(false);
+    });
+
+    it('disables the button when vulnerabilitiesExportEndpoint is not provided', () => {
+      wrapper = shallowMount(CsvExportButton, {
+        provide: {
+          vulnerabilitiesExportEndpoint: null,
+        },
+      });
+
+      expect(findButton().props('disabled')).toBe(true);
     });
   });
 });

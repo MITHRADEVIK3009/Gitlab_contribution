@@ -58,10 +58,8 @@ module EE
       before_save :set_next_execution_timestamp_to_now, if: ->(project) { project.mirror? && project.mirror_changed? && project.import_state }
 
       after_create :create_security_setting, unless: :security_setting
-      after_save :save_verification_details
 
       belongs_to :mirror_user, class_name: 'User'
-      belongs_to :deleting_user, foreign_key: 'marked_for_deletion_by_user_id', class_name: 'User'
 
       has_one :wiki_repository, class_name: 'Projects::WikiRepository', inverse_of: :project
       has_one :push_rule, ->(project) { project&.feature_available?(:push_rules) ? all : none }, inverse_of: :project
@@ -71,21 +69,22 @@ module EE
       has_one :google_cloud_platform_artifact_registry_integration, class_name: 'Integrations::GoogleCloudPlatform::ArtifactRegistry'
       has_one :google_cloud_platform_workload_identity_federation_integration, class_name: 'Integrations::GoogleCloudPlatform::WorkloadIdentityFederation'
       has_one :git_guardian_integration, class_name: 'Integrations::GitGuardian'
+      has_one :amazon_q_integration, class_name: 'Integrations::AmazonQ'
 
       has_one :status_page_setting, inverse_of: :project, class_name: 'StatusPage::ProjectSetting'
       has_many :compliance_framework_settings, class_name: 'ComplianceManagement::ComplianceFramework::ProjectSettings', inverse_of: :project
       has_many :compliance_management_frameworks, through: :compliance_framework_settings, source: 'compliance_management_framework'
       has_one :security_setting, class_name: 'ProjectSecuritySetting'
-      has_one :vulnerability_statistic, class_name: 'Vulnerabilities::Statistic'
+      has_one :vulnerability_statistic, class_name: 'Vulnerabilities::Statistic', foreign_key: :project_id, inverse_of: :project
       has_one :security_statistics, class_name: 'Security::ProjectStatistics'
 
       has_one :dependency_proxy_packages_setting, class_name: '::DependencyProxy::Packages::Setting', inverse_of: :project
       has_many :zoekt_repositories, class_name: '::Search::Zoekt::Repository', inverse_of: :project
       has_one :secrets_manager, class_name: '::SecretsManagement::ProjectSecretsManager'
 
-      has_many :approvers, as: :target, dependent: :destroy
+      has_many :approvers, as: :target, dependent: :destroy # rubocop:disable Cop/ActiveRecordDependent -- legacy usage
       has_many :approver_users, through: :approvers, source: :user
-      has_many :approver_groups, as: :target, dependent: :destroy
+      has_many :approver_groups, as: :target, dependent: :destroy # rubocop:disable Cop/ActiveRecordDependent -- legacy usage
       has_many :approval_rules, class_name: 'ApprovalProjectRule', extend: FilterByBranch
       # NOTE: This was added to avoid N+1 queries when we load list of MergeRequests
       has_many :regular_or_any_approver_approval_rules, -> { regular_or_any_approver.order(rule_type: :desc, id: :asc) }, class_name: 'ApprovalProjectRule', extend: FilterByBranch
@@ -99,14 +98,14 @@ module EE
 
       # the rationale behind vulnerabilities and vulnerability_findings can be found here:
       # https://gitlab.com/gitlab-org/gitlab/issues/10252#terminology
-      has_many :vulnerabilities, dependent: :destroy
+      has_many :vulnerabilities, dependent: :destroy # rubocop:disable Cop/ActiveRecordDependent -- legacy usage
       has_many :vulnerability_reads, class_name: 'Vulnerabilities::Read'
       has_many :vulnerability_feedback, class_name: 'Vulnerabilities::Feedback'
       has_many :vulnerability_historical_statistics, class_name: 'Vulnerabilities::HistoricalStatistic'
       has_many :vulnerability_findings,
         class_name: 'Vulnerabilities::Finding',
         inverse_of: :project,
-        dependent: :destroy do
+        dependent: :destroy do # rubocop:disable Cop/ActiveRecordDependent -- legacy usage
           def lock_for_confirmation!(id)
             where(vulnerability_id: nil).lock.find(id)
           end
@@ -115,6 +114,7 @@ module EE
       has_many :vulnerability_scanners, class_name: 'Vulnerabilities::Scanner'
       has_many :vulnerability_exports, class_name: 'Vulnerabilities::Export'
       has_many :vulnerability_remediations, class_name: 'Vulnerabilities::Remediation', inverse_of: :project
+      has_many :vulnerability_archives, class_name: 'Vulnerabilities::Archive'
 
       has_many :workspaces, class_name: 'RemoteDevelopment::Workspace', inverse_of: :project
 
@@ -135,7 +135,7 @@ module EE
         class_name: 'Security::ScanResultPolicyRead',
         foreign_key: 'project_id',
         inverse_of: :project,
-        dependent: :delete_all
+        dependent: :delete_all # rubocop:disable Cop/ActiveRecordDependent -- legacy usage
       has_many :scan_result_policy_violations,
         class_name: 'Security::ScanResultPolicyViolation',
         foreign_key: 'project_id',
@@ -144,6 +144,9 @@ module EE
       has_many :security_policy_project_links, class_name: 'Security::PolicyProjectLink', inverse_of: :project
       has_many :security_policies, class_name: 'Security::Policy', through: :security_policy_project_links
       has_many :vulnerability_management_policies, -> { type_vulnerability_management_policy },
+        class_name: 'Security::Policy', through: :security_policy_project_links, source: :security_policy
+
+      has_many :approval_policies, -> { type_approval_policy },
         class_name: 'Security::Policy', through: :security_policy_project_links, source: :security_policy
 
       has_many :approval_policy_rule_project_links,
@@ -213,6 +216,14 @@ module EE
 
       has_many :project_control_compliance_statuses,
         class_name: 'ComplianceManagement::ComplianceFramework::ProjectControlComplianceStatus'
+      has_many :project_requirement_compliance_statuses,
+        class_name: 'ComplianceManagement::ComplianceFramework::ProjectRequirementComplianceStatus'
+
+      # WIP v2 approval rules as part of https://gitlab.com/groups/gitlab-org/-/epics/12955
+      has_many :v2_approval_rules_projects, class_name: 'MergeRequests::ApprovalRulesProject', inverse_of: :project
+      has_many :v2_approval_rules, through: :v2_approval_rules_projects, class_name: 'MergeRequests::ApprovalRule', source: :approval_rule
+
+      has_many :member_approvals, through: :members_and_requesters, class_name: '::GitlabSubscriptions::MemberManagement::MemberApproval'
 
       elastic_index_dependant_association :issues, on_change: :visibility_level
       elastic_index_dependant_association :issues, on_change: :archived
@@ -301,11 +312,9 @@ module EE
           project_features: { builds_access_level: ::ProjectFeature::ENABLED }
         )
       end
-      scope :aimed_for_deletion, ->(date) { where('marked_for_deletion_at <= ?', date).without_deleted }
       scope :with_repos_templates, -> { where(namespace_id: ::Gitlab::CurrentSettings.current_application_settings.custom_project_templates_group_id) }
       scope :with_groups_level_repos_templates, -> { joins("INNER JOIN namespaces ON projects.namespace_id = namespaces.custom_project_templates_group_id") }
       scope :with_designs, -> { where(id: ::DesignManagement::Design.select(:project_id).distinct) }
-      scope :with_deleting_user, -> { includes(:deleting_user) }
       scope :with_compliance_framework_settings, -> { preload(:compliance_framework_settings) }
       scope :with_compliance_management_frameworks, -> { preload(:compliance_management_frameworks) }
       scope :has_vulnerabilities, -> { joins(:project_setting).merge(::ProjectSetting.has_vulnerabilities) }
@@ -317,10 +326,6 @@ module EE
       scope :with_security_setting, -> { preload(:security_setting) }
       scope :without_security_setting, -> { left_outer_joins(:security_setting).where(project_security_settings: { project_id: nil }) }
       scope :with_scan_result_policy_reads, -> { preload(:scan_result_policy_reads) }
-
-      scope :by_marked_for_deletion_on, ->(marked_for_deletion_on) do
-        where(marked_for_deletion_at: marked_for_deletion_on)
-      end
 
       scope :with_total_repository_size_greater_than, ->(value) do
         statistics = ::ProjectStatistics.arel_table
@@ -395,6 +400,13 @@ module EE
            .where(index_statuses: { project_id: nil })
       }
 
+      scope :with_existing_dora_records, ->(from, to) do
+        condition = Dora::DailyMetrics.in_range_of(from, to)
+                                      .where(::Project.arel_table[:id].eq(Dora::DailyMetrics.arel_table[:project_id]))
+
+        where(condition.arel.exists)
+      end
+
       scope :with_dora_scores_for_date, ->(date) do
         joins(:dora_performance_scores).where(dora_performance_scores: { date: date })
       end
@@ -420,9 +432,10 @@ module EE
           :repository_languages, :group, namespace: :owner)
       end
 
-      scope :without_zoekt_repositories, -> do
-        left_joins(:zoekt_repositories).where(zoekt_repositories: { id: nil })
-      end
+      scope :without_zoekt_repositories_for_index, ->(index_id) {
+        where("NOT EXISTS (SELECT 1 FROM zoekt_repositories WHERE zoekt_repositories.project_id = projects.id " \
+          "AND zoekt_repositories.zoekt_index_id = ?)", index_id)
+      }
 
       delegate :shared_runners_seconds, to: :statistics, allow_nil: true
 
@@ -485,10 +498,6 @@ module EE
 
       alias_attribute :fallback_approvals_required, :approvals_before_merge
 
-      ## marked_for_deletion_at is deprecated in our v5 REST API in favor of marked_for_deletion_on
-      ## https://docs.gitlab.com/ee/api/projects.html#removals-in-api-v5
-      alias_attribute :marked_for_deletion_on, :marked_for_deletion_at
-
       with_replicator Geo::ProjectRepositoryReplicator
 
       def security_statistics
@@ -499,7 +508,7 @@ module EE
         compliance_framework_settings
           .joins(:compliance_management_framework)
           .where.not(compliance_management_framework: { pipeline_configuration_full_path: nil })
-          .order(created_at: :asc)
+          .order('project_compliance_framework_settings.created_at' => :asc)
           .pick(:pipeline_configuration_full_path)
       end
 
@@ -510,10 +519,9 @@ module EE
       def jira_issue_association_required_to_merge_enabled?
         strong_memoize(:jira_issue_association_required_to_merge_enabled) do
           next false unless jira_issues_integration_available?
-          next false unless jira_integration&.active?
           next false unless feature_available?(:jira_issue_association_enforcement)
 
-          true
+          jira_integration&.active?
         end
       end
 
@@ -545,6 +553,12 @@ module EE
         return false unless group
 
         root_ancestor.custom_roles_enabled?
+      end
+
+      def project_epics_enabled?
+        return group.project_epics_enabled? if group
+
+        ::Feature.enabled?(:project_work_item_epics, self, type: :beta)
       end
     end
 
@@ -734,7 +748,7 @@ module EE
       mirror? && !empty_repo?
     end
 
-    def fetch_mirror(forced: false, check_tags_changed: false)
+    def fetch_mirror(forced: false)
       return unless mirror?
 
       # Only send the password if it's needed
@@ -745,10 +759,7 @@ module EE
           username_only_import_url
         end
 
-      repository.fetch_upstream(url,
-        forced: forced,
-        check_tags_changed: check_tags_changed
-      )
+      repository.fetch_upstream(url, forced: forced)
     end
 
     def can_override_approvers?
@@ -853,7 +864,15 @@ module EE
     override :triggered_hooks
     def triggered_hooks(scope, data)
       triggered = super
-      triggered.add_hooks(group_hooks) if group && feature_available?(:group_webhooks)
+
+      if group && feature_available?(:group_webhooks)
+        if scope == :resource_access_token_hooks &&
+            data[:interval] != :seven_days
+          triggered.add_hooks(group_webhooks_including_extended_token_expiry)
+        else
+          triggered.add_hooks(group_hooks)
+        end
+      end
 
       triggered
     end
@@ -999,7 +1018,7 @@ module EE
       strong_memoize(:repository_size_checker) do
         root_namespace = namespace.root_ancestor
 
-        if ::Namespaces::Storage::Enforcement.enforce_limit?(root_namespace)
+        if ::Namespaces::Storage::NamespaceLimit::Enforcement.enforce_limit?(root_namespace)
           ::Namespaces::Storage::RootSize.new(root_namespace)
         else
           ::Gitlab::RepositorySizeChecker.new(
@@ -1123,31 +1142,34 @@ module EE
       geo_primary_http_url_to_repo(self)
     end
 
+    override :adjourned_deletion?
     def adjourned_deletion?
-      feature_available?(:adjourned_deletion_for_projects_and_groups) &&
-        adjourned_deletion_configured?
+      return super unless feature_available?(:adjourned_deletion_for_projects_and_groups)
+
+      adjourned_deletion_configured?
     end
 
+    override :adjourned_deletion_configured?
     def adjourned_deletion_configured?
-      ::Gitlab::CurrentSettings.deletion_adjourned_period > 0 &&
-        !personal?
+      return super unless License.feature_available?(:adjourned_deletion_for_projects_and_groups)
+
+      ::Gitlab::CurrentSettings.deletion_adjourned_period > 0 && !personal?
     end
 
+    override :marked_for_deletion?
     def marked_for_deletion?
-      marked_for_deletion_at.present? &&
-        License.feature_available?(:adjourned_deletion_for_projects_and_groups)
+      return super unless License.feature_available?(:adjourned_deletion_for_projects_and_groups)
+
+      marked_for_deletion_at.present?
     end
 
+    override :self_or_ancestor_marked_for_deletion
     def self_or_ancestor_marked_for_deletion
-      return unless feature_available?(:adjourned_deletion_for_projects_and_groups)
+      return super unless feature_available?(:adjourned_deletion_for_projects_and_groups)
       return self if marked_for_deletion?
 
       ancestors(hierarchy_order: :asc)
         .joins(:deletion_schedule).first
-    end
-
-    def permanent_deletion_date(date)
-      date + ::Gitlab::CurrentSettings.deletion_adjourned_period.days
     end
 
     def disable_overriding_approvers_per_merge_request
@@ -1222,7 +1244,7 @@ module EE
     end
 
     def prevent_merge_without_jira_issue?
-      jira_issue_association_required_to_merge_enabled? && prevent_merge_without_jira_issue
+      prevent_merge_without_jira_issue && jira_issue_association_required_to_merge_enabled?
     end
 
     def licensed_feature_available?(feature, user = nil)
@@ -1461,6 +1483,26 @@ module EE
       !::Integrations::JiraCloudApp.blocked_by_settings? && super
     end
 
+    def pages_parallel_deployments_limit
+      actual_limits.active_versioned_pages_deployments_limit_by_namespace
+    end
+    strong_memoize_attr :pages_parallel_deployments_limit
+
+    def pages_parallel_deployments_count
+      ::PagesDeployment.count_versioned_deployments_for(self, pages_parallel_deployments_limit + 1)
+    end
+    strong_memoize_attr :pages_parallel_deployments_count
+
+    def pages_domain_level_parallel_deployments_count
+      return pages_parallel_deployments_count if pages_unique_domain_enabled?
+
+      ::PagesDeployment.count_versioned_deployments_for(
+        root_ancestor.all_projects.with_namespace_domain_pages,
+        pages_parallel_deployments_limit + 1
+      )
+    end
+    strong_memoize_attr :pages_domain_level_parallel_deployments_count
+
     private
 
     def path_locks_changed_epoch_cache_key
@@ -1514,6 +1556,10 @@ module EE
 
     def group_hooks
       GroupHook.where(group_id: group.self_and_ancestors)
+    end
+
+    def group_webhooks_including_extended_token_expiry
+      GroupHook.where(group_id: group.groups_for_extended_webhook_execution_on_token_expiry)
     end
 
     def set_override_pull_mirror_available

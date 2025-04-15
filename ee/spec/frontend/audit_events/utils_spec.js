@@ -5,8 +5,10 @@ import {
   createAuditEventSearchQuery,
   mapAllMutationErrors,
   mapItemHeadersToFormData,
+  getFormattedFormItem,
 } from 'ee/audit_events/utils';
 import { destinationDeleteMutationPopulator, mockExternalDestinationHeader } from './mock_data';
+import { mockHttpTypeDestination } from './mock_data/consolidated_api';
 
 describe('Audit Event Utils', () => {
   describe('getTypeFromEntityType', () => {
@@ -155,6 +157,18 @@ describe('Audit Event Utils', () => {
         },
       ]);
     });
+
+    it('returns headers when response is from the consolidated api', () => {
+      expect(mapItemHeadersToFormData(mockHttpTypeDestination[0])).toStrictEqual([
+        {
+          id: null,
+          name: 'key1',
+          value: 'test',
+          active: true,
+          validationErrors: { name: '' },
+        },
+      ]);
+    });
   });
 
   describe('mapAllMutationErrors', () => {
@@ -191,6 +205,20 @@ describe('Audit Event Utils', () => {
       await expect(
         mapAllMutationErrors(mutations, 'externalAuditEventDestinationDestroy'),
       ).resolves.toStrictEqual(errors);
+    });
+  });
+
+  describe('getFormattedFormItem', () => {
+    it('returns the formItem in the format that the form components expect', () => {
+      expect(getFormattedFormItem(mockHttpTypeDestination[0])).toEqual(
+        expect.objectContaining({
+          namespaceFilter: {
+            __typename: 'GroupAuditEventNamespaceFilter',
+            id: 'gid://gitlab/AuditEvents::Group::NamespaceFilter/1',
+            namespace: 'myGroup/project1',
+          },
+        }),
+      );
     });
   });
 });

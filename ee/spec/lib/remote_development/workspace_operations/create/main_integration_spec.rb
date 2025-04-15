@@ -15,7 +15,7 @@ RSpec.describe ::RemoteDevelopment::WorkspaceOperations::Create::Main, :freeze_t
   let(:random_string) { 'abcdef' }
   let(:project_ref) { 'master' }
   let(:devfile_path) { '.devfile.yaml' }
-  let(:devfile_fixture_name) { 'example.devfile.yaml' }
+  let(:devfile_fixture_name) { 'example.devfile.yaml.erb' }
   let(:devfile_yaml) { read_devfile_yaml(devfile_fixture_name) }
   let(:expected_processed_devfile) { example_processed_devfile }
   let(:workspace_root) { '/projects' }
@@ -27,7 +27,7 @@ RSpec.describe ::RemoteDevelopment::WorkspaceOperations::Create::Main, :freeze_t
     ]
   end
 
-  let(:default_devfile_yaml) { ::RemoteDevelopment::Settings::DefaultSettings::DEFAULT_DEVFILE_YAML }
+  let(:default_devfile_yaml) { example_default_devfile_yaml }
 
   let(:project) do
     files = devfile_path.nil? ? {} : { devfile_path => devfile_yaml }
@@ -53,14 +53,14 @@ RSpec.describe ::RemoteDevelopment::WorkspaceOperations::Create::Main, :freeze_t
   end
 
   let(:tools_injector_image_from_settings) do
-    "registry.gitlab.com/gitlab-org/workspaces/gitlab-workspaces-tools:4.0.0"
+    RemoteDevelopment::WorkspaceOperations::WorkspaceOperationsConstants::WORKSPACE_TOOLS_IMAGE
   end
 
-  let(:vscode_extensions_gallery) do
+  let(:vscode_extension_marketplace) do
     {
       service_url: "https://open-vsx.org/vscode/gallery",
       item_url: "https://open-vsx.org/vscode/item",
-      resource_url_template: "https://open-vsx.org/vscode/asset/{publisher}/{name}/{version}/Microsoft.VisualStudio.Code.WebResources/{path}"
+      resource_url_template: "https://open-vsx.org/vscode/unpkg/{publisher}/{name}/{versionRaw}/{path}"
     }
   end
 
@@ -72,15 +72,15 @@ RSpec.describe ::RemoteDevelopment::WorkspaceOperations::Create::Main, :freeze_t
     }
   end
 
-  let(:vscode_extensions_gallery_metadata_enabled) { false }
+  let(:vscode_extension_marketplace_metadata_enabled) { false }
 
   let(:context) do
     {
       user: user,
       params: params,
       settings: settings,
-      vscode_extensions_gallery: vscode_extensions_gallery,
-      vscode_extensions_gallery_metadata: { enabled: vscode_extensions_gallery_metadata_enabled }
+      vscode_extension_marketplace: vscode_extension_marketplace,
+      vscode_extension_marketplace_metadata: { enabled: vscode_extension_marketplace_metadata_enabled }
     }
   end
 
@@ -113,6 +113,7 @@ RSpec.describe ::RemoteDevelopment::WorkspaceOperations::Create::Main, :freeze_t
         # noinspection RubyResolve
         expect(workspace.desired_state_updated_at).to eq(Time.current)
         expect(workspace.actual_state).to eq(RemoteDevelopment::WorkspaceOperations::States::CREATION_REQUESTED)
+        expect(workspace.actual_state_updated_at).to eq(Time.current)
         expect(workspace.name).to eq("workspace-#{agent.id}-#{user.id}-#{random_string}")
         namespace_prefix = RemoteDevelopment::WorkspaceOperations::Create::CreateConstants::NAMESPACE_PREFIX
         expect(workspace.namespace).to eq("#{namespace_prefix}-#{agent.id}-#{user.id}-#{random_string}")
@@ -135,7 +136,8 @@ RSpec.describe ::RemoteDevelopment::WorkspaceOperations::Create::Main, :freeze_t
             RemoteDevelopment::WorkspaceVariable.where(
               workspace: workspace,
               key: variable[:key],
-              variable_type: RemoteDevelopment::Enums::Workspace::WORKSPACE_VARIABLE_TYPES_FOR_GRAPHQL[variable[:type]]
+              variable_type:
+                RemoteDevelopment::Enums::WorkspaceVariable::WORKSPACE_VARIABLE_TYPES_FOR_GRAPHQL[variable[:type]]
             ).first&.value
           ).to eq(variable[:value])
         end
@@ -166,14 +168,14 @@ RSpec.describe ::RemoteDevelopment::WorkspaceOperations::Create::Main, :freeze_t
     end
 
     context 'when devfile is not valid', :aggregate_failures do
-      let(:devfile_fixture_name) { 'example.invalid-components-entry-missing-devfile.yaml' }
+      let(:devfile_fixture_name) { 'example.invalid-components-entry-missing-devfile.yaml.erb' }
 
       it 'does not create the workspace and returns error' do
         expect { response }.not_to change { RemoteDevelopment::Workspace.count }
 
         expect(response).to eq({
           status: :error,
-          message: "Workspace create post flatten devfile validation failed: No components present in devfile",
+          message: "Workspace create devfile validation failed: No components present in devfile",
           reason: :bad_request
         })
       end
@@ -220,9 +222,9 @@ RSpec.describe ::RemoteDevelopment::WorkspaceOperations::Create::Main, :freeze_t
     end
   end
 
-  context "when vscode_extensions_gallery_metadata Web IDE setting is disabled" do
+  context "when vscode_extension_marketplace_metadata Web IDE setting is disabled" do
     let(:tools_injector_image_from_settings) { 'my/awesome/image:42' }
-    let(:vscode_extensions_gallery_metadata_enabled) { false }
+    let(:vscode_extension_marketplace_metadata_enabled) { false }
 
     it 'uses image override' do
       tools_injector_component_name =

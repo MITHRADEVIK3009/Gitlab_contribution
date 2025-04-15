@@ -955,10 +955,10 @@ RSpec.describe EE::NotificationService, :mailer, feature_category: :team_plannin
       end
 
       context 'with a group' do
-        let(:group) { create(:group) }
-        let(:project) { create(:project, group: group) }
-        let(:owner) { create(:user) }
-        let(:blocked_owner) { create(:user, :blocked) }
+        let_it_be(:group) { create(:group) }
+        let_it_be(:project) { create(:project, group: group) }
+        let_it_be(:owner) { create(:user) }
+        let_it_be(:blocked_owner) { create(:user, :blocked) }
 
         before do
           group.add_owner(owner)

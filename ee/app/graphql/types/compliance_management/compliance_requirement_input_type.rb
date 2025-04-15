@@ -15,10 +15,10 @@ module Types
         required: false,
         description: 'New description for the compliance requirement.'
 
-      argument :control_expression,
-        GraphQL::Types::String,
+      argument :compliance_requirements_controls,
+        [::Types::ComplianceManagement::ComplianceRequirementsControlInputType],
         required: false,
-        description: 'Control expression for the compliance requirement.'
+        description: 'Compliance controls of the compliance requirement.'
     end
   end
 end

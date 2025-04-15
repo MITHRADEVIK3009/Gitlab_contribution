@@ -2,6 +2,7 @@
 
 class SearchController < ApplicationController
   include ControllerWithCrossProjectAccessCheck
+  include SafeFormatHelper
   include SearchHelper
   include ProductAnalyticsTracking
   include Gitlab::InternalEventsTracking
@@ -139,7 +140,11 @@ class SearchController < ApplicationController
   def authenticate?
     return false if action_name == 'opensearch'
     return true if public_visibility_restricted?
-    return true if search_service.global_search? && ::Feature.enabled?(:block_anonymous_global_searches, type: :ops)
+
+    if search_service.global_search? && ::Gitlab::CurrentSettings.global_search_block_anonymous_searches_enabled?
+      return true
+    end
+
     return true if ::Feature.disabled?(:allow_anonymous_searches, type: :ops)
 
     false
@@ -183,9 +188,9 @@ class SearchController < ApplicationController
     return if params[:scope] == 'blobs'
     return unless params[:search].present?
 
-    if CODE_SEARCH_LITERALS.any? { |literal| literal.in? params[:search] }
-      redirect_to search_path(safe_params.except(:controller, :action).merge(scope: 'blobs'))
-    end
+    return unless CODE_SEARCH_LITERALS.any? { |literal| literal.in? params[:search] }
+
+    redirect_to search_path(safe_params.except(:controller, :action).merge(scope: 'blobs'))
   end
 
   # overridden in EE
@@ -232,14 +237,15 @@ class SearchController < ApplicationController
     return false unless commit.present?
 
     link = search_path(safe_params.merge(force_search_results: true))
-    flash[:notice] = ERB::Util.html_escape(
+    search_link = helpers.link_to('', link)
+
+    flash[:notice] = safe_format(
       _(
         "You have been redirected to the only result; " \
           "see the %{a_start}search results%{a_end} instead."
-      )
-    ) % {
-      a_start: "<a href=\"#{link}\"><u>".html_safe, a_end: '</u></a>'.html_safe
-    }
+      ),
+      tag_pair(search_link, :a_start, :a_end)
+    )
     redirect_to project_commit_path(@project, commit)
 
     true
@@ -260,10 +266,12 @@ class SearchController < ApplicationController
     payload[:metadata] ||= {}
     payload[:metadata].merge!(payload_metadata)
 
-    if search_service.abuse_detected?
-      payload[:metadata]['abuse.confidence'] = Gitlab::Abuse.confidence(:certain)
-      payload[:metadata]['abuse.messages'] = search_service.abuse_messages
-    end
+    return unless search_service.abuse_detected?
+
+    payload[:metadata]['abuse.confidence'] = Gitlab::Abuse.confidence(:certain)
+    payload[:metadata]['abuse.messages'] = search_service.abuse_messages
+  rescue ActiveRecord::QueryCanceled # rubocop:disable Database/RescueQueryCanceled -- Safetynet on timeout during instrumentation
+    payload
   end
 
   def payload_metadata

@@ -15,7 +15,10 @@ import { TYPENAME_MEMBER_ROLE } from '~/graphql_shared/constants';
 import { convertToGraphQLId } from '~/graphql_shared/utils';
 import DeleteRoleModal from '../delete_role_modal.vue';
 import memberRoleQuery from '../../graphql/role_details/member_role.query.graphql';
+import adminRoleQuery from '../../graphql/admin_role/role.query.graphql';
 import DetailsTab from './details_tab.vue';
+
+export const DETAILS_QUERYSTRING = 'from_details';
 
 export default {
   components: {
@@ -39,6 +42,10 @@ export default {
       type: String,
       required: true,
     },
+    isAdminRole: {
+      type: Boolean,
+      required: true,
+    },
   },
   data() {
     return {
@@ -48,8 +55,9 @@ export default {
   },
   apollo: {
     memberRole: {
-      query: memberRoleQuery,
-      errorPolicy: 'none', // This is needed to stop the result() block from being called when there's an error.
+      query() {
+        return this.isAdminRole ? adminRoleQuery : memberRoleQuery;
+      },
       variables() {
         return { id: convertToGraphQLId(TYPENAME_MEMBER_ROLE, this.roleId) };
       },
@@ -88,6 +96,9 @@ export default {
     hasAssignedUsers() {
       return this.role.usersCount > 0;
     },
+    editRolePath() {
+      return `${this.role.editPath}?${DETAILS_QUERYSTRING}`;
+    },
   },
   methods: {
     navigateToListPage() {
@@ -112,7 +123,7 @@ export default {
         <gl-button
           v-gl-tooltip="s__('MemberRole|Edit role')"
           icon="pencil"
-          :href="role.editPath"
+          :href="editRolePath"
           class="gl-ml-2"
           data-testid="edit-button"
         />

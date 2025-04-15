@@ -17,6 +17,7 @@ class AuditEventFinder
   # @option params [DateTime] :created_after from created_at date
   # @option params [DateTime] :created_before to created_at date
   # @option params [String] :sort order by field_direction (e.g. created_asc)
+  #   still needs feature flag and other settings for offset optimization to kick in
   #
   # @return [AuditEventFinder]
   def initialize(level:, params: {})
@@ -33,12 +34,16 @@ class AuditEventFinder
     audit_events = by_created_at(audit_events)
     audit_events = by_author(audit_events)
 
+    if AuditEvents::OffsetOptimization.should_use_offset_optimization?(params)
+      return AuditEvents::OffsetOptimization.paginate_with_offset_optimization(audit_events, params)
+    end
+
     sort(audit_events)
   end
 
   private
 
-  attr_reader :level, :params
+  attr_reader :level, :params, :optimize_offset
 
   def init_collection
     raise InvalidLevelTypeError unless valid_level_type?

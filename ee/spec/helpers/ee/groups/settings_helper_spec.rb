@@ -43,42 +43,8 @@ RSpec.describe EE::Groups::SettingsHelper do
     it 'returns the expected data' do
       expect(group_ai_general_settings_helper_data).to include(
         on_general_settings_page: 'true',
-        configuration_settings_path: helper.group_settings_gitlab_duo_path(group),
         base_data: 'data'
       )
-    end
-
-    context 'when group is root and has gitlab.com subscription' do
-      before do
-        allow(group).to receive(:root?).and_return(true)
-        allow(helper).to receive(:gitlab_com_subscription?).and_return(true)
-      end
-
-      it 'sets show_redirect_banner to true' do
-        expect(group_ai_general_settings_helper_data[:show_redirect_banner]).to eq('true')
-      end
-    end
-
-    context 'when group is not root' do
-      before do
-        allow(group).to receive(:root?).and_return(false)
-        allow(helper).to receive(:gitlab_com_subscription?).and_return(true)
-      end
-
-      it 'sets show_redirect_banner to false' do
-        expect(group_ai_general_settings_helper_data[:show_redirect_banner]).to eq('false')
-      end
-    end
-
-    context 'when group does not have gitlab.com subscription' do
-      before do
-        allow(group).to receive(:root?).and_return(true)
-        allow(helper).to receive(:gitlab_com_subscription?).and_return(false)
-      end
-
-      it 'sets show_redirect_banner to false' do
-        expect(group_ai_general_settings_helper_data[:show_redirect_banner]).to eq('false')
-      end
     end
   end
 
@@ -124,11 +90,16 @@ RSpec.describe EE::Groups::SettingsHelper do
   describe 'group_amazon_q_settings_view_model_data' do
     subject(:group_amazon_q_settings_view_model_data) { helper.group_amazon_q_settings_view_model_data }
 
+    before do
+      group.amazon_q_integration = build(:amazon_q_integration, instance: false, auto_review_enabled: true)
+    end
+
     it 'returns the expected data' do
       is_expected.to eq(
         {
           group_id: group.id.to_s,
           init_availability: group.namespace_settings.duo_availability.to_s,
+          init_auto_review_enabled: true,
           cascading_settings_data: { locked_by_application_setting: false, locked_by_ancestor: false },
           are_duo_settings_locked: group.namespace_settings.duo_features_enabled_locked?
         }
@@ -144,6 +115,7 @@ RSpec.describe EE::Groups::SettingsHelper do
         {
           groupId: "7",
           initAvailability: "default_on",
+          initAutoReviewEnabled: false,
           areDuoSettingsLocked: false,
           cascadingSettingsData: { lockedByApplicationSetting: false, lockedByAncestor: false }
         }.to_json

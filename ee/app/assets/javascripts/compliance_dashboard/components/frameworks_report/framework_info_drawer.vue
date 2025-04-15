@@ -1,5 +1,6 @@
 <script>
 import {
+  GlAlert,
   GlBadge,
   GlDrawer,
   GlButton,
@@ -10,18 +11,22 @@ import {
   GlPopover,
 } from '@gitlab/ui';
 import { s__ } from '~/locale';
+import * as Sentry from '~/sentry/sentry_browser_wrapper';
 import { DRAWER_Z_INDEX } from '~/lib/utils/constants';
 import { POLICY_TYPE_COMPONENT_OPTIONS } from 'ee/security_orchestration/components/constants';
 import { getContentWrapperHeight } from '~/lib/utils/dom_utils';
 import { getIdFromGraphQLId } from '~/graphql_shared/utils';
 import HelpIcon from '~/vue_shared/components/help_icon/help_icon.vue';
-import { isTopLevelGroup } from '../../utils';
-import { POLICY_SCOPES_DOCS_URL } from '../../constants';
+import { isTopLevelGroup, getControls } from '../../utils';
+import { POLICY_SCOPES_DOCS_URL, EXTERNAL_CONTROL_LABEL, i18n as mainI18n } from '../../constants';
+import DrawerAccordion from '../shared/drawer_accordion.vue';
+import complianceRequirementControlsQuery from '../../graphql/compliance_requirement_controls.query.graphql';
 import projectsInNamespaceWithFrameworkQuery from './graphql/projects_in_namespace_with_framework.query.graphql';
 
 export default {
   name: 'FrameworkInfoDrawer',
   components: {
+    GlAlert,
     GlBadge,
     GlDrawer,
     GlButton,
@@ -31,8 +36,13 @@ export default {
     GlSprintf,
     GlPopover,
     HelpIcon,
+    DrawerAccordion,
   },
-  inject: ['groupSecurityPoliciesPath'],
+  inject: [
+    'groupSecurityPoliciesPath',
+    'canAccessRootAncestorComplianceCenter',
+    'adherenceV2Enabled',
+  ],
   props: {
     groupPath: {
       type: String,
@@ -58,12 +68,14 @@ export default {
   data() {
     return {
       after: null,
+      controls: [],
       projects: {
         nodes: [],
         pageInfo: {
           hasNextPage: false,
         },
       },
+      error: null,
     };
   },
   apollo: {
@@ -85,6 +97,19 @@ export default {
           ...data.namespace.projects,
           nodes: [...this.projects.nodes, ...data.namespace.projects.nodes],
         };
+      },
+    },
+    controls: {
+      query: complianceRequirementControlsQuery,
+      update: (data) => data.complianceRequirementControls.controlExpressions || [],
+      error(error) {
+        this.error = s__(
+          'ComplianceFrameworks|Error fetching compliance requirements controls data. Please refresh the page.',
+        );
+        Sentry.captureException(error);
+      },
+      skip() {
+        return !this.adherenceV2Enabled;
       },
     },
   },
@@ -127,6 +152,21 @@ export default {
     normalisedFrameworkId() {
       return getIdFromGraphQLId(this.framework.id);
     },
+    controlsForRequirement() {
+      return (requirementControls) => {
+        return this.getControls(requirementControls, this.controls);
+      };
+    },
+    orderedRequirements() {
+      const requirements = [...(this.framework.complianceRequirements?.nodes || [])];
+      return (
+        requirements.sort((a, b) => {
+          const idA = getIdFromGraphQLId(a.id);
+          const idB = getIdFromGraphQLId(b.id);
+          return Number(idA) - Number(idB);
+        }) || []
+      );
+    },
   },
   methods: {
     getPolicyEditUrl(policy) {
@@ -146,29 +186,48 @@ export default {
       this.after = this.projects.pageInfo.endCursor;
     },
 
-    copyIdToClipboard() {
+    copyFrameworkIdToClipboard() {
       navigator?.clipboard?.writeText(this.normalisedFrameworkId);
-      this.$toast.show(this.$options.i18n.copyIdToastText);
+      this.$toast.show(this.$options.i18n.copyFrameworkIdToastText);
+    },
+
+    copyControlIdToClipboard(control) {
+      navigator?.clipboard?.writeText(getIdFromGraphQLId(control.id));
+      this.$toast.show(this.$options.i18n.copyControlIdToastText);
+    },
+
+    getControls(expression) {
+      return getControls(expression, this.controls);
+    },
+
+    isExternalControl(control) {
+      return control.controlType === this.$options.CONTROL_TYPE_EXTERNAL;
     },
   },
   DRAWER_Z_INDEX,
   POLICY_SCOPES_DOCS_URL,
+  EXTERNAL_CONTROL_LABEL,
+  CONTROL_TYPE_EXTERNAL: 'external',
   i18n: {
     defaultFramework: s__('ComplianceFrameworksReport|Default'),
     editFramework: s__('ComplianceFrameworksReport|Edit framework'),
     editFrameworkButtonMessage: s__(
-      'ComplianceFrameworks|The compliance framework must be edited in top-level group %{linkStart}namespace%{linkEnd}',
+      'ComplianceFrameworks|You must edit the compliance framework in top-level group %{linkStart}namespace%{linkEnd}',
     ),
+    tooltipMessageNoAccess: mainI18n.tooltipMessageNoAccess,
     frameworkIdTitle: s__('ComplianceFrameworksReport|Compliance framework ID'),
     frameworkIdPopoverTitle: s__('ComplianceFrameworksReport|Using the ID'),
     frameworkIdPopoverText: s__(
       'ComplianceFrameworksReport|Use the compliance framework ID in configuration or API requests. %{linkStart}Learn more.%{linkEnd}',
     ),
-    frameworkIdButtonText: s__('ComplianceFrameworksReport|Copy ID'),
-    copyIdToastText: s__('ComplianceFrameworksReport|Framework ID copied to clipboard.'),
+    copyIdButtonText: s__('ComplianceFrameworksReport|Copy ID'),
+    copyFrameworkIdToastText: s__('ComplianceFrameworksReport|Framework ID copied to clipboard.'),
+    copyControlIdToastText: s__('ComplianceFrameworksReport|Control ID copied to clipboard.'),
     frameworkDescription: s__('ComplianceFrameworksReport|Description'),
     associatedProjects: s__('ComplianceFrameworksReport|Associated Projects'),
     policies: s__('ComplianceFrameworksReport|Policies'),
+    complianceRequirements: s__('ComplianceFrameworksReport|Requirements'),
+    controls: s__('ComplianceFrameworksReport|Controls'),
   },
 };
 </script>
@@ -202,11 +261,17 @@ export default {
         boundary="viewport"
         data-testid="edit-framework-popover"
       >
-        <gl-sprintf :message="$options.i18n.editFrameworkButtonMessage">
+        <gl-sprintf
+          v-if="canAccessRootAncestorComplianceCenter"
+          :message="$options.i18n.editFrameworkButtonMessage"
+        >
           <template #link>
-            <gl-link :href="rootAncestor.complianceCenterPath">
-              {{ rootAncestor.name }}
-            </gl-link>
+            <gl-link :href="rootAncestor.complianceCenterPath">{{ rootAncestor.name }}</gl-link>
+          </template>
+        </gl-sprintf>
+        <gl-sprintf v-else :message="$options.i18n.tooltipMessageNoAccess">
+          <template #strong>
+            <strong>{{ rootAncestor.name }}</strong>
           </template>
         </gl-sprintf>
       </gl-popover>
@@ -224,8 +289,8 @@ export default {
     </template>
 
     <template v-if="framework" #default>
-      <div class="gl-flex gl-flex-col">
-        <div data-testid="sidebar-id" class="gl-mb-5">
+      <div class="-gl-mx-5 gl-flex gl-flex-col">
+        <div data-testid="sidebar-id" class="gl-mb-5 gl-px-5">
           <div class="gl-flex gl-items-baseline">
             <h3 class="gl-heading-3" data-testid="sidebar-id-title">
               {{ $options.i18n.frameworkIdTitle }}
@@ -255,13 +320,13 @@ export default {
             <gl-button
               class="gl-ml-3"
               variant="link"
-              data-testid="copy-id-button"
-              @click="copyIdToClipboard"
-              >{{ $options.i18n.frameworkIdButtonText }}</gl-button
+              data-testid="copy-framework-id-button"
+              @click="copyFrameworkIdToClipboard"
+              >{{ $options.i18n.copyIdButtonText }}</gl-button
             >
           </div>
         </div>
-        <div class="gl-border-t gl-mb-5">
+        <div class="gl-border-t gl-mb-5 gl-px-5">
           <h3 class="gl-heading-3 gl-mt-5" data-testid="sidebar-description-title">
             {{ $options.i18n.frameworkDescription }}
           </h3>
@@ -269,7 +334,53 @@ export default {
             {{ framework.description }}
           </span>
         </div>
-        <div v-if="framework.projects" class="gl-border-t" data-testid="sidebar-projects">
+        <div v-if="adherenceV2Enabled" data-testid="requirements">
+          <gl-alert v-if="error" variant="danger" @dismiss="error = null"> {{ error }} </gl-alert>
+          <div class="gl-border-t gl-mb-5">
+            <div class="gl-flex gl-items-center gl-gap-1">
+              <h3 data-testid="sidebar-requirements-title" class="gl-heading-3 gl-mt-5 gl-px-5">
+                {{ $options.i18n.complianceRequirements }}
+              </h3>
+              <gl-badge class="gl-ml-2" variant="muted" data-testid="requirements-count-badge">
+                <template v-if="$apollo.queries.controls.loading">
+                  <gl-loading-icon size="sm" />
+                </template>
+                <template v-else>{{ framework.complianceRequirements.nodes.length }}</template>
+              </gl-badge>
+            </div>
+            <drawer-accordion :items="orderedRequirements" class="!gl-p-0">
+              <template #header="{ item: requirement }">
+                <h4 class="gl-heading-4 gl-mb-3">{{ requirement.name }}</h4>
+              </template>
+              <template #default="{ item: requirement }">
+                <h4 class="gl-text-base gl-font-bold">{{ $options.i18n.controls }}:</h4>
+                <ul class="-gl-mx-6">
+                  <li
+                    v-for="control in controlsForRequirement(
+                      requirement.complianceRequirementsControls.nodes,
+                    )"
+                    :key="control.id"
+                  >
+                    {{ control.displayValue }}
+                    <gl-badge v-if="isExternalControl(control)">
+                      {{ $options.EXTERNAL_CONTROL_LABEL }}
+                    </gl-badge>
+                    <gl-button
+                      v-if="isExternalControl(control)"
+                      class="gl-ml-3"
+                      variant="link"
+                      data-testid="copy-control-id-button"
+                      @click="copyControlIdToClipboard(control)"
+                    >
+                      {{ $options.i18n.copyIdButtonText }}
+                    </gl-button>
+                  </li>
+                </ul>
+              </template>
+            </drawer-accordion>
+          </div>
+        </div>
+        <div v-if="framework.projects" class="gl-border-t gl-px-5" data-testid="sidebar-projects">
           <div class="gl-flex gl-items-center gl-gap-1">
             <h3 data-testid="sidebar-projects-title" class="gl-heading-3 gl-mt-5">
               {{ associatedProjectsTitle }}
@@ -302,7 +413,7 @@ export default {
             {{ __('Load more') }}
           </gl-button>
         </div>
-        <div class="gl-border-t" data-testid="sidebar-policies">
+        <div class="gl-border-t gl-px-5" data-testid="sidebar-policies">
           <div class="gl-flex gl-items-center gl-gap-1">
             <h3 data-testid="sidebar-policies-title" class="gl-heading-3 gl-mt-5">
               {{ policiesTitle }}

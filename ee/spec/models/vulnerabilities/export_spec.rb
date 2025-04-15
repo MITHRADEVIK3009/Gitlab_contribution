@@ -111,6 +111,19 @@ RSpec.describe Vulnerabilities::Export, feature_category: :vulnerability_managem
     end
   end
 
+  describe '.expired' do
+    let!(:expired_now) { create(:vulnerability_export, expires_at: Time.zone.now) }
+    let!(:expired_recently) { create(:vulnerability_export, expires_at: 1.hour.ago) }
+    let!(:expiring_soon) { create(:vulnerability_export, expires_at: 1.hour.from_now) }
+    let!(:not_set) { create(:vulnerability_export, expires_at: nil) }
+
+    subject(:expired) { described_class.expired }
+
+    it 'returns only expired exports', :freeze_time do
+      expect(expired).to match_array([expired_now, expired_recently])
+    end
+  end
+
   describe '#exportable' do
     subject { vulnerability_export.exportable }
 
@@ -264,10 +277,10 @@ RSpec.describe Vulnerabilities::Export, feature_category: :vulnerability_managem
 
     subject(:schedule_export_deletion) { export.schedule_export_deletion }
 
-    it 'schedules the export deletion' do
-      expect(VulnerabilityExports::ExportDeletionWorker).to receive(:perform_in).with(1.hour, export.id)
-
-      schedule_export_deletion
+    it 'sets `expires_at`', :freeze_time do
+      expect { schedule_export_deletion }
+        .to change { export.reload.expires_at }
+              .from(nil).to(described_class::EXPIRES_AFTER.from_now)
     end
   end
 
@@ -295,6 +308,10 @@ RSpec.describe Vulnerabilities::Export, feature_category: :vulnerability_managem
     it_behaves_like 'cleanup by a loose foreign key' do
       let_it_be(:parent) { create(:organization) }
       let_it_be(:model) { create(:vulnerability_export, organization: parent) }
+
+      before do
+        parent.users.delete_all
+      end
     end
   end
 
@@ -325,6 +342,31 @@ RSpec.describe Vulnerabilities::Export, feature_category: :vulnerability_managem
       export = build_stubbed(:vulnerability_export, organization: organization)
 
       expect(export.uploads_sharding_key).to eq(organization_id: organization.id)
+    end
+  end
+
+  describe '#send_completion_email!' do
+    let_it_be(:export) { build_stubbed(:vulnerability_export) }
+
+    let(:message_delivery) { instance_double(ActionMailer::MessageDelivery) }
+
+    subject(:send_completion_email!) { export.send_completion_email! }
+
+    it 'does not send email' do
+      expect(Sbom::ExportMailer).not_to receive(:completion_email)
+
+      send_completion_email!
+    end
+
+    context 'when send_email is set to true' do
+      let_it_be(:export) { build_stubbed(:vulnerability_export, send_email: true) }
+
+      it 'delivers email using Sbom::ExportMailer' do
+        expect(Vulnerabilities::ExportMailer).to receive(:completion_email).with(export).and_return(message_delivery)
+        expect(message_delivery).to receive(:deliver_now)
+
+        send_completion_email!
+      end
     end
   end
 end

@@ -2,40 +2,6 @@
 
 module GitlabSubscriptions
   module TrialsHelper
-    def create_lead_form_data(eligible_namespaces)
-      submit_path = trials_path(
-        step: GitlabSubscriptions::Trials::CreateService::LEAD,
-        **params.permit(:namespace_id).merge(::Onboarding::StatusPresenter.glm_tracking_attributes(params))
-      )
-
-      _lead_form_data(eligible_namespaces).merge(submit_path: submit_path)
-    end
-
-    def create_duo_pro_lead_form_data(eligible_namespaces)
-      submit_path = trials_duo_pro_path(
-        step: GitlabSubscriptions::Trials::CreateDuoProService::LEAD,
-        namespace_id: params[:namespace_id]
-      )
-
-      _lead_form_data(eligible_namespaces).merge(submit_path: submit_path)
-    end
-
-    def create_duo_enterprise_lead_form_data(eligible_namespaces)
-      submit_path = trials_duo_enterprise_path(
-        step: GitlabSubscriptions::Trials::CreateDuoEnterpriseService::LEAD,
-        namespace_id: params[:namespace_id]
-      )
-
-      _lead_form_data(eligible_namespaces).merge(submit_path: submit_path)
-    end
-
-    def trial_namespace_selector_data(namespaces, namespace_create_errors)
-      namespace_selector_data(namespace_create_errors).merge(
-        any_trial_eligible_namespaces: namespaces.any?.to_s,
-        items: namespace_options_for_listbox(namespaces).to_json
-      )
-    end
-
     def duo_trial_namespace_selector_data(namespaces, namespace_create_errors)
       namespace_selector_data(namespace_create_errors).merge(
         any_trial_eligible_namespaces: namespaces.any?.to_s,
@@ -47,39 +13,12 @@ module GitlabSubscriptions
       ::Gitlab.config.gitlab.host
     end
 
-    def trial_selection_intro_text(namespaces)
-      if namespaces.any?
-        s_('Trials|You can apply your trial of Ultimate with GitLab Duo Enterprise to a group.')
-      else
-        s_('Trials|Create a new group and start your trial of Ultimate with GitLab Duo Enterprise.')
-      end
-    end
-
     def show_tier_badge_for_new_trial?(namespace, user)
       ::Gitlab::Saas.feature_available?(:subscriptions_trials) &&
         !namespace.paid? &&
         namespace.private? &&
         namespace.never_had_trial? &&
         can?(user, :read_billing, namespace)
-    end
-
-    def namespace_options_for_listbox(namespaces)
-      group_options = current_namespaces_for_selector(namespaces)
-      options = [
-        {
-          text: _('New'),
-          options: [
-            {
-              text: _('Create group'),
-              value: '0'
-            }
-          ]
-        }
-      ]
-
-      options.push(text: _('Groups'), options: group_options) unless group_options.empty?
-
-      options
     end
 
     def trial_form_errors_message(result)
@@ -116,20 +55,6 @@ module GitlabSubscriptions
 
     def current_namespaces_for_selector(namespaces)
       namespaces.map { |n| { text: n.name, value: n.id.to_s } }
-    end
-
-    def _lead_form_data(eligible_namespaces)
-      {
-        first_name: current_user.first_name,
-        last_name: current_user.last_name,
-        email_domain: current_user.email_domain,
-        company_name: current_user.organization,
-        submit_button_text: trial_submit_text(eligible_namespaces)
-      }.merge(
-        params.permit(
-          :first_name, :last_name, :company_name, :company_size, :phone_number, :country, :state
-        ).to_h.symbolize_keys
-      )
     end
 
     def namespace_selector_data(namespace_create_errors)

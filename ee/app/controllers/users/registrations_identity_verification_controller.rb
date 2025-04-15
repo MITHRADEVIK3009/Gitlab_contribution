@@ -12,6 +12,7 @@ module Users
 
     skip_before_action :authenticate_user!
 
+    urgency :low, [:verify_arkose_labs_session]
     before_action :require_unverified_user!, except: [:verification_state, :success, :restricted]
     before_action :require_arkose_verification!, except: [:arkose_labs_challenge, :verify_arkose_labs_session,
       :restricted]
@@ -29,8 +30,7 @@ module Users
       end
 
       track_arkose_challenge_result
-      risk_profile = ::IdentityVerification::UserRiskProfile.new(@user)
-      risk_profile.assume_high_risk_if_phone_verification_limit_exceeded!
+      @user.assume_high_risk_if_phone_verification_limit_exceeded!
 
       redirect_to action: :show
     end

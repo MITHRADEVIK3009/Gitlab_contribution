@@ -10,6 +10,7 @@ module Search
       PARTITION_DURATION = 1.day
       PARTITION_CLEANUP_THRESHOLD = 7.days
       PROCESSING_BATCH_SIZE = 100
+      RETRY_DELAY = 5.minutes
 
       self.table_name = 'zoekt_tasks'
       self.primary_key = :id
@@ -77,44 +78,78 @@ module Search
       def self.each_task_for_processing(limit:)
         return unless block_given?
 
-        count = 0
-
-        scope = processing_queue.with_project.order(:perform_at, :id)
-        iterator = Gitlab::Pagination::Keyset::Iterator.new(scope: scope)
-        processed_project_identifiers = Set.new
-        iterator.each_batch(of: PROCESSING_BATCH_SIZE) do |tasks|
-          orphaned_task_ids = []
-          skipped_task_ids = []
-
-          tasks.each do |task|
-            unless task.delete_repo?
-              unless task.zoekt_repository&.project
-                orphaned_task_ids << task.id
-                next
-              end
-
-              if task.zoekt_repository.failed?
-                skipped_task_ids << task.id
-                next
-              end
-            end
-
-            next unless processed_project_identifiers.add?(task.project_identifier)
-
-            yield task
-            count += 1
-            break if count >= limit
-          end
-
-          tasks.where(id: orphaned_task_ids).update_all(state: :orphaned) if orphaned_task_ids.any?
-          tasks.where(id: skipped_task_ids).update_all(state: :skipped) if skipped_task_ids.any?
-          tasks.where.not(state: [:orphaned, :skipped]).update_all(state: :processing)
-
-          break if count >= limit
+        process_tasks(limit) do |task|
+          yield task
         end
       end
 
       private
+
+      def self.process_tasks(limit)
+        count = 0
+        processed_project_identifiers = Set.new
+
+        task_iterator.each_batch(of: PROCESSING_BATCH_SIZE) do |tasks|
+          task_states = tasks.each_with_object(valid: [], orphaned: [], skipped: [], done: []) do |task, states|
+            case determine_task_state(task)
+            when :done
+              states[:done] << task.id
+            when :orphaned
+              states[:orphaned] << task.id
+            when :skipped
+              states[:skipped] << task.id
+            when :valid
+              next unless processed_project_identifiers.add?(task.project_identifier)
+
+              states[:valid] << task.id
+
+              yield task
+              count += 1
+            end
+
+            break states if count >= limit
+          end
+
+          update_task_states(states: task_states)
+          break if count >= limit
+        end
+      end
+
+      def self.task_iterator
+        scope = processing_queue.with_project.order(:perform_at, :id)
+        Gitlab::Pagination::Keyset::Iterator.new(scope: scope)
+      end
+
+      def self.determine_task_state(task)
+        return :valid if task.delete_repo?
+
+        project = task.zoekt_repository&.project
+        return :orphaned unless project
+
+        return :skipped if task.zoekt_repository.failed?
+
+        # Mark tasks as done since we have nothing to index
+        return :done unless project.repo_exists?
+
+        :valid
+      end
+
+      def self.update_task_states(states:)
+        id_in(states[:orphaned]).update_all(state: :orphaned, updated_at: Time.current) if states[:orphaned].any?
+        id_in(states[:skipped]).update_all(state: :skipped, updated_at: Time.current) if states[:skipped].any?
+
+        if states[:valid].any?
+          id_in(states[:valid]).where.not(state: [:orphaned, :skipped, :done, :failed]).update_all(
+            state: :processing, updated_at: Time.current
+          )
+        end
+
+        return unless states[:done].any?
+
+        done_tasks = id_in(states[:done])
+        done_tasks.update_all(state: :done, updated_at: Time.current)
+        Repository.id_in(done_tasks.select(:zoekt_repository_id)).update_all(state: :ready, updated_at: Time.current)
+      end
 
       def set_project_identifier
         self.project_identifier ||= zoekt_repository&.project_identifier

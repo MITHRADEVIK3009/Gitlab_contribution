@@ -2,7 +2,8 @@
 
 require 'spec_helper'
 
-RSpec.describe 'getting a collection of blobs with multiple matches in a single file', feature_category: :global_search do
+RSpec.describe 'getting a collection of blobs with multiple matches in a single file', :zoekt,
+  feature_category: :global_search do
   include GraphqlHelpers
   let_it_be(:current_user) { create(:user) }
   let_it_be(:group) { create(:group) }
@@ -58,7 +59,7 @@ RSpec.describe 'getting a collection of blobs with multiple matches in a single 
 
     context 'when global search is disabled for blobs' do
       before do
-        stub_feature_flags(global_search_code_tab: false)
+        stub_application_setting(global_search_code_enabled: false)
       end
 
       context 'when group_id and project_id not passed' do
@@ -72,7 +73,9 @@ RSpec.describe 'getting a collection of blobs with multiple matches in a single 
     end
 
     context 'when search term is invalid' do
-      let(:query) { graphql_query_for(:blobSearch, { search: '*', group_id: "gid://gitlab/Group/#{group.id}" }) }
+      let(:query) do
+        graphql_query_for(:blobSearch, { search: '*', group_id: "gid://gitlab/Group/#{group.id}", regex: true })
+      end
 
       it 'raises error parsing regexp: missing argument to repetition operator' do
         post_graphql(query, current_user: current_user)
@@ -91,28 +94,57 @@ RSpec.describe 'getting a collection of blobs with multiple matches in a single 
 
       # rubocop:disable Layout/LineLength -- Keep it readable
       expected_file = {
-        "path" => "PROCESS.md",
-        "fileUrl" => "http://localhost/#{project.full_path}/-/blob/master/PROCESS.md",
-        "blameUrl" => "http://localhost/#{project.full_path}/-/blame/master/PROCESS.md",
-        "matchCountTotal" => 2,
-        "matchCount" => 2,
-        "projectPath" => project.full_path,
-        "language" => "Markdown",
-        "chunks" => [{
+        'path' => 'PROCESS.md',
+        'fileUrl' => "http://localhost/#{project.full_path}/-/blob/master/PROCESS.md",
+        'blameUrl' => "http://localhost/#{project.full_path}/-/blame/master/PROCESS.md",
+        'matchCountTotal' => 2,
+        'matchCount' => 2,
+        'projectPath' => project.full_path,
+        'language' => 'Markdown',
+        'chunks' => [{
           'matchCountInChunk' => 2,
           'lines' => [
-            { "highlights" => nil, "lineNumber" => 4, "richText" => "", "text" => "" },
+            { 'highlights' => nil, 'lineNumber' => 4, 'text' => '' },
             { 'highlights' => [[116, 126], [188, 198]],
-              'lineNumber' => 5,
-              'richText' => "<span id=\"LC1\" class=\"line\" lang=\"markdown\">Below we describe the contributing process to GitLab for two reasons. So that contributors know what to expect from <b>maintainers</b> (possible responses, friendly treatment, etc.). And so that <b>maintainers</b> know what to expect from contributors (use the latest version, ensure that the issue is addressed, friendly treatment, etc.).</span>",
-              'text' => "Below we describe the contributing process to GitLab for two reasons. So that contributors know what to expect from maintainers (possible responses, friendly treatment, etc.). And so that maintainers know what to expect from contributors (use the latest version, ensure that the issue is addressed, friendly treatment, etc.).\n" },
-            { "highlights" => nil, "lineNumber" => 6, "richText" => "", "text" => "" }
+              'lineNumber' => 5, 'text' => "Below we describe the contributing process to GitLab for two reasons. So that contributors know what to expect from maintainers (possible responses, friendly treatment, etc.). And so that maintainers know what to expect from contributors (use the latest version, ensure that the issue is addressed, friendly treatment, etc.).\n" },
+            { 'highlights' => nil, 'lineNumber' => 6, 'text' => '' }
           ]
         }]
       }
       # rubocop:enable Layout/LineLength
 
       expect(graphql_data_at(:blobSearch, :files).first).to eq(expected_file)
+    end
+
+    it 'increments the custom search sli apdex' do
+      expect(Gitlab::Metrics::GlobalSearchSlis).to receive(:record_apdex).with(
+        elapsed: a_kind_of(Numeric),
+        search_scope: 'blobs',
+        search_type: 'zoekt',
+        search_level: 'group'
+      )
+
+      post_graphql(query, current_user: current_user)
+    end
+
+    context 'when the search results fail' do
+      it 'increments the custom search sli error rate with error true' do
+        results_double = instance_double(Search::Zoekt::SearchResults, blobs_count: 0,
+          failed?: true, error: 'hello error')
+        service_double = instance_double(SearchService, level: 'group', scope: 'blobs', search_type: 'zoekt',
+          search_results: results_double, search_objects: [])
+
+        allow(SearchService).to receive(:new).and_return(service_double)
+
+        expect(Gitlab::Metrics::GlobalSearchSlis).to receive(:record_error_rate).with(
+          error: true,
+          search_scope: 'blobs',
+          search_type: 'zoekt',
+          search_level: 'group'
+        )
+
+        post_graphql(query, current_user: current_user)
+      end
     end
 
     context 'when project is archived' do

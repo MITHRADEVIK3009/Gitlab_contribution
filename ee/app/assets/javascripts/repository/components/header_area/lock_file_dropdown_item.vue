@@ -2,9 +2,7 @@
 import { GlDisclosureDropdownItem, GlModal } from '@gitlab/ui';
 import { createAlert } from '~/alert';
 import { sprintf, __ } from '~/locale';
-import projectInfoQuery from 'ee_else_ce/repository/queries/project_info.query.graphql';
 import lockPathMutation from '~/repository/mutations/lock_path.mutation.graphql';
-import { DEFAULT_BLOB_INFO } from '~/repository/constants';
 
 export default {
   i18n: {
@@ -12,7 +10,6 @@ export default {
     unlock: __('Unlock'),
     modalTitle: __('Lock file?'),
     actionCancel: __('Cancel'),
-    fetchError: __('An error occurred while fetching lock information, please try again.'),
     mutationError: __('An error occurred while editing lock information, please try again.'),
   },
   components: {
@@ -32,23 +29,18 @@ export default {
       type: String,
       required: true,
     },
-  },
-  apollo: {
-    // eslint-disable-next-line @gitlab/vue-no-undef-apollo-properties
-    projectInfo: {
-      query: projectInfoQuery,
-      variables() {
-        return {
-          projectPath: this.projectPath,
-        };
-      },
-      update({ project }) {
-        this.pathLocks = project?.pathLocks || DEFAULT_BLOB_INFO.pathLocks;
-        this.userPermissions = project?.userPermissions;
-      },
-      error() {
-        createAlert({ message: this.$options.i18n.fetchError });
-      },
+    canLock: {
+      type: Boolean,
+      required: true,
+    },
+    isLocked: {
+      type: Boolean,
+      required: true,
+    },
+    isLoading: {
+      type: Boolean,
+      required: false,
+      default: false,
     },
   },
   data() {
@@ -56,14 +48,9 @@ export default {
       isUpdating: false,
       isModalVisible: false,
       locked: false,
-      pathLocks: DEFAULT_BLOB_INFO.pathLocks,
-      userPermissions: DEFAULT_BLOB_INFO.userPermissions,
     };
   },
   computed: {
-    isLoading() {
-      return this.$apollo?.queries.projectInfo.loading;
-    },
     lockButtonTitle() {
       return this.isLocked ? this.$options.i18n.unlock : this.$options.i18n.lock;
     },
@@ -77,6 +64,7 @@ export default {
       return {
         text: this.lockButtonTitle,
         extraAttrs: {
+          'data-testid': 'lock-file-dropdown-item',
           disabled: !this.canLock || this.isLoading || this.isUpdating,
         },
       };
@@ -92,28 +80,13 @@ export default {
         },
       };
     },
-    canLock() {
-      const { pushCode, downloadCode } = this.userPermissions;
-      const currentUsername = window.gon?.current_username;
-
-      if (this.pathLockedByUser && this.pathLockedByUser.username !== currentUsername) {
-        return false;
-      }
-
-      return pushCode && downloadCode;
-    },
-    pathLockedByUser() {
-      const pathLock = this.pathLocks?.nodes.find((node) => node.path === this.path);
-
-      return pathLock ? pathLock.user : null;
-    },
-    isLocked() {
-      return Boolean(this.pathLockedByUser);
-    },
   },
   watch: {
-    isLocked(val) {
-      this.locked = val;
+    isLocked: {
+      immediate: true,
+      handler(val) {
+        this.locked = val;
+      },
     },
   },
   methods: {

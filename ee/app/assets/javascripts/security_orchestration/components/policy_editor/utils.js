@@ -1,7 +1,7 @@
-import { intersection, isNumber, uniqBy, uniqueId, isEmpty } from 'lodash';
+import { intersection, isNumber, uniqBy, isEmpty } from 'lodash';
 import { isValidCron } from 'cron-validator';
 import { safeDump } from 'js-yaml';
-import { sprintf, s__ } from '~/locale';
+import { sprintf, s__, __ } from '~/locale';
 import { joinPaths, visitUrl } from '~/lib/utils/url_utility';
 import createPolicyProjectAsync from 'ee/security_orchestration/graphql/mutations/create_policy_project_async.mutation.graphql';
 import createPolicy from 'ee/security_orchestration/graphql/mutations/create_policy.mutation.graphql';
@@ -220,10 +220,13 @@ export const hasConflictingKeys = (rules = []) => {
  * Check if object has invalid keys in structure
  * @param object
  * @param allowedValues list of allowed values
+ * @param useValues use values instead of keys
  * @returns {boolean} true if object is invalid
  */
-export const hasInvalidKey = (object, allowedValues) => {
-  return !Object.keys(object).every((item) => allowedValues.includes(item));
+export const hasInvalidKey = (object, allowedValues, useValues = false) => {
+  const itemsFn = useValues ? Object.values : Object.keys;
+
+  return !itemsFn(object).every((item) => allowedValues.includes(item));
 };
 
 /**
@@ -515,23 +518,6 @@ export const mapBranchesToExceptions = (branches = []) => {
   return branches.map(mapExceptionsListBoxItem).filter(({ name }) => Boolean(name));
 };
 
-export const addIdsToPolicy = (policy) => {
-  const updatedPolicy = { ...policy };
-
-  if (updatedPolicy.actions) {
-    updatedPolicy.actions = policy.actions?.map((action) => ({
-      ...action,
-      id: uniqueId('action_'),
-    }));
-  }
-
-  if (updatedPolicy.rules) {
-    updatedPolicy.rules = policy.rules?.map((action) => ({ ...action, id: uniqueId('rule_') }));
-  }
-
-  return updatedPolicy;
-};
-
 export const removeIdsFromPolicy = (policy) => {
   const updatedPolicy = { ...policy };
 
@@ -700,21 +686,15 @@ export const policyBodyToYaml = (policy) => {
  * @returns {string}
  */
 export const policyToYaml = (policy, type) => {
-  const { securityPoliciesNewYamlFormat } = window.gon?.features || {};
+  const policyWithoutIds = removeIdsFromPolicy(policy);
+  const hasLegacyTypeRootProperty = 'type' in policyWithoutIds;
 
-  if (securityPoliciesNewYamlFormat) {
-    const policyWithoutIds = removeIdsFromPolicy(policy);
-    const hasLegacyTypeRootProperty = 'type' in policyWithoutIds;
-
-    if (hasLegacyTypeRootProperty) {
-      delete policyWithoutIds.type;
-    }
-
-    const payload = { [type]: [policyWithoutIds] };
-    return safeDump(payload);
+  if (hasLegacyTypeRootProperty) {
+    delete policyWithoutIds.type;
   }
 
-  return policyBodyToYaml(policy);
+  const payload = { [type]: [policyWithoutIds] };
+  return safeDump(payload);
 };
 
 /**
@@ -741,13 +721,21 @@ export const parseAllowDenyLicenseList = (rule = {}) => {
 /**
  * map licenses format from component to yaml
  * @param licenses
- * @returns {{name: *, packages: {excluding: {purls: []}}}[]}
+ * @returns {{name: *}[]}
  */
 export const mapComponentLicenseFormatToYaml = (licenses = []) =>
-  (licenses || []).map(({ license = {}, exceptions = [] }) => ({
-    name: license.value,
-    packages: { excluding: { purls: exceptions } },
-  }));
+  (licenses || []).map(({ license = {}, exceptions = [] }) => {
+    const licenseName = { name: license.value };
+
+    if (exceptions.length === 0) {
+      return licenseName;
+    }
+
+    return {
+      ...licenseName,
+      packages: { excluding: { purls: exceptions } },
+    };
+  });
 
 /**
  * find intersection in two collections or return original item
@@ -782,44 +770,6 @@ export const findItemsIntersection = ({
 };
 
 /**
- * Map yaml format for actions into
- * user group role component format
- * @param actions
- * @returns {{}[]|*[]}
- */
-export const mapYamlApproversActionsFormatToEditorFormat = (actions = []) => {
-  if (!actions) return [];
-
-  return actions
-    .map(
-      ({
-        group_approvers_ids: groupApproversIds,
-        user_approvers_ids: userApproversIds,
-        role_approvers: roleApprovers,
-        user_approvers: userApprovers,
-        group_approvers: groupApprovers,
-      }) => {
-        const result = {};
-
-        if (groupApproversIds || groupApprovers) {
-          result.group = groupApproversIds || groupApprovers;
-        }
-
-        if (userApproversIds || userApprovers) {
-          result.user = userApproversIds || userApprovers;
-        }
-
-        if (roleApprovers) {
-          result.role = roleApprovers;
-        }
-
-        return result;
-      },
-    )
-    .filter((item) => !isEmpty(item));
-};
-
-/**
  * split string by comma and white space
  * @param source
  * @returns {*|*[]}
@@ -849,3 +799,5 @@ export const parseExceptionsStringToItems = (items = []) => {
     parsedWithErrorsExceptions,
   };
 };
+
+export const getHostname = () => window?.location?.host || __('your GitLab instance');

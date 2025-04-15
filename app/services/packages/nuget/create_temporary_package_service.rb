@@ -35,7 +35,8 @@ module Packages
         return response if response.error?
 
         # Enqueued outside of transaction to avoid blocking and to ensure jobs are only enqueued on success
-        ::Packages::Nuget::ExtractionWorker.perform_async(response.payload[:package_file].id)
+        ::Packages::Nuget::ExtractionWorker
+          .perform_async(response.payload[:package_file].id, extraction_worker_params.deep_stringify_keys)
 
         response
       end
@@ -60,6 +61,16 @@ module Packages
         return ERRORS[:failed_to_create_package_file] if package_file.blank?
 
         ServiceResponse.success(payload: { package_file: package_file })
+      end
+
+      def extraction_worker_params
+        if user.is_a?(User)
+          { user_id: user.id }
+        elsif user.is_a?(DeployToken)
+          { deploy_token_id: user.id }
+        else
+          {}
+        end
       end
     end
   end

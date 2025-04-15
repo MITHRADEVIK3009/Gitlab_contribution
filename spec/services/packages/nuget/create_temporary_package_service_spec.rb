@@ -5,6 +5,7 @@ require 'spec_helper'
 RSpec.describe Packages::Nuget::CreateTemporaryPackageService, feature_category: :package_registry do
   let_it_be(:project) { create(:project) }
   let_it_be(:user) { project.owner }
+  let_it_be(:deploy_token) { create(:deploy_token, :project, projects: [project], write_package_registry: true) }
   let_it_be(:build) { create(:ci_build, user: user) }
 
   describe '#execute' do
@@ -38,7 +39,26 @@ RSpec.describe Packages::Nuget::CreateTemporaryPackageService, feature_category:
 
       it 'creates a temporary package and enqueues extraction', :aggregate_failures do
         expect(Packages::CreatePackageFileService).to receive(:new).and_call_original
-        expect(Packages::Nuget::ExtractionWorker).to receive(:perform_async)
+        expect(Packages::Nuget::ExtractionWorker).to(
+          receive(:perform_async).with(kind_of(Integer), { 'user_id' => user.id })
+        )
+
+        expect { response }
+        .to change { Packages::Package.count }.by(1)
+        .and change { Packages::PackageFile.count }.by(1)
+      end
+    end
+
+    context 'when deploy token is used' do
+      let(:user) { deploy_token }
+
+      it_behaves_like 'returning a success service response'
+
+      it 'creates a temporary package and enqueues extraction', :aggregate_failures do
+        expect(Packages::CreatePackageFileService).to receive(:new).and_call_original
+        expect(Packages::Nuget::ExtractionWorker).to(
+          receive(:perform_async).with(kind_of(Integer), { 'deploy_token_id' => user.id })
+        )
 
         expect { response }
           .to change { Packages::Package.count }.by(1)

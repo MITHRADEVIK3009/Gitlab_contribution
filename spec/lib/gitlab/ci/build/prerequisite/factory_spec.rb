@@ -18,6 +18,12 @@ RSpec.describe Gitlab::Ci::Build::Prerequisite::Factory do
         unmet?: unmet)
     end
 
+    let(:admission_validation) do
+      instance_double(
+        Gitlab::Ci::Build::Prerequisite::AdmissionValidation,
+        unmet?: unmet)
+    end
+
     subject { described_class.new(build).unmet }
 
     before do
@@ -25,12 +31,14 @@ RSpec.describe Gitlab::Ci::Build::Prerequisite::Factory do
         .to receive(:new).with(build).and_return(kubernetes_namespace)
       expect(Gitlab::Ci::Build::Prerequisite::ManagedResource)
         .to receive(:new).with(build).and_return(managed_resource)
+      expect(Gitlab::Ci::Build::Prerequisite::AdmissionValidation)
+        .to receve(:new).with(build).and_return(admission_validation)
     end
 
     context 'prerequisite is unmet' do
       let(:unmet) { true }
 
-      it { is_expected.to match_array [kubernetes_namespace, managed_resource] }
+      it { is_expected.to match_array [kubernetes_namespace, managed_resource, admission_validation] }
     end
 
     context 'prerequisite is met' do

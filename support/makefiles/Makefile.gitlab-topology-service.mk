@@ -10,6 +10,7 @@ endif
 
 .PHONY: gitlab-topology-service-setup-run
 gitlab-topology-service-setup-run: gitlab-topology-service/.git gitlab-topology-service-common-setup
+	$(Q)gdk restart gitlab-topology-service
 
 gitlab-topology-service/.git:
 	$(Q)rm -fr gitlab-topology-service/config.toml
@@ -55,6 +56,7 @@ endif
 
 .PHONY: gitlab-topology-service-update-run
 gitlab-topology-service-update-run: gitlab-topology-service/.git/pull gitlab-topology-service-common-setup gitlab-topology-service/config.toml
+	$(Q)gdk restart gitlab-topology-service
 
 .PHONY: gitlab-topology-service/.git/pull
 gitlab-topology-service/.git/pull: gitlab-topology-service/.git

@@ -27,19 +27,14 @@ module Support
 
     def bootstrap_main_db
       if_db_not_found('gitlabhq_development') do
-        run_tasks('db:reset') &&
-          set_feature_flags &&
-          seed_main_db
+        run_tasks(%w[db:drop db:create gitlab:db:configure]) &&
+          set_feature_flags
       end
     end
 
     def set_feature_flags
       # Nothing set right now
       true
-    end
-
-    def seed_main_db
-      run_tasks('db:seed_fu')
     end
 
     def bootstrap_ci_db

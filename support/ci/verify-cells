@@ -8,8 +8,12 @@ source "${parent_path}"/functions.sh
 init
 cd_into_checkout_path
 
+gdk start
+
 gdk config set cells.enabled true
 gdk config set cells.instance_count 1
+
+gdk reconfigure
 
 gdk cells up
 gdk cells start

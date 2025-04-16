@@ -92,6 +92,7 @@ gitlab/.git \
 gitlab-shell-setup \
 gitlab-setup \
 gitaly-setup \
+gitlab-topology-service-setup \
 ensure-databases-setup \
 Procfile \
 jaeger-setup \
@@ -104,7 +105,6 @@ gitlab-runner-setup \
 runner-setup \
 geo-config \
 gitlab-http-router-setup \
-gitlab-topology-service-setup \
 docs-gitlab-com-setup \
 gitlab-elasticsearch-indexer-setup \
 gitlab-k8s-agent-setup \

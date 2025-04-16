@@ -160,20 +160,20 @@ RSpec.describe Support::BootstrapRails do
           let(:gitlabhq_development_ci_db_exists) { false }
 
           context 'attempts to setup the gitlabhq_development DB' do
-            context 'but `rake `db:reset fails' do
+            context 'but `rake db:drop db:create gitlab:db:configure` fails' do
               it 'exits with a status code of 1' do
-                stub_rake_tasks('db:reset', success: false, retry_attempts: 3)
+                stub_rake_tasks(%w[db:drop db:create gitlab:db:configure], success: false, retry_attempts: 3)
 
                 expect { subject }
-                  .to output(/The rake task 'db:reset' failed/).to_stderr
+                  .to output(/The rake task 'db:drop db:create gitlab:db:configure' failed/).to_stderr
                   .and raise_error(SystemExit) { |error| expect(error.status).to eq(1) }
               end
             end
 
-            context 'when `rake db:reset` succeeds' do
+            context 'when `rake db:drop db:create gitlab:db:configure` succeeds' do
               context 'but `rake dev:copy_db:ci` fails' do
                 it 'exits with a status code of 1' do
-                  stub_rake_tasks('db:reset', success: true, retry_attempts: 3)
+                  stub_rake_tasks(%w[db:drop db:create gitlab:db:configure], success: true, retry_attempts: 3)
                   stub_rake_tasks('db:seed_fu', success: true, retry_attempts: 3)
                   stub_rake_tasks('dev:copy_db:ci', success: false, retry_attempts: 3)
 
@@ -185,7 +185,7 @@ RSpec.describe Support::BootstrapRails do
 
               context 'and `rake dev:copy_db:ci` succeeds' do
                 it 'exits with a status code of 0' do
-                  stub_rake_tasks('db:reset', success: true, retry_attempts: 3)
+                  stub_rake_tasks(%w[db:drop db:create gitlab:db:configure], success: true, retry_attempts: 3)
                   stub_rake_tasks('db:seed_fu', success: true, retry_attempts: 3)
                   stub_rake_tasks('dev:copy_db:ci', success: true, retry_attempts: 3)
 

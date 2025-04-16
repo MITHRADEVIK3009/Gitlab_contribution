@@ -5,7 +5,7 @@ require 'gdk/postgresql_upgrader'
 RSpec.describe GDK::PostgresqlUpgrader do
   include ShelloutHelper
 
-  let(:target_version) { 14 }
+  let(:target_version) { 16 }
 
   subject { described_class.new(target_version) }
 
@@ -19,7 +19,7 @@ RSpec.describe GDK::PostgresqlUpgrader do
     before do
       allow(subject).to receive_messages(
         upgrade_needed?: true,
-        current_version: 13,
+        current_version: 14,
         gdk_stop: true,
         init_db_in_target_path: true,
         rename_current_data_dir: true,
@@ -32,7 +32,7 @@ RSpec.describe GDK::PostgresqlUpgrader do
     end
 
     context 'with asdf' do
-      let(:result) { "  13.12\n  13.9\n  14.8\n  14.9\n  15.1\n  15.2\n  15.3\n" }
+      let(:result) { "  13.12\n  13.9\n  14.8\n  14.9\n  15.1\n  15.2\n  15.3\n 16.1\n 16.8\n" }
       let(:version_list_double) { gdk_shellout_double(try_run: result) }
 
       before do
@@ -48,7 +48,7 @@ RSpec.describe GDK::PostgresqlUpgrader do
         it 'returns latest version' do
           stub_env('ASDF_DATA_DIR', '/home/on/the/range/.asdf')
 
-          expect(subject.bin_path).to eq('/home/on/the/range/.asdf/installs/postgres/14.9/bin')
+          expect(subject.bin_path).to eq('/home/on/the/range/.asdf/installs/postgres/16.8/bin')
         end
       end
 
@@ -56,7 +56,7 @@ RSpec.describe GDK::PostgresqlUpgrader do
         it 'returns latest version' do
           stub_env('ASDF_DATA_DIR', '/home/on/the/range/.asdf')
 
-          expect(subject.bin_path_or_fallback).to eq('/home/on/the/range/.asdf/installs/postgres/14.9/bin')
+          expect(subject.bin_path_or_fallback).to eq('/home/on/the/range/.asdf/installs/postgres/16.8/bin')
         end
 
         context 'when asdf fails' do
@@ -64,12 +64,12 @@ RSpec.describe GDK::PostgresqlUpgrader do
             shellout_err = gdk_shellout_double(try_run: 'something went wrong', exit_code: 1)
             allow_gdk_shellout_command(%w[asdf list postgres]).and_return(shellout_err)
 
-            shellout_pg = gdk_shellout_double(run: '/home/on/the/range/.local/share/mise/installs/postgres/14.9/bin', exit_code: 0)
+            shellout_pg = gdk_shellout_double(run: '/home/on/the/range/.local/share/mise/installs/postgres/16.8/bin', exit_code: 0)
             allow_gdk_shellout_command(%w[pg_config --bindir], chdir: GDK.root).and_return(shellout_pg)
           end
 
           it 'returns the output of `pg_config --bindir`' do
-            expect(subject.bin_path_or_fallback).to eq('/home/on/the/range/.local/share/mise/installs/postgres/14.9/bin')
+            expect(subject.bin_path_or_fallback).to eq('/home/on/the/range/.local/share/mise/installs/postgres/16.8/bin')
           end
         end
       end

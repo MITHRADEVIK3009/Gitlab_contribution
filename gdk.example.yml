@@ -392,7 +392,7 @@ pgvector:
 port: 3000
 port_offset: 0
 postgresql:
-  active_version: '14.9'
+  active_version: '16.8'
   bin: "/usr/local/bin/postgres"
   bin_dir: "/usr/local/bin"
   data_dir: "/home/git/gdk/postgresql/data"

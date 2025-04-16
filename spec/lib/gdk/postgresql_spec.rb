@@ -17,15 +17,15 @@ RSpec.describe GDK::Postgresql do
   end
 
   describe '.target_version' do
-    it 'is 14.9 by default' do
+    it 'is 16.8 by default' do
       expect(described_class.target_version).to be_instance_of(Gem::Version)
-      expect(described_class.target_version).to eq(Gem::Version.new('14.9'))
+      expect(described_class.target_version).to eq(Gem::Version.new('16.8'))
     end
   end
 
   describe '.target_version_major' do
-    it 'is 14 by default' do
-      expect(described_class.target_version_major).to eq(14)
+    it 'is 16 by default' do
+      expect(described_class.target_version_major).to eq(16)
     end
   end
 
@@ -203,9 +203,9 @@ RSpec.describe GDK::Postgresql do
   end
 
   describe '#upgrade_needed?' do
-    context 'when current version is 14' do
+    context 'when current version is 16' do
       before do
-        stub_pg_version_file('14')
+        stub_pg_version_file('16')
       end
 
       context 'and target version is 9.6' do
@@ -236,16 +236,23 @@ RSpec.describe GDK::Postgresql do
         end
       end
 
+      context 'and target version is 14' do
+        it 'returns false' do
+          expect(subject.upgrade_needed?(14)).to be(false)
+          expect(subject.upgrade_needed?('14')).to be(false)
+        end
+      end
+
       context 'and target version is the default' do
-        it 'returns true' do
+        it 'returns false' do
           expect(subject.upgrade_needed?).to be(false)
         end
       end
 
-      context 'and target version is 15' do
+      context 'and target version is 17' do
         it 'returns true' do
-          expect(subject.upgrade_needed?(15)).to be(true)
-          expect(subject.upgrade_needed?('15')).to be(true)
+          expect(subject.upgrade_needed?(17)).to be(true)
+          expect(subject.upgrade_needed?('17')).to be(true)
         end
       end
     end

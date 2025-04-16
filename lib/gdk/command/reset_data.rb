@@ -27,7 +27,7 @@ module GDK
       end
 
       def reset_data!
-        result = GDK.make('ensure-databases-setup', 'reconfigure')
+        result = GDK.make('gitlab-topology-service-setup', 'ensure-databases-setup', 'reconfigure')
 
         if result.success?
           GDK::Output.notice('Successfully reset data!')

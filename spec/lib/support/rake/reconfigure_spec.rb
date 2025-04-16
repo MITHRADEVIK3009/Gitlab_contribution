@@ -9,6 +9,7 @@ RSpec.describe Support::Rake::Reconfigure do
     it 'returns all make targets' do
       expect(described_class.make_tasks.map(&:target)).to match_array(%w[
         jaeger-setup
+        gitlab-topology-service-setup
         postgresql
         openssh-setup
         nginx-setup
@@ -17,7 +18,6 @@ RSpec.describe Support::Rake::Reconfigure do
         gitlab-runner-setup
         runner-setup
         geo-config
-        gitlab-topology-service-setup
         gitlab-http-router-setup
         docs-gitlab-com-setup
         gitlab-observability-backend-setup

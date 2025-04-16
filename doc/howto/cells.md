@@ -26,14 +26,15 @@ But for `production`, it's equal to `2 ** 41`.
 After setting up the main GDK instance, you can enable the additional cells using the following steps:
 
 1. [Enable the HTTP router](#enabling-the-http-router)
+1. Run `gdk start`
 1. Run `gdk config set cells.enabled true`
 1. Run `gdk config set cells.instance_count 1`
+1. Run `gdk reconfigure`, this will restart `gitlab-topology-service` to include new cells config.
 1. Run `gdk cells up` to install the cell instance to the
    `gitlab-cells/cell-2` directory and bootstrap the standard services.
 
    Every time after you change `cells.instance_count` or `cells.instances`
-   in your `gdk.yml`, run `gdk cells up` to set them up.
-1. Run `gdk start` to start your main GDK instance.
+   in your `gdk.yml`, run `gdk reconfigure` and `gdk cells up` to set them up.
 1. Run `gdk cells start` to start all cell instances:
 
    ```shell
@@ -67,10 +68,11 @@ your terminal in your browser.
 After [setting up cells](#setting-up-cells-locally), you can add more cell
 instances by increasing the `instance_count` in the configuration:
 
+1. Run `gdk start` to start your main GDK instance, if not started already.
 1. Run `gdk config set cells.instance_count 2` (or whatever
    `gdk config get cells.instance_count` returns plus 1)
+1. Run `gdk reconfigure`
 1. Run `gdk cells up`
-1. Run `gdk start` to start your main GDK instance
 1. Run `gdk cells start` to start all cell instances
 
 ### Updating cells
@@ -129,8 +131,11 @@ Here's an example config with cell-specific configuration being overridden:
 To temporarily disable cells without removing the cell instances from
 your disk, follow these steps:
 
+1. Run `gdk stop`
 1. Run `gdk cells stop` to stop all cell instances
 1. Run `gdk config set cells.enabled false`
+1. Run `gdk reconfigure`
+1. Run `gdk start`
 1. Run `gdk cells up`
 1. Optionally [disable the HTTP router](#enabling-the-http-router)
 

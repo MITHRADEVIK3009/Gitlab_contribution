@@ -17,7 +17,7 @@ redis 7.0.14
 minio 2022-07-15T03-44-22Z
 
 # Postgres version must be set as it's necessary for the PostgreSQL upgrade script
-postgres 14.9 16.8
+postgres 16.8 14.9
 
 # Rust is needed before Ruby to support YJIT. However, asdf will sort this
 # file and prevent that: https://github.com/asdf-vm/asdf/issues/929.

@@ -15,15 +15,15 @@ RSpec.describe Asdf::ToolVersions do
         tool_version = subject.default_tool_version_for('postgres')
 
         expect(tool_version).to be_instance_of(Asdf::ToolVersion)
-        expect(tool_version.version).to eq('14.9')
+        expect(tool_version.version).to eq('16.8')
       end
     end
   end
 
   describe '#default_version_for' do
     context 'when a .tool-versions file is in the root directory' do
-      it 'returns postgres vesrsion 14.9' do
-        expect(subject.default_version_for('postgres')).to eq('14.9')
+      it 'returns postgres version 16.8' do
+        expect(subject.default_version_for('postgres')).to eq('16.8')
       end
     end
 

@@ -173,7 +173,7 @@ def stub_prompt(response, message = 'Are you sure? [y/N]')
 end
 
 def stub_tool_versions
-  pg_version = instance_double(Asdf::ToolVersion, name: 'postgres', version: '14.9')
+  pg_version = instance_double(Asdf::ToolVersion, name: 'postgres', version: '16.8')
   pg_tool = instance_double(Asdf::Tool, name: pg_version.name, default_tool_version: pg_version)
   tools = {
     pg_version.name => pg_tool

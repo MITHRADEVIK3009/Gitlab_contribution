@@ -250,7 +250,7 @@ RSpec.describe GDK::Diagnostic::Postgresql do
 
           before do
             allow(subject).to receive(:asdf?).and_return(true)
-            allow(subject).to receive_messages(psql_version: 14.9, valid_ldflags?: false)
+            allow(subject).to receive_messages(psql_version: 16.8, valid_ldflags?: false)
             subject.instance_variable_set(:@pgconfig_error, error_message)
           end
 
@@ -262,7 +262,7 @@ RSpec.describe GDK::Diagnostic::Postgresql do
 
               You can try running the following to reinstall PostgreSQL:
 
-              asdf uninstall postgres 14.9 && asdf install postgres 14.9
+              asdf uninstall postgres 16.8 && asdf install postgres 16.8
             MESSAGE
 
             expect(subject.detail).to eq(expected)
@@ -281,7 +281,7 @@ RSpec.describe GDK::Diagnostic::Postgresql do
 
                 You can try running the following to reinstall PostgreSQL:
 
-                mise uninstall postgres 14.9 && mise install postgres 14.9
+                mise uninstall postgres 16.8 && mise install postgres 16.8
               MESSAGE
 
               expect(subject.detail).to eq(expected)

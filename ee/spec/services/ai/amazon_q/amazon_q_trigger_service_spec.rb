@@ -141,6 +141,38 @@ RSpec.describe Ai::AmazonQ::AmazonQTriggerService, feature_category: :ai_agents 
           discussion_id: diff_note.discussion_id)
       end
 
+      let(:expected_payload) do
+        {
+          command: 'review_and_fix',
+          source: 'merge_request',
+          merge_request_id: merge_request.id.to_s,
+          merge_request_iid: merge_request.iid.to_s,
+          note_id: "",
+          project_id: project.id.to_s,
+          project_path: project.full_path,
+          role_arn: role_arn,
+          discussion_id: diff_note.discussion_id,
+          source_branch: merge_request.source_branch,
+          target_branch: merge_request.target_branch,
+          last_commit_id: merge_request.recent_commits.first.id
+        }
+      end
+
+      shared_examples 'successful review_and_fix execution' do
+        it 'creates an auth grant with the correct scopes', :aggregate_failures do
+          expect(client).to receive(:create_event).with(payload: a_hash_including(command: command),
+            role_arn: role_arn, event_id: "Quick Action")
+
+          execution
+        end
+
+        it 'executes successfully with the right payload' do
+          expect {execution}.to change { Note.system.count }.by(1)
+          expect(execution.parsed_response).to be_nil
+          expect(service.send(:payload)).to eq(expected_payload)
+        end
+      end
+
       let(:source) { merge_request }
 
       context 'when executes review_and_fix command after validation' do
@@ -170,6 +202,12 @@ RSpec.describe Ai::AmazonQ::AmazonQTriggerService, feature_category: :ai_agents 
         it 'executes successfully' do
           expect { service.execute }.not_to raise_error
         end
+      end
+
+      context 'with merge request' do
+        let(:source) { merge_request }
+
+        it_behaves_like 'successful review_and_fix execution'
       end
     end
 

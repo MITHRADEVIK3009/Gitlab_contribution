@@ -120,7 +120,7 @@ module GDK
     end
 
     def pgvector_setup
-      return unless config.gitlab.rails.databases.embedding.enabled?
+      return unless config.pgvector.enabled? || config.gitlab.rails.databases.embedding.enabled?
 
       GDK::Output.info "Running 'make pgvector-clean pgvector-setup'.."
       run!('make pgvector-clean pgvector-setup', config.gdk_root)

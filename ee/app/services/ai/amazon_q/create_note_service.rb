@@ -58,6 +58,8 @@ module Ai
           test: s_("AmazonQ|I'm creating unit tests for this merge request. " \
             "I'll update this comment when I'm done."),
           review: s_("AmazonQ|I'm reviewing this merge request for security vulnerabilities, " \
+            "quality issues, and deficiencies. I'll provide an update when I'm done."),
+          review_and_fix: s_("AmazonQ|I'm reviewing this merge request and fixing security vulnerabilities, " \
             "quality issues, and deficiencies. I'll provide an update when I'm done.")
         }.freeze
       end

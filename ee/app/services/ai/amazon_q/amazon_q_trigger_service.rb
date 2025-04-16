@@ -102,7 +102,7 @@ module Ai
       end
 
       def use_existing_thread?
-        %w[dev review transform].include?(command)
+        %w[dev review review_and_fix transform].include?(command)
       end
 
       def create_note_if_needed

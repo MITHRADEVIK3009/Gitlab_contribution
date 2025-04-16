@@ -133,6 +133,46 @@ RSpec.describe Ai::AmazonQ::AmazonQTriggerService, feature_category: :ai_agents 
       end
     end
 
+    context 'with review_and_fix command' do
+      let_it_be(:diff_note) { create(:diff_note_on_merge_request, noteable: merge_request, project: project) }
+      let(:command) { 'review_and_fix' }
+      let(:service) do
+        described_class.new(user: user, command: command, source: source, note: diff_note,
+          discussion_id: diff_note.discussion_id)
+      end
+
+      let(:source) { merge_request }
+
+      context 'when executes review_and_fix command after validation' do
+        before do
+          allow(service).to receive(:validate_command!)
+        end
+
+        it 'executes successfully' do
+          expect { execution }.to change { Note.system.count }.by(1).and not_change { Note.user.count }
+          expect(execution.parsed_response).to be_nil
+          expect(SystemNoteService).to have_received(:amazon_q_called).with(source, user, command)
+        end
+      end
+
+      context 'when executes review_and_fix command with review findings' do
+      let(:command) { 'review_and_fix' }
+        let!(:diff_note) do
+          create(:diff_note_on_merge_request, noteable: merge_request, project: project, author: service_account,
+            note: 'We recommend to fix this security finding')
+        end
+
+        let!(:service) do
+          described_class.new(user: user, command: command, source: source, note: diff_note,
+            discussion_id: diff_note.discussion_id)
+        end
+
+        it 'executes successfully' do
+          expect { service.execute }.not_to raise_error
+        end
+      end
+    end
+
     context 'with test command' do
       let_it_be(:diff_note) { build(:diff_note_on_merge_request, noteable: merge_request, project: project) }
       let(:command) { 'test' }

@@ -95,7 +95,7 @@ module Ai
       end
 
       def use_existing_thread?
-        %w[dev fix review transform].include?(command)
+        %w[dev review_and_fix review transform].include?(command)
       end
     end
   end

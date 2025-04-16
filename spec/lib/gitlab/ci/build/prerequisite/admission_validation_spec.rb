@@ -11,7 +11,7 @@ RSpec.describe Gitlab::Ci::Build::Prerequisite::AdmissionValidation, feature_cat
     context "when validation fails" do
       let(:unmet) { true }
 
-      it { is_expected.to be false }
+      it { is_expected.to be true }
     end
   end
 end

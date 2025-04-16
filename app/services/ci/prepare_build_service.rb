@@ -13,8 +13,7 @@ module Ci
       prerequisites.map do |prereq|
         p = Ci::BuildPrerequisiteState.create!(
           build_id: build.id,
-          build: build,
-          project_id: build.project_id,
+          project_id: build.project.id,
           prereq_type: prereq.name,
           partition_id: build.partition_id
         )

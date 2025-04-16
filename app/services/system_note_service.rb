@@ -310,10 +310,10 @@ module SystemNoteService
       .hierarchy_changed(work_item, 'unrelate')
   end
 
-  def move_work_item(noteable, work_item, user)
+  def move_work_item(noteable, work_item, previous_parent, user)
     ::SystemNotes::IssuablesService
       .new(noteable: noteable, container: noteable.project, author: user)
-      .hierarchy_changed(work_item, 'moved')
+      .move_work_item_to_new_parent(work_item, previous_parent, 'moved')
   end
 
   def zoom_link_added(issue, project, author)

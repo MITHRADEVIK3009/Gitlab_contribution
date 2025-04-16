@@ -214,6 +214,18 @@ module SystemNotes
       create_note(NoteSummary.new(work_item, work_item.project, author, params[:child_note_body], action: params[:child_action]))
     end
 
+    def move_work_item_to_new_parent(work_item, previous_parent, action)
+      note_body = "moved child %{child_type} %{child_ref} to issue %{new_parent_type} %{new_parent_ref}"
+      note_body_params = {
+        child_type: work_item.issue_type.humanize(capitalize: false),
+        child_ref: work_item.to_reference,
+        new_parent_type: noteable.issue_type.humanize(capitalize: false),
+        new_parent_ref: noteable.to_reference
+      }
+
+      create_note(NoteSummary.new(previous_parent, project, author, note_body % note_body_params, action:))
+    end
+
     # Called when the description of a Noteable is changed
     #
     # noteable  - Noteable object that responds to `description`
@@ -532,11 +544,6 @@ module SystemNotes
           child_note_body: "added #{parent_reference} as parent #{parent_type}",
           parent_action: 'relate_to_child',
           child_action: 'relate_to_parent'
-        }
-      elsif action == 'moved'
-        {
-          parent_note_body: "moved #{child_reference} to #{parent_type} #{parent_reference}",
-          parent_action: 'unrelate_from_child'
         }
       else
         {

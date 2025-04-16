@@ -206,7 +206,71 @@ RSpec.describe Gitlab::Ci::Config::Entry::Secret, feature_category: :secrets_man
           describe '#errors' do
             it 'reports error' do
               expect(entry.errors)
-                .to include 'secret token is required with gcp secrets manager'
+                .to include 'secret token is required for this secrets provider'
+            end
+          end
+        end
+      end
+
+      context 'for AWS Secrets Manager' do
+        context 'when `token` is defined' do
+          let(:config) do
+            {
+              aws_secrets_manager: {
+                name: 'name',
+                version_id: 'a1b2c3d4-5678-90ab-cdef-EXAMPLEaaaaa',
+                version_stage: 'AWSCURRENT',
+                region: 'us-west-2'
+              },
+              token: '$TEST_ID_TOKEN'
+            }
+          end
+
+          describe '#value' do
+            it 'returns secret configuration' do
+              expected_result = {
+                aws_secrets_manager: {
+                  name: 'name',
+                  version_id: 'a1b2c3d4-5678-90ab-cdef-EXAMPLEaaaaa',
+                  version_stage: 'AWSCURRENT',
+                  region: 'us-west-2'
+                },
+                token: '$TEST_ID_TOKEN'
+              }
+
+              expect(entry.value).to eq(expected_result)
+            end
+          end
+
+          describe '#valid?' do
+            it 'is valid' do
+              expect(entry).to be_valid
+            end
+          end
+        end
+
+        context 'when `token` is not defined' do
+          let(:config) do
+            {
+              aws_secrets_manager: {
+                name: 'name',
+                version_id: nil,
+                version_stage: nil,
+                region: nil
+              }
+            }
+          end
+
+          describe '#valid?' do
+            it 'is not valid' do
+              expect(entry).not_to be_valid
+            end
+          end
+
+          describe '#errors' do
+            it 'reports error' do
+              expect(entry.errors)
+                .to include 'secret token is required for this secrets provider'
             end
           end
         end
@@ -349,7 +413,7 @@ RSpec.describe Gitlab::Ci::Config::Entry::Secret, feature_category: :secrets_man
         it 'reports error' do
           expect(entry.errors)
             .to include 'secret config must use exactly one of these keys: ' \
-            'vault, azure_key_vault, gcp_secret_manager, akeyless, gitlab_secrets_manager'
+            'vault, azure_key_vault, gcp_secret_manager, akeyless, gitlab_secrets_manager, aws_secrets_manager'
         end
       end
 

@@ -329,6 +329,48 @@ RSpec.describe Ci::BuildRunnerPresenter, feature_category: :secrets_management d
         end
       end
 
+      context 'with AWS Secrets Manager' do
+        let(:secrets) do
+          {
+            DATABASE_PASSWORD: {
+              aws_secrets_manager: {
+                name: 'arn:aws:secretsmanager:us-west-2:123456789012:fake:MySecret1-a1b2c3',
+                version_id: 'a1b2c3d4-5678-90ab-cdef-EXAMPLEaaaaa',
+                version_stage: 'AWSCURRENT',
+                region: 'us-west-2'
+              },
+              token: '$AWS_SM_ID_TOKEN'
+            }
+          }
+        end
+
+        let(:aws_secrets_manager_server) { presenter.secrets_configuration.dig('DATABASE_PASSWORD', 'aws_secrets_manager', 'server') }
+
+        context 'AWS Secrets Manager role arn' do
+          context 'AWS_SECRETS_MANAGER_ROLE CI variable is present' do
+            it 'returns the value' do
+              create(:ci_variable, project: ci_build.project, key: 'AWS_SECRETS_MANAGER_ROLE', value: '1234')
+
+              expect(aws_secrets_manager_server.fetch('role_arn')).to eq('1234')
+            end
+          end
+
+          context 'AWS_SECRETS_MANAGER_ROLE CI variable is not present' do
+            it 'returns nil' do
+              expect(aws_secrets_manager_server.fetch('role_arn')).to eq(nil)
+            end
+          end
+        end
+
+        context 'JWT token' do
+          it 'uses the specified token variable' do
+            jwt = presenter.secrets_configuration.dig('DATABASE_PASSWORD', 'aws_secrets_manager', 'server', 'jwt')
+
+            expect(jwt).to eq('$AWS_SM_ID_TOKEN')
+          end
+        end
+      end
+
       context 'with Gitlab Secrets Manager' do
         let(:secrets) do
           {

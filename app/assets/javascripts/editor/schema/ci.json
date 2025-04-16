@@ -963,6 +963,28 @@
                 }
               ]
             },
+            "aws_secrets_manager": {
+              "type": "object",
+              "markdownDescription": "Defines the secret version to be fetched from AWS Secrets Manager. Name refers to the secret arn in AWS Secrets Manager. Version refers to the desired secret version (defaults to 'AWSCURRENT').",
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "version_id": {
+                  "type": "string"
+                },
+                "version_stage": {
+                  "type": "string"
+                },
+                "region": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "name"
+              ],
+              "additionalProperties": false
+            },
             "gcp_secret_manager": {
               "type": "object",
               "markdownDescription": "Defines the secret version to be fetched from GCP Secret Manager. Name refers to the secret name in GCP secret manager. Version refers to the desired secret version (defaults to 'latest').",
@@ -1053,10 +1075,18 @@
               "required": [
                 "akeyless"
               ]
+            },
+            {
+              "required": [
+                "aws_secrets_manager"
+              ]
             }
           ],
           "dependencies": {
             "gcp_secret_manager": [
+              "token"
+            ],
+            "aws_secrets_manager": [
               "token"
             ]
           },

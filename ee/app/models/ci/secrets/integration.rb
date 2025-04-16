@@ -8,7 +8,8 @@ module Ci
         "akeyless" => :akeyless,
         "gcp_secret_manager" => :gcp_secret_manager,
         "vault" => :hashicorp_vault,
-        "gitlab_secrets_manager" => :gitlab_secrets_manager
+        "gitlab_secrets_manager" => :gitlab_secrets_manager,
+        "aws_secrets_manager" => :aws_secrets_manager
       }.freeze
 
       def initialize(variables:, project:)
@@ -68,6 +69,10 @@ module Ci
 
       def akeyless?
         variable_value('AKEYLESS_ACCESS_ID').present?
+      end
+
+      def aws_secrets_manager?
+        variable_value('AWS_SECRETS_MANAGER_ROLE').present?
       end
 
       def gitlab_secrets_manager?

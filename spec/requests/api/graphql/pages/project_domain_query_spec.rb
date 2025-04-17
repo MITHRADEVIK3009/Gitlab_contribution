@@ -39,7 +39,7 @@ RSpec.describe 'Project Pages Domains query', feature_category: :pages do
         post_graphql(query, current_user: current_user)
         expect(graphql_data_at(:project, :pages_domains)).to contain_exactly(
           {
-            'id' => global_id_of(expected_domain),
+            'id' => "gid://gitlab/PagesDomain/#{expected_domain.id}",
             'domain' => expected_domain.domain,
             'certificate' => expected_domain.certificate,
             'certificateSource' => expected_domain.certificate_source&.upcase,

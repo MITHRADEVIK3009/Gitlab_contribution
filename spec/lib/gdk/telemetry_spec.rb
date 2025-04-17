@@ -17,7 +17,7 @@ RSpec.describe GDK::Telemetry, :with_telemetry do
     allow_gdk_shellout_command(%w[git config --get user.email], chdir: GDK.config.gdk_root).and_return(sh)
     sh = gdk_shellout_double(read_stdout: profile_output)
     allow(sh).to receive(:execute).and_return(sh)
-    allow_gdk_shellout_command(%w[profiles status -type enrollment], chdir: GDK.config.gdk_root).and_return(sh)
+    allow_gdk_shellout_command(%w[profiles status -type enrollment]).and_return(sh)
   end
 
   describe '.with_telemetry' do
@@ -224,32 +224,98 @@ RSpec.describe GDK::Telemetry, :with_telemetry do
   end
 
   describe '.team_member?' do
-    after do
-      described_class.remove_instance_variable(:@team_member)
+    let(:macos) { false }
+    let(:linux) { false }
+
+    subject { described_class.team_member? }
+
+    before do
+      described_class.remove_instance_variable(:@team_member) if described_class.instance_variable_defined?(:@team_member)
+
+      allow(GDK::Machine).to receive_messages(macos?: macos, linux?: linux)
     end
 
-    it { expect(described_class.team_member?).to be(false) }
+    after do
+      described_class.remove_instance_variable(:@team_member) if described_class.instance_variable_defined?(:@team_member)
+    end
+
+    it { is_expected.to be(false) }
 
     context 'when using an @gitlab.com email in Git' do
       let(:git_email) { 'tanuki@gitlab.com' }
 
-      it { expect(described_class.team_member?).to be(true) }
+      it { is_expected.to be(true) }
     end
 
-    context 'when macos is enrolled in GitLab jamf' do
+    context 'when on MacOS' do
+      let(:macos) { true }
+
       let(:profile_output) do
         <<~JAMF
           Enrolled via DEP: Yes
           MDM enrollment: Yes (User Approved)
-          MDM server: https://gitlab.jamfcloud.com/mdm/ServerURL
+          MDM server: #{server}
         JAMF
       end
 
-      before do
-        allow(GDK::Machine).to receive(:macos?).and_return(true)
+      context 'when is enrolled in GitLab jamf' do
+        let(:server) { 'https://gitlab.jamfcloud.com/mdm/ServerURL' }
+
+        it { is_expected.to be(true) }
       end
 
-      it { expect(described_class.team_member?).to be(true) }
+      context 'when is enrolled somewhere else' do
+        let(:server) { 'https://something.jamfcloud.com/mdm/ServerURL' }
+
+        it { is_expected.to be(false) }
+      end
+    end
+
+    context 'when on Linux' do
+      let(:linux) { true }
+      let(:hostname) { 'somehost' }
+      let(:zoom_config) { Pathname(Dir.home).join('.config/zoomus.conf') }
+      let(:zoom_content) { nil }
+
+      before do
+        allow(Etc).to receive(:uname).and_return({ nodename: hostname })
+        allow(File).to receive(:exist?).with(zoom_config).and_return(zoom_content)
+        allow(File).to receive(:foreach).with(zoom_config).and_return(zoom_content.to_s.lines) if zoom_content
+      end
+
+      it { is_expected.to be(false) }
+
+      context 'with hostname standard' do
+        let(:hostname) { 'foo--20250101-XYZ12' }
+
+        it { is_expected.to be(true) }
+      end
+
+      context 'with zoom config' do
+        context 'when GitLab related' do
+          let(:zoom_content) do
+            <<~CONFIG
+              key=value
+              conf.webserver.vendor.default=https://gitlab.zoom.us
+              foo=bar
+            CONFIG
+          end
+
+          it { is_expected.to be(true) }
+        end
+
+        context 'when GitLab unrelated' do
+          let(:zoom_content) do
+            <<~CONFIG
+              key=value
+              conf.webserver.vendor.default=https://zoom.us
+              foo=bar
+            CONFIG
+          end
+
+          it { is_expected.to be(false) }
+        end
+      end
     end
   end
 

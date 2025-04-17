@@ -168,10 +168,25 @@ module GDK
       @team_member = Shellout.new(%w[git config --get user.email], chdir: GDK.config.gdk_root)
               .run.include?('@gitlab.com')
 
-      return @team_member if @team_member || !GDK::Machine.macos?
+      return @team_member if @team_member
 
-      @team_member = Shellout.new(%w[profiles status -type enrollment], chdir: GDK.config.gdk_root)
-        .execute(display_output: false, display_error: false).read_stdout.include?('gitlab.jamfcloud.com')
+      @team_member =
+        if GDK::Machine.macos?
+          # See https://handbook.gitlab.com/handbook/security/corporate/systems/jamf/setup/
+          Shellout
+            .new(%w[profiles status -type enrollment])
+            .execute(display_output: false, display_error: false)
+            .read_stdout.include?('gitlab.jamfcloud.com')
+        elsif GDK::Machine.linux?
+          # GitLab hostname standard
+          hostname_match = -> { /\A\S+--\d+-\w+\z$/.match?(Etc.uname[:nodename]) }
+          file_contains = ->(file, regexp) { File.exist?(file) && File.foreach(file).any?(regexp) }
+
+          hostname_match.call ||
+            !!file_contains.call(Pathname(Dir.home).join('.config/zoomus.conf'), /gitlab\.zoom\.us/)
+        else
+          false
+        end
     end
 
     def self.enabled_services

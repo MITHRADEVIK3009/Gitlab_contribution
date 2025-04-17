@@ -80,7 +80,7 @@ class PagesDomain < ApplicationRecord
 
   scope :instance_serverless, -> { where(wildcard: true, scope: :instance, usage: :serverless) }
 
-  def self.eclarative_policy_class
+  def self.declarative_policy_class
     'Pages::DomainPolicy'
   end
 

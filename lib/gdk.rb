@@ -38,11 +38,10 @@ module GDK
   # Do not remove because we need to support that use case where a new GDK binary
   # calls older GDK code.
   def self.main
-    preload_team_member_info
-
     @pwd = Dir.pwd
     Dir.chdir(GDK.root)
 
+    preload_team_member_info
     set_mac_env_vars
     setup_rake
 

@@ -33,10 +33,10 @@ praefect: exec <%= config.praefect.__praefect_build_bin_path %> --config <%= con
 #
 <%= '#' unless config.zoekt? %>gitlab-zoekt-indexer-development-1: exec gitlab-zoekt-indexer/bin/gitlab-zoekt indexer -index_dir zoekt-data/development/index -listen :<%= config.zoekt.index_port_dev_1 %> -secret_path <%= config.gitlab_shell.dir.join('.gitlab_shell_secret') %> -self_url "http://localhost:<%= config.zoekt.index_port_dev_1 %>" -search_url "http://localhost:<%= config.zoekt.web_port_dev_1 %>" -gitlab_url <%= config.__uri %>
 <%= '#' unless config.zoekt? %>gitlab-zoekt-indexer-development-2: exec gitlab-zoekt-indexer/bin/gitlab-zoekt indexer -index_dir zoekt-data/development/index-2 -listen :<%= config.zoekt.index_port_dev_2 %> -secret_path <%= config.gitlab_shell.dir.join('.gitlab_shell_secret') %> -self_url "http://localhost:<%= config.zoekt.index_port_dev_2 %>" -search_url "http://localhost:<%= config.zoekt.web_port_dev_2 %>" -gitlab_url <%= config.__uri %>
-<%= '#' unless config.zoekt? %>gitlab-zoekt-indexer-test: exec gitlab-zoekt-indexer/bin/gitlab-zoekt indexer -index_dir zoekt-data/test/index -listen :<%= config.zoekt.index_port_test %>
-<%= '#' unless config.zoekt? %>gitlab-zoekt-webserver-test: exec gitlab-zoekt-indexer/bin/gitlab-zoekt webserver -index zoekt-data/test/index -rpc -listen :<%= config.zoekt.web_port_test %>
-<%= '#' unless config.zoekt? %>gitlab-zoekt-webserver-development-1: exec gitlab-zoekt-indexer/bin/gitlab-zoekt webserver -index zoekt-data/development/index -rpc -listen :<%= config.zoekt.web_port_dev_1 %>
-<%= '#' unless config.zoekt? %>gitlab-zoekt-webserver-development-2: exec gitlab-zoekt-indexer/bin/gitlab-zoekt webserver -index zoekt-data/development/index-2 -rpc -listen :<%= config.zoekt.web_port_dev_2 %>
+<%= '#' unless config.zoekt? %>gitlab-zoekt-indexer-test: exec gitlab-zoekt-indexer/bin/gitlab-zoekt indexer -index_dir zoekt-data/test/index -listen :<%= config.zoekt.index_port_test %> -secret_path <%= config.gitlab_shell.dir.join('.gitlab_shell_secret') %>
+<%= '#' unless config.zoekt? %>gitlab-zoekt-webserver-test: exec gitlab-zoekt-indexer/bin/gitlab-zoekt webserver -index_dir zoekt-data/test/index -rpc -listen :<%= config.zoekt.web_port_test %> -secret_path <%= config.gitlab_shell.dir.join('.gitlab_shell_secret') %>
+<%= '#' unless config.zoekt? %>gitlab-zoekt-webserver-development-1: exec gitlab-zoekt-indexer/bin/gitlab-zoekt webserver -index_dir zoekt-data/development/index -rpc -listen :<%= config.zoekt.web_port_dev_1 %> -secret_path <%= config.gitlab_shell.dir.join('.gitlab_shell_secret') %>
+<%= '#' unless config.zoekt? %>gitlab-zoekt-webserver-development-2: exec gitlab-zoekt-indexer/bin/gitlab-zoekt webserver -index_dir zoekt-data/development/index-2 -rpc -listen :<%= config.zoekt.web_port_dev_2 %> -secret_path <%= config.gitlab_shell.dir.join('.gitlab_shell_secret') %>
 
 # Gitlab Runner Binary
 #

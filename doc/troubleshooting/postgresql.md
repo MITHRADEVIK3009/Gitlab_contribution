@@ -6,6 +6,66 @@ title: Troubleshooting PostgreSQL
 
 The following are possible solutions to problems you might encounter with PostgreSQL and GDK.
 
+## Postgres 16.8 installation
+
+### Error: `'strchrnul' is only available on macOS 15.4 or newer`
+
+You might get this error when compiling PostgreSQL 16.8 or the `pg_query` gem on macOS.
+It's a [known issue](https://www.postgresql.org/message-id/385134.1743523038%40sss.pgh.pa.us) between PostgreSQL 16.8 and macOS 15.4.
+
+To resolve this:
+
+1. Update your macOS to the latest version.
+1. Run `gdk update` to apply our built-in workarounds.
+1. If installing directly with mise, run:
+
+   ```shell
+   source .gdkrc && mise install postgres@16.8
+   ```
+
+### Error: `pg_dump: error: server version: 16.8; pg_dump version: 14.9`
+
+This version mismatch occurs when your local `gitlab/` repository contains a `.tool-versions` file
+with an older PostgreSQL version (14.9).
+
+To resolve this:
+
+1. Update your local branch:
+
+   ```shell
+   git pull origin master
+   ```
+
+1. If you have local changes:
+
+   ```shell
+   git stash
+   git pull origin master
+   git stash pop
+   ```
+
+### Error: `configure: error: ICU library not found`
+
+This is a [known issue](https://github.com/mise-plugins/mise-postgres?tab=readme-ov-file#mac) with the mise PostgreSQL plugin.
+
+To resolve this:
+
+1. Run `gdk update` to apply our built-in workarounds.
+1. If that fails, run:
+
+   ```shell
+   source .gdkrc && mise install postgres@16.8
+   ```
+
+1. If the previous methods don't resolve the issue, set the environment variables manually:
+
+   ```shell
+   PKG_CONFIG_PATH="$(brew --prefix icu4c)/lib/pkgconfig" \
+   LDFLAGS="-L$(brew --prefix icu4c)/lib" \
+   CPPFLAGS="-I$(brew --prefix icu4c)/include" \
+   mise install postgres@16.8
+   ```
+
 ## `gdk update` leaves `gitlab/db/` with uncommitted changes
 
 When you run `gdk update`, you can have uncommitted changes in `gitlab/db/`. For more information, see

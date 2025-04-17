@@ -21,8 +21,6 @@ module GDK
     def upgrade!
       check!
 
-      success = true
-
       unless upgrade_needed?(target_version)
         GDK::Output.success "'#{current_data_dir}' is already compatible with PostgreSQL #{target_version}."
         return
@@ -39,17 +37,14 @@ module GDK
         pg_replica_upgrade('replica')
         pg_replica_upgrade('replica_2')
       rescue StandardError => e
-        success = false
         GDK::Output.error("An error occurred: #{e}", e)
         GDK::Output.warn 'Rolling back..'
         rename_current_data_dir_back
+        GDK::Output.warn "Upgrade failed. Rolled back to the original PostgreSQL #{current_version}."
+        raise e
       end
 
-      if success
-        GDK::Output.success "Upgraded '#{current_data_dir}' from PostgreSQL #{current_version} to #{target_version}."
-      else
-        GDK::Output.warn "Upgrade failed. Rolled back to the original PostgreSQL #{current_version}."
-      end
+      GDK::Output.success "Upgraded '#{current_data_dir}' from PostgreSQL #{current_version} to #{target_version}."
     end
 
     def bin_path_or_fallback

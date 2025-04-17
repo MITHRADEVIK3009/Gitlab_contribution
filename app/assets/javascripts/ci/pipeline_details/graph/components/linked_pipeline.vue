@@ -300,7 +300,10 @@ export default {
         />
         <div v-else class="gl-pr-3"><gl-loading-icon size="sm" inline /></div>
         <div class="gl-flex gl-min-w-0 gl-flex-1 gl-flex-col">
-          <span class="gl-whitespace-normal" data-testid="downstream-title-content">
+          <span
+            class="gl-whitespace-normal gl-wrap-anywhere"
+            data-testid="downstream-title-content"
+          >
             {{ downstreamTitle }}
           </span>
           <div class="gl-truncate">
@@ -309,18 +312,22 @@ export default {
             >
           </div>
         </div>
-        <gl-button
-          v-if="showAction"
-          v-gl-tooltip
-          :title="action.ariaLabel"
-          :loading="isActionLoading"
-          :icon="action.icon"
-          class="gl-h-7 gl-w-7 !gl-rounded-full"
-          :aria-label="action.ariaLabel"
-          @click="action.method"
-          @mouseover="setActionTooltip(true)"
-          @mouseout="setActionTooltip(false)"
-        />
+        <div>
+          <gl-button
+            v-if="showAction"
+            v-gl-tooltip
+            :title="action.ariaLabel"
+            :loading="isActionLoading"
+            size="small"
+            class="!gl-rounded-full !gl-p-0"
+            :aria-label="action.ariaLabel"
+            @click="action.method"
+            @mouseover="setActionTooltip(true)"
+            @mouseout="setActionTooltip(false)"
+          >
+            <gl-icon :name="action.icon" size="12" />
+          </gl-button>
+        </div>
       </div>
       <span
         v-if="hasSourceJob"

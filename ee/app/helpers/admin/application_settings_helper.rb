@@ -27,7 +27,13 @@ module Admin
         direct_code_suggestions_enabled: direct_code_suggestions_enabled?.to_s,
         experiment_features_enabled: instance_level_ai_beta_features_enabled.to_s,
         beta_self_hosted_models_enabled: ::Ai::TestingTermsAcceptance.has_accepted?.to_s,
-        are_experiment_settings_allowed: experiments_settings_allowed?.to_s
+        are_experiment_settings_allowed: experiments_settings_allowed?.to_s,
+        duo_workflow_enabled: ::Ai::DuoWorkflow.available?.to_s,
+        duo_workflow_service_account: duo_workflow_service_account,
+        is_saas: ::Gitlab.com?.to_s, # rubocop:disable Gitlab/AvoidGitlabInstanceChecks -- Will be addressed later when a feature is available
+        duo_workflow_settings_path: admin_ai_duo_workflow_settings_path,
+        duo_workflow_disable_path: disconnect_admin_ai_duo_workflow_settings_path,
+        redirect_path: admin_gitlab_duo_path
       }.merge(duo_add_on_data, duo_amazon_q_add_on_data)
     end
 
@@ -37,14 +43,6 @@ module Admin
       {
         duo_add_on_start_date: duo_purchase&.started_at,
         duo_add_on_end_date: duo_purchase&.expires_on
-      }
-    end
-
-    def admin_ai_general_settings_helper_data
-      {
-        on_general_settings_page: 'true',
-        configuration_settings_path: admin_gitlab_duo_path,
-        show_redirect_banner: 'true'
       }
     end
 
@@ -72,8 +70,7 @@ module Admin
       code_suggestions_purchased = CloudConnector::AvailableServices.find_by_name(:code_suggestions)&.purchased?
       disabled_direct_code_suggestions = ::Gitlab::CurrentSettings.disabled_direct_code_suggestions
       beta_self_hosted_models_enabled = ::Ai::TestingTermsAcceptance.has_accepted?
-      can_manage_self_hosted_models =
-        ::License.current&.ultimate? && ::GitlabSubscriptions::AddOnPurchase.for_duo_enterprise.active.exists?
+      can_manage_self_hosted_models = can_manage_self_hosted_models?
       ai_gateway_url = ::Ai::Setting.instance.ai_gateway_url
 
       {
@@ -86,11 +83,20 @@ module Admin
         beta_self_hosted_models_enabled: beta_self_hosted_models_enabled.to_s,
         toggle_beta_models_path: admin_ai_duo_self_hosted_toggle_beta_models_path,
         can_manage_self_hosted_models: can_manage_self_hosted_models.to_s,
-        ai_gateway_url: ai_gateway_url
+        ai_gateway_url: ai_gateway_url,
+        duo_chat_expiration_column: current_application_settings.duo_chat_expiration_column,
+        duo_chat_expiration_days: current_application_settings.duo_chat_expiration_days.to_s
       }
     end
 
     private
+
+    def can_manage_self_hosted_models?
+      has_required_license = ::License.current&.ultimate? || ::License.current&.premium?
+      has_duo_enterprise = ::GitlabSubscriptions::AddOnPurchase.for_duo_enterprise.active.exists?
+
+      has_required_license && has_duo_enterprise
+    end
 
     def current_application_settings
       # clear cached settings so that duo_availability shows up correctly
@@ -125,6 +131,13 @@ module Admin
 
     def direct_code_suggestions_enabled?
       !::Gitlab::CurrentSettings.disabled_direct_code_suggestions
+    end
+
+    def duo_workflow_service_account
+      service_account = ::Ai::Setting.instance.duo_workflow_service_account_user
+      return unless service_account
+
+      service_account.slice(:id, :username, :name, :avatar_url).to_json
     end
   end
 end

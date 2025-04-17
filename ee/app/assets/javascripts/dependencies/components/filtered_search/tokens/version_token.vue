@@ -9,11 +9,13 @@ import {
 } from '@gitlab/ui';
 import produce from 'immer';
 // eslint-disable-next-line no-restricted-imports
-import { mapState } from 'vuex';
+import { mapGetters } from 'vuex';
 import { createAlert } from '~/alert';
 import { s__ } from '~/locale';
 import { getIdFromGraphQLId } from '~/graphql_shared/utils';
+import { NAMESPACE_GROUP } from 'ee/dependencies/constants';
 import getProjectComponentVersions from 'ee/dependencies/graphql/project_component_versions.query.graphql';
+import getGroupComponentVersions from 'ee/dependencies/graphql/group_component_versions.query.graphql';
 
 export default {
   components: {
@@ -24,7 +26,7 @@ export default {
     GlIntersperse,
     GlIntersectionObserver,
   },
-  inject: ['projectFullPath'],
+  inject: ['fullPath', 'namespaceType'],
   props: {
     config: {
       type: Object,
@@ -48,7 +50,11 @@ export default {
   },
   apollo: {
     versions: {
-      query: getProjectComponentVersions,
+      query() {
+        return this.namespaceType === NAMESPACE_GROUP
+          ? getGroupComponentVersions
+          : getProjectComponentVersions;
+      },
       variables() {
         return this.queryVariables;
       },
@@ -70,7 +76,7 @@ export default {
     },
   },
   computed: {
-    ...mapState(['componentIds']),
+    ...mapGetters(['componentNames']),
     tokenValue() {
       return {
         ...this.value,
@@ -93,15 +99,15 @@ export default {
     },
     queryVariables() {
       return {
-        componentId: this.componentIds?.[0],
-        fullPath: this.projectFullPath,
+        componentName: this.componentNames[0],
+        fullPath: this.fullPath,
       };
     },
     noSelectedComponent() {
-      return this.componentIds.length === 0;
+      return this.componentNames.length === 0;
     },
     multipleSelectedComponents() {
-      return this.componentIds.length > 1;
+      return this.componentNames.length > 1;
     },
     viewOnly() {
       return this.noSelectedComponent || this.multipleSelectedComponents;
@@ -187,10 +193,11 @@ export default {
           <div class="gl-flex gl-items-center">
             <gl-icon
               name="check"
-              class="gl-mr-3 gl-shrink-0 gl-text-gray-700"
+              class="gl-mr-3 gl-shrink-0"
               :class="{
                 'gl-invisible': !isVersionSelected(id),
               }"
+              variant="subtle"
             />
             {{ version }}
           </div>

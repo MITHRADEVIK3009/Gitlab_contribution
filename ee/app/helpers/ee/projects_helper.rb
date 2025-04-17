@@ -29,7 +29,8 @@ module EE
     override :project_permissions_panel_data
     def project_permissions_panel_data(project)
       super.merge({
-        canManageSecretManager: ::Feature.enabled?(:secrets_manager, project, type: :wip),
+        canManageSecretManager: ::Feature.enabled?(:ci_tanukey_ui, project) &&
+          can?(current_user, :admin_project_secrets_manager, project),
         requirementsAvailable: project.feature_available?(:requirements),
         licensedAiFeaturesAvailable: project.licensed_ai_features_available?,
         amazonQAvailable: Ai::AmazonQ.connected?,
@@ -300,10 +301,6 @@ module EE
 
     def compliance_center_path(project)
       project_security_compliance_dashboard_path(project, vueroute: "frameworks")
-    end
-
-    def scheduled_for_deletion?(project)
-      project.marked_for_deletion_at.present?
     end
 
     def project_compliance_framework_app_data(project, can_edit)

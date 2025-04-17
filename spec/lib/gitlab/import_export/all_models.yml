@@ -1029,6 +1029,8 @@ lists:
 - board
 - label
 - list_user_preferences
+- group
+- project
 milestone_releases:
 - milestone
 - release
@@ -1054,6 +1056,7 @@ versions: &version
 - issue
 - designs
 - actions
+- namespace
 zoom_meetings:
 - issue
 sentry_issue:
@@ -1156,6 +1159,7 @@ resource_iteration_events:
   - merge_request
   - iteration
   - triggered_by_work_item
+  - namespace
 iterations_cadence:
   - group
   - iterations

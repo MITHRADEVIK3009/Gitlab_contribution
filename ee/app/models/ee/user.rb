@@ -157,6 +157,8 @@ module EE
       has_many :ai_conversation_threads, class_name: 'Ai::Conversation::Thread', foreign_key: :user_id
       has_many :ai_conversation_messages, class_name: 'Ai::Conversation::Message', through: :ai_conversation_threads, source: :messages
 
+      has_many :subscription_seat_assignments, class_name: 'GitlabSubscriptions::SeatAssignment'
+
       scope :auditors, -> { where('auditor IS true') }
       scope :managed_by, ->(group) { where(managing_group: group) }
 
@@ -702,6 +704,17 @@ module EE
     def contributed_epic_groups
       contributed_group_ids = ::Event.select(:group_id)
         .epic_contributions
+        .where(author_id: self)
+        .created_after(Time.current - 1.year)
+        .distinct
+        .reorder(nil)
+
+      ::Group.where(id: contributed_group_ids).not_aimed_for_deletion
+    end
+
+    def contributed_note_groups
+      contributed_group_ids = ::Event.select(:group_id)
+        .group_note_contributions
         .where(author_id: self)
         .created_after(Time.current - 1.year)
         .distinct

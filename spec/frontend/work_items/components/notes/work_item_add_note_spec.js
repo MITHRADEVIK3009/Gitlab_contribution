@@ -87,6 +87,7 @@ describe('Work item add note', () => {
         workItemIid,
         workItemType: 'Task',
         markdownPreviewPath: '/group/project/preview_markdown?target_type=WorkItem',
+        uploadsPath: 'http://127.0.0.1:3000/test-project-path/uploads',
         autocompleteDataSources: {},
         isInternalThread,
         isNewDiscussion,
@@ -299,16 +300,17 @@ describe('Work item add note', () => {
 
     describe('when the work item type is changed to incident', () => {
       it.each`
-        command                   | shouldPerformReload
-        ${'/promote_to_incident'} | ${true}
-        ${'/type Incident'}       | ${true}
-        ${'/type incident'}       | ${true}
-        ${'/promote_to Incident'} | ${true}
-        ${'/promote_to incident'} | ${true}
-        ${'/promote_to Epic'}     | ${false}
-        ${'/type Issue'}          | ${false}
-        ${'/type Task'}           | ${false}
-        ${'No quick action'}      | ${false}
+        command                                  | shouldPerformReload
+        ${'/promote_to_incident'}                | ${true}
+        ${'/type Incident'}                      | ${true}
+        ${'/type incident'}                      | ${true}
+        ${'/promote_to Incident'}                | ${true}
+        ${'/promote_to incident'}                | ${true}
+        ${'/convert_to_ticket user@example.com'} | ${true}
+        ${'/promote_to Epic'}                    | ${false}
+        ${'/type Issue'}                         | ${false}
+        ${'/type Task'}                          | ${false}
+        ${'No quick action'}                     | ${false}
       `(
         'calls visitUrl $shouldPerformReload when note was added with command: $command',
         async ({ command, shouldPerformReload }) => {

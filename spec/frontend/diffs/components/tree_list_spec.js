@@ -27,7 +27,7 @@ describe('Diffs tree list component', () => {
   const createComponent = ({ hideFileStats = false, ...rest } = {}) => {
     wrapper = shallowMountExtended(TreeList, {
       pinia,
-      propsData: { hideFileStats, ...rest },
+      propsData: { hideFileStats, rowHeight: 30, ...rest },
       stubs: {
         // eslint will fail if we import the real component
         RecycleScroller: stubComponent(
@@ -53,7 +53,6 @@ describe('Diffs tree list component', () => {
     useLegacyDiffs().addedLines = 10;
     useLegacyDiffs().addedLines = 20;
     useLegacyDiffs().mergeRequestDiff = {};
-    useLegacyDiffs().realSize = '20';
     useLegacyDiffs().setTreeOpen.mockReturnValue();
   });
 
@@ -165,7 +164,7 @@ describe('Diffs tree list component', () => {
   });
 
   it('renders file count', () => {
-    createComponent();
+    createComponent({ totalFilesCount: '20' });
 
     expect(wrapper.findByTestId('file-count').text()).toBe('20');
   });
@@ -299,6 +298,7 @@ describe('Diffs tree list component', () => {
       wrapper.vm.$refs.scroller.scrollToItem = jest.fn();
       useLegacyDiffs().currentDiffFileId = '05.txt';
       await nextTick();
+      jest.runAllTimers();
 
       expect(wrapper.vm.currentDiffFileId).toBe('05.txt');
       expect(wrapper.vm.$refs.scroller.scrollToItem).toHaveBeenCalledWith(5);

@@ -290,7 +290,15 @@ module Search
 
         filtered_projects = projects.without_order
         filtered_projects = filtered_projects.non_archived unless filters[:include_archived]
-        filtered_projects = filtered_projects.not_a_fork unless filters[:include_forked]
+
+        # explicit checks are to ensure backwards compatibility
+        # default behavior is to exclude forks
+        # `include_forked` is deprecated
+        if (filters[:exclude_forks].nil? && filters[:include_forked].nil?) ||
+            (filters[:exclude_forks] == true) ||
+            (filters[:exclude_forks].nil? && filters[:include_forked] == false)
+          filtered_projects = filtered_projects.not_a_fork
+        end
 
         Project.filter_out_public_projects_with_unauthorized_private_repos(filtered_projects, current_user)
       end
@@ -313,9 +321,18 @@ module Search
         return true if query.blank? || limit_project_ids.empty?
 
         if node_id.nil? && search_level == :project
-          logger.info(build_structured_payload(message: 'zoekt repository is not found for this search',
-            project_id: limit_project_ids.first, query: query
-          ))
+          project = Project.find_by_id(limit_project_ids.first)
+
+          # Trigger async indexing if repository exists and isn't empty
+          unless project&.empty_repo?
+            logger.info(build_structured_payload(
+              message: 'zoekt repository is not found for this search',
+              project_id: project&.id,
+              query: query
+            ))
+            Search::Zoekt.index_async(project&.id)
+          end
+
           return true
         end
 

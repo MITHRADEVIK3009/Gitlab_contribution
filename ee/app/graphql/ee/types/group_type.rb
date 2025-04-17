@@ -4,7 +4,6 @@ module EE
   module Types
     module GroupType
       extend ActiveSupport::Concern
-      include ::NamespacesHelper
 
       prepended do
         field :epics_enabled, GraphQL::Types::Boolean,
@@ -81,6 +80,13 @@ module EE
           resolver: ::Resolvers::Vulnerabilities::IdentifierSearchResolver,
           null: true,
           description: 'Search for vulnerabilities by identifier.'
+
+        field :vulnerability_namespace_statistic, ::Types::Security::VulnerabilityNamespaceStatisticType,
+          null: true,
+          description: 'Counts for each vulnerability severity in the group and its subgroups.',
+          authorize: :read_vulnerability_statistics,
+          skip_type_authorization: :read_vulnerability_statistics,
+          experiment: { milestone: '18.0' }
 
         field :vulnerability_severities_count, ::Types::VulnerabilitySeveritiesCountType,
           null: true,
@@ -304,22 +310,6 @@ module EE
           experiment: { milestone: '16.10' },
           description: 'Indicates if the GitLab Duo features enabled setting is enforced for all subgroups.'
 
-        field :marked_for_deletion_on, ::Types::TimeType,
-          null: true,
-          description: 'Date when group was scheduled to be deleted.',
-          experiment: { milestone: '16.11' }
-
-        field :is_adjourned_deletion_enabled, GraphQL::Types::Boolean,
-          null: false,
-          description: 'Indicates if delayed group deletion is enabled.',
-          method: :adjourned_deletion?,
-          experiment: { milestone: '16.11' }
-
-        field :permanent_deletion_date, GraphQL::Types::String,
-          null: true,
-          description: 'Date when group will be deleted if delayed group deletion is enabled.',
-          experiment: { milestone: '16.11' }
-
         field :pending_member_approvals,
           EE::Types::GitlabSubscriptions::MemberManagement::MemberApprovalType.connection_type,
           null: true,
@@ -378,16 +368,11 @@ module EE
           }
         end
 
-        def marked_for_deletion_on
-          return unless group.adjourned_deletion?
+        def vulnerability_namespace_statistic
+          return unless ::Feature.enabled?(:security_inventory_dashboard, object)
+          return unless object.licensed_feature_available?(:security_inventory)
 
-          group.marked_for_deletion_on
-        end
-
-        def permanent_deletion_date
-          return unless group.adjourned_deletion?
-
-          permanent_deletion_date_formatted(Date.current)
+          object.vulnerability_namespace_statistic
         end
       end
     end

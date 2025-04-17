@@ -7,7 +7,7 @@ import { __, s__ } from '~/locale';
 import { renderGFM } from '~/behaviors/markdown/render_gfm';
 import { helpPagePath } from '~/helpers/help_page_helper';
 import { duoChatGlobalState } from '~/super_sidebar/constants';
-import { clearDuoChatCommands } from 'ee/ai/utils';
+import { clearDuoChatCommands, generateEventLabelFromText } from 'ee/ai/utils';
 import DuoChatCallout from 'ee/ai/components/global_callout/duo_chat_callout.vue';
 import getAiMessages from 'ee/ai/graphql/get_ai_messages.query.graphql';
 import getAiConversationThreads from 'ee/ai/graphql/get_ai_conversation_threads.query.graphql';
@@ -26,11 +26,11 @@ import {
 import getAiSlashCommands from 'ee/ai/graphql/get_ai_slash_commands.query.graphql';
 import glFeatureFlagsMixin from '~/vue_shared/mixins/gl_feature_flags_mixin';
 import { fetchPolicies } from '~/lib/graphql';
+import getAiChatContextPresets from 'ee/ai/graphql/get_ai_chat_context_presets.query.graphql';
 import {
   TANUKI_BOT_TRACKING_EVENT_NAME,
   MESSAGE_TYPES,
   WIDTH_OFFSET,
-  PREDEFINED_PROMPTS,
   MULTI_THREADED_CONVERSATION_TYPE,
 } from '../constants';
 import TanukiBotSubscriptions from './tanuki_bot_subscriptions.vue';
@@ -47,7 +47,6 @@ export default {
     whatIsAForkQuestion: s__('DuoChat|What is a fork?'),
     newSlashCommandDescription: s__('DuoChat|New chat conversation.'),
     GENIE_CHAT_LEGAL_GENERATED_BY_AI: i18n.GENIE_CHAT_LEGAL_GENERATED_BY_AI,
-    predefinedPrompts: PREDEFINED_PROMPTS.map((prompt) => prompt.text),
   },
   helpPagePath: helpPagePath('policy/development_stages_support', { anchor: 'beta' }),
   components: {
@@ -112,22 +111,6 @@ export default {
       update(data) {
         return data?.aiConversationThreads?.nodes || [];
       },
-      async result() {
-        const isFromButton =
-          this.duoChatGlobalState.commands.length > 0 &&
-          Boolean(this.duoChatGlobalState.commands[0].fromButton);
-
-        // Only auto-select if we don't have an active thread AND we're not in list view AND chat was not opened by an external button
-        if (
-          this.multithreadedView === 'chat' &&
-          this.aiConversationThreads.length > 0 &&
-          !isFromButton
-        ) {
-          const activeThreadId =
-            this.activeThread || this.selectLatestThread(this.aiConversationThreads).id;
-          await this.onThreadSelected({ id: activeThreadId });
-        }
-      },
       error(err) {
         this.onError(err);
       },
@@ -142,10 +125,28 @@ export default {
           url: typeof window !== 'undefined' && window.location ? window.location.href : '',
         };
       },
-      result({ data }) {
-        if (data?.aiSlashCommands) {
-          this.aiSlashCommands = this.enhanceSlashCommands(data.aiSlashCommands);
-        }
+      update(data) {
+        return data?.aiSlashCommands || [];
+      },
+      error(err) {
+        this.onError(err);
+      },
+    },
+    contextPresets: {
+      query: getAiChatContextPresets,
+      skip() {
+        return !this.duoChatGlobalState.isShown;
+      },
+      variables() {
+        return {
+          resourceId: this.resourceId,
+          projectId: this.projectId,
+          url: typeof window !== 'undefined' && window.location ? window.location.href : '',
+          questionCount: 4,
+        };
+      },
+      update(data) {
+        return data?.aiChatContextPresets?.questions || [];
       },
       error(err) {
         this.onError(err);
@@ -159,7 +160,6 @@ export default {
       toolName: i18n.GITLAB_DUO,
       error: '',
       isResponseTracked: false,
-      isSubscriptionReady: false,
       cancelledRequestIds: [],
       completedRequestId: null,
       aiSlashCommands: [],
@@ -173,18 +173,11 @@ export default {
       activeThread: undefined,
       multithreadedView: DUO_CHAT_VIEWS.CHAT,
       aiConversationThreads: [],
+      contextPresets: [],
     };
   },
   computed: {
     ...mapState(['loading', 'messages']),
-    isReadyForCommands() {
-      return (
-        duoChatGlobalState.isShown &&
-        this.hasCommands &&
-        !this.$apollo.loading &&
-        this.isSubscriptionReady
-      );
-    },
     computedResourceId() {
       if (this.hasCommands) {
         return this.duoChatGlobalState.commands[0].resourceId;
@@ -210,15 +203,35 @@ export default {
     hasCommands() {
       return this.duoChatGlobalState.commands.length > 0;
     },
+    predefinedPrompts() {
+      return this.contextPresets;
+    },
+    formattedContextPresets() {
+      return this.contextPresets.map((question) => ({
+        text: question,
+        eventLabel: generateEventLabelFromText(question),
+      }));
+    },
   },
   watch: {
-    isReadyForCommands: {
-      handler(flag) {
-        if (flag) {
-          this.$nextTick(() => {
-            const { question, variables, fromButton } = this.duoChatGlobalState.commands[0];
-            this.onSendChatPrompt(question, variables, fromButton);
-          });
+    'duoChatGlobalState.isShown': {
+      handler(newVal) {
+        if (!newVal) {
+          // we reset chat when it gets closed, to avoid flickering the previously opened thread
+          // information when it's opened again
+          this.onNewChat();
+        }
+      },
+    },
+    'duoChatGlobalState.commands': {
+      handler(newVal) {
+        if (newVal.length) {
+          const { commands } = this.duoChatGlobalState;
+          if (commands.length) {
+            this.onNewChat();
+            const { question, variables, resourceId } = commands[0];
+            this.onSendChatPrompt(question, variables, resourceId);
+          }
         }
       },
     },
@@ -255,7 +268,7 @@ export default {
       return [GENIE_CHAT_CLEAR_MESSAGE, GENIE_CHAT_RESET_MESSAGE].includes(question);
     },
     findPredefinedPrompt(question) {
-      return PREDEFINED_PROMPTS.find(({ text }) => text === question);
+      return this.formattedContextPresets.find(({ text }) => text === question);
     },
     async onThreadSelected(e) {
       try {
@@ -318,18 +331,15 @@ export default {
       performance.clearMeasures();
       this.isResponseTracked = true;
     },
-    onSendChatPrompt(question, variables = {}, fromButton = false) {
+    onSendChatPrompt(question, variables = {}, resourceId = this.computedResourceId) {
       const CHAT_RESET_COMMANDS = [
         GENIE_CHAT_NEW_MESSAGE,
         GENIE_CHAT_RESET_MESSAGE,
         GENIE_CHAT_CLEAR_MESSAGE,
       ];
 
-      // Create a new thread if chat is reset or request comes from button
-      if (
-        this.glFeatures.duoChatMultiThread &&
-        (CHAT_RESET_COMMANDS.includes(question) || fromButton)
-      ) {
+      // Create a new thread if chat is reset
+      if (this.glFeatures.duoChatMultiThread && CHAT_RESET_COMMANDS.includes(question)) {
         this.onNewChat();
 
         if (CHAT_RESET_COMMANDS.includes(question)) {
@@ -346,7 +356,7 @@ export default {
 
       const mutationVariables = {
         question,
-        resourceId: this.computedResourceId,
+        resourceId,
         clientSubscriptionId: this.clientSubscriptionId,
         projectId: this.projectId,
         threadId: this.glFeatures.duoChatMultiThread ? this.activeThread : null,
@@ -464,33 +474,6 @@ export default {
         })
         .catch(this.onError);
     },
-    selectLatestThread(threads) {
-      return threads.reduce((latest, thread) => {
-        return !latest || thread.updatedAt > latest.updatedAt ? thread : latest;
-      });
-    },
-    enhanceSlashCommands(commands) {
-      if (this.glFeatures.duoChatMultiThread) {
-        const newCommand = {
-          description: this.$options.i18n.newSlashCommandDescription,
-          name: '/new',
-          shouldSubmit: true,
-        };
-
-        // Filter out reset and clear commands in multi-thread mode
-        // add new command to the list
-        // this is a temporary fix hack until: https://gitlab.com/gitlab-org/gitlab/-/issues/523865
-        // is resolved.
-        return [
-          ...commands.filter(
-            (command) =>
-              ![GENIE_CHAT_RESET_MESSAGE, GENIE_CHAT_CLEAR_MESSAGE].includes(command.name),
-          ),
-          newCommand,
-        ];
-      }
-      return commands;
-    },
   },
 };
 </script>
@@ -508,7 +491,6 @@ export default {
         @message-stream="onMessageStreamReceived"
         @response-received="onResponseReceived"
         @error="onError"
-        @subscription-ready="isSubscriptionReady = true"
       />
 
       <duo-chat
@@ -524,7 +506,7 @@ export default {
         :error="error"
         :is-loading="loading"
         :should-render-resizable="shouldRenderResizable"
-        :predefined-prompts="$options.i18n.predefinedPrompts"
+        :predefined-prompts="predefinedPrompts"
         :badge-type="null"
         :tool-name="toolName"
         :canceled-request-ids="cancelledRequestIds"

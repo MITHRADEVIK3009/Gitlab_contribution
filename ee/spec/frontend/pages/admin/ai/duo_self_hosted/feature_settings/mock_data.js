@@ -59,19 +59,31 @@ export const mockCodeSuggestionsFeatureSettings = [
 
 export const mockDuoChatFeatureSettings = [
   {
+    feature: 'duo_chat_troubleshoot_job',
+    title: 'Troubleshoot Job',
+    mainFeature: 'GitLab Duo Chat',
+    releaseState: 'EXPERIMENT',
+    provider: 'self_hosted',
+    selfHostedModel: {
+      id: 1,
+      releaseState: 'GA',
+    },
+    validModels: { nodes: mockSelfHostedModels },
+  },
+  {
     feature: 'duo_chat',
     title: 'General Chat',
     mainFeature: 'GitLab Duo Chat',
     releaseState: 'GA',
     provider: 'self_hosted',
     selfHostedModel: {
-      id: 2,
-      releaseState: 'BETA',
+      id: 1,
+      releaseState: 'GA',
     },
     validModels: { nodes: mockSelfHostedModels },
   },
   {
-    feature: 'duo_chat',
+    feature: 'duo_chat_explain_code',
     title: 'Explain Code',
     mainFeature: 'GitLab Duo Chat',
     releaseState: 'BETA',

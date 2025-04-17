@@ -25,30 +25,6 @@ export const INJECT_CI_PIPELINE_EXECUTION_POLICY = `pipeline_execution_policy:
       allowed: false
 `;
 
-export const PIPELINE_EXECUTION_POLICY_INVALID_STRATEGY = `type: pipeline_execution_policy
-name: ''
-description: ''
-enabled: true
-pipeline_config_strategy: invalid
-content:
-  include:
-    - project: ''
-skip_ci:
-  allowed: false
-`;
-
-export const PIPELINE_EXECUTION_POLICY_INVALID_CONTENT = `type: pipeline_execution_policy
-name: ''
-description: ''
-enabled: true
-pipeline_config_strategy: invalid
-content:
-  include_invalid:
-    - project: ''
-skip_ci:
-  allowed: false
-`;
-
 export const DEFAULT_PIPELINE_EXECUTION_POLICY_NEW_FORMAT = `pipeline_execution_policy:
 - name: ''
   description: ''
@@ -76,8 +52,10 @@ skip_ci:
 
 export const HOUR_IN_SECONDS = 3600;
 export const DAILY = 'daily';
+export const WEEKLY = 'weekly';
+export const MONTHLY = 'monthly';
 export const DEFAULT_SCHEDULE = {
-  branch_type: 'protected',
+  // branch_type: 'protected', // Enable with https://gitlab.com/gitlab-org/gitlab/-/issues/535547
   type: DAILY,
   start_time: '00:00',
   time_window: {

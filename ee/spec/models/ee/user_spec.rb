@@ -93,6 +93,7 @@ RSpec.describe User, feature_category: :system_access do
     it { is_expected.to have_many(:group_scim_identities).class_name('GroupScimIdentity') }
     it { is_expected.to have_many(:instance_scim_identities).class_name('ScimIdentity') }
     it { is_expected.to have_many(:user_group_member_roles).class_name('Authz::UserGroupMemberRole') }
+    it { is_expected.to have_many(:subscription_seat_assignments).class_name('GitlabSubscriptions::SeatAssignment') }
   end
 
   describe 'nested attributes' do
@@ -3640,6 +3641,57 @@ RSpec.describe User, feature_category: :system_access do
 
     it 'returns groups not aimed for deletion where epic events occured' do
       expect(subject).to contain_exactly(group_with_events)
+    end
+  end
+
+  describe '#contributed_note_groups' do
+    subject { user.contributed_note_groups }
+
+    let_it_be(:user) { create(:user) }
+
+    let_it_be(:group_with_wiki) { create(:group) }
+    let_it_be(:group_with_epic) { create(:group) }
+    let_it_be(:group_aimed_for_deletion) do
+      create(:group).tap { |group| create(:group_deletion_schedule, group: group, deleting_user: user) }
+    end
+
+    let_it_be(:wiki_page_meta) { create(:wiki_page_meta, :for_wiki_page, container: group_with_wiki) }
+    let_it_be(:wiki_note) { create(:note, author: user, project: nil, noteable: wiki_page_meta) }
+    let_it_be(:epic_note) { create(:note, author: user, project: nil, noteable: create(:epic, group: group_with_epic)) }
+
+    before do
+      [group_with_wiki, group_with_epic, group_aimed_for_deletion].each { |group| group.add_maintainer(user) }
+
+      create(
+        :event,
+        group: group_with_wiki,
+        project: nil,
+        author: user,
+        target: wiki_note,
+        action: :commented
+      )
+
+      create(
+        :event,
+        group: group_aimed_for_deletion,
+        project: nil,
+        author: user,
+        target: wiki_note,
+        action: :commented
+      )
+
+      create(
+        :event,
+        group: group_with_epic,
+        project: nil,
+        author: user,
+        target: epic_note,
+        action: :commented
+      )
+    end
+
+    it 'returns groups not aimed for deletion where note events occured' do
+      expect(subject).to contain_exactly(group_with_wiki, group_with_epic)
     end
   end
 

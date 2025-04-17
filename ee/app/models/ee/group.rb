@@ -49,6 +49,7 @@ module EE
       # rubocop:enable Cop/ActiveRecordDependent -- legacy usage
       has_one :google_cloud_platform_workload_identity_federation_integration, class_name: 'Integrations::GoogleCloudPlatform::WorkloadIdentityFederation'
       has_one :amazon_q_integration, class_name: 'Integrations::AmazonQ'
+      has_one :vulnerability_namespace_statistic, class_name: 'Vulnerabilities::NamespaceStatistic', foreign_key: :namespace_id, inverse_of: :group
       has_many :external_audit_event_destinations, class_name: "AuditEvents::ExternalAuditEventDestination", foreign_key: 'namespace_id'
       has_many :external_audit_event_streaming_destinations, class_name: "AuditEvents::Group::ExternalStreamingDestination", foreign_key: 'group_id'
       has_many :google_cloud_logging_configurations, class_name: "AuditEvents::GoogleCloudLoggingConfiguration",
@@ -98,6 +99,8 @@ module EE
       # WIP v2 approval rules as part of https://gitlab.com/groups/gitlab-org/-/epics/12955
       has_many :v2_approval_rules_groups, class_name: 'MergeRequests::ApprovalRulesGroup', inverse_of: :group
       has_many :v2_approval_rules, through: :v2_approval_rules_groups, class_name: 'MergeRequests::ApprovalRule', source: :approval_rule
+
+      has_many :subscription_seat_assignments, class_name: 'GitlabSubscriptions::SeatAssignment', foreign_key: :namespace_id
 
       delegate :repository_read_only,
         :default_compliance_framework,
@@ -287,6 +290,10 @@ module EE
       licensed_feature_available?(:ai_features) || licensed_feature_available?(:ai_chat)
     end
 
+    def licensed_duo_nano_features_available?
+      licensed_feature_available?(:code_suggestions) || licensed_feature_available?(:ai_chat)
+    end
+
     override :namespace_work_items_enabled?
     def namespace_work_items_enabled?
       super || work_item_epics_enabled?
@@ -359,7 +366,6 @@ module EE
         super()
           .preload(
             :ldap_group_links,
-            :deletion_schedule,
             :saml_group_links,
             :file_template_project,
             group_wiki_repository: :shard)
@@ -702,6 +708,10 @@ module EE
 
     def vulnerability_historical_statistics
       ::Vulnerabilities::NamespaceHistoricalStatistic.for_namespace_and_descendants(self)
+    end
+
+    def vulnerability_namespace_statistic
+      super || build_vulnerability_namespace_statistic
     end
 
     def max_personal_access_token_lifetime_from_now

@@ -75,6 +75,25 @@ RSpec.describe GitlabSubscriptions::MemberManagement::QueueMembersApprovalServic
           end
         end
       end
+
+      context 'and webhook is triggered' do
+        let(:non_billable_users) { create_list(:user, 1) }
+        let(:existing_members) { [] }
+        let(:existing_members_hash) { {} }
+
+        it 'triggers member approval hooks' do
+          hook_service = SystemHooksService.new
+          allow(hook_service).to receive(:execute_hooks).and_call_original
+          allow(SystemHooksService).to receive(:new).and_return(hook_service)
+
+          service.execute
+
+          expect(hook_service).to have_received(:execute_hooks).with(
+            a_hash_including(action: 'enqueue', object_kind: 'gitlab_subscription_member_approval'),
+            anything
+          )
+        end
+      end
     end
 
     context 'when non_billable_users is empty' do

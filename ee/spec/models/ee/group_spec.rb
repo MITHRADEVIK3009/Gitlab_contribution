@@ -46,6 +46,7 @@ RSpec.describe Group, feature_category: :groups_and_projects do
     it { is_expected.to have_one(:index_status).class_name(Elastic::GroupIndexStatus).with_foreign_key(:namespace_id).dependent(:destroy) }
     it { is_expected.to have_many(:security_exclusions).class_name('Security::GroupSecurityExclusion') }
     it { is_expected.to have_many(:enterprise_users).through(:enterprise_user_details).source(:user) }
+    it { is_expected.to have_many(:subscription_seat_assignments).class_name('GitlabSubscriptions::SeatAssignment') }
 
     it do
       is_expected.to have_many(:enterprise_user_details)
@@ -3986,6 +3987,25 @@ RSpec.describe Group, feature_category: :groups_and_projects do
       end
 
       it { is_expected.to be(licensed_ai_features_available) }
+    end
+  end
+
+  describe '#licensed_duo_nano_features_available?' do
+    subject { group.licensed_duo_nano_features_available? }
+
+    where(:code_suggestions, :ai_chat, :result) do
+      true  | true  | true
+      true  | false | true
+      false | true  | true
+      false | false | false
+    end
+
+    with_them do
+      before do
+        stub_licensed_features(code_suggestions: code_suggestions, ai_chat: ai_chat)
+      end
+
+      it { is_expected.to be(result) }
     end
   end
 

@@ -9,7 +9,7 @@ class Projects::CommitController < Projects::ApplicationController
   include DiffForPath
   include DiffHelper
   include SourcegraphDecorator
-  include RapidDiffsResource
+  include RapidDiffs::Resource
 
   # Authorize
   before_action :require_non_empty_project
@@ -166,6 +166,8 @@ class Projects::CommitController < Projects::ApplicationController
     @stream_url = diffs_stream_url(@commit, streaming_offset, diff_view)
     @diffs_slice = @commit.first_diffs_slice(streaming_offset, commit_diff_options)
     @diff_files_endpoint = diff_files_metadata_namespace_project_commit_path
+    @diffs_stats_endpoint = diffs_stats_namespace_project_commit_path
+    @update_current_user_path = expose_path(api_v4_user_preferences_path)
 
     show
   end

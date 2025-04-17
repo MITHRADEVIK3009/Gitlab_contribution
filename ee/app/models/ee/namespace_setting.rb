@@ -41,6 +41,12 @@ module EE
         user_id_existence: true,
         if: :unique_project_download_limit_alertlist_changed?
       validates :experiment_features_enabled, inclusion: { in: [true, false] }
+
+      with_options if: :will_save_change_to_duo_nano_features_enabled? do
+        validates :duo_base_features_enabled, inclusion: { in: [true, false] }
+        validate :valid_namespace_for_duo_base_features
+      end
+
       validates :new_user_signups_cap,
         numericality: { only_integer: true, greater_than_or_equal_to: 0 },
         if: -> { seat_control_user_cap? }
@@ -149,6 +155,18 @@ module EE
         end
       end
 
+      # Define duo_base_features_enabled as an alias to duo_nano_features_enabled to be used in Grape API
+      # More info: https://gitlab.com/gitlab-org/gitlab/-/merge_requests/187565#note_2450475141
+      def duo_base_features_enabled
+        duo_nano_features_enabled
+      end
+
+      # Define duo_base_features_enabled as an alias to duo_nano_features_enabled to be used in Grape API
+      # More info: https://gitlab.com/gitlab-org/gitlab/-/merge_requests/187565#note_2450475141
+      def duo_base_features_enabled=(value)
+        self.duo_nano_features_enabled = value
+      end
+
       private
 
       def enabling_user_cap?
@@ -183,6 +201,12 @@ module EE
         namespace.non_invite_owner_members.where(user: ::User.active).distinct(:user_id).pluck_user_ids
       end
 
+      def valid_namespace_for_duo_base_features
+        return if namespace&.root? && namespace.group_namespace?
+
+        errors.add(:duo_base_features_enabled, _('can only be set for root group namespace'))
+      end
+
       def experiment_features_allowed
         return unless experiment_features_enabled_changed?
         return if experiment_settings_allowed?
@@ -207,6 +231,7 @@ module EE
         only_allow_merge_if_all_discussions_are_resolved
         experiment_features_enabled
         service_access_tokens_expiration_enforced
+        duo_base_features_enabled
         duo_features_enabled
         lock_duo_features_enabled
         enterprise_users_extensions_marketplace_opt_in_status

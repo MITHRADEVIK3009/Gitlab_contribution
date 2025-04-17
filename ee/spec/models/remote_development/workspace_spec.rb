@@ -208,22 +208,6 @@ RSpec.describe RemoteDevelopment::Workspace, :freeze_time, feature_category: :wo
     end
 
     context "on workspaces_agent_config_version" do
-      context "when version is nil" do
-        before do
-          workspace.save!
-          # noinspection RubyMismatchedArgumentType - intentional to test validation
-          workspace.workspaces_agent_config_version = nil
-        end
-
-        it "raises error message as expected" do
-          expect do
-            workspace.valid?
-          end.to raise_error(RuntimeError,
-            "#workspaces_agent_config cannot be called until #workspaces_agent_config_version is set. " \
-              "Call set_workspaces_agent_config_version first to automatically set it.")
-        end
-      end
-
       context "when version is greater than version range" do
         before do
           workspace.save!
@@ -583,6 +567,41 @@ RSpec.describe RemoteDevelopment::Workspace, :freeze_time, feature_category: :wo
       end
     end
 
+    describe "with_desired_state_or_actual_state_not_terminated" do
+      context "when desired_state is terminated but actual_state is not terminated" do
+        let(:desired_state) { RemoteDevelopment::WorkspaceOperations::States::TERMINATED }
+        let(:actual_state) { RemoteDevelopment::WorkspaceOperations::States::TERMINATING }
+
+        it "returns workspace" do
+          workspace.save!
+          expect(described_class.with_desired_state_or_actual_state_not_terminated)
+            .to include(workspace)
+        end
+      end
+
+      context "when both actual_state and desired_state are not terminated" do
+        let(:desired_state) { RemoteDevelopment::WorkspaceOperations::States::RUNNING }
+        let(:actual_state) { RemoteDevelopment::WorkspaceOperations::States::RUNNING }
+
+        it "returns workspace" do
+          workspace.save!
+          expect(described_class.with_desired_state_or_actual_state_not_terminated)
+            .to include(workspace)
+        end
+      end
+
+      context "when both actual_state and desired_state are terminated" do
+        let(:desired_state) { RemoteDevelopment::WorkspaceOperations::States::TERMINATED }
+        let(:actual_state) { RemoteDevelopment::WorkspaceOperations::States::TERMINATED }
+
+        it "does not returns workspace" do
+          workspace.save!
+          expect(described_class.with_desired_state_or_actual_state_not_terminated)
+            .to_not include(workspace)
+        end
+      end
+    end
+
     describe "with_desired_state_terminated_and_actual_state_not_terminated" do
       context "when workspace desired_state is not terminated" do
         let(:desired_state) { RemoteDevelopment::WorkspaceOperations::States::STOPPED }
@@ -674,6 +693,22 @@ RSpec.describe RemoteDevelopment::Workspace, :freeze_time, feature_category: :wo
   end
 
   describe "methods" do
+    describe "#desired_state_running?" do
+      let(:desired_state) { RemoteDevelopment::WorkspaceOperations::States::RUNNING }
+
+      it "returns true if desired state is terminated" do
+        expect(workspace.desired_state_running?).to be true
+      end
+    end
+
+    describe "#desired_state_terminated?" do
+      let(:desired_state) { RemoteDevelopment::WorkspaceOperations::States::TERMINATED }
+
+      it "returns true if desired state is terminated" do
+        expect(workspace.desired_state_terminated?).to be true
+      end
+    end
+
     describe "#url" do
       before do
         workspace.send(:set_workspaces_agent_config_version)
@@ -774,6 +809,51 @@ RSpec.describe RemoteDevelopment::Workspace, :freeze_time, feature_category: :wo
         expect(workspace1.send(:workspaces_count_for_current_agent)).to eq(2)
         expect(workspace4.send(:workspaces_count_for_current_agent)).to eq(1)
         expect(workspace5.send(:workspaces_count_for_current_agent)).to eq(1)
+      end
+    end
+
+    describe "#workspaces_agent_config" do
+      context "when agent is nil" do
+        before do
+          workspace.agent = nil
+        end
+
+        it "raises error message as expected" do
+          expect do
+            workspace.workspaces_agent_config
+          end.to raise_error(RuntimeError,
+            "#workspaces_agent_config cannot be called until " \
+              "#agent and #agent.unversioned_latest_workspaces_agent_config are set.")
+        end
+      end
+
+      context "when agent.unversioned_latest_workspaces_agent_config is nil" do
+        before do
+          workspace.save!
+          allow(workspace.agent).to receive(:unversioned_latest_workspaces_agent_config).and_return(nil)
+        end
+
+        it "raises error message as expected" do
+          expect do
+            workspace.workspaces_agent_config
+          end.to raise_error(RuntimeError,
+            "#workspaces_agent_config cannot be called until " \
+              "#agent and #agent.unversioned_latest_workspaces_agent_config are set.")
+        end
+      end
+
+      context "when version is nil" do
+        before do
+          allow(workspace).to receive(:workspaces_agent_config_version).and_return(nil)
+        end
+
+        it "raises error message as expected" do
+          expect do
+            workspace.workspaces_agent_config
+          end.to raise_error(RuntimeError,
+            "#workspaces_agent_config cannot be called until #workspaces_agent_config_version is set. " \
+              "Call set_workspaces_agent_config_version first to automatically set it.")
+        end
       end
     end
   end

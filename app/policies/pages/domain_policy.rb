@@ -2,7 +2,6 @@
 
 module Pages
   class DomainPolicy < BasePolicy
-    delegate { @subject.project }
 
     rule { can?(:update_pages) }.policy do
       enable :read_pages_domain

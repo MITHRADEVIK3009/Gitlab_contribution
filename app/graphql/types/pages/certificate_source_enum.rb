@@ -6,8 +6,8 @@ module Types
       graphql_name 'CertificateSource'
       description 'Source from which a certificate originates.'
 
-      value 'USER_PROVIDED', description: 'Certificate is provided by the user.'
-      value 'GITLAB_PROVIDED', description: 'Certificate is provided by GitLab.'
+      value 'USER_PROVIDED', description: 'Certificate is provided by the user.', value: 'user_provided'
+      value 'GITLAB_PROVIDED', description: 'Certificate is provided by GitLab.', value: 'gitlab_provided'
     end
   end
 end

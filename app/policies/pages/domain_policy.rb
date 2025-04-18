@@ -2,11 +2,9 @@
 
 module Pages
   class DomainPolicy < BasePolicy
-
     rule { can?(:update_pages) }.policy do
       enable :read_pages_domain
       enable :update_pages_domain
     end
   end
 end
-

@@ -6,7 +6,7 @@ module Types
       graphql_name 'PagesDomain'
       description 'Represents a Pages domain.'
 
-      authorize :read_pages_domains
+      authorize :read_pages_domain
 
       field :auto_ssl_enabled, GraphQL::Types::Boolean, null: true,
         description: 'Whether SSL is enabled for the domain.'

@@ -142,7 +142,7 @@ RSpec.describe Runit do
         sh = described_class.sv_shellout('status', ['redis'])
         expect(sh).to be_instance_of(GDK::Shellout)
         expect(sh.args).to eq(%w[sv -w 20 status /tmp/random-dir123/gdk/services/redis])
-        expect(sh.opts).to eq(chdir: GDK.root)
+        expect(sh.opts).to eq({})
       end
     end
 
@@ -159,7 +159,7 @@ RSpec.describe Runit do
           expect(described_class).to receive(:ensure_services_are_supervised)
 
           shellout_double2 = gdk_shellout_double(run: '', stream: '', success?: true)
-          expect_gdk_shellout_command(shellarg, chdir: GDK.root).and_return(shellout_double2)
+          expect_gdk_shellout_command(shellarg).and_return(shellout_double2)
 
           expect(sv).to be_truthy
         end

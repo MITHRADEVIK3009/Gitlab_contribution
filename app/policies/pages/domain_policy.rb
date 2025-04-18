@@ -11,4 +11,3 @@ module Pages
   end
 end
 
-Pages::DomainPolicy.prepend_mod_with('DomainPolicy')

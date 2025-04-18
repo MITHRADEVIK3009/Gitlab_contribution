@@ -1183,6 +1183,16 @@
   :idempotent: true
   :tags: []
   :queue_namespace: :pipeline_background
+- :name: pipeline_background:ci_minutes_update_gitlab_hosted_runner_monthly_usage
+  :worker_name: Ci::Minutes::UpdateGitlabHostedRunnerMonthlyUsageWorker
+  :feature_category: :continuous_integration
+  :has_external_dependencies: false
+  :urgency: :low
+  :resource_boundary: :unknown
+  :weight: 1
+  :idempotent: true
+  :tags: []
+  :queue_namespace: :pipeline_background
 - :name: pipeline_background:ci_minutes_update_project_and_namespace_usage
   :worker_name: Ci::Minutes::UpdateProjectAndNamespaceUsageWorker
   :feature_category: :continuous_integration
@@ -3253,6 +3263,16 @@
   :idempotent: true
   :tags: []
   :queue_namespace:
+- :name: security_pipeline_analyzers_status_update
+  :worker_name: Security::PipelineAnalyzersStatusUpdateWorker
+  :feature_category: :security_asset_inventories
+  :has_external_dependencies: false
+  :urgency: :low
+  :resource_boundary: :unknown
+  :weight: 1
+  :idempotent: true
+  :tags: []
+  :queue_namespace:
 - :name: security_pipeline_execution_policies_run_schedule
   :worker_name: Security::PipelineExecutionPolicies::RunScheduleWorker
   :feature_category: :security_policy_management
@@ -3675,6 +3695,16 @@
   :queue_namespace:
 - :name: vulnerabilities_process_bulk_dismissed_events
   :worker_name: Vulnerabilities::ProcessBulkDismissedEventsWorker
+  :feature_category: :vulnerability_management
+  :has_external_dependencies: false
+  :urgency: :low
+  :resource_boundary: :unknown
+  :weight: 1
+  :idempotent: true
+  :tags: []
+  :queue_namespace:
+- :name: vulnerabilities_process_bulk_redetected_events
+  :worker_name: Vulnerabilities::ProcessBulkRedetectedEventsWorker
   :feature_category: :vulnerability_management
   :has_external_dependencies: false
   :urgency: :low

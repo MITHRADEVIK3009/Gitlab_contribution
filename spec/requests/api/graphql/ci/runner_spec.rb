@@ -419,6 +419,32 @@ RSpec.describe 'Query.runner(id)', :freeze_time, feature_category: :fleet_visibi
       end
     end
 
+    describe 'associatedProjects' do
+      let_it_be(:project2) { create(:project) }
+      let_it_be(:runner1) { create(:ci_runner, :project, projects: [project2, project1]) }
+      let_it_be(:runner2) { create(:ci_runner, :project, projects: [project1, project2]) }
+
+      let(:runner_query_fragment) { 'id associatedProjects { nodes { id } }' }
+      let(:query) do
+        %(
+          query {
+            runner1: runner(id: "#{runner1.to_global_id}") { #{runner_query_fragment} }
+            runner2: runner(id: "#{runner2.to_global_id}") { #{runner_query_fragment} }
+          }
+        )
+      end
+
+      it 'retrieves correct ownerProject.id values' do
+        post_graphql(query, current_user: user)
+
+        # binding.pry
+        expect(graphql_data).to match a_hash_including(
+          'runner1' => a_graphql_entity_for(runner1, associatedProjects: { nodes: [a_graphql_entity_for(project1)] }),
+          'runner2' => a_graphql_entity_for(runner2, associatedProjects: { nodes: [a_graphql_entity_for(project2)] })
+        )
+      end
+    end
+
     describe 'jobs' do
       let(:query) do
         %(

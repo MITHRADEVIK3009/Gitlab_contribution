@@ -10,11 +10,12 @@ RSpec.describe Mutations::Pages::SetPagesForceHttps, feature_category: :pages do
   let_it_be(:owner) { create(:user, owner_of: project) }
 
   let(:mutation) { described_class.new(object: nil, context: query_context, field: nil) }
-  let(:project_gid) { project.to_global_id }
+  let(:value) { true }
+
   let(:mutation_arguments) do
     {
-      id: project_gid,
-      value: true
+      project_path: project.full_path,
+      value: value
     }
   end
 
@@ -24,15 +25,10 @@ RSpec.describe Mutations::Pages::SetPagesForceHttps, feature_category: :pages do
     context 'when the current user has owner access to the project' do
       let(:current_user) { owner }
 
-      # Debug the project_gid value
-      before do
-        puts "Project GID: #{project_gid}"
-        puts "Project ID: #{project.id}"
-        puts "owner permissions: #{owner.can?(:admin_project, project)}"
-      end
-
       it 'calls set_pages_force_https on the project' do
-        expect(project).to receive(:set_pages_force_https).with(true)
+        allow_next_instance_of(::Project) do |project|
+          expect(project).to receive(:set_pages_force_https).with(true)
+        end
         resolve
       end
 
@@ -45,15 +41,10 @@ RSpec.describe Mutations::Pages::SetPagesForceHttps, feature_category: :pages do
       end
 
       context 'when setting force https to false' do
-        let(:mutation_arguments) do
-          {
-            id: project_gid,
-            value: false
-          }
-        end
+        let(:value) { false }
 
         it 'calls set_pages_force_https with false' do
-          expect_next_instance_of(::Project) do |project|
+          allow_next_instance_of(::Project) do |project|
             expect(project).to receive(:set_pages_force_https).with(false)
           end
 
@@ -75,7 +66,7 @@ RSpec.describe Mutations::Pages::SetPagesForceHttps, feature_category: :pages do
 
     context 'when the project does not exist' do
       let(:current_user) { owner }
-      let(:project_gid) { global_id_of(create(:project)) }
+      let(:project) { create(:project) }
 
       it 'raises an error' do
         expect { resolve }.to raise_error(

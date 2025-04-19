@@ -22,7 +22,7 @@ module GDK
       GDK::Output.abort("Cannot execute '#{description}' hook '#{cmd}' as it's invalid") unless cmd.is_a?(String)
       GDK::Output.info("#{description} hook -> #{cmd}")
 
-      sh = Shellout.new(cmd, chdir: GDK.root)
+      sh = Shellout.new(cmd)
       sh.stream
 
       raise HookCommandError, "'#{cmd}' has exited with code #{sh.exit_code}." unless sh.success?

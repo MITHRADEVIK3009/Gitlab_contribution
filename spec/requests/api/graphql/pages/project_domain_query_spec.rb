@@ -36,7 +36,6 @@ RSpec.describe 'Project Pages Domains query', feature_category: :pages do
 
     describe 'response' do
       it 'returns a domain with all of the expected fields' do
-        post_graphql(query, current_user: current_user)
         expect(graphql_data_at(:project, :pages_domains)).to contain_exactly(
           {
             'id' => "gid://gitlab/PagesDomain/#{expected_domain.id}",

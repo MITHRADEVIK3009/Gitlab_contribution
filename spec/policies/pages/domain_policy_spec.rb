@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe Pages::DomainPolicy do # rubocop:disable RSpec/FeatureCategory
+RSpec.describe Pages::DomainPolicy, feature_category: :pages do
   let(:project) { create(:project) }
   let(:domain) { create(:pages_domain, project: project) }
 
@@ -10,7 +10,9 @@ RSpec.describe Pages::DomainPolicy do # rubocop:disable RSpec/FeatureCategory
 
   context 'when user can update pages' do
     before do
-      allow(Ability).to receive(:allowed?).with(current_user, :update_pages, project).and_return(true)
+      allow_next_instance_of(described_class) do |instance|
+        allow(instance).to receive(:can?).with(:update_pages).and_return(true)
+      end
     end
 
     context 'when user is a maintainer of the project' do
@@ -34,7 +36,9 @@ RSpec.describe Pages::DomainPolicy do # rubocop:disable RSpec/FeatureCategory
 
   context 'when user cannot update pages' do
     before do
-      allow(Ability).to receive(:allowed?).with(current_user, :update_pages, project).and_return(false)
+      allow_next_instance_of(described_class) do |instance|
+        allow(instance).to receive(:can?).with(:update_pages).and_return(false)
+      end
     end
 
     context 'when user is a developer of the project' do

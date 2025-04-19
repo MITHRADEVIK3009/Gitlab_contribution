@@ -18,7 +18,7 @@ RSpec.describe 'notify/pipeline_schedule_owner_unavailable_email.text.erb', feat
 
     expect(rendered).to have_text("The owner of the pipeline schedule")
     expect(rendered).to have_text("is no longer available.")
-    expect(rendered).to have_text("Without an owner, this schedule will fail to run. Assign a new owner to ensure the pipeline runs as expected.") # rubocop:enable Layout/LineLength
+    expect(rendered).to have_text("Without an owner, this schedule will fail to run. As an owner or maintainer of this project, you can take ownership to ensure the pipeline runs as expected.") # rubocop:enable Layout/LineLength
   end
 
   it 'includes the pipeline schedule URL' do
@@ -26,6 +26,12 @@ RSpec.describe 'notify/pipeline_schedule_owner_unavailable_email.text.erb', feat
 
     expected_url = project_pipeline_schedule_url(schedule.project, schedule)
     expect(rendered).to include(expected_url)
+  end
+
+  it 'includes a link to the documentation' do
+    render
+    documentation_url = help_page_url('ci/pipelines/schedules', anchor: 'take-ownership')
+    expect(rendered).to include("Learn how to take ownership: #{documentation_url}")
   end
 
   context 'when url helpers are functioning properly' do

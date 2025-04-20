@@ -9,6 +9,7 @@ export default () => ({
   errorLoading: false,
   dependencies: [],
   namespaceType: '',
+  fullPath: '',
   pageInfo: {
     total: 0,
   },
@@ -17,5 +18,4 @@ export default () => ({
   sortOrder: null,
   licenses: [],
   fetchingLicensesInProgress: false,
-  componentIds: [],
 });

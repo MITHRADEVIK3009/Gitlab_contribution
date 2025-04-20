@@ -43,7 +43,8 @@ class SyncSeatLinkRequestWorker
 
   def perform_cloud_connector_sync
     ::CloudConnector::SyncServiceTokenWorker.perform_async(
-      license_id: License.current.id
+      'license_id' => License.current.id,
+      'force' => true
     )
   end
 
@@ -61,6 +62,7 @@ class SyncSeatLinkRequestWorker
 
   def update_add_on_purchases
     ::GitlabSubscriptions::AddOnPurchases::SelfManaged::ProvisionServices::Duo.new.execute
+    ::GitlabSubscriptions::AddOnPurchases::SelfManaged::ProvisionServices::DuoNano.new.execute
   end
 
   def update_reconciliation!(response)

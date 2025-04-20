@@ -54,6 +54,7 @@ export default {
     WorkItemColor: () => import('ee_component/work_items/components/work_item_color.vue'),
     WorkItemCustomFields: () =>
       import('ee_component/work_items/components/work_item_custom_fields.vue'),
+    WorkItemStatus: () => import('ee_component/work_items/components/work_item_status.vue'),
   },
   mixins: [glFeatureFlagMixin()],
   inject: ['hasSubepicsFeature'],
@@ -132,9 +133,6 @@ export default {
     canUpdateMetadata() {
       return this.workItem?.userPermissions?.setWorkItemMetadata;
     },
-    canDelete() {
-      return this.workItem?.userPermissions?.deleteWorkItem;
-    },
     workItemAssignees() {
       return this.isWidgetPresent(WIDGET_TYPE_ASSIGNEES);
     },
@@ -165,9 +163,6 @@ export default {
     workItemMilestone() {
       return this.isWidgetPresent(WIDGET_TYPE_MILESTONE);
     },
-    showRolledupDates() {
-      return this.workItemType === WORK_ITEM_TYPE_NAME_EPIC;
-    },
     isParentEnabled() {
       return this.workItemType === WORK_ITEM_TYPE_NAME_EPIC ? this.hasSubepicsFeature : true;
     },
@@ -183,9 +178,6 @@ export default {
     workItemColor() {
       return this.isWidgetPresent(WIDGET_TYPE_COLOR);
     },
-    workItemAuthor() {
-      return this.workItem?.author;
-    },
     hasParent() {
       return this.workItemHierarchy?.hasParent;
     },
@@ -198,6 +190,9 @@ export default {
     showWorkItemCustomFields() {
       return this.glFeatures.customFieldsFeature && this.customFields;
     },
+    showWorkItemStatus() {
+      return this.glFeatures.workItemStatusFeatureFlag;
+    },
   },
   methods: {
     isWidgetPresent(type, workItem = this.workItem) {
@@ -209,6 +204,16 @@ export default {
 
 <template>
   <div class="work-item-attributes-wrapper">
+    <work-item-status
+      v-if="showWorkItemStatus"
+      class="work-item-attributes-item"
+      :can-update="canUpdateMetadata"
+      :work-item-id="workItem.id"
+      :work-item-iid="workItem.iid"
+      :work-item-type="workItemType"
+      :full-path="fullPath"
+      @error="$emit('error', $event)"
+    />
     <work-item-assignees
       v-if="workItemAssignees"
       class="js-assignee work-item-attributes-item"
@@ -218,7 +223,6 @@ export default {
       :work-item-id="workItem.id"
       :assignees="workItemAssignees.assignees.nodes"
       :participants="workItemParticipants"
-      :work-item-author="workItemAuthor"
       :allows-multiple-assignees="workItemAssignees.allowsMultipleAssignees"
       :work-item-type="workItemType"
       :can-invite-members="workItemAssignees.canInviteMembers"

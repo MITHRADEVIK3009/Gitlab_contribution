@@ -23,8 +23,6 @@ module EE
                 Ability.allowed?(options[:current_user], :read_project, group.checked_file_template_project)
             }
 
-          expose :marked_for_deletion_on, if: ->(group, _) { group.licensed_feature_available?(:adjourned_deletion_for_projects_and_groups) }
-
           expose :wiki_access_level do |group|
             group.group_feature.string_access_level(:wiki)
           end
@@ -38,9 +36,13 @@ module EE
           end
 
           expose :duo_nano_features_enabled,
+            as: :duo_base_features_enabled,
             if: ->(group, options) {
               group.licensed_duo_nano_features_available? &&
                 Ability.allowed?(options[:current_user], :admin_group, group)
+            }, documentation: {
+              desc: '[Experimental] Indicates whether GitLab Duo features are enabled for the group',
+              type: 'boolean'
             }
 
           expose :duo_features_enabled,

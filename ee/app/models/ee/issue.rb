@@ -109,6 +109,7 @@ module EE
         )
       end
       scope :searchable, -> { where.not(project_id: nil) }
+      scope :preload_iteration, -> { preload(:iteration) }
 
       belongs_to :iteration, foreign_key: 'sprint_id', inverse_of: :issues
 
@@ -248,7 +249,7 @@ module EE
     end
 
     def can_assign_epic?(user)
-      user&.can?(:read_epic, project.group) && user&.can?(:admin_issue, project)
+      user&.can?(:read_epic, project.group) && user.can?(:admin_issue, project)
     end
 
     def can_be_promoted_to_epic?(user, group = nil)

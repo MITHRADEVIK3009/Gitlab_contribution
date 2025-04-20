@@ -31,6 +31,7 @@ import {
   DEFAULT_PAGE_SIZE_CHILD_ITEMS,
   STATE_CLOSED,
   NAME_TO_ENUM_MAP,
+  WIDGET_TYPE_DEVELOPMENT,
 } from './constants';
 
 export const isAssigneesWidget = (widget) => widget.type === WIDGET_TYPE_ASSIGNEES;
@@ -50,6 +51,9 @@ export const findCurrentUserTodosWidget = (workItem) =>
 
 export const findDescriptionWidget = (workItem) =>
   workItem?.widgets?.find((widget) => widget.type === WIDGET_TYPE_DESCRIPTION);
+
+export const findDevelopmentWidget = (workItem) =>
+  workItem?.widgets?.find((widget) => widget.type === WIDGET_TYPE_DEVELOPMENT);
 
 export const findDesignsWidget = (workItem) =>
   workItem?.widgets?.find((widget) => widget.type === WIDGET_TYPE_DESIGNS);
@@ -89,6 +93,12 @@ export const findHierarchyWidgetChildren = (workItem) =>
 
 export const findHierarchyWidgetAncestors = (workItem) =>
   findHierarchyWidget(workItem)?.ancestors?.nodes || [];
+
+export const formatLabelForListbox = (label) => ({
+  text: label.title || label.text,
+  value: label.id || label.value,
+  color: label.color,
+});
 
 export const convertTypeEnumToName = (workItemTypeEnum) =>
   Object.keys(NAME_TO_ENUM_MAP).find((name) => NAME_TO_ENUM_MAP[name] === workItemTypeEnum);

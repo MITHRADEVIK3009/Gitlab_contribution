@@ -51,9 +51,9 @@ module EE
             optional :service_access_tokens_expiration_enforced,
               type: ::Grape::API::Boolean,
               desc: "To enforce token expiration for Service accounts users for group"
-            optional :duo_nano_features_enabled,
+            optional :duo_base_features_enabled,
               type: ::Grape::API::Boolean,
-              desc: "Indicates whether GitLab Duo Nano features are enabled for the group"
+              desc: '[Experimental] Indicates whether GitLab Duo features are enabled for the group'
             optional :duo_features_enabled,
               type: ::Grape::API::Boolean,
               desc: "Indicates whether GitLab Duo features are enabled for the group"
@@ -68,7 +68,6 @@ module EE
 
           params :optional_group_list_params_ee do
             optional :repository_storage, type: String, desc: 'Filter by repository storage used by the group'
-            optional :marked_for_deletion_on, type: Date, desc: 'Date when the group was marked for deletion'
           end
         end
       end

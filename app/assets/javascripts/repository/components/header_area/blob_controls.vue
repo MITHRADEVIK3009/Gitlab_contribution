@@ -273,20 +273,22 @@ export default {
         visitUrl(isIdeTarget(target) ? ideEditPath : editBlobPath);
       }
     },
+    onLockedFile(event) {
+      this.$emit('lockedFile', event);
+    },
   },
 };
 </script>
 <template>
   <div
     v-if="showBlobControls"
-    class="gl-flex gl-flex-wrap gl-items-center gl-gap-3"
+    class="gl-flex gl-flex-wrap gl-items-center gl-gap-3 gl-self-end"
     data-testid="blob-controls"
   >
     <open-mr-badge
       v-if="glFeatures.filterBlobPath"
       :project-path="projectPath"
       :blob-path="filePath"
-      class="!gl-ml-auto"
     />
     <gl-button
       v-gl-tooltip.html="findFileTooltip"
@@ -363,6 +365,7 @@ export default {
       :is-using-lfs="isUsingLfs"
       @copy="onCopy"
       @showForkSuggestion="onShowForkSuggestion"
+      @lockedFile="onLockedFile"
     />
   </div>
 </template>

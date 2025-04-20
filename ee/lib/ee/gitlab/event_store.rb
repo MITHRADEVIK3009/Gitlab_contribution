@@ -68,8 +68,7 @@ module EE
           store.subscribe ::GitlabSubscriptions::MemberManagement::ApplyPendingMemberApprovalsWorker,
             to: ::Members::MembershipModifiedByAdminEvent,
             if: ->(_) {
-              ::Gitlab::CurrentSettings.enable_member_promotion_management? &&
-                ::Feature.enabled?(:member_promotion_management, :instance, type: :beta)
+              ::Gitlab::CurrentSettings.enable_member_promotion_management?
             }
 
           register_threat_insights_subscribers(store)
@@ -115,6 +114,9 @@ module EE
           store.subscribe ::Vulnerabilities::ProcessTransferEventsWorker, to: ::Groups::GroupTransferedEvent
           store.subscribe ::Vulnerabilities::ProcessArchivedEventsWorker, to: ::Projects::ProjectArchivedEvent
           store.subscribe ::Vulnerabilities::ProcessBulkDismissedEventsWorker, to: ::Vulnerabilities::BulkDismissedEvent
+          store.subscribe ::Vulnerabilities::ProcessBulkRedetectedEventsWorker,
+            to: ::Vulnerabilities::BulkRedetectedEvent,
+            if: ->(_) { ::Feature.enabled?(:vulnerability_redetected_note, :instance) }
 
           store.subscribe ::Vulnerabilities::NamespaceHistoricalStatistics::ProcessTransferEventsWorker,
             to: ::Groups::GroupTransferedEvent

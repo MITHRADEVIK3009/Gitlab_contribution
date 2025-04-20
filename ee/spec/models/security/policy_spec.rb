@@ -209,16 +209,6 @@ RSpec.describe Security::Policy, feature_category: :security_policy_management d
         expect(schedule.project).to eq(project)
         expect(schedule.security_policy).to eq(policy)
       end
-
-      context 'with feature disabled' do
-        before do
-          stub_feature_flags(scheduled_pipeline_execution_policies: false)
-        end
-
-        it 'does not create a link' do
-          expect { policy.link_project!(project) }.not_to change { Security::PipelineExecutionProjectSchedule.count }
-        end
-      end
     end
   end
 
@@ -1244,6 +1234,44 @@ RSpec.describe Security::Policy, feature_category: :security_policy_management d
       it 'updates the existing rule' do
         expect { upsert! }.not_to change { Security::ApprovalPolicyRule.count }
         expect(upsert!).to have_attributes(id: existing_rule.id, security_policy_id: policy.id, rule_index: rule_index)
+      end
+    end
+  end
+
+  describe '.next_deletion_index' do
+    let_it_be(:policy_with_positive_index) { create(:security_policy, policy_index: 1) }
+    let_it_be(:policy_with_zero_index) { create(:security_policy, policy_index: 0) }
+    let_it_be(:policy_with_negative_index) { create(:security_policy, policy_index: -1) }
+
+    it 'returns the next available deletion index' do
+      expect(described_class.next_deletion_index).to eq(2)
+    end
+
+    context 'when there are no policies' do
+      before do
+        described_class.delete_all
+      end
+
+      it 'returns 1' do
+        expect(described_class.next_deletion_index).to eq(1)
+      end
+    end
+
+    context 'when there are only negative indices' do
+      let_it_be(:policy_with_negative_index2) { create(:security_policy, policy_index: -2) }
+      let_it_be(:policy_with_negative_index3) { create(:security_policy, policy_index: -3) }
+
+      it 'returns the next available positive index' do
+        expect(described_class.next_deletion_index).to eq(4)
+      end
+    end
+
+    context 'when there are only positive indices' do
+      let_it_be(:policy_with_positive_index2) { create(:security_policy, policy_index: 2) }
+      let_it_be(:policy_with_positive_index3) { create(:security_policy, policy_index: 3) }
+
+      it 'returns the next available index' do
+        expect(described_class.next_deletion_index).to eq(4)
       end
     end
   end

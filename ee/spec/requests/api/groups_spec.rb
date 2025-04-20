@@ -187,61 +187,6 @@ RSpec.describe API::Groups, :with_current_organization, :aggregate_failures, fea
       end
     end
 
-    context 'marked_for_deletion_on attribute' do
-      context 'when feature is available' do
-        before do
-          stub_licensed_features(adjourned_deletion_for_projects_and_groups: true)
-        end
-
-        it 'is exposed' do
-          get api("/groups/#{group.id}", user)
-
-          expect(json_response).to have_key 'marked_for_deletion_on'
-        end
-      end
-
-      context 'when feature is not available' do
-        before do
-          stub_licensed_features(adjourned_deletion_for_projects_and_groups: false)
-        end
-
-        it 'is not exposed' do
-          get api("/groups/#{group.id}", user)
-
-          expect(json_response).not_to have_key 'marked_for_deletion_on'
-        end
-      end
-    end
-
-    context 'when using the marked_for_deletion_on filter' do
-      let_it_be(:group_with_deletion_on) { create(:group_with_deletion_schedule, name: "group_with_deletion_on", marked_for_deletion_on: Date.parse('2024-01-01'), owners: user) }
-      let_it_be(:group_without_deletion) { create(:group, name: "group_without_deletion", owners: user) }
-      let(:response_groups) { json_response.map { |group| group['id'] } }
-
-      before do
-        stub_licensed_features(adjourned_deletion_for_projects_and_groups: true)
-      end
-
-      it 'returns groups marked for deletion on the specified date' do
-        get api("/groups", user), params: { marked_for_deletion_on: Date.parse('2024-01-01') }
-
-        expect(response).to have_gitlab_http_status(:ok)
-        expect(response).to include_pagination_headers
-        expect(json_response).to be_an Array
-        expect(response_groups).to contain_exactly(group_with_deletion_on.id)
-        expect(json_response.map { |group| group["marked_for_deletion_on"] }).to contain_exactly(Date.parse('2024-01-01').iso8601)
-      end
-
-      it 'returns all groups when marked_for_deletion_on is not specified' do
-        get api("/groups", user)
-
-        expect(response).to have_gitlab_http_status(:ok)
-        expect(response).to include_pagination_headers
-        expect(json_response).to be_an Array
-        expect(response_groups).to contain_exactly(group.id, group_with_deletion_on.id, group_without_deletion.id)
-      end
-    end
-
     context 'file_template_project_id is a private project' do
       let_it_be(:private_project) { create(:project, :private, group: group) }
 
@@ -598,11 +543,11 @@ RSpec.describe API::Groups, :with_current_organization, :aggregate_failures, fea
       end
     end
 
-    context 'duo_nano_features_enabled' do
-      let(:params) { { duo_nano_features_enabled: true } }
+    context 'duo_base_features_enabled' do
+      let(:params) { { duo_base_features_enabled: true } }
 
       before do
-        stub_licensed_features(ai_features: true)
+        stub_licensed_features(code_suggestions: true)
       end
 
       context 'authenticated as group owner' do
@@ -616,7 +561,7 @@ RSpec.describe API::Groups, :with_current_organization, :aggregate_failures, fea
         end
 
         with_them do
-          let(:params) { { duo_nano_features_enabled: param_value } }
+          let(:params) { { duo_base_features_enabled: param_value } }
 
           before do
             stub_licensed_features(code_suggestions: code_suggestions_enabled)
@@ -626,7 +571,7 @@ RSpec.describe API::Groups, :with_current_organization, :aggregate_failures, fea
             update_group_request
 
             expect(response).to have_gitlab_http_status(:ok)
-            expect(json_response['duo_nano_features_enabled']).to eq(result)
+            expect(json_response['duo_base_features_enabled']).to eq(result)
           end
         end
 
@@ -642,10 +587,10 @@ RSpec.describe API::Groups, :with_current_organization, :aggregate_failures, fea
         end
 
         context 'when updating already toggled value to nil' do
-          let(:params) { { duo_nano_features_enabled: nil } }
+          let(:params) { { duo_base_features_enabled: nil } }
 
           before do
-            group.namespace_settings.update!(duo_nano_features_enabled: true)
+            group.namespace_settings.update!(duo_base_features_enabled: true)
           end
 
           it 'doest not allow update and returns bad request' do

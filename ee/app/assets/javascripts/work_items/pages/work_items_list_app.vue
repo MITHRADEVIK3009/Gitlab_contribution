@@ -3,18 +3,16 @@ import emptyStateSvg from '@gitlab/svgs/dist/illustrations/empty-state/empty-epi
 import { GlEmptyState, GlButton } from '@gitlab/ui';
 import { createAlert } from '~/alert';
 import { s__ } from '~/locale';
-import { convertToGraphQLId } from '~/graphql_shared/utils';
-import { TYPENAME_LABEL } from '~/graphql_shared/constants';
 import EmptyStateWithAnyIssues from '~/issues/list/components/empty_state_with_any_issues.vue';
 import {
+  BASE_ALLOWED_CREATE_TYPES,
   WORK_ITEM_TYPE_ENUM_EPIC,
   WORK_ITEM_TYPE_ENUM_ISSUE,
-  BASE_ALLOWED_CREATE_TYPES,
+  WORK_ITEM_TYPE_NAME_EPIC,
 } from '~/work_items/constants';
 import WorkItemsListApp from '~/work_items/pages/work_items_list_app.vue';
 import CreateWorkItemModal from '~/work_items/components/create_work_item_modal.vue';
-import EpicsListBulkEditSidebar from 'ee/epics_list/components/epics_list_bulk_edit_sidebar.vue';
-import { findLabelsWidget } from '~/work_items/utils';
+import WorkItemBulkEditSidebar from '~/work_items/components/work_item_bulk_edit/work_item_bulk_edit_sidebar.vue';
 import workItemBulkUpdateMutation from '~/work_items/graphql/work_item_bulk_update.mutation.graphql';
 import workItemParent from '../graphql/list/work_item_parent.query.graphql';
 
@@ -26,8 +24,8 @@ export default {
     EmptyStateWithAnyIssues,
     GlEmptyState,
     GlButton,
+    WorkItemBulkEditSidebar,
     WorkItemsListApp,
-    EpicsListBulkEditSidebar,
   },
   inject: [
     'hasEpicsFeature',
@@ -76,61 +74,42 @@ export default {
       if (this.isGroup) {
         return [];
       }
-      if (this.workItemTypeName === WORK_ITEM_TYPE_ENUM_ISSUE) {
+
+      if (!this.isEpicsList) {
         return BASE_ALLOWED_CREATE_TYPES;
       }
 
       return [];
     },
     allowEpicBulkEditing() {
-      return (
-        this.hasEpicsFeature &&
-        this.canBulkEditEpics &&
-        this.workItemType === WORK_ITEM_TYPE_ENUM_EPIC
-      );
+      return this.hasEpicsFeature && this.canBulkEditEpics && this.isEpicsList;
     },
-    workItemTypeName() {
-      return this.workItemType === WORK_ITEM_TYPE_ENUM_EPIC
-        ? WORK_ITEM_TYPE_ENUM_EPIC
-        : WORK_ITEM_TYPE_ENUM_ISSUE;
+    preselectedWorkItemType() {
+      return this.isEpicsList ? WORK_ITEM_TYPE_ENUM_EPIC : WORK_ITEM_TYPE_ENUM_ISSUE;
     },
-    isEpic() {
-      return this.workItemType === WORK_ITEM_TYPE_ENUM_EPIC;
+    isEpicsList() {
+      return this.workItemType === WORK_ITEM_TYPE_NAME_EPIC;
     },
   },
   methods: {
     incrementUpdateCount() {
       this.workItemUpdateCount += 1;
     },
-    convertWorkItemsToIssuables(workItems) {
-      return workItems.map((workItem) => ({
-        labels: findLabelsWidget(workItem).labels,
-        ...workItem,
-      }));
-    },
-    buildInputFromBulkUpdateEvent(updateEvent) {
-      return {
-        parentId: this.parentId,
-        ids: updateEvent.issuable_gids,
-        labelsWidget: {
-          addLabelIds: updateEvent.add_label_ids.map((id) =>
-            convertToGraphQLId(TYPENAME_LABEL, id),
-          ),
-          removeLabelIds: updateEvent.remove_label_ids.map((id) =>
-            convertToGraphQLId(TYPENAME_LABEL, id),
-          ),
-        },
-      };
-    },
-    async handleWorkItemBulkEdit(updateEvent) {
+    async handleWorkItemBulkEdit({ ids, addLabelIds, removeLabelIds }) {
       this.bulkEditInProgress = true;
 
       try {
-        const input = this.buildInputFromBulkUpdateEvent(updateEvent);
         await this.$apollo.mutate({
           mutation: workItemBulkUpdateMutation,
           variables: {
-            input,
+            input: {
+              parentId: this.parentId,
+              ids,
+              labelsWidget: {
+                addLabelIds,
+                removeLabelIds,
+              },
+            },
           },
         });
 
@@ -170,8 +149,8 @@ export default {
         <create-work-item-modal
           :is-group="isGroup"
           class="gl-grow"
-          :preselected-work-item-type="workItemTypeName"
-          :always-show-work-item-type-select="showNewIssueLink && !isEpic"
+          :preselected-work-item-type="preselectedWorkItemType"
+          :always-show-work-item-type-select="showNewIssueLink && !isEpicsList"
           :allowed-work-item-types="allowedWorkItemTypes"
           @workItemCreated="incrementUpdateCount"
         />
@@ -180,20 +159,20 @@ export default {
     <template v-if="hasEpicsFeature" #list-empty-state="{ hasSearch, isOpenTab }">
       <empty-state-with-any-issues
         :has-search="hasSearch"
-        :is-epic="isEpic"
+        :is-epic="isEpicsList"
         :is-open-tab="isOpenTab"
       >
         <template v-if="showNewIssueLink" #new-issue-button>
           <create-work-item-modal
             class="gl-grow"
             :is-group="isGroup"
-            :preselected-work-item-type="workItemTypeName"
+            :preselected-work-item-type="preselectedWorkItemType"
             @workItemCreated="incrementUpdateCount"
           />
         </template>
       </empty-state-with-any-issues>
     </template>
-    <template v-if="hasEpicsFeature && isEpic" #page-empty-state>
+    <template v-if="hasEpicsFeature && isEpicsList" #page-empty-state>
       <gl-empty-state
         :description="
           __('Track groups of issues that share a theme, across projects and milestones')
@@ -219,7 +198,7 @@ export default {
       <gl-button
         variant="confirm"
         type="submit"
-        form="epics-list-bulk-edit"
+        form="work-item-list-bulk-edit"
         :disabled="checkedIssuables.length === 0 || bulkEditInProgress"
         :loading="bulkEditInProgress"
         >{{ __('Update selected') }}</gl-button
@@ -229,8 +208,10 @@ export default {
       }}</gl-button>
     </template>
     <template v-if="allowEpicBulkEditing" #sidebar-items="{ checkedIssuables }">
-      <epics-list-bulk-edit-sidebar
-        :checked-epics="convertWorkItemsToIssuables(checkedIssuables)"
+      <work-item-bulk-edit-sidebar
+        :checked-items="checkedIssuables"
+        :full-path="fullPath"
+        :is-group="isGroup"
         @bulk-update="handleWorkItemBulkEdit"
       />
     </template>

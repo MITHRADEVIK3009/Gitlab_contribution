@@ -12,6 +12,10 @@ module Security
 
             mark_as_resolved
 
+            context.run_after_sec_commit do
+              publish_redetected_event
+            end
+
             finding_maps
           end
 
@@ -26,6 +30,18 @@ module Security
             set_transitioned_to_detected
           end
 
+          def publish_redetected_event
+            attrs = updated_finding_maps.map do |map|
+              {
+                vulnerability_id: map.vulnerability_id,
+                pipeline_id: map.pipeline.id,
+                timestamp: current_time.iso8601
+              }
+            end
+
+            Gitlab::EventStore.publish(::Vulnerabilities::BulkRedetectedEvent.new(data: { vulnerabilities: attrs }))
+          end
+
           def redetected_vulnerability_ids
             strong_memoize(:redetected_vulnerability_ids) do
               ::Vulnerability.resolved.id_in(vulnerability_ids).pluck_primary_key
@@ -37,7 +53,8 @@ module Security
               .update_all(
                 state: :detected,
                 resolved_at: nil,
-                resolved_by_id: nil
+                resolved_by_id: nil,
+                updated_at: current_time
               )
           end
 
@@ -46,8 +63,6 @@ module Security
           end
 
           def state_transitions
-            current_time = Time.now.utc
-
             redetected_vulnerability_ids.map do |vulnerability_id|
               ::Vulnerabilities::StateTransition.new(
                 vulnerability_id: vulnerability_id,
@@ -70,6 +85,11 @@ module Security
           def vulnerability_ids
             finding_maps.map(&:vulnerability_id)
           end
+
+          def current_time
+            Time.current
+          end
+          strong_memoize_attr :current_time
         end
       end
     end

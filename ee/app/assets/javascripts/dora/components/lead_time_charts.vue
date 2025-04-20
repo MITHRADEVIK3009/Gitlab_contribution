@@ -1,12 +1,16 @@
 <script>
-import * as DoraApi from 'ee/api/dora_api';
+import {
+  LEAD_TIME_FOR_CHANGES,
+  getProjectDoraMetrics,
+  getGroupDoraMetrics,
+} from 'ee/dora/api/dora_api';
 import {
   LEAD_TIME_NO_DATA_MESSAGE,
   LEAD_TIME_FOR_CHANGES_SECONDARY_SERIES_NAME,
 } from '~/analytics/shared/constants';
 import { createAlert } from '~/alert';
 import { s__, sprintf } from '~/locale';
-import CiCdAnalyticsCharts from '~/vue_shared/components/ci_cd_analytics/ci_cd_analytics_charts.vue';
+import CiCdAnalyticsCharts from '~/analytics/ci_cd/components/ci_cd_analytics_charts.vue';
 import { buildNullSeries } from '../../analytics/shared/utils';
 import ChartTooltipText from '../../analytics/shared/components/chart_tooltip_text.vue';
 import DoraChartHeader from './dora_chart_header.vue';
@@ -75,16 +79,8 @@ export default {
     const results = await Promise.allSettled(
       allChartDefinitions.map(async ({ id, requestParams, startDate, endDate }) => {
         const { data: apiData } = this.projectPath
-          ? await DoraApi.getProjectDoraMetrics(
-              this.projectPath,
-              DoraApi.LEAD_TIME_FOR_CHANGES,
-              requestParams,
-            )
-          : await DoraApi.getGroupDoraMetrics(
-              this.groupPath,
-              DoraApi.LEAD_TIME_FOR_CHANGES,
-              requestParams,
-            );
+          ? await getProjectDoraMetrics(this.projectPath, LEAD_TIME_FOR_CHANGES, requestParams)
+          : await getGroupDoraMetrics(this.groupPath, LEAD_TIME_FOR_CHANGES, requestParams);
 
         const seriesData = apiDataToChartSeries(apiData, startDate, endDate, CHART_TITLE, null);
         const nullSeries = buildNullSeries({

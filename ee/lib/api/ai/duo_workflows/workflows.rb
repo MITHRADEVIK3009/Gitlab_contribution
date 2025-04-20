@@ -7,6 +7,8 @@ module API
         include PaginationParams
         include APIGuard
 
+        helpers ::API::Helpers::DuoWorkflowHelpers
+
         feature_category :duo_workflow
 
         before do
@@ -75,6 +77,9 @@ module API
             optional :goal, type: String, desc: 'Goal of the workflow',
               documentation: { example: 'Fix pipeline for merge request 1 in project 1' }
             optional :agent_privileges, type: [Integer], desc: 'The actions the agent is allowed to perform',
+              documentation: { example: [1] }
+            optional :pre_approved_agent_privileges, type: [Integer],
+              desc: 'The actions the agent can perform without asking for approval',
               documentation: { example: [1] }
             optional :workflow_definition, type: String, desc: 'workflow type based on its capability',
               documentation: { example: 'software_developer' }
@@ -155,6 +160,8 @@ module API
                 result = service.execute
 
                 bad_request!(result[:message]) if result[:status] == :error
+
+                push_ai_gateway_headers
 
                 if params[:start_workflow].present?
                   response = ::Ai::DuoWorkflows::StartWorkflowService.new(

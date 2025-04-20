@@ -565,7 +565,7 @@ RSpec.describe Ai::UserAuthorizable, feature_category: :ai_abstraction_layer do
     end
   end
 
-  describe '#billable_gitlab_duo_pro_root_group_ids' do
+  describe '#billable_gitlab_duo_pro_root_group_ids', :use_clean_rails_redis_caching do
     using RSpec::Parameterized::TableSyntax
 
     let_it_be(:root_group) { create(:group) }
@@ -597,6 +597,14 @@ RSpec.describe Ai::UserAuthorizable, feature_category: :ai_abstraction_layer do
           end
 
           it { is_expected.to eq(result) }
+
+          it 'caches the result' do
+            user.billable_gitlab_duo_pro_root_group_ids
+
+            expect(
+              Rails.cache.fetch(['users', user.id, described_class::BILLABLE_DUO_PRO_ROOT_GROUP_IDS_CACHE_KEY])
+            ).to eq(result)
+          end
         end
 
         context 'when the user is a member of a sub group of the top level group' do
@@ -793,23 +801,31 @@ RSpec.describe Ai::UserAuthorizable, feature_category: :ai_abstraction_layer do
   describe '.clear_group_with_ai_available_cache', :use_clean_rails_redis_caching do
     let_it_be(:other_user) { create(:user) }
     let_it_be(:yet_another_user) { create(:user) }
+    let_it_be(:billable_groups_user) { create(:user) }
 
     before do
+      stub_saas_features(gitlab_com_subscriptions: true)
+
       user.any_group_with_ai_available?
       other_user.any_group_with_ai_available?
       yet_another_user.ai_chat_enabled_namespace_ids
+      billable_groups_user.billable_gitlab_duo_pro_root_group_ids
     end
 
     it 'clears cache from users with the given ids', :aggregate_failures do
       expect(Rails.cache.fetch(['users', user.id, 'group_with_ai_enabled'])).to eq(false)
       expect(Rails.cache.fetch(['users', other_user.id, 'group_with_ai_enabled'])).to eq(false)
       expect(Rails.cache.fetch(['users', yet_another_user.id, 'group_ids_with_ai_chat_enabled'])).to eq([])
+      expect(Rails.cache.fetch(['users', billable_groups_user.id,
+        described_class::BILLABLE_DUO_PRO_ROOT_GROUP_IDS_CACHE_KEY])).to eq([])
 
-      User.clear_group_with_ai_available_cache([user.id, yet_another_user.id])
+      User.clear_group_with_ai_available_cache([user.id, yet_another_user.id, billable_groups_user.id])
 
       expect(Rails.cache.fetch(['users', user.id, 'group_with_ai_enabled'])).to be_nil
       expect(Rails.cache.fetch(['users', other_user.id, 'group_with_ai_enabled'])).to eq(false)
       expect(Rails.cache.fetch(['users', yet_another_user.id, 'group_ids_with_ai_chat_enabled'])).to be_nil
+      expect(Rails.cache.fetch(['users', billable_groups_user.id,
+        described_class::BILLABLE_DUO_PRO_ROOT_GROUP_IDS_CACHE_KEY])).to be_nil
     end
 
     it 'clears cache when given a single id', :aggregate_failures do
@@ -827,6 +843,73 @@ RSpec.describe Ai::UserAuthorizable, feature_category: :ai_abstraction_layer do
       expected_cache_key = 'user-123-code-suggestions-add-on-cache'
 
       expect(formatted_cache_key).to eq(expected_cache_key)
+    end
+  end
+
+  describe '#any_root_namespace_with_duo_nano_add_on?', :saas do
+    let_it_be(:user) { create(:user) }
+    let_it_be(:root_group) { create(:group) }
+    let_it_be(:sub_group) { create(:group, parent: root_group) }
+    let_it_be(:root_project) { create(:project, group: root_group) }
+    let_it_be(:sub_group_project) { create(:project, group: sub_group) }
+    let_it_be(:duo_nano_add_on) { create(:gitlab_subscription_add_on, :duo_nano) }
+
+    subject { user.any_root_namespace_with_duo_nano_add_on? }
+
+    context 'with a group without Duo Nano add-on' do
+      before_all do
+        root_group.add_developer(user)
+      end
+
+      it { is_expected.to eq(false) }
+    end
+
+    context 'with a group with expired Duo Nano add-on' do
+      let_it_be(:expired_duo_nano_purchase) do
+        create(:gitlab_subscription_add_on_purchase, :expired, add_on: duo_nano_add_on, namespace: root_group)
+      end
+
+      before_all do
+        root_group.add_developer(user)
+      end
+
+      it { is_expected.to eq(false) }
+    end
+
+    context 'with a top-level namespace with Duo Nano add-on' do
+      let_it_be(:active_duo_nano_purchase) do
+        create(:gitlab_subscription_add_on_purchase, add_on: duo_nano_add_on, namespace: root_group)
+      end
+
+      before_all do
+        root_group.add_developer(user)
+      end
+
+      it { is_expected.to eq(true) }
+
+      context 'when the user is a member of a project' do
+        before_all do
+          root_project.add_developer(user)
+        end
+
+        it { is_expected.to eq(true) }
+      end
+
+      context 'with a sub-group' do
+        before_all do
+          sub_group.add_developer(user)
+        end
+
+        it { is_expected.to eq(true) }
+
+        context 'when the user is a member of a project' do
+          before_all do
+            sub_group_project.add_developer(user)
+          end
+
+          it { is_expected.to eq(true) }
+        end
+      end
     end
   end
 end

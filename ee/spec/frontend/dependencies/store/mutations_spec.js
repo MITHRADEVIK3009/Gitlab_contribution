@@ -151,13 +151,13 @@ describe('Dependencies mutations', () => {
     });
   });
 
-  describe(types.SET_COMPONENT_IDS, () => {
-    const payload = ['gid://gitlab/Sbom::Component/1'];
+  describe(types.SET_FULL_PATH, () => {
+    const fullPath = 'group/project';
 
-    it('sets the components', () => {
-      mutations[types.SET_COMPONENT_IDS](state, payload);
+    it('sets the full path', () => {
+      mutations[types.SET_FULL_PATH](state, fullPath);
 
-      expect(state.componentIds).toStrictEqual(payload);
+      expect(state.fullPath).toBe(fullPath);
     });
   });
 });

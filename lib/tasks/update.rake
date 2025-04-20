@@ -28,7 +28,7 @@ namespace :update do
 
   desc 'Install gems for GDK'
   task :gdk_bundle_install do
-    sh = GDK::Shellout.new(%w[bundle install], chdir: GDK.config.gdk_root).execute
+    sh = GDK::Shellout.new(%w[bundle install]).execute
     raise StandardError, 'bundle install failed to succeed' unless sh.success?
   end
 
@@ -42,7 +42,7 @@ namespace :update do
 
   desc 'Platform update'
   task 'platform' do
-    sh = GDK::Shellout.new('support/platform-update', chdir: GDK.config.gdk_root).execute
+    sh = GDK::Shellout.new('support/platform-update').execute
     raise StandardError, 'support/platform-update failed to succeed' unless sh.success?
   end
 

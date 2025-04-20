@@ -69684,6 +69684,9 @@ msgstr ""
 msgid "You can create a new one or check them in your access token settings: %{target_url}"
 msgstr ""
 
+msgid "You can create a new one or check them in your deploy tokens settings: %{target_url}"
+msgstr ""
+
 msgid "You can create a new one or check them in your personal access tokens settings %{pat_link}."
 msgstr ""
 
@@ -70302,6 +70305,9 @@ msgid "Your %{resource_type} access token %{token_name} for %{resource_path} wil
 msgstr ""
 
 msgid "Your %{resource_type} deploy token %{codeOpen}%{token_name}%{codeClose} for %{codeOpen}%{resource_path}%{codeClose} will expire in %{days_to_expire} or less."
+msgstr ""
+
+msgid "Your %{resource_type} deploy token %{token_name} for %{resource_path} will expire in %{days_to_expire} or less."
 msgstr ""
 
 msgid "Your %{spammable_entity_type} has been recognized as spam. Please, change the content or solve the reCAPTCHA to proceed."

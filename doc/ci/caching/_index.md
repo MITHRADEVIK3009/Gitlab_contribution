@@ -493,6 +493,30 @@ test:
     - go test ./... -v -short
 ```
 
+### Cache Curl dependencies
+
+Some approaches, such as [PHP](#cache-php-dependencies), use `curl` internally. You may also use only curl to cache packages. This can decrease run time and reduce your CI image size by eliminating superfluous job layers. If your project uses only [curl](https://curl.se/) to download packages and other files from the internet, the following example defines a `cache` directory in which to save files. It checks whether a given file is already in the `cache` directory. If the file is not found, the script downloads the file from a provided url:
+
+```yaml
+default:
+  image: alpine:latest
+  cache:
+    key: $CI_COMMIT_REF_SLUG
+    paths:
+      - cache/
+
+before_script:
+  - mkdir -p cache
+
+test:
+  script:
+    - |
+      if [ -f ./cache/example_file ]; then
+      else
+        curl -L "https://exampleurl.com/example_file" -o ./cache/example_file
+      fi
+```
+
 ## Availability of the cache
 
 Caching is an optimization, but it isn't guaranteed to always work. You might need

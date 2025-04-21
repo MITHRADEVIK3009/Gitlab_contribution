@@ -165,7 +165,7 @@ module GDK
     def self.team_member?
       return @team_member if defined?(@team_member)
 
-      @team_member = Shellout.new(%w[git config --get user.email], chdir: GDK.config.gdk_root)
+      @team_member = Shellout.new(%w[git config --get user.email])
               .run.include?('@gitlab.com')
 
       return @team_member if @team_member

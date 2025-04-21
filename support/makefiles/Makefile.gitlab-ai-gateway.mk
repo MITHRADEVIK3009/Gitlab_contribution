@@ -12,7 +12,7 @@ endif
 gitlab-ai-gateway-setup-run: gitlab-ai-gateway/.git gitlab-ai-common-setup gitlab-ai-gateway-gcloud-setup
 
 .PHONY: gitlab-ai-common-setup
-gitlab-ai-common-setup: gitlab-ai-gateway/.env gitlab-ai-gateway-asdf-install gitlab-ai-gateway-poetry-install
+gitlab-ai-common-setup: gitlab-ai-gateway/.env gitlab-ai-gateway-llm-cache gitlab-ai-gateway-asdf-install gitlab-ai-gateway-poetry-install
 
 gitlab-ai-gateway/.env:
 	$(Q)cd ${gitlab_ai_gateway_dir} && cp example.env .env
@@ -71,7 +71,7 @@ else
 endif
 
 gitlab-ai-gateway/.git:
-	$(Q)support/component-git-clone ${git_params} ${gitlab_ai_gateway_repo} gitlab-ai-gateway
+	$(Q)GIT_REVISION="${gitlab_ai_gateway_version}" support/component-git-clone ${git_params} ${gitlab_ai_gateway_repo} gitlab-ai-gateway
 
 .PHONY: gitlab-ai-gateway/.git/pull
 gitlab-ai-gateway/.git/pull: gitlab-ai-gateway/.git
@@ -79,4 +79,16 @@ gitlab-ai-gateway/.git/pull: gitlab-ai-gateway/.git
 	@echo "${DIVIDER}"
 	@echo "Updating gitlab-org/gitlab-ai-gateway"
 	@echo "${DIVIDER}"
-	$(Q)support/component-git-update gitlab_ai_gateway gitlab-ai-gateway main main
+	$(Q)support/component-git-update gitlab_ai_gateway gitlab-ai-gateway "${gitlab_ai_gateway_version}" main
+
+.PHONY: gitlab-ai-gateway-llm-cache
+ifeq ($(duo_workflow_llm_cache),true)
+gitlab-ai-gateway-llm-cache: gitlab-ai-gateway/.env
+	# Add LLM_CACHE=true only if no LLM_CACHE line exists. Also add
+	# newline just in case it does not end in a newline already
+	grep -q 'LLM_CACHE' gitlab-ai-gateway/.env || echo -e '\nLLM_CACHE=true' >> gitlab-ai-gateway/.env
+else
+gitlab-ai-gateway-llm-cache:
+	# Remove the LLM_CACHE line from the file
+	grep -v LLM_CACHE gitlab-ai-gateway/.env > gitlab-ai-gateway/.env.temp && mv gitlab-ai-gateway/.env.temp gitlab-ai-gateway/.env
+endif

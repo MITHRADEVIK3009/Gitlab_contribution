@@ -169,6 +169,19 @@ For example, you can watch the log file with the following command when in the
 tail -f ai-gateway.log | fblog -a prefix -a suffix -a current_file_name -a suggestion -a language -a input -a parameters -a score -a exception
 ```
 
+### Optional: Run a different branch of AI Gateway and Duo Workflow Service
+
+The
+[AI Gateway repository](https://gitlab.com/gitlab-org/modelops/applied-ml/code-suggestions/ai-assist)
+is cloned into `<gdk-dir>/gitlab-ai-gateway`.
+
+To configure GDK to run a specific branch, use either the branch name or SHA:
+
+```shell
+gdk config set gitlab_ai_gateway.version <branch-name-or-SHA>
+gdk reconfigure
+```
+
 ## Error: `Activated Python version 3.XX.X is not supported`
 
 The Rake task calls a makefile, [`Make.gitlab-ai-gateway.mk`](https://gitlab.com/gitlab-org/gitlab-development-kit/-/blob/main/support/makefiles/Makefile.gitlab-ai-gateway.mk?ref_type=heads),

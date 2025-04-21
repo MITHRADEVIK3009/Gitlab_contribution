@@ -135,6 +135,7 @@ RSpec.describe Ai::AmazonQ::AmazonQTriggerService, feature_category: :ai_agents 
 
     context 'with review_and_fix command' do
       let_it_be(:diff_note) { create(:diff_note_on_merge_request, noteable: merge_request, project: project) }
+      let(:source) { merge_request }
       let(:command) { 'review_and_fix' }
       let(:service) do
         described_class.new(user: user, command: command, source: source, note: diff_note,
@@ -167,13 +168,11 @@ RSpec.describe Ai::AmazonQ::AmazonQTriggerService, feature_category: :ai_agents 
         end
 
         it 'executes successfully with the right payload' do
-          expect {execution}.to change { Note.system.count }.by(1)
+          expect { execution }.to change { Note.system.count }.by(1)
           expect(execution.parsed_response).to be_nil
           expect(service.send(:payload)).to eq(expected_payload)
         end
       end
-
-      let(:source) { merge_request }
 
       context 'when executes review_and_fix command after validation' do
         before do
@@ -188,7 +187,7 @@ RSpec.describe Ai::AmazonQ::AmazonQTriggerService, feature_category: :ai_agents 
       end
 
       context 'when executes review_and_fix command with review findings' do
-      let(:command) { 'review_and_fix' }
+        let(:command) { 'review_and_fix' }
         let!(:diff_note) do
           create(:diff_note_on_merge_request, noteable: merge_request, project: project, author: service_account,
             note: 'We recommend to fix this security finding')

@@ -41,13 +41,13 @@ export const Q_MERGE_REQUEST_SUB_COMMANDS = {
     header: s__('AmazonQ|dev'),
     description: s__('AmazonQ|Apply changes to this merge request based on the comments'),
   },
+  review_and_fix: {
+    header: s__('AmazonQ|review_and_fix'),
+    description: s__('AmazonQ|Review and fix code quality and security issues in merge request'),
+  },
   review: {
     header: s__('AmazonQ|review'),
     description: s__('AmazonQ|Review merge request for code quality and security issues'),
-  },
-  review_and_fix: {
-    header: s__('AmazonQ|review_and_fix'),
-    description: s__('AmazonQ|Fix code quality and security issues isn merge request'),
   },
   test: {
     header: s__('AmazonQ|test'),

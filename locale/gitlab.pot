@@ -6546,7 +6546,7 @@ msgstr ""
 msgid "AmazonQ|Features are not available. However, any group, subgroup, or project can turn them on."
 msgstr ""
 
-msgid "AmazonQ|Fix code quality and security issues isn merge request"
+msgid "AmazonQ|Review and fix code quality and security issues isn merge request"
 msgstr ""
 
 msgid "AmazonQ|GitLab Duo with Amazon Q"

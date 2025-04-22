@@ -6546,6 +6546,9 @@ msgstr ""
 msgid "AmazonQ|Features are not available. However, any group, subgroup, or project can turn them on."
 msgstr ""
 
+msgid "AmazonQ|Fix code quality and security issues isn merge request"
+msgstr ""
+
 msgid "AmazonQ|GitLab Duo with Amazon Q"
 msgstr ""
 
@@ -6568,6 +6571,9 @@ msgid "AmazonQ|I'm creating unit tests for this merge request. I'll update this 
 msgstr ""
 
 msgid "AmazonQ|I'm generating code for this issue. I'll update this comment and open a merge request when I'm done."
+msgstr ""
+
+msgid "AmazonQ|I'm reviewing this merge request and fixing security vulnerabilities, quality issues, and deficiencies. I'll provide an update when I'm done."
 msgstr ""
 
 msgid "AmazonQ|I'm reviewing this merge request for security vulnerabilities, quality issues, and deficiencies. I'll provide an update when I'm done."
@@ -6673,6 +6679,9 @@ msgid "AmazonQ|dev"
 msgstr ""
 
 msgid "AmazonQ|review"
+msgstr ""
+
+msgid "AmazonQ|review_and_fix"
 msgstr ""
 
 msgid "AmazonQ|test"

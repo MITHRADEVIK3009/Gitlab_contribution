@@ -4,10 +4,24 @@
       {
         clientPort: (config.nginx? ? config.nginx.__port : config.vite.port),
         host: (config.nginx? ? config.hostname : config.listen_address),
-        protocol: (config.nginx? && config.https? ? "wss" : "ws")
+        protocol: (service(:Vite).https? ? "wss" : "ws")
       }
     else
       nil
+    end
+  ) -%>
+<% https =
+  (
+    if service(:Vite).https?
+      {
+        https: {
+          enabled: true,
+          key: config.gdk_root.join(config.nginx.ssl.key),
+          certificate: config.gdk_root.join(config.nginx.ssl.certificate)
+        }
+      }
+    else
+      {} # Can be changed to nil for Ruby 3.4+
     end
   ) -%>
 <%= JSON.pretty_generate(
@@ -17,5 +31,6 @@
     host: config.listen_address,
     port: config.vite.port,
     hmr: hmr,
+    **https
   },
 ) %>

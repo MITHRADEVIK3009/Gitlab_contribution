@@ -16,6 +16,10 @@ module GDK
         config.vite.enabled?
       end
 
+      def https?
+        config.https? || config.vite.https?
+      end
+
       def validate!
         return unless config.vite? && config.webpack?
 

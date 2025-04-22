@@ -225,6 +225,11 @@ module GDK
 
     settings :vite do
       bool(:enabled) { false }
+
+      settings :https do
+        bool(:enabled) { config.https.enabled }
+      end
+
       port(:port, 'vite')
       bool(:hot_module_reloading) { true }
       integer(:vue_version) { 2 }

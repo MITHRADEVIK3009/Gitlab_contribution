@@ -16,7 +16,7 @@ import { mapState } from 'vuex';
 import { dateFormats } from '~/analytics/shared/constants';
 import dateFormat from '~/lib/dateformat';
 import { approximateDuration, differenceInSeconds } from '~/lib/utils/datetime_utility';
-import { __, s__, n__ } from '~/locale';
+import { n__ } from '~/locale';
 import { filterToQueryObject } from '~/vue_shared/components/filtered_search_bar/filtered_search_utils';
 import {
   THROUGHPUT_TABLE_STRINGS,
@@ -27,10 +27,9 @@ import {
   PER_PAGE,
   THROUGHPUT_TABLE_TEST_IDS,
   PIPELINE_STATUS_ICON_CLASSES,
+  THROUGHPUT_TABLE_HEADER_FIELDS,
 } from '../constants';
 import throughputTableQuery from '../graphql/queries/throughput_table.query.graphql';
-
-const TH_TEST_ID = { 'data-testid': THROUGHPUT_TABLE_TEST_IDS.TABLE_HEADERS };
 
 const initialPaginationState = {
   currentPage: 1,
@@ -57,56 +56,7 @@ export default {
     GlTooltip: GlTooltipDirective,
   },
   inject: ['fullPath'],
-  tableHeaderFields: [
-    {
-      key: 'mr_details',
-      label: s__('MergeRequestAnalytics|Merge Request'),
-      tdClass: 'merge-request-analytics-td',
-      thAttr: TH_TEST_ID,
-    },
-    {
-      key: 'date_merged',
-      label: s__('MergeRequestAnalytics|Date Merged'),
-      tdClass: 'merge-request-analytics-td',
-      thAttr: TH_TEST_ID,
-    },
-    {
-      key: 'time_to_merge',
-      label: s__('MergeRequestAnalytics|Time to merge'),
-      tdClass: 'merge-request-analytics-td',
-      thAttr: TH_TEST_ID,
-    },
-    {
-      key: 'milestone',
-      label: s__('MergeRequestAnalytics|Milestone'),
-      tdClass: 'merge-request-analytics-td',
-      thAttr: TH_TEST_ID,
-    },
-    {
-      key: 'commits',
-      label: __('Commits'),
-      tdClass: 'merge-request-analytics-td',
-      thAttr: TH_TEST_ID,
-    },
-    {
-      key: 'pipelines',
-      label: s__('MergeRequestAnalytics|Pipelines'),
-      tdClass: 'merge-request-analytics-td',
-      thAttr: TH_TEST_ID,
-    },
-    {
-      key: 'line_changes',
-      label: s__('MergeRequestAnalytics|Line changes'),
-      tdClass: 'merge-request-analytics-td',
-      thAttr: TH_TEST_ID,
-    },
-    {
-      key: 'assignees',
-      label: s__('MergeRequestAnalytics|Assignees'),
-      tdClass: 'merge-request-analytics-td',
-      thAttr: TH_TEST_ID,
-    },
-  ],
+  tableHeaderFields: THROUGHPUT_TABLE_HEADER_FIELDS,
   props: {
     startDate: {
       type: Date,
@@ -213,7 +163,7 @@ export default {
       return `${LINE_CHANGE_SYMBOLS.ADDITIONS}${value}`;
     },
     formatLineChangeDeletions(value) {
-      return `${LINE_CHANGE_SYMBOLS.DELETITIONS}${value}`;
+      return `${LINE_CHANGE_SYMBOLS.DELETIONS}${value}`;
     },
     formatDateMerged(value) {
       return dateFormat(value, dateFormats.isoDate);

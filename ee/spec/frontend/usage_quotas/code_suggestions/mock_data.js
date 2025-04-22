@@ -1,18 +1,18 @@
 import { subscriptionTypes } from 'ee/admin/subscriptions/show/constants';
 
 import {
-  DUO,
+  DUO_CORE,
   DUO_PRO,
   DUO_ENTERPRISE,
   DUO_AMAZON_Q,
 } from 'ee/usage_quotas/code_suggestions/constants';
 
-export const noAssignedDuoAddOnData = {
+export const noAssignedDuoCoreAddOnData = {
   data: {
     addOnPurchases: [
       {
         id: 'gid://gitlab/GitlabSubscriptions::AddOnPurchase/3',
-        name: DUO,
+        name: DUO_CORE,
         assignedQuantity: 0,
         purchasedQuantity: 20,
         __typename: 'AddOnPurchase',
@@ -68,7 +68,7 @@ export const noAssignedDuoAddOnsData = {
     addOnPurchases: [
       {
         id: 'gid://gitlab/GitlabSubscriptions::AddOnPurchase/8',
-        name: DUO,
+        name: DUO_CORE,
         assignedQuantity: 0,
         purchasedQuantity: 20,
         __typename: 'AddOnPurchase',
@@ -110,7 +110,7 @@ export const noAssignedDuoAddOnsData = {
       },
       {
         id: 'gid://gitlab/GitlabSubscriptions::AddOnPurchase/8',
-        name: DUO,
+        name: DUO_CORE,
         assignedQuantity: 0,
         purchasedQuantity: 20,
         __typename: 'AddOnPurchase',

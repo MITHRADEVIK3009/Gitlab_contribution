@@ -270,7 +270,11 @@ module Ci
       return unless message
 
       if respond_to?(:variables) && variables.present?
-        ::ExpandVariables.expand_existing(message, -> { variables.sort_and_expand_all })
+        begin
+          ::ExpandVariables.expand_existing(message, -> { variables.sort_and_expand_all }, fail_on_masked: true)
+        rescue ::ExpandVariables::VariableExpansionError
+          message
+        end
       else
         message
       end

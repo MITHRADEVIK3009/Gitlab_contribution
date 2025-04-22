@@ -610,6 +610,16 @@ RSpec.describe Ci::Processable, feature_category: :continuous_integration do
         expect(subject.manual_confirmation_message).to eq('Variable test_value is used in this message')
       end
 
+      it 'returns the original message when the message contains masked variables' do
+        allow(subject).to receive(:variables).and_return(
+          Gitlab::Ci::Variables::Collection.new([
+            { key: 'VAR_NAME', value: 'test_value', public: true, masked: true }
+          ])
+        )
+
+        expect(subject.manual_confirmation_message).to eq('Variable $VAR_NAME is used in this message')
+      end
+
       it 'returns the original message when variables method is not available' do
         allow(subject).to receive(:respond_to?).with(:variables).and_return(false)
 

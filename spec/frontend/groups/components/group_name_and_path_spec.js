@@ -128,7 +128,7 @@ describe('GroupNameAndPath', () => {
           jest.runOnlyPendingTimers();
           await waitForPromises();
 
-          findSelectedGroup().vm.$emit('select', mockGroup2);
+          findSelectedGroup().vm.$emit('click');
           await nextTick();
 
           expect(findSelectedGroup().props('toggleText')).toContain('/path2');

@@ -159,7 +159,7 @@ describe('GfmAutoCompleteEE', () => {
       },
       {
         name: 'review_and_fix',
-        description: Q_MERGE_REQUEST_SUB_COMMANDS.review.description,
+        description: Q_MERGE_REQUEST_SUB_COMMANDS.review_and_fix.description,
       },
       {
         name: 'test',

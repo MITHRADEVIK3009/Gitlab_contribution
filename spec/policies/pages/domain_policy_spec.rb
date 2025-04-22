@@ -25,11 +25,6 @@ RSpec.describe Pages::DomainPolicy, feature_category: :pages do
       context "when the user is a project #{role}" do
         before do
           project.send(:"add_#{role}", current_user)
-          # Add explicitly allow the underlying permissions
-          allow_next_instance_of(ProjectPolicy) do |policy|
-            allow(policy).to receive(:allowed?).with(:read_pages).and_return(true)
-            allow(policy).to receive(:allowed?).with(:update_pages).and_return(true)
-          end
         end
 
         it { is_expected.to be_allowed(:read_pages_domain) }

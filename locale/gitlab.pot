@@ -6546,9 +6546,6 @@ msgstr ""
 msgid "AmazonQ|Features are not available. However, any group, subgroup, or project can turn them on."
 msgstr ""
 
-msgid "AmazonQ|Review and fix code quality and security issues isn merge request"
-msgstr ""
-
 msgid "AmazonQ|GitLab Duo with Amazon Q"
 msgstr ""
 
@@ -6619,6 +6616,9 @@ msgid "AmazonQ|Remove IAM role's ARN"
 msgstr ""
 
 msgid "AmazonQ|Request ID: %{request_id}"
+msgstr ""
+
+msgid "AmazonQ|Review and fix code quality and security issues in merge request"
 msgstr ""
 
 msgid "AmazonQ|Review merge request for code quality and security issues"

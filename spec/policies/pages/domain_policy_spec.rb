@@ -8,7 +8,7 @@ RSpec.describe Pages::DomainPolicy, feature_category: :pages do
 
   subject { described_class.new(current_user, domain) }
 
-  context 'when user is an admin' do
+  context 'when user is an admin', :enable_admin_mode do
     let_it_be(:current_user) { create(:admin) }
 
     it { is_expected.to be_allowed(:read_pages_domain) }

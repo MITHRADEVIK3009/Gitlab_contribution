@@ -323,6 +323,7 @@ export default {
             </gl-button>
 
             <gl-collapsible-listbox
+              data-testid="select_group_dropdown_item"
               :items="groupItems"
               :loading="$apollo.queries.currentUserGroups.loading"
               :toggle-text="selectedGroup.fullPath"

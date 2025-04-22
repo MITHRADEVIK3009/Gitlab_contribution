@@ -1,7 +1,7 @@
 import Vue, { nextTick } from 'vue';
 import VueApollo from 'vue-apollo';
 import { merge } from 'lodash';
-import { GlDropdown, GlTruncate, GlDropdownItem } from '@gitlab/ui';
+import { GlCollapsibleListbox } from '@gitlab/ui';
 import { mountExtended, extendedWrapper } from 'helpers/vue_test_utils_helper';
 import waitForPromises from 'helpers/wait_for_promises';
 import createMockApollo from 'helpers/mock_apollo_helper';
@@ -73,7 +73,7 @@ describe('GroupNameAndPath', () => {
   const findGroupUrlField = () => wrapper.findByLabelText('Group URL');
   const findSubgroupNameField = () => wrapper.findByLabelText('Subgroup name');
   const findSubgroupSlugField = () => wrapper.findByLabelText('Subgroup slug');
-  const findSelectedGroup = () => wrapper.findComponent(GlTruncate);
+  const findSelectedGroup = () => wrapper.findComponent(GlCollapsibleListbox);
   const findChangeUrlAlert = () => extendedWrapper(wrapper.findByTestId('changing-url-alert'));
   const findDotInPathAlert = () => extendedWrapper(wrapper.findByTestId('dot-in-path-alert'));
 
@@ -119,19 +119,20 @@ describe('GroupNameAndPath', () => {
 
       describe('when user selects parent group', () => {
         it('updates `Subgroup URL` dropdown and calls API', async () => {
-          expect(findSelectedGroup().text()).toContain('/path1');
+          expect(findSelectedGroup().props('toggleText')).toContain('/path1');
 
           await findSubgroupNameField().setValue(mockGroupName);
+          findSelectedGroup().vm.$emit('shown');
 
-          wrapper.findComponent(GlDropdown).vm.$emit('shown');
           await wrapper.vm.$apollo.queries.currentUserGroups.refetch();
           jest.runOnlyPendingTimers();
           await waitForPromises();
 
-          wrapper.findComponent(GlDropdownItem).vm.$emit('click');
+          findSelectedGroup().vm.$emit('select', mockGroup2);
           await nextTick();
 
-          expect(findSelectedGroup().text()).toContain('/path2');
+          expect(findSelectedGroup().props('toggleText')).toContain('/path2');
+
           expect(getGroupPathAvailability).toHaveBeenCalled();
 
           expect(wrapper.findByText(GroupNameAndPath.i18n.inputs.path.validFeedback).exists()).toBe(

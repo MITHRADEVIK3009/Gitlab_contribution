@@ -251,10 +251,12 @@ RSpec.describe 'Group', :with_current_organization, feature_category: :groups_an
         fill_in 'Subgroup name', with: 'bar'
         click_button 'foo'
 
-        expect(page).to have_css('[data-testid="select_group_dropdown_item"]', text: 'foo2')
-        expect(page).not_to have_css('[data-testid="select_group_dropdown_item"]', text: 'foo3')
+        find_by_testid('select_group_dropdown_item').click
 
-        click_button 'foo2'
+        find('li[role="option"]', text: 'foo2').click
+
+        expect(page).not_to have_selector('li[role="option"]', text: 'foo3')
+
         click_button 'Create subgroup'
 
         expect(page).to have_current_path(group_path('foo2/bar'), ignore_query: true)

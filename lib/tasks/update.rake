@@ -69,7 +69,6 @@ namespace :update do
     make:gitlab-config
     make:gitlab-asdf-install
     make:.gitlab-bundle
-    make:.gitlab-gdk-gem
     make:.gitlab-lefthook
     make:.gitlab-yarn
     make:.gitlab-translations

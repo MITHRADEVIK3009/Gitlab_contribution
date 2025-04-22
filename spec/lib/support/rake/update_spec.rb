@@ -12,7 +12,6 @@ RSpec.describe Support::Rake::Update do
         gitlab-config
         gitlab-asdf-install
         .gitlab-bundle
-        .gitlab-gdk-gem
         .gitlab-lefthook
         .gitlab-yarn
         .gitlab-translations

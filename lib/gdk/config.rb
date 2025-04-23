@@ -67,6 +67,7 @@ module GDK
       bool(:enabled) { false }
       bool(:auto_update) { true }
       port(:port, 'gitlab_ai_gateway')
+      string(:version) { 'main' }
       string(:__listen) { "http://#{config.hostname}:#{config.gitlab_ai_gateway.port}" }
       string(:__service_command) { 'support/exec-cd gitlab-ai-gateway poetry run ai_gateway' }
     end
@@ -745,6 +746,7 @@ module GDK
       port(:port, 'duo-workflow-service')
       bool(:llm_cache) { false }
       bool(:debug) { true }
+      bool(:run_service_in_ai_gateway_repo) { false }
 
       string(:__executor_version) { ConfigHelper.version_from(config, 'gitlab/DUO_WORKFLOW_EXECUTOR_VERSION') }
       # We build the executor for linux amd64 by default as we run

@@ -4,6 +4,7 @@ title: Duo Workflow
 
 ## Prerequisites
 
+1. Setup [AI Gateway](gitlab_ai_gateway.md).
 1. Install the [`gcloud` CLI](https://cloud.google.com/sdk/docs/install) and configure it with a suitable project:
 
    ```shell
@@ -38,13 +39,36 @@ title: Duo Workflow
    ```
 
 1. Configure VS Code to use Docker by following the instructions in the [Duo Workflow user documentation](https://docs.gitlab.com/ee/user/duo_workflow/index.html#install-docker-and-set-the-socket-file-path).
-1. Add a project to your VS Code workspace. 
+1. Add a project to your VS Code workspace.
    - The project should be in a group with experimental features and GitLab Duo turned on, as described in the Prerequisites section above.
    - Make sure it is the only repository open in the Source Control panel.
 
 You can now [use Duo Workflow in VS Code](https://docs.gitlab.com/ee/user/duo_workflow/index.html#use-gitlab-duo-workflow-in-vs-code).
 
+## Optional: Run Duo Workflow Service in AI Gateway repository
+
+As described in [this epic](https://gitlab.com/groups/gitlab-org/-/epics/17441),
+[`duo-workflow-service` repository](https://gitlab.com/gitlab-org/duo-workflow/duo-workflow-service) is migrated to
+[AI Gateway repository](https://gitlab.com/gitlab-org/modelops/applied-ml/code-suggestions/ai-assist).
+Both services are launched from  `<gdk-dir>/gitlab-ai-gateway` repository in the future.
+
+To configure GDK to run Duo Workflow Service from AI Gateway repository, set the following flag:
+
+```shell
+gdk config set duo_workflow.run_service_in_ai_gateway_repo true
+gdk reconfigure
+```
+
+Currently, this flag is disabled by default. Once the migration is complete, it will be enabled by default.
+
 ## Optional: Run a different branch of Duo Workflow Service
+
+{{< alert type="note" >}}
+
+This option is going to be replaced by [`gitlab_ai_gateway.version` config](gitlab_ai_gateway.md)
+when [repository migration is complete](https://gitlab.com/groups/gitlab-org/-/epics/17441).
+
+{{< /alert >}}
 
 The
 [`duo-workflow-service` repository](https://gitlab.com/gitlab-org/duo-workflow/duo-workflow-service)

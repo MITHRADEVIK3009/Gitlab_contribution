@@ -45,6 +45,7 @@ duo_workflow:
   executor_build_os: linux
   llm_cache: false
   port: 50052
+  run_service_in_ai_gateway_repo: false
   service_version: main
 elasticsearch:
   enabled: false
@@ -181,6 +182,7 @@ gitlab_ai_gateway:
   auto_update: true
   enabled: false
   port: 5052
+  version: main
 gitlab_elasticsearch_indexer:
   auto_update: true
 gitlab_http_router:

@@ -260,7 +260,7 @@ export default {
         this.shouldSkipQuery = false;
       }
 
-      this.$refs.search.focusInput();
+      this.$refs.search?.focusInput?.();
     },
     handleDropdownItemClick(selectedItemValue) {
       const selectedGroup = this.currentUserGroups.find((group) => group.id === selectedItemValue);
@@ -323,6 +323,7 @@ export default {
             </gl-button>
 
             <gl-collapsible-listbox
+              ref="search"
               data-testid="select_group_dropdown_item"
               :items="groupItems"
               :loading="$apollo.queries.currentUserGroups.loading"

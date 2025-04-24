@@ -18,8 +18,7 @@ module Resolvers
           description: 'Includes archived projects in the search. Always true for project search. Default is false.'
         argument :include_forked, GraphQL::Types::Boolean, required: false, default_value: false,
           experiment: { milestone: '17.7' },
-          description: "Includes forked projects in the search. Always true for project search. \
-            Not available for global search. Default is false."
+          description: "Includes forked projects in the search. Always true for project search. Default is false."
         argument :page, type: GraphQL::Types::Int, required: false, default_value: 1, experiment: { milestone: '17.2' },
           description: 'Page number to fetch the results.'
         argument :per_page, type: GraphQL::Types::Int, required: false, experiment: { milestone: '17.2' },

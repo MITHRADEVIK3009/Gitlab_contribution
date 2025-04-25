@@ -111,6 +111,23 @@ case "$1" in
 
         ;;
 
+    ci-build-novel-image)
+        build_os_version="$2"
+
+        if [ "$build_os_version" == "" ]; then
+          echo "usage: $0 <build os version>"
+          echo "  Supported OS versions:"
+          find support/ci/Dockerfile.novel_* | sed 's/.*_/  - /g'
+          exit 1
+        fi
+
+        docker buildx build \
+          --build-arg TOOL_VERSION_MANAGER="${TOOL_VERSION_MANAGER}" \
+          --build-arg BRANCH="${CI_COMMIT_REF_NAME}" \
+          --file "support/ci/Dockerfile.novel_${build_os_version}" \
+          .
+        ;;
+
     build)
         docker buildx build \
           --provenance=false \

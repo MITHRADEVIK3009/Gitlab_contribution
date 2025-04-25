@@ -19,6 +19,7 @@ RSpec.describe 'rake setup_ai_gateway', :hide_output do
     allow(GDK.config).to receive(:save_yaml!)
     allow_any_instance_of(GDK::Command::Update).to receive(:run)
     allow_any_instance_of(GDK::Command::Restart).to receive(:run)
+    allow(GDK).to receive(:make).with('gitlab-ai-gateway-gcloud-setup')
   end
 
   context 'when running the task' do

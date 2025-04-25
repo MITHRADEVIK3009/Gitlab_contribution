@@ -369,6 +369,8 @@ CREATE TABLE users (
     locked_at timestamp without time zone,
     username character varying,
     can_create_group boolean DEFAULT true NOT NULL,
+    repository_updated_at timestamp without time zone,
+    wiki_repository_updated_at timestamp without time zone,
     can_create_team boolean DEFAULT true NOT NULL,
     state character varying,
     color_scheme_id bigint DEFAULT 1 NOT NULL,

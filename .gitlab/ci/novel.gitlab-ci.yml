@@ -1,0 +1,16 @@
+.novel-build-job:
+  stage: novel
+  extends:
+    - .docker:build-docker-in-docker
+  needs: []
+  when: manual
+  script:
+    - ./support/docker ci-build-novel-image "${BUILD_OS_VERSION}"
+
+novel linux-amd64:
+  extends: .novel-build-job
+  parallel:
+    matrix:
+      - BUILD_OS_VERSION: ["arch"]
+        TOOL_VERSION_MANAGER: ["mise"]
+        # asdf is no longer supported

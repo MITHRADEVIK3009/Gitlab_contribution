@@ -31819,6 +31819,7 @@ paths:
         - last_activity_at
         - similarity
         - star_count
+        - repository_updated_at
         - storage_size
         - repository_size
         - wiki_size
@@ -32307,6 +32308,7 @@ paths:
         - last_activity_at
         - similarity
         - star_count
+        - repository_updated_at
         - storage_size
         - repository_size
         - wiki_size
@@ -39777,6 +39779,7 @@ paths:
         - last_activity_at
         - similarity
         - star_count
+        - repository_updated_at
         - storage_size
         - repository_size
         - wiki_size
@@ -40038,6 +40041,7 @@ paths:
         - last_activity_at
         - similarity
         - star_count
+        - repository_updated_at
         - storage_size
         - repository_size
         - wiki_size
@@ -40113,6 +40117,7 @@ paths:
         - last_activity_at
         - similarity
         - star_count
+        - repository_updated_at
         - storage_size
         - repository_size
         - wiki_size
@@ -44718,6 +44723,10 @@ definitions:
       description_html:
         type: string
       updated_at:
+        type: string
+        format: date-time
+        example: '2020-05-07T04:27:17.016Z'
+      repository_updated_at:
         type: string
         format: date-time
         example: '2020-05-07T04:27:17.016Z'
@@ -60259,6 +60268,10 @@ definitions:
       description_html:
         type: string
       updated_at:
+        type: string
+        format: date-time
+        example: '2020-05-07T04:27:17.016Z'
+      repository_updated_at:
         type: string
         format: date-time
         example: '2020-05-07T04:27:17.016Z'

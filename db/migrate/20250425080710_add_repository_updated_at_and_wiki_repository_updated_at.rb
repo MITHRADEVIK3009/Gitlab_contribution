@@ -8,8 +8,8 @@ class AddRepositoryUpdatedAtAndWikiRepositoryUpdatedAt < Gitlab::Database::Migra
 
   disable_ddl_transaction!
 
-  # rubocop:disable Migration/PreventAddingColumns -- some things
-  # rubocop:disable Migration/Datetime -- some things
+  # rubocop:disable Migration/PreventAddingColumns -- We need to add new columns to project to respond to the issue
+  # rubocop:disable Migration/Datetime -- Need the same type as the last_repository_updated_at column
 
   def up
     with_lock_retries do

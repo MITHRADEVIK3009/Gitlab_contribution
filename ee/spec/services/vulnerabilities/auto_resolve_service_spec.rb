@@ -111,11 +111,15 @@ RSpec.describe Vulnerabilities::AutoResolveService, feature_category: :vulnerabi
         project.security_policy_bots.delete_all
       end
 
-      it 'returns an error response' do
+      it 'creates a new security policy bot' do
+        expect { service.execute }.to change { project.security_policy_bots.count }.by(1)
+      end
+
+      it 'returns a success response' do
         result = service.execute
 
-        expect(result).to be_error
-        expect(result.errors).to eq(['Could not resolve vulnerabilities'])
+        expect(result).to be_success
+        expect(result.payload[:count]).to eq(1)
       end
     end
 
@@ -134,7 +138,8 @@ RSpec.describe Vulnerabilities::AutoResolveService, feature_category: :vulnerabi
         result = service.execute
 
         expect(result).to be_error
-        expect(result.errors).to eq(['Could not resolve vulnerabilities'])
+        expect(result.message).to eq('Could not resolve vulnerabilities')
+        expect(result.reason).to eq('Bot user does not have permission to create state transitions')
       end
     end
 
@@ -143,16 +148,13 @@ RSpec.describe Vulnerabilities::AutoResolveService, feature_category: :vulnerabi
         allow(Note).to receive(:insert_all!).and_raise(ActiveRecord::RecordNotUnique)
       end
 
-      it 'does not bubble up the error and tracks the exception' do
-        expect(Gitlab::ErrorTracking).to receive(:track_exception).with(ActiveRecord::RecordNotUnique)
-        expect { service.execute }.not_to raise_error
-      end
-
       it 'returns an appropriate service response' do
         result = service.execute
 
         expect(result).to be_error
-        expect(result.errors).to eq(['Could not resolve vulnerabilities'])
+        expect(result.message).to eq('Could not resolve vulnerabilities')
+        expect(result.reason).to eq('ActiveRecord error')
+        expect(result.payload[:exception]).to be_a(ActiveRecord::RecordNotUnique)
       end
     end
 

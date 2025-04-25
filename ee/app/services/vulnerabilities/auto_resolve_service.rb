@@ -13,16 +13,19 @@ module Vulnerabilities
 
     def execute
       return ServiceResponse.success(payload: { count: 0 }) if policies.blank?
-      return error_response unless can_create_state_transitions?
+
+      ensure_bot_user_exists
+
+      unless can_create_state_transitions?
+        return error_response(reason: 'Bot user does not have permission to create state transitions')
+      end
 
       resolve_vulnerabilities
       refresh_statistics
 
       ServiceResponse.success(payload: { count: vulnerabilities_to_resolve.size })
     rescue ActiveRecord::ActiveRecordError => e
-      Gitlab::ErrorTracking.track_exception(e)
-
-      error_response
+      error_response(reason: 'ActiveRecord error', exception: e)
     end
 
     private
@@ -60,6 +63,10 @@ module Vulnerabilities
         .select(&:type_no_longer_detected?)
     end
     strong_memoize_attr :rules
+
+    def ensure_bot_user_exists
+      ::Security::Orchestration::CreateBotService.new(project, nil, skip_authorization: true).execute
+    end
 
     def resolve_vulnerabilities
       return if vulnerabilities_to_resolve.empty?
@@ -173,8 +180,12 @@ module Vulnerabilities
       @now ||= Time.current.utc
     end
 
-    def error_response
-      ServiceResponse.error(message: "Could not resolve vulnerabilities")
+    def error_response(reason:, exception: nil)
+      ServiceResponse.error(
+        message: "Could not resolve vulnerabilities",
+        reason: reason,
+        payload: { exception: exception }
+      )
     end
   end
 end

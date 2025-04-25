@@ -39,11 +39,14 @@ module EE
         inverse_of: :namespace
       has_one :upcoming_reconciliation, inverse_of: :namespace,
         class_name: "GitlabSubscriptions::UpcomingReconciliation"
+      has_one :system_access_microsoft_application,
+        class_name: '::SystemAccess::GroupMicrosoftApplication',
+        foreign_key: :group_id,
+        inverse_of: :group
       has_one :group_system_access_microsoft_application,
         class_name: '::SystemAccess::GroupMicrosoftApplication',
         foreign_key: :group_id,
         inverse_of: :group
-      has_one :legacy_system_access_microsoft_application, class_name: '::SystemAccess::MicrosoftApplication'
       has_one :onboarding_progress, class_name: 'Onboarding::Progress'
 
       has_many :gitlab_subscription_histories, class_name: "GitlabSubscriptions::SubscriptionHistory"
@@ -134,11 +137,6 @@ module EE
         joins("INNER JOIN \"namespace_settings\" \
           ON \"namespace_settings\".\"namespace_id\" = \"namespaces\".traversal_ids[1]")
           .where(namespace_settings: { experiment_features_enabled: true })
-      end
-
-      scope :namespace_settings_with_duo_nano_features_enabled, -> do
-        joins(:namespace_settings)
-          .where(namespace_settings: { duo_nano_features_enabled: true })
       end
 
       scope :with_ai_supported_plan, ->(feature = :ai_features) do
@@ -346,10 +344,11 @@ module EE
     def actual_repository_size_limit
       return repository_size_limit if repository_size_limit.present?
 
-      setting_limit = ::Gitlab::CurrentSettings.repository_size_limit
-      return setting_limit unless ::Feature.enabled?(:plan_limits_repository_size, self)
+      settings_limit = ::Gitlab::CurrentSettings.repository_size_limit
 
-      actual_plan.actual_limits.repository_size || setting_limit
+      return settings_limit unless ::Gitlab::Saas.feature_available?(:gitlab_com_subscriptions)
+
+      actual_plan.actual_limits.repository_size || settings_limit
     end
 
     ##
@@ -633,14 +632,6 @@ module EE
 
     def resource_parent
       self
-    end
-
-    def system_access_microsoft_application
-      if ::Feature.enabled?(:group_microsoft_applications_table, self)
-        group_system_access_microsoft_application
-      else
-        legacy_system_access_microsoft_application
-      end
     end
 
     def projects_with_repository_size_limit_usage_ratio_greater_than(ratio:)

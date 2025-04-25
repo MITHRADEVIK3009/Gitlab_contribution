@@ -92,9 +92,8 @@ import {
   NAME_TO_ENUM_MAP,
   STATE_CLOSED,
   STATE_OPEN,
-  WORK_ITEM_TYPE_ENUM_EPIC,
-  WORK_ITEM_TYPE_ENUM_ISSUE,
   WORK_ITEM_TYPE_NAME_EPIC,
+  WORK_ITEM_TYPE_NAME_ISSUE,
   WORK_ITEM_TYPE_NAME_KEY_RESULT,
   WORK_ITEM_TYPE_NAME_OBJECTIVE,
 } from '../constants';
@@ -159,6 +158,11 @@ export default {
       required: false,
       default: 0,
     },
+    eeEpicListQuery: {
+      type: Object,
+      required: false,
+      default: null,
+    },
     withTabs: {
       type: Boolean,
       required: false,
@@ -200,7 +204,9 @@ export default {
   },
   apollo: {
     workItems: {
-      query: getWorkItemsQuery,
+      query() {
+        return this.isEpicsList && this.eeEpicListQuery ? this.eeEpicListQuery : getWorkItemsQuery;
+      },
       variables() {
         return this.queryVariables;
       },
@@ -602,7 +608,7 @@ export default {
       return this.glFeatures.workItemsClientSideBoards;
     },
     preselectedWorkItemType() {
-      return this.isEpicsList ? WORK_ITEM_TYPE_ENUM_EPIC : WORK_ITEM_TYPE_ENUM_ISSUE;
+      return this.isEpicsList ? WORK_ITEM_TYPE_NAME_EPIC : WORK_ITEM_TYPE_NAME_ISSUE;
     },
   },
   watch: {

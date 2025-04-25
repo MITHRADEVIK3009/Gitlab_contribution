@@ -3555,6 +3555,10 @@ class Project < ApplicationRecord
   end
   strong_memoize_attr :job_token_policies_enabled?
 
+  def last_repository_updated_at
+    wiki_repository_updated_at > repository_updated_at ? wiki_repository_updated_at : repository_updated_at
+  end
+
   private
 
   def with_redis(&block)

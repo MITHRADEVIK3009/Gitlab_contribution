@@ -11,6 +11,8 @@ novel linux-amd64:
   extends: .novel-build-job
   parallel:
     matrix:
-      - BUILD_OS_VERSION: ["arch"]
+      - BUILD_OS_VERSION:
+        - arch
+        - ubuntu
         TOOL_VERSION_MANAGER: ["mise"]
         # asdf is no longer supported

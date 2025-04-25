@@ -137,7 +137,7 @@ case "$1" in
         ;;
 
     *)
-        echo "Usage: $0 [ci-login|ci-logout|ci-build-if-necessary|ci-build-verify-image|build]"
+        echo "Usage: $0 [ci-login|ci-logout|ci-build-if-necessary|ci-build-verify-image|ci-build-novel-image|build]"
         exit 1
         ;;
 esac

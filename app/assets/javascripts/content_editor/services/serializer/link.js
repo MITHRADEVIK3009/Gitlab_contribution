@@ -69,6 +69,18 @@ function getLinkHref(mark, useCanonicalSrc = true) {
   return href || '';
 }
 
+function getDecodedLink(link) {
+  if (!link.startsWith('#')) {
+    return link;
+  }
+
+  try {
+    return decodeURIComponent(link);
+  } catch {
+    return link;
+  }
+}
+
 const link = preserveUnchangedMark({
   escape: false,
   open(state, mark, parent) {
@@ -116,7 +128,7 @@ const link = preserveUnchangedMark({
     }
 
     if (isReference) {
-      return `][${escape(getLinkHref(mark, state.options.useCanonicalSrc))}]`;
+      return `][${escape(getDecodedLink(getLinkHref(mark, state.options.useCanonicalSrc)))}]`;
     }
 
     if (isGollumLink) {
@@ -130,7 +142,7 @@ const link = preserveUnchangedMark({
       return `|${escapedCanonicalSrc}]]`;
     }
 
-    return `](${escape(getLinkHref(mark, state.options.useCanonicalSrc))}${
+    return `](${escape(getDecodedLink(getLinkHref(mark, state.options.useCanonicalSrc)))}${
       title ? ` ${quote(title)}` : ''
     })`;
   },

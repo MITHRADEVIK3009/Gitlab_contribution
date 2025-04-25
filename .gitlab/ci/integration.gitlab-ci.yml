@@ -133,8 +133,8 @@ integration:cells:
   script:
     - gdk config set cells.enabled true
     - gdk config set cells.instance_count 1
-    - gdk cells up
     - gdk reconfigure
+    - gdk cells up
   rules:
     - if: '$CI_MERGE_REQUEST_LABELS =~ /pipeline::expedited/'
       when: never
@@ -146,6 +146,8 @@ integration:cells:
         - lib/gdk/services/gitlab_topology_service.rb
         - lib/gdk/services/gitlab_http_router.rb
         - support/templates/gitlab-topology-service/config.toml.erb
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+      when: manual
 
 integration:performance:
   extends:

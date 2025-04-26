@@ -2,8 +2,8 @@
 
 module Types
   module Pages
-    class PagesDomain < BaseObject
-      graphql_name 'PagesDomain'
+    class PagesDomainType < BaseObject
+      graphql_name 'PagesDomainType'
       description 'Represents a Pages domain.'
 
       authorize :read_pages_domain

@@ -4,11 +4,12 @@ import CodeSuggestionsUsage from 'ee/usage_quotas/code_suggestions/components/co
 import HealthCheckList from 'ee/usage_quotas/code_suggestions/components/health_check_list.vue';
 import DuoSeatUtilizationInfoCard from 'ee/ai/settings/components/duo_seat_utilization_info_card.vue';
 import DuoSelfHostedInfoCard from 'ee/ai/settings/components/duo_self_hosted_info_card.vue';
+import DuoCoreUpgradeCard from 'ee/ai/settings/components/duo_core_upgrade_card.vue';
 import GitlabDuoHome from 'ee/ai/settings/pages/gitlab_duo_home.vue';
-import { DUO_PRO } from 'ee/usage_quotas/code_suggestions/constants';
+import { DUO_CORE, DUO_PRO, DUO_ENTERPRISE } from 'ee/usage_quotas/code_suggestions/constants';
 
 describe('GitLab Duo Home', () => {
-  const mockSlotProps = {
+  const defaultSlotProps = {
     totalValue: 100,
     usageValue: 50,
     duoTier: DUO_PRO,
@@ -16,7 +17,11 @@ describe('GitLab Duo Home', () => {
 
   let wrapper;
 
-  const createComponent = ({ isSaaS = true, canManageSelfHostedModels = false } = {}) => {
+  const createComponent = ({
+    isSaaS = true,
+    canManageSelfHostedModels = false,
+    customSlotProps = {},
+  } = {}) => {
     wrapper = shallowMount(GitlabDuoHome, {
       propsData: {},
       provide: {
@@ -28,10 +33,13 @@ describe('GitLab Duo Home', () => {
           template: `
             <div>
               <slot name="health-check"></slot>
-              <slot name="duo-card" v-bind="$options.mockSlotProps"></slot>
+              <slot name="duo-card" v-bind="$options.slotProps"></slot>
             </div>
           `,
-          mockSlotProps,
+          slotProps: {
+            ...defaultSlotProps,
+            ...customSlotProps,
+          },
         }),
       },
     });
@@ -41,6 +49,7 @@ describe('GitLab Duo Home', () => {
   const findHealthCheckList = () => wrapper.findComponent(HealthCheckList);
   const findDuoSeatUtilizationInfoCard = () => wrapper.findComponent(DuoSeatUtilizationInfoCard);
   const findDuoSelfHostedInfoCard = () => wrapper.findComponent(DuoSelfHostedInfoCard);
+  const findDuoCoreUpgradeCard = () => wrapper.findComponent(DuoCoreUpgradeCard);
 
   describe('component rendering', () => {
     beforeEach(() => {
@@ -89,7 +98,27 @@ describe('GitLab Duo Home', () => {
 
     it('renders DuoSeatUtilizationInfoCard with correct props', () => {
       expect(findDuoSeatUtilizationInfoCard().exists()).toBe(true);
-      expect(findDuoSeatUtilizationInfoCard().props()).toMatchObject(mockSlotProps);
+      expect(findDuoSeatUtilizationInfoCard().props()).toMatchObject(defaultSlotProps);
+    });
+
+    describe('template rendering', () => {
+      it('renders the correct cards for Duo Pro', () => {
+        createComponent({ customSlotProps: { duoTier: DUO_PRO } });
+        expect(findDuoCoreUpgradeCard().exists()).toBe(false);
+        expect(findDuoSeatUtilizationInfoCard().exists()).toBe(true);
+      });
+
+      it('renders the correct cards for Duo Enterprise', () => {
+        createComponent({ customSlotProps: { duoTier: DUO_ENTERPRISE } });
+        expect(findDuoCoreUpgradeCard().exists()).toBe(false);
+        expect(findDuoSeatUtilizationInfoCard().exists()).toBe(true);
+      });
+
+      it('renders the correct cards for Duo Core', () => {
+        createComponent({ customSlotProps: { duoTier: DUO_CORE } });
+        expect(findDuoCoreUpgradeCard().exists()).toBe(true);
+        expect(findDuoSeatUtilizationInfoCard().exists()).toBe(false);
+      });
     });
   });
 });

@@ -1,7 +1,22 @@
-query getDependencies($fullPath: ID!, $first: Int, $last: Int, $after: String, $before: String) {
+query getDependencies(
+  $fullPath: ID!
+  $first: Int
+  $last: Int
+  $after: String
+  $before: String
+  $sort: DependencySort
+  $componentNames: [String!]
+) {
   project(fullPath: $fullPath) {
     id
-    dependencies(first: $first, last: $last, after: $after, before: $before) {
+    dependencies(
+      first: $first
+      last: $last
+      after: $after
+      before: $before
+      sort: $sort
+      componentNames: $componentNames
+    ) {
       pageInfo {
         hasNextPage
         hasPreviousPage

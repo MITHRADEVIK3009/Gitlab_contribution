@@ -34012,7 +34012,7 @@ Represents the Geo replication and verification state of a pages_deployment.
 | <a id="pagesdeploymentregistryverificationstate"></a>`verificationState` | [`VerificationStateEnum`](#verificationstateenum) | Verification state of the PagesDeploymentRegistry. |
 | <a id="pagesdeploymentregistryverifiedat"></a>`verifiedAt` | [`Time`](#time) | Timestamp of the most recent successful verification of the PagesDeploymentRegistry. |
 
-### `PagesDomain`
+### `PagesDomainType`
 
 Represents a Pages domain.
 
@@ -34020,18 +34020,18 @@ Represents a Pages domain.
 
 | Name | Type | Description |
 | ---- | ---- | ----------- |
-| <a id="pagesdomainautosslenabled"></a>`autoSslEnabled` | [`Boolean`](#boolean) | Whether SSL is enabled for the domain. |
-| <a id="pagesdomainautosslfailed"></a>`autoSslFailed` | [`Boolean`](#boolean) | Whether AutoSSL failed. |
-| <a id="pagesdomaincertificate"></a>`certificate` | [`String`](#string) | Certificate for the domain. |
-| <a id="pagesdomaincertificatesource"></a>`certificateSource` | [`CertificateSource`](#certificatesource) | Source of the certificate. |
-| <a id="pagesdomaincertificatevalidnotafter"></a>`certificateValidNotAfter` | [`ISO8601DateTime`](#iso8601datetime) | Expiration time of the certificate for the domain. |
-| <a id="pagesdomaincertificatevalidnotbefore"></a>`certificateValidNotBefore` | [`ISO8601DateTime`](#iso8601datetime) | Date and time when the certificate validity begins. |
-| <a id="pagesdomaindomain"></a>`domain` | [`String`](#string) | Domain name. |
-| <a id="pagesdomainenableduntil"></a>`enabledUntil` | [`ISO8601DateTime`](#iso8601datetime) | Time until the domain is enabled. |
-| <a id="pagesdomainid"></a>`id` | [`ID!`](#id) | ID of the Pages domain. |
-| <a id="pagesdomainremoveat"></a>`removeAt` | [`ISO8601DateTime`](#iso8601datetime) | Time the domain will be removed. |
-| <a id="pagesdomainverifiedat"></a>`verifiedAt` | [`ISO8601DateTime`](#iso8601datetime) | Time the domain was verified. |
-| <a id="pagesdomainwildcard"></a>`wildcard` | [`Boolean`](#boolean) | Whether the domain is a wildcard. |
+| <a id="pagesdomaintypeautosslenabled"></a>`autoSslEnabled` | [`Boolean`](#boolean) | Whether SSL is enabled for the domain. |
+| <a id="pagesdomaintypeautosslfailed"></a>`autoSslFailed` | [`Boolean`](#boolean) | Whether AutoSSL failed. |
+| <a id="pagesdomaintypecertificate"></a>`certificate` | [`String`](#string) | Certificate for the domain. |
+| <a id="pagesdomaintypecertificatesource"></a>`certificateSource` | [`CertificateSource`](#certificatesource) | Source of the certificate. |
+| <a id="pagesdomaintypecertificatevalidnotafter"></a>`certificateValidNotAfter` | [`ISO8601DateTime`](#iso8601datetime) | Expiration time of the certificate for the domain. |
+| <a id="pagesdomaintypecertificatevalidnotbefore"></a>`certificateValidNotBefore` | [`ISO8601DateTime`](#iso8601datetime) | Date and time when the certificate validity begins. |
+| <a id="pagesdomaintypedomain"></a>`domain` | [`String`](#string) | Domain name. |
+| <a id="pagesdomaintypeenableduntil"></a>`enabledUntil` | [`ISO8601DateTime`](#iso8601datetime) | Time until the domain is enabled. |
+| <a id="pagesdomaintypeid"></a>`id` | [`ID!`](#id) | ID of the Pages domain. |
+| <a id="pagesdomaintyperemoveat"></a>`removeAt` | [`ISO8601DateTime`](#iso8601datetime) | Time the domain will be removed. |
+| <a id="pagesdomaintypeverifiedat"></a>`verifiedAt` | [`ISO8601DateTime`](#iso8601datetime) | Time the domain was verified. |
+| <a id="pagesdomaintypewildcard"></a>`wildcard` | [`Boolean`](#boolean) | Whether the domain is a wildcard. |
 
 ### `PathLock`
 
@@ -34869,7 +34869,7 @@ Project-level settings for product analytics provider.
 | <a id="projectorganizationeditpath"></a>`organizationEditPath` {{< icon name="warning-solid" >}} | [`String`](#string) | **Introduced** in GitLab 16.11. **Status**: Experiment. Path for editing project at the organization level. |
 | <a id="projectpackagescleanuppolicy"></a>`packagesCleanupPolicy` | [`PackagesCleanupPolicy`](#packagescleanuppolicy) | Packages cleanup policy for the project. |
 | <a id="projectpackagesprotectionrules"></a>`packagesProtectionRules` {{< icon name="warning-solid" >}} | [`PackagesProtectionRuleConnection`](#packagesprotectionruleconnection) | **Introduced** in GitLab 16.6. **Status**: Experiment. Packages protection rules for the project. |
-| <a id="projectpagesdomains"></a>`pagesDomains` | [`[PagesDomain!]`](#pagesdomain) | List of the project's Pages domains. |
+| <a id="projectpagesdomains"></a>`pagesDomains` | [`[PagesDomainType!]`](#pagesdomaintype) | List of the project's Pages domains. |
 | <a id="projectpagesforcehttps"></a>`pagesForceHttps` | [`Boolean!`](#boolean) | Project's Pages site redirects unsecured connections to HTTPS. |
 | <a id="projectpagesuseuniquedomain"></a>`pagesUseUniqueDomain` | [`Boolean!`](#boolean) | Project's Pages site uses a unique subdomain. |
 | <a id="projectpath"></a>`path` | [`String!`](#string) | Path of the project. |

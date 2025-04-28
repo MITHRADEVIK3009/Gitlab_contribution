@@ -51,8 +51,8 @@ RSpec.describe GDK::Diagnostic::PendingMigrations do
 
     sh = gdk_shellout_double(read_stdout: success ? all_migrations.join("\n") : all_migrations[..2].join("^\n"))
     allow(sh).to receive(:execute).with(display_output: false).and_return(sh)
-    allow_gdk_shellout_command(get_psql_command('gitlabhq_development'), chdir: GDK.root).and_return(sh)
-    allow_gdk_shellout_command(get_psql_command('gitlabhq_development_ci'), chdir: GDK.root).and_return(sh)
+    allow_gdk_shellout_command(get_psql_command('gitlabhq_development')).and_return(sh)
+    allow_gdk_shellout_command(get_psql_command('gitlabhq_development_ci')).and_return(sh)
 
     schema_migrations_dir = "#{GDK.config.gdk_root.join('gitlab')}/db/schema_migrations"
     expect(Dir).to receive(:[]).with("#{schema_migrations_dir}/*").and_return(all_migrations.map { |m| "#{schema_migrations_dir}/#{m}" })

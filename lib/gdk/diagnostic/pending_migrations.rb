@@ -42,7 +42,7 @@ module GDK
       def select_versions_for(database)
         args = ['--no-align', '--tuples-only', '--command', 'select version from schema_migrations']
         command = *GDK::Postgresql.new.psql_cmd(args, database: database)
-        GDK::Shellout.new(command, chdir: GDK.root).execute(display_output: false).read_stdout.split("\n")
+        GDK::Shellout.new(command).execute(display_output: false).read_stdout.split("\n")
       end
     end
   end

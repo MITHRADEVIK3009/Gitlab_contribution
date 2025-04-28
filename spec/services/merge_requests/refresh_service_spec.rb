@@ -929,6 +929,26 @@ RSpec.describe MergeRequests::RefreshService, feature_category: :code_review_wor
 
         expect(@merge_request.draft?).to be_falsey
       end
+
+      it 'does not mark the merge request as draft if setting is disabled for the project' do
+        @project.update!(mark_merge_request_as_draft_from_commit: false)
+
+        fixup_merge_request = create(
+          :merge_request,
+          source_project: @project,
+          source_branch: 'wip',
+          target_branch: 'master',
+          target_project: @project
+        )
+        commits = fixup_merge_request.commits
+        oldrev = commits.last.id
+        newrev = commits.first.id
+
+        refresh_service.execute(oldrev, newrev, 'refs/heads/wip')
+        fixup_merge_request.reload
+
+        expect(fixup_merge_request.draft?).to eq(false)
+      end
     end
 
     def reload_mrs

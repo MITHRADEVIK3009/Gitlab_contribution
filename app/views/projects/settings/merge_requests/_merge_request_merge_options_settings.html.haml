@@ -14,3 +14,5 @@
   = form.gitlab_ui_checkbox_component :remove_source_branch_after_merge,
     s_('ProjectSettings|Enable "Delete source branch" option by default'),
     help_text: s_('ProjectSettings|Existing merge requests and protected branches are not affected.')
+  = form.gitlab_ui_checkbox_component :mark_merge_request_as_draft_from_commit,
+    s_('ProjectSettings|Mark merge requests as drafts when pushed commits start with "draft:" or "fixup!"')

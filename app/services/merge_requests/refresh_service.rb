@@ -289,7 +289,7 @@ module MergeRequests
         commit.draft? && commit_shas.include?(commit.sha)
       end
 
-      if draft_commit && !merge_request.draft?
+      if draft_commit && !merge_request.draft? && @project.mark_merge_request_as_draft_from_commit?
         merge_request.update(title: merge_request.draft_title)
         SystemNoteService.add_merge_request_draft_from_commit(
           merge_request,

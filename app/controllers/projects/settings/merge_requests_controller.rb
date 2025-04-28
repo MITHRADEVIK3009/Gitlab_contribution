@@ -59,7 +59,8 @@ module Projects
           :merge_commit_template_or_default,
           :squash_commit_template_or_default,
           :suggestion_commit_message,
-          :merge_request_title_regex
+          :merge_request_title_regex,
+          :mark_merge_request_as_draft_from_commit
         ] + [project_setting_attributes: project_setting_attributes]
       end
     end

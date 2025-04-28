@@ -158,6 +158,30 @@ RSpec.describe 'Projects > Settings > User manages merge request settings', feat
     end
   end
 
+  describe 'Checkbox to mark merge requests as draft based on pushed commits', :js do
+    it 'is initially checked' do
+      checkbox = find_field('project_mark_merge_request_as_draft_from_commit')
+      expect(checkbox).to be_checked
+    end
+
+    it 'when unchecked sets :mark_merge_request_as_draft_from_commit to false' do
+      uncheck('project_mark_merge_request_as_draft_from_commit')
+      within('.merge-request-settings-form') do
+        find('.rspec-save-merge-request-changes')
+        click_on('Save changes')
+      end
+
+      wait_for_all_requests
+
+      checkbox = find_field('project_mark_merge_request_as_draft_from_commit')
+
+      expect(checkbox).not_to be_checked
+
+      project.reload
+      expect(project.mark_merge_request_as_draft_from_commit).to be(false)
+    end
+  end
+
   describe 'Squash commits when merging', :js do
     it 'initially has :squash_option set to :default_off' do
       radio = find_field('project_project_setting_attributes_squash_option_default_off')

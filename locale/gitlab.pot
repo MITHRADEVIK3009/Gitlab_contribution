@@ -47845,6 +47845,9 @@ msgstr ""
 msgid "ProjectSettings|Manages large files such as audio, video, and graphics files."
 msgstr ""
 
+msgid "ProjectSettings|Mark merge requests as drafts when pushed commits start with \"draft:\" or \"fixup!\""
+msgstr ""
+
 msgid "ProjectSettings|Maximum %{maxLength} characters."
 msgstr ""
 

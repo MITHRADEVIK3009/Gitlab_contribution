@@ -41,7 +41,7 @@ You can flag a merge request as a draft in several ways:
 - Creating a commit: Add `draft:`, `Draft:`, `fixup!`, or `Fixup!` to the
   beginning of a commit message targeting the merge request's source branch. This
   method is not a toggle. Adding this text again in a later commit doesn't mark the
-  merge request as ready.
+  merge request as ready. You can disable this behavior in the project's merge request settings.
 
 ## Mark merge requests as ready
 

@@ -374,7 +374,7 @@ class Event < ApplicationRecord
     return unless project_id.present?
 
     reset_project_activity
-    set_last_repository_updated_at if push_action?
+    set_repository_updated_at if push_action?
   end
 
   def reset_project_activity
@@ -470,9 +470,9 @@ class Event < ApplicationRecord
     project.last_repository_updated_at > REPOSITORY_UPDATED_AT_INTERVAL.ago
   end
 
-  def set_last_repository_updated_at
+  def set_repository_updated_at
     Project.unscoped.where(id: project_id)
-      .where("last_repository_updated_at < ? OR last_repository_updated_at IS NULL", REPOSITORY_UPDATED_AT_INTERVAL.ago)
+      .where("repository_updated_at < ? OR repository_updated_at IS NULL", REPOSITORY_UPDATED_AT_INTERVAL.ago)
       .touch_all(:repository_updated_at, time: created_at)
   end
 

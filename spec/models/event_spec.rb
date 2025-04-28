@@ -29,7 +29,7 @@ RSpec.describe Event, feature_category: :user_profile do
       end
     end
 
-    describe 'after_create :set_last_repository_updated_at' do
+    describe 'after_create :set_repository_updated_at' do
       context 'with a push event' do
         it 'updates the project last_repository_updated_at' do
           project.update!(last_repository_updated_at: 1.year.ago)
@@ -63,7 +63,7 @@ RSpec.describe Event, feature_category: :user_profile do
       end
     end
 
-    describe '#set_last_repository_updated_at' do
+    describe '#set_repository_updated_at' do
       it 'only updates once every Event::REPOSITORY_UPDATED_AT_INTERVAL minutes' do
         last_known_timestamp = (Event::REPOSITORY_UPDATED_AT_INTERVAL - 1.minute).ago
         project.update!(last_repository_updated_at: last_known_timestamp)

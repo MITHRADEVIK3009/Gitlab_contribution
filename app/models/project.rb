@@ -3681,7 +3681,8 @@ class Project < ApplicationRecord
   end
 
   def set_timestamps_for_create
-    update_columns(last_repository_updated_at: self.created_at)
+    update_columns(repository_updated_at: self.created_at)
+    update_columns(wiki_repository_updated_at: self.created_at)
   end
 
   def cross_namespace_reference?(from)

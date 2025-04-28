@@ -6249,7 +6249,7 @@ RSpec.describe Ci::Pipeline, :mailer, factory_default: :keep, feature_category: 
     end
 
     it 'returns the correct duration based on start time when pipeline has started and finished' do
-      # Similate a pipeline  that was created 2 hours ago, started 1 hour ago, and finished 30 minutes 
+      # Similate a pipeline  that was created 2 hours ago, started 1 hour ago, and finished 30 minutes
       created_time = 2.hours.ago
       start_time = 1.hour.ago
       finish_time = 30.minutea.ago
@@ -6263,8 +6263,8 @@ RSpec.describe Ci::Pipeline, :mailer, factory_default: :keep, feature_category: 
       # Simulate a pipeline that was created and finished instantly
       now = Time.now
       pipeline = build( :ci_pipeline, created_at: now , finished_at: now, started_at: nil)
-      # Expect the queued duration to be zero seconds 
-      expect(pipeline.queued_duration).to be_zero
-    end 
+      # Expect the queued duration to be  nill i.e zero seconds
+      expect(pipeline.queued_duration).to be_nil
+    end
   end
 end

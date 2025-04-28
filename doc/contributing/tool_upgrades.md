@@ -28,10 +28,10 @@ To update the default PostgreSQL:
    Tests currently run on Linux (in Docker).
 
 1. Monitor integration builds:
+   1. Monitor [`integration:postgres-upgrade` runs](https://gitlab.com/gitlab-org/gitlab-development-kit/-/jobs?name=postgres-upgrade).
    1. Observe build results to identify compatibility issues.
    1. Document errors and their root causes.
    1. Create tracking issues for significant problems requiring resolution.
-   1. Monitor [`integration:postgres-upgrade` runs](https://gitlab.com/gitlab-org/gitlab-development-kit/-/jobs?name=postgres-upgrade).
 
 1. Resolve issues:
    1. Address all identified issues with appropriate fixes.

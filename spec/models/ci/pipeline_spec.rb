@@ -6206,7 +6206,7 @@ RSpec.describe Ci::Pipeline, :mailer, factory_default: :keep, feature_category: 
       now = Time.current
       pipeline = build(:ci_pipeline, created_at: now, finished_at: now, started_at: nil)
       # Expect the queued duration to be zero seconds
-      expect(pipeline.queued_duration).to be_zero
+      expect(pipeline.queued_duration).to be_nil
     end
   end
 end

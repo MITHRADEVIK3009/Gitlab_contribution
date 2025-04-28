@@ -20,4 +20,4 @@ _This notice should stay as the first item in the CONTRIBUTING.md file._
 The source of GitLab Development Kit is
 [hosted on GitLab.com](https://gitlab.com/gitlab-org/gitlab-development-kit/) and contributions are welcome!
 
-Before submitting a merge request, see [Contributing to GitLab Development Kit](doc/contributing_to_gdk.md) to learn about coding conventions.
+Before submitting a merge request, see [Contributing to GitLab Development Kit](doc/contributing/_index.md) to learn about coding conventions.

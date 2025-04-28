@@ -27,28 +27,25 @@ To update the default PostgreSQL:
 
    Tests currently run on Linux (in Docker).
 
-1. **Monitor integration builds**
-   - Observe build results to identify compatibility issues
-   - Document all encountered errors and their root causes
-   - Create tracking issues for significant problems requiring resolution
-   - [`integration:postgres-upgrade` runs](https://gitlab.com/gitlab-org/gitlab-development-kit/-/jobs?name=postgres-upgrade)
+1. Monitor integration builds:
+   1. Observe build results to identify compatibility issues.
+   1. Document errors and their root causes.
+   1. Create tracking issues for significant problems requiring resolution.
+   1. Monitor [`integration:postgres-upgrade` runs](https://gitlab.com/gitlab-org/gitlab-development-kit/-/jobs?name=postgres-upgrade).
 
-1. **Issue Resolution**
-   - Address all identified issues with appropriate fixes
-   - Test fixes in the scheduled pipeline to verify their effectiveness
-   - Update documentation with any special handling required for the new version
+1. Resolve issues:
+   1. Address all identified issues with appropriate fixes.
+   1. Test fixes in the scheduled pipeline to verify their effectiveness.
+   1. Update documentation with any special handling required for the new version.
 
-1. **Staged Rollout**
-   - Update `.tool-versions` to add the new PostgreSQL version.
-   - This must be done for both GitLab & GDK repositories.
-   - Add a GDK announcement to inform users about the newly installed PostgreSQL version
-   - This approach:
-     - Installs the new version for all users without making it the default
-     - Allows users to manually test with the new version if desired
-     - Prevents automatic upgrades of existing databases
-   - Example MRs:
-     - [Add 16.8 to GDK](https://gitlab.com/gitlab-org/gitlab-development-kit/-/merge_requests/4667)
-     - [Add 16.8 to GitLab](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/185192)
+1. Roll out the changes:
+   1. Update `.tool-versions` to add the new PostgreSQL version.
+      You must do this for both the GitLab and GDK projects.
+   1. Add a GDK announcement to inform users about the newly installed PostgreSQL version.
+   
+   For example, see:
+   - [Add 16.8 to GDK](https://gitlab.com/gitlab-org/gitlab-development-kit/-/merge_requests/4667)
+   - [Add 16.8 to GitLab](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/185192)
 
 1. Verify installation:
    1. Monitor for [installation issues reported by users](https://dashboards.quality.gitlab.net/d/feiggichlw64gf/gdk-command-failure-rates?var-time_interval=1h&orgId=1&from=now-2d&to=now&timezone=browser&var-commands=rake%20update:tool-versions).

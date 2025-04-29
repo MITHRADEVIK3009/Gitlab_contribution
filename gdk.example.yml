@@ -117,8 +117,9 @@ gitlab:
   auto_update: true
   cache_classes: false
   cell:
+    database:
+      skip_sequence_alteration: true
     id: 1
-    skip_sequence_alteration: false
   default_branch: master
   dir: "/home/git/gdk/gitlab"
   gitaly_disable_request_limits: false

@@ -5,7 +5,7 @@ env = "development"
 id = <%= config.gitlab.cell.id %>
 address = "<%= config.nginx? ? config.nginx.__listen_address : config.workhorse.__listen_address %>"
 session_prefix = "<%= config.gitlab.rails.session_store.session_cookie_token_prefix %>"
-sequence_range = [1, <%= config.cells.__global_sequence_range %>]
+sequence_range = [1, <%= config.gitlab.cell.__legacy_cell_sequence_maxval %>]
 <%- end -%>
 
 <%- cell_manager = CellManager.new -%>

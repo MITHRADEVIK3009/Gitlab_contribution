@@ -682,7 +682,10 @@ module GDK
             'gitlab_topology_service' => { 'enabled' => false },
             'gitlab' => {
               'cell' => {
-                'id' => id
+                'id' => id,
+                'database' => {
+                  'skip_sequence_alteration' => false
+                }
               },
               # Enable client and use main cell's defaults
               'topology_service' => {
@@ -1286,7 +1289,10 @@ module GDK
 
       settings :cell do
         integer(:id) { CellManager::LEGACY_CELL_ID }
-        bool(:skip_sequence_alteration) { false }
+        integer(:__legacy_cell_sequence_maxval) { CellManager::LEGACY_CELL_SEQUENCE_MAXVAL }
+        settings :database do
+          bool(:skip_sequence_alteration) { true }
+        end
       end
     end
 

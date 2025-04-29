@@ -70,6 +70,7 @@ RSpec.describe CellManager do
           gitlab:
             cell:
               id: 2
+              database: { skip_sequence_alteration: false }
             rails:
               port: #{GDK.config.port}
               hostname: #{GDK.config.hostname}
@@ -98,6 +99,7 @@ RSpec.describe CellManager do
           gitlab:
             cell:
               id: 3
+              database: { skip_sequence_alteration: false }
             rails:
               port: #{GDK.config.port}
               hostname: #{GDK.config.hostname}
@@ -126,6 +128,7 @@ RSpec.describe CellManager do
           gitlab:
             cell:
               id: 4
+              database: { skip_sequence_alteration: false }
             rails:
               hostname: #{GDK.config.hostname}
               port: #{GDK.config.port}

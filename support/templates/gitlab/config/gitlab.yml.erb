@@ -858,7 +858,8 @@ production: &base
   cell:
     enabled: true
     id: <%= config.gitlab.cell.id %>
-    skip_sequence_alteration: <%= config.gitlab.cell.skip_sequence_alteration %>
+    database:
+      skip_sequence_alteration: <%= config.gitlab.cell.database.skip_sequence_alteration %>
   <%- end -%>
 
   gitlab_kas:

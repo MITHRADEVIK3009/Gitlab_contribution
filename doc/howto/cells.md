@@ -14,12 +14,12 @@ in this table.
 
 | Cell ID | Other names             | Optional | Cell Default Database Sequence range |
 |---------|-------------------------|----------|--------------------------------------|
-| 1       | Primary / Legacy / Main | No       | [0 \* RANGE + 1, 1 \* RANGE]         |
+| 1       | Primary / Legacy / Main | No       | [1, 9223372036854775807]             |
 | 2       | Additional              | Yes      | [1 \* RANGE + 1, 2 \* RANGE]         |
 | 3       | Additional              | Yes      | [2 \* RANGE + 1, 3 \* RANGE]         |
 
 For `development` environment, this `RANGE` is equal to `1_000_000_000`.
-But for `production`, it's equal to `2 ** 41`.
+For `production` environment, the legacy cell gets the `first trillion` IDs and new cells gets `100 billion` IDs each.
 
 ## Setting up cells locally
 
@@ -110,7 +110,6 @@ Here's an example config with cell-specific configuration being overridden:
      enabled: true
      instance_count: 1
      instances:
-     - skip_sequence_alteration: true # default value is (false), which is inherited from primary cell
        config: # Only for cell-2
          gitlab:
            rails:

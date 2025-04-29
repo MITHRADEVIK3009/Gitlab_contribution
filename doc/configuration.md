@@ -536,7 +536,6 @@ To enable Vite for your GDK:
 1. Ensure that your `gdk` is up to date (`gdk update`)
 1. Ensure the `gdk` is running with webpack.
 1. If you ran `vite` manually before, make sure no process remains.
-1. [Enable NGINX, HTTPS and HTTP/2](howto/nginx.md)
 1. Run the following commands to set up Vite:
 
       ```shell
@@ -555,15 +554,6 @@ gdk config set vite.enabled false
 gdk config set webpack.enabled true
 gdk reconfigure
 gdk restart webpack rails-web
-```
-
-Vite support is new.
-If you encounter any errors, the branch you are on might be too old.
-Consider rebasing your local branch.
-You can quickly check whether your branch *should* work:
-
-```shell
-git merge-base --is-ancestor 0e35808bc7c HEAD
 ```
 
 ### Vite `gdk.yml` settings

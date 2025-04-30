@@ -1,0 +1,6 @@
+---
+header: GDK now uses Ruby 3.3.8
+body: |
+  GDK has been updated to use Ruby 3.3.8.
+
+  If you run into any issues or have feedback, please share them in the `#gdk` Slack channel.

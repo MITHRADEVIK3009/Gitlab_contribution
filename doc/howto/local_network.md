@@ -126,6 +126,13 @@ To automate this on macOS, create a file called `org.gitlab1.ifconfig.plist` at 
 </plist>
 ```
 
+Ensure the created file has the correct permissions:
+
+```shell
+sudo chown root:wheel /Library/LaunchDaemons/org.gitlab1.ifconfig.plist
+sudo chmod 644 /Library/LaunchDaemons/org.gitlab1.ifconfig.plist
+```
+
 #### Linux
 
 The method to persist this dummy interface on Linux varies between distributions.

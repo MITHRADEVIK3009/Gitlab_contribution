@@ -29,7 +29,7 @@ module GDK
       def correct!
         cache_files.each(&:rmtree)
 
-        sh = Shellout.new('support/bootstrap', chdir: config.gdk_root)
+        sh = Shellout.new('support/bootstrap')
         sh.run
 
         raise "Failed to run `support/bootstrap`:\n#{sh.read_stderr}" unless sh.success?

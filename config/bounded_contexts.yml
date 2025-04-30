@@ -257,6 +257,11 @@ domains:
     feature_categories:
       - system_access
 
+  DeployTokens:
+    description: Managing deploy tokens
+    feature_categories:
+      - system_access
+
   Releases:
     description:
     feature_categories:

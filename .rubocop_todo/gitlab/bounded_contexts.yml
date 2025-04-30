@@ -1947,7 +1947,6 @@ Gitlab/BoundedContexts:
     - 'app/workers/delete_merged_branches_worker.rb'
     - 'app/workers/delete_stored_files_worker.rb'
     - 'app/workers/delete_user_worker.rb'
-    - 'app/workers/deploy_tokens/expiring_worker.rb'
     - 'app/workers/deployments/archive_in_project_worker.rb'
     - 'app/workers/deployments/hooks_worker.rb'
     - 'app/workers/deployments/link_merge_request_worker.rb'

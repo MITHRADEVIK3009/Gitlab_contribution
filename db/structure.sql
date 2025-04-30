@@ -33550,8 +33550,6 @@ CREATE INDEX idx_projects_id_created_at_disable_overriding_approvers_false ON pr
 
 CREATE INDEX idx_projects_id_created_at_disable_overriding_approvers_true ON projects USING btree (id, created_at) WHERE (disable_overriding_approvers_per_merge_request = true);
 
-CREATE INDEX idx_projects_on_repository_storage_last_repository_updated_at ON projects USING btree (id, repository_storage, last_repository_updated_at);
-
 CREATE INDEX idx_protected_branch_merge_access_levels_protected_branch_names ON protected_branch_merge_access_levels USING btree (protected_branch_namespace_id);
 
 CREATE INDEX idx_protected_branch_merge_access_levels_protected_branch_proje ON protected_branch_merge_access_levels USING btree (protected_branch_project_id);
@@ -37077,8 +37075,6 @@ CREATE INDEX index_projects_on_last_activity_at_and_id ON projects USING btree (
 CREATE INDEX index_projects_on_last_repository_check_at ON projects USING btree (last_repository_check_at) WHERE (last_repository_check_at IS NOT NULL);
 
 CREATE INDEX index_projects_on_last_repository_check_failed ON projects USING btree (last_repository_check_failed);
-
-CREATE INDEX index_projects_on_last_repository_updated_at ON projects USING btree (last_repository_updated_at);
 
 CREATE INDEX index_projects_on_lower_name ON projects USING btree (lower((name)::text));
 

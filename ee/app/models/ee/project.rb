@@ -453,6 +453,7 @@ module EE
       end
 
       delegate :requirements_access_level, to: :project_feature, allow_nil: true
+      # alias_method :compliance_pipeline_configuration_full_path, :pipeline_configuration_full_path
       alias_attribute :compliance_pipeline_configuration_full_path, :pipeline_configuration_full_path
 
       delegate :prevent_merge_without_jira_issue,

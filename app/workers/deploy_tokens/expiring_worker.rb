@@ -4,15 +4,15 @@ module DeployTokens
   class ExpiringWorker
     include ApplicationWorker
     include CronjobQueue
+    include Gitlab::Utils::StrongMemoize
 
+    idempotent!
     data_consistency :sticky
     feature_category :system_access
 
     MAX_RUNTIME = 3.minutes
     REQUEUE_DELAY = 2.minutes
     BATCH_SIZE = 100
-
-    idempotent!
 
     def self.batch_size
       BATCH_SIZE
@@ -87,7 +87,8 @@ module DeployTokens
     end
 
     def notification_service
-      @notification_service ||= NotificationService.new
+      NotificationService.new
     end
+    strong_memoize_attr :notification_service
   end
 end

@@ -32,6 +32,10 @@ class DeployToken < ApplicationRecord
   has_many :group_deploy_tokens, inverse_of: :deploy_token
   has_many :groups, through: :group_deploy_tokens
 
+  scope :active, -> { not_revoked.not_expired }
+  scope :not_revoked, -> { where(revoked: [false, nil]) }
+  scope :order_expires_at_asc, -> { order(expires_at: :asc) }
+
   validate :no_groups, unless: :group_type?
   validate :no_projects, unless: :project_type?
   validate :ensure_at_least_one_scope
@@ -66,6 +70,28 @@ class DeployToken < ApplicationRecord
     # Manually remove gl - we'll add this from the configuration.
     # Once the feature flag has been removed, we can change DEPLOY_TOKEN_PREFIX to `ft-`
     ::Authn::TokenField::PrefixHelper.prepend_instance_prefix(DEPLOY_TOKEN_PREFIX.delete_prefix('gl'))
+  end
+
+  def self.notification_interval(interval)
+    NOTIFICATION_INTERVALS.fetch(interval).max
+  end
+
+  def self.scope_for_notification_interval(interval, min_expires_at: nil, max_expires_at: nil)
+    interval_range = NOTIFICATION_INTERVALS.fetch(interval).minmax
+    min_expiry_date, max_expiry_date = interval_range.map { |range| Date.current + range }
+    min_expiry_date = min_expires_at if min_expires_at
+    max_expiry_date = max_expires_at if max_expires_at
+    interval_attr = "#{interval}_notification_sent_at"
+
+    sql_string = <<~SQL
+      revoked = FALSE
+      AND #{interval_attr} IS NULL
+      AND expires_at BETWEEN ? AND ?
+    SQL
+
+    # this scope must use a string condition rather than activerecord syntax,
+    # otherwise Postgres will not use the correct indices
+    where(sql_string, min_expiry_date, max_expiry_date)
   end
 
   def valid_for_dependency_proxy?

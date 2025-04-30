@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require 'etc'
+
 autoload :GitlabSDK, 'gitlab-sdk'
 autoload :Sentry, 'sentry-ruby'
 autoload :SnowplowTracker, 'snowplow-tracker'

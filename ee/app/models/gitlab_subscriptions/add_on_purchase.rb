@@ -41,7 +41,7 @@ module GitlabSubscriptions
     scope :for_product_analytics, -> { where(subscription_add_on_id: AddOn.product_analytics.pick(:id)) }
     scope :for_duo_enterprise, -> { where(subscription_add_on_id: AddOn.duo_enterprise.pick(:id)) }
     scope :for_duo_amazon_q, -> { where(subscription_add_on_id: AddOn.duo_amazon_q.pick(:id)) }
-    scope :for_duo_nano, -> { where(subscription_add_on_id: AddOn.duo_nano.select(:id)) }
+    scope :for_duo_core, -> { where(subscription_add_on_id: AddOn.duo_core.select(:id)) }
     # this executes 2 queries to the `AddOn` table, 1 for `code_suggestions` (duo pro), and 1 for `duo_enterprise`
     scope :for_duo_pro_or_duo_enterprise, -> { for_gitlab_duo_pro.or(for_duo_enterprise) }
     # this queries the `AddOn` table *once* for the duo add-ons (`code_suggestions` and `duo_enterprise`)
@@ -49,6 +49,7 @@ module GitlabSubscriptions
     scope :for_seat_assignable_duo_add_ons, -> do
       where(subscription_add_on_id: AddOn.seat_assignable_duo_add_ons.select(:id))
     end
+    scope :for_duo_core_pro_or_enterprise, -> { for_duo_core.or(for_duo_pro_or_duo_enterprise) }
     scope :for_user, ->(user) { by_namespace(user.billable_gitlab_duo_pro_root_group_ids) }
     scope :assigned_to_user, ->(user) do
       active.joins(:assigned_users).merge(UserAddOnAssignment.by_user(user))
@@ -63,7 +64,7 @@ module GitlabSubscriptions
         .limit(limit)
     end
 
-    delegate :name, to: :add_on, prefix: true, allow_nil: true
+    delegate :name, :seat_assignable?, to: :add_on, prefix: true
 
     def self.find_by_namespace_and_add_on(namespace, add_on)
       find_by(namespace: namespace, add_on: add_on)
@@ -130,10 +131,6 @@ module GitlabSubscriptions
       end
 
       deleted_assignments_count
-    end
-
-    def seat_assignable?
-      AddOn.seat_assignable?(add_on.name)
     end
 
     def lock_key_for_refreshing_user_assignments

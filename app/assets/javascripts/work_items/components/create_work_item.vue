@@ -208,6 +208,7 @@ export default {
       mergeRequestToResolveDiscussionsOf: getParameterByName('merge_request_id'),
       vulnerabilityId: getParameterByName('vulnerability_id'),
       numberOfDiscussionsResolved: '',
+      selectedParentMilestone: null,
     };
   },
   apollo: {
@@ -443,7 +444,7 @@ export default {
       return weightWidget?.weight ?? null;
     },
     workItemMilestoneId() {
-      return this.workItemMilestone?.milestone?.id || null;
+      return this.workItemMilestone?.milestone?.id || this.selectedParentMilestone?.id || null;
     },
     workItemCrmContactIds() {
       return this.workItemCrmContacts?.contacts?.nodes?.map((item) => item.id) || [];
@@ -520,7 +521,7 @@ export default {
         Boolean(this.workItemDueDateIsFixed) ||
         Boolean(this.workItemStartDateIsFixed) ||
         Boolean(this.workItemIterationId) ||
-        (this.glFeatures.customFieldsFeature && isCustomFieldsFilled)
+        isCustomFieldsFilled
       );
     },
     shouldDatesRollup() {
@@ -528,9 +529,6 @@ export default {
     },
     workItemCustomFields() {
       return findWidget(WIDGET_TYPE_CUSTOM_FIELDS, this.workItem)?.customFieldValues ?? null;
-    },
-    showWorkItemCustomFields() {
-      return this.glFeatures.customFieldsFeature && this.workItemCustomFields;
     },
   },
   watch: {
@@ -841,6 +839,9 @@ export default {
         this.selectedWorkItemTypeIconName,
       );
     },
+    onParentMilestone(parentMilestone) {
+      this.selectedParentMilestone = parentMilestone;
+    },
   },
   NEW_WORK_ITEM_IID,
   NEW_WORK_ITEM_GID,
@@ -910,9 +911,9 @@ export default {
               :full-path="selectedProjectFullPath"
               :show-buttons-below-field="false"
               :hide-fullscreen-markdown-button="isModal"
+              :new-work-item-type="selectedWorkItemTypeName"
               :work-item-id="workItemId"
               :work-item-iid="workItemIid"
-              :work-item-type-name="selectedWorkItemTypeName"
               @error="updateError = $event"
               @updateDraft="updateDraftData('description', $event)"
             />
@@ -1002,10 +1003,11 @@ export default {
               :full-path="selectedProjectFullPath"
               :work-item-id="workItemId"
               :work-item-iid="workItemIid"
-              :work-item-milestone="workItemMilestone.milestone"
+              :work-item-milestone="workItemMilestone.milestone || selectedParentMilestone"
               :work-item-type="selectedWorkItemTypeName"
               :can-update="canUpdate"
               @error="$emit('error', $event)"
+              @parentMilestone="onParentMilestone"
             />
             <work-item-weight
               v-if="workItemWeight"
@@ -1049,12 +1051,11 @@ export default {
               @error="$emit('error', $event)"
             />
             <work-item-custom-fields
-              v-if="showWorkItemCustomFields"
+              v-if="workItemCustomFields"
               :work-item-id="workItemId"
               :work-item-type="selectedWorkItemTypeName"
               :custom-fields="workItemCustomFields"
               :full-path="selectedProjectFullPath"
-              :is-group="isGroup"
               :can-update="canUpdate"
               @error="$emit('error', $event)"
             />
@@ -1069,6 +1070,7 @@ export default {
               :parent="workItemParent"
               :is-group="isGroup"
               @error="$emit('error', $event)"
+              @parentMilestone="onParentMilestone"
             />
             <work-item-crm-contacts
               v-if="workItemCrmContacts"

@@ -1,6 +1,6 @@
-import axios from 'axios';
 import MockAdapter from 'axios-mock-adapter';
 import { sortBy } from 'lodash';
+import axios from '~/lib/utils/axios_utils';
 import * as actions from 'ee/dependencies/store/actions';
 import projectDependencies from 'ee/dependencies/graphql/project_dependencies.query.graphql';
 import {
@@ -845,6 +845,129 @@ describe('Dependencies actions', () => {
 
       beforeEach(() => {
         graphQLClient.query.mockResolvedValue(mockGraphQLDependenciesResponse);
+      });
+
+      describe('sorting', () => {
+        it.each`
+          sortField     | sortOrder | expectedEnum
+          ${'name'}     | ${'asc'}  | ${'NAME_ASC'}
+          ${'name'}     | ${'desc'} | ${'NAME_DESC'}
+          ${'packager'} | ${'asc'}  | ${'PACKAGER_ASC'}
+          ${'packager'} | ${'desc'} | ${'PACKAGER_DESC'}
+          ${'severity'} | ${'asc'}  | ${'SEVERITY_ASC'}
+          ${'severity'} | ${'desc'} | ${'SEVERITY_DESC'}
+          ${'license'}  | ${'asc'}  | ${'LICENSE_ASC'}
+          ${'license'}  | ${'desc'} | ${'LICENSE_DESC'}
+        `(
+          'includes sort parameter in GraphQL variables when sortField is "$sortField" and sortOrder is "$sortOrder"',
+          async ({ sortField, sortOrder, expectedEnum }) => {
+            state.sortField = sortField;
+            state.sortOrder = sortOrder;
+
+            await testAction(
+              actions.fetchDependenciesViaGraphQL,
+              undefined,
+              state,
+              [
+                {
+                  type: types.RECEIVE_DEPENDENCIES_SUCCESS,
+                  payload: {
+                    dependencies: expectedDependencies,
+                    pageInfo: mockGraphQLDependenciesResponse.data.project.dependencies.pageInfo,
+                  },
+                },
+              ],
+              [{ type: 'requestDependencies' }],
+            );
+
+            const expectedVariables = {
+              first: 20,
+              fullPath: state.fullPath,
+              sort: expectedEnum,
+            };
+
+            expect(graphQLClient.query).toHaveBeenCalledWith({
+              query: projectDependencies,
+              variables: expectedVariables,
+            });
+          },
+        );
+
+        it.each`
+          sortField    | sortOrder
+          ${undefined} | ${'asc'}
+          ${'name'}    | ${undefined}
+        `(
+          'does not include sort parameter in GraphQL variables when sortField or sortOrder is undefined',
+          async ({ sortField, sortOrder }) => {
+            state.sortField = sortField;
+            state.sortOrder = sortOrder;
+
+            await testAction(
+              actions.fetchDependenciesViaGraphQL,
+              undefined,
+              state,
+              [
+                {
+                  type: types.RECEIVE_DEPENDENCIES_SUCCESS,
+                  payload: {
+                    dependencies: expectedDependencies,
+                    pageInfo: mockGraphQLDependenciesResponse.data.project.dependencies.pageInfo,
+                  },
+                },
+              ],
+              [{ type: 'requestDependencies' }],
+            );
+
+            const expectedVariables = {
+              first: 20,
+              fullPath: state.fullPath,
+            };
+
+            expect(graphQLClient.query).toHaveBeenCalledWith({
+              query: projectDependencies,
+              variables: expectedVariables,
+            });
+          },
+        );
+      });
+
+      describe('filters', () => {
+        it.each`
+          scenario                                                                            | searchFilterParameters                               | expectedComponentNames
+          ${'includes componentNames as a query variable when present'}                       | ${{ component_names: ['component1', 'component2'] }} | ${['component1', 'component2']}
+          ${'does not include componentNames as a query variable when filter is empty'}       | ${{ component_names: [] }}                           | ${undefined}
+          ${'does not include componentNames as a query variable when filter is not present'} | ${{}}                                                | ${undefined}
+        `('$scenario', async ({ searchFilterParameters, expectedComponentNames }) => {
+          state.searchFilterParameters = searchFilterParameters;
+
+          await testAction(
+            actions.fetchDependenciesViaGraphQL,
+            undefined,
+            state,
+            [
+              {
+                type: types.RECEIVE_DEPENDENCIES_SUCCESS,
+                payload: {
+                  dependencies: expectedDependencies,
+                  pageInfo: mockGraphQLDependenciesResponse.data.project.dependencies.pageInfo,
+                },
+              },
+            ],
+            [{ type: 'requestDependencies' }],
+          );
+
+          const expectedVariables = {
+            query: projectDependencies,
+            variables: {
+              first: 20,
+              fullPath: state.fullPath,
+              ...(expectedComponentNames && { componentNames: expectedComponentNames }),
+            },
+          };
+
+          expect(graphQLClient.query).toHaveBeenCalledWith(expectedVariables);
+        });
       });
 
       describe('pagination', () => {

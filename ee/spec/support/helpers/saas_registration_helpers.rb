@@ -259,10 +259,12 @@ module SaasRegistrationHelpers
   def expect_to_be_in_learn_gitlab
     expect(page).to have_content('Learn GitLab')
 
-    page.within('[data-testid="invite-modal"]') do
-      expect(page).to have_content('GitLab is better with colleagues!')
-      expect(page).to have_content('Congratulations on creating your project')
-    end
+    # Commenting out as we've removed the cookie that toggles that modal
+    # See: https://gitlab.com/gitlab-org/gitlab/-/issues/537444
+    # page.within('[data-testid="invite-modal"]') do
+    #   expect(page).to have_content('GitLab is better with colleagues!')
+    #   expect(page).to have_content('Congratulations on creating your project')
+    # end
   end
 
   def expect_to_see_group_and_project_creation_form
@@ -345,7 +347,7 @@ module SaasRegistrationHelpers
     page.within(welcome_form_selector) do
       expect(page).to have_content('Role')
       expect(page).to have_field('user_onboarding_status_role', valid: false)
-      expect(page).to have_field('user_setup_for_company_true', valid: false)
+      expect(page).to have_field('user_onboarding_status_setup_for_company_true', valid: false)
       expect(page).to have_content('I\'m signing up for GitLab because:')
       expect(page).to have_content('Who will be using this GitLab subscription?')
       expect(page).to have_content('What would you like to do?')
@@ -432,7 +434,6 @@ module SaasRegistrationHelpers
       state: 'FL',
       website_url: 'https://gitlab.com',
       # these are the passed through params
-      registration_objective: 'other',
       jobs_to_be_done_other: 'My reason'
     ).permit!
   end
@@ -463,7 +464,7 @@ module SaasRegistrationHelpers
   end
 
   def customer_params
-    company = user.setup_for_company ? 'Test company' : nil
+    company = user.onboarding_status_setup_for_company ? 'Test company' : nil
 
     ActionController::Parameters.new(
       country: 'US',

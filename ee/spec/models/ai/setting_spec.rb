@@ -3,6 +3,8 @@
 require 'spec_helper'
 
 RSpec.describe Ai::Setting, feature_category: :ai_abstraction_layer do
+  using RSpec::Parameterized::TableSyntax
+
   describe 'associations', :aggregate_failures do
     it 'has expected associations' do
       is_expected.to belong_to(:amazon_q_oauth_application).class_name('Doorkeeper::Application').optional
@@ -151,7 +153,42 @@ RSpec.describe Ai::Setting, feature_category: :ai_abstraction_layer do
       end
     end
 
+    context 'when validating the duo_nano_features_enabled value' do
+      describe 'new record' do
+        it 'returns nil as the default value' do
+          setting = described_class.new
+
+          expect(setting.duo_nano_features_enabled).to be_nil
+        end
+      end
+
+      describe 'existing record' do
+        it 'accepts only boolean values for the update' do
+          setting = create(:ai_settings)
+
+          setting.update!(duo_nano_features_enabled: true)
+          expect(setting).to be_valid
+
+          setting.update!(duo_nano_features_enabled: false)
+          expect(setting).to be_valid
+
+          setting.duo_nano_features_enabled = nil
+          expect(setting).to be_invalid
+        end
+      end
+    end
+
     it { is_expected.to validate_length_of(:amazon_q_role_arn).is_at_most(2048).allow_nil }
+  end
+
+  describe 'Alias attributes' do
+    subject(:setting) { described_class.instance }
+
+    describe '#duo_core_features_enabled' do
+      it 'returns the value of duo_nano_features_enabled' do
+        expect(setting.duo_core_features_enabled).to eq(setting.duo_nano_features_enabled)
+      end
+    end
   end
 
   describe '.self_hosted?' do
@@ -172,6 +209,42 @@ RSpec.describe Ai::Setting, feature_category: :ai_abstraction_layer do
     it 'updates defaults enabled_instance_verbose_ai_logs default' do
       stub_feature_flags(expanded_ai_logging: true)
       expect(described_class.instance.enabled_instance_verbose_ai_logs).to be true
+    end
+  end
+
+  describe "#duo_core_features_enabled?" do
+    subject(:settings) { described_class.new(duo_nano_features_enabled: duo_nano_features_enabled) }
+
+    context 'with truthy duo_nano_features_enabled' do
+      let(:duo_nano_features_enabled) { true }
+
+      it { expect(settings).to be_duo_core_features_enabled }
+    end
+
+    context 'with falsy duo_nano_features_enabled' do
+      let(:duo_nano_features_enabled) { false }
+
+      it { expect(settings).not_to be_duo_core_features_enabled }
+    end
+  end
+
+  describe '.duo_core_features_enabled?' do
+    subject(:setting) { described_class.duo_core_features_enabled? }
+
+    where(:duo_core_features_enabled, :expected_result) do
+      true  | true
+      false | false
+      nil   | false
+    end
+
+    with_them do
+      before do
+        create(:ai_settings, duo_core_features_enabled: duo_core_features_enabled)
+      end
+
+      it 'returns the expected result' do
+        expect(setting).to eq(expected_result)
+      end
     end
   end
 end

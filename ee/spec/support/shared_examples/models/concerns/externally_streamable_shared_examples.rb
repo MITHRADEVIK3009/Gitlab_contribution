@@ -129,9 +129,13 @@ RSpec.shared_examples 'includes ExternallyStreamable concern' do
         let(:more_than_allowed_headers) { {} }
 
         let(:large_string) { "a" * 256 }
+        let(:very_large_string) { "a" * 2001 }
+        let(:large_but_valid_string) { "a" * 2000 }
         let(:large_url) { "http://#{large_string}.com" }
         let(:header_hash1) { { key1: { value: 'value1', active: true }, key2: { value: 'value2', active: false } } }
         let(:header_hash2) { { key1: { value: 'value1', active: true }, key2: { value: 'value2', active: false } } }
+        let(:header_with_large_valid_value) { { key1: { value: large_but_valid_string, active: true } } }
+        let(:header_with_too_large_value) { { key1: { value: very_large_string, active: true } } }
         let(:invalid_properties) { { key1: { value: 'value1', extra: 'extra key value' } } }
         let(:invalid_characters) { { key1: { value: ' leading or trailing space ', active: true } } }
         let(:valid_special_characters) { { 'X-Meta-Custom_header': { value: '"value",commas,' } } }
@@ -150,7 +154,9 @@ RSpec.shared_examples 'includes ExternallyStreamable concern' do
           'ftp://example.com'   | nil                                                   | false
           nil                   | { key1: 'value1' }                                    | false
           'http://example.com'  | { key1: { value: 'value1', active: true } }           | true
-          'http://example.com'  | { key1: { value: ref(:large_string), active: true } } | false
+          'http://example.com'  | { key1: { value: ref(:large_string), active: true } } | true
+          'http://example.com'  | ref(:header_with_large_valid_value)                   | true
+          'http://example.com'  | ref(:header_with_too_large_value)                     | false
           'http://example.com'  | { key1: { value: 'value1', active: false } }          | true
           'http://example.com'  | {}                                                    | false
           'http://example.com'  | ref(:header_hash1)                                    | true
@@ -352,6 +358,132 @@ RSpec.shared_examples 'includes ExternallyStreamable concern' do
           expect(headers_hash[AuditEvents::ExternallyStreamable::STREAMING_TOKEN_HEADER_KEY])
           .to eq(destination.secret_token)
         end
+      end
+    end
+
+    context 'with large header values' do
+      it 'accepts values up to 2000 characters' do
+        large_value = 'a' * 2000
+        destination = build(model_factory_name,
+          config: {
+            url: 'https://example.com',
+            headers: {
+              'X-Custom-Header': { value: large_value, active: true }
+            }
+          }
+        )
+
+        expect(destination).to be_valid
+      end
+
+      it 'rejects values over 2000 characters' do
+        too_large_value = 'a' * 2001
+        destination = build(model_factory_name,
+          config: {
+            url: 'https://example.com',
+            headers: {
+              'X-Custom-Header': { value: too_large_value, active: true }
+            }
+          }
+        )
+
+        expect(destination).not_to be_valid
+        expect(destination.errors.full_messages).to include('Config must be a valid json schema')
+      end
+    end
+  end
+
+  describe 'config format validation' do
+    context 'when config is a JSON string' do
+      it 'automatically converts valid JSON strings to hash before validation' do
+        json_string = '{"url":"https://example.com","headers":{"X-Header":{"value":"test","active":true}}}'
+        destination = build(model_factory_name, category: 'http', config: json_string)
+
+        expect(destination).to be_valid
+        expect(destination.config).to be_a(Hash)
+        expect(destination.config['url']).to eq('https://example.com')
+        expect(destination.config['headers']['X-Header']['value']).to eq('test')
+      end
+
+      it 'handles JSON strings with whitespace before or after braces' do
+        json_string = '  {"url":"https://example.com"}  '
+        destination = build(model_factory_name, category: 'http', config: json_string)
+
+        expect(destination).to be_valid
+        expect(destination.config).to be_a(Hash)
+        expect(destination.config['url']).to eq('https://example.com')
+      end
+
+      it 'rejects invalid JSON strings' do
+        invalid_json = '{this is not valid json}'
+        destination = build(model_factory_name, category: 'http', config: invalid_json)
+
+        expect(destination).not_to be_valid
+        expect(destination.errors[:config]).to include('must be a hash')
+      end
+
+      it 'rejects regular strings' do
+        destination = build(model_factory_name, category: 'http', config: 'just a regular string')
+
+        expect(destination).not_to be_valid
+        expect(destination.errors[:config]).to include('must be a hash')
+      end
+
+      it 'handles double-encoded JSON strings from migrations' do
+        hash_config = { 'url' => 'https://example.com' }
+        json_string = hash_config.to_json
+
+        destination = build(model_factory_name, category: 'http', config: json_string)
+
+        expect(destination).to be_valid
+        expect(destination.config).to be_a(Hash)
+        expect(destination.config['url']).to eq('https://example.com')
+      end
+    end
+
+    context 'when accessing config' do
+      it 'dynamically converts string configs when accessed' do
+        destination = build(model_factory_name, category: 'http')
+        destination.send(:write_attribute, :config, '{"url":"https://example.com"}')
+
+        expect(destination.config).to be_a(Hash)
+        expect(destination.config['url']).to eq('https://example.com')
+      end
+
+      it 'returns original config when string cannot be parsed' do
+        destination = build(model_factory_name, category: 'http')
+        destination.send(:write_attribute, :config, '{invalid json}')
+
+        expect(destination.config).to eq('{invalid json}')
+      end
+    end
+
+    context 'when updating non-config attributes' do
+      it 'allows updates to other attributes when config is invalid but unchanged' do
+        destination = create(model_factory_name, category: 'http', config: { url: 'https://example.com' })
+
+        described_class.where(id: destination.id).update_all(config: '{"url":"https://example.com"}')
+
+        destination.reload
+
+        allow(destination).to receive(:config_changed?).and_return(false)
+
+        destination.name = "New name"
+        expect(destination.valid?).to be_truthy
+        expect(destination.save).to be_truthy
+      end
+    end
+
+    context 'when saving to database' do
+      it 'stores config in a format that is loaded as a hash' do
+        json_string = '{"url":"https://example.com"}'
+        destination = create(model_factory_name, category: 'http', config: json_string)
+
+        reloaded = described_class.find(destination.id)
+
+        expect(reloaded.config).to be_a(Hash)
+        expect(reloaded.config).to include('url' => 'https://example.com')
+        expect(reloaded.config['url']).to eq('https://example.com')
       end
     end
   end

@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 module Sbom
-  class Occurrence < Gitlab::Database::SecApplicationRecord
+  class Occurrence < ::SecApplicationRecord
     LICENSE_COLUMNS = [:spdx_identifier, :name, :url].freeze
     include EachBatch
 
@@ -76,6 +76,16 @@ module Sbom
     end
 
     scope :unarchived, -> { where(archived: false) }
+
+    # This scope helps to use the available index for filter performance
+    scope :for_project, ->(project) do
+      where(
+        traversal_ids: project.namespace.traversal_ids,
+        archived: project.archived,
+        project_id: project.id
+      )
+    end
+
     scope :by_project_ids, ->(project_ids) do
       where(project_id: project_ids)
     end
@@ -118,6 +128,16 @@ module Sbom
     # This filter will be used with either project/group(traversal_ids) filter and component selected
     scope :filter_by_non_component_version_ids, ->(component_version_ids) do
       where.not(component_version_id: component_version_ids)
+    end
+
+    scope :joins_component_versions, -> { joins(:component_version) }
+
+    scope :filter_by_component_versions, ->(versions) do
+      joins_component_versions.where(sbom_component_versions: { version: versions })
+    end
+
+    scope :filter_by_non_component_versions, ->(versions) do
+      joins_component_versions.where.not(sbom_component_versions: { version: versions })
     end
 
     scope :filter_by_search_with_component_and_group, ->(search, component_id, group) do

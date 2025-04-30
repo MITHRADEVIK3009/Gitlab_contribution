@@ -37,10 +37,7 @@ module EE
         def allowed_group_level_types(resource_parent)
           allowed_types = super
 
-          if ::Feature.enabled?(:work_item_epics, resource_parent.root_ancestor, type: :beta) &&
-              resource_parent.licensed_feature_available?(:epics)
-            allowed_types << 'epic'
-          end
+          allowed_types << 'epic' if resource_parent.licensed_feature_available?(:epics)
 
           allowed_types
         end
@@ -57,10 +54,6 @@ module EE
 
           if epic? && !resource_parent.try(:work_items_alpha_feature_flag_enabled?)
             unavailable_widgets << ::WorkItems::Widgets::Milestone
-          end
-
-          if ::Feature.disabled?(:custom_fields_feature, resource_parent.root_ancestor)
-            unavailable_widgets << ::WorkItems::Widgets::CustomFields
           end
 
           unless resource_parent.root_ancestor.try(:work_item_status_feature_available?)

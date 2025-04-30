@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe GlobalPolicy, feature_category: :shared do
+RSpec.describe GlobalPolicy, :aggregate_failures, feature_category: :shared do
   include ExternalAuthorizationServiceHelpers
   using RSpec::Parameterized::TableSyntax
 
@@ -246,72 +246,16 @@ RSpec.describe GlobalPolicy, feature_category: :shared do
   end
 
   describe 'custom roles' do
-    describe 'admin_member_role' do
-      let(:permissions) { [:admin_member_role, :read_admin_member_role] }
-
-      context 'when custom_roles feature is enabled' do
-        before do
-          stub_licensed_features(custom_roles: true)
-        end
-
-        it { is_expected.to be_disallowed(*permissions) }
-
-        context 'when admin mode enabled', :enable_admin_mode do
-          let(:current_user) { admin }
-
-          it { is_expected.to be_allowed(*permissions) }
-        end
-
-        context 'when admin mode disabled' do
-          let(:current_user) { admin }
-
-          it { is_expected.to be_disallowed(*permissions) }
-        end
+    describe 'various permissions' do
+      where(:permission, :license) do
+        :admin_member_role | :custom_roles
+        :view_member_roles | :custom_roles
+        :view_member_roles | :default_roles_assignees
+        :read_admin_role   | :custom_roles
+        :create_admin_role | :custom_roles
       end
 
-      context 'when custom_roles feature is disabled' do
-        let(:current_user) { admin }
-
-        context 'when admin mode enabled', :enable_admin_mode do
-          it { is_expected.to be_disallowed(*permissions) }
-        end
-      end
-    end
-
-    describe 'view_member_roles' do
-      let(:permissions) { [:view_member_roles] }
-
-      where(license: [:custom_roles, :default_roles_assignees])
-
-      with_them do
-        context 'when feature is enabled' do
-          before do
-            stub_licensed_features(license => true)
-          end
-
-          it { is_expected.to be_disallowed(*permissions) }
-
-          context 'when admin mode enabled', :enable_admin_mode do
-            let(:current_user) { admin }
-
-            it { is_expected.to be_allowed(*permissions) }
-          end
-
-          context 'when admin mode disabled' do
-            let(:current_user) { admin }
-
-            it { is_expected.to be_disallowed(*permissions) }
-          end
-        end
-
-        context 'when feature is disabled' do
-          let(:current_user) { admin }
-
-          context 'when admin mode enabled', :enable_admin_mode do
-            it { is_expected.to be_disallowed(*permissions) }
-          end
-        end
-      end
+      include_examples 'permission is allowed/disallowed with feature flags toggled'
     end
 
     describe 'read_member_role' do
@@ -328,7 +272,7 @@ RSpec.describe GlobalPolicy, feature_category: :shared do
           it { is_expected.to be_disallowed(*permissions) }
         end
 
-        context 'for registeres user' do
+        context 'for registered user' do
           let(:current_user) { user }
 
           it { is_expected.to be_allowed(*permissions) }
@@ -370,44 +314,16 @@ RSpec.describe GlobalPolicy, feature_category: :shared do
   describe 'create_group_via_api' do
     let(:policy) { :create_group_via_api }
 
-    context 'on .com' do
-      before do
-        allow(::Gitlab).to receive(:com?).and_return(true)
-      end
-
-      context 'when feature is enabled' do
-        before do
-          stub_feature_flags(top_level_group_creation_enabled: true)
-        end
-
-        it { is_expected.to be_allowed(policy) }
-      end
-
-      context 'when feature is disabled' do
-        before do
-          stub_feature_flags(top_level_group_creation_enabled: false)
-        end
-
-        it { is_expected.to be_disallowed(policy) }
-      end
+    context 'when the top_level_group_creation_enabled application_setting is enabled (default)' do
+      it { is_expected.to be_allowed(policy) }
     end
 
-    context 'on self-managed' do
-      context 'when feature is enabled' do
-        before do
-          stub_feature_flags(top_level_group_creation_enabled: true)
-        end
-
-        it { is_expected.to be_allowed(policy) }
+    context 'when the top_level_group_creation_enabled application_setting is disabled' do
+      before do
+        stub_ee_application_setting(top_level_group_creation_enabled: false)
       end
 
-      context 'when feature is disabled' do
-        before do
-          stub_feature_flags(top_level_group_creation_enabled: false)
-        end
-
-        it { is_expected.to be_allowed(policy) }
-      end
+      it { is_expected.to be_disallowed(policy) }
     end
   end
 
@@ -955,6 +871,35 @@ RSpec.describe GlobalPolicy, feature_category: :shared do
 
           it { is_expected.to be_disallowed(*enabled_permissions) }
         end
+      end
+    end
+  end
+
+  describe 'manage duo core features' do
+    let_it_be(:license) { create(:license, plan: License::ULTIMATE_PLAN) }
+    let(:current_user) { admin }
+
+    context 'when Duo Core features are not available', :enable_admin_mode do
+      before do
+        stub_licensed_features(code_suggestions: false, ai_chat: false)
+      end
+
+      it { is_expected.to be_disallowed(:manage_duo_core_settings) }
+    end
+
+    context 'when Duo Core features are available' do
+      context 'when user is not an admin' do
+        let(:current_user) { user }
+
+        it { is_expected.to be_disallowed(:manage_duo_core_settings) }
+      end
+
+      context 'with admin mode disabled' do
+        it { is_expected.to be_disallowed(:manage_duo_core_settings) }
+      end
+
+      context 'with admin mode enabled', :enable_admin_mode do
+        it { is_expected.to be_allowed(:manage_duo_core_settings) }
       end
     end
   end

@@ -14,10 +14,13 @@ module EE
           def configure_menu_items
             super
 
+            if can?(context.current_user, :read_web_hook, context.group)
+              insert_item_after(:integrations, webhooks_menu_item)
+            end
+
             if can?(context.current_user, :admin_group, context.group)
               insert_item_after(:general, service_accounts_menu_item)
               insert_item_after(:service_accounts, roles_and_permissions_menu_item)
-              insert_item_after(:integrations, webhooks_menu_item)
               insert_item_after(:group_projects, group_work_items_menu_item)
               insert_item_after(:ci_cd, analytics_menu_item)
               insert_item_after(:usage_quotas, gitlab_duo_settings_menu_item)
@@ -71,8 +74,7 @@ module EE
           end
 
           def service_accounts_available?
-            ::Feature.enabled?(:service_accounts_crud, context.group.root_ancestor) &&
-              context.group.root? &&
+            context.group.root? &&
               can?(context.current_user, :create_service_account, context.group) &&
               can?(context.current_user, :delete_service_account, context.group)
           end
@@ -243,8 +245,7 @@ module EE
           def show_group_work_items_settings_menu_item?
             context.group.root? &&
               context.group.licensed_feature_available?(:custom_fields) &&
-              can?(context.current_user, :admin_custom_field, context.group) &&
-              ::Feature.enabled?(:custom_fields_feature, context.group)
+              can?(context.current_user, :admin_custom_field, context.group)
           end
         end
       end

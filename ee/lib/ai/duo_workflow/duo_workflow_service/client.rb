@@ -39,7 +39,7 @@ module Ai
 
         def metadata
           {
-            "authorization" => "Bearer #{token}",
+            "authorization" => "Bearer #{cloud_connector_token}",
             "x-gitlab-authentication-type" => "oidc",
             'x-gitlab-instance-id' => ::Gitlab::GlobalAnonymousId.instance_id,
             'x-gitlab-realm' => ::CloudConnector.gitlab_realm,
@@ -47,8 +47,13 @@ module Ai
           }
         end
 
-        def token
-          CloudConnector::AvailableServices.find_by_name(:duo_workflow).access_token
+        # On gitlab.com, this currently issues a token without cross-matching the entitlements
+        # this token contains with add-on purchases for a user's billing namespace.
+        #
+        # Before launching this into GA, there need to be additional checks to ensure that the
+        # user is actually entitled to the requested token.
+        def cloud_connector_token
+          CloudConnector::Tokens.get
         end
 
         def channel_credentials

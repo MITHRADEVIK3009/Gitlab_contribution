@@ -58,6 +58,7 @@ RSpec.describe ApplicationSetting, feature_category: :shared, type: :model do
     it { expect(setting.global_search_block_anonymous_searches_enabled).to be(false) }
     it { expect(setting.global_search_limited_indexing_enabled).to be(false) }
     it { expect(setting.virtual_registries_endpoints_api_limit).to eq(1000) }
+    it { expect(setting.elastic_migration_worker_enabled).to be(true) }
   end
 
   describe 'validations' do
@@ -860,6 +861,34 @@ RSpec.describe ApplicationSetting, feature_category: :shared, type: :model do
       with_them do
         it { is_expected.to validate_numericality_of(attribute).only_integer.is_greater_than_or_equal_to(0) }
         it { is_expected.not_to allow_value(nil).for(attribute) }
+      end
+    end
+
+    describe 'zoekt_rollout_retry_interval' do
+      where(:zoekt_rollout_retry_interval, :is_valid) do
+        '1m'  | true
+        '2h'  | true
+        '30d' | true
+        '0'   | true
+        '00'  | false
+        '30D' | false
+        '5x'  | false
+        '5mm' | false
+        '5md' | false
+        '0m'  | false
+        '01d' | false
+        '5'   | false
+        'm'   | false
+        '1m ' | false
+        ' 1m' | false
+      end
+
+      with_them do
+        specify do
+          setting.zoekt_rollout_retry_interval = zoekt_rollout_retry_interval
+
+          expect(setting.valid?).to eq(is_valid)
+        end
       end
     end
   end

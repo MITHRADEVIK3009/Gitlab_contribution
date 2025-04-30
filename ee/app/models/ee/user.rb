@@ -51,14 +51,14 @@ module EE
         :provisioned_by_group_id, :provisioned_by_group_id=,
         :onboarding_status_step_url, :onboarding_status_step_url=,
         :onboarding_status_registration_objective, :onboarding_status_registration_objective=,
+        :onboarding_status_registration_objective_name,
         :onboarding_status_setup_for_company, :onboarding_status_setup_for_company=,
         :onboarding_status_registration_type, :onboarding_status_registration_type=,
         :onboarding_status_email_opt_in, :onboarding_status_email_opt_in=, :onboarding_status, :onboarding_status=,
         :onboarding_status_initial_registration_type, :onboarding_status_initial_registration_type=,
         :onboarding_status_glm_content, :onboarding_status_glm_content=,
         :onboarding_status_glm_source, :onboarding_status_glm_source=,
-        :onboarding_status_joining_project, :onboarding_status_joining_project=,
-        :onboarding_status_role, :onboarding_status_role=, :onboarding_status_role_name,
+        :onboarding_status_joining_project, :onboarding_status_joining_project=, :onboarding_status_role, :onboarding_status_role=, :onboarding_status_role_name,
         :enterprise_group, :enterprise_group=,
         :enterprise_group_id, :enterprise_group_id=, :enterprise_group_associated_at, :enterprise_group_associated_at=,
         to: :user_detail, allow_nil: true
@@ -303,6 +303,15 @@ module EE
       # override
       def use_separate_indices?
         true
+      end
+
+      def filter_items(filter_name)
+        case filter_name
+        when 'auditors'
+          auditors
+        else
+          super
+        end
       end
     end
 

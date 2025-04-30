@@ -91,6 +91,13 @@ module EE
           description: 'Pipeline Execution Policies of the namespace.',
           resolver: ::Resolvers::SecurityOrchestration::PipelineExecutionPolicyResolver
 
+        field :pipeline_execution_schedule_policies,
+          ::Types::SecurityOrchestration::PipelineExecutionSchedulePolicyType.connection_type,
+          calls_gitaly: true,
+          null: true,
+          description: 'Pipeline Execution Schedule Policies of the namespace.',
+          resolver: ::Resolvers::SecurityOrchestration::PipelineExecutionSchedulePolicyResolver
+
         field :scan_execution_policies,
           ::Types::SecurityOrchestration::ScanExecutionPolicyType.connection_type,
           calls_gitaly: true,
@@ -159,8 +166,7 @@ module EE
 
         field :custom_fields,
           null: true,
-          description: 'Custom fields configured for the namespace. ' \
-            'Available only when feature flag `custom_fields_feature` is enabled.',
+          description: 'Custom fields configured for the namespace.',
           resolver: ::Resolvers::Issuables::CustomFieldsResolver,
           experiment: { milestone: '17.10' }
 

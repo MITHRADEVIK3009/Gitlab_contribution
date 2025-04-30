@@ -159,14 +159,6 @@ export const workItemColorWidget = {
   __typename: 'WorkItem',
 };
 
-export const workItemParent = {
-  data: {
-    namespace: {
-      id: 'gid://gitlab/Group/1',
-    },
-  },
-};
-
 export const promoteToEpicMutationResponse = {
   data: {
     promoteToEpic: {
@@ -353,6 +345,9 @@ export const namespaceWorkItemsWithoutEpicSupport = {
  * anything that's EE-specific.
  */
 /* eslint-disable import/export */
+export const createWorkItemQueryResponse = (options) =>
+  applyEEWorkItemPermissions(CE.createWorkItemQueryResponse(options), true);
+
 export const workItemResponseFactory = (options) =>
   applyEEWorkItemPermissions(CE.workItemResponseFactory(options), true);
 
@@ -378,11 +373,6 @@ export const workItemQueryResponse = applyEEWorkItemPermissions(CE.workItemQuery
 
 export const createWorkItemMutationResponse = applyEEWorkItemPermissions(
   CE.createWorkItemMutationResponse,
-  true,
-);
-
-export const createWorkItemQueryResponse = applyEEWorkItemPermissions(
-  CE.createWorkItemQueryResponse,
   true,
 );
 
@@ -547,266 +537,77 @@ export const workItemChangeTypeWidgets = {
 };
 /* eslint-enable import/export */
 
-export const mockWorkItemStatusResponse = {
-  data: {
-    workspace: {
-      id: 'gid://gitlab/Namespaces::ProjectNamespace/34',
-      workItem: {
-        id: 'gid://gitlab/WorkItem/1402',
-        widgets: [
-          {
-            type: 'ASSIGNEES',
-            __typename: 'WorkItemWidgetAssignees',
-          },
-          {
-            type: 'AWARD_EMOJI',
-            __typename: 'WorkItemWidgetAwardEmoji',
-          },
-          {
-            type: 'CURRENT_USER_TODOS',
-            __typename: 'WorkItemWidgetCurrentUserTodos',
-          },
-          {
-            type: 'CUSTOM_FIELDS',
-            __typename: 'WorkItemWidgetCustomFields',
-          },
-          {
-            type: 'DESCRIPTION',
-            __typename: 'WorkItemWidgetDescription',
-          },
-          {
-            type: 'DEVELOPMENT',
-            __typename: 'WorkItemWidgetDevelopment',
-          },
-          {
-            type: 'HIERARCHY',
-            __typename: 'WorkItemWidgetHierarchy',
-          },
-          {
-            type: 'ITERATION',
-            __typename: 'WorkItemWidgetIteration',
-          },
-          {
-            type: 'LABELS',
-            __typename: 'WorkItemWidgetLabels',
-          },
-          {
-            type: 'LINKED_ITEMS',
-            __typename: 'WorkItemWidgetLinkedItems',
-          },
-          {
-            type: 'LINKED_RESOURCES',
-            __typename: 'WorkItemWidgetLinkedResources',
-          },
-          {
-            type: 'MILESTONE',
-            __typename: 'WorkItemWidgetMilestone',
-          },
-          {
-            type: 'NOTES',
-            __typename: 'WorkItemWidgetNotes',
-          },
-          {
-            type: 'NOTIFICATIONS',
-            __typename: 'WorkItemWidgetNotifications',
-          },
-          {
-            type: 'PARTICIPANTS',
-            __typename: 'WorkItemWidgetParticipants',
-          },
-          {
-            type: 'START_AND_DUE_DATE',
-            __typename: 'WorkItemWidgetStartAndDueDate',
-          },
-          {
-            type: 'STATUS',
-            status: {
-              id: 'gid://gitlab/WorkItems::Statuses::SystemDefined::Status/2',
-              name: 'In progress',
-              iconName: 'status-running',
-              color: '#1f75cb',
-              position: 0,
-              __typename: 'WorkItemStatus',
-            },
-            __typename: 'WorkItemWidgetStatus',
-          },
-          {
-            type: 'TIME_TRACKING',
-            __typename: 'WorkItemWidgetTimeTracking',
-          },
-          {
-            type: 'WEIGHT',
-            __typename: 'WorkItemWidgetWeight',
-          },
-        ],
-        __typename: 'WorkItem',
-      },
-      __typename: 'Namespace',
-    },
-  },
+export const mockWorkItemStatus = {
+  id: 'gid://gitlab/WorkItems::Statuses::SystemDefined::Status/2',
+  name: 'In progress',
+  iconName: 'status-running',
+  color: '#1f75cb',
+  position: 0,
+  __typename: 'WorkItemStatus',
 };
 
-export const mockWorkItemNoStatusResponse = {
-  data: {
-    workspace: {
-      id: 'gid://gitlab/Namespaces::ProjectNamespace/34',
-      workItem: {
-        id: 'gid://gitlab/WorkItem/1402',
-        widgets: [
-          {
-            type: 'ASSIGNEES',
-            __typename: 'WorkItemWidgetAssignees',
-          },
-          {
-            type: 'AWARD_EMOJI',
-            __typename: 'WorkItemWidgetAwardEmoji',
-          },
-          {
-            type: 'CURRENT_USER_TODOS',
-            __typename: 'WorkItemWidgetCurrentUserTodos',
-          },
-          {
-            type: 'CUSTOM_FIELDS',
-            __typename: 'WorkItemWidgetCustomFields',
-          },
-          {
-            type: 'DESCRIPTION',
-            __typename: 'WorkItemWidgetDescription',
-          },
-          {
-            type: 'DEVELOPMENT',
-            __typename: 'WorkItemWidgetDevelopment',
-          },
-          {
-            type: 'HIERARCHY',
-            __typename: 'WorkItemWidgetHierarchy',
-          },
-          {
-            type: 'ITERATION',
-            __typename: 'WorkItemWidgetIteration',
-          },
-          {
-            type: 'LABELS',
-            __typename: 'WorkItemWidgetLabels',
-          },
-          {
-            type: 'LINKED_ITEMS',
-            __typename: 'WorkItemWidgetLinkedItems',
-          },
-          {
-            type: 'LINKED_RESOURCES',
-            __typename: 'WorkItemWidgetLinkedResources',
-          },
-          {
-            type: 'MILESTONE',
-            __typename: 'WorkItemWidgetMilestone',
-          },
-          {
-            type: 'NOTES',
-            __typename: 'WorkItemWidgetNotes',
-          },
-          {
-            type: 'NOTIFICATIONS',
-            __typename: 'WorkItemWidgetNotifications',
-          },
-          {
-            type: 'PARTICIPANTS',
-            __typename: 'WorkItemWidgetParticipants',
-          },
-          {
-            type: 'START_AND_DUE_DATE',
-            __typename: 'WorkItemWidgetStartAndDueDate',
-          },
-          {
-            type: 'STATUS',
-            status: null,
-            __typename: 'WorkItemWidgetStatus',
-          },
-          {
-            type: 'TIME_TRACKING',
-            __typename: 'WorkItemWidgetTimeTracking',
-          },
-          {
-            type: 'WEIGHT',
-            __typename: 'WorkItemWidgetWeight',
-          },
-        ],
-        __typename: 'WorkItem',
-      },
-      __typename: 'Namespace',
-    },
+const relatedVulnerabilitiesNodes = [
+  {
+    id: 'gid://gitlab/Vulnerability/727',
+    state: 'DETECTED',
+    severity: 'MEDIUM',
+    name: "Improper Neutralization of Input During Web Page Generation ('Cross-site Scripting')",
+    webUrl: '/vulnerabilities/727',
+    __typename: 'Vulnerability',
   },
-};
+  {
+    id: 'gid://gitlab/Vulnerability/688',
+    state: 'CONFIRMED',
+    severity: 'INFO',
+    name: 'Loop with Unreachable Exit Condition (Infinite Loop)',
+    webUrl: '/vulnerabilities/688',
+    __typename: 'Vulnerability',
+  },
+];
 
-export const vulnerabilitiesWidgetResponse = {
-  data: {
-    workspace: {
-      __typename: 'Namespace',
-      id: 'gid://gitlab/Namespaces::ProjectNamespace/1',
-      workItem: {
-        __typename: 'WorkItem',
-        id: 'gid://gitlab/WorkItem/1',
-        iid: '1',
-        namespace: {
-          __typename: 'Project',
-          id: '1',
-        },
-        widgets: [
-          {
-            type: 'VULNERABILITIES',
-            relatedVulnerabilities: {
-              nodes: [
-                {
-                  id: 'gid://gitlab/Vulnerability/727',
-                  state: 'DETECTED',
-                  severity: 'MEDIUM',
-                  name: "Improper Neutralization of Input During Web Page Generation ('Cross-site Scripting')",
-                  webUrl: '/vulnerabilities/727',
-                  __typename: 'Vulnerability',
+export const getVulnerabilitiesWidgetResponse = (
+  nodes = relatedVulnerabilitiesNodes,
+  hasNextPage = false,
+) => {
+  return {
+    data: {
+      workspace: {
+        __typename: 'Namespace',
+        id: 'gid://gitlab/Namespaces::ProjectNamespace/1',
+        workItem: {
+          __typename: 'WorkItem',
+          id: 'gid://gitlab/WorkItem/1',
+          iid: '1',
+          namespace: {
+            __typename: 'Project',
+            id: '1',
+          },
+          widgets: [
+            {
+              type: 'VULNERABILITIES',
+              relatedVulnerabilities: {
+                nodes,
+                pageInfo: {
+                  hasPreviousPage: false,
+                  hasNextPage,
+                  endCursor: hasNextPage ? 'XYZ' : null,
+                  startCursor: null,
+                  __typename: 'PageInfo',
                 },
-                {
-                  id: 'gid://gitlab/Vulnerability/688',
-                  state: 'CONFIRMED',
-                  severity: 'INFO',
-                  name: 'Loop with Unreachable Exit Condition (Infinite Loop)',
-                  webUrl: '/vulnerabilities/688',
-                  __typename: 'Vulnerability',
-                },
-              ],
-              __typename: 'VulnerabilityConnection',
+                __typename: 'VulnerabilityConnection',
+              },
+              __typename: 'WorkItemWidgetVulnerabilities',
             },
-            __typename: 'WorkItemWidgetVulnerabilities',
-          },
-        ],
+          ],
+        },
       },
     },
-  },
+  };
 };
 
-export const emptyVulnerabilitiesWidgetResponse = {
-  data: {
-    workspace: {
-      __typename: 'Namespace',
-      id: 'gid://gitlab/Namespaces::ProjectNamespace/1',
-      workItem: {
-        __typename: 'WorkItem',
-        id: 'gid://gitlab/WorkItem/1',
-        iid: '1',
-        namespace: {
-          __typename: 'Project',
-          id: '1',
-        },
-        widgets: [
-          {
-            type: 'VULNERABILITIES',
-            relatedVulnerabilities: {
-              nodes: [],
-              __typename: 'VulnerabilityConnection',
-            },
-            __typename: 'WorkItemWidgetVulnerabilities',
-          },
-        ],
-      },
-    },
-  },
-};
+export const vulnerabilitiesWidgetResponse = getVulnerabilitiesWidgetResponse();
+export const emptyVulnerabilitiesWidgetResponse = getVulnerabilitiesWidgetResponse([]);
+export const paginatedVulnerabilitiesWidgetResponse = getVulnerabilitiesWidgetResponse(
+  relatedVulnerabilitiesNodes,
+  true,
+);

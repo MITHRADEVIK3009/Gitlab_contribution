@@ -29,12 +29,15 @@ module Resolvers
         def resolve_with_lookahead(**args)
           params = params_with_defaults(args)
 
+          # Creates parameters context to be used in resolvers coming later in the chain.
+          set_context(params)
+
           usage = ::Analytics::AiAnalytics::AiMetricsService.new(
             current_user,
             namespace: namespace,
             from: params[:start_date],
             to: params[:end_date],
-            fields: selected_fields
+            fields: lookahead.selections.map(&:name)
           ).execute
 
           return unless usage.success?
@@ -43,6 +46,11 @@ module Resolvers
         end
 
         private
+
+        def set_context(params)
+          context[:ai_metrics_params] = params
+          context[:ai_metrics_namespace] = namespace
+        end
 
         def validate_params!(args)
           params = params_with_defaults(args)
@@ -58,13 +66,6 @@ module Resolvers
 
         def namespace
           object.respond_to?(:project_namespace) ? object.project_namespace : object
-        end
-
-        def selected_fields
-          names = lookahead.selections.map(&:name)
-          # Deprecation compatibility. Remove in https://gitlab.com/gitlab-org/gitlab/-/issues/498483
-          names << :duo_assigned_users_count if names.include?(:duo_pro_assigned_users_count)
-          names
         end
       end
     end

@@ -12,6 +12,10 @@
       "type": "boolean",
       "description": "If all root namespaces need to be indexed automatically for the instance"
     },
+    "zoekt_cache_response": {
+      "type": "boolean",
+      "description": "If the results needs to be cached"
+    },
     "zoekt_indexing_enabled": {
       "type": "boolean",
       "description": "If zoekt indexing is enabled for the instance"
@@ -30,7 +34,11 @@
     },
     "zoekt_rollout_batch_size": {
       "type": "number",
-      "description": "Batch size of namespaces for initial indexing"
+      "description": "Number of namespaces per indexing rollout"
+    },
+    "zoekt_rollout_retry_interval": {
+      "type": "string",
+      "description": "Retry interval for the namespaces which could not be rollout in first attempt"
     }
   }
 }

@@ -94,7 +94,8 @@ module EE
         :global_search_commits_enabled,
         :global_search_wiki_enabled,
         :global_search_epics_enabled,
-        :global_search_limited_indexing_enabled
+        :global_search_limited_indexing_enabled,
+        :elastic_migration_worker_enabled
       ].tap do |settings|
         settings.concat(identity_verification_attributes)
         settings.concat(enable_promotion_management_attributes)
@@ -271,22 +272,22 @@ module EE
       super + [
         form.gitlab_ui_checkbox_component(
           :global_search_code_enabled,
-          _("Enable code tab in global search results"),
+          _("Show code in global search results"),
           checkbox_options: { checked: @application_setting.global_search_code_enabled, multiple: false }
         ),
         form.gitlab_ui_checkbox_component(
           :global_search_commits_enabled,
-          _("Enable commits tab in global search results"),
+          _("Show commits in global search results"),
           checkbox_options: { checked: @application_setting.global_search_commits_enabled, multiple: false }
         ),
         form.gitlab_ui_checkbox_component(
           :global_search_epics_enabled,
-          _("Enable epics tab in global search results"),
+          _("Show epics in global search results"),
           checkbox_options: { checked: @application_setting.global_search_epics_enabled, multiple: false }
         ),
         form.gitlab_ui_checkbox_component(
           :global_search_wiki_enabled,
-          _("Enable wiki tab in global search results"),
+          _("Show wiki in global search results"),
           checkbox_options: { checked: @application_setting.global_search_wiki_enabled, multiple: false }
         )
       ]
@@ -315,15 +316,16 @@ module EE
     end
 
     def zoekt_settings_inputs(form)
-      ::Search::Zoekt::Settings.numeric_settings.flat_map do |setting_name, config|
+      ::Search::Zoekt::Settings.input_settings.flat_map do |setting_name, config|
         options = {
           value: @application_setting.public_send(setting_name), # rubocop:disable GitlabSecurity/PublicSend -- we control `setting_name` in source code
           class: 'form-control gl-form-input'
         }.merge(config[:input_options] || {})
-
         input_field = case config[:input_type]
                       when :number_field
                         form.number_field(setting_name, options)
+                      when :text_field
+                        form.text_field(setting_name, options)
                       else
                         raise ArgumentError, "Unknown input_type: #{config[:input_type]}"
                       end

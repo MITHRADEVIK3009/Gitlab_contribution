@@ -4,7 +4,6 @@ import fuzzaldrinPlus from 'fuzzaldrin-plus';
 import { s__, __ } from '~/locale';
 import * as Sentry from '~/sentry/sentry_browser_wrapper';
 import { InternalEvents } from '~/tracking';
-import { findWidget } from '~/issues/list/utils';
 import {
   I18N_WORK_ITEM_ERROR_UPDATING,
   sprintfWorkItem,
@@ -13,8 +12,9 @@ import {
 import WorkItemSidebarDropdownWidget from '~/work_items/components/shared/work_item_sidebar_dropdown_widget.vue';
 
 import namespaceWorkItemTypesQuery from '~/work_items/graphql/namespace_work_item_types.query.graphql';
+import workItemByIidQuery from '~/work_items/graphql/work_item_by_iid.query.graphql';
 import updateWorkItemMutation from '~/work_items/graphql/update_work_item.mutation.graphql';
-import workItemStatusQuery from '../graphql/work_item_status.query.graphql';
+import { findStatusWidget } from '~/work_items/utils';
 import WorkItemStatusBadge from './shared/work_item_status_badge.vue';
 
 export default {
@@ -63,7 +63,7 @@ export default {
   },
   computed: {
     workItemStatus() {
-      return findWidget(WIDGET_TYPE_STATUS, this.workItem);
+      return findStatusWidget(this.workItem);
     },
     hasStatus() {
       return this.localStatus?.id !== null;
@@ -119,7 +119,7 @@ export default {
   },
   apollo: {
     workItem: {
-      query: workItemStatusQuery,
+      query: workItemByIidQuery,
       variables() {
         return {
           fullPath: this.fullPath,
@@ -130,7 +130,7 @@ export default {
         return data?.workspace?.workItem ?? {};
       },
       result({ data }) {
-        this.localStatus = findWidget(WIDGET_TYPE_STATUS, data?.workspace?.workItem)?.status || {};
+        this.localStatus = findStatusWidget(data?.workspace?.workItem)?.status || {};
       },
       skip() {
         return !this.workItemIid || !this.fullPath;
@@ -212,7 +212,6 @@ export default {
 
 <template>
   <work-item-sidebar-dropdown-widget
-    v-if="workItemStatus"
     :dropdown-label="$options.i18n.status"
     :can-update="canUpdate"
     dropdown-name="status"

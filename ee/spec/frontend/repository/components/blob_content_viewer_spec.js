@@ -3,8 +3,8 @@ import Vue from 'vue';
 import Vuex from 'vuex';
 import VueRouter from 'vue-router';
 import VueApollo from 'vue-apollo';
-import axios from 'axios';
 import MockAdapter from 'axios-mock-adapter';
+import axios from '~/lib/utils/axios_utils';
 import AiGenie from 'ee_component/ai/components/ai_genie.vue';
 import createMockApollo from 'helpers/mock_apollo_helper';
 import waitForPromises from 'helpers/wait_for_promises';
@@ -27,7 +27,7 @@ import aiResponseSubscription from 'ee/graphql_shared/subscriptions/ai_completio
 
 jest.mock('~/lib/utils/common_utils');
 Vue.use(VueRouter);
-const router = new VueRouter();
+const router = new VueRouter({ mode: 'history' });
 const mockAxios = new MockAdapter(axios);
 
 let wrapper;

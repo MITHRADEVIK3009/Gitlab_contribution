@@ -156,7 +156,7 @@ RSpec.describe Vulnerabilities::Read, type: :model, feature_category: :vulnerabi
           )
 
           expect do
-            finding.update!(project_fingerprint: "123qweasdzx")
+            finding.update!(uuid: SecureRandom.uuid)
           end.not_to change { Vulnerabilities::Read.first.location_image }
         end
       end
@@ -962,6 +962,17 @@ RSpec.describe Vulnerabilities::Read, type: :model, feature_category: :vulnerabi
     end
   end
 
+  describe '.by_ids_desc' do
+    let_it_be(:vulnerability_read) { create(:vulnerability_read) }
+    let_it_be(:other_vulnerability_read) { create(:vulnerability_read) }
+
+    it 'returns vulnerabilities for given vulnerability ids sorted by vulnerability_id' do
+      results = described_class.by_ids_desc([vulnerability_read.vulnerability_id, other_vulnerability_read.vulnerability_id])
+
+      expect(results).to match_array([vulnerability_read, other_vulnerability_read].sort_by(&:vulnerability_id).reverse)
+    end
+  end
+
   describe '.arel_grouping_by_traversal_ids_and_vulnerability_id' do
     subject { described_class.arel_grouping_by_traversal_ids_and_vulnerability_id.to_sql }
 
@@ -1127,14 +1138,13 @@ RSpec.describe Vulnerabilities::Read, type: :model, feature_category: :vulnerabi
   # rubocop:disable Metrics/ParameterLists
   def create_finding(
     vulnerability: nil, primary_identifier: identifier, severity: 7, report_type: 0,
-    project_fingerprint: '123qweasdzxc', location: { "image" => "alpine:3.4" }, location_fingerprint: 'test',
+    location: { "image" => "alpine:3.4" }, location_fingerprint: 'test',
     metadata_version: 'test', raw_metadata: 'test', uuid: SecureRandom.uuid)
     create(:vulnerabilities_finding,
       vulnerability: vulnerability,
       project: project,
       severity: severity,
       report_type: report_type,
-      project_fingerprint: project_fingerprint,
       scanner: scanner,
       primary_identifier: primary_identifier,
       location: location,

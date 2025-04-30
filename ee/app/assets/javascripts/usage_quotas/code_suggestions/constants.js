@@ -1,26 +1,24 @@
 import { PROMO_URL } from '~/constants';
 import { __, s__ } from '~/locale';
 
-// There has been no decision on the final name yet temporary we are using 'duo_nano'
-// After we make a decision, we will adapt it with https://gitlab.com/gitlab-org/gitlab/-/issues/536376
-export const DUO = 'DUO_NANO';
+export const DUO_CORE = 'DUO_CORE';
 
 export const DUO_PRO = 'CODE_SUGGESTIONS';
 export const DUO_ENTERPRISE = 'DUO_ENTERPRISE';
 export const DUO_AMAZON_Q = 'DUO_AMAZON_Q';
-export const DUO_IDENTIFIERS = [DUO, DUO_PRO, DUO_ENTERPRISE, DUO_AMAZON_Q];
+export const DUO_IDENTIFIERS = [DUO_CORE, DUO_PRO, DUO_ENTERPRISE, DUO_AMAZON_Q];
 
 export const codeSuggestionsLearnMoreLink = `${PROMO_URL}/gitlab-duo/`;
 
 export const DUO_TITLES = {
-  [DUO]: s__('CodeSuggestions|GitLab Duo'),
+  [DUO_CORE]: s__('CodeSuggestions|GitLab Duo Core'),
   [DUO_PRO]: s__('CodeSuggestions|GitLab Duo Pro'),
   [DUO_ENTERPRISE]: s__('CodeSuggestions|GitLab Duo Enterprise'),
   [DUO_AMAZON_Q]: s__('AmazonQ|GitLab Duo with Amazon Q'),
 };
 
 export const DUO_BADGE_TITLES = {
-  [DUO]: '',
+  [DUO_CORE]: '',
   [DUO_PRO]: s__('CodeSuggestions|Pro'),
   [DUO_ENTERPRISE]: s__('CodeSuggestions|Enterprise'),
   [DUO_AMAZON_Q]: __('Amazon Q'),
@@ -78,19 +76,37 @@ export const addOnEligibleUserListTableFields = {
   codeSuggestionsAddon: {
     key: 'codeSuggestionsAddon',
     label: DUO_TITLES[DUO_PRO],
-    thClass: 'gl-w-5/20',
+    thClass: 'gl-w-3/20',
     tdClass: '!gl-align-middle',
   },
   duoEnterpriseAddon: {
     key: 'codeSuggestionsAddon',
     label: DUO_TITLES[DUO_ENTERPRISE],
-    thClass: 'gl-w-5/20',
+    thClass: 'gl-w-3/20',
     tdClass: '!gl-align-middle',
   },
   duoAmazonQAddon: {
     key: 'codeSuggestionsAddon',
     label: DUO_TITLES[DUO_AMAZON_Q],
-    thClass: 'gl-w-5/20',
+    thClass: 'gl-w-3/20',
+    tdClass: '!gl-align-middle',
+  },
+  codeSuggestionsAddonWide: {
+    key: 'codeSuggestionsAddon',
+    label: DUO_TITLES[DUO_PRO],
+    thClass: 'gl-w-4/20',
+    tdClass: '!gl-align-middle',
+  },
+  duoEnterpriseAddonWide: {
+    key: 'codeSuggestionsAddon',
+    label: DUO_TITLES[DUO_ENTERPRISE],
+    thClass: 'gl-w-4/20',
+    tdClass: '!gl-align-middle',
+  },
+  duoAmazonQAddonWide: {
+    key: 'codeSuggestionsAddon',
+    label: DUO_TITLES[DUO_AMAZON_Q],
+    thClass: 'gl-w-4/20',
     tdClass: '!gl-align-middle',
   },
   email: {
@@ -111,23 +127,22 @@ export const addOnEligibleUserListTableFields = {
     thClass: 'gl-w-3/20',
     tdClass: '!gl-align-middle',
   },
-  lastActivityTimeWide: {
-    key: 'lastActivityTime',
-    label: __('Last GitLab activity'),
-    thClass: 'gl-w-5/20',
+  lastDuoActivityTime: {
+    key: 'lastDuoActivityTime',
+    label: __('Last GitLab Duo activity'),
+    thClass: 'gl-w-3/20 !gl-pr-2',
     tdClass: '!gl-align-middle',
   },
   maxRole: {
     key: 'maxRole',
     label: __('Max role'),
-    thClass: 'gl-w-3/20',
+    thClass: 'gl-w-2/20',
     tdClass: '!gl-align-middle',
   },
   user: {
     key: 'user',
     label: __('User'),
-    // eslint-disable-next-line @gitlab/require-i18n-strings
-    thClass: '!gl-pl-2 gl-w-5/20',
+    thClass: 'gl-w-5/20 !gl-pl-2',
     tdClass: '!gl-align-middle !gl-pl-2',
   },
   checkbox: {

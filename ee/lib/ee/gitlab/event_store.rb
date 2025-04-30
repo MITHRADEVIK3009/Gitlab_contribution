@@ -99,6 +99,8 @@ module EE
 
           store.subscribe ::Security::SyncPolicyEventWorker, to: ::Repositories::ProtectedBranchCreatedEvent
           store.subscribe ::Security::SyncPolicyEventWorker, to: ::Repositories::ProtectedBranchDestroyedEvent
+          store.subscribe ::Security::SyncPolicyEventWorker, to: ::Repositories::DefaultBranchChangedEvent
+
           store.subscribe ::Security::ScanResultPolicies::CleanupMergeRequestViolationsWorker,
             to: ::MergeRequests::ClosedEvent
           store.subscribe ::Security::ScanResultPolicies::CleanupMergeRequestViolationsWorker,
@@ -115,8 +117,7 @@ module EE
           store.subscribe ::Vulnerabilities::ProcessArchivedEventsWorker, to: ::Projects::ProjectArchivedEvent
           store.subscribe ::Vulnerabilities::ProcessBulkDismissedEventsWorker, to: ::Vulnerabilities::BulkDismissedEvent
           store.subscribe ::Vulnerabilities::ProcessBulkRedetectedEventsWorker,
-            to: ::Vulnerabilities::BulkRedetectedEvent,
-            if: ->(_) { ::Feature.enabled?(:vulnerability_redetected_note, :instance) }
+            to: ::Vulnerabilities::BulkRedetectedEvent
 
           store.subscribe ::Vulnerabilities::NamespaceHistoricalStatistics::ProcessTransferEventsWorker,
             to: ::Groups::GroupTransferedEvent
@@ -204,9 +205,6 @@ module EE
           store.subscribe ::Search::Zoekt::RepoMarkedAsToDeleteEventWorker,
             to: ::Search::Zoekt::RepoMarkedAsToDeleteEvent
 
-          store.subscribe ::Search::Zoekt::IndexWatermarkChangedEventWorker,
-            to: ::Search::Zoekt::IndexWatermarkChangedEvent
-
           store.subscribe ::Search::Zoekt::InitialIndexingEventWorker,
             to: ::Search::Zoekt::InitialIndexingEvent
 
@@ -218,9 +216,6 @@ module EE
 
           store.subscribe ::Search::Zoekt::IndexToEvictEventWorker,
             to: ::Search::Zoekt::IndexToEvictEvent
-
-          store.subscribe ::Search::Zoekt::AdjustIndicesReservedStorageBytesEventWorker,
-            to: ::Search::Zoekt::AdjustIndicesReservedStorageBytesEvent
 
           store.subscribe ::Search::Zoekt::NodeWithNegativeUnclaimedStorageEventWorker,
             to: ::Search::Zoekt::NodeWithNegativeUnclaimedStorageEvent

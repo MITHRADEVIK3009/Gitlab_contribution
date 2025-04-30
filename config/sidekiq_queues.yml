@@ -95,6 +95,8 @@
   - 2
 - - authorized_projects
   - 2
+- - authz_ldap_admin_role
+  - 1
 - - auto_devops
   - 2
 - - auto_merge
@@ -358,8 +360,6 @@
 - - dora_metrics
   - 1
 - - elastic_association_indexer
-  - 1
-- - elastic_commit_indexer
   - 1
 - - elastic_delete_project
   - 1

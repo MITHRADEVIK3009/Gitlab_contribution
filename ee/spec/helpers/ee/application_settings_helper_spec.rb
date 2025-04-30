@@ -26,6 +26,7 @@ RSpec.describe EE::ApplicationSettingsHelper, feature_category: :shared do
         global_search_merge_requests_enabled
         global_search_block_anonymous_searches_enabled
         global_search_limited_indexing_enabled
+        elastic_migration_worker_enabled
       ]
       expect(helper.visible_attributes).to include(*expected_fields)
     end
@@ -258,15 +259,15 @@ RSpec.describe EE::ApplicationSettingsHelper, feature_category: :shared do
     it 'returns correctly checked checkboxes' do
       helper.gitlab_ui_form_for(application_setting, url: search_admin_application_settings_path) do |form|
         result = helper.global_search_settings_checkboxes(form)
-        expect(result[0]).not_to have_checked_field('Enable blocking of anonymous global search requests', with: 1)
-        expect(result[1]).to have_checked_field('Enable issues tab in global search results', with: 1)
-        expect(result[2]).not_to have_checked_field('Enable merge requests tab in global search results', with: 1)
-        expect(result[3]).to have_checked_field('Enable snippet tab in global search results', with: 1)
-        expect(result[4]).not_to have_checked_field('Enable users tab in global search results', with: 1)
-        expect(result[5]).to have_checked_field('Enable code tab in global search results', with: 1)
-        expect(result[6]).not_to have_checked_field('Enable commits tab in global search results', with: 1)
-        expect(result[7]).to have_checked_field('Enable epics tab in global search results', with: 1)
-        expect(result[8]).to have_checked_field('Enable wiki tab in global search results', with: 1)
+        expect(result[0]).not_to have_checked_field('Restrict global search to authenticated users', with: 1)
+        expect(result[1]).to have_checked_field('Show issues in global search results', with: 1)
+        expect(result[2]).not_to have_checked_field('Show merge requests in global search results', with: 1)
+        expect(result[3]).to have_checked_field('Show snippets in global search results', with: 1)
+        expect(result[4]).not_to have_checked_field('Show users in global search results', with: 1)
+        expect(result[5]).to have_checked_field('Show code in global search results', with: 1)
+        expect(result[6]).not_to have_checked_field('Show commits in global search results', with: 1)
+        expect(result[7]).to have_checked_field('Show epics in global search results', with: 1)
+        expect(result[8]).to have_checked_field('Show wiki in global search results', with: 1)
       end
     end
   end
@@ -311,6 +312,9 @@ RSpec.describe EE::ApplicationSettingsHelper, feature_category: :shared do
         expect(result[3]).not_to have_checked_field('Index root namespaces automatically', with: 1)
         expect(result[4]).to have_checked_field(
           "Delete offline nodes after #{::Search::Zoekt::Node::LOST_DURATION_THRESHOLD.inspect}", with: 1)
+        expect(result[5]).to have_checked_field(
+          format(_("Cache search results for %{label}"), label: ::Search::Zoekt::Cache.humanize_expires_in), with: 1
+        )
       end
     end
   end
@@ -330,15 +334,19 @@ RSpec.describe EE::ApplicationSettingsHelper, feature_category: :shared do
         expect(result[0]).to have_selector('label', text: 'Indexing CPU to tasks multiplier')
         expect(result[1])
           .to have_selector('input[type="number"][name="application_setting[zoekt_cpu_to_tasks_ratio]"][value="1.5"]')
-        expect(result[2]).to have_selector('label', text: 'Batch size of namespaces for initial indexing')
+        expect(result[2]).to have_selector('label', text: _('Number of namespaces per indexing rollout'))
         expect(result[3])
           .to have_selector('input[type="number"][name="application_setting[zoekt_rollout_batch_size]"][value="100"]')
+        expect(result[4]).to have_selector('label', text: _('Retry interval for failed namespaces'))
+        selector = 'input[type="text"][name="application_setting[zoekt_rollout_retry_interval]"]' \
+          "[value=\"#{Search::Zoekt::Settings::DEFAULT_ROLLOUT_RETRY_INTERVAL}\"]"
+        expect(result[5]).to have_selector(selector)
       end
     end
 
     context 'with custom input options' do
       before do
-        allow(::Search::Zoekt::Settings).to receive(:numeric_settings).and_return({
+        allow(::Search::Zoekt::Settings).to receive(:input_settings).and_return({
           zoekt_cpu_to_tasks_ratio: {
             label: -> { 'Custom Label' },
             input_type: :number_field,
@@ -359,7 +367,7 @@ RSpec.describe EE::ApplicationSettingsHelper, feature_category: :shared do
     context 'with an unknown input type' do
       before do
         # Mock Search::Zoekt::Settings to return our test configuration
-        allow(::Search::Zoekt::Settings).to receive(:numeric_settings).and_return({
+        allow(::Search::Zoekt::Settings).to receive(:input_settings).and_return({
           zoekt_test_setting: {
             label: -> { "Test Setting" },
             input_type: :unknown_type

@@ -10,6 +10,13 @@ RSpec.describe 'Learn Gitlab concerns', :feature, :js, :saas, feature_category: 
     let_it_be(:namespace) { create(:group, owners: user) }
     let_it_be(:project) { create(:project, namespace: namespace) }
 
+    before do
+      # TODO: When removing the feature flag,
+      # we won't need the tests for the issues listing page, since we'll be using
+      # the work items listing page.
+      stub_feature_flags(work_item_planning_view: false)
+    end
+
     context 'with completed links' do
       before do
         yesterday = Date.yesterday
@@ -87,6 +94,10 @@ RSpec.describe 'Learn Gitlab concerns', :feature, :js, :saas, feature_category: 
 
         it 'launches invite modal when invite is clicked' do
           click_link('Invite your colleagues')
+
+          # Setting this cookie to true manually since we've commented out the cookie in the groups_controller, but
+          # still want this functioanlity in case we want to re-enable it
+          set_cookie('confetti_post_signup', 'true')
 
           page.within invite_modal_selector do
             expect(page).to have_content("You're inviting members to the #{project.name} project")

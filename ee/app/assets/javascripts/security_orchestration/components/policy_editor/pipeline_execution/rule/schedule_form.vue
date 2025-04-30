@@ -4,6 +4,7 @@ import { debounce } from 'lodash';
 import { n__, s__, __, sprintf } from '~/locale';
 import { getSelectedOptionsText } from '~/lib/utils/listbox_helpers';
 import { DEFAULT_DEBOUNCE_AND_THROTTLE_MS } from '~/lib/utils/constants';
+import { isNumeric } from '~/lib/utils/number_utils';
 import BranchSelection from 'ee/security_orchestration/components/policy_editor/scan_result/rule/branch_selection.vue';
 import TimezoneDropdown from '~/vue_shared/components/timezone_dropdown/timezone_dropdown.vue';
 import { getHostname } from '../../utils';
@@ -19,6 +20,7 @@ import {
   TIME_UNITS,
   isCadenceWeekly,
   isCadenceMonthly,
+  isValidCadence,
   updateScheduleCadence,
   getMonthlyDayOptions,
   timeUnitToSeconds,
@@ -36,6 +38,7 @@ export default {
   i18n: {
     cadence: __('Cadence'),
     cadenceDetail: s__('SecurityOrchestration|on every'),
+    cadencePlaceholder: s__('SecurityOrchestration|Select a cadence'),
     details: s__(
       'SecurityOrchestration|at the following times: %{cadenceSelector}, start at %{start}, run for: %{duration}, and timezone is %{timezoneSelector}',
     ),
@@ -86,7 +89,10 @@ export default {
       };
     },
     cadence() {
-      return this.schedule.type;
+      return this.schedule?.type;
+    },
+    cadenceToggleText() {
+      return isValidCadence(this.cadence) ? this.cadence : this.$options.i18n.cadencePlaceholder;
     },
     durationValue() {
       const seconds = this.schedule.time_window?.value || 0;
@@ -165,7 +171,7 @@ export default {
       this.$emit('changed', { ...this.schedule, [key]: value });
     },
     updateDurationValue(value) {
-      if (value) {
+      if (value && isNumeric(value)) {
         const valueInSeconds = timeUnitToSeconds(parseInt(value, 10), this.selectedTimeUnit);
         const seconds = getValueWithinLimits(valueInSeconds);
         this.updateTimeWindow(seconds);
@@ -205,6 +211,7 @@ export default {
             :aria-label="$options.i18n.cadence"
             :items="$options.CADENCE_OPTIONS"
             :selected="cadence"
+            :toggle-text="cadenceToggleText"
             @select="updateCadence"
           />
 

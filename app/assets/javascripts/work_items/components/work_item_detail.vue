@@ -90,8 +90,6 @@ import DesignUploadButton from './design_management/upload_button.vue';
 import WorkItemDevelopment from './work_item_development/work_item_development.vue';
 import WorkItemCreateBranchMergeRequestSplitButton from './work_item_development/work_item_create_branch_merge_request_split_button.vue';
 
-const WorkItemErrorTracking = () => import('~/work_items/components/work_item_error_tracking.vue');
-
 const defaultWorkspacePermissions = {
   createDesign: false,
   moveDesign: false,
@@ -128,7 +126,7 @@ export default {
     WorkItemTree,
     WorkItemNotes,
     WorkItemRelationships,
-    WorkItemErrorTracking,
+    WorkItemErrorTracking: () => import('~/work_items/components/work_item_error_tracking.vue'),
     WorkItemStickyHeader,
     WorkItemAncestors,
     WorkItemTitle,
@@ -177,6 +175,11 @@ export default {
       type: Array,
       required: false,
       default: () => [],
+    },
+    isBoard: {
+      type: Boolean,
+      required: false,
+      default: false,
     },
   },
   data() {
@@ -345,6 +348,9 @@ export default {
     hasBlockedWorkItemsFeature() {
       return this.workItem.userPermissions?.blockedWorkItems;
     },
+    canCreateNote() {
+      return this.workItem.userPermissions?.createNote;
+    },
     isDiscussionLocked() {
       return this.workItemNotes?.discussionLocked;
     },
@@ -387,7 +393,7 @@ export default {
       return this.findWidget(WIDGET_TYPE_DESCRIPTION);
     },
     hasDesignWidget() {
-      return this.findWidget(WIDGET_TYPE_DESIGNS) && this.$router;
+      return this.findWidget(WIDGET_TYPE_DESIGNS) && (this.$router || this.isBoard);
     },
     showUploadDesign() {
       return this.hasDesignWidget && this.workspacePermissions.createDesign;
@@ -890,21 +896,10 @@ export default {
       v-if="showIntersectionObserver"
       :current-user-todos="currentUserTodos"
       :show-work-item-current-user-todos="showWorkItemCurrentUserTodos"
-      :parent-work-item-confidentiality="parentWorkItemConfidentiality"
       :update-in-progress="updateInProgress"
-      :full-path="workItemFullPath"
-      :is-modal="isModal"
       :work-item="workItem"
       :is-sticky-header-showing="isStickyHeaderShowing"
       :work-item-notifications-subscribed="workItemNotificationsSubscribed"
-      :work-item-author-id="workItemAuthorId"
-      :is-group="isGroupWorkItem"
-      :allowed-child-types="allowedChildTypes"
-      :parent-id="parentWorkItemId"
-      :namespace-full-name="namespaceFullName"
-      :has-children="hasChildren"
-      :show-sidebar="showSidebar"
-      :truncation-enabled="truncationEnabled"
       @hideStickyHeader="hideStickyHeader"
       @showStickyHeader="showStickyHeader"
       @deleteWorkItem="$emit('deleteWorkItem', { workItemType, workItemId: workItem.id })"
@@ -1170,6 +1165,7 @@ export default {
               :upload-error-variant="designUploadErrorVariant"
               :is-saving="isSaving"
               :can-reorder-design="canReorderDesign"
+              :is-board="isBoard"
               @upload="onUploadDesign"
               @dismissError="designUploadError = null"
             >
@@ -1249,6 +1245,7 @@ export default {
               :assignees="workItemAssignees && workItemAssignees.assignees.nodes"
               :can-set-work-item-metadata="canAssignUnassignUser"
               :can-summarize-comments="canSummarizeComments"
+              :can-create-note="canCreateNote"
               :is-discussion-locked="isDiscussionLocked"
               :is-work-item-confidential="workItem.confidential"
               :new-comment-template-paths="newCommentTemplatePaths"

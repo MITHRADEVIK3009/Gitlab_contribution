@@ -1,5 +1,5 @@
 import { __, s__, n__, sprintf } from '~/locale';
-import { formatDate, getWeekdayNames, parseSeconds } from '~/lib/utils/datetime_utility';
+import { formatDate, parseSeconds } from '~/lib/utils/datetime_utility';
 import {
   DAILY,
   WEEKLY,
@@ -13,26 +13,8 @@ import {
 import { DEFAULT_TIMEZONE } from 'ee/security_orchestration/components/policy_editor/pipeline_execution/rule/constants';
 
 /**
- * Gets a formatted list of weekdays from the schedule
- * @param {Object} schedule - The schedule object
- * @returns {String} Formatted weekdays list
- */
-export const getWeekdaysList = (days = []) => {
-  // Handle days array, which is the actual property used in the YAML
-  if (days?.length) {
-    const weekdayMap = getWeekdayNames().reduce((acc, curr) => {
-      return { ...acc, [curr.toLowerCase()]: curr };
-    }, {});
-
-    return days.map((day) => weekdayMap[day.toLowerCase()]).join(', ');
-  }
-
-  return '';
-};
-
-/**
- * Gets the branch information text
- * @param {String} branchType - The branch type
+ * Gets the branch information
+ * @param {String} branchType
  * @returns {String} Formatted branch information
  */
 export const getBranchInfo = (branchType) => {
@@ -48,8 +30,8 @@ export const getBranchInfo = (branchType) => {
 };
 
 /**
- * Gets the schedule time information
- * @param {String} time - The schedule time
+ * Gets the time information
+ * @param {String} time
  * @returns {String} Formatted time information
  */
 export const getTimeInfo = (time) => {
@@ -62,7 +44,7 @@ export const getTimeInfo = (time) => {
 
 /**
  * Gets the time window information
- * @param {Object} timeWindow - The time window object
+ * @param {Object} timeWindow
  * @returns {String} Formatted time window information
  */
 export const getTimeWindowInfo = (timeWindow) => {
@@ -107,7 +89,7 @@ export const getTimeWindowInfo = (timeWindow) => {
 
 /**
  * Gets the timezone information
- * @param {String} timezone - The timezone
+ * @param {String} timezone
  * @returns {String} Formatted timezone information
  */
 export const getTimezoneInfo = (timezone) => {
@@ -118,7 +100,7 @@ export const getTimezoneInfo = (timezone) => {
 
 /**
  * Gets the weekly schedule information
- * @param {Object} schedule - The schedule object
+ * @param {Array} days
  * @returns {String} Formatted weekly schedule information
  */
 export const getWeeklyScheduleInfo = (days) => {
@@ -126,16 +108,14 @@ export const getWeeklyScheduleInfo = (days) => {
     return __('weekly');
   }
 
-  const daysText = getWeekdaysList(days);
-
   return sprintf(s__('SecurityOrchestration|starting every %{days}'), {
-    days: daysText,
+    days: days.join(', '),
   });
 };
 
 /**
  * Gets the monthly schedule information
- * @param {Object} schedule - The schedule object
+ * @param {Array} daysOfMonth
  * @returns {String} Formatted monthly schedule information
  */
 export const getMonthlyScheduleInfo = (daysOfMonth = []) => {
@@ -154,7 +134,7 @@ export const getMonthlyScheduleInfo = (daysOfMonth = []) => {
 
 /**
  * Gets the schedule type information
- * @param {Object} schedule - The schedule object
+ * @param {Object} schedule
  * @returns {String} Formatted schedule type information
  */
 export const getScheduleTypeInfo = (schedule) => {

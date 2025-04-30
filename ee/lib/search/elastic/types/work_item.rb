@@ -37,12 +37,8 @@ module Search
             return mappings unless helper.vectors_supported?(:elasticsearch)
 
             mappings.merge({
-              embedding_0: {
-                type: 'dense_vector',
-                dims: VERTEX_TEXT_EMBEDDING_DIMENSION,
-                similarity: 'cosine',
-                index: true
-              }
+              embedding_0: elastic_knn_field,
+              embedding_1: elastic_knn_field
             })
           end
 
@@ -50,20 +46,34 @@ module Search
             return mappings unless helper.vectors_supported?(:opensearch)
 
             mappings.merge({
-              embedding_0: {
-                type: 'knn_vector',
-                dimension: VERTEX_TEXT_EMBEDDING_DIMENSION,
-                method: {
-                  name: 'hnsw',
-                  engine: 'nmslib',
-                  space_type: 'cosinesimil',
-                  parameters: {
-                    ef_construction: OPENSEARCH_EF_CONSTRUCTION,
-                    m: OPENSEARCH_M
-                  }
+              embedding_0: opensearch_knn_field,
+              embedding_1: opensearch_knn_field
+            })
+          end
+
+          def elastic_knn_field
+            {
+              type: 'dense_vector',
+              dims: VERTEX_TEXT_EMBEDDING_DIMENSION,
+              similarity: 'cosine',
+              index: true
+            }
+          end
+
+          def opensearch_knn_field
+            {
+              type: 'knn_vector',
+              dimension: VERTEX_TEXT_EMBEDDING_DIMENSION,
+              method: {
+                name: 'hnsw',
+                engine: 'nmslib',
+                space_type: 'cosinesimil',
+                parameters: {
+                  ef_construction: OPENSEARCH_EF_CONSTRUCTION,
+                  m: OPENSEARCH_M
                 }
               }
-            })
+            }
           end
 
           private
@@ -77,23 +87,23 @@ module Search
           def base_mappings
             {
               type: { type: 'keyword' },
-              id: { type: 'integer' },
+              id: { type: 'long' },
               iid: { type: 'integer' },
               title: { type: 'text', index_options: 'positions', analyzer: :title_analyzer },
               description: { type: 'text', index_options: 'positions', analyzer: :code_analyzer },
-              namespace_id: { type: 'integer' },
-              root_namespace_id: { type: 'integer' },
+              namespace_id: { type: 'long' },
+              root_namespace_id: { type: 'long' },
               created_at: { type: 'date' },
               updated_at: { type: 'date' },
               due_date: { type: 'date' },
               state: { type: 'keyword' },
-              project_id: { type: 'integer' },
+              project_id: { type: 'long' },
               routing: { type: 'text' },
-              author_id: { type: 'integer' },
+              author_id: { type: 'long' },
               confidential: { type: 'boolean' },
               hidden: { type: 'boolean' },
               archived: { type: 'boolean' },
-              assignee_id: { type: 'integer' },
+              assignee_id: { type: 'long' },
               project_visibility_level: { type: 'short' },
               namespace_visibility_level: { type: 'short' },
               issues_access_level: { type: 'short' },
@@ -101,10 +111,12 @@ module Search
               traversal_ids: { type: 'keyword' },
               label_ids: { type: 'keyword' },
               hashed_root_namespace_id: { type: 'integer' },
-              work_item_type_id: { type: 'integer' },
+              work_item_type_id: { type: 'long' },
               schema_version: { type: 'short' },
               notes: { type: :text, index_options: 'positions', analyzer: :code_analyzer },
-              notes_internal: { type: :text, index_options: 'positions', analyzer: :code_analyzer }
+              notes_internal: { type: :text, index_options: 'positions', analyzer: :code_analyzer },
+              milestone_title: { type: 'keyword' },
+              milestone_id: { type: 'long' }
             }
           end
 

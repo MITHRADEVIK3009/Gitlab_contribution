@@ -37,6 +37,10 @@ RSpec.describe User, feature_category: :system_access do
     it { is_expected.to delegate_method(:onboarding_status_step_url=).to(:user_detail).with_arguments('url').allow_nil }
     it { is_expected.to delegate_method(:onboarding_status_step_url).to(:user_detail).allow_nil }
 
+    it { is_expected.to delegate_method(:onboarding_status_registration_objective).to(:user_detail).allow_nil }
+    it { is_expected.to delegate_method(:onboarding_status_registration_objective=).to(:user_detail).with_arguments(1).allow_nil }
+    it { is_expected.to delegate_method(:onboarding_status_registration_objective_name).to(:user_detail).allow_nil }
+
     it do
       is_expected
         .to delegate_method(:onboarding_status_registration_type=).to(:user_detail).with_arguments('_type_').allow_nil
@@ -44,6 +48,9 @@ RSpec.describe User, feature_category: :system_access do
 
     it { is_expected.to delegate_method(:onboarding_status_registration_type).to(:user_detail).allow_nil }
     it { is_expected.to delegate_method(:onboarding_status_initial_registration_type).to(:user_detail).allow_nil }
+
+    it { is_expected.to delegate_method(:onboarding_status_setup_for_company).to(:user_detail).allow_nil }
+    it { is_expected.to delegate_method(:onboarding_status_setup_for_company=).to(:user_detail).with_arguments(:args).allow_nil }
 
     it do
       is_expected
@@ -3913,6 +3920,18 @@ RSpec.describe User, feature_category: :system_access do
   describe '#destroy' do
     it_behaves_like 'create audits for user add-on assignments' do
       let(:entity) { user }
+    end
+  end
+
+  describe '.filter_items' do
+    context 'with auditors filter' do
+      it 'returns only auditor users' do
+        regular_user = create(:user)
+        auditor_user = create(:user, :auditor)
+
+        expect(described_class.filter_items('auditors')).to include(auditor_user)
+        expect(described_class.filter_items('auditors')).not_to include(regular_user)
+      end
     end
   end
 end

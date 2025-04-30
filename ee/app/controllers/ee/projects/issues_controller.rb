@@ -17,7 +17,6 @@ module EE
         before_action :disable_query_limiting_ee, only: [:update, :bulk_update]
 
         before_action do
-          push_frontend_feature_flag(:custom_fields_feature, project&.root_ancestor)
           push_frontend_feature_flag(:work_item_related_vulnerabilities, project, type: :wip)
         end
 
@@ -134,7 +133,6 @@ module EE
           issue: issue,
           feedback_type: 'issue',
           category: vulnerability.report_type,
-          project_fingerprint: vulnerability.finding.project_fingerprint,
           finding_uuid: vulnerability.finding_uuid,
           vulnerability_data: vulnerability.as_json
         }

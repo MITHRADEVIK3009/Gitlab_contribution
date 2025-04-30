@@ -3547,10 +3547,6 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
         end
 
         context 'when the user is not a member but has AI enabled via another group' do
-          before do
-            allow(current_user).to receive(:any_group_with_ai_chat_available?).and_return(true)
-          end
-
           context 'user can view group' do
             it 'is allowed' do
               is_expected.to be_allowed(:access_duo_chat)
@@ -3642,7 +3638,7 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
     end
   end
 
-  describe 'access_duo_nano_features' do
+  describe 'access_duo_core_features' do
     let_it_be(:current_user) { create(:user) }
 
     context 'when on GitLab.com', :saas do
@@ -3652,18 +3648,18 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
 
       subject { described_class.new(current_user, group) }
 
-      context 'with a group with Duo Nano enabled' do
+      context 'with a group with Duo Core enabled' do
         before do
-          group.namespace_settings.reload.update!(duo_nano_features_enabled: true)
+          group.namespace_settings.reload.update!(duo_core_features_enabled: true)
         end
 
-        context 'with duo nano addon' do
-          include_context 'with duo nano addon'
+        context 'with duo core addon' do
+          include_context 'with duo core addon'
 
           context 'when the group is not yet persisted' do
             subject { described_class.new(admin, build(:group)) }
 
-            it { is_expected.to be_disallowed(:access_duo_nano_features) }
+            it { is_expected.to be_disallowed(:access_duo_core_features) }
           end
 
           context 'when user is a guest' do
@@ -3671,7 +3667,7 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
               group.add_guest(current_user)
             end
 
-            it { is_expected.to be_disallowed(:access_duo_nano_features) }
+            it { is_expected.to be_disallowed(:access_duo_core_features) }
           end
 
           context 'when user is a member of the group' do
@@ -3682,7 +3678,7 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
                 group.add_member(current_user, access_level)
               end
 
-              it { is_expected.to be_allowed(:access_duo_nano_features) }
+              it { is_expected.to be_allowed(:access_duo_core_features) }
             end
           end
 
@@ -3695,7 +3691,7 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
               subgroup.add_reporter(current_user)
             end
 
-            it { is_expected.to be_allowed(:access_duo_nano_features) }
+            it { is_expected.to be_allowed(:access_duo_core_features) }
           end
         end
 
@@ -3703,22 +3699,22 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
           context context do
             include_context context
 
-            it { is_expected.to be_disallowed(:access_duo_nano_features) }
+            it { is_expected.to be_disallowed(:access_duo_core_features) }
           end
         end
       end
 
-      context 'with a group with Duo Nano disabled' do
+      context 'with a group with Duo Core disabled' do
         before do
-          group.namespace_settings.reload.update!(duo_nano_features_enabled: false)
+          group.namespace_settings.reload.update!(duo_core_features_enabled: false)
           group.add_member(current_user, :owner)
         end
 
-        ['with duo nano addon', 'with duo pro addon', 'with duo enterprise addon'].each do |context|
+        ['with duo core addon', 'with duo pro addon', 'with duo enterprise addon'].each do |context|
           context context do
             include_context context
 
-            it { is_expected.to be_disallowed(:access_duo_nano_features) }
+            it { is_expected.to be_disallowed(:access_duo_core_features) }
           end
         end
       end
@@ -4233,6 +4229,49 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
       let(:allowed_abilities) { [:read_group_runners] }
 
       it_behaves_like 'custom roles abilities'
+    end
+  end
+
+  describe ':destroy_group policy' do
+    context 'when default_project_deletion_protection is set to true' do
+      before do
+        stub_application_setting(default_project_deletion_protection: true)
+        stub_licensed_features(custom_roles: true)
+      end
+
+      context 'with admin', :enable_admin_mode do
+        let(:current_user) { admin }
+
+        it { is_expected.to be_allowed(:remove_group) }
+      end
+
+      context 'with owner' do
+        let(:current_user) { owner }
+
+        context 'when group is empty' do
+          it { is_expected.to be_allowed(:remove_group) }
+        end
+
+        context 'when group has only inactive project' do
+          let_it_be(:project_marked_for_deletion) do
+            create(:project, group: group, marked_for_deletion_at: Time.current)
+          end
+
+          let_it_be(:project_archived) do
+            create(:project, group: group, archived: true)
+          end
+
+          it { is_expected.to be_allowed(:remove_group) }
+        end
+
+        context 'when group has at least one active project' do
+          let_it_be(:project) do
+            create(:project, group: group)
+          end
+
+          it { is_expected.to be_disallowed(:remove_group) }
+        end
+      end
     end
   end
 

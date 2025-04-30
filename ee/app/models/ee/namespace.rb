@@ -39,11 +39,14 @@ module EE
         inverse_of: :namespace
       has_one :upcoming_reconciliation, inverse_of: :namespace,
         class_name: "GitlabSubscriptions::UpcomingReconciliation"
+      has_one :system_access_microsoft_application,
+        class_name: '::SystemAccess::GroupMicrosoftApplication',
+        foreign_key: :group_id,
+        inverse_of: :group
       has_one :group_system_access_microsoft_application,
         class_name: '::SystemAccess::GroupMicrosoftApplication',
         foreign_key: :group_id,
         inverse_of: :group
-      has_one :legacy_system_access_microsoft_application, class_name: '::SystemAccess::MicrosoftApplication'
       has_one :onboarding_progress, class_name: 'Onboarding::Progress'
 
       has_many :gitlab_subscription_histories, class_name: "GitlabSubscriptions::SubscriptionHistory"
@@ -136,11 +139,6 @@ module EE
           .where(namespace_settings: { experiment_features_enabled: true })
       end
 
-      scope :namespace_settings_with_duo_nano_features_enabled, -> do
-        joins(:namespace_settings)
-          .where(namespace_settings: { duo_nano_features_enabled: true })
-      end
-
       scope :with_ai_supported_plan, ->(feature = :ai_features) do
         plan_names = GitlabSubscriptions::Features.saas_plans_with_feature(feature)
 
@@ -163,7 +161,7 @@ module EE
       delegate :eligible_additional_purchased_storage_size, :additional_purchased_storage_size=,
         :additional_purchased_storage_ends_on, :additional_purchased_storage_ends_on=,
         to: :namespace_limit, allow_nil: true
-      delegate :duo_nano_features_enabled, :duo_features_enabled, :lock_duo_features_enabled, :duo_availability,
+      delegate :duo_core_features_enabled, :duo_features_enabled, :lock_duo_features_enabled, :duo_availability,
         to: :namespace_settings, allow_nil: true
       delegate :pipeline_execution_policies_per_configuration_limit,
         :pipeline_execution_policies_per_configuration_limit=,
@@ -346,10 +344,11 @@ module EE
     def actual_repository_size_limit
       return repository_size_limit if repository_size_limit.present?
 
-      setting_limit = ::Gitlab::CurrentSettings.repository_size_limit
-      return setting_limit unless ::Feature.enabled?(:plan_limits_repository_size, self)
+      settings_limit = ::Gitlab::CurrentSettings.repository_size_limit
 
-      actual_plan.actual_limits.repository_size || setting_limit
+      return settings_limit unless ::Gitlab::Saas.feature_available?(:gitlab_com_subscriptions)
+
+      actual_plan.actual_limits.repository_size || settings_limit
     end
 
     ##
@@ -635,21 +634,13 @@ module EE
       self
     end
 
-    def system_access_microsoft_application
-      if ::Feature.enabled?(:group_microsoft_applications_table, self)
-        group_system_access_microsoft_application
-      else
-        legacy_system_access_microsoft_application
-      end
-    end
-
     def projects_with_repository_size_limit_usage_ratio_greater_than(ratio:)
       projects_subject_to_repository_size_limits
         .with_total_repository_size_greater_than(repository_size_usage_ratio_arel(ratio))
     end
 
-    def duo_nano_features_enabled?
-      !!root_ancestor.duo_nano_features_enabled
+    def duo_core_features_enabled?
+      !!root_ancestor.duo_core_features_enabled
     end
 
     private

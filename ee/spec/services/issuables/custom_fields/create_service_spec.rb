@@ -53,6 +53,24 @@ RSpec.describe Issuables::CustomFields::CreateService, feature_category: :team_p
           have_attributes(id: a_kind_of(Integer), value: 'option2', position: 1)
         ])
       end
+
+      context 'when there are duplicate options' do
+        let(:params) do
+          {
+            name: 'my custom field',
+            field_type: 'single_select',
+            select_options: [
+              { value: 'option1' },
+              { value: 'option1' }
+            ]
+          }
+        end
+
+        it 'returns an error' do
+          expect(response).to be_error
+          expect(response.message).to contain_exactly('Select options value has already been taken')
+        end
+      end
     end
 
     context 'when setting work item types' do
@@ -102,17 +120,6 @@ RSpec.describe Issuables::CustomFields::CreateService, feature_category: :team_p
     it 'returns an error' do
       expect(response).to be_error
       expect(response.message).to eq(described_class::NotAuthorizedError.message)
-    end
-  end
-
-  context 'when custom_fields_feature is disabled' do
-    before do
-      stub_feature_flags(custom_fields_feature: false)
-    end
-
-    it 'returns an error' do
-      expect(response).to be_error
-      expect(response.message).to eq(described_class::FeatureNotAvailableError.message)
     end
   end
 

@@ -10,7 +10,7 @@ module Admin
       to: :current_application_settings
 
     def admin_display_duo_addon_settings?
-      GitlabSubscriptions::AddOnPurchase.for_self_managed.for_duo_pro_or_duo_enterprise.active.any?
+      GitlabSubscriptions::AddOnPurchase.for_self_managed.for_duo_core_pro_or_enterprise.active.any?
     end
 
     def admin_duo_home_app_data
@@ -21,6 +21,7 @@ module Admin
         add_duo_pro_seats_url: add_duo_pro_seats_url(subscription_name),
         subscription_name: subscription_name,
         is_bulk_add_on_assignment_enabled: 'true',
+        is_duo_base_access_allowed: Feature.enabled?(:allow_duo_base_access, :instance).to_s,
         subscription_start_date: License.current.starts_at,
         subscription_end_date: License.current.expires_at,
         duo_availability: duo_availability,
@@ -33,7 +34,9 @@ module Admin
         is_saas: ::Gitlab.com?.to_s, # rubocop:disable Gitlab/AvoidGitlabInstanceChecks -- Will be addressed later when a feature is available
         duo_workflow_settings_path: admin_ai_duo_workflow_settings_path,
         duo_workflow_disable_path: disconnect_admin_ai_duo_workflow_settings_path,
-        redirect_path: admin_gitlab_duo_path
+        duo_self_hosted_path: admin_ai_duo_self_hosted_path,
+        redirect_path: admin_gitlab_duo_path,
+        can_manage_self_hosted_models: can_manage_self_hosted_models?.to_s
       }.merge(duo_add_on_data, duo_amazon_q_add_on_data)
     end
 
@@ -42,7 +45,8 @@ module Admin
 
       {
         duo_add_on_start_date: duo_purchase&.started_at,
-        duo_add_on_end_date: duo_purchase&.expires_on
+        duo_add_on_end_date: duo_purchase&.expires_on,
+        are_duo_core_features_enabled: ::Ai::Setting.instance.duo_core_features_enabled?.to_s
       }
     end
 
@@ -104,22 +108,6 @@ module Admin
 
       Gitlab::CurrentSettings.current_application_settings
     end
-
-    # rubocop:disable Gitlab/DocumentationLinks/HardcodedUrl
-    # We want to link SaaS docs for flexibility for every URL related to Code Suggestions on Self Managed.
-    # We expect to update docs often during the Beta and we want to point user to the most up to date information.
-    def ai_powered_docs_url
-      'https://docs.gitlab.com/ee/user/ai_features.html'
-    end
-
-    def gitlab_testing_agreement_url
-      'https://about.gitlab.com/handbook/legal/testing-agreement/'
-    end
-
-    def direct_connections_docs_url
-      'https://docs.gitlab.com/ee/user/project/repository/code_suggestions/#direct-and-indirect-connections'
-    end
-    # rubocop:enable Gitlab/DocumentationLinks/HardcodedUrl
 
     def tag_pair_for_link(url)
       tag_pair(link_to('', url, target: '_blank', rel: 'noopener noreferrer'), :link_start, :link_end)

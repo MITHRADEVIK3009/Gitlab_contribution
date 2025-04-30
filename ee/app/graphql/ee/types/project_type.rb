@@ -230,6 +230,13 @@ module EE
           description: 'Pipeline Execution Policies of the project.',
           resolver: ::Resolvers::SecurityOrchestration::PipelineExecutionPolicyResolver
 
+        field :pipeline_execution_schedule_policies,
+          ::Types::SecurityOrchestration::PipelineExecutionSchedulePolicyType.connection_type,
+          calls_gitaly: true,
+          null: true,
+          description: 'Pipeline Execution Schedule Policies of the namespace.',
+          resolver: ::Resolvers::SecurityOrchestration::PipelineExecutionSchedulePolicyResolver
+
         field :scan_execution_policies,
           ::Types::SecurityOrchestration::ScanExecutionPolicyType.connection_type,
           calls_gitaly: true,
@@ -408,7 +415,7 @@ module EE
           ::Types::Sbom::ComponentVersionType.connection_type,
           null: false,
           authorize: :read_dependency,
-          description: 'Find software dependency versions by component.',
+          description: 'Find software dependency versions by component name.',
           resolver: ::Resolvers::Sbom::ComponentVersionResolver,
           experiment: { milestone: '17.10' }
 

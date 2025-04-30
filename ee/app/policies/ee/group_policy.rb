@@ -9,6 +9,7 @@ module EE
       include ::Gitlab::Utils::StrongMemoize
       include CrudPolicyHelpers
       include RemoteDevelopment::GroupPolicy
+      include Vulnerabilities::AdvancedVulnerabilityManagementPolicy
 
       condition(:ldap_synced, scope: :subject) { @subject.ldap_synced? }
       condition(:saml_group_links_exists, scope: :subject) do
@@ -289,13 +290,13 @@ module EE
         Ability.allowed?(@user, :access_duo_chat)
       end
 
-      condition(:duo_nano_available_for_user, scope: :user) do
-        @user.any_root_namespace_with_duo_nano_add_on?
+      condition(:duo_core_available_for_user, scope: :user) do
+        @user.any_root_namespace_with_duo_core_add_on?
       end
 
       condition(:duo_features_enabled, scope: :subject) { @subject.namespace_settings&.duo_features_enabled }
 
-      condition(:duo_nano_features_enabled, scope: :subject) { @subject.duo_nano_features_enabled? }
+      condition(:duo_core_features_enabled, scope: :subject) { @subject.duo_core_features_enabled? }
 
       condition(:runner_performance_insights_available, scope: :subject) do
         @subject.licensed_feature_available?(:runner_performance_insights_for_namespace)
@@ -722,8 +723,16 @@ module EE
         prevent :read_compliance_violations_report
       end
 
+      condition(:any_projects_except_soft_deleted) do
+        @subject.all_projects.non_archived.not_aimed_for_deletion.exists?
+      end
+
       rule { custom_role_enables_remove_group & has_parent }.policy do
         enable :remove_group
+      end
+
+      rule { ~admin & owner_cannot_destroy_project & any_projects_except_soft_deleted }.policy do
+        prevent :remove_group
       end
 
       rule { custom_role_enables_admin_push_rules }.policy do
@@ -911,7 +920,7 @@ module EE
 
       rule { can?(:read_group) & duo_features_enabled }.enable :access_duo_features
 
-      rule { can?(:read_group) & duo_nano_features_enabled & duo_nano_available_for_user }.enable :access_duo_nano_features
+      rule { can?(:read_group) & duo_core_features_enabled & duo_core_available_for_user }.enable :access_duo_core_features
 
       rule { can?(:admin_group_member) & sso_enforced }.policy do
         enable :read_saml_user

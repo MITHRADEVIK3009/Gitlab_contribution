@@ -5,6 +5,11 @@ module Ai
     class Collection < ApplicationRecord
       self.table_name = :ai_active_context_collections
 
+      jsonb_accessor :metadata,
+        indexing_embedding_versions: [:integer, { array: true }],
+        search_embedding_version: :integer,
+        collection_class: :string
+
       belongs_to :connection, class_name: 'Ai::ActiveContext::Connection'
 
       validates :name, presence: true, length: { maximum: 255 }
@@ -15,6 +20,10 @@ module Ai
 
       def partition_for(routing_value)
         ::ActiveContext::Hash.consistent_hash(number_of_partitions, routing_value)
+      end
+
+      def update_metadata!(new_metadata)
+        update!(metadata: metadata.merge(new_metadata))
       end
     end
   end

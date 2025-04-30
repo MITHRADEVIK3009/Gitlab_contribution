@@ -1032,8 +1032,7 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
 
     describe 'remove_project when default_project_deletion_protection is set to true' do
       before do
-        allow(Gitlab::CurrentSettings.current_application_settings)
-          .to receive(:default_project_deletion_protection) { true }
+        stub_application_setting(default_project_deletion_protection: true)
       end
 
       context 'with admin' do
@@ -1045,12 +1044,12 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
 
         context 'when admin mode disabled' do
           it { is_expected.to be_disallowed(:remove_project) }
-        end
 
-        context 'who owns the project' do
-          let(:project) { create(:project, :public, namespace: admin.namespace) }
+          context 'and admin owns the project' do
+            let_it_be(:project) { create(:project, :public, namespace: admin.namespace) }
 
-          it { is_expected.to be_disallowed(:remove_project) }
+            it { is_expected.to be_disallowed(:remove_project) }
+          end
         end
       end
 
@@ -3279,13 +3278,6 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
         end
       end
 
-      context 'for an admin member role with read_admin_dashboard true' do
-        let(:member_role_abilities) { [:read_admin_dashboard] }
-        let(:allowed_abilities) { %i[read_member_access_request] }
-
-        it_behaves_like 'admin custom roles abilities'
-      end
-
       context 'for an admin member role with read_admin_cicd true' do
         let(:member_role_abilities) { [:read_admin_cicd] }
         let(:allowed_abilities) { %i[read_project_metadata] }
@@ -4146,10 +4138,6 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
 
           context 'when user is not a member of the parent group' do
             context 'when the user has AI enabled via another group' do
-              before do
-                allow(current_user).to receive(:any_group_with_ai_chat_available?).and_return(true)
-              end
-
               context 'user can view project' do
                 it 'is allowed' do
                   is_expected.to be_allowed(:access_duo_chat)
@@ -4175,8 +4163,6 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
 
             context 'when the user has AI enabled through parent group' do
               it 'is allowed' do
-                allow(current_user).to receive(:any_group_with_ai_chat_available?).and_return(true)
-
                 is_expected.to be_allowed(:access_duo_chat)
               end
             end
@@ -4235,7 +4221,7 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
       end
     end
 
-    describe 'access_duo_nano_features' do
+    describe 'access_duo_core_features' do
       let_it_be(:current_user) { create(:user) }
       let_it_be_with_reload(:project) { create(:project, :public, group: group) }
 
@@ -4246,20 +4232,20 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
           stub_ee_application_setting(should_check_namespace_plan: true)
         end
 
-        context 'with a project in a group with Duo Nano enabled' do
+        context 'with a project in a group with Duo Core enabled' do
           before do
-            group.namespace_settings.reload.update!(duo_nano_features_enabled: true)
+            group.namespace_settings.reload.update!(duo_core_features_enabled: true)
           end
 
-          context 'with duo nano addon' do
-            include_context 'with duo nano addon'
+          context 'with duo core addon' do
+            include_context 'with duo core addon'
 
             context 'when user is a guest' do
               before do
                 group.add_guest(current_user)
               end
 
-              it { is_expected.to be_disallowed(:access_duo_nano_features) }
+              it { is_expected.to be_disallowed(:access_duo_core_features) }
             end
 
             context 'when user is a member of the project' do
@@ -4270,7 +4256,7 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
                   project.add_member(current_user, access_level)
                 end
 
-                it { is_expected.to be_allowed(:access_duo_nano_features) }
+                it { is_expected.to be_allowed(:access_duo_core_features) }
               end
             end
 
@@ -4280,7 +4266,7 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
                 project.add_reporter(current_user)
               end
 
-              it { is_expected.to be_allowed(:access_duo_nano_features) }
+              it { is_expected.to be_allowed(:access_duo_core_features) }
             end
           end
 
@@ -4288,22 +4274,22 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
             context context do
               include_context context
 
-              it { is_expected.to be_disallowed(:access_duo_nano_features) }
+              it { is_expected.to be_disallowed(:access_duo_core_features) }
             end
           end
         end
 
-        context 'with a project in a group with Duo Nano disabled' do
+        context 'with a project in a group with Duo Core disabled' do
           before do
-            group.namespace_settings.reload.update!(duo_nano_features_enabled: false)
+            group.namespace_settings.reload.update!(duo_core_features_enabled: false)
             project.add_member(current_user, :owner)
           end
 
-          ['with duo nano addon', 'with duo pro addon', 'with duo enterprise addon'].each do |context|
+          ['with duo core addon', 'with duo pro addon', 'with duo enterprise addon'].each do |context|
             context context do
               include_context context
 
-              it { is_expected.to be_disallowed(:access_duo_nano_features) }
+              it { is_expected.to be_disallowed(:access_duo_core_features) }
             end
           end
         end

@@ -44,7 +44,6 @@ module EE
         after_commit :track_ci_secrets_management_usage, on: :create
         delegate :service_specification, to: :runner_session, allow_nil: true
         delegate :secrets_provider?, to: :secrets_integration
-        delegate :variable_value, to: :secrets_integration
 
         scope :license_scan, -> { joins(:job_artifacts).merge(::Ci::JobArtifact.of_report_type(:license_scanning)) }
         scope :with_reports_of_type, ->(report_type) do
@@ -190,11 +189,7 @@ module EE
       end
 
       def secrets_integration
-        if ::Feature.enabled?(:enable_secrets_provider_check_on_pre_assign_runner_checks, project)
-          ::Ci::Secrets::Integration.new(variables: variables_encompassing_secrets_configs, project: project)
-        else
-          ::Ci::Secrets::Integration.new(variables: variables, project: project)
-        end
+        ::Ci::Secrets::Integration.new(variables: variables_encompassing_secrets_configs, project: project)
       end
 
       def playable?

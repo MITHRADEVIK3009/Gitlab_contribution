@@ -17,7 +17,7 @@ export const subgroupsAndProjects = {
             fullPath: 'flightjs/test-subgroup',
             avatarUrl: '/avatar.png',
             webUrl: 'http://gdk.test:3000/groups/flightjs/test-subgroup',
-            vulnerabilitySeveritiesCount: {
+            vulnerabilityNamespaceStatistic: {
               critical: 10,
               high: 10,
               low: 10,
@@ -38,7 +38,7 @@ export const subgroupsAndProjects = {
             fullPath: 'flightjs/security-reports-example',
             avatarUrl: null,
             webUrl: 'http://gdk.test:3000/flightjs/security-reports-example',
-            vulnerabilitySeveritiesCount: {
+            vulnerabilityStatistic: {
               critical: 10,
               high: 5,
               low: 4,
@@ -59,7 +59,7 @@ export const subgroupsAndProjects = {
             fullPath: 'flightjs/Flight',
             avatarUrl: null,
             webUrl: 'http://gdk.test:3000/flightjs/Flight',
-            vulnerabilitySeveritiesCount: {
+            vulnerabilityStatistic: {
               critical: 10,
               high: 0,
               low: 0,
@@ -71,6 +71,53 @@ export const subgroupsAndProjects = {
               enabled: ['SAST', 'SAST_ADVANCED'],
               pipelineRun: [],
             },
+          },
+        ],
+      },
+    },
+  },
+};
+
+export const groupWithSubgroups = {
+  data: {
+    group: {
+      id: 'gid://gitlab/Group/3',
+      name: 'A group',
+      fullPath: 'a-group',
+      avatarUrl: 'a_group_avatar.png',
+      descendantGroups: {
+        nodes: [
+          {
+            __typename: 'Group',
+            id: 'gid://gitlab/Group/31',
+            name: 'Subgroup with projects and subgroups',
+            projectsCount: 3,
+            descendantGroupsCount: 2,
+            fullPath: 'a-group/subgroup-with-projects-and-subgroups',
+          },
+          {
+            __typename: 'Group',
+            id: 'gid://gitlab/Group/32',
+            name: 'Subgroup with projects',
+            projectsCount: 2,
+            descendantGroupsCount: 0,
+            fullPath: 'a-group/subgroup-with-projects',
+          },
+          {
+            __typename: 'Group',
+            id: 'gid://gitlab/Group/33',
+            name: 'Subgroup with subgroups',
+            projectsCount: 0,
+            descendantGroupsCount: 3,
+            fullPath: 'a-group/subgroup-with-subgroups',
+          },
+          {
+            __typename: 'Group',
+            id: 'gid://gitlab/Group/34',
+            name: 'Empty subgroup',
+            projectsCount: 0,
+            descendantGroupsCount: 0,
+            fullPath: 'a-group/empty-subgroup',
           },
         ],
       },

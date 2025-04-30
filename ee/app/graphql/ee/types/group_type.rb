@@ -322,6 +322,13 @@ module EE
           resolver: ::Resolvers::Sbom::DependenciesResolver,
           description: 'Software dependencies used by projects under this group.'
 
+        field :dependency_aggregations, ::Types::Sbom::DependencyAggregationType.connection_type,
+          null: true,
+          experiment: { milestone: '18.0' },
+          authorize: :read_dependency,
+          resolver: ::Resolvers::Sbom::DependencyAggregationResolver,
+          description: 'Software dependencies used by projects under this group.'
+
         field :components,
           [::Types::Sbom::ComponentType],
           null: true,
@@ -330,17 +337,23 @@ module EE
           resolver: ::Resolvers::Sbom::ComponentResolver,
           experiment: { milestone: '17.5' }
 
+        field :component_versions,
+          ::Types::Sbom::ComponentVersionType.connection_type,
+          null: false,
+          authorize: :read_dependency,
+          description: 'Find software dependency versions by component name.',
+          resolver: ::Resolvers::Sbom::ComponentVersionResolver,
+          experiment: { milestone: '18.0' }
+
         field :custom_fields, ::Types::Issuables::CustomFieldType.connection_type,
           null: true,
-          description: 'Custom fields configured for the group. ' \
-            'Available only when feature flag `custom_fields_feature` is enabled.',
+          description: 'Custom fields configured for the group.',
           resolver: ::Resolvers::Issuables::CustomFieldsResolver,
           experiment: { milestone: '17.5' }
 
         field :custom_field, ::Types::Issuables::CustomFieldType,
           null: true,
-          description: 'A custom field configured for the group. ' \
-            'Available only when feature flag `custom_fields_feature` is enabled.',
+          description: 'A custom field configured for the group.',
           resolver: ::Resolvers::Issuables::CustomFieldResolver,
           experiment: { milestone: '17.6' }
 

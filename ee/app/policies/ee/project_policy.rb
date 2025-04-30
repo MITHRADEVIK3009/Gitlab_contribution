@@ -8,6 +8,7 @@ module EE
     prepended do
       include ReadonlyAbilities
       include ::Gitlab::Utils::StrongMemoize
+      include Vulnerabilities::AdvancedVulnerabilityManagementPolicy
 
       desc "User is a security policy bot on the project"
       condition(:security_policy_bot) { user&.security_policy_bot? && team_member? }
@@ -353,10 +354,6 @@ module EE
         enable :read_runner
       end
 
-      rule { admin_custom_role_enables_read_admin_dashboard }.policy do
-        enable :read_member_access_request
-      end
-
       rule { admin_custom_role_enables_read_admin_cicd }.policy do
         enable :read_project_metadata
       end
@@ -379,13 +376,13 @@ module EE
         Ability.allowed?(@user, :access_duo_chat)
       end
 
-      condition(:duo_nano_available_for_user, scope: :user) do
-        @user.any_root_namespace_with_duo_nano_add_on?
+      condition(:duo_core_available_for_user, scope: :user) do
+        @user.any_root_namespace_with_duo_core_add_on?
       end
 
       condition(:duo_features_enabled, scope: :subject) { @subject.duo_features_enabled }
 
-      condition(:duo_nano_features_enabled, scope: :subject) { @subject.namespace.duo_nano_features_enabled? }
+      condition(:duo_core_features_enabled, scope: :subject) { @subject.namespace.duo_core_features_enabled? }
 
       rule { visual_review_bot }.policy do
         prevent_all
@@ -804,11 +801,6 @@ module EE
         !::Gitlab::IpRestriction::Enforcer.new(subject.group).allows_current_ip? if subject.group
       end
 
-      condition(:owner_cannot_destroy_project, scope: :global) do
-        ::Gitlab::CurrentSettings.current_application_settings
-          .default_project_deletion_protection
-      end
-
       rule { custom_role_enables_archive_project }.policy do
         enable :archive_project
       end
@@ -1122,7 +1114,7 @@ module EE
 
       rule { can?(:read_project) & duo_features_enabled }.enable :access_duo_features
 
-      rule { can?(:read_project) & duo_nano_features_enabled & duo_nano_available_for_user }.enable :access_duo_nano_features
+      rule { can?(:read_project) & duo_core_features_enabled & duo_core_available_for_user }.enable :access_duo_core_features
 
       desc "Project has saved replies support"
       condition(:supports_saved_replies) do

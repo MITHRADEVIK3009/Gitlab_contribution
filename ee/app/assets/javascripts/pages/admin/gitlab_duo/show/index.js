@@ -14,10 +14,12 @@ export function mountGitlabDuoHomeApp() {
     addDuoProSeatsUrl,
     duoSeatUtilizationPath,
     isBulkAddOnAssignmentEnabled,
+    isDuoBaseAccessAllowed,
     subscriptionName,
     subscriptionStartDate,
     subscriptionEndDate,
     duoConfigurationPath,
+    duoSelfHostedPath,
     duoAvailability,
     directCodeSuggestionsEnabled,
     experimentFeaturesEnabled,
@@ -28,6 +30,8 @@ export function mountGitlabDuoHomeApp() {
     amazonQReady,
     amazonQAutoReviewEnabled,
     amazonQConfigurationPath,
+    canManageSelfHostedModels,
+    areDuoCoreFeaturesEnabled,
   } = el.dataset;
 
   return new Vue({
@@ -39,10 +43,12 @@ export function mountGitlabDuoHomeApp() {
       addDuoProHref: addDuoProSeatsUrl,
       duoSeatUtilizationPath,
       isBulkAddOnAssignmentEnabled: parseBoolean(isBulkAddOnAssignmentEnabled),
+      isDuoBaseAccessAllowed: parseBoolean(isDuoBaseAccessAllowed),
       subscriptionName,
       subscriptionStartDate,
       subscriptionEndDate,
       duoConfigurationPath,
+      duoSelfHostedPath,
       duoAvailability,
       directCodeSuggestionsEnabled: parseBoolean(directCodeSuggestionsEnabled),
       experimentFeaturesEnabled: parseBoolean(experimentFeaturesEnabled),
@@ -53,6 +59,8 @@ export function mountGitlabDuoHomeApp() {
       amazonQReady: parseBoolean(amazonQReady),
       amazonQAutoReviewEnabled: parseBoolean(amazonQAutoReviewEnabled),
       amazonQConfigurationPath,
+      canManageSelfHostedModels,
+      areDuoCoreFeaturesEnabled: parseBoolean(areDuoCoreFeaturesEnabled),
     },
     render: (h) => h(GitlabDuoHome),
   });

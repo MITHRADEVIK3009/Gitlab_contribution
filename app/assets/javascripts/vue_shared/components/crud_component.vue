@@ -105,7 +105,7 @@ export default {
   data() {
     return {
       isCollapsed:
-        this.collapsed ||
+        (this.collapsed && !this.persistCollapsedState) ||
         (this.persistCollapsedState &&
           localStorage.getItem(this.getLocalStorageKeyName()) === 'true'),
       isFormVisible: false,
@@ -146,6 +146,11 @@ export default {
   },
   mounted() {
     if (this.persistCollapsedState) {
+      // If collapsed by default and not yet toggled.
+      if (this.collapsed && localStorage.getItem(this.getLocalStorageKeyName()) === null) {
+        this.isCollapsed = true;
+      }
+
       if (localStorage.getItem(this.getLocalStorageKeyName()) === 'true') {
         this.$emit('collapsed');
       } else {
@@ -192,7 +197,7 @@ export default {
     :class="{ 'gl-mt-5': isCollapsible }"
   >
     <header
-      class="crud-header gl-border-b gl-relative gl-flex gl-flex-wrap gl-justify-between gl-gap-x-5 gl-gap-y-2 gl-rounded-t-base gl-border-section gl-bg-section gl-px-5 gl-py-4"
+      class="crud-header gl-border-b gl-relative gl-flex gl-flex-wrap gl-justify-between gl-gap-x-5 gl-gap-y-2 gl-rounded-t-base gl-border-section gl-bg-section gl-px-5 gl-py-4 md:gl-flex-nowrap"
       :class="[
         headerClass,
         {

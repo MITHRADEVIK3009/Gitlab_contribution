@@ -6,7 +6,7 @@ module EE
       extend ::Gitlab::Utils::Override
 
       GLM_PARAMS = [:glm_source, :glm_content].freeze
-      PASSED_THROUGH_PARAMS = [:registration_objective, :jobs_to_be_done_other].freeze
+      PASSED_THROUGH_PARAMS = [:jobs_to_be_done_other].freeze
 
       attr_reader :registration_type, :user_return_to
 
@@ -93,7 +93,7 @@ module EE
       end
 
       def setup_for_company?
-        ::Gitlab::Utils.to_boolean(params[:setup_for_company], default: false)
+        ::Gitlab::Utils.to_boolean(params[:onboarding_status_setup_for_company], default: false)
       end
 
       override :registration_omniauth_params

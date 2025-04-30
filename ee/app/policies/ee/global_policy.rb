@@ -20,11 +20,7 @@ module EE
       end
 
       condition(:top_level_group_creation_enabled) do
-        if ::Gitlab.com?
-          ::Feature.enabled?(:top_level_group_creation_enabled, type: :ops)
-        else
-          true
-        end
+        ::Gitlab::CurrentSettings.top_level_group_creation_enabled?
       end
 
       condition(:clickhouse_main_database_available) do
@@ -131,6 +127,10 @@ module EE
         end
       end
 
+      condition(:duo_core_features_available) do
+        License.duo_core_features_available?
+      end
+
       rule { ~anonymous & remote_development_feature_licensed }.policy do
         enable :access_workspaces_feature
       end
@@ -160,7 +160,8 @@ module EE
       rule { admin & custom_roles_allowed }.policy do
         enable :admin_member_role
         enable :view_member_roles
-        enable :read_admin_member_role
+        enable :read_admin_role
+        enable :create_admin_role
       end
 
       rule { admin & default_roles_assignees_allowed }.policy do
@@ -235,6 +236,10 @@ module EE
       end
 
       rule { custom_role_enables_read_admin_users }.enable :read_admin_users
+
+      rule { admin & duo_core_features_available }.policy do
+        enable :manage_duo_core_settings
+      end
     end
 
     def duo_chat

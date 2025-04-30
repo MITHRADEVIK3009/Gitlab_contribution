@@ -33,6 +33,7 @@ export default {
       error: '',
       year,
       selectedMonth: month, // 0-based month index
+      currentMonth: month, // This is to separate the one from the dropdown and the one from the single stat
       ciDedicatedInstanceRunnerUsage: [],
       dedicatedInstanceRunnerUsageMonth: [],
       runnerFilters: null,
@@ -85,12 +86,19 @@ export default {
     runnerFilters: {
       query: getDedicatedInstanceRunnerFilters,
       update(res) {
-        this.selectedRunnerForMonth = res?.ciDedicatedHostedRunnerFilters?.runners.nodes[0].id;
-        this.selectedRunnerNamespace = res?.ciDedicatedHostedRunnerFilters?.runners.nodes[0].id;
+        const allRunners = [
+          ...(res?.ciDedicatedHostedRunnerFilters?.runners.nodes || []),
+          ...(res?.ciDedicatedHostedRunnerFilters?.deletedRunners.nodes || []),
+        ];
+
+        if (allRunners.length >= 0) {
+          this.selectedRunnerForMonth = allRunners[0].id;
+          this.selectedRunnerNamespace = allRunners[0].id;
+        }
 
         return {
           years: res?.ciDedicatedHostedRunnerFilters?.years || [],
-          runners: res?.ciDedicatedHostedRunnerFilters?.runners.nodes || [],
+          runners: allRunners || [],
         };
       },
       error(error) {
@@ -134,7 +142,7 @@ export default {
       return this.$apollo.queries.dedicatedInstanceRunnerUsageMonth.loading;
     },
     monthlyUsage() {
-      return this.dedicatedInstanceRunnerUsageMonth[0]?.computeMinutes || 0;
+      return this.dedicatedInstanceRunnerUsageMonth[this.currentMonth]?.computeMinutes || 0;
     },
   },
   methods: {
@@ -166,7 +174,7 @@ export default {
           :runners="runners"
           @runnerSelected="updateSelectedRunnerUsageByMonth"
         >
-          <gl-form-group class="gl-mr-4" :label="s__('UsageQuota|Filter chart by year')">
+          <gl-form-group class="gl-mr-4" :label="__('Year')">
             <gl-collapsible-listbox
               v-model="selectedYear"
               :items="years"
@@ -190,7 +198,7 @@ export default {
           :runners="runners"
           @runnerSelected="updatedSelectedRunnerUsageByNamespace"
         >
-          <gl-form-group class="gl-mr-4" :label="s__('UsageQuota|Filter list by month')">
+          <gl-form-group class="gl-mr-4" :label="__('Month')">
             <gl-collapsible-listbox
               v-model="selectedMonth"
               :items="months"

@@ -19,6 +19,14 @@ RSpec.describe API::Tags, feature_category: :source_code_management do
   describe 'GET /projects/:id/repository/tags', :use_clean_rails_memory_store_caching do
     let(:route) { "/projects/#{project_id}/repository/tags" }
 
+    it_behaves_like 'enforcing job token policies', :read_repository,
+      allow_public_access_for_enabled_project_features: :repository do
+      let(:user) { developer }
+      let(:request) do
+        get api(route), params: { job_token: target_job.token }
+      end
+    end
+
     context 'sorting' do
       let(:current_user) { user }
 
@@ -152,6 +160,17 @@ RSpec.describe API::Tags, feature_category: :source_code_management do
       it_behaves_like '403 response' do
         let(:request) { get api(route, guest) }
       end
+    end
+
+    context 'when authenticated', 'with JOB-TOKEN' do
+      job = create(:ci_build, :running, project: project, user: maintainer)
+
+      get api(route), params: { job_token: job.token }
+
+      expect(response).to have_gitlab_http_status(:ok)
+      expect(response).to match_response_schema('public_api/v4/tags')
+      expect(response).to include_pagination_headers
+      expect(json_response.map { |r| r['name'] }).to include(tag_name)
     end
 
     context 'with releases' do
@@ -308,6 +327,14 @@ RSpec.describe API::Tags, feature_category: :source_code_management do
   describe 'GET /projects/:id/repository/tags/:tag_name' do
     let(:route) { "/projects/#{project_id}/repository/tags/#{tag_name}" }
 
+    it_behaves_like 'enforcing job token policies', :read_repository,
+      allow_public_access_for_enabled_project_features: :repository do
+      let(:user) { developer }
+      let(:request) do
+        get api(route), params: { job_token: target_job.token }
+      end
+    end
+
     shared_examples_for 'repository tag' do
       it 'returns the repository branch' do
         get api(route, current_user)
@@ -403,6 +430,14 @@ RSpec.describe API::Tags, feature_category: :source_code_management do
   describe 'POST /projects/:id/repository/tags' do
     let(:tag_name) { 'new_tag' }
     let(:route) { "/projects/#{project_id}/repository/tags" }
+
+    it_behaves_like 'enforcing job token policies', :admin_repository,
+      allow_public_access_for_enabled_project_features: :repository do
+      let(:user) { developer }
+      let(:request) do
+        post api(route), params: { tag_name: tag_name, ref: 'master', job_token: target_job.token }
+      end
+    end
 
     shared_examples_for 'repository new tag' do
       it 'creates a new tag' do
@@ -502,6 +537,14 @@ RSpec.describe API::Tags, feature_category: :source_code_management do
   describe 'DELETE /projects/:id/repository/tags/:tag_name' do
     let(:route) { "/projects/#{project_id}/repository/tags/#{tag_name}" }
 
+    it_behaves_like 'enforcing job token policies', :admin_repository,
+      allow_public_access_for_enabled_project_features: :repository do
+      let(:user) { developer }
+      let(:request) do
+        delete api(route), params: {job_token: target_job.token }
+      end
+    end
+
     before do
       allow_next_instance_of(Repository) do |instance|
         allow(instance).to receive(:rm_tag).and_return(true)
@@ -598,6 +641,14 @@ RSpec.describe API::Tags, feature_category: :source_code_management do
     let_it_be(:project) { create(:project, :repository, :public) }
     let(:project_id) { project.id }
     let(:route) { "/projects/#{project_id}/repository/tags/#{tag_name}/signature" }
+
+    it_behaves_like 'enforcing job token policies', :read_repository,
+      allow_public_access_for_enabled_project_features: :repository do
+      let(:user) { developer }
+      let(:request) do
+        get api(route), params: { job_token: target_job.token }
+      end
+    end
 
     context 'when tag does not exist' do
       let(:tag_name) { 'unknown' }

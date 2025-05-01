@@ -967,7 +967,7 @@
               "type": "object",
               "markdownDescription": "Defines the secret version to be fetched from AWS Secrets Manager. Name refers to the secret arn in AWS Secrets Manager. Version refers to the desired secret version (defaults to 'AWSCURRENT').",
               "properties": {
-                "name": {
+                "secret_id": {
                   "type": "string"
                 },
                 "version_id": {

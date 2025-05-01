@@ -13,7 +13,7 @@ RSpec.describe Gitlab::Ci::Config::Entry::AwsSecretsManager::Secret, feature_cat
     context 'when all config value is correct' do
       let(:config) do
         {
-          name: 'name',
+          secret_id: 'name',
           version_id: 'a1b2c3d4-5678-90ab-cdef-EXAMPLEaaaaa',
           version_stage: 'AWSCURRENT',
           region: 'us-west-2'
@@ -23,10 +23,10 @@ RSpec.describe Gitlab::Ci::Config::Entry::AwsSecretsManager::Secret, feature_cat
       it { expect(entry).to be_valid }
     end
 
-    context 'when name is nil' do
+    context 'when secret_id is nil' do
       let(:config) do
         {
-          name: nil,
+          secret_id: nil,
           version_id: 'a1b2c3d4-5678-90ab-cdef-EXAMPLEaaaaa',
           version_stage: 'AWSCURRENT',
           region: 'us-west-2'
@@ -37,14 +37,32 @@ RSpec.describe Gitlab::Ci::Config::Entry::AwsSecretsManager::Secret, feature_cat
 
       it 'reports error' do
         expect(entry.errors)
-          .to include 'secret name can\'t be blank'
+          .to include 'secret secret_id can\'t be blank'
+      end
+    end
+
+    context 'when secret_id is not string' do
+      let(:config) do
+        {
+          secret_id: 5,
+          version_id: 'a1b2c3d4-5678-90ab-cdef-EXAMPLEaaaaa',
+          version_stage: 'AWSCURRENT',
+          region: 'us-west-2'
+        }
+      end
+
+      it { expect(entry).not_to be_valid }
+
+      it 'reports error' do
+        expect(entry.errors)
+          .to include 'secret secret_id should be a string'
       end
     end
 
     context 'when optional config is not defined' do
       let(:config) do
         {
-          name: 'name',
+          secret_id: 'name',
           version_id: nil,
           version_stage: nil,
           region: nil
@@ -81,7 +99,7 @@ RSpec.describe Gitlab::Ci::Config::Entry::AwsSecretsManager::Secret, feature_cat
     context 'when config is valid' do
       let(:config) do
         {
-          name: 'name',
+          secret_id: 'name',
           version_id: 'a1b2c3d4-5678-90ab-cdef-EXAMPLEaaaaa',
           version_stage: 'AWSCURRENT',
           region: 'us-west-2'

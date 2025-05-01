@@ -217,7 +217,7 @@ RSpec.describe Gitlab::Ci::Config::Entry::Secret, feature_category: :secrets_man
           let(:config) do
             {
               aws_secrets_manager: {
-                name: 'name',
+                secret_id: 'name',
                 version_id: 'a1b2c3d4-5678-90ab-cdef-EXAMPLEaaaaa',
                 version_stage: 'AWSCURRENT',
                 region: 'us-west-2'
@@ -230,7 +230,7 @@ RSpec.describe Gitlab::Ci::Config::Entry::Secret, feature_category: :secrets_man
             it 'returns secret configuration' do
               expected_result = {
                 aws_secrets_manager: {
-                  name: 'name',
+                  secret_id: 'name',
                   version_id: 'a1b2c3d4-5678-90ab-cdef-EXAMPLEaaaaa',
                   version_stage: 'AWSCURRENT',
                   region: 'us-west-2'
@@ -253,7 +253,7 @@ RSpec.describe Gitlab::Ci::Config::Entry::Secret, feature_category: :secrets_man
           let(:config) do
             {
               aws_secrets_manager: {
-                name: 'name',
+                secret_id: 'name',
                 version_id: nil,
                 version_stage: nil,
                 region: nil

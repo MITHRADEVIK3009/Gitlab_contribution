@@ -249,10 +249,8 @@ RSpec.describe 'Group', :with_current_organization, feature_category: :groups_an
 
       it 'creates private subgroup' do
         fill_in 'Subgroup name', with: 'bar'
+        wait_for_requests
         click_button 'foo'
-
-        find_by_testid('select_group_dropdown_item').click
-
         find('li[role="option"]', text: 'foo2').click
 
         expect(page).not_to have_selector('li[role="option"]', text: 'foo3')

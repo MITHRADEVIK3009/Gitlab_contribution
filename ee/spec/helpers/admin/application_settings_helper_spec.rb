@@ -82,7 +82,8 @@ RSpec.describe Admin::ApplicationSettingsHelper, feature_category: :ai_abstracti
             can_manage_self_hosted_models: expected_can_manage_self_hosted_models.to_s,
             ai_gateway_url: ai_gateway_url,
             duo_chat_expiration_column: duo_chat_expiration_column,
-            duo_chat_expiration_days: duo_chat_expiration_days.to_s
+            duo_chat_expiration_days: duo_chat_expiration_days.to_s,
+            is_duo_base_access_allowed: 'true'
           }
         end
 
@@ -108,7 +109,7 @@ RSpec.describe Admin::ApplicationSettingsHelper, feature_category: :ai_abstracti
           allow(License).to receive_message_chain(:current, :premium?).and_return(premium)
 
           allow(::GitlabSubscriptions::AddOnPurchase)
-            .to receive_message_chain(:for_duo_enterprise, :active, :exists?)
+            .to receive_message_chain(:for_self_managed, :for_duo_enterprise, :active, :exists?)
             .and_return(duo_ent_purchased)
 
           allow(::Ai::Setting).to receive_message_chain(:instance, :ai_gateway_url).and_return(ai_gateway_url)
@@ -120,6 +121,16 @@ RSpec.describe Admin::ApplicationSettingsHelper, feature_category: :ai_abstracti
 
         it "returns the expected data" do
           is_expected.to eq(expected_settings_helper_data)
+        end
+
+        context 'with feature flag allow_duo_base_access set to false' do
+          before do
+            stub_feature_flags(allow_duo_base_access: false)
+          end
+
+          it 'sets is_duo_base_access_allowed to false' do
+            expect(helper.ai_settings_helper_data).to include(is_duo_base_access_allowed: 'false')
+          end
         end
       end
 
@@ -279,6 +290,10 @@ RSpec.describe Admin::ApplicationSettingsHelper, feature_category: :ai_abstracti
         allow(GitlabSubscriptions::AddOnPurchase).to receive_message_chain(
           :for_self_managed, :for_duo_pro_or_duo_enterprise, :last
         ).and_return(duo_purchase)
+
+        allow(GitlabSubscriptions::AddOnPurchase).to receive_message_chain(
+          :for_self_managed, :for_duo_enterprise, :active, :exists?
+        ).and_return(true)
       end
 
       it 'includes the correct values' do

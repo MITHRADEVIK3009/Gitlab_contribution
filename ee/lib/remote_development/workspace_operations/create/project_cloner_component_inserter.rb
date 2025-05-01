@@ -27,7 +27,7 @@ module RemoteDevelopment
           settings => {
             project_cloner_image: String => image,
           }
-          project_cloning_successful_file = "#{volume_path}/#{PROJECT_CLONING_SUCCESSFUL_FILENAME}"
+          project_cloning_successful_file = "#{volume_path}/#{PROJECT_CLONING_SUCCESSFUL_FILE_NAME}"
 
           # TODO: https://gitlab.com/gitlab-org/gitlab/-/issues/408448
           #       replace the alpine/git docker image with one that is published by gitlab for security / reliability
@@ -61,8 +61,8 @@ module RemoteDevelopment
               # command has been overridden here as the default command in the alpine/git
               # container invokes git directly
               command: %w[/bin/sh -c],
-              memoryLimit: "512Mi",
-              memoryRequest: "256Mi",
+              memoryLimit: "1000Mi",
+              memoryRequest: "500Mi",
               cpuLimit: "500m",
               cpuRequest: "100m"
             }

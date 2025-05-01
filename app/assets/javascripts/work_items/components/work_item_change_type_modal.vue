@@ -6,6 +6,7 @@ import { __, s__, sprintf } from '~/locale';
 import { findDesignsWidget, getParentGroupName, isMilestoneWidget } from '~/work_items/utils';
 import glFeatureFlagMixin from '~/vue_shared/mixins/gl_feature_flags_mixin';
 import {
+  NAME_TO_TEXT_LOWERCASE_MAP,
   NAME_TO_TEXT_MAP,
   ALLOWED_CONVERSION_TYPES,
   sprintfWorkItem,
@@ -28,6 +29,7 @@ export default {
     GlAlert,
   },
   mixins: [glFeatureFlagMixin()],
+  inject: ['hasSubepicsFeature'],
   actionCancel: {
     text: __('Cancel'),
   },
@@ -352,7 +354,9 @@ export default {
       this.warningMessage = '';
       this.valueNotPresentWarning = '';
 
-      if (this.hasParent) {
+      const isEpicWithSubepicsFeature =
+        this.parentWorkItemType === WORK_ITEM_TYPE_NAME_EPIC && this.hasSubepicsFeature;
+      if (this.hasParent && !isEpicWithSubepicsFeature) {
         this.warningMessage = sprintfWorkItem(
           s__(
             'WorkItem|Parent item type %{parentWorkItemType} is not supported on %{workItemType}. Remove the parent item to change type.',
@@ -372,7 +376,7 @@ export default {
           ),
           {
             workItemType: NAME_TO_TEXT_MAP[this.selectedWorkItemType.name],
-            childItemType: this.allowedChildTypes?.[0]?.name?.toLocaleLowerCase(),
+            childItemType: NAME_TO_TEXT_LOWERCASE_MAP[this.allowedChildTypes?.[0]?.name],
           },
         );
 

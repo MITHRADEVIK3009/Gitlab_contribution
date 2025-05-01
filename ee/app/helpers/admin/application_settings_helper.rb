@@ -89,7 +89,8 @@ module Admin
         can_manage_self_hosted_models: can_manage_self_hosted_models.to_s,
         ai_gateway_url: ai_gateway_url,
         duo_chat_expiration_column: current_application_settings.duo_chat_expiration_column,
-        duo_chat_expiration_days: current_application_settings.duo_chat_expiration_days.to_s
+        duo_chat_expiration_days: current_application_settings.duo_chat_expiration_days.to_s,
+        is_duo_base_access_allowed: Feature.enabled?(:allow_duo_base_access, :instance).to_s
       }
     end
 
@@ -97,7 +98,7 @@ module Admin
 
     def can_manage_self_hosted_models?
       has_required_license = ::License.current&.ultimate? || ::License.current&.premium?
-      has_duo_enterprise = ::GitlabSubscriptions::AddOnPurchase.for_duo_enterprise.active.exists?
+      has_duo_enterprise = ::GitlabSubscriptions::AddOnPurchase.for_self_managed.for_duo_enterprise.active.exists?
 
       has_required_license && has_duo_enterprise
     end

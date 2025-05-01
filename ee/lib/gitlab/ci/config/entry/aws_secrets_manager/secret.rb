@@ -9,21 +9,31 @@ module Gitlab
             include ::Gitlab::Config::Entry::Validatable
             include ::Gitlab::Config::Entry::Attributable
 
-            ALLOWED_KEYS = %i[name version_id version_stage region].freeze
+            ALLOWED_KEYS = %i[secret_id version_id version_stage region].freeze
 
             attributes ALLOWED_KEYS
 
             validations do
               validates :config, type: Hash, allowed_keys: ALLOWED_KEYS
-              validates :name, presence: true, type: String
+              validate :validate_secret_id
               validates :version_id, type: String, allow_nil: true
               validates :version_stage, type: String, allow_nil: true
               validates :region, type: String, allow_nil: true
             end
 
+            def validate_secret_id
+              # We have to override the error messages otherwise the '_id' is stripped off
+              if secret_id.blank?
+                validator.errors.add(:base, "secret_id can't be blank")
+                return
+              end
+
+              validator.errors.add(:base, "secret_id should be a string") unless secret_id.is_a?(String)
+            end
+
             def value
               {
-                name: name,
+                secret_id: secret_id,
                 version_id: version_id,
                 version_stage: version_stage,
                 region: region

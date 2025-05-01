@@ -865,7 +865,7 @@ RSpec.describe Ci::Build, :saas, feature_category: :continuous_integration do
         aws_secrets_manager: {
           PASSWORD_4: {
             aws_secrets_manager: {
-              name: 'my-secret'
+              secret_id: 'my-secret'
             },
             token: '$ID_TOKEN'
           }

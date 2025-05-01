@@ -69,9 +69,9 @@ RSpec.describe Ci::Secrets::Integration, feature_category: :secrets_management d
     end
 
     context 'with AWS Secrets Manager' do
-      context 'when the AWS_SECRETS_MANAGER_ROLE is set' do
+      context 'when the AWS_ROLE_ARN is set' do
         before do
-          project.variables.create!(key: 'AWS_SECRETS_MANAGER_ROLE', value: 'role_arn')
+          project.variables.create!(key: 'AWS_ROLE_ARN', value: 'role_arn')
         end
 
         it { is_expected.to eq(true) }

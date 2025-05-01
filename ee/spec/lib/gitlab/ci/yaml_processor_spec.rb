@@ -397,6 +397,37 @@ RSpec.describe Gitlab::Ci::YamlProcessor, feature_category: :pipeline_compositio
         })
       end
     end
+
+    context 'on AWS Secrets Manager' do
+      let(:secrets) do
+        {
+          DATABASE_PASSWORD: {
+            aws_secrets_manager: {
+              secret_id: 'key'
+            },
+            token: '$TEST_ID_TOKEN'
+          }
+        }
+      end
+
+      let(:config) { { deploy_to_production: { stage: 'deploy', script: ['echo'], secrets: secrets } } }
+
+      it "returns secrets info" do
+        secrets = result.builds.first.fetch(:secrets)
+
+        expect(secrets).to eq({
+          DATABASE_PASSWORD: {
+            aws_secrets_manager: {
+              secret_id: 'key',
+              version_id: nil,
+              version_stage: nil,
+              region: nil
+            },
+            token: '$TEST_ID_TOKEN'
+          }
+        })
+      end
+    end
   end
 
   describe 'identity', feature_category: :secrets_management do

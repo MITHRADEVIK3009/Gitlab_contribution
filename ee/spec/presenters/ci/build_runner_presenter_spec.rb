@@ -334,7 +334,7 @@ RSpec.describe Ci::BuildRunnerPresenter, feature_category: :secrets_management d
           {
             DATABASE_PASSWORD: {
               aws_secrets_manager: {
-                name: 'arn:aws:secretsmanager:us-west-2:123456789012:fake:MySecret1-a1b2c3',
+                secret_id: 'arn:aws:secretsmanager:us-west-2:123456789012:fake:MySecret1-a1b2c3',
                 version_id: 'a1b2c3d4-5678-90ab-cdef-EXAMPLEaaaaa',
                 version_stage: 'AWSCURRENT',
                 region: 'us-west-2'
@@ -347,15 +347,15 @@ RSpec.describe Ci::BuildRunnerPresenter, feature_category: :secrets_management d
         let(:aws_secrets_manager_server) { presenter.secrets_configuration.dig('DATABASE_PASSWORD', 'aws_secrets_manager', 'server') }
 
         context 'AWS Secrets Manager role arn' do
-          context 'AWS_SECRETS_MANAGER_ROLE CI variable is present' do
+          context 'AWS_ROLE_ARN CI variable is present' do
             it 'returns the value' do
-              create(:ci_variable, project: ci_build.project, key: 'AWS_SECRETS_MANAGER_ROLE', value: '1234')
+              create(:ci_variable, project: ci_build.project, key: 'AWS_ROLE_ARN', value: '1234')
 
               expect(aws_secrets_manager_server.fetch('role_arn')).to eq('1234')
             end
           end
 
-          context 'AWS_SECRETS_MANAGER_ROLE CI variable is not present' do
+          context 'AWS_ROLE_ARN CI variable is not present' do
             it 'returns nil' do
               expect(aws_secrets_manager_server.fetch('role_arn')).to eq(nil)
             end

@@ -331,6 +331,8 @@ export default {
               searchable
               search-placeholder="Search groups"
               no-results-text="No matches found"
+              class="gl-grow"
+              block
               @shown="handleDropdownShown"
               @select="handleDropdownItemClick"
             />

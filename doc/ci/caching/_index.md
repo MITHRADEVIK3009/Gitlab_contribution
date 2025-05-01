@@ -493,11 +493,27 @@ test:
     - go test ./... -v -short
 ```
 
-### Cache curl downloads
+### Cache cURL downloads
 
 If your project uses [cURL](https://curl.se/) to download dependencies or files,
-you can cache the downloaded content. The files are automatically updated when
-newer downloads are available.
+you can cache the downloaded content to save time and bandwidth.
+
+```yaml
+job:
+  script:
+    - '[[ -f .curl-cache/caching.md ]] || curl --output .curl-cache/caching.md "https://docs.gitlab.com/ci/caching/"'
+  cache:
+    paths:
+      - .curl-cache/
+```
+
+In this example, we check if the file `.curl-cache/caching.md` exists and only run the cURL command if it doesn't exist.
+This check ensures we only download the file if it is not available in the cache.
+
+Note that this approach only updates files when the cache is invalidated or cleared.
+The cached files won't be automatically updated when newer versions become available online.
+
+If you want to automatically update your cache when newer downloads are available, you can use builtin cURL features.
 
 ```yaml
 job:
@@ -508,10 +524,10 @@ job:
       - .curl-cache/
 ```
 
-In this example cURL downloads a file from a webserver and saves it to a local file in `.curl-cache/`.
+In this example, cURL downloads a file from a webserver and saves it to a local file in `.curl-cache/`.
 The `--remote-time` flag saves the last modification time reported by the server,
 and cURL compares it to the timestamp of the cached file with `--time-cond`. If the remote file has
-a more recent timestamp the local cache is automatically updated.
+a more recent timestamp, the local cache is automatically updated.
 
 ## Availability of the cache
 

@@ -172,3 +172,24 @@ and replace it internally:
     application_setting.update(ci_jwt_signing_key: key)
   end
 ```
+
+### `401: unauthorized` status code
+
+This error indicates that the authentication request failed. When using OpenID Connect (OIDC) authentication from GitLab pipelines to external services like JFrog Artifactory, `401 Unauthorized` errors can occur due to several common reasons:
+
+#### ✅ Common Causes
+- Using a deprecated token such as `$CI_JOB_JWT_V2` instead of [declaring an ID token](../yaml/id_tokens.md#declare-an-id-token-in-your-ci-job). See also [old versions of JSON Web Tokens are deprecated](../../update/deprecations/#old-versions-of-json-web-tokens-are-deprecated) for why `$CI_JOB_JWT_V2` is no longer supported
+- Mismatched `provider_name` values between your `.gitlab-ci.yml` file and the OIDC Identity Provider configuration on the external service.
+- Missing or mismatched `aud` (audience) claim between GitLab's issued ID token and what the external service expects.
+- Forgetting to enable or configure the `id_tokens:` block in the GitLab CI/CD job.
+
+To confirm what’s going wrong, decode the token inside your job:
+
+```bash
+echo $OIDC_TOKEN | cut -d '.' -f2 | base64 -d | jq .
+```
+
+Check for:
+- `aud` matches the expected audience (e.g., the external service’s URL).
+- `sub` is mapped in the service’s Identity Provider settings.
+- `preferred_username` is not present by default in GitLab ID tokens.

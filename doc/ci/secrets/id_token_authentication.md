@@ -175,7 +175,7 @@ and replace it internally:
 
 ### `401: unauthorized` status code
 
-This error indicates that the authentication request failed. When using OpenID Connect (OIDC) authentication from GitLab pipelines to external services like JFrog Artifactory, `401 Unauthorized` errors can occur due to several common reasons:
+This error indicates that the authentication request failed. When using OpenID Connect (OIDC) authentication from GitLab pipelines to external services, `401 Unauthorized` errors can occur due to several common reasons:
 
 #### ✅ Common Causes
 - Using a deprecated token such as `$CI_JOB_JWT_V2` instead of [declaring an ID token](../yaml/id_tokens.md#declare-an-id-token-in-your-ci-job). See also [old versions of JSON Web Tokens are deprecated](../../update/deprecations/#old-versions-of-json-web-tokens-are-deprecated) for why `$CI_JOB_JWT_V2` is no longer supported

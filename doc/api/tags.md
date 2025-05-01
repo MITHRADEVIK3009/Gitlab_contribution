@@ -17,9 +17,9 @@ title: Tags API
 
 For authentication, the Tags API accepts either:
 
-- A [personal access token](../../user/profile/personal_access_tokens.md) using the
+- A [personal access token](../user/profile/personal_access_tokens.md) using the
   `PRIVATE-TOKEN` header.
-- The [GitLab CI/CD job token](../../ci/jobs/ci_job_token.md) `$CI_JOB_TOKEN` using
+- The [GitLab CI/CD job token](../ci/jobs/ci_job_token.md) `$CI_JOB_TOKEN` using
   the `JOB-TOKEN` header.
 
 ## List project repository tags
@@ -28,7 +28,7 @@ For authentication, the Tags API accepts either:
 
 - `version` value for the `order_by` attribute [introduced](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/95150) in GitLab 15.4.
 - `created_at` response attribute [introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/451011) in GitLab 16.11.
-- `$CI_JOB_TOKEN` support [introduced](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/189929) in Gitlab 18.0.
+- `$CI_JOB_TOKEN` support [introduced](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/189929) in GitLab 18.0.
 
 {{< /history >}}
 
@@ -99,7 +99,7 @@ Example Response:
 {{< history >}}
 
 - `created_at` response attribute [introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/451011) in GitLab 16.11.
-- `$CI_JOB_TOKEN` support [introduced](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/189929) in Gitlab 18.0.
+- `$CI_JOB_TOKEN` support [introduced](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/189929) in GitLab 18.0.
 
 {{< /history >}}
 
@@ -156,7 +156,7 @@ Example Response:
 {{< history >}}
 
 - `created_at` response attribute [introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/451011) in GitLab 16.11.
-- `$CI_JOB_TOKEN` support [introduced](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/189929) in Gitlab 18.0.
+- `$CI_JOB_TOKEN` support [introduced](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/189929) in GitLab 18.0.
 
 {{< /history >}}
 
@@ -227,7 +227,7 @@ Errors return status code `405` with an explanatory error message.
 
 {{< history >}}
 
-- `$CI_JOB_TOKEN` support [introduced](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/189929) in Gitlab 18.0.
+- `$CI_JOB_TOKEN` support [introduced](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/189929) in GitLab 18.0.
 
 {{< /history >}}
 
@@ -249,7 +249,7 @@ Parameters:
 {{< history >}}
 
 - [Introduced](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/106578) in GitLab 15.7.
-- `$CI_JOB_TOKEN` support [introduced](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/189929) in Gitlab 18.0.
+- `$CI_JOB_TOKEN` support [introduced](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/189929) in GitLab 18.0.
 
 {{< /history >}}
 

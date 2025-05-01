@@ -10,7 +10,6 @@ module Support
         gitlab-config
         gitlab-asdf-install
         .gitlab-bundle
-        .gitlab-gdk-gem
         .gitlab-lefthook
         .gitlab-yarn
         .gitlab-translations

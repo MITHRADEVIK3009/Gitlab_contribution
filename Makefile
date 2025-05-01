@@ -192,7 +192,6 @@ unlock-dependency-installers:
 	.gitlab-shell-bundle \
 	.gitlab-yarn \
 	.gitlab-ui-yarn \
-	.gitlab-gdk-gem \
 	.gitlab-lefthook
 
 gdk.yml:

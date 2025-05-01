@@ -9,7 +9,7 @@ ifeq ($(asdf_opt_out),false)
 endif
 
 .PHONY: gitlab-setup
-gitlab-setup: gitlab/.git gitlab-config gitlab-asdf-install .gitlab-bundle .gitlab-gdk-gem .gitlab-lefthook .gitlab-yarn .gitlab-translations
+gitlab-setup: gitlab/.git gitlab-config gitlab-asdf-install .gitlab-bundle .gitlab-lefthook .gitlab-yarn .gitlab-translations
 
 gitlab/doc/api/graphql/reference/gitlab_schema.json: .gitlab-bundle
 	@echo
@@ -76,13 +76,6 @@ gitlab-bundle-prepare:
 	@echo "${DIVIDER}"
 	${Q}$(support_bundle_install) $(gitlab_dir)
 	$(Q)touch $@
-
-.gitlab-gdk-gem:
-	@echo
-	@echo "${DIVIDER}"
-	@echo "Installing the gitlab-development-kit gem"
-	@echo "${DIVIDER}"
-	${Q}. ./support/bootstrap-common.sh ; gdk_install_gem
 
 ifeq ($(gitlab_lefthook_enabled),true)
 .gitlab-lefthook:

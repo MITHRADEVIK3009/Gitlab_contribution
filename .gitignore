@@ -19,7 +19,6 @@
 /.gettext
 /.gitaly-ruby-bundle
 /.gitlab-bundle
-/.gitlab-gdk-gem
 /.gitlab-lefthook
 /.gitlab-npm
 /.gitlab-shell-bundle

@@ -154,8 +154,7 @@ integration:cells:
         - lib/gdk/services/gitlab_topology_service.rb
         - lib/gdk/services/gitlab_http_router.rb
         - support/templates/gitlab-topology-service/config.toml.erb
-    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
-      when: manual
+    - !reference [.rules:code-changes-verify, rules]
 
 integration:performance:
   extends:

@@ -20,8 +20,8 @@ class AddRepositoryUpdatedAtAndWikiRepositoryUpdatedAt < Gitlab::Database::Migra
 
   def down
     with_lock_retries do
-      remove_column :projects, :repository_updated_at
-      remove_column :projects, :wiki_repository_updated_at
+      remove_column :projects, :repository_updated_at, if_exists: true
+      remove_column :projects, :wiki_repository_updated_at, if_exists: true
     end
   end
 

@@ -6,6 +6,7 @@ ARG GITLAB_CI_CACHE_DIR
 ARG GITLAB_CI_CACHE_GO_DIR
 ARG SHA
 ARG REPO_URL
+ARG GDK_DEBUG
 
 RUN cd /home/gdk/gdk && git remote add integration "$REPO_URL" && git fetch integration "$SHA" && git checkout "$SHA"
 RUN cd /home/gdk/gdk && GDK_SELF_UPDATE=0 gdk update && \

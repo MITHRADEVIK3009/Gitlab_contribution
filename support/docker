@@ -104,6 +104,7 @@ case "$1" in
           --build-arg REPO_URL="${CI_REPOSITORY_URL}" \
           --build-arg GITLAB_CI_CACHE_DIR="${GITLAB_CI_CACHE_DIR}" \
           --build-arg GITLAB_CI_CACHE_GO_DIR="${GITLAB_CI_CACHE_GO_DIR}" \
+          --build-arg GDK_DEBUG="${GDK_DEBUG}" \
           --file="support/ci/Dockerfile.integration" \
           --tag "${INTEGRATION_IMAGE}" \
           --push \

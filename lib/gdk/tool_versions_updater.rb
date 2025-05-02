@@ -164,25 +164,25 @@ module GDK
     end
 
     def install_rust(versions)
-      return unless versions&.any?
+      return if versions.nil? || versions.empty?
 
       version = versions.first
       run_install('rust', version)
     end
 
     def install_ruby(versions)
-      return unless versions&.any?
+      return if versions.nil? || versions.empty?
 
       versions.each do |version|
         ENV['MISC_RUBY_APPLY_PATCHES'] = RUBY_PATCHES[version] if RUBY_PATCHES[version]
         run_install('ruby', version)
       end
 
-      GDK::Shellout.new('asdf reshim ruby', chdir: GDK.root).execute unless GDK.config.asdf.opt_out?
+      GDK::Shellout.new('asdf reshim ruby').execute unless GDK.config.asdf.opt_out?
     end
 
     def install_node(versions)
-      return unless versions&.any?
+      return if versions.nil? || versions.empty?
 
       versions.each do |version|
         run_install('nodejs', version)

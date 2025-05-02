@@ -38,6 +38,6 @@ end
 namespace :update do
   desc 'Tool versions update'
   task 'tool-versions' do
-    GDK::ToolVersionsUpdater.new.run
+    GDK::ToolVersionsUpdater.new.run if GDK.config.mise.enabled? || !GDK.config.asdf.opt_out?
   end
 end

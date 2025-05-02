@@ -19,7 +19,7 @@ Read them carefully to understand how each one works.
 
 {{< alert type="note" >}}
 
-Auto Build is not supported if Docker in Docker is not available for your GitLab Runners, like in OpenShift clusters. The OpenShift support in GitLab is tracked [in a dedicated epic](https://gitlab.com/groups/gitlab-org/-/epics/2068).
+Auto Build is not supported if Docker in Docker is not available for your GitLab Runners, like in OpenShift clusters. The OpenShift support in GitLab is tracked [in a dedicated epic](https://gitlab.com/groups/gitlab-org/-/epics/2068). Experimental Podman support was added as part of [this issue](https://gitlab.com/gitlab-org/gitlab/-/issues/23706), set the `AUTO_DEVOPS_PODMAN` variable to `true` to enable it.
 
 {{< /alert >}}
 

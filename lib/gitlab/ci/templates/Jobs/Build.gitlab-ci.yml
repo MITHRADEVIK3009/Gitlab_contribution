@@ -1,14 +1,33 @@
 variables:
-  AUTO_BUILD_IMAGE_VERSION: 'v4.11.0'
+  AUTO_BUILD_IMAGE_VERSION: 'v4.11.1'
+  AUTO_BUILD_DOCKER_IMAGE: '${CI_TEMPLATE_REGISTRY_HOST}/gitlab-org/cluster-integration/auto-build-image'
+  AUTO_BUILD_PODMAN_IMAGE: '${CI_TEMPLATE_REGISTRY_HOST}/gitlab-org/cluster-integration/auto-build-image/podman'
 
-build:
-  stage: build
-  image: '${CI_TEMPLATE_REGISTRY_HOST}/gitlab-org/cluster-integration/auto-build-image:${AUTO_BUILD_IMAGE_VERSION}'
-  variables:
-    DOCKER_TLS_CERTDIR: ''
+.dind-service:
   services:
     - name: 'docker:20.10.12-dind'
       command: ['--tls=false', '--host=tcp://0.0.0.0:2375']
+  rules:
+    - if: '$AUTO_DEVOPS_PODMAN != "true"'
+
+.podman-service:
+  services:
+    - name: "${AUTO_BUILD_PODMAN_IMAGE}:${AUTO_BUILD_IMAGE_VERSION}"
+      alias: "podman"
+      command: ['podman', 'system', 'service', '--time=0', 'tcp://0.0.0.0:3000']
+      variables:
+        DOCKER_STORAGE: 'vfs'
+  rules:
+    - if: '$AUTO_DEVOPS_PODMAN == "true"'
+
+build:
+  stage: build
+  image: '$CI_JOB_IMAGE'
+  variables:
+    DOCKER_TLS_CERTDIR: ''
+  services:
+    - !reference [.dind-service, services]
+    - !reference [.podman-service, services]
   script:
     - |
       if [[ -z "$CI_COMMIT_TAG" ]]; then
@@ -27,7 +46,13 @@ build:
       when: never
     - if: '$AUTO_DEVOPS_PLATFORM_TARGET == "EC2"'
       when: never
-    - if: '$CI_COMMIT_TAG || $CI_COMMIT_BRANCH'
+    - if: '($CI_COMMIT_TAG || $CI_COMMIT_BRANCH) && $AUTO_DEVOPS_PODMAN != "true"'
+      variables:
+        CI_JOB_IMAGE: '${AUTO_BUILD_DOCKER_IMAGE}:${AUTO_BUILD_IMAGE_VERSION}'
+    - if: '($CI_COMMIT_TAG || $CI_COMMIT_BRANCH) && $AUTO_DEVOPS_PODMAN == "true"'
+      variables:
+        DOCKER_HOST: 'tcp://podman:3000'
+        CI_JOB_IMAGE: '${AUTO_BUILD_PODMAN_IMAGE}:${AUTO_BUILD_IMAGE_VERSION}'
 
 build_artifact:
   stage: build

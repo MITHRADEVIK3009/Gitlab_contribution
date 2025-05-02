@@ -42,6 +42,12 @@ RSpec.describe 'Auto-DevOps.gitlab-ci.yml', feature_category: :auto_devops do
         expect(build_names).to include('build', 'test')
       end
 
+      it 'creates a build and a test job when using podman' do
+        create(:ci_variable, project: project, key: 'AUTO_DEVOPS_PODMAN', value: 'true')
+
+        expect(build_names).to include('build', 'test')
+      end
+
       context 'when the project is set for deployment to AWS' do
         let(:platform_value) { 'ECS' }
         let(:review_prod_build_names) { build_names.select { |n| n.include?('review') || n.include?('production') } }

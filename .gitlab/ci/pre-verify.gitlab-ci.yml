@@ -23,10 +23,7 @@ build-integration-image:
     - .build-job
     - .rules:build-integration-image
   needs: []
+  variables:
+    TOOL_VERSION_MANAGER: "mise"
   script:
     - ./support/docker ci-build-integration-image
-  parallel:
-    matrix:
-      - TOOL_VERSION_MANAGER:
-        - "mise"
-        - "asdf"
